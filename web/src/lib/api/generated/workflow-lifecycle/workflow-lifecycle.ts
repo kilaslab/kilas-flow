@@ -614,7 +614,7 @@ export const getListWorkflowTriggersUrl = (id: string,) => {
 }
 
 /**
- * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
  * @summary List how a workflow's triggers are doing
  */
 export const listWorkflowTriggers = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<listWorkflowTriggersResponse> => {
@@ -663,7 +663,7 @@ export type ListWorkflowTriggersQueryError = ErrorType<ErrorModel>
 
 
 /**
- * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
  * @summary List how a workflow's triggers are doing
  */
 export function createListWorkflowTriggers<TData = Awaited<ReturnType<typeof listWorkflowTriggers>>, TError = ErrorType<ErrorModel>>(

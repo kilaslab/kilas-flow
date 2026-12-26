@@ -529,8 +529,8 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	if !handler.allowCaller(w, r, binding, countedFirst) {
 		return
 	}
-	// An upload a full queue would turn away is turned away before it is read.
-	if uploading && !handler.admitQueue(w, r, binding) {
+	// An upload that would be turned away is turned away before it is read.
+	if uploading && !handler.admitNewRun(w, r, binding) {
 		return
 	}
 
@@ -767,7 +767,7 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 // r is the request on its unstopped context and released the request as the
 // server handed it over; see serveBinding for why both are needed.
 func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
-	if !handler.admitDelivery(w, r, released, binding) {
+	if !handler.admitDelivery(w, r, released, binding) || !handler.admitMonth(w, r, binding) {
 		return execution.Record{}, false
 	}
 	return handler.queueAdmitted(w, r, binding, payload, files)
@@ -775,7 +775,9 @@ func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.R
 
 // admitDelivery is the accept decision: it reports false when it answered
 // the caller itself, a stopping server or a full queue. Nothing has been
-// written anywhere yet, so a refused request leaves nothing behind.
+// written anywhere yet, so a refused request leaves nothing behind. A request
+// that starts a run, and not one that goes on with a waiting one, needs
+// admitMonth too.
 func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding) bool {
 	// A server that started to stop while the request was read turns it away
 	// with a retry hint, and a client that left is answered nothing.
@@ -2641,17 +2643,26 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func problem(w http.ResponseWriter, status int, detail string) {
+	problemWithCode(w, status, detail, "")
+}
+
+// problemWithCode is problem with a code for a program to tell it by.
+func problemWithCode(w http.ResponseWriter, status int, detail, code string) {
 	if answer, held := w.(*keptAnswer); held {
 		// The boundary's word and not the workflow's.
 		answer.refusal = true
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	document := map[string]any{
 		"title":  http.StatusText(status),
 		"status": status,
 		"detail": detail,
-	})
+	}
+	if code != "" {
+		document["code"] = code
+	}
+	_ = json.NewEncoder(w).Encode(document)
 }
 
 // Extract returns the routable webhook triggers in a document.
@@ -2972,6 +2983,44 @@ func (handler *Handler) admitQueue(w http.ResponseWriter, r *http.Request, bindi
 	w.Header().Set("Retry-After", "30")
 	problem(w, http.StatusTooManyRequests, "Too many runs are waiting for this workspace. Try again later.")
 	return false
+}
+
+// monthAdmitter bounds how many runs one tenant has a month. The engine service
+// implements it; a runner that does not is never refused.
+type monthAdmitter interface {
+	AdmitMonth(ctx context.Context, tenantID string) error
+}
+
+// MonthlyLimitCode is the code of a request refused because the workspace has
+// used its runs for the month.
+const MonthlyLimitCode = "monthly_execution_limit_reached"
+
+// admitMonth answers 429 and reports false when the binding's tenant has used its
+// runs for the month. It comes before every new run, and before anything is
+// claimed for it. A reply to a run that waits is not asked: runs under way finish.
+//
+// There is no Retry-After. The month can have weeks to go, and a sender that
+// obeys the header would keep one request that long; without it, senders try
+// again on their own terms, as they do when the limit was raised.
+func (handler *Handler) admitMonth(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	admitter, ok := handler.runner.(monthAdmitter)
+	if !ok || admitter.AdmitMonth(r.Context(), binding.TenantID) == nil {
+		return true
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	if handler.triggers.Lookup(binding.NodeType).Page != nil && wantsPage(r) {
+		// Whoever fills in a form has nothing to do with the plan of its owner.
+		writeMessage(w, r, http.StatusTooManyRequests, "Form unavailable",
+			"This form is not taking answers at the moment. Yours were not sent. Please try again later.", false)
+		return false
+	}
+	problemWithCode(w, http.StatusTooManyRequests, "This workspace has used its runs for this month.", MonthlyLimitCode)
+	return false
+}
+
+// admitNewRun is what a request asks that may start a run and nothing else.
+func (handler *Handler) admitNewRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	return handler.admitMonth(w, r, binding) && handler.admitQueue(w, r, binding)
 }
 
 // RequestHeaders is a request's headers as an item carries them: one value

@@ -187,16 +187,24 @@ func (service *Service) queueTriggered(ctx context.Context, tenant repository.Te
 
 // queueTriggeredAs is queueTriggered under an ID the caller minted.
 func (service *Service) queueTriggeredAs(ctx context.Context, tenant repository.TenantScope, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
-	return service.queueOwn(executionID, func() (execution.Record, error) {
+	record, err := service.queueOwn(executionID, func() (execution.Record, error) {
 		return service.executions.QueueTriggeredAs(ctx, tenant, executionID, workflowID, versionID, trigger, triggerNodeID, input)
 	})
+	if err == nil {
+		service.months.started(tenant.ID)
+	}
+	return record, err
 }
 
 // queueClaimed is queueTriggeredAs for a delivery whose claim names the run.
 func (service *Service) queueClaimed(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
-	return service.queueOwn(executionID, func() (execution.Record, error) {
+	record, err := service.queueOwn(executionID, func() (execution.Record, error) {
 		return service.executions.QueueClaimed(ctx, tenant, claim, executionID, workflowID, versionID, trigger, triggerNodeID, input)
 	})
+	if err == nil {
+		service.months.started(tenant.ID)
+	}
+	return record, err
 }
 
 // queueOwn stores a run and wakes a worker for it. The run is remembered before

@@ -240,6 +240,9 @@ type ServiceDeps struct {
 	// It needs an ExecutionStore that can count one tenant's queue; one that
 	// cannot is never refused.
 	MaxQueuedPerTenant int
+	// RunsPerMonth is how many runs a month a tenant may have, 0 for any number
+	// (limits.maxExecutionsPerMonth). Nil gives no tenant a limit. See AdmitMonth.
+	RunsPerMonth func(ctx context.Context, tenantID string) int
 }
 
 // tenantQueueCounter counts one tenant's queued executions, for the webhook
@@ -331,6 +334,10 @@ type Service struct {
 	unsavedGrace time.Duration
 	// maxQueuedPerTenant bounds one tenant's queue for webhook deliveries.
 	maxQueuedPerTenant int64
+	// runsPerMonth is each tenant's limit, and months what is known of those that
+	// have one.
+	runsPerMonth func(ctx context.Context, tenantID string) int
+	months       monthlyRuns
 }
 
 func NewService(deps ServiceDeps) (*Service, error) {
@@ -399,6 +406,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		hurry:                  make(chan struct{}, 1),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
+		runsPerMonth:           deps.RunsPerMonth,
 	}
 	if service.eventStreams != nil && service.relaySend != nil {
 		service.eventStreams.RelayThrough(func(payloads []string) error {
@@ -2312,8 +2320,13 @@ func (service *Service) AdmitWebhook(ctx context.Context, tenantID string) error
 	return nil
 }
 
-// QueueScheduled persists a queued execution for a due schedule.
+// QueueScheduled persists a queued execution for a due schedule. It answers with
+// an *execution.MonthlyLimitError for a tenant that has used its runs for the
+// month: this time is passed over, and nothing is made up for later.
 func (service *Service) QueueScheduled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
+	if err := service.AdmitMonth(ctx, tenantID); err != nil {
+		return execution.Record{}, err
+	}
 	record, err := service.queueTriggered(ctx,
 		repository.TenantScope{ID: tenantID}, workflowID, versionID,
 		execution.TriggerSchedule, triggerNodeID, payload)

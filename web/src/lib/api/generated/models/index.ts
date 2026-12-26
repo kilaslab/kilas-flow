@@ -299,6 +299,7 @@ export * from './upsertRowOutputBody';
 export * from './upsertRowOutputBodyRowsItem';
 export * from './usageExecutions';
 export * from './usageModelTokens';
+export * from './usageMonthlyLimit';
 export * from './usageResource';
 export * from './usageResourceGranularity';
 export * from './usageTotals';

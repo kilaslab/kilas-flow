@@ -56,12 +56,13 @@ Make the job safe to run twice. A `409` means that the tenant exists, and you ne
 key only if you did not store the first. A tenant needs no user account, unless somebody
 will sign in to its KilasFlow dashboard.
 
-If your plans have [limits](/operate/tenants/#tenant-settings), set them here. Runs over
-the limit wait in the queue:
+If your plans have [limits](/operate/tenants/#limits), set them here. Runs over
+`maxConcurrentExecutions` wait in the queue, and `maxExecutionsPerMonth` is the number of
+runs a month that the plan includes:
 
 ```ts
 await operator.updateTenant('acme', {
-  settings: { limits: { maxActiveWorkflows: 25, maxConcurrentExecutions: 4 } }
+  settings: { limits: { maxActiveWorkflows: 25, maxConcurrentExecutions: 4, maxExecutionsPerMonth: 5000 } }
 });
 ```
 
@@ -275,6 +276,7 @@ left. If a count is above zero, send it once more. Then delete the key from your
 | What happened in one run | `GET /api/v1/executions/{id}`, or [follow it live](/guides/get-notified/). |
 | Which runs of a customer failed | `GET /api/v1/executions?status=failed` with that tenant's key, or [an event to your backend](/operate/notifications/). |
 | What to bill | `client.getUsage()`, or `operator.getTenantUsage('acme')`: runs, run time, node runs, model calls and tokens for each day, this month by default. |
+| What is left of a plan's runs | `monthlyLimit` in the same answer, for a tenant with [`maxExecutionsPerMonth`](/operate/tenants/#runs-per-month). |
 | Any failure on the server | The log line `execution finished` at level `WARN`. |
 | Load | The [metrics](/operate/metrics/): queue, busy workers and results. |
 | Whether the server is up | `GET /api/v1/health` and `GET /api/v1/ready`. |

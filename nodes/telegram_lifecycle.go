@@ -314,6 +314,16 @@ func (pollers *TelegramPollers) Running() []string {
 	return routes
 }
 
+// monthAdmitter says whether a workspace has runs left for the month. The
+// engine's Service implements it.
+type monthAdmitter interface {
+	AdmitMonth(ctx context.Context, tenantID string) error
+}
+
+// telegramAskAgain is how often a workspace without runs left is asked about. A
+// test can have it shorter.
+var telegramAskAgain = 10 * time.Second
+
 // loop calls getUpdates until it is cancelled.
 //
 // Long polling rather than a timer: `timeout` holds the connection open until
@@ -324,15 +334,35 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 	logger.Info("polling Telegram for updates")
 	defer logger.Info("stopped polling Telegram")
 
-	offset := 0
+	// confirmed is the offset Telegram knows. What is below it is not sent again,
+	// to this process or the next.
+	offset, confirmed := 0, 0
 	failures := 0
 	for {
 		if ctx.Err() != nil {
 			return
 		}
+		// Telegram keeps an update for a day until it is confirmed, which the next
+		// call with a higher offset does. So a workspace that has used its runs for
+		// the month asks for no more, and has the last day's updates once it may
+		// start runs again. The updates that did start one are confirmed first: a
+		// restart in the meantime would have them run twice.
+		if month, limited := pollers.runner.(monthAdmitter); limited && month.AdmitMonth(ctx, binding.TenantID) != nil {
+			if confirmed < offset {
+				if _, err := pollers.fetch(ctx, binding, bot, offset, 0); err == nil {
+					confirmed = offset
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(telegramAskAgain):
+			}
+			continue
+		}
 		var updates []map[string]any
 		err := panics.Catch(logger, "polling Telegram", func() (err error) {
-			updates, err = pollers.fetch(ctx, binding, bot, offset)
+			updates, err = pollers.fetch(ctx, binding, bot, offset, telegramPollSeconds)
 			return err
 		})
 		if err != nil {
@@ -352,7 +382,7 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 			}
 			continue
 		}
-		failures = 0
+		failures, confirmed = 0, offset
 
 		for _, update := range updates {
 			id, _ := update["update_id"].(float64)
@@ -392,8 +422,10 @@ func (pollers *TelegramPollers) accepts(binding repository.WebhookBinding, updat
 	return accepted
 }
 
-func (pollers *TelegramPollers) fetch(ctx context.Context, binding repository.WebhookBinding, bot telegramBot, offset int) ([]map[string]any, error) {
-	arguments := map[string]any{"timeout": telegramPollSeconds, "offset": offset}
+// fetch asks for the updates from offset on, waiting so many seconds for one, and
+// confirms those before it.
+func (pollers *TelegramPollers) fetch(ctx context.Context, binding repository.WebhookBinding, bot telegramBot, offset, wait int) ([]map[string]any, error) {
+	arguments := map[string]any{"timeout": wait, "offset": offset}
 	if allowed := TelegramAllowedUpdates(binding.Parameters); len(allowed) > 0 {
 		arguments["allowed_updates"] = allowed
 	}

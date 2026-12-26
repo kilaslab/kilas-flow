@@ -960,9 +960,44 @@ func TestATriggerThatWaitsForItsQueueSaysSo(t *testing.T) {
 	fixture.Shows(published.ID, true, triggerproblem.None)
 }
 
+// A workspace without runs left for the month leaves its messages with the broker,
+// says why, and takes them once it has some again.
+func TestATriggerWithoutRunsLeftLeavesItsMessages(t *testing.T) {
+	fixture := consumertest.New(t, "sqlite")
+	broker := newMemoryBroker()
+	published := fixture.Publish(fixture.Tenant, "", trigger("in", "orders", fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID))
+	queue := &fullQueue{Queue: fixture.Engine}
+	fixture.Start(broker.handlers(), func(options *consumer.Options) {
+		options.Queue, options.AskQueueEvery, options.QueuePatience = queue, 5*time.Millisecond, 20*time.Millisecond
+		options.Retry = consumer.Backoff{First: time.Millisecond, Most: time.Millisecond}
+	})
+	fixture.Shows(published.ID, true, triggerproblem.None)
+	// They run out while it is connected: the message in hand goes back.
+	queue.used.Store(true)
+	messages, contents := numbered(0, 3)
+	broker.publish("orders", messages...)
+	fixture.Shows(published.ID, false, triggerproblem.MonthlyLimit)
+	if runs := fixture.Runs(fixture.Tenant); len(runs) > 1 || len(broker.acknowledged()) != len(runs) {
+		t.Errorf("%d runs and %d messages taken without runs left", len(runs), len(broker.acknowledged()))
+	}
+	queue.used.Store(false)
+	fixture.WaitFor("the messages to be stored", func() bool { return len(broker.acknowledged()) == len(messages) })
+	if got := fixture.Contents(fixture.Tenant); !reflect.DeepEqual(got, contents) {
+		t.Errorf("runs = %v, want %v", got, contents)
+	}
+	fixture.Shows(published.ID, true, triggerproblem.None)
+}
+
 type fullQueue struct {
 	consumer.Queue
-	full atomic.Bool
+	full, used atomic.Bool
+}
+
+func (queue *fullQueue) AdmitMonth(context.Context, string) error {
+	if queue.used.Load() {
+		return &execution.MonthlyLimitError{}
+	}
+	return nil
 }
 
 func (queue *fullQueue) AdmitWebhook(context.Context, string) error {

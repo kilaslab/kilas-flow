@@ -57,6 +57,12 @@ describe('triggerStatusText', () => {
 describe('triggerNotes', () => {
 	const nodes = [{ id: 'mail', name: 'Support mail' }, { id: 'in', name: 'Orders' }] as Node[];
 
+	it('says when a workspace without runs left starts again, and not that it tries', () => {
+		const limited = { state: 'failing', problem: 'monthly_limit', kind: 'call', lastCheckAt: undefined } as const;
+		expect(triggerStatusText(poll({ ...limited, nextCheckAt: new Date('2027-01-01T00:00:00Z').toISOString() }), now)).toMatch(/^This workspace has used its runs for this month\. Starts again: .*(Jan|Dec)/);
+		expect(triggerStatusText(poll({ ...limited, nextCheckAt: undefined }), now)).toBe('This workspace has used its runs for this month.');
+	});
+
 	it('lists only problems, those that start nothing first', () => {
 		const notes = triggerNotes([connection({ problem: 'partition_offline' }), connection({ nodeId: 'fine' }), poll({ state: 'failing', problem: 'timeout' }), connection({ nodeId: 'gone', state: 'failing', problem: 'tls' })], nodes, now);
 		expect(notes.map((note) => [note.nodeID, note.tone])).toEqual([['mail', 'failing'], ['gone', 'failing'], ['in', 'warning']]);

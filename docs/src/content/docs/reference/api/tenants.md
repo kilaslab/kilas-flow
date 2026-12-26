@@ -381,6 +381,12 @@ curl "$KILASFLOW_HOST/api/v1/tenants/{id}/usage" \
       "totalTokens": 0
     }
   ],
+  "monthlyLimit": {
+    "limit": 0,
+    "reached": false,
+    "resetsAt": "2026-01-02T15:04:05Z",
+    "used": 0
+  },
   "to": "string",
   "totals": {
     "cancelled": 0,
@@ -397,12 +403,19 @@ curl "$KILASFLOW_HOST/api/v1/tenants/{id}/usage" \
 }
 ```
 
+Can be missing: `monthlyLimit`.
+
 | Field | Description |
 | --- | --- |
 | `executions` | Executions by period, trigger and final status, ordered by period, then trigger, then status. |
 | `from` | First day of the range, inclusive, as a UTC date. |
 | `granularity` | How the rows are grouped. One of `day`, `month` or `total`. |
 | `models` | Model calls by period and model name, ordered by period, then model. |
+| `monthlyLimit` | How much of limits.maxExecutionsPerMonth the tenant has used in the current UTC month, whatever range was asked for. Absent for a tenant without that limit. |
+| `monthlyLimit.limit` | Runs the tenant may have in a UTC month. |
+| `monthlyLimit.reached` | True while the tenant's workflows start no runs by themselves. |
+| `monthlyLimit.resetsAt` | When the next month begins. |
+| `monthlyLimit.used` | Runs of this month: those that ended in it, and those that began in it and have not ended. Every trigger counts but manual and subworkflow. |
 | `to` | Last day of the range, inclusive, as a UTC date. |
 | `totals` | The whole range summed. |
 | `totals.durationMs` | Wall time of those executions, from queueing to their end, in milliseconds. |

@@ -3265,6 +3265,17 @@ export interface UsageModelTokens {
   totalTokens: number;
 }
 
+export interface UsageMonthlyLimit {
+  /** Runs the tenant may have in a UTC month */
+  limit: number;
+  /** True while the tenant's workflows start no runs by themselves */
+  reached: boolean;
+  /** When the next month begins */
+  resetsAt: string;
+  /** Runs of this month: those that ended in it, and those that began in it and have not ended. Every trigger counts but manual and subworkflow. */
+  used: number;
+}
+
 /**
  * How the rows are grouped
  */
@@ -3310,6 +3321,8 @@ export interface UsageResource {
      * @nullable
      */
   models: UsageModelTokens[] | null;
+  /** How much of limits.maxExecutionsPerMonth the tenant has used in the current UTC month, whatever range was asked for. Absent for a tenant without that limit. */
+  monthlyLimit?: UsageMonthlyLimit;
   /** Last day of the range, inclusive, as a UTC date */
   to: string;
   /** The whole range summed */
@@ -3554,7 +3567,7 @@ export interface WorkflowSummary {
 }
 
 /**
- * poll asks the service at intervals; connection holds a subscription open
+ * poll asks the service at intervals; connection holds a subscription open; call waits to be called or for its time, like a webhook or a schedule, and is listed only while the workspace has no runs left for the month
  */
 export type WorkflowTriggerResourceKind = typeof WorkflowTriggerResourceKind[keyof typeof WorkflowTriggerResourceKind];
 
@@ -3562,6 +3575,7 @@ export type WorkflowTriggerResourceKind = typeof WorkflowTriggerResourceKind[key
 export const WorkflowTriggerResourceKind = {
   poll: 'poll',
   connection: 'connection',
+  call: 'call',
 } as const;
 
 /**
@@ -3585,13 +3599,14 @@ export const WorkflowTriggerResourceProblem = {
   service_error: 'service_error',
   unexpected_answer: 'unexpected_answer',
   queue_full: 'queue_full',
+  monthly_limit: 'monthly_limit',
   partition_offline: 'partition_offline',
   over_limit: 'over_limit',
   other: 'other',
 } as const;
 
 /**
- * starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again.
+ * starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month.
  */
 export type WorkflowTriggerResourceState = typeof WorkflowTriggerResourceState[keyof typeof WorkflowTriggerResourceState];
 
@@ -3604,11 +3619,11 @@ export const WorkflowTriggerResourceState = {
 } as const;
 
 export interface WorkflowTriggerResource {
-  /** poll asks the service at intervals; connection holds a subscription open */
+  /** poll asks the service at intervals; connection holds a subscription open; call waits to be called or for its time, like a webhook or a schedule, and is listed only while the workspace has no runs left for the month */
   kind: WorkflowTriggerResourceKind;
   /** When the last poll that succeeded ended. Absent for a connection. */
   lastCheckAt?: string;
-  /** When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. */
+  /** When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins. */
   nextCheckAt?: string;
   /** The trigger node */
   nodeId: string;
@@ -3617,7 +3632,7 @@ export interface WorkflowTriggerResource {
   problem?: WorkflowTriggerResourceProblem;
   /** When the problem began or, without one, when the connection was opened */
   since?: string;
-  /** starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. */
+  /** starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month. */
   state: WorkflowTriggerResourceState;
 }
 
@@ -7444,7 +7459,7 @@ export const getPublishEventUrl = () => {
 }
 
 /**
- * Publishes one event and queues an execution for every active workflow whose event trigger lists the event's type, running each workflow's active revision. This is the recommended host → workflow path: one request reaches every listening workflow, where a webhook route is per workflow and POST /workflows/{id}/run runs the latest revision and ignores activation. The response names what ran. An event nobody listens for is accepted and matches nothing. Send Idempotency-Key to make a retry safe; without one, an eventId in the body is the idempotency key, and deduplicates per workflow either way. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * Publishes one event and queues an execution for every active workflow whose event trigger lists the event's type, running each workflow's active revision. This is the recommended host → workflow path: one request reaches every listening workflow, where a webhook route is per workflow and POST /workflows/{id}/run runs the latest revision and ignores activation. The response names what ran. An event nobody listens for is accepted and matches nothing. Send Idempotency-Key to make a retry safe; without one, an eventId in the body is the idempotency key, and deduplicates per workflow either way. Refused with 429 and `monthly_execution_limit_reached` (with `limit`, `used` and `resetsAt` beside the code, and without a Retry-After) when the tenant has used its limits.maxExecutionsPerMonth; nothing is started then. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Publish a host event
  */
 export const publishEvent = async (publishEventInputBody: NonReadonly<PublishEventInputBody>, options?: RequestInit): Promise<publishEventResponse> => {
@@ -8052,7 +8067,7 @@ export const getRetryExecutionUrl = (id: string,) => {
 }
 
 /**
- * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
+ * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself. A retry that counts towards the month is refused like any such run: Refused with 429 and `monthly_execution_limit_reached` (with `limit`, `used` and `resetsAt` beside the code, and without a Retry-After) when the tenant has used its limits.maxExecutionsPerMonth; nothing is started then.
  * @summary Retry a finished execution
  */
 export const retryExecution = async (id: string,
@@ -9925,7 +9940,7 @@ export const getCallToolUrl = (name: string,) => {
 }
 
 /**
- * Runs the active revision of the workflow that publishes the tool and waits for its answer. Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. The answer is the body of the first Respond to Webhook node that ran; a workflow that ends without one succeeds with no result. A call that has no answer within webhook.response_timeout, or 25 seconds if that is longer, is answered 202 with status running, and its workflow goes on. Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again waits for the first call's answer. A repeat whose run is no longer kept is answered 410. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * Runs the active revision of the workflow that publishes the tool and waits for its answer. Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. The answer is the body of the first Respond to Webhook node that ran; a workflow that ends without one succeeds with no result. A call that has no answer within webhook.response_timeout, or 25 seconds if that is longer, is answered 202 with status running, and its workflow goes on. Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again waits for the first call's answer. A repeat whose run is no longer kept is answered 410. Refused with 429 and `monthly_execution_limit_reached` (with `limit`, `used` and `resetsAt` beside the code, and without a Retry-After) when the tenant has used its limits.maxExecutionsPerMonth; nothing is started then. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Call a tool
  */
 export const callTool = async (name: string,
@@ -11164,7 +11179,7 @@ export const getListWorkflowTriggersUrl = (id: string,) => {
 }
 
 /**
- * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
  * @summary List how a workflow's triggers are doing
  */
 export const listWorkflowTriggers = async (id: string, options?: RequestInit): Promise<listWorkflowTriggersResponse> => {

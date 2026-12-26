@@ -2,15 +2,20 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // This file is `GET /workflows/{id}/triggers`: whether the triggers of an active
@@ -30,13 +35,13 @@ const (
 type WorkflowTriggerResource struct {
 	NodeID   string `json:"nodeId" doc:"The trigger node"`
 	NodeType string `json:"nodeType"`
-	Kind     string `json:"kind" enum:"poll,connection" doc:"poll asks the service at intervals; connection holds a subscription open"`
-	State    string `json:"state" enum:"starting,ok,waiting,failing" doc:"starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again."`
+	Kind     string `json:"kind" enum:"poll,connection,call" doc:"poll asks the service at intervals; connection holds a subscription open; call waits to be called or for its time, like a webhook or a schedule, and is listed only while the workspace has no runs left for the month"`
+	State    string `json:"state" enum:"starting,ok,waiting,failing" doc:"starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month."`
 	// Problem's values are listed in its schema by triggerProblemCode.
 	Problem   triggerProblemCode `json:"problem,omitempty" doc:"What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log."`
 	Since     *time.Time         `json:"since,omitempty" doc:"When the problem began or, without one, when the connection was opened"`
 	LastCheck *time.Time         `json:"lastCheckAt,omitempty" doc:"When the last poll that succeeded ended. Absent for a connection."`
-	NextCheck *time.Time         `json:"nextCheckAt,omitempty" doc:"When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve."`
+	NextCheck *time.Time         `json:"nextCheckAt,omitempty" doc:"When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins."`
 }
 
 type triggerProblemCode string
@@ -58,7 +63,8 @@ func (handler *Workflows) registerTriggers(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workflow-triggers", Method: http.MethodGet, Path: "/workflows/{id}/triggers",
 		Summary: "List how a workflow's triggers are doing", Description: "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. " +
-			"Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.", Tags: []string{"Workflow lifecycle"},
+			"Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. " +
+			"The list is empty while the workflow is inactive.", Tags: []string{"Workflow lifecycle"},
 	}, handler.ListTriggers)
 }
 
@@ -80,7 +86,15 @@ func (handler *Workflows) ListTriggers(ctx context.Context, input *workflowPathI
 		return nil, handler.problem(ctx, err)
 	}
 	resources := []WorkflowTriggerResource{}
-	if handler.triggerStatus == nil || !stored.Active {
+	if !stored.Active {
+		return &workflowTriggerListOutput{Body: resources}, nil
+	}
+	if admitter, ok := handler.waker.(monthAdmitter); ok && stored.ActiveVersion != nil {
+		if refused, limited := errors.AsType[*execution.MonthlyLimitError](admitter.AdmitMonth(ctx, tenant.ID)); limited {
+			return &workflowTriggerListOutput{Body: handler.outOfRuns(tenant, stored.ActiveVersion.Document, refused.ResetsAt)}, nil
+		}
+	}
+	if handler.triggerStatus == nil {
 		return &workflowTriggerListOutput{Body: resources}, nil
 	}
 	statuses, err := handler.triggerStatus.TriggerStatuses(ctx, tenant, stored.ID)
@@ -91,6 +105,27 @@ func (handler *Workflows) ListTriggers(ctx context.Context, input *workflowPathI
 		resources = append(resources, workflowTriggerResource(status, handler.consumersPerTenant))
 	}
 	return &workflowTriggerListOutput{Body: resources}, nil
+}
+
+// startedByOthers are the triggers that no monthly limit stops: a person starts the
+// first by hand, and a run of another workflow the rest.
+var startedByOthers = []string{"kilasflow.manual", nodes.ExecuteWorkflowTriggerType, nodes.ErrorTriggerNodeType}
+
+// outOfRuns lists the triggers that start nothing before the month ends. How each
+// is doing beside that is left out, because it is not asked meanwhile.
+func (handler *Workflows) outOfRuns(tenant repository.TenantScope, document workflow.Document, resetsAt time.Time) []WorkflowTriggerResource {
+	resources := []WorkflowTriggerResource{}
+	roots := workflow.ReachOf(document, workflow.CatalogFor(handler.catalog, tenant.ID)).Roots
+	for _, node := range document.Nodes {
+		if !slices.Contains(roots, node.ID) || node.Disabled || slices.Contains(startedByOthers, node.Type) {
+			continue
+		}
+		resources = append(resources, WorkflowTriggerResource{
+			NodeID: node.ID, NodeType: node.Type, Kind: "call", State: triggerFailing,
+			Problem: triggerProblemCode(triggerproblem.MonthlyLimit), NextCheck: &resetsAt,
+		})
+	}
+	return resources
 }
 
 func workflowTriggerResource(status repository.TriggerStatus, consumersPerTenant int) WorkflowTriggerResource {

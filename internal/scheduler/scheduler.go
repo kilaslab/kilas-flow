@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
@@ -270,7 +272,11 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 		}, "schedule", item.Schedule.ID); err != nil {
 			// The due time was already advanced, so a queue failure loses this
 			// occurrence rather than firing it repeatedly. Logging keeps that
-			// visible instead of silent.
+			// visible instead of silent. A workspace that has used its runs for the
+			// month was logged once, when that happened.
+			if _, limited := errors.AsType[*execution.MonthlyLimitError](err); limited {
+				continue
+			}
 			service.logger.Error("queue scheduled execution", "schedule", item.Schedule.ID, "error", err)
 			continue
 		}

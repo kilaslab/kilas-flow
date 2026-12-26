@@ -160,6 +160,7 @@ section. Only the operator key can do this, so a customer cannot raise their own
 | --- | ---: | --- | --- |
 | `maxActiveWorkflows` | 100,000 | No limit | Activating another answers `409` with `active_workflow_limit_reached` |
 | `maxConcurrentExecutions` | 10,000 | No limit | Further runs wait in the queue |
+| `maxExecutionsPerMonth` | 1,000,000,000 | No limit | The customer's workflows [start no more runs](#runs-per-month) until the next month |
 | `maxDatastores` | 100,000 | `datastore.max_datastores_per_tenant` | Creating a data table is refused |
 | `maxRowsPerDatastore` | 1,000,000,000 | `datastore.max_rows_per_datastore` | Inserting a row is refused |
 | `maxChatMemoryMessages` | 100,000,000 | `ai.max_memory_messages_per_tenant` | The oldest Simple Memory conversations are deleted |
@@ -172,6 +173,31 @@ section. Only the operator key can do this, so a customer cannot raise their own
   *Fast* endpoints never wait in the queue: each process holds them to the same number.
 - `maxChatMemoryMessages` deletes whole conversations, the one written longest ago first. It
   does not count Postgres or Redis Chat Memory.
+
+### Runs per month
+
+`maxExecutionsPerMonth` is for a plan that includes a number of runs. Months are in UTC.
+
+- Every run that a trigger started counts, whether it succeeded or failed. Sub-workflows and
+  runs started by hand, in the editor or with `POST /workflows/{id}/run`, don't count and
+  always run.
+- Runs in progress go on to their end. A run that waits for an answer or an approval still
+  gets it.
+- Webhooks, forms, API endpoints, events and tool calls answer `429` with the code
+  `monthly_execution_limit_reached`, and without `Retry-After`. Some services turn a webhook
+  off after days of errors, so check it there when runs start again.
+- Schedules skip their times. Polling triggers and message queues leave what is new where it
+  is, and take it once there are runs again. Telegram keeps updates for 24 hours.
+- A burst can go a little over the limit, by the runs that start while the last ones are
+  counted. It never stops before the limit.
+
+A higher limit works within a few seconds. The customer sees why nothing starts on the
+triggers in the editor, and `monthlyLimit` in the [usage](#what-a-tenant-used) has the
+numbers:
+
+```json
+"monthlyLimit": { "limit": 5000, "used": 4120, "reached": false, "resetsAt": "2027-01-01T00:00:00Z" }
+```
 
 ### Rates
 

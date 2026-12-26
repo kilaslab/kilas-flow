@@ -39,6 +39,7 @@ const PROBLEMS: Record<Problem, () => string> = {
 	queue_full: m.trigger_problem_queue_full,
 	partition_offline: m.trigger_problem_partition_offline,
 	over_limit: m.trigger_problem_over_limit,
+	monthly_limit: m.trigger_problem_monthly_limit,
 	other: m.trigger_problem_other
 };
 
@@ -65,6 +66,7 @@ function problemText(problem: Problem): string {
 }
 
 function nextTry(trigger: WorkflowTriggerResource, now: Date): string {
+	if (trigger.problem === Problem.monthly_limit) return trigger.nextCheckAt ? m.trigger_starts_again({ time: clockTime(trigger.nextCheckAt, now) }) : '';
 	if (trigger.kind === 'connection') return m.trigger_tries_again();
 	return trigger.nextCheckAt && Date.parse(trigger.nextCheckAt) > now.getTime()
 		? m.trigger_next_try({ time: clockTime(trigger.nextCheckAt, now) })

@@ -3,9 +3,10 @@
 // internal/ratelimit, which bound how fast a tenant may knock on the door.
 //
 // The section is read where it is enforced, inside the repository
-// transaction that would exceed it, never through the tenant-settings cache:
+// transaction that would exceed it, and not through the tenant-settings cache:
 // a quota decided on a cached value could be exceeded by two processes that
-// both read the old one. The repository imports this package for that
+// both read the old one. The exceptions are the soft ones, Concurrency and
+// PerMonth. The repository imports this package for that
 // reason, and this package imports nothing of the repository's.
 //
 // The section is written only through PATCH /tenants/{id}, which is the
@@ -25,18 +26,19 @@ import (
 // SettingsSection is the tenant-settings section this package owns.
 const SettingsSection = "limits"
 
-// Upper bounds of the two quotas. They are not capacities the server can
+// Upper bounds of the quotas. They are not capacities the server can
 // honour, only the point past which a value is a typo rather than a plan
 // tier: a tenant that needs more is a tenant that needs no limit at all.
 const (
 	MaxActiveWorkflowsCeiling      = 100_000
 	MaxConcurrentExecutionsCeiling = 10_000
+	MaxExecutionsPerMonthCeiling   = 1_000_000_000
 	MaxDatastoresCeiling           = 100_000
 	MaxRowsPerDatastoreCeiling     = 1_000_000_000
 	MaxChatMemoryMessagesCeiling   = 100_000_000
 )
 
-// TenantSettings is the limits section. For the two workflow quotas a field
+// TenantSettings is the limits section. For the three workflow quotas a field
 // that is absent, or 0, is no limit: the deployment imposes none of its own.
 // The two datastore quotas and the agent-memory quota are different, because
 // the deployment always bounds those (datastore.max_datastores_per_tenant,
@@ -53,6 +55,10 @@ type TenantSettings struct {
 	// workers run at once, across every worker process. A run past it stays
 	// queued until one of the tenant's runs finishes.
 	MaxConcurrentExecutions *int `json:"maxConcurrentExecutions,omitempty"`
+	// MaxExecutionsPerMonth bounds how many runs the tenant's workflows may
+	// start by themselves in a UTC month. Past it nothing starts but what a
+	// person runs by hand; runs under way finish.
+	MaxExecutionsPerMonth *int `json:"maxExecutionsPerMonth,omitempty"`
 	// MaxDatastores bounds how many data tables the tenant may own. A
 	// creation past it is refused; lowering it drops nothing.
 	MaxDatastores *int `json:"maxDatastores,omitempty"`
@@ -77,6 +83,7 @@ func (settings TenantSettings) Validate() error {
 	}{
 		{"maxActiveWorkflows", settings.MaxActiveWorkflows, MaxActiveWorkflowsCeiling},
 		{"maxConcurrentExecutions", settings.MaxConcurrentExecutions, MaxConcurrentExecutionsCeiling},
+		{"maxExecutionsPerMonth", settings.MaxExecutionsPerMonth, MaxExecutionsPerMonthCeiling},
 		{"maxDatastores", settings.MaxDatastores, MaxDatastoresCeiling},
 		{"maxRowsPerDatastore", settings.MaxRowsPerDatastore, MaxRowsPerDatastoreCeiling},
 		{"maxChatMemoryMessages", settings.MaxChatMemoryMessages, MaxChatMemoryMessagesCeiling},
@@ -100,6 +107,11 @@ func (settings TenantSettings) ActiveWorkflows() int { return positive(settings.
 // ConcurrentExecutions is the concurrent-execution quota, 0 for none.
 func (settings TenantSettings) ConcurrentExecutions() int {
 	return positive(settings.MaxConcurrentExecutions)
+}
+
+// ExecutionsPerMonth is the quota of runs in a month, 0 for none.
+func (settings TenantSettings) ExecutionsPerMonth() int {
+	return positive(settings.MaxExecutionsPerMonth)
 }
 
 // Datastores is the tenant's data-table quota, 0 for the deployment's.
@@ -142,6 +154,21 @@ func Concurrency(cache *tenantsettings.Cache, log *slog.Logger, unknown int) fun
 			return unknown
 		}
 		return settings.ConcurrentExecutions()
+	}
+}
+
+// PerMonth reads a tenant's quota of runs in a month. A settings outage is logged
+// and answered with no quota: a tenant's workflows must not stop because of it.
+func PerMonth(cache *tenantsettings.Cache, log *slog.Logger) func(context.Context, string) int {
+	return func(ctx context.Context, tenantID string) int {
+		settings, _, err := tenantsettings.Read[TenantSettings](ctx, cache, tenantID, SettingsSection)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.WarnContext(ctx, "tenant limits unavailable; its runs of the month are not limited until they are", "tenant", tenantID, "error", err)
+			}
+			return 0
+		}
+		return settings.ExecutionsPerMonth()
 	}
 }
 

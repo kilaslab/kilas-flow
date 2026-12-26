@@ -107,7 +107,7 @@ kilasflow tool call check_order_status --input '{"receipt":"SRV-0012"}' --contex
 | `409` | The `Idempotency-Key` was used for another request. With `Retry-After`, the same request is still starting. |
 | `410` | This repeats a call whose run is no longer kept. |
 | `422` | The input does not match the schema, and nothing ran. `errors[]` names each field, such as `body.input.receipt`. Give it to the model so it can correct itself. |
-| `429` | The workspace is over its run allowance, or has too many runs waiting. |
+| `429` | The workspace is over its rate or its [runs for the month](/operate/tenants/#runs-per-month), or has too many runs waiting. |
 
 ### Input and context
 

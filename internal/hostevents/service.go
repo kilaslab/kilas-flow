@@ -19,6 +19,9 @@ import (
 type Runner interface {
 	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
 	Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
+	// AdmitMonth answers with an *execution.MonthlyLimitError once the tenant has
+	// used its runs for the month.
+	AdmitMonth(ctx context.Context, tenantID string) error
 	// WorkflowTimezone is the zone a trigger's filter reads the clock in.
 	WorkflowTimezone(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (string, error)
 }
@@ -148,6 +151,11 @@ func (service *Service) Types(ctx context.Context, tenant repository.TenantScope
 // second time. A queue failure is returned as an error rather than silently
 // reported: the executions already queued stay queued, and the host's retry,
 // deduped per workflow, finishes the fan-out.
+//
+// A tenant that has used its runs for the month gets an
+// *execution.MonthlyLimitError for an event that would start one, and none is
+// queued. It is asked once for the whole event, before the first run: an event
+// starts all of its workflows or none.
 func (service *Service) Publish(ctx context.Context, tenant repository.TenantScope, event Event) (Result, error) {
 	if tenant.ID == "" {
 		return Result{}, repository.ErrTenantRequired
@@ -171,6 +179,7 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 
 	result := Result{Matched: []Matched{}, Filtered: []Filtered{}}
 	reached := make(map[string]bool, len(targets))
+	admitted := false
 	for index, target := range targets {
 		// One execution per workflow: the first trigger node listening for
 		// the type, and admitting the event, starts the run; a later node of
@@ -197,6 +206,12 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			continue
 		}
 		reached[target.WorkflowID] = true
+		if !admitted {
+			if err := service.runner.AdmitMonth(ctx, tenant.ID); err != nil {
+				return Result{}, err
+			}
+			admitted = true
+		}
 
 		record, duplicate, err := service.queue(ctx, tenant, event, target, triggerItem)
 		if duplicate {

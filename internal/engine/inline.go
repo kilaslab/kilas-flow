@@ -236,6 +236,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !run.stored {
 		service.unwritten.add(run.FastRun, record.TenantID)
 	}
+	service.months.started(record.TenantID)
 	go run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, func() {
 		account.Close()
 		release()

@@ -233,6 +233,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	service.unwritten.add(run, record.TenantID)
+	service.months.started(record.TenantID)
 	go service.runFast(runmemory.With(runCtx, account), run, record, version, func() {
 		account.Close()
 		release()
