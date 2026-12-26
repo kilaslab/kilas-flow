@@ -95,10 +95,10 @@ func smallContainer(_ context.Context, bench *bench) error {
 // patienceBeside is how long a small run may take on a server that ends so many large
 // runs a second. All places may be taken when it comes, by runs that began together
 // and end together. That takes longer on a slow machine, and is no fault of the
-// server's. One that has to wait until all large ones are through takes much longer.
-// Below fewestBodies there is no more patience: that may be the server's fault.
+// server's. One that has to wait until all of many large ones are through takes much
+// longer. Below half a run a second it gets no longer: that may be the server's fault.
 func patienceBeside(largeRunsPerSecond float64) time.Duration {
-	return slowestSmall + time.Duration(places/max(largeRunsPerSecond, fewestBodies)*float64(time.Second))
+	return slowestSmall + time.Duration(places/max(largeRunsPerSecond, 0.5)*float64(time.Second))
 }
 
 // watched is what goes on beside a scenario: the most memory that the server
@@ -363,7 +363,9 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 		slowestRound = max(slowestRound, time.Since(began).Seconds())
 		pause(ctx, time.Second)
 	}
-	watched.patience = patienceBeside(scriptRuns / slowestRound)
+	// These are no more than there are places, so one that waits for them all shows only
+	// in a limit that ends earlier.
+	watched.patience = patienceBeside(max(scriptRuns/slowestRound, 1))
 	bench.report.Facts["scriptRunsSucceeded"] = succeeded
 	if succeeded < 3 {
 		wrong = append(wrong, fmt.Sprintf("only %d of %d runs had their turn", succeeded, 3*scriptRuns))
