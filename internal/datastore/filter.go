@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // This file is the row-store filter layer (FEAT-nrfg6e). It owns the n8n
@@ -534,6 +535,21 @@ func coerceFilterValue(col ColumnDef, cond Condition, value any) (any, error) {
 			return nil, fmt.Errorf("datastore: filter on column %q needs an integer id: %w", col.Name, err)
 		}
 		return id, nil
+	}
+	if col.Type == ColumnDate {
+		if text, ok := value.(string); ok {
+			if got, err := parseDateText(col.Name, text); err == nil {
+				value = got
+			}
+		}
+		// "No end" is often the last second of 9999 in the caller's own zone.
+		// Such a bound is kept inside the years a row can have, not refused.
+		if got, ok := value.(time.Time); ok && !inJSONYears(got) {
+			value = time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)
+			if got.UTC().Year() > 9999 {
+				value = time.Date(9999, 12, 31, 23, 59, 59, 999_000_000, time.UTC)
+			}
+		}
 	}
 	return coerceColumnValue(col, value)
 }

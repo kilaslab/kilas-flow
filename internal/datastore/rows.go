@@ -299,9 +299,17 @@ var dateLayouts = []string{
 }
 
 func parseDateValue(column, raw string) (time.Time, error) {
+	got, err := parseDateText(column, raw)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return storableDate(column, got)
+}
+
+func parseDateText(column, raw string) (time.Time, error) {
 	for _, layout := range dateLayouts {
 		if got, err := time.Parse(layout, raw); err == nil {
-			return storableDate(column, got)
+			return got, nil
 		}
 	}
 	return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)

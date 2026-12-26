@@ -37,6 +37,14 @@ func TestValuesThatCannotBeStoredAreRefused(t *testing.T) {
 					t.Errorf("Insert at=%s: %v", value, err)
 				}
 			}
+			// The same dates are bounds people filter with, and match as such.
+			for cond, value := range map[Condition]string{CondLte: "9999-12-31T23:59:59-05:00", CondGte: "0000-01-01T00:00:00+07:00"} {
+				for _, column := range []string{"at", "createdAt"} {
+					if got := matching(t, eng, ds.ID, FilterCondition{Column: column, Condition: cond, Value: value}); got != "[1 2]" {
+						t.Errorf("%s %s %s = %s, want both rows", column, cond, value, got)
+					}
+				}
+			}
 
 			// SQLite keeps a NUL character; PostgreSQL has no text with one.
 			_, err = eng.Insert(ctx, "tenant-1", ds.ID, map[string]any{"note": "a\x00b"})
