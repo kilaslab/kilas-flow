@@ -1222,7 +1222,7 @@ func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executio
 // so it ends as cancelled, which alarms nobody.
 func settleCalledExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
 	return settleAs(tx, router, candidate, abandoned(tx, expired), now, execution.StatusCancelled, "execution.crashed",
-		"the server stopped during this run; the run that called it starts it anew, as another run")
+		"the server stopped during this run; the run that called it begins again and starts it anew, unless it is over")
 }
 
 // abandoned is the condition of a run whose worker is gone.
