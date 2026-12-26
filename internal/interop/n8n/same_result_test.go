@@ -298,3 +298,31 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 		})
 	}
 }
+
+// Several fields are split side by side. Only the first one was, and the
+// others were gone without a word.
+func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
+	t.Parallel()
+	items := `[{"id":1,"a":[1,2,3],"b":["x"],"rows":[{"q":1},{"q":2}]}]`
+	for name, test := range map[string]sameResult{
+		"two lists": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"a, b","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
+		"objects":   {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"a,rows","options":{}}`, []string{items}, []string{`[{"a":1,"rows":{"q":1}},{"a":2,"rows":{"q":2}},{"a":3}]`}},
+		"named": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"a,rows","options":{"destinationFieldName":"x,y"}}`, []string{items},
+			[]string{`[{"x":1,"y":{"q":1}},{"x":2,"y":{"q":2}},{"x":3}]`}},
+		"with a field": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"b,a","include":"selectedOtherFields","fieldsToInclude":"id","options":{}}`, []string{items},
+			[]string{`[{"a":1,"b":"x","id":1},{"a":2,"id":1},{"a":3,"id":1}]`}},
+		"item lists": {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"b,a","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
+		"one list":   {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","options":{}}`, []string{items}, []string{`[{"q":1},{"q":2}]`}},
+		// n8n takes the list out of body as well, and here it stays there.
+		"beside a namesake": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","include":"allOtherFields","options":{}}`,
+			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{"rows":[{"q":1}]},"q":1,"rows":"kept"}]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			own := test.run(t)
+			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == "fieldToSplitOut"; named != (name == "beside a namesake") {
+				t.Errorf("issues = %+v, want one for a list inside another field, whose values have another name here", own.Unsupported)
+			}
+		})
+	}
+}

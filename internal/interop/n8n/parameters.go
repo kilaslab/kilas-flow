@@ -6452,7 +6452,25 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 			converted["destinationFieldName"] = constantOrMarker(name)
 		}
 	}
-	return converted, nil
+	fields, _ := converted["fieldToSplitOut"].(string)
+	if _, named := converted["destinationFieldName"]; named {
+		return converted, nil
+	}
+	issues := make([]Unsupported, 0)
+	for _, field := range strings.Split(fields, ",") {
+		path := strings.TrimSpace(field)
+		dot := strings.LastIndex(path, ".")
+		if dot < 0 {
+			continue
+		}
+		name := path[dot+1:]
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "fieldToSplitOut",
+			Reason: fmt.Sprintf("a text or a number in the list %q lands in a field that n8n calls %q and this node %q. "+
+				"If the list holds such values and not objects, change what reads the field to {{ $json.%s }}", path, path, name, name),
+		})
+	}
+	return converted, issues
 }
 
 func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
