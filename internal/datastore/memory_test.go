@@ -40,9 +40,14 @@ func TestAStepAsksForTheRowsOfATable(t *testing.T) {
 			_, eng := drv.open(t, "")
 			id := tableOf(t, eng, notes(3000, 2000)...) // 6 MB of text
 			for _, size := range []struct {
-				room    int64
-				refused bool
-			}{{4 * megabyte, true}, {64 * megabyte, false}} {
+				room, least, most int64
+				refused           bool
+			}{
+				{room: 4 * megabyte, refused: true},
+				// Alone, the rows fit. What it takes to save them is up to the engine.
+				{room: 12 * megabyte, least: 6 * megabyte, most: 12 * megabyte},
+				{room: 64 * megabyte, least: 3 * 6 * megabyte, most: 40 * megabyte},
+			} {
 				account := runmemory.New(size.room, drv.name == "postgres").Account()
 				ctx, step := runmemory.Begin(t.Context(), account)
 				page, err := eng.List(ctx, "tenant-1", id, RowQuery{ReturnAll: true})
@@ -52,8 +57,8 @@ func TestAStepAsksForTheRowsOfATable(t *testing.T) {
 				if size.refused {
 					continue
 				}
-				if held := account.Data(); len(page.Rows) != 3000 || held < 6*megabyte || held > 12*megabyte {
-					t.Errorf("%d rows, and %d bytes asked for them, want 3000 rows and 6 to 12 MB", len(page.Rows), held)
+				if held := account.Data(); len(page.Rows) != 3000 || held < size.least || held > size.most {
+					t.Errorf("with room for %d bytes: %d rows, and %d bytes asked for them, want 3000 rows and %d to %d", size.room, len(page.Rows), held, size.least, size.most)
 				}
 				step.End()
 				account.Close()
@@ -136,6 +141,95 @@ func TestRowsLargerThanTheFirstAreAskedForToo(t *testing.T) {
 			ctx, _ := runmemory.Begin(t.Context(), account)
 			if page, err := eng.List(ctx, "tenant-1", id, RowQuery{ReturnAll: true}); !runmemory.Refused(err) {
 				t.Errorf("%d rows, error %v, want a refusal", len(page.Rows), err)
+			}
+		})
+	}
+}
+
+// Runs that each read a table that fits go on one after another once they have its
+// rows. None of them is refused because another has some of what it needs.
+func TestRunsThatReadATableThatFitsGoOn(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			id := tableOf(t, eng, notes(3000, 2000)...)
+			pool := runmemory.New(40*megabyte, drv.name == "postgres")
+			const runs = 6
+			ended := make(chan error, runs)
+			for range runs {
+				go func() {
+					account := pool.Account()
+					defer account.Close()
+					ctx, step := runmemory.Begin(t.Context(), account)
+					page, err := eng.List(ctx, "tenant-1", id, RowQuery{ReturnAll: true})
+					if err == nil {
+						// What the engine asks for once the step is over.
+						data, text := int64(0), int64(0)
+						for _, row := range page.Rows {
+							data += runmemory.Size(map[string]any(row))
+							text += runmemory.TextOf(map[string]any(row)) + 128
+						}
+						err = account.Need(t.Context(), runmemory.Ask{Data: data, Back: step.Handed(), Save: account.Saving(0, text)})
+						time.Sleep(20 * time.Millisecond) // the save, and the next step
+					}
+					ended <- err
+				}()
+			}
+			for range runs {
+				if err := <-ended; err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+}
+
+// A step that had to let go of its rows waits for what all of them take, not for what
+// they would take if they were all like the first ones.
+func TestTheRowsToReadAgainAreEstimatedByTheirText(t *testing.T) {
+	for name, rows := range map[string][]map[string]any{
+		"short rows first": append(notes(9000, 10), notes(4000, 2000)...),
+		"long rows first":  append(notes(3000, 2000), notes(12000, 10)...),
+	} {
+		for _, drv := range testDrivers() {
+			t.Run(name+" "+drv.name, func(t *testing.T) {
+				_, eng := drv.open(t, "")
+				id := tableOf(t, eng, rows...)
+				pool := runmemory.New(64*megabyte, drv.name == "postgres")
+				other := pool.Account()
+				if err := other.Take(t.Context(), runmemory.Ask{Data: 58 * megabyte}); err != nil {
+					t.Fatal(err)
+				}
+				go func() {
+					for !other.Wanted() {
+						time.Sleep(time.Millisecond)
+					}
+					other.Close()
+				}()
+				account := pool.Account()
+				defer account.Close()
+				ctx, _ := runmemory.Begin(t.Context(), account)
+				page, err := eng.List(ctx, "tenant-1", id, RowQuery{ReturnAll: true})
+				if err != nil || len(page.Rows) != len(rows) {
+					t.Errorf("%d of %d rows, error %v", len(page.Rows), len(rows), err)
+				}
+			})
+		}
+	}
+}
+
+// An update holds the rows it returns, and not the ones from before as well.
+func TestAnUpdateCountsItsRowsOnce(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			id := tableOf(t, eng, notes(3000, 2000)...) // about 8 MB in memory
+			account := runmemory.New(12*megabyte, drv.name == "postgres").Account()
+			defer account.Close()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			updated, err := eng.Update(ctx, "tenant-1", id, nil, map[string]any{"note": strings.Repeat("y", 2000)}, false)
+			if err != nil || updated.Matched != 3000 || len(updated.Rows) != 3000 || updated.Rows[0]["note"] != strings.Repeat("y", 2000) {
+				t.Errorf("updated %+v, error %v", updated, err)
 			}
 		})
 	}

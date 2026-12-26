@@ -1066,6 +1066,17 @@ func TryGather(ctx context.Context, bytes int64) error {
 	return nil
 }
 
+// Saving is what the engine will ask for beside data to save so many items with so
+// much text, once the step returns them. A step that asks for it as well can go on
+// once it has its data. It is 0 for a run that is not counted with that data.
+func Saving(ctx context.Context, data, items, text int64) int64 {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil || !step.account.Would(data) {
+		return 0
+	}
+	return step.account.Saving(0, text+items*itemRoom)
+}
+
 // Return gives back some of what the step gathered.
 func Return(ctx context.Context, bytes int64) {
 	step, _ := ctx.Value(stepKey{}).(*Step)
