@@ -448,6 +448,26 @@ func TestARunWithTooMuchDataIsShownWithoutIt(t *testing.T) {
 	}
 }
 
+func TestAToolsAnswerIsWhole(t *testing.T) {
+	answer := func(items int) string {
+		list := make([]any, items)
+		for index := range list {
+			list[index] = map[string]any{"order": index, "note": strings.Repeat("n", 40)}
+		}
+		text, _ := encodeAnswer(map[string]any{"ok": true, "data": map[string]any{
+			"status": "succeeded", "executionId": "exec_1", "result": map[string]any{"orders": list, "text": strings.Repeat("t", 5000)},
+		}})
+
+		return text
+	}
+	if whole := agentAnswer("tool call", answer(50)); strings.Contains(whole, "not shown") || !strings.Contains(whole, `"order":49`) {
+		t.Errorf("an answer of 50 rows is cut: %s", whole)
+	}
+	if cut := agentAnswer("tool call", answer(20_000)); len(cut) > agentAnswerMax || !strings.Contains(cut, "more not shown") {
+		t.Errorf("an answer of 20,000 rows takes %d bytes, want at most %d, and it said that it was cut", len(cut), agentAnswerMax)
+	}
+}
+
 func TestAnAgentsCallEndsInTime(t *testing.T) {
 	api := roundTripper(func(request *http.Request) (*http.Response, error) {
 		if _, bounded := request.Context().Deadline(); !bounded {

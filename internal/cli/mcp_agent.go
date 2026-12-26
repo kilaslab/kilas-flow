@@ -527,7 +527,19 @@ func agentAnswer(path, answer string) string {
 		if data != nil {
 			envelope["data"] = agentNode(data)
 		}
-	case "run", "workflow run-draft", "exec get", "exec retry", "exec cancel", "tool call", "debug eval":
+	case "tool call":
+		// Nothing else shows the caller the rest of what the tool answered, so
+		// it is cut only when it is too long to send.
+		if encodedLength(envelope) > agentAnswerMax {
+			cutRunData(envelope, runCut{items: 100, text: agentTextKept, fields: agentFieldsKept})
+		}
+		if encodedLength(envelope) > agentAnswerMax {
+			cutRunData(envelope, runCut{items: agentItemsKept, text: 200, fields: 40})
+		}
+		if encodedLength(envelope) > agentAnswerMax {
+			cutRunData(envelope, runCut{items: 1, text: 60, fields: 12})
+		}
+	case "run", "workflow run-draft", "exec get", "exec retry", "exec cancel", "debug eval":
 		dropRepeats(envelope)
 		cutRunData(envelope, runCut{items: agentItemsKept, text: agentTextKept, fields: agentFieldsKept})
 		if encodedLength(envelope) > agentAnswerMax {
