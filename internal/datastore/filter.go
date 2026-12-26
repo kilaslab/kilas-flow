@@ -248,8 +248,8 @@ func conditionFragment(dialect string, cond Condition) (string, int, error) {
 // likePatternToGlob translates a LIKE pattern to the GLOB pattern matching
 // the same strings, so the case-sensitive like on SQLite agrees with LIKE
 // on PostgreSQL: % becomes *, _ becomes ?, and every GLOB metacharacter in
-// the literal text is bracketed. LIKE ESCAPE clauses are not supported; a
-// backslash is literal text on both sides.
+// the literal text is bracketed. A backslash is literal text here; on
+// PostgreSQL it is too, but in front of a wildcard (likePatternForPostgres).
 func likePatternToGlob(pattern string) string {
 	var b strings.Builder
 	b.Grow(len(pattern))
@@ -268,6 +268,48 @@ func likePatternToGlob(pattern string) string {
 		}
 	}
 	return b.String()
+}
+
+// likePatternForPostgres doubles a backslash that stands in front of anything
+// but a wildcard or another backslash. PostgreSQL drops such a backslash from
+// the pattern, so that a path like C:\files never matched itself, and refuses
+// one at the end. In front of %, _ and \ it stays the escape people use.
+func likePatternForPostgres(pattern string) string {
+	var b strings.Builder
+	b.Grow(len(pattern))
+	for i := 0; i < len(pattern); i++ {
+		b.WriteByte(pattern[i])
+		if pattern[i] != '\\' {
+			continue
+		}
+		if i+1 < len(pattern) && strings.IndexByte(`%_\`, pattern[i+1]) >= 0 {
+			i++
+			b.WriteByte(pattern[i])
+			continue
+		}
+		b.WriteByte('\\')
+	}
+	return b.String()
+}
+
+// postgresPatternText is what a pattern is matched against. PostgreSQL has no
+// LIKE for a number, a boolean or a time and fails the statement, where SQLite
+// matches their text.
+func postgresPatternText(col ColumnDef) string {
+	quoted := quoteIdent("postgres", col.Name)
+	switch col.Type {
+	case ColumnNumber, ColumnBoolean:
+		return "CAST(" + quoted + " AS TEXT)"
+	case ColumnDate:
+		return "to_char(" + quoted + " AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.MS')"
+	default:
+		return quoted
+	}
+}
+
+// isStampColumn reports the two times the database itself writes.
+func isStampColumn(col ColumnDef) bool {
+	return col.Name == "createdAt" || col.Name == "updatedAt"
 }
 
 // resolveFilterColumn resolves a filter's column name against the
@@ -420,7 +462,20 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 					continue
 				}
 			}
-			parts = append(parts, quoted+" "+fragment)
+			switch {
+			case dialect == "postgres" && (c.Condition == CondLike || c.Condition == CondILike):
+				if pattern, ok := arg.(string); ok {
+					arg = likePatternForPostgres(pattern)
+				}
+				parts = append(parts, postgresPatternText(col)+" "+fragment)
+			case dialect == "sqlite" && isStampColumn(col) && c.Condition != CondLike && c.Condition != CondILike:
+				// SQLite's own stamps are stored without a zone, and a bound
+				// time is text with one, so the two never compared equal.
+				parts = append(parts, sortExpr(dialect, col)+" "+strings.TrimSuffix(fragment, "?")+bindHolder(dialect, col))
+				arg = bindSortValue(dialect, col, arg)
+			default:
+				parts = append(parts, quoted+" "+fragment)
+			}
 			args = append(args, arg)
 		}
 	}
