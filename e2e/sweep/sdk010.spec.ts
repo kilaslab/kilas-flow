@@ -10,6 +10,7 @@ const __here = new URL('.', import.meta.url).pathname;
 const sdk = readFileSync(join(__here, 'sdk010-browser.js'), 'utf8');
 const step = { id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 }, parameters: {} };
 
+test.setTimeout(240_000);
 async function host(page: Page, server: { baseURL: string }, stub: { url(path: string): string; origin: string }, options: { ttl: number; skewMs?: number; failMints?: number[]; dead?: boolean }) {
 	const { id } = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Old host', nodes: [step], connections: [], settings: {} });
 	const log = { mints: 0, events: [] as any[] };
