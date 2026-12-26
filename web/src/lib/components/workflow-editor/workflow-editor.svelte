@@ -2470,7 +2470,7 @@
 
 	/** Rename from the inspector's title, which is where n8n renames from. */
 	function renameSelected(rawName: string) {
-		if (locked || !selectedNode) return;
+		if (locked || !selectedNode || rawName.trim() === '') return;
 		const taken = (draft.nodes ?? []).filter((node) => node.id !== selectedNode.id).map((node) => node.name);
 		const name = uniqueNodeName(rawName, taken);
 		if (name !== rawName.trim()) canvasMessage = m.editor_renamed_taken({ name });
@@ -2481,6 +2481,8 @@
 		const nodeID = renameTarget;
 		renameTarget = null;
 		if (!nodeID) return;
+		// A field left empty keeps the name the node has.
+		if (renameValue.trim() === '') return restoreFocus();
 		const taken = (draft.nodes ?? []).filter((node) => node.id !== nodeID).map((node) => node.name);
 		const name = uniqueNodeName(renameValue, taken);
 		if (name !== renameValue.trim()) canvasMessage = m.editor_renamed_taken({ name });

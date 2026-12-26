@@ -261,7 +261,7 @@ test('the last step keeps its + in sight beside the panel it opens', async ({ pa
 	}
 });
 
-test('arrow keys move the steps in a selection box for good', async ({ page, server }) => {
+test('arrow keys move the steps in a selection box for good, and an emptied name keeps the old one', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	const second = (await node$(page, 'second').boundingBox())!;
@@ -280,4 +280,17 @@ test('arrow keys move the steps in a selection box for good', async ({ page, ser
 	expect(at(moved, 'second').y).toBeGreaterThan(0);
 	expect(at(moved, 'third').y - at(moved, 'second').y).toBe(220);
 	expect(at(moved, 'first')).toEqual({ x: 280, y: 0 });
+
+	await page.keyboard.press('Escape');
+	await node$(page, 'first').click();
+	await page.keyboard.press('F2');
+	await page.locator('#node-rename-input').fill('  ');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#node-rename-input')).toHaveCount(0);
+	await expect(node$(page, 'first')).toContainText('First');
+	const title = page.getByRole('region', { name: 'First properties' }).getByLabel('Node name');
+	await title.fill('');
+	await title.press('Enter');
+	await expect(title).toHaveValue('First');
+	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
 });
