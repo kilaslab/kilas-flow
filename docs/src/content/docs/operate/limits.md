@@ -128,7 +128,7 @@ default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 1
   last Wait, once there is memory for it, for up to 30 minutes, counted anew when the server
   restarts. It fails after all if it already ran a step that may do something outside, which would
   then happen twice: an HTTP Request, even a `GET`, a message, a write, a file, any MySQL query.
-  Code steps and PostgreSQL queries that only read are fine.
+  A Wait is fine, and so are Code steps and PostgreSQL queries that only read.
 - A webhook or endpoint call seldom goes through the queue, so its run can still fail this way,
   also when the caller was answered at once.
 - Runs with less than 1 MB of data are not counted and never wait. One with an expression that hands
