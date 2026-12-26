@@ -366,6 +366,40 @@ func TestAKeysPowersAreSaidInWords(t *testing.T) {
 	}
 }
 
+// The rows a Data table step read are in the trace once, and not on the step
+// itself: its output there is their ids.
+func TestTheRowsOfADataTableStepAreShown(t *testing.T) {
+	row := func(from string) string {
+		return `{"json":{"id":1,"who":"Ada"},"pairedItem":{"sourceNodeId":"start","from":[{"nodeId":"` + from + `"}]}}`
+	}
+	step := func(node, output, input string) string {
+		return `{"nodeId":"` + node + `","status":"succeeded","input":{"main":[` + input + `]},"output":` + output + `}`
+	}
+	summary := `{"datastore":{"ids":[1],"rows":1}}`
+	run := func(output string, steps ...string) string {
+		return `{"ok":true,"data":{"id":"exec_1","output":` + output + `,"nodeRuns":[` + strings.Join(steps, ",") + `]}}`
+	}
+
+	// Another step follows, which leaves the fields out.
+	got := agentAnswer("exec get", run(`{"shape":[[{"json":{"n":1}}]]}`,
+		step("start", `[[{"json":{"asked":true}}]]`, ""),
+		step("table", summary, `{"json":{"asked":true},"pairedItem":{"from":[{"nodeId":"start"}]}}`),
+		step("shape", `[[{"json":{"n":1}}]]`, row("table"))))
+	if strings.Count(got, `"who":"Ada"`) != 1 {
+		t.Errorf("the rows are shown %d times, want once: %s", strings.Count(got, `"who":"Ada"`), got)
+	}
+	if strings.Count(got, `"asked":true`) != 1 || strings.Count(got, `"n":1`) != 1 {
+		t.Errorf("another step's data is repeated: %s", got)
+	}
+
+	// It is the last step.
+	got = agentAnswer("run", run(`{"table":[[`+row("start")+`]],"other":[[{"json":{"n":1}}]]}`,
+		step("other", `[[{"json":{"n":1}}]]`, ""), step("table", summary, "")))
+	if strings.Count(got, `"who":"Ada"`) != 1 || strings.Count(got, `"n":1`) != 1 {
+		t.Errorf("want the rows of the last step once, and nothing twice: %s", got)
+	}
+}
+
 func TestOnlyAPageThatExistsIsLinked(t *testing.T) {
 	context := func(path, primary, subject string, overMCP bool) *Context {
 		return &Context{Env: Env{overMCP: overMCP, editor: "https://flow.example.test"}, Verb: Verb{Path: path}, Primary: primary, subject: subject}
