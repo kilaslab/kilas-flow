@@ -104,7 +104,7 @@ func (handler *Handler) serveMCP(w http.ResponseWriter, r *http.Request, binding
 	// queue bound is refused here, as an HTTP 429 a client can back off on,
 	// rather than as a JSON-RPC error. The handshake and notifications queue
 	// nothing and are still answered.
-	if queuesARun(delivery.RawBody) && !handler.admitQueue(w, r, binding) {
+	if queuesARun(delivery.RawBody) && !handler.admitNewRun(w, r, binding) {
 		return
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)

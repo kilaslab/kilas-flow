@@ -454,6 +454,16 @@ describe('streaming', () => {
 });
 
 describe('errors and retry', () => {
+	it('does not ask for patience when the workspace has no runs left', async () => {
+		fetchMock.mockResolvedValueOnce(
+			jsonResponse({ detail: 'This workspace has used its runs for this month.', code: 'monthly_execution_limit_reached' }, { status: 429, headers: { 'Content-Type': 'application/problem+json' } })
+		);
+		const { chat, root, events } = mount({ mode: 'fullscreen' });
+		await chat.send('Hello?');
+		expect(conversation(root)[1]).toEqual(['error', 'This chat is not taking messages at the moment. Please try again later.']);
+		expect(events.at(-1)).toMatchObject({ type: 'error', error: { status: 429, code: 'monthly_execution_limit_reached' } });
+	});
+
 	it('shows a friendly error with Retry, and Retry sends the same message again', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'Slow down' }, { status: 429, headers: { 'Content-Type': 'application/problem+json' } }));
 		const { chat, root, events } = mount({ mode: 'fullscreen' });

@@ -254,6 +254,7 @@ The first two settings are on the node, the others under its *Options*.
 | `408` | A large body arrived too slowly. Nothing ran. | Send it again. |
 | `413` | The body is too large, or holds too many values for the server's memory. | Send less, or raise the limit. |
 | `429` with `Retry-After` | The tenant is over its rate limit, or its queue is full. Nothing was stored. | Send it again later. |
+| `429` with `code` `monthly_execution_limit_reached` | The tenant has used its [runs for the month](/operate/tenants/#runs-per-month). Nothing was stored. | Stop until the month ends or the limit is raised. |
 | `503` with `Retry-After` | The server was stopping, could not reach its database, or had too many [large requests](/operate/limits/#runs-with-much-data) to read. Nothing ran. | Send it again. |
 | `503` with `Retry-After`, too busy | The server was too busy to queue the run within 5 seconds. Very likely nothing ran. | Send it again, with a delivery id if a second run would do harm. |
 | `503` without `Retry-After` | The server stopped while the caller waited for the answer. | Check the run first. A second delivery can run the work twice, unless it carries a delivery id. |

@@ -74,7 +74,7 @@ func (handler *Tools) Register(api huma.API) {
 			"The answer is the body of the first Respond to Webhook node that ran; a workflow that ends without one succeeds with no result. " +
 			"A call that has no answer within webhook.response_timeout, or 25 seconds if that is longer, is answered 202 with status running, and its workflow goes on. " +
 			"Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again waits for the first call's answer. " +
-			"A repeat whose run is no longer kept is answered 410. " + idempotencyKeyDoc,
+			"A repeat whose run is no longer kept is answered 410. " + monthlyLimitDoc + " " + idempotencyKeyDoc,
 		// The documented responses beside the default: a call still running.
 		Responses: map[string]*huma.Response{"202": {Description: "The workflow was started and has not answered yet."}},
 	}, handler.Call)
@@ -305,6 +305,9 @@ func (handler *Tools) problem(ctx context.Context, name string, err error) error
 	}
 	if errors.Is(err, repository.ErrNotFound) {
 		return huma.Error404NotFound("no active workflow publishes a tool named " + name)
+	}
+	if problem := monthlyLimitProblem(err); problem != nil {
+		return problem
 	}
 	if tools.IsQueueFull(err) {
 		return rateLimitedProblem(toolQueueRetryAfter)

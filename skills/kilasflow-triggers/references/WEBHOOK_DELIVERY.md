@@ -35,7 +35,8 @@ credential.
   anything is queued: deliveries per minute (`ratelimit.webhook_per_minute`, 600
   by default, `code: rate_limited`), and runs already waiting for a worker
   (`execution.max_queued_per_tenant`, 10,000 by default). The sender's retry is a
-  first attempt.
+  first attempt. A tenant with `limits.maxExecutionsPerMonth` that has used it answers
+  **429** with `code: monthly_execution_limit_reached` and no `Retry-After`.
 
 ## 2. The trigger's own checks
 

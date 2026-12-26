@@ -170,7 +170,7 @@ func New(options Options) (*Service, error) {
 	}
 	return &Service{
 		options: options, owner: worker + "/" + hex.EncodeToString(random[:]), log: options.Logger,
-		queue:   newQueueGate(options.Queue.AdmitWebhook, options.AskQueueEvery),
+		queue:   newQueueGate(options.Queue, options.AskQueueEvery),
 		storing: NewBudget(storingBudget),
 		held:    map[string]*consumer{}, crowded: map[string]bool{},
 		wake: make(chan struct{}, 1), done: make(chan struct{}),

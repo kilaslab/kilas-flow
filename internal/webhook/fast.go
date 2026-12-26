@@ -69,7 +69,7 @@ func (handler *Handler) inlineRunner(r *http.Request, binding repository.Webhook
 // serveInline starts the run and answers, from the run or as soon as it is
 // taken, and reports false, with nothing done, when the run has to be queued.
 func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload engine.Payload, runner InlineRunner) bool {
-	if handler.refuseEnded(w, released, binding.TenantID) {
+	if handler.refuseEnded(w, released, binding.TenantID) || !handler.admitMonth(w, r, binding) {
 		return true
 	}
 	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
@@ -106,7 +106,7 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 // gate; the claim of its delivery identifier is taken as for a queued run, so
 // a repeated delivery does not run twice.
 func (handler *Handler) serveFast(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload engine.Payload, runner FastRunner) {
-	if handler.refuseEnded(w, released, binding.TenantID) {
+	if handler.refuseEnded(w, released, binding.TenantID) || !handler.admitMonth(w, r, binding) {
 		return
 	}
 	var run *engine.FastRun

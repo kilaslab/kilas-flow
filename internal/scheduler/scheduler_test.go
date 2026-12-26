@@ -1,6 +1,7 @@
 package scheduler_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
@@ -807,5 +809,43 @@ func TestAPanicWhileQueueingLosesThatScheduleAlone(t *testing.T) {
 	}
 	if queued, err := service.Tick(context.Background()); err != nil || queued != 1 || calls != 2 {
 		t.Errorf("Tick() = (%d, %v) after %d calls, want the second one queued", queued, err, calls)
+	}
+}
+
+// A workspace without runs left for the month passes over its due times. The engine
+// said so once, so the scheduler does not log each of them.
+func TestATimeWithoutRunsLeftIsPassedOverQuietly(t *testing.T) {
+	setup := newScheduleFixture(t)
+	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	if _, err := setup.schedules.Create(t.Context(), setup.tenant, repository.Schedule{WorkflowID: setup.workflow.ID, Cron: "0 * * * *", Active: true, NextRunAt: &start}); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	var refusal error = &execution.MonthlyLimitError{}
+	clock, queued := &fixedClock{now: start}, 0
+	service, err := scheduler.New(scheduler.Options{
+		Schedules: setup.schedules, Clock: clock, Logger: slog.New(slog.NewTextHandler(&log, nil)),
+		Queue: func(context.Context, string, string, string, string, json.RawMessage) error {
+			if refusal == nil {
+				queued++
+			}
+			return refusal
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if count, err := service.Tick(t.Context()); err != nil || count != 0 {
+			t.Fatalf("Tick() = %d, %v", count, err)
+		}
+		clock.Advance(time.Hour)
+	}
+	if log.Len() != 0 {
+		t.Errorf("logged %s", log.String())
+	}
+	refusal = nil
+	if count, err := service.Tick(t.Context()); err != nil || count != 1 || queued != 1 {
+		t.Errorf("the first time with runs left queued %d, %v; want its own run and none of those before", count, err)
 	}
 }

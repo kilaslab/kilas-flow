@@ -85,6 +85,7 @@ type Service struct {
 	versions VersionLoader
 	handlers map[string]Handler
 	queue    QueueFunc
+	admit    func(ctx context.Context, tenantID string) error
 	request  func(tenantID string) engine.Request
 	workerID string
 	lease    time.Duration
@@ -115,6 +116,10 @@ type Options struct {
 	Versions VersionLoader
 	Handlers map[string]Handler
 	Queue    QueueFunc
+	// Admit answers with an error while a workspace may start no runs, as when it
+	// has used those it has for the month. Its triggers do not poll then. Nil
+	// admits every workspace.
+	Admit    func(ctx context.Context, tenantID string) error
 	Request  func(tenantID string) engine.Request
 	WorkerID string
 	Lease    time.Duration
@@ -150,12 +155,15 @@ func New(options Options) (*Service, error) {
 	if options.Handlers == nil {
 		options.Handlers = map[string]Handler{}
 	}
+	if options.Admit == nil {
+		options.Admit = func(context.Context, string) error { return nil }
+	}
 	if options.Request == nil {
 		options.Request = func(string) engine.Request { return engine.Request{} }
 	}
 	return &Service{
 		cursors: options.Cursors, versions: options.Versions, handlers: options.Handlers,
-		queue: options.Queue, request: options.Request, workerID: options.WorkerID,
+		queue: options.Queue, admit: options.Admit, request: options.Request, workerID: options.WorkerID,
 		lease: options.Lease, budget: options.Budget, interval: options.Interval,
 		clock: options.Clock, logger: options.Logger, zone: options.DefaultTimezone,
 	}, nil
@@ -212,6 +220,14 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	// so the next time always belongs to what is published. Only that time is
 	// stored: a restart finds it as it was.
 	next = service.pollTimes(due, version.Document, node).Next(dueAt(due, now), now)
+	// Asked before the poll and not for each of its items. Refused in the middle,
+	// the poll would be repeated, and those it queued already would run twice.
+	// What there is stays with the service until the next poll that may start
+	// runs. The first poll starts none: it notes where to begin, which has to be
+	// when the workflow was activated.
+	if due.Cursor.Cursor != "" && service.admit(ctx, due.Cursor.TenantID) != nil {
+		return 0, service.cursors.Postpone(ctx, due, next, service.workerID, triggerproblem.None)
+	}
 	budget, cancel := context.WithTimeout(ctx, service.budget)
 	defer cancel()
 	backlog := false

@@ -376,7 +376,8 @@ func (handler *Executions) Register(api huma.API) {
 			"the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own " +
 			"workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still " +
 			"queued or running is refused with 409, and so is one " +
-			"waiting on an approval: retrying it would run the same input beside itself.",
+			"waiting on an approval: retrying it would run the same input beside itself. " +
+			"A retry that counts towards the month is refused like any such run: " + monthlyLimitDoc,
 		Tags: []string{"Executions"},
 	}, handler.Retry)
 	huma.Register(api, huma.Operation{

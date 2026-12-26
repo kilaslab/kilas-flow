@@ -678,7 +678,7 @@ export class ChatWidget {
                 if (status === 415)
                     return t.errorUnsupportedMedia;
                 if (status === 429)
-                    return t.errorRateLimited;
+                    return info.code === 'monthly_execution_limit_reached' ? t.errorUnavailable : t.errorRateLimited;
                 if (status >= 500)
                     return t.errorServer;
                 return t.errorGeneric;
@@ -867,6 +867,8 @@ function errorInfo(error) {
             info.status = error.status;
         if (error.detail !== undefined)
             info.detail = error.detail;
+        if (error.code !== undefined)
+            info.code = error.code;
         return info;
     }
     // Not a failure of the request itself, so a mistake in the configuration

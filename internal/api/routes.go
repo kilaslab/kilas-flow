@@ -94,7 +94,11 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewSchedules(deps.Schedules, deps.Tenants).Register(v1)
 	handlers.NewVariables(deps.Variables, deps.Tenants).Register(v1)
 	handlers.NewOverviews(deps.Overview, deps.Tenants).Register(v1)
-	handlers.NewUsage(deps.Usage, deps.Tenants).Register(v1)
+	usage := handlers.NewUsage(deps.Usage, deps.Tenants)
+	if months, ok := deps.ExecutionController.(handlers.MonthlyRunsReader); ok {
+		usage.WithMonthlyRuns(months)
+	}
+	usage.Register(v1)
 	handlers.NewNotifications(deps.NotificationLog, deps.Tenants).Register(v1)
 	handlers.NewDatastores(deps.Datastores, deps.Tenants).WithIdempotency(deps.Idempotency).Register(v1)
 	handlers.NewEmbedSessions(deps.EmbedIssuer, deps.Workflows, deps.Tenants).

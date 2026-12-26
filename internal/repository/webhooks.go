@@ -677,6 +677,21 @@ func (store *GORMWorkflowStore) ClaimDeliveryRecord(ctx context.Context, tenantI
 	return DeliveryClaim{ExecutionID: existing.ExecutionID, ExpiresAt: existing.ExpiresAt.UTC()}, false, nil
 }
 
+// DeliveryClaimed reports whether a delivery has a claim that has not expired. It
+// takes none.
+func (store *GORMWorkflowStore) DeliveryClaimed(ctx context.Context, tenantID, route, deliveryID string) (bool, error) {
+	if tenantID == "" {
+		return false, ErrTenantRequired
+	}
+	var claims int64
+	if err := store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
+		Where("tenant_id = ? AND route = ? AND delivery_id = ? AND expires_at >= ?", tenantID, route, deliveryID, time.Now().UTC()).
+		Count(&claims).Error; err != nil {
+		return false, fmt.Errorf("look for a delivery's claim: %w", err)
+	}
+	return claims > 0, nil
+}
+
 // RecordDeliveryExecution attaches the queued execution to a claim taken before
 // that execution existed.
 //

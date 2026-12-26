@@ -86,6 +86,28 @@ func (unwritten *unwrittenRuns) handedOver(run *FastRun) {
 	}
 }
 
+// each names the tenant's runs that have no row and are not with a recorder yet.
+func (unwritten *unwrittenRuns) each(tenantID string, name func(executionID string)) {
+	unwritten.mu.Lock()
+	defer unwritten.mu.Unlock()
+	for run, entry := range unwritten.runs {
+		if entry.tenantID == tenantID {
+			name(run.ID)
+		}
+	}
+}
+
+// each names the tenant's runs that wait to be written and have no row until then.
+func (recorder *fastRecorder) each(tenantID string, name func(executionID string)) {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	for _, entry := range recorder.pending[recorder.stored:] {
+		if record := entry.run.Record; record.TenantID == tenantID && !entry.prompt() && !entry.run.Withdrawn {
+			name(record.ID)
+		}
+	}
+}
+
 // answered are those of the tenant whose caller has its answer: the ones that
 // have ended, and the ones that go on.
 func (unwritten *unwrittenRuns) answered(tenantID string) (ended, going []<-chan struct{}) {

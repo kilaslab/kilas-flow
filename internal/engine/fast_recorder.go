@@ -49,6 +49,9 @@ type fastRecorder struct {
 	mu      sync.Mutex
 	room    sync.Cond
 	pending []pendingRun
+	// stored is how many of the first in pending are done with: a batch that is
+	// written in parts leaves when all of it is.
+	stored int
 	// prompt is how many of them were stored while they ran. They are written
 	// at once, with whatever waits beside them: until then a crash would have
 	// them run again.
@@ -219,6 +222,7 @@ func (recorder *fastRecorder) flush() bool {
 	// array behind it.
 	recorder.pending = append(make([]pendingRun, 0, rest), recorder.pending[settled:]...)
 	recorder.settled += uint64(settled)
+	recorder.stored = 0
 	prompt = prompt || recorder.settled < recorder.wanted
 	recorder.room.Broadcast()
 	recorder.mu.Unlock()
@@ -275,6 +279,7 @@ func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (
 	err := recorder.store.RecordFinished(ctx, runs)
 	cancel()
 	if err == nil {
+		recorder.done(len(batch))
 		return len(batch), true
 	}
 	// A full disk refuses the batch and still answers reads. Part of the batch
@@ -289,6 +294,7 @@ func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (
 		ctx, cancel := context.WithTimeout(limit, fastWriteTimeout)
 		defer cancel()
 		if err = recorder.store.RecordFinished(ctx, runs); err == nil {
+			recorder.done(1)
 			return 1, true
 		}
 		if recorder.refused != nil {
@@ -297,6 +303,7 @@ func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (
 		run := batch[0].run.Record
 		recorder.log.Error("a finished run of a fast endpoint could not be written",
 			"execution", run.ID, "workflow", run.WorkflowID, "tenant", run.TenantID, "error", err)
+		recorder.done(1)
 		return 1, true
 	}
 	middle := len(batch) / 2
@@ -306,6 +313,13 @@ func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (
 	}
 	second, reached := recorder.write(limit, batch[middle:])
 	return first + second, reached
+}
+
+// done notes that the next runs of a batch have their rows, or never will.
+func (recorder *fastRecorder) done(runs int) {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	recorder.stored += runs
 }
 
 // sizeOf is about what a run holds in memory.

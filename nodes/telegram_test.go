@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -608,6 +609,96 @@ func (stubQueue) QueueWebhook(context.Context, repository.WebhookBinding, json.R
 
 func (stubQueue) Get(context.Context, repository.TenantScope, string) (execution.Record, error) {
 	return execution.Record{ID: "exec-1"}, nil
+}
+
+// spentQueue has no runs left for the month until left is set.
+type spentQueue struct {
+	stubQueue
+	left   atomic.Bool
+	queued chan string
+	// once has the first run take the last one of the month.
+	once bool
+}
+
+func (queue *spentQueue) AdmitMonth(context.Context, string) error {
+	if queue.left.Load() {
+		return nil
+	}
+	return &execution.MonthlyLimitError{}
+}
+
+func (queue *spentQueue) QueueWebhook(_ context.Context, _ repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	queue.queued <- string(payload)
+	if queue.once {
+		queue.left.Store(false)
+	}
+	return execution.Record{ID: "exec-1"}, nil
+}
+
+// A workspace without runs left for the month asks Telegram for no updates, and has
+// them when it may start runs again.
+func TestABotWithoutRunsLeftLeavesItsUpdatesWithTelegram(t *testing.T) {
+	var fetched atomic.Int64
+	policy, server := telegramAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "getUpdates") && fetched.Add(1) == 1 {
+			_, _ = w.Write([]byte(`{"ok":true,"result":[{"update_id":1,"message":{"text":"a"}}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":[]}`))
+	})
+	t.Cleanup(nodes.TelegramAskAgainForTest(5 * time.Millisecond))
+	queue := &spentQueue{queued: make(chan string, 1)}
+	pollers := nodes.NewTelegramPollers(t.Context(), policy, queue)
+	if err := nodes.NewTelegramLifecycle(pollers).Create(t.Context(), telegramLifecycleContext(t, policy, server.URL, map[string]any{"delivery": "polling"})); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := fetched.Load(); got != 0 {
+		t.Errorf("fetched %d times without runs left", got)
+	}
+	queue.left.Store(true)
+	select {
+	case got := <-queue.queued:
+		if !strings.Contains(got, `"update_id":1`) {
+			t.Errorf("queued %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the update did not arrive once there were runs")
+	}
+}
+
+// The update that took the last run is confirmed before the poller pauses, or the
+// next process would be sent it again. What comes after it is not.
+func TestABotThatRanOutOfRunsConfirmsWhatItRan(t *testing.T) {
+	var highest atomic.Int64
+	policy, server := telegramAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var asked struct{ Offset, Timeout int64 }
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		if !strings.HasSuffix(r.URL.Path, "getUpdates") {
+			_, _ = w.Write([]byte(`{"ok":true,"result":[]}`))
+			return
+		}
+		highest.Store(max(highest.Load(), asked.Offset))
+		first := max(asked.Offset, 1)
+		_, _ = fmt.Fprintf(w, `{"ok":true,"result":[{"update_id":%d,"message":{"text":"a"}},{"update_id":%d,"message":{"text":"b"}}]}`, first, first+1)
+	})
+	t.Cleanup(nodes.TelegramAskAgainForTest(5 * time.Millisecond))
+	queue := &spentQueue{queued: make(chan string, 8), once: true}
+	queue.left.Store(true)
+	pollers := nodes.NewTelegramPollers(t.Context(), policy, queue)
+	if err := nodes.NewTelegramLifecycle(pollers).Create(t.Context(), telegramLifecycleContext(t, policy, server.URL, map[string]any{"delivery": "polling"})); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for highest.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := highest.Load(); got != 2 || len(queue.queued) != 1 {
+		t.Errorf("confirmed up to %d with %d runs, want the first update alone confirmed and run", got-1, len(queue.queued))
+	}
 }
 
 // panickingQueue panics on the first update it is given.

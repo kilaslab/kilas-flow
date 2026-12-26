@@ -7,7 +7,7 @@
  */
 
 /**
- * poll asks the service at intervals; connection holds a subscription open
+ * poll asks the service at intervals; connection holds a subscription open; call waits to be called or for its time, like a webhook or a schedule, and is listed only while the workspace has no runs left for the month
  */
 export type WorkflowTriggerResourceKind = typeof WorkflowTriggerResourceKind[keyof typeof WorkflowTriggerResourceKind];
 
@@ -15,4 +15,5 @@ export type WorkflowTriggerResourceKind = typeof WorkflowTriggerResourceKind[key
 export const WorkflowTriggerResourceKind = {
   poll: 'poll',
   connection: 'connection',
+  call: 'call',
 } as const;

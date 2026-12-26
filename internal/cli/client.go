@@ -309,6 +309,10 @@ func (c *Client) errorFor(method, path string, resp *http.Response, raw []byte) 
 		if detail := problemMessage(failure.Problem); detail != "" {
 			failure.Message = c.redactText(detail)
 		}
+		if resp.StatusCode == http.StatusTooManyRequests && bytes.Contains(raw, []byte(`"`+monthlyLimitCode+`"`)) {
+			// Not a rate: waiting a moment and trying again would go on for weeks.
+			return &ExitError{Code: ExitRefused, ErrCode: monthlyLimitCode, Status: failure.Status, Message: failure.Message, Problem: failure.Problem}
+		}
 
 		return failure
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -382,6 +383,9 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				handler.count(binding.TenantID, metrics.WebhookRefused)
 				return
 			}
+			if handler.formClosed(w, r, binding) {
+				return
+			}
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
 			writePage(w, http.StatusOK, page)
 			return
@@ -529,8 +533,13 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	if !handler.allowCaller(w, r, binding, countedFirst) {
 		return
 	}
-	// An upload a full queue would turn away is turned away before it is read.
+	// An upload that would be turned away is turned away before it is read. The
+	// month is asked about here only where it is sure to start a run: a form's
+	// second send and an endpoint's repeated key are known by what is read below.
 	if uploading && !handler.admitQueue(w, r, binding) {
+		return
+	}
+	if uploading && handler.triggers.Lookup(binding.NodeType).Page == nil && r.Header.Get(idempotencyKeyHeader) == "" && !handler.admitMonth(w, r, binding) {
 		return
 	}
 
@@ -767,7 +776,7 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 // r is the request on its unstopped context and released the request as the
 // server handed it over; see serveBinding for why both are needed.
 func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
-	if !handler.admitDelivery(w, r, released, binding) {
+	if !handler.admitDelivery(w, r, released, binding) || !handler.admitMonth(w, r, binding) {
 		return execution.Record{}, false
 	}
 	return handler.queueAdmitted(w, r, binding, payload, files)
@@ -775,7 +784,9 @@ func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.R
 
 // admitDelivery is the accept decision: it reports false when it answered
 // the caller itself, a stopping server or a full queue. Nothing has been
-// written anywhere yet, so a refused request leaves nothing behind.
+// written anywhere yet, so a refused request leaves nothing behind. A request
+// that starts a run, and not one that goes on with a waiting one, needs
+// admitMonth too.
 func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding) bool {
 	// A server that started to stop while the request was read turns it away
 	// with a retry hint, and a client that left is answered nothing.
@@ -823,6 +834,30 @@ type acceptance struct {
 	fast        bool
 }
 
+// namedDelivery is what tells a delivery from another one and from its repeat.
+type namedDelivery struct {
+	// id is empty for one that nothing names, and that is never a repeat.
+	id     string
+	window time.Duration
+	// replayGuarded is a signed one, which may not run twice, and fromPage one
+	// that a form's page sent.
+	replayGuarded, fromPage bool
+}
+
+func (handler *Handler) nameDelivery(r *http.Request, binding repository.WebhookBinding) namedDelivery {
+	named := namedDelivery{id: deliveryIdentifier(r, binding), window: handler.limits.DeliveryWindow}
+	signed, replayGuarded := signedDeliveryFrom(r)
+	formSend, fromPage := formSendFrom(r)
+	switch {
+	case replayGuarded:
+		named.id, named.window = signed.id, max(named.window, signed.window)
+	case fromPage:
+		named.id, named.window = formSend, max(named.window, formSendWindow)
+	}
+	named.replayGuarded, named.fromPage = replayGuarded, fromPage
+	return named
+}
+
 // acceptRun claims a delivery and starts its run.
 func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, run acceptance) (execution.Record, bool) {
 	// The run is stored then, or has it.
@@ -843,15 +878,8 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	// A verified timestamped signature identifies its request better than any
 	// header the sender sets, and is the one identifier a replay cannot
 	// change without the secret.
-	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
-	signed, replayGuarded := signedDeliveryFrom(r)
-	formSend, fromPage := formSendFrom(r)
-	switch {
-	case replayGuarded:
-		deliveryID, window = signed.id, max(window, signed.window)
-	case fromPage:
-		deliveryID, window = formSend, max(window, formSendWindow)
-	}
+	named := handler.nameDelivery(r, binding)
+	deliveryID, window, replayGuarded, fromPage := named.id, named.window, named.replayGuarded, named.fromPage
 	// The claim names the execution before it exists, so a server that dies
 	// between the two leaves a claim the retry can finish: it queues under the
 	// same ID, and only one of any number of requests can. The files of a chat
@@ -910,9 +938,15 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 			if claimErr == nil && !claimed && fromPage && !replayGuarded && retries < formSendRetries && handler.sendsAgain(r, binding, ownerID) {
 				// Claimed by the run that failed as well, so of two that
 				// send it again at once one is the repeat of the other.
+				again := formSendID(deliveryID, ownerID)
+				if refused := handler.monthUsed(r, binding); refused != nil && !handler.claimed(r, binding, again) {
+					// It arrived before, and would start a run all the same.
+					handler.refuseMonth(w, r, binding, refused)
+					return execution.Record{}, false
+				}
 				retries++
 				attempt = 0
-				deliveryID = formSendID(deliveryID, ownerID)
+				deliveryID = again
 				executionID, _ = repository.DeliveryExecution(pending)
 				continue
 			}
@@ -2641,17 +2675,25 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func problem(w http.ResponseWriter, status int, detail string) {
+	problemWith(w, status, detail, nil)
+}
+
+// problemWith is problem with members of its own, such as a code for a program to
+// tell it by.
+func problemWith(w http.ResponseWriter, status int, detail string, members map[string]any) {
 	if answer, held := w.(*keptAnswer); held {
 		// The boundary's word and not the workflow's.
 		answer.refusal = true
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	document := map[string]any{
 		"title":  http.StatusText(status),
 		"status": status,
 		"detail": detail,
-	})
+	}
+	maps.Copy(document, members)
+	_ = json.NewEncoder(w).Encode(document)
 }
 
 // Extract returns the routable webhook triggers in a document.
@@ -2972,6 +3014,99 @@ func (handler *Handler) admitQueue(w http.ResponseWriter, r *http.Request, bindi
 	w.Header().Set("Retry-After", "30")
 	problem(w, http.StatusTooManyRequests, "Too many runs are waiting for this workspace. Try again later.")
 	return false
+}
+
+// monthAdmitter bounds how many runs one tenant has a month. The engine service
+// implements it; a runner that does not is never refused.
+type monthAdmitter interface {
+	AdmitMonth(ctx context.Context, tenantID string) error
+}
+
+// MonthlyLimitCode is the code of a request refused because the workspace has
+// used its runs for the month.
+const MonthlyLimitCode = "monthly_execution_limit_reached"
+
+// admitMonth answers 429 and reports false when the binding's tenant has used its
+// runs for the month. It comes before every new run, and before anything is
+// claimed for it. A reply to a run that waits is not asked: runs under way finish.
+// Nor is a delivery that arrived before, which starts none: its sender gets the
+// answer that a repeat gets.
+//
+// There is no Retry-After. The month can have weeks to go, and a sender that
+// obeys the header would keep one request that long; without it, senders try
+// again on their own terms, as they do when the limit was raised.
+func (handler *Handler) admitMonth(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	refused := handler.monthUsed(r, binding)
+	if refused == nil || handler.arrivedBefore(r, binding) {
+		return true
+	}
+	handler.refuseMonth(w, r, binding, refused)
+	return false
+}
+
+func (handler *Handler) refuseMonth(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, refused *execution.MonthlyLimitError) {
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	if handler.triggers.Lookup(binding.NodeType).Page != nil && wantsPage(r) {
+		// Whoever fills in a form has nothing to do with the plan of its owner.
+		writeMessage(w, r, http.StatusTooManyRequests, "Form unavailable",
+			"This form is not taking answers at the moment. Yours were not sent. Please try again later.", false)
+		return
+	}
+	problemWith(w, http.StatusTooManyRequests, "This workspace has used its runs for this month.",
+		map[string]any{"code": MonthlyLimitCode, "resetsAt": refused.ResetsAt})
+}
+
+// monthUsed is the limit that the binding's tenant has reached, or nil.
+func (handler *Handler) monthUsed(r *http.Request, binding repository.WebhookBinding) *execution.MonthlyLimitError {
+	admitter, ok := handler.runner.(monthAdmitter)
+	if !ok {
+		return nil
+	}
+	refused, _ := errors.AsType[*execution.MonthlyLimitError](admitter.AdmitMonth(r.Context(), binding.TenantID))
+	return refused
+}
+
+// formClosed answers whoever opens a form of a workspace that has used its runs for
+// the month, before they fill it in for nothing.
+func (handler *Handler) formClosed(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	if handler.monthUsed(r, binding) == nil {
+		return false
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	writeMessage(w, r, http.StatusTooManyRequests, "Form unavailable",
+		"This form is not taking answers at the moment. Please try again later.", false)
+	return true
+}
+
+// claimReader is a store that tells whether a delivery has been claimed.
+type claimReader interface {
+	DeliveryClaimed(ctx context.Context, tenantID, route, deliveryID string) (bool, error)
+}
+
+var _ claimReader = (*repository.GORMWorkflowStore)(nil)
+
+// arrivedBefore reports a delivery that was taken already.
+func (handler *Handler) arrivedBefore(r *http.Request, binding repository.WebhookBinding) bool {
+	return handler.claimed(r, binding, handler.nameDelivery(r, binding).id)
+}
+
+func (handler *Handler) claimed(r *http.Request, binding repository.WebhookBinding, deliveryID string) bool {
+	reader, ok := handler.bindings.(claimReader)
+	if !ok || deliveryID == "" {
+		return false
+	}
+	claimed, err := reader.DeliveryClaimed(r.Context(), binding.TenantID, binding.Route, deliveryID)
+	if err != nil {
+		handler.logger.Warn("a delivery's claim could not be read", "route", binding.Route, "error", err)
+	}
+	return claimed
+}
+
+// admitNewRun is what a request asks that may start a run and nothing else. Who
+// asks it does not go by a delivery's header, so one that arrived before is no
+// repeat for it.
+func (handler *Handler) admitNewRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	return handler.admitMonth(w, r, withoutDeliveryHeader(binding)) && handler.admitQueue(w, r, binding)
 }
 
 // RequestHeaders is a request's headers as an item carries them: one value

@@ -75,7 +75,7 @@ func (handler *Events) Register(api huma.API) {
 			"one request reaches every listening workflow, where a webhook route is per workflow and POST /workflows/{id}/run " +
 			"runs the latest revision and ignores activation. The response names what ran. An event nobody listens for is " +
 			"accepted and matches nothing. Send Idempotency-Key to make a retry safe; without one, an eventId in the body is " +
-			"the idempotency key, and deduplicates per workflow either way. " + idempotencyKeyDoc,
+			"the idempotency key, and deduplicates per workflow either way. " + monthlyLimitDoc + " " + idempotencyKeyDoc,
 		Tags: []string{"Events"},
 	}, handler.Publish)
 	huma.Register(api, huma.Operation{
@@ -295,6 +295,9 @@ func publishEventResult(result hostevents.Result) PublishEventResult {
 // and says when, as a webhook does. The workflows before it may have their run
 // already, so the answer does not say that nothing ran.
 func (handler *Events) problem(ctx context.Context, err error) error {
+	if problem := monthlyLimitProblem(err); problem != nil {
+		return problem
+	}
 	if errors.Is(err, repository.ErrUnavailable) {
 		return huma.ErrorWithHeaders(
 			unavailableProblem(ctx, "A workflow that listens for this event could not be read. Send the event again with the same eventId or Idempotency-Key.", err),

@@ -166,6 +166,8 @@ type sessionRunner struct {
 	script func(runner *sessionRunner, record *execution.Record, resumed bool)
 	// queueFull refuses admission as a tenant at its queue bound is.
 	queueFull bool
+	// noRunsLeft refuses a run as a tenant that has used the month's is.
+	noRunsLeft bool
 	// queueErr, waitErr, getErr and timedOutErr fail QueueWebhook, ActiveWait,
 	// Get and ChatWaitTimedOut.
 	queueErr, waitErr, getErr, timedOutErr error
@@ -182,6 +184,15 @@ func (runner *sessionRunner) AdmitWebhook(context.Context, string) error {
 	defer runner.mu.Unlock()
 	if runner.queueFull {
 		return execution.ErrTenantQueueFull
+	}
+	return nil
+}
+
+func (runner *sessionRunner) AdmitMonth(context.Context, string) error {
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	if runner.noRunsLeft {
+		return &execution.MonthlyLimitError{}
 	}
 	return nil
 }
@@ -799,6 +810,36 @@ func TestRespondToChatSendsWhatWasSaidBeforeTheDeadline(t *testing.T) {
 	}
 	if last := chunks[len(chunks)-1]; last["type"] != "error" {
 		t.Errorf("last chunk = %v, want the timeout's error", last)
+	}
+}
+
+// Without runs left for the month a conversation that is under way goes on, and
+// no other begins.
+func TestRespondToChatAnswersAWaitingRunWithoutRunsLeft(t *testing.T) {
+	t.Parallel()
+	handler, runner, bindings := newSessionChatWithStore(func(runner *sessionRunner, record *execution.Record, resumed bool) {
+		if resumed {
+			record.Status = execution.StatusSucceeded
+			return
+		}
+		runner.pause(record, "ask", "Sure?", map[string]any{}, time.Now().Add(time.Hour))
+	})
+	sendChat(t, handler, "s1", "hi")
+	runner.mu.Lock()
+	runner.noRunsLeft = true
+	runner.mu.Unlock()
+	if reply := sendChat(t, handler, "s1", "yes"); reply.Code != http.StatusOK {
+		t.Errorf("a reply to a waiting run = %d %s", reply.Code, reply.Body)
+	}
+	if queued, resumed := runner.counts(); queued != 1 || resumed != 1 {
+		t.Errorf("%d runs were started and %d resumed, want one of each", queued, resumed)
+	}
+	fresh := sendChat(t, handler, "s2", "hello")
+	if fresh.Code != http.StatusTooManyRequests || !strings.Contains(fresh.Body.String(), MonthlyLimitCode) {
+		t.Errorf("a new conversation = %d %s, want 429", fresh.Code, fresh.Body)
+	}
+	if owner, found := bindings.claim(ChatCaller{}, "s2"); found {
+		t.Errorf("the refused message left a claim (pointing at %q)", owner)
 	}
 }
 

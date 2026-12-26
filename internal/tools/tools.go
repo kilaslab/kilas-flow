@@ -47,6 +47,9 @@ type Runner interface {
 	// AdmitWebhook refuses a tenant whose queue is full with
 	// execution.ErrTenantQueueFull.
 	AdmitWebhook(ctx context.Context, tenantID string) error
+	// AdmitMonth refuses a tenant that has used its runs for the month with an
+	// *execution.MonthlyLimitError.
+	AdmitMonth(ctx context.Context, tenantID string) error
 }
 
 // Answers waits for what a run answers. *webhook.Answers satisfies it.
@@ -133,6 +136,9 @@ func (service *Service) Start(ctx context.Context, tenant repository.TenantScope
 	payload, err := json.Marshal(map[string]any{"input": input, "context": extra})
 	if err != nil {
 		return "", fmt.Errorf("encode the call of tool %q: %w", name, err)
+	}
+	if err := service.runner.AdmitMonth(ctx, tenant.ID); err != nil {
+		return "", err
 	}
 	if err := service.runner.AdmitWebhook(ctx, tenant.ID); err != nil {
 		return "", err
