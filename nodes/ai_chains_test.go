@@ -339,6 +339,24 @@ func TestTextClassifierFallsBackToTheNamedCategory(t *testing.T) {
 	}
 }
 
+// TestTextClassifierFallbackIsNotForAModelThatIsDown: the fallback category is
+// for a text the model could not classify. A model that refuses the key said
+// nothing about the text, and sending every item there would look like success.
+func TestTextClassifierFallbackIsNotForAModelThatIsDown(t *testing.T) {
+	t.Parallel()
+
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "bad key", http.StatusUnauthorized)
+	}))
+	defer provider.Close()
+	_, err := runChainKind(t, nodes.TextClassifierNodeType, classifierParameters(map[string]any{
+		"options": map[string]any{"fallbackCategory": "question"},
+	}), provider.URL, workflow.Item{JSON: map[string]any{"ticket": "asdfgh"}})
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("Execute() error = %v, want the refusal", err)
+	}
+}
+
 // TestTextClassifierFailsNamedWithoutAFallback pins the other half of the
 // fallback contract.
 func TestTextClassifierFailsNamedWithoutAFallback(t *testing.T) {

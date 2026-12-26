@@ -1966,8 +1966,18 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		NodeID: ir.ID, Name: string(ai.EventAgentFailed),
 		Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempts, Model: model.name, Error: lastErr.Error()}),
 	})
-	return workflow.Item{}, fmt.Errorf("node %q: output did not match the required format: %w", ir.Name, lastErr)
+	return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, &answerFormatError{lastErr})
 }
+
+// answerFormatError is a model that answered every time, never in the
+// required format: the failure is the answer's, not the call's.
+type answerFormatError struct{ reason error }
+
+func (err *answerFormatError) Error() string {
+	return "output did not match the required format: " + err.reason.Error()
+}
+
+func (err *answerFormatError) Unwrap() error { return err.reason }
 
 // chainMessagesForItem builds one item's prompt: the ordered message rows
 // first, then the user message from the field or the defined text, carrying
