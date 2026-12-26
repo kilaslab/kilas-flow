@@ -3,6 +3,10 @@ package freshcache
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -150,6 +154,81 @@ func TestPeekNeverWaitsAndPutFillsIt(t *testing.T) {
 	if _, found := cache.Peek(context.Background(), "other", load); found {
 		t.Error("Peek handed out an old value")
 	}
+}
+
+func TestValuesThatTakeTooMuchTogetherMakeRoomOldestFirst(t *testing.T) {
+	t.Parallel()
+	cache, now, _, _ := fixture(100)
+	cache.Holding(10, func(value int64) int64 { return value })
+	kept := func() string {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		total := int64(0)
+		for _, found := range cache.values {
+			total += found.size
+		}
+		if total != cache.held || total > 10 {
+			t.Errorf("the cache counts %d, holds %d and may hold 10", cache.held, total)
+		}
+		return strings.Join(slices.Sorted(maps.Keys(cache.values)), " ")
+	}
+	get := func(key string, value int64) {
+		t.Helper()
+		got, err := cache.Get(context.Background(), key, func(context.Context) (int64, error) { return value, nil })
+		if err != nil || got != value {
+			t.Errorf("Get(%s) = %d, %v, want %d", key, got, err, value)
+		}
+		now.forward(time.Millisecond)
+	}
+	get("a", 4)
+	get("b", 4)
+	get("c", 4)
+	if got := kept(); got != "b c" {
+		t.Errorf("kept %q, want the two read last", got)
+	}
+	// One that takes everything is handed out, but does not push out the rest.
+	get("whole", 11)
+	if got := kept(); got != "b c" {
+		t.Errorf("kept %q, want what was there before", got)
+	}
+	cache.Put("d", 9)
+	if got := kept(); got != "d" {
+		t.Errorf("kept %q, want d alone", got)
+	}
+	cache.Put("d", 1)
+	get("e", 9)
+	if got := kept(); got != "d e" {
+		t.Errorf("kept %q, want both now that d takes less", got)
+	}
+}
+
+// Values come, are read again and go from many goroutines at once, and the count
+// stays that of what is there.
+func TestTheCountIsThatOfWhatIsKept(t *testing.T) {
+	t.Parallel()
+	cache := New[int64](time.Millisecond, 8).Holding(100, func(value int64) int64 { return value })
+	var readers sync.WaitGroup
+	for reader := range int64(8) {
+		readers.Go(func() {
+			for turn := range int64(500) {
+				_, _ = cache.Get(context.Background(), strconv.FormatInt((turn+reader)%12, 10), func(context.Context) (int64, error) {
+					if turn%7 == 0 {
+						return 0, errors.New("no answer")
+					}
+					return 1 + (turn*reader)%60, nil
+				})
+				if turn%50 == 0 {
+					cache.Put("put", turn%90)
+				}
+			}
+		})
+	}
+	readers.Wait()
+	eventually(t, "the cache counts what it no longer holds", func() bool {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		return len(cache.values) == 0 && cache.held == 0
+	})
 }
 
 func TestAValueNobodyUsesIsForgotten(t *testing.T) {
