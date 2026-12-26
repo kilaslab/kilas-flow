@@ -216,7 +216,7 @@ runs waiting, 10,000 by default. If the server restarts the caller, the backgrou
 started twice. A retry of the whole caller starts it again.
 
 If the server dies while the caller waits, the caller begins again and starts the sub-workflow
-again, in a run of its own. The first one ends with `execution.crashed`.
+again, as another run. The first one ends as `cancelled`, with the code `execution.crashed`.
 
 A workflow that calls itself, also through others, is refused. A chain may be 16 workflows
 deep.

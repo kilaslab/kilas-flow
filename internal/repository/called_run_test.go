@@ -1,6 +1,7 @@
 package repository_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ import (
 func TestACalledRunIsNotTakenOver(t *testing.T) {
 	eachDriver(t, func(t *testing.T, db *database.DB) {
 		tenant := repository.TenantScope{ID: "drv-called"}
-		workflows, store := repository.NewWorkflowStore(db.DB), repository.NewExecutionStore(db.DB)
+		workflows, store := repository.NewWorkflowStore(db.DB), repository.NewExecutionStore(db.DB).WithOutbox(subscribeAll(tenant.ID, "https://host.example/hooks"))
 		saved, err := workflows.SaveDraft(t.Context(), tenant, workflow.Document{
 			SchemaVersion: workflow.CurrentSchemaVersion, ID: "drv_wf_called", Name: "Called",
 			Nodes:       []workflow.Node{{ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}},
@@ -94,13 +95,18 @@ func TestACalledRunIsNotTakenOver(t *testing.T) {
 		if record, found := claim(time.Now().Add(time.Minute)); found {
 			t.Errorf("claimed %q too", record.ID)
 		}
+		// Nobody is alarmed by what the caller repairs.
+		alarms := outboxRows(t, db, tenant.ID)
 		for what, id := range map[string]string{"called": called, "called by that": deeper, "whose caller failed since": late} {
 			record, err := store.Get(t.Context(), tenant, id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), "execution.crashed") || record.FinishedAt == nil {
-				t.Errorf("the run %s is %s with %s, want it ended as crashed", what, record.Status, record.Error)
+			if record.Status != execution.StatusCancelled || !strings.Contains(string(record.Error), "execution.crashed") || record.FinishedAt == nil {
+				t.Errorf("the run %s is %s with %s, want it cancelled as crashed", what, record.Status, record.Error)
+			}
+			if slices.ContainsFunc(alarms, func(row repository.OutboundEvent) bool { return row.SubjectID == id }) {
+				t.Errorf("the host was told of the run %s", what)
 			}
 		}
 	})
