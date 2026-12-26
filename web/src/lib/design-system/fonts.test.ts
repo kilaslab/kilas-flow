@@ -85,15 +85,16 @@ beforeAll(async () => {
 describe('the faces the build ships', () => {
 	it('declares the two families the tokens name, and no other', () => {
 		expect(familyOf('--kf-font-sans')).toBe('Atkinson Hyperlegible Next Variable');
-		expect(familyOf('--kf-font-mono')).toBe('Atkinson Hyperlegible Mono Variable');
+		expect(familyOf('--kf-font-mono')).toBe('JetBrains Mono Variable');
 		expect(new Set(faces.map((face) => face.family))).toEqual(new Set([familyOf('--kf-font-sans'), familyOf('--kf-font-mono')]));
 	});
 
 	it('falls back to the system faces, then to a generic, for the scripts the fonts lack', () => {
 		expect(appTokenSheet().scales.get('--kf-font-sans')).toMatch(/, system-ui, .*, sans-serif$/);
 		expect(appTokenSheet().scales.get('--kf-font-mono')).toMatch(/, ui-monospace, .*, monospace$/);
-		// Thai, Vietnamese, Cyrillic and Chinese, one letter each.
-		for (const letter of 'กệж中') expect(facesFor(letter), letter).toEqual([]);
+		// Thai and Chinese; the code face alone has Vietnamese, Cyrillic and Greek.
+		for (const letter of 'ก中') expect(facesFor(letter), letter).toEqual([]);
+		for (const letter of 'ệжλ') expect(facesFor(letter).map((face) => face.family), letter).toEqual([familyOf('--kf-font-mono')]);
 	});
 
 	it('covers the weights 400, 500 and 600 from one variable file and never hides text while it loads', () => {
@@ -119,7 +120,7 @@ describe('the faces the build ships', () => {
 	it('costs a Latin page at most 120 KB, both families, and Latin Extended text no more', () => {
 		// English and Indonesian copy, and the punctuation the messages use.
 		const latin = facesFor('Jalankan otomasi 0123456789 — “…” · × é');
-		expect(latin.map((face) => face.family).sort()).toEqual([familyOf('--kf-font-mono'), familyOf('--kf-font-sans')]);
+		expect(latin.map((face) => face.family).sort()).toEqual([familyOf('--kf-font-sans'), familyOf('--kf-font-mono')].sort());
 		expect(bytes(latin)).toBeGreaterThan(0);
 		expect(bytes(latin)).toBeLessThanOrEqual(BUDGET);
 		expect(bytes(facesFor('Zażółć gęślą jaźń'))).toBeLessThanOrEqual(BUDGET);
@@ -148,6 +149,25 @@ describe('digits (criterion 4 relies on these)', () => {
 	});
 });
 
+describe('what the code face draws', () => {
+	const ink = (text: string) => {
+		const face = facesFor('0').find((candidate) => candidate.family === familyOf('--kf-font-mono') && candidate.style === 'normal')!;
+		const font = readWoff2(files.get(face.files[0].split('/').pop()!)!);
+		return [...text].map((character) => font.advance(font.glyph(character)));
+	};
+
+	// The coloured copy of an expression lies on the box's own text only while
+	// every character an expression is made of is one width.
+	it('gives every printable ASCII character one width', () => {
+		const printable = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index)).join('');
+		expect(new Set(ink(printable)).size).toBe(1);
+	});
+
+	it('is not asked to join operators into one sign', () => {
+		expect(css).toMatch(/\.font-mono\s*\{[^}]*font-feature-settings:/);
+	});
+});
+
 describe('the font licences', () => {
 	const manifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as Record<string, Record<string, string>>;
 	const packages = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).filter((name) => name.startsWith('@fontsource'));
@@ -158,7 +178,7 @@ describe('the font licences', () => {
 			const directory = new URL(`../../../node_modules/${name}/`, import.meta.url);
 			expect(JSON.parse(readFileSync(new URL('package.json', directory), 'utf8')).license).toBe('OFL-1.1');
 			const licence = readFileSync(new URL('LICENSE', directory), 'utf8');
-			expect(licence).toMatch(/^Copyright .*Atkinson Hyperlegible/);
+			expect(licence).toMatch(/^Copyright .*(Atkinson Hyperlegible|JetBrains Mono)/);
 			expect(licence).toContain('SIL OPEN FONT LICENSE Version 1.1');
 			// Written by scripts/vendor-docs.mjs on install and before each
 			// build; everything in static/ is embedded in the binary.

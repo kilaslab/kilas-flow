@@ -109,6 +109,8 @@
 
 	function follow() {
 		caret = control?.selectionStart ?? value.length;
+		// Safari moves a one-line box along with its caret without a scroll event.
+		scrolled();
 	}
 
 	function typed(event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
@@ -220,7 +222,7 @@
 	{:else}
 		<input bind:this={control} aria-label={label} {value} class={cn(LINE, className, coloured && UNDER)} oninput={typed} {...shared} />
 		{#if coloured}
-			<div aria-hidden="true" data-template-colours class={cn(LINE, className, OVER, 'flex items-center')}><div bind:this={copy} class="min-w-0 flex-1 overflow-hidden whitespace-pre"><TemplateColours pieces={templatePieces(drawn)} /></div></div>
+			<div aria-hidden="true" data-template-colours class={cn(LINE, className, OVER, 'flex items-center')}><div bind:this={copy} class="min-w-0 flex-1 overflow-hidden whitespace-pre"><TemplateColours pieces={templatePieces(drawn)} /><span class="inline-block w-2"></span></div></div>
 		{/if}
 	{/if}
 	{#if shown}
@@ -255,6 +257,14 @@
 	   wins. The calc adds the box's own padding and border. */
 	textarea {
 		field-sizing: content;
+	}
+	/* The coloured copy is hidden then, and Firefox would keep the box's text
+	   transparent. */
+	@media (forced-colors: active) {
+		textarea,
+		input {
+			color: FieldText;
+		}
 	}
 	textarea:not([style*=' height:']) {
 		min-height: calc(var(--box-rows) * 1lh + 0.5rem + 2px);

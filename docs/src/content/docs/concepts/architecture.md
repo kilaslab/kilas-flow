@@ -74,9 +74,10 @@ connection types, `typeVersion` as a JSON number, and `__rl` in a resource locat
 
 The API reference at `/docs` and the editor's fonts are part of the program, so both work without
 internet. A strict `Content-Security-Policy` blocks what the reference page would still load. The
-fonts are Atkinson Hyperlegible, under the SIL Open Font License 1.1. Their licences are served at
+fonts are Atkinson Hyperlegible Next and, for expressions and code, JetBrains Mono, both under the
+SIL Open Font License 1.1. Their licences are served at
 `/vendor/fonts/atkinson-hyperlegible-next-LICENSE.txt` and
-`/vendor/fonts/atkinson-hyperlegible-mono-LICENSE.txt`.
+`/vendor/fonts/jetbrains-mono-LICENSE.txt`.
 
 ## Package map
 
