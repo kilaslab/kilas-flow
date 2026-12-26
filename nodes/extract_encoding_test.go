@@ -38,6 +38,12 @@ func TestExtractFromFileReadsTextFilesAsProgramsWriteThem(t *testing.T) {
 		}
 	}
 
+	// A UTF-8 file that was cut inside a letter keeps the others.
+	cut := spreadsheetFile{name: "places.csv", mediaType: "text/csv", contents: []byte(table + "2,Zo\xc3")}
+	if got := extractedRows(t, map[string]any{"operation": "csv"}, cut); len(got) != 2 || got[0]["place"] != "Café Zoë" {
+		t.Errorf("a file cut inside a letter: rows = %#v, want the first one whole", got)
+	}
+
 	json := spreadsheetFile{name: "a.json", mediaType: "application/json", contents: []byte("\xef\xbb\xbf{\"a\":1}")}
 	if got := extractedRows(t, map[string]any{"operation": "json", "destinationKey": "data"}, json); !reflect.DeepEqual(got[0]["data"], map[string]any{"a": float64(1)}) {
 		t.Errorf("json = %#v, want its object", got)

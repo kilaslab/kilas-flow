@@ -350,7 +350,7 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 		if err != nil {
 			return nil, err
 		}
-		if !utf8.Valid(payload) {
+		if !utf8.Valid(payload) && !mostlyUTF8(payload) {
 			// Excel's plain "CSV" is saved in the computer's code page. It is
 			// Windows-1252 in most of the world; as UTF-8 every letter outside
 			// ASCII would be lost.
@@ -409,6 +409,24 @@ func fileText(ctx context.Context, payload []byte) ([]byte, error) {
 		return decodeFileText(ctx, payload, unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM))
 	}
 	return payload, nil
+}
+
+// mostlyUTF8 tells UTF-8 with a broken letter or two, such as a file that was cut
+// off, from text in a code page, which hardly ever has a whole UTF-8 letter
+// outside ASCII. Read as Windows-1252, all of the first's letters would be wrong.
+func mostlyUTF8(payload []byte) bool {
+	whole, broken := 0, 0
+	for at := 0; at < len(payload); {
+		letter, size := utf8.DecodeRune(payload[at:])
+		switch {
+		case letter == utf8.RuneError && size == 1:
+			broken++
+		case size > 1:
+			whole++
+		}
+		at += size
+	}
+	return whole > broken
 }
 
 // decodeFileText turns a file in another encoding into UTF-8. A byte takes up
