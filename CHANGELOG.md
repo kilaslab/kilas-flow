@@ -46,8 +46,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
 - Steps after a Merge that 0.1.0 skipped now run: look at active workflows that send, pay or delete there.
 - A Merge that is switched off passes its first input on; it ended its branch.
-- `/mcp` answers AI agents, with a scoped key only; limit it like `/api`, or set `mcp.enabled: false`.
+- `/mcp` answers AI agents that bring a scoped key; limit it like `/api`, or set `mcp.enabled: false`.
 - An expression that holds over 128 MiB fails its node; `execution.expression_memory_mb` raises it.
+- A run whose data does not fit the server's memory fails at that step; `execution.run_memory_mb` raises it.
+- In a container below 128 MiB, 4 workflows run at once, no longer 10, unless `execution.max_concurrent` is set.
 - A Code node gets half the memory of a container under 2 GiB; `code.javascript_heap_ceiling_mb` raises it.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
 - A SQLite path with a `#` in it is refused; the message says which file to move.
@@ -102,9 +104,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
-- **AI agents can build and run your workflows.** Your server answers them at `/mcp`. One
-  plugin for Claude Code, OpenClaw, Codex, Grok and Hermes teaches an agent which jobs to
-  hand over. **Connect an AI agent** in Settings makes a limited key and shows the command.
+- **AI agents can build and run your workflows.** A server that asks for a
+  sign-in answers them at `/mcp`. A plugin for Claude Code, OpenClaw, Codex and Grok, and a
+  skill for Hermes, teach an agent which jobs to hand over. **Connect an AI agent** in
+  Settings makes a limited key and shows the command.
   See the [guide](docs/src/content/docs/guides/connect-an-ai-agent.md).
 - **Claude, ChatGPT and other apps can connect by signing in** (`mcp.oauth`, off by default).
   You choose what each app may do, and disconnect it in Settings. Migration `000068_oauth_apps`.
@@ -112,6 +115,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   itself, and no others. The list of keys says what each may do.
 - `kilasflow node search "send a message"` finds the node for a job, also as an MCP tool, and
   `kilasflow mcp --tools agent` offers a small set of tools with shorter answers.
+- **A limit for the data of large runs.** They share a part of the server's memory
+  (`execution.run_memory_mb`) and take turns, and a run that needs more fails at that step
+  with a message that says so, while the others go on. Runs with little data never wait. See
+  [Runs with much data](docs/src/content/docs/operate/limits.md#runs-with-much-data).
+- The editor shows how large a step's data is when it is too much to show, and downloads the
+  whole run. `GET /executions/{id}?maxDataBytes=` leaves out the largest data, and `omitted`
+  says what is missing.
 - **A trigger that cannot do its work says so in the editor**, with what is wrong and when it
   is tried again, and the list of workflows shows **Trigger failing**. This covers mail,
   Google, RSS, RabbitMQ and Kafka triggers. Also `GET /workflows/{id}/triggers` and
@@ -2129,9 +2139,22 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **A run whose server died starts again within about a minute.** It took four. Runs that were
   cut off twice make their last attempt one after another, so one that brings the server down
   no longer takes the others with it. Migration `000069_execution_reclaimed_at`.
-- **Large lists take less time in expressions.** Over 3,000 rows, `map`, `filter` and `sort` take
-  half the time or less, and a report that `reduce` builds from 10,000 rows takes 10
-  milliseconds instead of 9 seconds.
+- **KilasFlow fits small containers better.** It uses no more CPUs and script processes than
+  their memory allows, large runs take turns, and opening a large run or going on after a Wait
+  takes much less memory. We recommend 256 MiB for real use. See
+  [Small pods](docs/src/content/docs/operate/deployment.md#small-pods).
+- **On a busy server, small runs go before older large ones** of the same workspace. A run with
+  much data can start up to a minute later for that.
+- A queued run that other large runs left no memory for starts again, for up to 30 minutes,
+  unless it already did something outside, such as an HTTP Request.
+- Large request bodies are read in turns. One that gets no turn is answered `503` with
+  `Retry-After`, and nothing ran. A caller who takes nothing of a large answer is cut off.
+- A run that waits with much data is saved in less space. An older version cannot go on with it.
+- A live event with more than 1 MB of data comes without it. Read the run for the data.
+- An idle server uses less CPU, and starts new work as fast as before.
+- On SQLite, a long queue no longer slows down taking the next run.
+- **Large lists take less time in expressions**, in `map`, `filter`, `sort`, `unique()` and a text
+  that `reduce` builds row by row.
 - An expression ends when its node's time is up or its run is cancelled.
 - A Merge that is switched off passes its first input on. It ended its branch.
 - Without `code.javascript_heap_ceiling_mb`, a script may use half the container's memory
@@ -2871,6 +2894,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   properties, such as `confirm`, and no longer of flags.
 - `editor.run()` in an embedded editor says why when it starts nothing. It answered `ok`.
 - The server no longer warns at boot about the CLI's own variables, such as `KILASFLOW_TOKEN`.
+- A Wait whose saved state cannot be read no longer holds up the ones after it.
+- Large numbers stay as they are written where a run's data is masked.
 - A panic in a database driver no longer leaves a connection open on the MySQL server.
 - **`$('Node').item` finds its item behind a node that a loop leads back to**, such as an HTTP
   Request that is tried again, and behind the error output of a Database Transaction. The run
@@ -3683,6 +3708,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **A service named in `outbound.allowed_private_endpoints` always gets its host name as the
   list has it.** In 0.1.0 the `Host` header could differ from it, which could mislead a service
   that decides by that header.
+- A credential that somebody changes while a person signs in to it with **Connect** is refused,
+  and Connect has to be pressed again. 0.1.0 used the sign-in for the changed credential.
 - **A Coding Agent's confinement covers file attributes and other processes'
   settings.** A run changes the mode, the owner and the times of files in its own
   folders only, and it opens no terminal.

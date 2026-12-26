@@ -156,7 +156,8 @@ Change the workflow's limit under **Execution timeout** in **Workflow settings**
 reads its own settings at start.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
-first. An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
+first. On a busy server, small runs go [before older ones with much
+data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming
 

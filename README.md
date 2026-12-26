@@ -156,7 +156,8 @@ A default install has 165 node types.
   editing and publishing workflows, table rows, schedules, credentials, endpoints
   and tenants.
 - A running server answers AI agents at `/mcp`, with a key you limit. There is a plugin
-  for Claude Code, OpenClaw, Codex, Grok and Hermes, and Claude and ChatGPT can sign in
+  for Claude Code, OpenClaw, Codex and Grok, a skill for Hermes, and Claude and ChatGPT
+  can sign in
   ([guide](https://kilaslab.github.io/kilas-flow/guides/connect-an-ai-agent/)).
 
 **Operations**
@@ -166,6 +167,8 @@ A default install has 165 node types.
 - Tested by upgrading a filled 0.1.0, by killing servers, workers and databases
   while they work, and by hours of load. The lost and doubled work that found is
   fixed.
+- Large runs share a set part of the memory and take turns, and small containers get
+  [a guide of their own](https://kilaslab.github.io/kilas-flow/operate/deployment/#small-pods).
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.
 - Security hardening across expressions, outbound requests, webhooks, embed
   sessions and credentials; see the Security sections of the changelog.

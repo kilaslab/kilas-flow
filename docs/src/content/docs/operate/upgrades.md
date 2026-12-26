@@ -202,6 +202,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   or give the container more.
 - [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
   each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
+- [ ] **Large runs have a limit.** Their data shares a part of the server's memory. A run that needs
+  more than all of it fails at that step, and the message names
+  [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb). Look at loops
+  that collect much data: [how much fits](/operate/limits/#runs-with-much-data). Raise the setting, or give
+  the container more memory.
+- [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
+  another number. We recommend 256 MiB for real use: see [Small pods](/operate/deployment/#small-pods).
 - [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
   256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
   [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
@@ -243,6 +250,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
 - [ ] **A webhook's *Response headers* go with every answer**, also that of the last step or of a Respond
   to Webhook node, whose own headers win. They used to go only with an immediate answer.
+- [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
+  whose steps only read can be missing from the history. A signed delivery, or one with an ID of its own,
+  is queued first as before.
 - [ ] **A workflow that ends on a data table answers with its rows**, and so does a chat. End it on
   an Edit Fields node to choose the answer.
 

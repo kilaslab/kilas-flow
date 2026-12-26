@@ -151,8 +151,8 @@ recognises a repeat and does not run it again. Two cases are not covered:
 - **RabbitMQ messages without a message ID** run again. Let the publisher set a different ID on each.
 - **Deactivating the workflow** forgets what was seen.
 
-Runs are queued in the order of the queue, or of the partition. They run side by side, so a later one can
-finish first.
+Runs are queued in the order of the queue, or of the partition. They run side by side, and on a busy server
+[small runs go before large ones](/operate/limits/#runs-with-much-data), so a later one can finish first.
 
 ## When it does not start
 

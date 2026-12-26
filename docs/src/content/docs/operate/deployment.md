@@ -216,7 +216,7 @@ volumeMounts:
   the server. Many Code steps at a time take up to twice as long there. Call slow services with the
   HTTP Request step, which does not take up a script.
 - **Below 128 MiB**, 4 workflows run at once instead of 10. Set `execution.max_concurrent` higher if
-  yours mostly wait for other services. Use the Execute Workflow step to call workflows of the same
+  yours mostly wait for other services. Use the Execute Sub-workflow step to call workflows of the same
   server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
   them all.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
