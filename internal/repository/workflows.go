@@ -288,6 +288,9 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			Where("tenant_id = ? AND id = ?", tenant.ID, document.ID).
 			First(&model).Error
 		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound) && extras.baseVersionID != "":
+			// Deleted since its author opened it: not to be made anew.
+			return mapNotFound(err, "workflow")
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			model = workflowModel{
 				ID:             document.ID,

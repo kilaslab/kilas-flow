@@ -60,5 +60,12 @@ func TestSavesAtOnceFromOneRevisionKeepOne(t *testing.T) {
 		if _, err := store.SaveDraftFrom(context.Background(), scope, stored.LatestVersion.ID, document("next")); err != nil {
 			t.Errorf("SaveDraftFrom() the latest revision error = %v", err)
 		}
+
+		if err := store.Delete(context.Background(), scope, "wf_drv_guard"); err != nil {
+			t.Fatalf("Delete() error = %v", err)
+		}
+		if _, err := store.SaveDraftFrom(context.Background(), scope, stored.LatestVersion.ID, document("late")); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("SaveDraftFrom() a deleted workflow error = %v, want ErrNotFound", err)
+		}
 	})
 }

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,4 +43,17 @@ func TestAnExportThatFailsHalfwayIsCutOff(t *testing.T) {
 		}
 	}()
 	handler.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows/export", nil))
+}
+
+// A client that leaves is not a failed export: nothing is cut or logged as one.
+func TestAnExportItsClientLeavesEndsQuietly(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastoreWithColumns(t, handler, "Backup", [2]string{"n", "number"})
+	for index := range 101 {
+		insertRow(t, handler, created.ID, map[string]any{"n": index})
+	}
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	writer := &onFirstWrite{ResponseRecorder: httptest.NewRecorder(), run: leave}
+	handler.ServeHTTP(writer, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows/export", nil))
 }

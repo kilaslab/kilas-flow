@@ -284,6 +284,9 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 					Cursor: page.NextCursor,
 					Limit:  csvExportPageSize,
 				})
+				if errors.Is(ctx.Err(), context.Canceled) {
+					return // the client left
+				}
 				if err != nil {
 					// The answer began with 200. Ending it here would hand
 					// over a file that looks whole and is not, which may be
