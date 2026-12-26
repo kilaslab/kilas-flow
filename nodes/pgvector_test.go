@@ -11,8 +11,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -211,6 +213,70 @@ func TestEmbeddingsExecutorCallsTheProviderThroughThePolicy(t *testing.T) {
 	}
 	if output[0][1].JSON["keep"] != true {
 		t.Error("the second item lost the fields it arrived with")
+	}
+}
+
+// A long document has more chunks than one request may carry, and its vectors
+// come to more than one answer used to be read for. A provider that is busy is
+// asked again.
+func TestEmbeddingsOfManyTextsGoOutInBatches(t *testing.T) {
+	t.Parallel()
+
+	// Three thousand numbers a vector, laid out as OpenAI lays them out.
+	numbers := strings.Repeat("            0.0123456789012345,\n", 3071) + "            0.0123456789012345\n"
+	var sizes []int
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Input []string `json:"input"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		sizes = append(sizes, len(body.Input))
+		switch {
+		case len(body.Input) > 100:
+			http.Error(w, "at most 100 requests can be in one batch", http.StatusBadRequest)
+			return
+		case len(sizes) == 2:
+			w.Header().Set("Retry-After", "3")
+			http.Error(w, "slow down", http.StatusTooManyRequests)
+			return
+		}
+		fmt.Fprint(w, `{"data":[`)
+		for index, text := range body.Input {
+			if index > 0 {
+				fmt.Fprint(w, ",")
+			}
+			fmt.Fprintf(w, `{"index":%d,"embedding":[%s,`, index, strings.TrimPrefix(text, "text "))
+			fmt.Fprint(w, numbers, "]}")
+		}
+		fmt.Fprint(w, `]}`)
+	}))
+	t.Cleanup(provider.Close)
+	target, _ := url.Parse(provider.URL)
+	policy := safehttp.DefaultPolicy()
+	policy.AllowedPrivateEndpoints = []string{target.Host}
+	var waited []time.Duration
+	executor := nodes.NewEmbeddingsExecutor(policy, availableVectorStub{}).WithClockForTest(time.Now, func(_ context.Context, wait time.Duration) error {
+		waited = append(waited, wait)
+		return nil
+	})
+
+	texts := make([]string, 120)
+	for index := range texts {
+		texts[index] = fmt.Sprintf("text %d", index)
+	}
+	vectors, err := executor.EmbedFromDescriptor(context.Background(), "Store", map[string]any{
+		"kind": "embeddings", "model": "gemini-embedding-001", "baseUrl": provider.URL,
+	}, vectorTenantRequest(nil), texts)
+	if err != nil {
+		t.Fatalf("EmbedFromDescriptor() = %v", err)
+	}
+	if !slices.Equal(sizes, []int{100, 20, 20}) || !slices.Equal(waited, []time.Duration{3 * time.Second}) {
+		t.Errorf("requests of %v texts after waits of %v, want 100, then 20 twice with the wait asked for", sizes, waited)
+	}
+	for index, vector := range vectors {
+		if vector[0] != float64(index) {
+			t.Fatalf("text %d got the vector of text %v", index, vector[0])
+		}
 	}
 }
 
