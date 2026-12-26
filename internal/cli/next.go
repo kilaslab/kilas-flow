@@ -81,6 +81,9 @@ var verbNextActions = map[string]map[string]string{
 	"tenant users set-password": {
 		"not_found": "check both ids; `kilasflow tenant list` lists the tenants and `kilasflow tenant users <tenant id>` the accounts of one",
 	},
+	"schedule create": {
+		"not_found": "check the workflow's id; `kilasflow workflow list` lists the workflows",
+	},
 	"workflow get-version": {
 		"not_found": "check both ids; `kilasflow workflow versions <workflow id>` lists the revisions that workflow has",
 	},
