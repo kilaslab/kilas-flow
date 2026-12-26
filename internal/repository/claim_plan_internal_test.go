@@ -57,6 +57,14 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 			var picked []string
 			return fairClaimTenantQuery(tx, []string{"drv-plan-noisy"}, true).Scan(&picked)
 		}, "idx_executions_queued_tenant"},
+		{"older queued run of another tenant", func(tx *gorm.DB) *gorm.DB {
+			var found []string
+			return olderElsewhereQuery(tx, []string{"drv-plan-noisy"}, now.Add(-24*time.Hour), ClaimOf{Except: []string{"one"}, NotOf: []string{"two"}}, true).Scan(&found)
+		}, "idx_executions_queued_tenant"},
+		{"queued run of the picked tenant's other workflows", func(tx *gorm.DB) *gorm.DB {
+			var row executionModel
+			return ClaimOf{NotOf: []string{"drv-plan-noisy_wf"}, QueuedBy: now}.scope(claimQueuedQuery(tx, "drv-plan-noisy", nil)).First(&row)
+		}, "idx_executions_queued_tenant"},
 		{"queued run of the picked tenant", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
 			return claimQueuedQuery(tx, "drv-plan-noisy", nil).First(&row)

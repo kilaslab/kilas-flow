@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -189,6 +190,123 @@ func TestTheRunThatRoomIsMadeForGetsAPlace(t *testing.T) {
 	if first.NodeID != "manual" || last.NodeID != "hold" || !first.StartedAt.Before(last.StartedAt) {
 		t.Errorf("%s of the run that room was made for began %s after %s of the other", first.NodeID, first.StartedAt.Sub(last.StartedAt), last.NodeID)
 	}
+}
+
+// A small run goes before older large ones of its tenant when it has waited for a while.
+// Small ones keep their order among themselves, and so do large ones.
+func TestSmallRunsGoBeforeOlderLargeOnes(t *testing.T) {
+	setup, small, large := newSmallAndLarge(t)
+	// Before a large one has run, nobody knows it as one.
+	first := setup.queueAgo(t, large, time.Hour)
+	setup.inOrder(t, 1, first+" first")
+	names := []string{
+		setup.queueAgo(t, large, 25*time.Second) + " large0",
+		setup.queueAgo(t, small, 24*time.Second) + " small0",
+		setup.queueAgo(t, large, 20*time.Second) + " large1",
+		setup.queueAgo(t, small, 10*time.Second) + " small1",
+	}
+	// It has not waited yet.
+	names = append(names, setup.queueAgo(t, small, -time.Minute)+" young")
+	if got, want := setup.inOrder(t, len(names), names...), "small0 small1 large0 large1 young"; got != want {
+		t.Errorf("the runs went %q, want %q", got, want)
+	}
+}
+
+func TestNothingIsLargeBeforeItRan(t *testing.T) {
+	setup, small, large := newSmallAndLarge(t)
+	names := []string{setup.queueAgo(t, large, 30*time.Second) + " large", setup.queueAgo(t, small, 20*time.Second) + " small"}
+	if got := setup.inOrder(t, len(names), names...); got != "large small" {
+		t.Errorf("the runs went %q, want the order in which they came", got)
+	}
+}
+
+// Once a large run has been in the queue for a minute, it is next.
+func TestLargeRunsDoNotFallBehind(t *testing.T) {
+	setup, small, large := newSmallAndLarge(t)
+	setup.queue(t, large)
+	setup.inOrder(t, 1)
+	names := []string{
+		setup.queueAgo(t, large, 62*time.Second) + " late0",
+		setup.queueAgo(t, large, 61*time.Second) + " late1",
+		setup.queueAgo(t, large, 25*time.Second) + " large",
+		setup.queueAgo(t, small, 20*time.Second) + " small0",
+		setup.queueAgo(t, small, 10*time.Second) + " small1",
+	}
+	if got, want := setup.inOrder(t, len(names), names...), "late0 late1 small0 small1 large"; got != want {
+		t.Errorf("the runs went %q, want %q", got, want)
+	}
+}
+
+// However many small runs of a tenant go before its large ones, the runs of another
+// tenant are claimed when they would be without that.
+func TestSmallRunsHoldNoOtherTenantUp(t *testing.T) {
+	setup, small, large := newSmallAndLarge(t)
+	setup.queue(t, large)
+	setup.inOrder(t, 1)
+	mine, theirs := setup.tenant, repository.TenantScope{ID: setup.tenant.ID + "-2"}
+	setup.tenant = theirs
+	others := setup.save(t, chainOf("Theirs", "other test.little"))
+
+	var names []string
+	ago := 25 * time.Second
+	for index, what := range strings.Fields("large small small theirs large small theirs theirs small small large theirs small") {
+		setup.tenant = mine
+		if what == "theirs" {
+			setup.tenant = theirs
+		}
+		run := setup.queueAgo(t, map[string]string{"small": small, "large": large, "theirs": others}[what], ago)
+		names, ago = append(names, fmt.Sprint(run, " ", what, index)), ago-time.Second
+	}
+	setup.tenant = mine
+	// Each of theirs is where it was. Between them the small ones go first.
+	want := "small1 small2 large0 theirs3 small5 large4 theirs6 theirs7 small8 small9 large10 theirs11 small12"
+	if got := setup.inOrder(t, len(names), names...); got != want {
+		t.Errorf("the runs went %q, want %q", got, want)
+	}
+}
+
+// The runs of a tenant at its limit cannot begin, so however old they are, they do not
+// keep the small ones of another tenant from going first.
+func TestATenantAtItsLimitLeavesTheOrderOfOthersAlone(t *testing.T) {
+	setup, small, large := newSmallAndLarge(t)
+	setup.queue(t, large)
+	setup.inOrder(t, 1)
+	mine := setup.tenant
+	setup.tenant = repository.TenantScope{ID: mine.ID + "-2"}
+	theirs := setup.save(t, chainOf("Theirs", "other test.little"))
+	setup.limit(t, 1)
+	setup.queueAgo(t, theirs, 50*time.Second)
+	setup.queueAgo(t, theirs, 40*time.Second)
+	begins := func() string {
+		t.Helper()
+		record, _, claimed, err := setup.executions.ClaimNext(t.Context(), "another", time.Now().Add(time.Minute))
+		if err != nil || !claimed {
+			t.Fatalf("ClaimNext() = %v, %v", claimed, err)
+		}
+		return record.TenantID
+	}
+	begins()
+	setup.tenant = mine
+	// Both tenants have one run in progress then, so the other's old one is looked at
+	// first.
+	setup.queueAgo(t, large, 50*time.Second)
+	if tenant := begins(); tenant != mine.ID {
+		t.Fatalf("a run of %q began", tenant)
+	}
+	names := []string{setup.queueAgo(t, large, 20*time.Second) + " large", setup.queueAgo(t, small, 10*time.Second) + " small"}
+	if got := setup.inOrder(t, len(names), names...); got != "small large" {
+		t.Errorf("the runs went %q, want the small one first", got)
+	}
+}
+
+// newSmallAndLarge has a workflow with small runs and one with large runs. None ran yet.
+func newSmallAndLarge(t *testing.T) (setup *limited, small, large string) {
+	t.Helper()
+	setup = newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	return setup, setup.save(t, chainOf("Small", "little test.little")), setup.save(t, chainOf("Large", "much test.fill 10"))
 }
 
 // Many runs that begin with little and then hold much could keep a large one waiting
@@ -425,7 +543,6 @@ func TestARunIsQueuedAfterItsTimeWasUp(t *testing.T) {
 			t.Errorf("QueueWebhook() = %q, %v, want that the time was up", record.ID, err)
 		}
 	}
-	setup.store.queued = nil
 	setup.together(t, 1)
 	page, err := setup.executions.List(t.Context(), setup.tenant, repository.ExecutionFilter{WorkflowID: id})
 	if err != nil || len(page.Records) != 1 {
@@ -448,4 +565,52 @@ func TestAnswersGoOnWhileRoomIsMadeForARun(t *testing.T) {
 		cancel()
 	}
 	setup.idle(t)
+}
+
+// limit has the tenant run no more than so many at once.
+func (setup *limited) limit(t *testing.T, runs int) {
+	t.Helper()
+	settings := fmt.Sprintf(`{"limits":{"maxConcurrentExecutions":%d}}`, runs)
+	done := setup.db.Exec("UPDATE tenants SET settings = ? WHERE id = ?", settings, setup.tenant.ID)
+	if done.Error == nil && done.RowsAffected == 0 {
+		now := time.Now().UTC()
+		done = setup.db.Exec("INSERT INTO tenants (id, name, settings, created_at, updated_at) VALUES (?, 'Limited', ?, ?, ?)", setup.tenant.ID, settings, now, now)
+	}
+	if done.Error != nil {
+		t.Fatal(done.Error)
+	}
+}
+
+// queueAgo queues a run as if it had been a while ago.
+func (setup *limited) queueAgo(t *testing.T, workflow string, ago time.Duration) (run string) {
+	t.Helper()
+	run = setup.queue(t, workflow)
+	if err := setup.db.Exec("UPDATE executions SET started_at = ? WHERE id = ?", time.Now().UTC().Add(-ago), run).Error; err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+// inOrder has the next runs of the queue run, and says in which order they went by their
+// names, "id name" each.
+func (setup *limited) inOrder(t *testing.T, count int, names ...string) string {
+	t.Helper()
+	var order []string
+	over := map[string]bool{}
+	for range count {
+		if worked, err := setup.service.RunOnce(t.Context()); err != nil || !worked {
+			t.Fatalf("RunOnce() = %v, %v", worked, err)
+		}
+		for _, line := range names {
+			run, name, _ := strings.Cut(line, " ")
+			var left int64
+			if err := setup.db.Raw("SELECT count(*) FROM executions WHERE id = ? AND finished_at IS NULL", run).Scan(&left).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !over[run] && left == 0 {
+				over[run], order = true, append(order, name)
+			}
+		}
+	}
+	return strings.Join(order, " ")
 }
