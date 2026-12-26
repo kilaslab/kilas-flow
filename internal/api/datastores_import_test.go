@@ -538,9 +538,9 @@ func TestEmbedSessionReferenceRefusalsLeaveOutTheReferencedTable(t *testing.T) {
 // anything is done with it, and is taken once the first has ended.
 func TestAFileWithoutRoomIsRefusedAtTheUpload(t *testing.T) {
 	db, engine := sharedDatastoreDB(t)
-	handler := newTestServer(t, api.Deps{DB: db, Datastores: engine, Tenants: fixedTenant{id: "tenant-a"}, ImportMemory: 100})
+	handler := newTestServer(t, api.Deps{DB: db, Datastores: engine, Tenants: fixedTenant{id: "tenant-a"}, ImportMemory: 2 << 20})
 	table := createDatastoreWithColumns(t, handler, "Notes", [2]string{"note", "string"})
-	file := "note\n" + strings.Repeat("x\n", 50)
+	file := "note\n" + strings.Repeat(strings.Repeat("x", 9999)+"\n", 150)
 
 	body, send := io.Pipe()
 	first := httptest.NewRequest(http.MethodPost, "/api/v1/datastores/"+table.ID+"/rows/import?async=true", body)
@@ -561,6 +561,12 @@ func TestAFileWithoutRoomIsRefusedAtTheUpload(t *testing.T) {
 	if recorder.Code != http.StatusTooManyRequests || recorder.Header().Get("Retry-After") == "" || !strings.Contains(recorder.Body.String(), "no room for another file") {
 		t.Errorf("a second file = %d %s, want 429 with the reason", recorder.Code, recorder.Body)
 	}
+	small := httptest.NewRequest(http.MethodPost, "/api/v1/datastores/"+table.ID+"/rows/import", strings.NewReader("note\nsmall\n"))
+	small.Header.Set("Content-Length", "11")
+	recorder = httptest.NewRecorder()
+	if handler.ServeHTTP(recorder, small); recorder.Code != http.StatusOK {
+		t.Errorf("a small file meanwhile = %d %s, want it imported", recorder.Code, recorder.Body)
+	}
 	if _, err := io.WriteString(send, file[10:]); err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +576,7 @@ func TestAFileWithoutRoomIsRefusedAtTheUpload(t *testing.T) {
 	if err := json.Unmarshal(answer.Body.Bytes(), &job); err != nil || answer.Code != http.StatusAccepted {
 		t.Fatalf("the first file = %d %s", answer.Code, answer.Body)
 	}
-	if ended := awaitImportJob(t, handler, table.ID, job.ID); ended.Inserted != 50 {
+	if ended := awaitImportJob(t, handler, table.ID, job.ID); ended.Inserted != 150 {
 		t.Errorf("the first file ended as %+v", ended)
 	}
 	// Its memory is given back a moment after the job is recorded.
