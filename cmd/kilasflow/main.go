@@ -228,6 +228,9 @@ func run(args []string) error {
 
 	log := newLogger(cfg.Log)
 	log.Info("starting kilasflow", "version", version, "role", string(role), "config", *configPath, "config_named", configNamed)
+	if heap := collectLess(containerMemory(os.DirFS("/sys/fs/cgroup")), machineMemory(os.DirFS("/proc"))); heap > 0 {
+		log.Debug("the heap may take more memory than it needs", "mebibytes", heap>>20)
+	}
 	if limit := limitMemory(os.DirFS("/sys/fs/cgroup")); limit > 0 {
 		log.Info("the heap is held to the container's memory", "limitMiB", limit>>20)
 	}
