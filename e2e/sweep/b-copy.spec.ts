@@ -86,8 +86,7 @@ scene('duplicate-cut-paste', async (h) => {
 	await h.node('use').click();
 	const box = p.getByRole('region', { name: 'Use properties' }).getByRole('combobox').first();
 	await p.evaluate(() => navigator.clipboard.writeText('before'));
-	const title = p.getByRole('region', { name: 'Use properties' }).locator('h2,h3').first();
-	await title.click({ clickCount: 3 }).catch(() => undefined);
+	await p.getByTestId('panel-about').click({ clickCount: 3 }).catch(() => undefined);
 	await p.keyboard.press('ControlOrMeta+c');
 	await p.waitForTimeout(200);
 	h.log(`copy with panel text selected: ${(await p.evaluate(() => navigator.clipboard.readText())).slice(0, 80)} (selection "${await p.evaluate(() => String(getSelection()))}") ${await box.count()}`);

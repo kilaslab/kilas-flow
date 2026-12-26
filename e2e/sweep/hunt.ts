@@ -95,7 +95,7 @@ export class Hunt {
 	/** Focus on the canvas with nothing selected. */
 	async clear(page = this.page) {
 		const box = (await this.canvas(page).boundingBox())!;
-		await page.mouse.click(box.x + 30, box.y + box.height - 30);
+		await page.mouse.click(box.x + 24, box.y + box.height * 0.45);
 		await page.waitForTimeout(80);
 	}
 	async drag(from: { x: number; y: number }, to: { x: number; y: number }, page = this.page) {
