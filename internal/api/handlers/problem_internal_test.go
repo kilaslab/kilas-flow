@@ -25,3 +25,25 @@ func TestALostConnectionIsNotTheCallersMistake(t *testing.T) {
 		t.Errorf("a refused column is answered %v, want 422", err)
 	}
 }
+
+// lockedDatabase is the SQLite driver's error for a database that another
+// program is writing to.
+type lockedDatabase struct{ error }
+
+func (lockedDatabase) Code() int { return 5 }
+
+// A database that another program has locked is asked for again, and is no fault
+// of the server or of the row.
+func TestALockedDatabaseAsksForTheRequestAgain(t *testing.T) {
+	cause := fmt.Errorf("store: %w", lockedDatabase{errors.New("database is locked (5) (SQLITE_BUSY)")})
+	for name, err := range map[string]error{
+		"any handler": serverProblem(t.Context(), "workflow operation failed", cause),
+		"data store":  (&Datastores{}).problem(t.Context(), cause),
+	} {
+		var answer huma.StatusError
+		var headers huma.HeadersError
+		if !errors.As(err, &answer) || answer.GetStatus() != 503 || !errors.As(err, &headers) || headers.GetHeaders().Get("Retry-After") == "" {
+			t.Errorf("%s answers %v, want 503 with Retry-After", name, err)
+		}
+	}
+}

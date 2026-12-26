@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
 )
 
@@ -30,12 +31,20 @@ import (
 //
 // detail is written for the caller and never includes err: a driver message
 // can name a table, a host, or a tenant's identifier.
+//
+// A database that another program has locked is not a fault of the request: the
+// answer is a 503 that asks for it again.
 func serverProblem(ctx context.Context, detail string, err error) error {
 	slog.ErrorContext(ctx, "request failed",
 		slog.String("detail", detail),
 		slog.String("request_id", middleware.RequestIDFrom(ctx)),
 		slog.String("error", err.Error()),
 	)
+	if database.Locked(err) {
+		return huma.ErrorWithHeaders(
+			huma.Error503ServiceUnavailable("Another program is writing to the database. Try again shortly."),
+			http.Header{"Retry-After": {"5"}})
+	}
 	return huma.Error500InternalServerError(detail)
 }
 
@@ -160,7 +169,7 @@ func internalFailure(err error) bool {
 }
 
 // connectionLost reports whether err is a database connection that ended in the
-// middle of a statement. The drivers report that with the standard library's
+// middle of a statement, or a database that another program has locked. The drivers report that with the standard library's
 // own errors, which internalFailure takes for the caller's, so a client whose
 // insert met a restarting database was told that its row was invalid. It is
 // asked only where err cannot come from reading the request.
@@ -171,7 +180,7 @@ func connectionLost(err error) bool {
 		}
 	}
 	var network *net.OpError
-	return errors.As(err, &network)
+	return errors.As(err, &network) || database.Locked(err)
 }
 
 // errorTypePath is the package path of the type behind an error, following
