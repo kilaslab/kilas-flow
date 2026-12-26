@@ -1,0 +1,7 @@
+ok   the duplicate is selected
+ok   Delete after duplicate removes the copy: ["Manual Trigger","Shape","Use","Sticky Note"]
+after cut: Manual Trigger,Use,Sticky Note wires start>use note Copied 1 node. Reconnected Manual Trigger to Use.     
+after paste: Manual Trigger,Use,Sticky Note,Shape wires start>use
+ok   undo of cut and paste: [["Manual Trigger","Shape","Use","Sticky Note"],2]
+copy with panel text selected: {"kind":"kilasflow.node-fragment","version":1,"nodes":[{"id":"use","name":"Use", (selection "") 1
+errors: 0

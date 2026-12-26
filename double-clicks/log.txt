@@ -1,0 +1,6 @@
+BAD  a double click creates one workflow: [0,0,"http://127.0.0.1:28811/app/workflows"]
+ok   a double click on toolbar-run runs once: [0,1,["succeeded"]]
+ok   a double click on canvas-execute runs once: [1,2,["succeeded","succeeded"]]
+switch after a double click: true server true
+runs after a double retry: 2 (was 2)
+errors: 0

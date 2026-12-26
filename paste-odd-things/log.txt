@@ -1,0 +1,17 @@
+plain text: nodes 2 note "Nothing on the clipboard to paste." alerts ""
+empty object: nodes 2 note "Nothing on the clipboard to paste." alerts ""
+   ERR HTTP 422 POST /api/v1/workflows/convert
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+empty nodes: nodes 2 note "Could not paste the n8n nodes: the workflow contains no nodes" alerts ""
+array: nodes 2 note "Nothing on the clipboard to paste." alerts ""
+n8n one node: nodes 3 note "Pasted 1 node." alerts ""
+   ERR HTTP 422 POST /api/v1/workflows/convert
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+n8n two same names: nodes 3 note "Could not paste the n8n nodes: two nodes are both named "Same"; n8n connections are keyed by name, so this workflow cannot be imported unambiguously" alerts ""
+   ERR HTTP 422 POST /api/v1/workflows/convert
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+n8n broken nodes: nodes 3 note "Could not paste the n8n nodes: this is not valid n8n workflow JSON: a node is a number, where n8n writes an object" alerts ""
+n8n no positions: nodes 4 note "Pasted 1 node · 1 lossy import issue. View paste report" alerts ""
+own n8n export: nodes 8 note "Pasted 4 nodes." alerts ""
+own document: nodes 12 note "Pasted 4 nodes." alerts ""
+errors: 6

@@ -1,0 +1,11 @@
+   ERR tab2 HTTP 409 PUT /api/v1/workflows/wf_01a2b2a7-2235-7197-8610-e06c7b6dae64
+   ERR tab2 error: Failed to load resource: the server responded with a status of 409 (Conflict)
+ok   the second tab does not overwrite: https://example.com/one
+BAD  keep mine stores what is on the canvas: {"stored":"https://example.com/two","shown":"https://example.com/two-later","saveEnabled":true}
+strips:   / 
+saved again: https://example.com/two-later
+first tab shows: https://example.com/one
+   ERR HTTP 409 PUT /api/v1/workflows/wf_01a2b2a7-2235-7197-8610-e06c7b6dae64
+   ERR error: Failed to load resource: the server responded with a status of 409 (Conflict)
+after reload theirs: https://example.com/two-later save enabled false strips 
+errors: 4

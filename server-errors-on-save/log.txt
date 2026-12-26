@@ -1,0 +1,24 @@
+   ERR HTTP 500 PUT /api/v1/workflows/wf_01a2b2a7-7d15-7dc7-9e6a-a4c001e5f179
+   ERR error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+500: Save failed: The request could not be completed.
+ok   500 keeps the edit
+   ERR HTTP 502 PUT /api/v1/workflows/wf_01a2b2a7-7d15-7dc7-9e6a-a4c001e5f179
+   ERR error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+502: Save failed: Bad Gateway
+ok   502 keeps the edit
+   ERR HTTP 503 PUT /api/v1/workflows/wf_01a2b2a7-7d15-7dc7-9e6a-a4c001e5f179
+   ERR error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)
+503: Save failed: The request could not be completed.
+ok   503 keeps the edit
+   ERR HTTP 413 PUT /api/v1/workflows/wf_01a2b2a7-7d15-7dc7-9e6a-a4c001e5f179
+   ERR error: Failed to load resource: the server responded with a status of 413 (Payload Too Large)
+413: Save failed: The request could not be completed.
+ok   413 keeps the edit
+   ERR HTTP 429 PUT /api/v1/workflows/wf_01a2b2a7-7d15-7dc7-9e6a-a4c001e5f179
+   ERR error: Failed to load resource: the server responded with a status of 429 (Too Many Requests)
+429: Save failed: The request could not be completed.
+ok   429 keeps the edit
+ok   typing during a save is not lost: https://example.com/slow-and-more
+ok   and is still marked unsaved
+ok   and saves: https://example.com/slow-and-more
+errors: 10

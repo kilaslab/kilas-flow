@@ -1,0 +1,8 @@
+   ERR error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED
+alerts Save failed: The server could not be reached. Check your connection and try again.
+ok   the edit is kept
+   ERR error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED
+ok   Execute is back after a run that never started: Execute
+ok   saves once back online
+notes   Run succeeded. View execution(Opens in a new tab)    alerts 
+errors: 2

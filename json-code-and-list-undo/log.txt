@@ -1,0 +1,16 @@
+ok   undo code: 2 step(s)
+BAD  redo code: missing ["\"x\": 0,","\"y\": 0","\"x\": 240,","\"y\": 0","\"x\": 480,","\"y\": 0","\"x\": 720,","\"y\": 0"] extra ["\"x\": 48,","\"y\": 48","\"x\": 196,","\"y\": 48","\"x\": 344,","\"y\": 48","\"x\": 492,","\"y\": 48"]
+--- undoable code
+ok   undo set value: 2 step(s)
+ok   redo set value
+--- undoable set value
+ok   undo set type: 2 step(s)
+ok   redo set type
+--- undoable set type
+ok   undo remove set row: 2 step(s)
+ok   redo remove set row
+--- undoable remove set row
+ok   undo if operator: 2 step(s)
+ok   redo if operator
+--- undoable if operator
+errors: 0

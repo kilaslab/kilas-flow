@@ -1,0 +1,7 @@
+a read was started: true
+stored: https://example.com/saved
+ok   the saved edit is still on the canvas: https://example.com/saved
+   ERR HTTP 409 PUT /api/v1/workflows/wf_01a2b2a7-214d-7aee-98be-55b3aedc2111
+   ERR error: Failed to load resource: the server responded with a status of 409 (Conflict)
+BAD  the next save is not refused: This workflow changed elsewhere while you were editing. Reload theirs Save mine anyway
+errors: 2

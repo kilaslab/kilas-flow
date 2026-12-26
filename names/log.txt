@@ -1,0 +1,24 @@
+rename http to "" gives "Node" (4); note: Renamed to “Node” — that name was taken.; reference: "{{ $('Node').item.json.id }} {{ $json.a }}"
+BAD  empty name keeps the old one
+rename http to "   " gives "Node" (4); note: Renamed to “Node” — that name was taken.; reference: "{{ $('Node').item.json.id }} {{ $json.a }}"
+BAD  spaces keep the old one
+rename http to "It's \"quoted\" \\ back`tick` ${x} }}" gives "It's \"quoted\" \\ back`tick` ${x} }}" (34); note: ; reference: "{{ $('It\\'s \"quoted\" \\\\ back`tick` ${x} }}').item.json.id }} {{ $json.a }}"
+rename http to "🚀 emoji 👩‍👩‍👧" gives "🚀 emoji 👩‍👩‍👧" (17); note: ; reference: "{{ $('🚀 emoji 👩‍👩‍👧').item.json.id }} {{ $json.a }}"
+rename http to "اسم عربي" gives "اسم عربي" (8); note: ; reference: "{{ $('اسم عربي').item.json.id }} {{ $json.a }}"
+rename http to "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" gives "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" (400); note: ; reference: "{{ $('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+rename http to "Beta" gives "Beta1" (5); note: Renamed to “Beta1” — that name was taken.; reference: "{{ $('Beta1').item.json.id }} {{ $json.a }}"
+rename http to "beta " gives "beta" (4); note: ; reference: "{{ $('beta').item.json.id }} {{ $json.a }}"
+rename http to "constructor" gives "constructor" (11); note: ; reference: "{{ $('constructor').item.json.id }} {{ $json.a }}"
+rename http to "__proto__" gives "__proto__" (9); note: ; reference: "{{ $('__proto__').item.json.id }} {{ $json.a }}"
+rename http to "Call API" gives "Call API" (8); note: ; reference: "{{ $('Call API').item.json.id }} {{ $json.a }}"
+title "": still editing alert=Give the workflow a name.
+   stored "Names" 5
+title "   ": still editing alert=Give the workflow a name.
+   stored "Names" 5
+title "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyy": yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy alert=
+   stored "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy" 255
+title "🚀 «Üñî»": 🚀 «Üñî» alert=
+   stored "🚀 «Üñî»" 8
+title "<b>x</b>": <b>x</b> alert=
+   stored "<b>x</b>" 8
+errors: 0

@@ -1,0 +1,10 @@
+ok   Back asks: http://127.0.0.1:21746/app/workflows/wf_01a2b2a7-31bf-7e4d-8479-66642c677346
+ok   Cancel stays: http://127.0.0.1:21746/app/workflows/wf_01a2b2a7-31bf-7e4d-8479-66642c677346
+ok   Back asks again: http://127.0.0.1:21746/app/workflows/wf_01a2b2a7-31bf-7e4d-8479-66642c677346
+left to http://127.0.0.1:21746/app/workflows history 4
+ok   nothing was stored
+Back after leaving goes to http://127.0.0.1:21746/app/workflows/wf_01a2b2a7-31bf-7e4d-8479-66642c677346
+ok   a link asks
+ok   saved and left: http://127.0.0.1:21746/executions
+ok   closing the tab asks
+errors: 0
