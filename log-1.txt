@@ -1,6 +1,7 @@
 
-Running 2 tests using 2 workers, shard 1 of 5
+Running 3 tests using 3 workers, shard 1 of 4
 
-[1/2] sweep/hunt.ts:160:2 › delete-key-behind-a-dialog
-[2/2] sweep/hunt.ts:160:2 › backspace-through-an-expression
-  2 passed (12.6s)
+[1/3] [chromium] › sweep/hunt.ts:160:2 › history
+[2/3] [chromium] › sweep/hunt.ts:160:2 › credential-inside-a-step
+[3/3] [chromium] › sweep/hunt.ts:160:2 › workflow-settings
+  3 passed (14.7s)

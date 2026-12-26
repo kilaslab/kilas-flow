@@ -1,5 +1,0 @@
-
-Running 1 test using 1 worker, shard 5 of 5
-
-[1/1] sweep/hunt.ts:160:2 › workflow-list-actions
-  1 passed (9.3s)

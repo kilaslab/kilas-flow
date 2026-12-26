@@ -1,0 +1,18 @@
+browser webkit 27.2
+FAIL expression: TimeoutError: locator.inputValue: Timeout 10000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Mail properties' }).getByRole('combobox', { name: 'Subject', exact: true }) / 
+ok   moved and wired: [{"x":240,"y":108},2]
+ok   undo
+--- drag, wire, undo
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b2c1-f654-7002-92d4-f1ecb4468df3/run
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+
+--- run and node view
+   ERR warning: Measure loop restarted more than 5 times
+steps Manual Trigger,Mail,Code
+--- picker, copy, paste
+--- /executions
+--- /credentials
+--- /datastores
+--- /settings
+--- /schedules
+errors: 3

@@ -1,0 +1,20 @@
+Workflow settings These settings are part of the workflow. Applying them changes the draft; save the workflow to keep them. Execution timeout (seconds) No time limit Leave empty to use the instance default. The instance may cap longer values. Error workflow None Started from its Error Trigger when a run of this workflow fails. Timezone Server default The zone schedules and date nodes use when they name none. Saving executions Failed executions Default (save) Successful executions Default (save) Manual executions Default (save) Progress while running Default (save) A run that is not saved still
+BAD  the zone is stored: {}
+STOPPED locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByTestId('undo-toolbar')
+    - locator resolved to <button disabled type="button" aria-label="Undo" title="Undo (Ctrl+Z)" data-testid="undo-toolbar" aria-keyshortcuts="Control+Z" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40">…</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is not enabled
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is not enabled
+    - retrying click action
+      - waiting 100ms
+    19 × waiting for element to be visible, enabled and stable
+       - element is not enabled
+     - retrying click action
+       - waiting 
+errors: 0

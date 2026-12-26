@@ -1,0 +1,7 @@
+STOPPED locator.innerText: Timeout 10000ms exceeded.
+Call log:
+  - waiting for locator('[data-history-panel]')
+
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/k-panels.spec.ts:83:21
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+errors: 0

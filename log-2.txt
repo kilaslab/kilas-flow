@@ -1,6 +1,7 @@
 
-Running 2 tests using 2 workers, shard 2 of 5
+Running 3 tests using 3 workers, shard 2 of 4
 
-[1/2] sweep/hunt.ts:160:2 › typing-numbers
-[2/2] sweep/hunt.ts:160:2 › csv-imports
-  2 passed (1.6m)
+[1/3] [chromium] › sweep/hunt.ts:160:2 › language-and-theme-keep-edits
+[2/3] [chromium] › sweep/hunt.ts:160:2 › options-and-modes
+[3/3] [chromium] › sweep/hunt.ts:160:2 › pinned-data
+  3 passed (12.9s)

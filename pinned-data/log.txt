@@ -1,0 +1,14 @@
+: Enter a JSON array of items. Type [] to pin an empty output.
+{: stored {"Call API":[{"json":{}}]}
+5: Pinned data must be a JSON array of objects, or one object.
+"x": Pinned data must be a JSON array of objects, or one object.
+[1,2]: Item 1 is not an object. Each item must be a JSON object.
+[]: stored {"Call API":[]}
+{"a":1}: stored {"Call API":[{"json":{"a":1}}]}
+[{"json":{"a":1}},{"b":2}]: stored {"Call API":[{"json":{"a":1}},{"json":{"b":2}}]}
+pin after a rename: {"Renamed":[{"json":{"a":1}},{"json":{"b":2}}]}
+pin after duplicating: {"Renamed":[{"json":{"a":1}},{"json":{"b":2}}]}
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b2c8-bd30-7635-bfa5-f23a6ab2c4b0/run
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+Duplicated 1 node.     
+errors: 2

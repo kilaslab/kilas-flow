@@ -1,5 +1,0 @@
-BAD  Delete on a switch of the panel leaves the step
-BAD  Delete in the node view leaves the step
-BAD  Delete in the pinned data dialog leaves the step
-ok   Delete on the canvas still deletes
-errors: 0

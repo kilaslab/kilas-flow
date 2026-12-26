@@ -1,6 +1,6 @@
 
-Running 2 tests using 2 workers, shard 4 of 5
+Running 2 tests using 2 workers, shard 4 of 4
 
-[1/2] sweep/hunt.ts:160:2 › keyboard-only
-[2/2] sweep/hunt.ts:160:2 › text-in-forms
-  2 passed (9.5s)
+[1/2] [firefox] › sweep/hunt.ts:160:2 › everyday
+[2/2] [webkit] › sweep/hunt.ts:160:2 › everyday
+  2 passed (37.3s)

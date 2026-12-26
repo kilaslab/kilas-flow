@@ -1,6 +1,6 @@
 
-Running 2 tests using 2 workers, shard 3 of 5
+Running 2 tests using 2 workers, shard 3 of 4
 
-[1/2] sweep/hunt.ts:160:2 › grid-numbers-and-tab
-[2/2] sweep/hunt.ts:160:2 › runs-paging
-  2 passed (21.6s)
+[1/2] [chromium] › sweep/hunt.ts:160:2 › schedules-and-variables
+[2/2] [chromium] › sweep/hunt.ts:160:2 › chat
+  2 passed (14.0s)
