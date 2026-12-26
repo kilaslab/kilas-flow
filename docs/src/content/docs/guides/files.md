@@ -145,6 +145,7 @@ A larger file fails the node. A webhook or an API endpoint answers it with `413`
 | One download by HTTP Request | 8 MiB | [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes) |
 | One request with files to an API endpoint, a form with a **File** field, or a webhook with **Receive files** | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Any other request to a webhook or a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
+| One file read by Extract From File | 32 MiB | fixed |
 | One attachment of Send Email | 10 MiB | fixed |
 
 Runs and their files are kept until you delete them or set
