@@ -152,16 +152,20 @@ var notData = []string{"$schema", "supportedMappings", "lastUsedAt", "nextRunAt"
 
 // corrected are values the old release wrote wrongly and this one leaves out:
 // where they end, and what they were. 0.1.0 exported a Stop and Error with its
-// own setting errorObject, which in n8n is the error's JSON.
+// own setting errorObject, which in n8n is the error's JSON, and the limit of a
+// Wait under options, where n8n does not look for it.
 var corrected = map[string]any{
 	".parameters.errorObject": "message",
+	".parameters.options": object{
+		"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": float64(reminderWait), "limitUnit": "seconds",
+	},
 }
 
 // isCorrected reports whether an exported n8n file no longer has a value that
 // was wrong in it.
 func isCorrected(where string, before any) bool {
 	for end, value := range corrected {
-		if strings.Contains(where, "/export.workflow.nodes[") && strings.HasSuffix(where, end) && before == value {
+		if strings.Contains(where, "/export.workflow.nodes[") && strings.HasSuffix(where, end) && reflect.DeepEqual(before, value) {
 			return true
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -231,6 +232,23 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 		if reply.Status/100 != 2 {
 			errs = append(errs, fmt.Errorf("%s: resume: %d %s", tenant.ID, reply.Status, reply.text()))
 		}
+		// The page a person opens reads the mode, and a decision counts once.
+		for _, step := range []struct {
+			method string
+			want   int
+		}{{http.MethodGet, http.StatusOK}, {http.MethodPost, http.StatusOK}, {http.MethodPost, http.StatusConflict}} {
+			var body any
+			if step.method == http.MethodPost {
+				body = object{"approved": true}
+			}
+			reply, err := newAPI("", "").send(ctx, step.method, tenant.DecisionURL, body, "Accept", "application/json")
+			if err != nil {
+				return err
+			}
+			if reply.Status != step.want || step.method == http.MethodGet && text(reply.JSON(), "mode") != "approval" {
+				errs = append(errs, fmt.Errorf("%s: %s of an approval from before: %d %s, want %d", tenant.ID, step.method, reply.Status, reply.text(), step.want))
+			}
+		}
 	}
 	// A 0.1.0 worker process that is told to stop leaves the runs it held as
 	// running, just as a killed one does; a 0.1.0 process that is API and
@@ -256,16 +274,12 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 	if elapsed := time.Since(since); elapsed < reminderWait*time.Second {
 		errs = append(errs, fmt.Errorf("the timer of %ds had fired after %s", reminderWait, elapsed))
 	}
-	expected := map[string]int{"reminder": 2, "approval": 2}
-	for name, want := range expected {
-		calls := seeded.Stub.Calls(name)
-		if len(calls) != want {
-			errs = append(errs, fmt.Errorf("%s ran for %v, want every tenant", name, calls))
-		}
-		for key, count := range calls {
-			if count != 1 {
-				errs = append(errs, fmt.Errorf("%s %s happened %d times", name, key, count))
-			}
+	// The decision reaches the workflow as a yes. Nobody answered the one with a
+	// limit, which goes on with what its node was given.
+	for name, suffix := range map[string]string{"reminder": "", "approval": "", "decision": ":true", "limited": ""} {
+		want := map[string]int{seeded.Tenants[0].ID + suffix: 1, seeded.Tenants[1].ID + suffix: 1}
+		if calls := seeded.Stub.Calls(name); !maps.Equal(calls, want) {
+			errs = append(errs, fmt.Errorf("%s ran for %v, want %v", name, calls, want))
 		}
 	}
 	// Every slow job reaches its second call once. A cancelled one never does;
