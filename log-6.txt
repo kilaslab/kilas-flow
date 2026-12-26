@@ -1,0 +1,110 @@
+
+Running 90 tests using 2 workers, shard 6 of 6
+
+[1/90] [chromium] › tests/expression-colours.spec.ts:121:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit
+[2/90] [chromium] › tests/expression-colours.spec.ts:93:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text
+[3/90] [chromium] › tests/expression-colours.spec.ts:150:1 › a one-line expression keeps its colours on its letters while the caret moves through it
+[4/90] [chromium] › tests/expression-colours.spec.ts:173:1 › typing, undo, selecting and composing work as in a plain box
+[5/90] [chromium] › tests/expression-colours.spec.ts:216:1 › the parts of a template have their own colours, and forced colours keep the box itself
+[6/90] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[7/90] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 37 (worst 83 ms), 1 of 38 (worst 67 ms), 1 of 37 (worst 67 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+[8/90] [chromium] › tests/pack-safety.spec.ts:48:1 › a pack node calling a disallowed host fails without reaching it
+[9/90] [chromium] › tests/pack-safety.spec.ts:71:1 › a pack node with a credential scoped to another domain fails without sending
+[10/90] [chromium] › tests/pack-trigger.spec.ts:59:1 › a trigger pack activates its lifecycle, fans out by event, and unbinds on deactivation
+[11/90] [chromium] › tests/page-errors.spec.ts:9:1 › an unknown address names the problem and leads back
+[12/90] [chromium] › tests/page-errors.spec.ts:22:1 › a click while the server restarts keeps the navigation and opens the page once it is back
+[13/90] [chromium] › tests/page-errors.spec.ts:45:1 › a file that keeps failing on a healthy server is tried once more, not for ever
+[14/90] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[15/90] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[16/90] [chromium] › tests/panel-fields.spec.ts:113:1 › the panel says that there are unsaved changes, and saves them
+[17/90] [chromium] › tests/panel-fields.spec.ts:131:1 › a condition fits the panel, and a new row is ready to type in
+[18/90] [chromium] › tests/panel-fields.spec.ts:172:1 › HTTP Request asks once how it signs in
+[19/90] [chromium] › tests/panel-fields.spec.ts:203:1 › an operation follows its resource
+[20/90] [chromium] › tests/panel-tabs.spec.ts:69:1 › the inspector, the run panel and the version history share one tab style
+[21/90] [chromium] › tests/parameter-help.spec.ts:17:1 › a parameter says what it is for, and Fast says what it gives up
+[22/90] [chromium] › tests/picker-keeps-viewport.spec.ts:43:1 › opening the node picker by Tab, N or the + after a node leaves the canvas where it is
+[23/90] [chromium] › tests/picker-keyboard.spec.ts:54:1 › the arrow keys, End and Home keep the highlighted node in sight
+[24/90] [chromium] › tests/picker-keyboard.spec.ts:83:1 › End works while the list is still being drawn, and going back up takes no row down again
+[25/90] [chromium] › tests/picker-keyboard.spec.ts:122:1 › pointing at a row highlights it without scrolling the list
+[26/90] [chromium] › tests/picker-keyboard.spec.ts:149:1 › the list opens with the steps most workflows need, and finds the step before the tool
+[27/90] [chromium] › tests/replace-unsupported-node.spec.ts:35:1 › Replace puts a real node in the placeholder’s place, keeps its name and wires, and Undo brings it back
+[28/90] [chromium] › tests/replace-unsupported-node.spec.ts:93:1 › the panel says why the placeholder cannot run and what replaces it, and Replace offers that node first
+[29/90] [chromium] › tests/required-fields.spec.ts:21:1 › an empty required field marks its node and itself until it is filled in
+[30/90] [chromium] › tests/required-fields.spec.ts:72:1 › a run refused for an empty required field lists it once, by its label, and drops it once filled
+[31/90] [chromium] › tests/row-actions.spec.ts:58:1 › a credential is deleted through its row menu with the keyboard
+[32/90] [chromium] › tests/row-actions.spec.ts:69:1 › a data table is deleted through its row menu with the keyboard
+[33/90] [chromium] › tests/row-actions.spec.ts:77:1 › an API key is revoked through its row menu with the keyboard, and its row then has no menu
+[34/90] [chromium] › tests/row-actions.spec.ts:89:1 › a variable is edited inline and deleted through its row menu with the keyboard
+[35/90] [chromium] › tests/row-actions.spec.ts:101:1 › a schedule is deleted through its row menu, and focus moves to the next one
+[36/90] [chromium] › tests/row-actions.spec.ts:114:1 › a schedule that cannot be deleted keeps its row and says why in the dialog
+[37/90] [chromium] › tests/row-actions.spec.ts:137:1 › ticked workflows are deleted together after the app’s own dialog, and focus moves to the next row
+[38/90] [chromium] › tests/row-actions.spec.ts:182:1 › a waiting run is stopped from its row, which then offers the menu of a finished one
+[39/90] [chromium] › tests/row-actions.spec.ts:218:1 › every list draws its row actions as 24 px icon buttons with a tooltip, and at most one filled or outlined button a row
+[40/90] [chromium] › tests/row-actions.spec.ts:264:1 › a destructive item is neutral until it has focus, then takes the danger colour
+[41/90] [chromium] › tests/row-actions.spec.ts:284:1 › the duration column is right-aligned under a right-aligned header
+[42/90] [chromium] › tests/run-files.spec.ts:38:1 › a run’s files open with View and save with Download; HTML only downloads
+[43/90] [chromium] › tests/run-files.spec.ts:102:1 › Execute step runs a node that made files again, and the files open from the step’s own run
+[44/90] [chromium] › tests/saas-playbook.spec.ts:50:1 › the SaaS playbook works as written: every command on the page runs against a server with authentication on
+[45/90] [chromium] › tests/several-kinds-of-entry.spec.ts:8:1 › a setting with several kinds of entry is filled in as a form
+[46/90] [chromium] › tests/skeletons.spec.ts:122:2 › with motion › the editor loads behind a skeleton of itself, and the editor lands without shifting the layout
+[47/90] [chromium] › tests/skeletons.spec.ts:155:2 › with motion › an execution loads behind a skeleton of its detail, and the detail lands without shifting the layout
+[48/90] [chromium] › tests/skeletons.spec.ts:183:2 › with motion › an execution’s graph loads behind a canvas skeleton
+[49/90] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[50/90] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[skeletons] webhook address (saved, its default width): card 140 to 140 px, cls 0.0000 []
+
+[51/90] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[skeletons] webhook address (live, its default width): card 124 to 124 px, cls 0.0000 []
+
+[52/90] [chromium] › tests/skeletons.spec.ts:264:2 › with reduced motion › the skeletons stand still
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
+[skeletons] webhook address (saved, its widest): card 108 to 108 px, cls 0.0000 []
+
+[53/90] [chromium] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
+[54/90] [chromium] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
+[55/90] [chromium] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
+[56/90] [chromium] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
+[57/90] [chromium] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
+[58/90] [chromium] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
+[59/90] [chromium] › tests/step-after-reload.spec.ts:6:1 › Execute step after a reload still has the request the workflow was run with
+[60/90] [chromium] › tests/step-after-reload.spec.ts:40:1 › Execute step runs a step the last trigger does not lead to
+[61/90] [chromium] › tests/theme-color.spec.ts:6:1 › theme-color and color-scheme follow the theme the reader picks
+[62/90] [chromium] › tests/toasts.spec.ts:23:1 › saving a workflow confirms in a toast, and only once per save
+[63/90] [chromium] › tests/toasts.spec.ts:38:1 › deleting a workflow names it in a toast
+[64/90] [chromium] › tests/toasts.spec.ts:50:1 › creating and deleting a data table each confirm in a toast
+[65/90] [chromium] › tests/toasts.spec.ts:66:1 › a name that fails validation does not toast
+[66/90] [chromium] › tests/toolbar-primary.spec.ts:28:1 › Save is the toolbar’s one filled button, only while there is something to save
+[67/90] [chromium] › tests/toolbar-primary.spec.ts:93:1 › on a narrow screen Save keeps its name with the label hidden
+[68/90] [chromium] › tests/trigger-status.spec.ts:37:1 › a trigger that cannot do its work says why, until it can
+[69/90] [chromium] › tests/trigger-status.spec.ts:100:1 › an embedded editor that may only look shows it, in the language and on the screen it has
+[70/90] [chromium] › tests/trigger-status.spec.ts:120:1 › a revision published from the history is looked at at once
+[71/90] [chromium] › tests/typing-in-fields.spec.ts:39:1 › Backspace held down empties a field and stops there
+[72/90] [chromium] › tests/typing-in-fields.spec.ts:70:1 › Delete on a button of the panel or of a window over the canvas leaves the step
+[73/90] [chromium] › tests/typing-in-fields.spec.ts:99:1 › a number typed into a row or a number field is stored as it was typed
+[74/90] [chromium] › tests/vector-store-ports.spec.ts:50:1 › a vector store and an embeddings node draw the ports their mode resolves, and choosing another mode redraws them
+[75/90] [chromium] › tests/waha-migration.spec.ts:82:1 › the official WAHA chatting template imports, activates, and replies to a real webhook delivery
+[76/90] [chromium] › tests/waha-migration.spec.ts:131:1 › the migrated workflow opens in the editor with icons, parameter panels, and copyable webhook URLs
+[77/90] [chromium] › tests/waha-migration.spec.ts:181:1 › the same template imported twice serves two tenants in isolation
+[78/90] [chromium] › tests/waha-migration.spec.ts:241:1 › an unmapped node arrives as a capsule that names itself and refuses activation
+[79/90] [chromium] › tests/webhook-path.spec.ts:16:1 › a Webhook from the picker has a path of its own and an address on the first save
+[80/90] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
+[81/90] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
+[82/90] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
+[83/90] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
+[84/90] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
+[85/90] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
+[86/90] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
+[87/90] [chromium] › tests/workflow-tool-inputs.spec.ts:99:1 › a Workflow Tool lists the workflow’s fields, each the model’s or fixed, and a run honours both
+[88/90] [chromium] › tests/workflow-tool-inputs.spec.ts:319:1 › a tool whose inputs are one expression keeps it until the author confirms the per-field form
+[89/90] [chromium] › tests/workflow-tool-inputs.spec.ts:359:1 › the static inputs a plain-JSON tool kept stay visible and removable when the workflow declares no fields
+[90/90] [chromium] › tests/workflow-tool-inputs.spec.ts:381:1 › braces typed into a fixed column make an expression, and a cleared number column is empty, not zero
+  3 skipped
+  87 passed (3.7m)
