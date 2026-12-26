@@ -139,7 +139,7 @@ type ExecutionPage struct {
 // GORMExecutionStore is the GORM implementation of ExecutionRepository.
 type GORMExecutionStore struct {
 	db *gorm.DB
-	// crashSettled is told about each execution ClaimNext failed as crashed,
+	// crashSettled is told about each execution ClaimNext ended as crashed,
 	// after the claim transaction committed. Nil until a service registers.
 	crashSettled atomic.Pointer[func(execution.Record)]
 	// outbox routes the execution.completed and execution.failed events a
@@ -178,9 +178,10 @@ func (store *GORMExecutionStore) outboxRouter() OutboxRouter {
 // Such a row is failed inside the claim transaction and skipped, so the engine
 // never holds it: without this, the one terminal transition that happens in the
 // store would leave no trace in the server log. The record is the one persisted
-// (failed, error code execution.crashed). The function runs on the claiming
-// goroutine after the transaction has committed, so it may read the store, and
-// it must not block or fail the claim.
+// (failed, or cancelled if its caller repeats it, error code
+// execution.crashed). The function runs on the claiming goroutine after the
+// transaction has committed, so it may read the store, and it must not block
+// or fail the claim.
 func (store *GORMExecutionStore) OnCrashSettled(settled func(execution.Record)) {
 	if settled == nil {
 		store.crashSettled.Store(nil)
@@ -1068,6 +1069,23 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 				return nil
 			}
 			reclaimingExpiredLease := candidate.Status == string(execution.StatusRunning)
+			called := false
+			if reclaimingExpiredLease {
+				if called, err = calledRun(tx, candidate); err != nil {
+					return err
+				}
+			}
+			if called {
+				scans++
+				crashed, err := settleCalledExecution(tx, store.outboxRouter(), candidate, now, expired)
+				if err != nil {
+					return err
+				}
+				if crashed != nil {
+					settledCrashed = append(settledCrashed, *crashed)
+				}
+				continue
+			}
 			if reclaimingExpiredLease && candidate.ReclaimCount+1 > MaxExecutionReclaims {
 				scans++
 				crashed, err := settleCrashedExecution(tx, store.outboxRouter(), candidate, now, expired)
@@ -1211,8 +1229,36 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 // executions this call ended.
 func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
 	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", candidate.ReclaimCount)
-	still := tx.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?", string(execution.StatusRunning), expired)
-	return settleAsFailed(tx, router, candidate, still, now, "execution.crashed", message)
+	return settleAs(tx, router, candidate, abandoned(tx, expired), now, execution.StatusFailed, "execution.crashed", message)
+}
+
+// settleCalledExecution ends a called run whose worker died, and its caller's with it:
+// the caller had it in its own goroutine. The caller begins again and calls anew, so a
+// worker that took this one over too would do everything in it twice. That repairs it,
+// so it ends as cancelled, which alarms nobody.
+func settleCalledExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
+	return settleAs(tx, router, candidate, abandoned(tx, expired), now, execution.StatusCancelled, "execution.crashed",
+		"the server stopped during this run; the run that called it begins again and starts it anew, unless it is over")
+}
+
+// abandoned is the condition of a run whose worker is gone.
+func abandoned(tx *gorm.DB, expired time.Time) *gorm.DB {
+	return tx.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?", string(execution.StatusRunning), expired)
+}
+
+// calledRun reports whether another run waits, or waited, for the result of this one.
+// The run of an error workflow has a parent too, but one that had ended before.
+func calledRun(tx *gorm.DB, candidate executionModel) (bool, error) {
+	if candidate.ParentExecutionID == "" {
+		return false, nil
+	}
+	var callers int64
+	if err := tx.Model(&executionModel{}).
+		Where("tenant_id = ? AND id = ? AND (finished_at IS NULL OR finished_at > ?)", candidate.TenantID, candidate.ParentExecutionID, candidate.StartedAt).
+		Count(&callers).Error; err != nil {
+		return false, fmt.Errorf("read the calling execution: %w", err)
+	}
+	return callers > 0, nil
 }
 
 // loadClaimed reads what a claimed run executes. unreadable is a fault of the
@@ -1244,11 +1290,11 @@ func loadClaimed(tx *gorm.DB, candidate executionModel) (document workflow.Docum
 // settleUnreadableExecution ends a run this call has just claimed and cannot
 // read.
 func settleUnreadableExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now time.Time, cause error) (*execution.Record, error) {
-	return settleAsFailed(tx, router, candidate, tx.Where("lease_owner = ?", candidate.LeaseOwner), now,
+	return settleAs(tx, router, candidate, tx.Where("lease_owner = ?", candidate.LeaseOwner), now, execution.StatusFailed,
 		"execution.unreadable", "the stored workflow of this execution cannot be read: "+cause.Error())
 }
 
-func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, still *gorm.DB, now time.Time, code, message string) (*execution.Record, error) {
+func settleAs(tx *gorm.DB, router OutboxRouter, candidate executionModel, still *gorm.DB, now time.Time, status execution.Status, code, message string) (*execution.Record, error) {
 	errorPayload, err := json.Marshal(map[string]string{"code": code, "message": message})
 	if err != nil {
 		return nil, err
@@ -1256,7 +1302,7 @@ func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, 
 	result := tx.Model(&executionModel{}).
 		Where("id = ? AND tenant_id = ?", candidate.ID, candidate.TenantID).Where(still).
 		Updates(map[string]any{
-			"status":           string(execution.StatusFailed),
+			"status":           string(status),
 			"output":           []byte("null"),
 			"error":            []byte(errorPayload),
 			"finished_at":      &now,
@@ -1275,7 +1321,7 @@ func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, 
 	if err := recordUsage(tx, candidate.TenantID, candidate.ID); err != nil {
 		return nil, err
 	}
-	candidate.Status = string(execution.StatusFailed)
+	candidate.Status = string(status)
 	candidate.Output = []byte("null")
 	candidate.Error = errorPayload
 	candidate.FinishedAt = &now
@@ -2474,6 +2520,7 @@ func executionFromModel(model executionModel) execution.Record {
 		ParentExecutionID:       model.ParentExecutionID,
 		RetryOf:                 model.RetryOf,
 		Input:                   ownBytes(model.Input),
+		InputLeftOut:            model.InputLeftOut,
 		Output:                  ownBytes(model.Output),
 		Error:                   ownBytes(model.Error),
 		StartedAt:               model.StartedAt,
@@ -2538,15 +2585,16 @@ func ownBytes(text []byte) json.RawMessage {
 // and could leave one of them empty-handed with work waiting.
 func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool, of ClaimOf) (executionModel, bool, error) {
 	first := func(query *gorm.DB) (executionModel, bool, error) {
-		var row executionModel
-		err := of.scope(query).First(&row).Error
+		var row candidateRow
+		err := withoutMuchInput(of.scope(query)).First(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return executionModel{}, false, nil
 		}
 		if err != nil {
 			return executionModel{}, false, fmt.Errorf("find an execution to claim: %w", err)
 		}
-		return row, true, nil
+		row.Execution.InputLeftOut = row.InputLeftOut
+		return row.Execution, true, nil
 	}
 	head, haveHead, err := first(claimExpiredQuery(tx, excluded, now, false, lastAttempts))
 	if err != nil {
@@ -2587,6 +2635,34 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		}
 	}
 	return first(claimQueuedQuery(tx, "", excluded))
+}
+
+// claimedInput is how much input is read with the run that a worker claims. A worker
+// looks at several runs until it has one, all workers do at once, and none of them has
+// asked for memory by then.
+const claimedInput = 256 << 10
+
+type candidateRow struct {
+	Execution    executionModel `gorm:"embedded"`
+	InputLeftOut int64
+}
+
+// withoutMuchInput leaves out an input with more than that, and says how much it is
+// (see execution.Record.InputLeftOut).
+func withoutMuchInput(query *gorm.DB) *gorm.DB {
+	query = query.Model(&executionModel{})
+	if err := query.Statement.Parse(&executionModel{}); err != nil {
+		_ = query.AddError(err)
+		return query
+	}
+	columns := make([]string, 0, len(query.Statement.Schema.DBNames)+1)
+	for _, column := range query.Statement.Schema.DBNames {
+		if column != "input" {
+			columns = append(columns, query.Statement.Quote(column))
+		}
+	}
+	return query.Select(strings.Join(columns, ", ")+", CASE WHEN LENGTH(input) <= ? THEN input END AS input, CASE WHEN LENGTH(input) <= ? THEN 0 ELSE LENGTH(input) END AS input_left_out",
+		claimedInput, claimedInput)
 }
 
 // lightRun is the condition of a run with little data to begin with. Its values are

@@ -260,6 +260,7 @@
 		touchedSecrets = new Set();
 		domains = '';
 		errors.reset();
+		testResult = null;
 		connectResult = null;
 		open = true;
 	}
@@ -279,6 +280,7 @@
 		touchedSecrets = new Set();
 		domains = (credential.allowedDomains ?? []).join(', ');
 		errors.reset();
+		testResult = null;
 		connectResult = null;
 		open = true;
 	}

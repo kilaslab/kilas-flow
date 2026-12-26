@@ -98,6 +98,9 @@ func importFormatOf(contentType string) (string, error) {
 // refused whole (nothing after the fault can be read); an NDJSON line that
 // does not parse is that line's issue, and the other lines are still read.
 func decodeJSONImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, ndjson bool) ([]csvDecodedRow, int, []CSVImportIssue, error) {
+	if err := importTextProblem(body); err != nil {
+		return nil, 0, nil, err
+	}
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	if len(bytes.TrimSpace(body)) == 0 {
 		return nil, 0, nil, errors.New("the import is empty: send at least one row object, or [] for none")

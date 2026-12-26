@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"reflect"
 	"sort"
 	"strings"
@@ -160,6 +161,9 @@ func (r *report) note(format string, arguments ...any) {
 	r.Notes = append(r.Notes, fmt.Sprintf(format, arguments...))
 }
 
+// maxReasons is how many left-out operations the error of an empty pack names.
+const maxReasons = 10
+
 // generate turns a document and a manifest into a pack and a report.
 func generate(doc *document, source string, raw []byte, m manifest) (*nodepack.Pack, *report, error) {
 	if err := m.validate(); err != nil {
@@ -180,7 +184,13 @@ func generate(doc *document, source string, raw []byte, m manifest) (*nodepack.P
 		if len(doc.Servers) == 0 {
 			return nil, nil, fmt.Errorf("the document declares no server and the manifest supplies no base URL")
 		}
-		baseURL = doc.Servers[0].URL
+		baseURL = doc.Servers[0].address()
+		// A server such as "/api" stands for wherever the document was read
+		// from, which a file does not know.
+		if parsed, err := url.Parse(baseURL); err != nil || parsed.Host == "" {
+			return nil, nil, fmt.Errorf("the document's first server is %q, which is not a full address: set baseUrl in the manifest, such as https://api.example.com%s",
+				doc.Servers[0].URL, strings.TrimPrefix(baseURL, "."))
+		}
 	}
 
 	listed, err := doc.operations()
@@ -214,7 +224,15 @@ func generate(doc *document, source string, raw []byte, m manifest) (*nodepack.P
 		generated.Operations += len(resource.Operations)
 	}
 	if len(pack.Resources) == 0 {
-		return nil, nil, fmt.Errorf("no operation in %s could be generated; see the report", source)
+		// Nothing is written then, so the reasons are said here.
+		reasons := generated.Skipped
+		if len(reasons) > maxReasons {
+			reasons = append(append([]string(nil), reasons[:maxReasons]...), fmt.Sprintf("and %d more", len(reasons)-maxReasons))
+		}
+		if len(reasons) == 0 {
+			return nil, nil, fmt.Errorf("%s has no operation", source)
+		}
+		return nil, nil, fmt.Errorf("no operation in %s could be generated:\n  %s", source, strings.Join(reasons, "\n  "))
 	}
 	return pack, generated, nil
 }
@@ -260,6 +278,8 @@ type builder struct {
 	// defaults are the manifest's overrides, applied after merging so a
 	// conflict between two operations' schema defaults cannot erase them.
 	defaults map[string]any
+	// renamed are the names fieldKey has reported.
+	renamed map[string]bool
 }
 
 // mergedParameter is one node property being assembled from several operations.
@@ -276,10 +296,15 @@ type mergedParameter struct {
 	occurrences int
 	required    int
 	conflict    bool
+	// last is the operation that declared it last, and lastRequired whether
+	// that one requires it: an operation can take one name in its path and in
+	// its body, and that is one field, declared once.
+	last         string
+	lastRequired bool
 }
 
 func newBuilder(generated *report) *builder {
-	return &builder{report: generated, byResource: map[string][]nodepack.Operation{}, merged: map[string]*mergedParameter{}}
+	return &builder{report: generated, byResource: map[string][]nodepack.Operation{}, merged: map[string]*mergedParameter{}, renamed: map[string]bool{}}
 }
 
 func (b *builder) add(doc *document, entry resolvedOperation, m manifest) {
@@ -294,6 +319,11 @@ func (b *builder) add(doc *document, entry resolvedOperation, m manifest) {
 	}
 	if entry.Operation.Deprecated && m.SkipDeprecated {
 		b.report.skip("%s: deprecated", where)
+		return
+	}
+
+	if entry.Unusable != nil {
+		b.report.skip("%s: %v", where, entry.Unusable)
 		return
 	}
 
@@ -337,13 +367,14 @@ func (b *builder) add(doc *document, entry resolvedOperation, m manifest) {
 		if resolved != nil {
 			fallback = resolved.Default
 		}
+		key := b.fieldKey(declared.Name)
 		b.mergeParameter(nodepack.Parameter{
-			Key: declared.Name, Label: nodepack.StartCase(declared.Name),
+			Key: key, Label: nodepack.StartCase(declared.Name),
 			Description: declared.Description, Kind: kind,
 			Required: declared.Required || declared.In == "path",
 			Default:  fallback, Options: options,
 		}, resource, name)
-		sends = append(sends, routing.Send{From: declared.Name, Type: declared.In, Property: declared.Name})
+		sends = append(sends, sendAs(key, declared.In, declared.Name))
 	}
 
 	if entry.Operation.RequestBody != nil {
@@ -420,11 +451,12 @@ func (b *builder) addBody(doc *document, entry resolvedOperation, where, resourc
 		if field != nil {
 			description, fallback = field.Description, field.Default
 		}
+		from := b.fieldKey(key)
 		b.mergeParameter(nodepack.Parameter{
-			Key: key, Label: nodepack.StartCase(key), Description: description,
+			Key: from, Label: nodepack.StartCase(key), Description: description,
 			Kind: kind, Required: required[key], Default: fallback, Options: options,
 		}, resource, operation)
-		sends = append(sends, routing.Send{From: key, Type: "body", Property: key})
+		sends = append(sends, sendAs(from, "body", key))
 	}
 	return sends, true
 }
@@ -466,10 +498,43 @@ func (b *builder) mergeParameter(candidate nodepack.Parameter, resource, operati
 	}
 	existing.resources[resource] = true
 	existing.operations[operation] = true
-	existing.occurrences++
-	if candidate.Required {
+	if declaring := resource + "\n" + operation; existing.last != declaring {
+		existing.last, existing.lastRequired = declaring, false
+		existing.occurrences++
+	}
+	if candidate.Required && !existing.lastRequired {
+		existing.lastRequired = true
 		existing.required++
 	}
+}
+
+// sendAs sends a field under the document's name for it. A dot is part of that
+// name: "filter.fromMe" is one query parameter, not a "filter" object.
+func sendAs(from, kind, property string) routing.Send {
+	send := routing.Send{From: from, Type: kind, Property: property}
+	if strings.Contains(property, ".") {
+		nested := false
+		send.PropertyInDotNotation = &nested
+	}
+	return send
+}
+
+// takenKeys are the names a node keeps for itself, so a pack that has a field
+// of that name is refused.
+var takenKeys = map[string]bool{nodepack.ResourceKey: true, nodepack.OperationKey: true, "triggerFilter": true}
+
+// fieldKey is the key of the field for a name of the document. The request
+// still carries the document's own name.
+func (b *builder) fieldKey(name string) string {
+	if !takenKeys[name] {
+		return name
+	}
+	key := name + "Value"
+	if !b.renamed[name] {
+		b.renamed[name] = true
+		b.report.note("Parameter %q is called %q in the pack, because a node keeps the name %q for itself. The request has the name of the document.", name, key, name)
+	}
+	return key
 }
 
 // textRows are the parameters a person writes sentences in, and how tall

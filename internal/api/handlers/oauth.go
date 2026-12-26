@@ -432,8 +432,18 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			return
 		}
 		query := r.URL.Query()
-		if errMsg := strings.TrimSpace(query.Get("error")); errMsg != "" {
-			writeOAuthResult(w, false, errMsg, "")
+		if refusal := strings.TrimSpace(query.Get("error")); refusal != "" {
+			// The popup closes itself, so the dialog that opened it has to be
+			// told. The provider hands back the state with its refusal; one
+			// that does not read names nobody to tell.
+			origin := ""
+			if state, err := credentials.ParseOAuthState(handler.oauthSigningKey, query.Get("state")); err == nil {
+				origin = state.Origin
+			}
+			if refusal == "access_denied" {
+				refusal = "the sign-in was cancelled, or this account may not use the app (access_denied)"
+			}
+			writeOAuthResult(w, false, refusal, origin)
 			return
 		}
 		if len(handler.oauthSigningKey) == 0 || handler.store == nil {

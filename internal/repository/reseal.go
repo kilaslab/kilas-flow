@@ -96,6 +96,32 @@ func (store *GORMCredentialStore) Reseal(ctx context.Context) (ResealReport, err
 	return report, nil
 }
 
+// keyCheckRows is how many of the newest credentials OpensNone looks at. More
+// than one, so that a single damaged row does not read as a wrong key.
+const keyCheckRows = 20
+
+// OpensNone reports that there are credentials and that the configured keys open
+// none of the newest: the sign of a server started with another key than the one
+// they were saved under. A few rows only, because it runs at every boot.
+func (store *GORMCredentialStore) OpensNone(ctx context.Context) (bool, error) {
+	if store.cipher == nil {
+		return false, nil
+	}
+	var newest []credentialModel
+	if err := store.db.WithContext(ctx).Model(&credentialModel{}).
+		Select("id", "tenant_id", "type", "payload").
+		Order("id DESC").Limit(keyCheckRows).
+		Find(&newest).Error; err != nil {
+		return false, fmt.Errorf("read credentials to check the key: %w", err)
+	}
+	for _, model := range newest {
+		if _, err := store.cipher.Open(model.Payload, credentials.CredentialAAD(model.TenantID, model.ID, model.Type)); err == nil {
+			return false, nil
+		}
+	}
+	return len(newest) > 0, nil
+}
+
 // ResealLifecycleState is Reseal for what triggers' registrations captured,
 // which is sealed with the same key: a rotation that left it behind would
 // break every trigger that verifies deliveries with a captured secret the
