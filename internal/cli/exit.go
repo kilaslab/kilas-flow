@@ -239,6 +239,11 @@ func outputWriteError(format string, args ...any) *ExitError {
 // uses.
 const scopeDeniedCode = "scope_denied"
 
+// monthlyLimitCode is the error.code of a run refused because the workspace has
+// used its runs for the month. It is the server's own code for it, and the one
+// 429 that is no use trying again.
+const monthlyLimitCode = "monthly_execution_limit_reached"
+
 // exitForStatus maps an HTTP status onto the exit code and error code contract.
 //
 // 400 and 422 both mean "fix the invocation"; 401 and 403 both mean "you may

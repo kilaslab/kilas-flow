@@ -256,6 +256,7 @@ Code 3 is the important one, because it is not one condition. Three different re
 | `error.code` | Exit | Means |
 | --- | --- | --- |
 | `usage` | 2 | A wrong command, flag or argument. |
+| `monthly_execution_limit_reached` | 3 | A `429` that waiting does not help: the workspace has used its [runs for the month](/operate/tenants/#runs-per-month). |
 | `network_error` | 1 | No answer from the server. Check the address and that it runs. |
 | `config_error` | 1 | The configuration file could not be read or written. |
 | `output_error` | 1 | The output could not be written, for example on a full disk. |

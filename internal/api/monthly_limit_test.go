@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -22,12 +23,28 @@ import (
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
+// connectedTrigger says that the trigger of one workflow holds a connection open.
+type connectedTrigger struct {
+	repository.TriggerStatusReader
+	workflowID string
+}
+
+func (reader *connectedTrigger) TriggerStatuses(_ context.Context, _ repository.TenantScope, workflowID string) ([]repository.TriggerStatus, error) {
+	if workflowID != reader.workflowID {
+		return nil, nil
+	}
+	now := time.Now()
+	return []repository.TriggerStatus{{NodeID: "in", NodeType: nodes.HostEventNodeType, Consumes: true, Live: true, Place: 1, ConnectedAt: &now}}, nil
+}
+
 // monthlyServer is an API whose runtime reads the limit the operator sets, as the
 // composition root wires it. Its workflows start from an event, a tool call, a
 // schedule and by hand.
 func monthlyServer(t *testing.T) (server *authenticatedAPI, keys map[string]string, flows map[string]string) {
 	t.Helper()
+	connected := &connectedTrigger{}
 	server, keys = newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		deps.TriggerStatus = connected
 		wireHostEvents(t, deps, &recordingPublisher{})
 		db := deps.DB.(*database.DB).DB
 		registry := tenantsettings.NewRegistry()
@@ -67,6 +84,7 @@ func monthlyServer(t *testing.T) (server *authenticatedAPI, keys map[string]stri
 		flows[name] = created["id"].(string)
 		server.callJSON(t, http.MethodPost, "/api/v1/workflows/"+flows[name]+"/activate", keys["acme"], nil, http.StatusOK)
 	}
+	connected.workflowID = flows["Events"]
 	return server, keys, flows
 }
 
@@ -146,6 +164,11 @@ func TestACustomersPlanLimitsItsRunsOfTheMonth(t *testing.T) {
 	}
 	if hook := listed[0].(map[string]any); hook["nodeId"] != "hook" || hook["problem"] != "monthly_limit" || hook["state"] != "failing" || hook["kind"] != "call" || hook["nextCheckAt"] == nil {
 		t.Errorf("trigger = %v", hook)
+	}
+	// One that is asked or connected keeps its kind.
+	listed = server.callArray(t, "/api/v1/workflows/"+flows["Events"]+"/triggers", key)
+	if len(listed) != 1 || listed[0].(map[string]any)["kind"] != "connection" || listed[0].(map[string]any)["problem"] != "monthly_limit" {
+		t.Errorf("a connected trigger = %v", listed)
 	}
 	// A run by hand is nobody's plan.
 	manual := server.callJSON(t, http.MethodPost, "/api/v1/workflows/"+flows["Several"]+"/run", key, map[string]any{"triggerNodeId": "hand"}, http.StatusAccepted)

@@ -178,18 +178,20 @@ section. Only the operator key can do this, so a customer cannot raise their own
 
 `maxExecutionsPerMonth` is for a plan that includes a number of runs. Months are in UTC.
 
-- Every run that a trigger started counts, whether it succeeded or failed. Sub-workflows and
-  runs started by hand, in the editor or with `POST /workflows/{id}/run`, don't count and
-  always run.
+- Every run that a trigger started counts, whether it succeeded or failed, in the month it
+  ends. Sub-workflows and runs started by hand, in the editor or with
+  `POST /workflows/{id}/run`, don't count and always run.
 - Runs in progress go on to their end. A run that waits for an answer or an approval still
   gets it.
 - Webhooks, forms, API endpoints, events and tool calls answer `429` with the code
   `monthly_execution_limit_reached`, and without `Retry-After`. Some services turn a webhook
   off after days of errors, so check it there when runs start again.
 - Schedules skip their times. Polling triggers and message queues leave what is new where it
-  is, and take it once there are runs again. Telegram keeps updates for 24 hours.
-- A burst can go a little over the limit, by the runs that start while the last ones are
-  counted. It never stops before the limit.
+  is, and take it once there are runs again, as far as the service still has it: Telegram
+  keeps updates for 24 hours, Kafka often keeps messages for 7 days, and a feed shows only
+  its newest entries.
+- The limit can be passed by the runs that start while the last ones are counted, and by
+  what one poll finds. A customer never gets fewer runs than the limit.
 
 A higher limit works within a few seconds. The customer sees why nothing starts on the
 triggers in the editor, and `monthlyLimit` in the [usage](#what-a-tenant-used) has the

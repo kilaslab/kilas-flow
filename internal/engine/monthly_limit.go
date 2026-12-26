@@ -29,6 +29,9 @@ const monthCountedFor = 5 * time.Second
 // this process starts before they are counted again.
 const monthCountedPart = 4
 
+// monthCountTimeout is how long a count may take before the last one stands.
+const monthCountTimeout = 5 * time.Second
+
 // monthForgottenAfter is how long a tenant is known that starts nothing.
 const monthForgottenAfter = time.Hour
 
@@ -52,15 +55,25 @@ type tenantMonth struct {
 
 	// counting is held by who counts, so that a tenant's runs are counted once at
 	// a time. mu guards what follows, and never waits for the database.
-	counting sync.Mutex
+	counting chan struct{}
 	mu       sync.Mutex
 	start    time.Time
 	asked    time.Time
 	counted  int64
+	// rowless is how many of this process's runs had no row when they were
+	// counted, and are not among them.
+	rowless int64
 	// since is what this process started after the runs were counted.
 	since int64
 	// told is the month it was logged for that the tenant's runs are used up.
 	told time.Time
+}
+
+// turn has month be the one that begins at start. The caller holds mu.
+func (month *tenantMonth) turn(start time.Time) {
+	if !month.start.Equal(start) {
+		month.start, month.asked, month.counted, month.rowless, month.since = start, time.Time{}, 0, 0, 0
+	}
 }
 
 // enough says whether what is known at now answers for a tenant with limit, and
@@ -68,11 +81,14 @@ type tenantMonth struct {
 func (month *tenantMonth) enough(start, now time.Time, limit int64) (answers, known bool) {
 	month.mu.Lock()
 	defer month.mu.Unlock()
-	if !month.start.Equal(start) {
-		month.start, month.asked, month.counted, month.since = start, time.Time{}, 0, 0
+	month.turn(start)
+	left := limit - month.counted - month.rowless
+	usableFor := monthCountedFor
+	if left <= 0 && month.counted < limit {
+		// The runs without a row decide, which can turn out to be refused.
+		usableFor = fastFlushEvery
 	}
-	left := limit - month.counted
-	fresh := !month.asked.IsZero() && now.Sub(month.asked) < monthCountedFor
+	fresh := !month.asked.IsZero() && now.Sub(month.asked) < usableFor
 	return fresh && (left <= 0 || month.since < (left+monthCountedPart-1)/monthCountedPart), !month.asked.IsZero() && month.since < left
 }
 
@@ -93,7 +109,7 @@ func (months *monthlyRuns) of(tenantID string, now time.Time) *tenantMonth {
 	}
 	month := months.tenants[tenantID]
 	if month == nil {
-		month = &tenantMonth{}
+		month = &tenantMonth{counting: make(chan struct{}, 1)}
 		months.tenants[tenantID] = month
 	}
 	month.seen = now
@@ -126,48 +142,79 @@ func (service *Service) AdmitMonth(ctx context.Context, tenantID string) error {
 	start, next := execution.MonthOf(now)
 	month := service.months.of(tenantID, now)
 	if answers, known := month.enough(start, now, limit); !answers {
-		// While one counts again, the others go by the last count unless they
-		// would be refused.
-		if !known {
-			month.counting.Lock()
-		} else if !month.counting.TryLock() {
-			return nil
-		}
-		if answers, _ := month.enough(start, now, limit); !answers {
-			service.countMonth(ctx, tenantID, month, now)
-		}
-		month.counting.Unlock()
+		service.recount(ctx, tenantID, month, now, limit, known)
 	}
 	month.mu.Lock()
 	defer month.mu.Unlock()
-	if month.counted < limit {
+	used := month.counted + month.rowless
+	if !month.start.Equal(start) || used < limit {
 		return nil
 	}
 	if !month.told.Equal(start) {
 		month.told = start
 		service.log.Warn("a workspace has used its runs for the month; its workflows start again next month, or once its limit is raised",
-			"tenant", tenantID, "limit", limit, "used", month.counted, "until", next, "setting", "limits.maxExecutionsPerMonth")
+			"tenant", tenantID, "limit", limit, "used", used, "until", next, "setting", "limits.maxExecutionsPerMonth")
 	}
-	return &execution.MonthlyLimitError{MonthlyRuns: execution.MonthlyRuns{Limit: limit, Used: month.counted, ResetsAt: next}}
+	return &execution.MonthlyLimitError{MonthlyRuns: execution.MonthlyRuns{Limit: limit, Used: used, ResetsAt: next}}
 }
 
-// countMonth counts the tenant's runs. Those this process starts meanwhile stay
-// added, whether or not they are in the count.
-func (service *Service) countMonth(ctx context.Context, tenantID string, month *tenantMonth, now time.Time) {
+// recount counts the tenant's runs, or waits for who does. With a last count that
+// refuses nobody (known) it does not wait for another one.
+func (service *Service) recount(ctx context.Context, tenantID string, month *tenantMonth, now time.Time, limit int64, known bool) {
+	select {
+	case month.counting <- struct{}{}:
+	default:
+		if known {
+			return
+		}
+		select {
+		case month.counting <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+	}
+	defer func() { <-month.counting }()
+	start, _ := execution.MonthOf(now)
+	if answers, _ := month.enough(start, now, limit); answers {
+		return
+	}
 	month.mu.Lock()
 	before := month.since
 	month.mu.Unlock()
-	counted, err := service.executions.(monthRunCounter).RunsInMonth(ctx, repository.TenantScope{ID: tenantID}, now)
+	bounded, cancel := context.WithTimeout(ctx, monthCountTimeout)
+	defer cancel()
+	counted, err := service.executions.(monthRunCounter).RunsInMonth(bounded, repository.TenantScope{ID: tenantID}, now)
+	// Asked after the count: a run that has no row by now was not in it, and one
+	// that got its row meanwhile is left out of both until the next count.
+	rowless := service.rowlessRuns(tenantID)
+
 	month.mu.Lock()
 	defer month.mu.Unlock()
 	switch {
+	case !month.start.Equal(start):
+		// Another month began while they were counted.
 	case err == nil:
-		month.asked, month.counted, month.since = now, counted, month.since-before
+		month.asked, month.counted, month.rowless, month.since = now, counted, rowless, month.since-before
 	case ctx.Err() == nil:
 		month.asked = now
 		service.log.Warn("a workspace's runs of the month could not be counted; the last count stands", "tenant", tenantID, "error", err)
 	}
 	// Otherwise the caller left, and whoever asks next counts.
+}
+
+// rowlessRuns is how many runs of the tenant this process answered or answers
+// without a row in the database yet. All of them are of triggers that count.
+func (service *Service) rowlessRuns(tenantID string) int64 {
+	runs := map[string]bool{}
+	// In the order a run passes through them, or one could be missed.
+	service.unwritten.each(tenantID, func(executionID string) { runs[executionID] = true })
+	if service.fast != nil {
+		service.fast.recorder.each(tenantID, func(executionID string) { runs[executionID] = true })
+	}
+	if service.inline != nil {
+		service.inline.recorder.each(tenantID, func(executionID string) { runs[executionID] = true })
+	}
+	return int64(len(runs))
 }
 
 // NoteRunOfMonth adds a run that counts towards the tenant's month and that this

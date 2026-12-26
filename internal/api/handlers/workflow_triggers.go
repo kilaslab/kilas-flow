@@ -89,20 +89,19 @@ func (handler *Workflows) ListTriggers(ctx context.Context, input *workflowPathI
 	if !stored.Active {
 		return &workflowTriggerListOutput{Body: resources}, nil
 	}
-	if admitter, ok := handler.waker.(monthAdmitter); ok && stored.ActiveVersion != nil {
-		if refused, limited := errors.AsType[*execution.MonthlyLimitError](admitter.AdmitMonth(ctx, tenant.ID)); limited {
-			return &workflowTriggerListOutput{Body: handler.outOfRuns(tenant, stored.ActiveVersion.Document, refused.ResetsAt)}, nil
+	if handler.triggerStatus != nil {
+		statuses, err := handler.triggerStatus.TriggerStatuses(ctx, tenant, stored.ID)
+		if err != nil {
+			return nil, handler.problem(ctx, err)
+		}
+		for _, status := range statuses {
+			resources = append(resources, workflowTriggerResource(status, handler.consumersPerTenant))
 		}
 	}
-	if handler.triggerStatus == nil {
-		return &workflowTriggerListOutput{Body: resources}, nil
-	}
-	statuses, err := handler.triggerStatus.TriggerStatuses(ctx, tenant, stored.ID)
-	if err != nil {
-		return nil, handler.problem(ctx, err)
-	}
-	for _, status := range statuses {
-		resources = append(resources, workflowTriggerResource(status, handler.consumersPerTenant))
+	if admitter, ok := handler.waker.(monthAdmitter); ok && stored.ActiveVersion != nil {
+		if refused, limited := errors.AsType[*execution.MonthlyLimitError](admitter.AdmitMonth(ctx, tenant.ID)); limited {
+			resources = handler.outOfRuns(tenant, stored.ActiveVersion.Document, refused.ResetsAt, resources)
+		}
 	}
 	return &workflowTriggerListOutput{Body: resources}, nil
 }
@@ -111,17 +110,22 @@ func (handler *Workflows) ListTriggers(ctx context.Context, input *workflowPathI
 // first by hand, and a run of another workflow the rest.
 var startedByOthers = []string{"kilasflow.manual", nodes.ExecuteWorkflowTriggerType, nodes.ErrorTriggerNodeType}
 
-// outOfRuns lists the triggers that start nothing before the month ends. How each
-// is doing beside that is left out, because it is not asked meanwhile.
-func (handler *Workflows) outOfRuns(tenant repository.TenantScope, document workflow.Document, resetsAt time.Time) []WorkflowTriggerResource {
+// outOfRuns lists the triggers that start nothing before the month ends. How those
+// that are asked are doing beside that is left out, because they are not asked
+// meanwhile.
+func (handler *Workflows) outOfRuns(tenant repository.TenantScope, document workflow.Document, resetsAt time.Time, asked []WorkflowTriggerResource) []WorkflowTriggerResource {
 	resources := []WorkflowTriggerResource{}
 	roots := workflow.ReachOf(document, workflow.CatalogFor(handler.catalog, tenant.ID)).Roots
 	for _, node := range document.Nodes {
 		if !slices.Contains(roots, node.ID) || node.Disabled || slices.Contains(startedByOthers, node.Type) {
 			continue
 		}
+		kind := "call"
+		if index := slices.IndexFunc(asked, func(one WorkflowTriggerResource) bool { return one.NodeID == node.ID }); index >= 0 {
+			kind = asked[index].Kind
+		}
 		resources = append(resources, WorkflowTriggerResource{
-			NodeID: node.ID, NodeType: node.Type, Kind: "call", State: triggerFailing,
+			NodeID: node.ID, NodeType: node.Type, Kind: kind, State: triggerFailing,
 			Problem: triggerProblemCode(triggerproblem.MonthlyLimit), NextCheck: &resetsAt,
 		})
 	}

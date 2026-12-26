@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -63,6 +66,10 @@ func TestAWebhookIsRefusedOnceTheMonthsRunsAreUsed(t *testing.T) {
 		}
 	}
 	outOfRuns(t, "a delivery past the limit", deliver(h, mine, "d3"))
+	// One that arrived before starts nothing, and its sender hears that it did.
+	if answer := deliver(h, mine, "d2"); answer.Code != http.StatusOK || !strings.Contains(answer.Body.String(), `"duplicate":true`) {
+		t.Errorf("a delivery sent again = %d %s, want it known", answer.Code, answer.Body)
+	}
 	// They still count once they have ended.
 	h.drain(t)
 	outOfRuns(t, "a delivery after the runs ended", deliver(h, mine, "d3"))
@@ -157,6 +164,125 @@ func TestAnUploadIsRefusedAndNotKeptWithoutRunsLeft(t *testing.T) {
 	outOfRuns(t, "the second", server.call(formRequest(server.base+"/files", invoice)))
 	if watched.writes.Load() != written {
 		t.Error("the refused request's file was written")
+	}
+}
+
+// Sent again with its key, an upload gets its answer like any other request.
+func TestARepeatedUploadIsAnsweredWithoutRunsLeft(t *testing.T) {
+	var limit runsPerMonth
+	limit.Store(1)
+	root := t.TempDir()
+	files, err := binary.NewFileStore(root, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := newChatSite(t, func(deps *engine.ServiceDeps) {
+		deps.Binaries = files
+		limit.of(testTenant)(deps)
+	}, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithBinaries(files) })
+	site := fileSite{chatSite: chat, files: files, root: root, executions: repository.NewExecutionStore(chat.db.DB)}.endpoints(t)
+	site.boundary.WithEndpointAnswers(repository.NewEndpointAnswerStore(site.db.DB), time.Hour)
+	site.takes(t, "/claims", nil, respondNode(`{{ JSON.stringify({ claim: $execution.id }) }}`, 201))
+	send := func(key string) *httptest.ResponseRecorder {
+		request := formRequest(site.base+"/claims", invoice)
+		request.Header.Set("Idempotency-Key", key)
+		return site.call(request)
+	}
+	first := send("claim-1")
+	if first.Code != http.StatusCreated {
+		t.Fatalf("the month's first run = %d %s", first.Code, first.Body)
+	}
+	repeats(t, "the same files", first, send("claim-1"))
+	outOfRuns(t, "another key", send("claim-2"))
+	if stored := site.storedFiles(t); len(stored) != 1 || site.queuedCount() != 1 {
+		t.Errorf("%d runs, and binary storage holds %v, want one of each", site.queuedCount(), stored)
+	}
+}
+
+// The second press of a button must not say that nothing was sent.
+func TestAFormSentTwiceIsNotRefusedWithoutRunsLeft(t *testing.T) {
+	var limit runsPerMonth
+	limit.Store(1)
+	t.Run("one page", func(t *testing.T) {
+		h := newHarnessWith(t, limit.of(testTenant))
+		site := newFormSite(t, h)
+		address := h.url(t, h.activate(t, onePageForm("sign-up", nil)))
+		answers := url.Values{"Name": {"Ada"}, sendKeyField: {site.openForm(t, address)}}
+		later := url.Values{"Name": {"Grace"}, sendKeyField: {site.openForm(t, address)}}
+		first := site.do(t, http.MethodPost, address, answers)
+		if again := site.do(t, http.MethodPost, address, answers); first.Code != http.StatusOK || again.Code != first.Code || again.Body.String() != first.Body.String() {
+			t.Errorf("sent again = %d %s, want the first answer, %d", again.Code, again.Body, first.Code)
+		}
+		if refused := site.do(t, http.MethodPost, address, later); refused.Code != http.StatusTooManyRequests {
+			t.Errorf("another person's = %d %s", refused.Code, refused.Body)
+		}
+		// Nobody is asked to fill in what will not be taken.
+		if page := site.do(t, http.MethodGet, address, nil); page.Code != http.StatusTooManyRequests || strings.Contains(page.Body.String(), "<form") || !strings.Contains(page.Body.String(), "not taking answers") {
+			t.Errorf("the form's page = %d %s", page.Code, page.Body)
+		}
+		if h.queuedCount() != 1 {
+			t.Errorf("%d runs, want 1", h.queuedCount())
+		}
+	})
+	t.Run("into its next page", func(t *testing.T) {
+		h := newHarnessWith(t, limit.of(testTenant))
+		site := newFormSite(t, h)
+		address := h.url(t, h.activate(t, formTriggerThenWait("pages", []any{map[string]any{"fieldLabel": "Age"}})))
+		answers := url.Values{"Name": {"Ada"}, sendKeyField: {site.openForm(t, address)}}
+		page := next(t, site.do(t, http.MethodPost, address, answers))
+		if again := next(t, site.do(t, http.MethodPost, address, answers)); again != page {
+			t.Errorf("sent again leads to %s, want %s", again, page)
+		}
+	})
+	t.Run("after its run failed", func(t *testing.T) {
+		h := newHarnessWith(t, limit.of(testTenant))
+		site := newFormSite(t, h)
+		document := onePageForm("failing", map[string]any{"responseMode": "lastNode"})
+		document.Nodes = append(document.Nodes, workflow.Node{ID: "stop", Name: "Stop", Type: "kilasflow.stopAndError", TypeVersion: workflow.V(1), Parameters: map[string]any{"errorMessage": "no"}})
+		document.Connections = append(document.Connections, workflow.Connection{ID: "to-stop", Kind: "main", Source: workflow.Endpoint{NodeID: document.Nodes[0].ID, Port: "main"}, Target: workflow.Endpoint{NodeID: "stop", Port: "main"}})
+		address := h.url(t, h.activate(t, document))
+		answers := url.Values{"Name": {"Ada"}, sendKeyField: {site.openForm(t, address)}}
+		site.do(t, http.MethodPost, address, answers)
+		waitForStatus(t, h, h.lastExecution(t), execution.StatusFailed)
+		// The person has had the time to read that it failed: another try is another run.
+		if err := h.db.Exec("UPDATE executions SET finished_at = ?", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+			t.Fatal(err)
+		}
+		if again := site.do(t, http.MethodPost, address, answers); again.Code != http.StatusTooManyRequests || h.queuedCount() != 1 {
+			t.Errorf("tried again = %d with %d runs: %s", again.Code, h.queuedCount(), again.Body)
+		}
+	})
+}
+
+// A form's files are read before it is known whether it was sent before.
+func TestAFormWithFilesSentTwiceIsNotRefusedWithoutRunsLeft(t *testing.T) {
+	var limit runsPerMonth
+	limit.Store(1)
+	root := t.TempDir()
+	files, err := binary.NewFileStore(root, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := newChatSite(t, func(deps *engine.ServiceDeps) {
+		deps.Binaries = files
+		limit.of(testTenant)(deps)
+	}, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithBinaries(files) })
+	site := fileSite{chatSite: chat, files: files, root: root, executions: repository.NewExecutionStore(chat.db.DB)}.endpoints(t).forms(t)
+	address := site.url(t, site.activate(t, formOf("apply", []any{fileField("CV", nil)}, uploadPage(fileField("Photo", nil)))))
+	cv := formPart{"CV", "cv.txt", "text/plain", "one"}
+	key := func() formPart {
+		return formPart{field: sendKeyField, contents: sendKeyPattern.FindStringSubmatch(site.open(t, address))[1]}
+	}
+	mine, theirs := key(), key()
+	page := next(t, site.post(address, mine, cv))
+	if again := next(t, site.post(address, mine, cv)); again != page {
+		t.Errorf("sent again leads to %s, want %s", again, page)
+	}
+	if refused := site.post(address, theirs, cv); refused.Code != http.StatusTooManyRequests || site.queuedCount() != 1 {
+		t.Errorf("another person's = %d with %d runs: %s", refused.Code, site.queuedCount(), refused.Body)
+	}
+	if stored := site.storedFiles(t); len(stored) != 1 {
+		t.Errorf("binary storage holds %v, want the first submission's file", stored)
 	}
 }
 

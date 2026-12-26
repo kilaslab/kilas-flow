@@ -11,7 +11,7 @@ import { parseLine, readLines } from './ndjson.js';
 export { readNdjsonStream } from './ndjson.js';
 /**
  * A request that failed before a reply could be read. `kind` says why:
- * `http` is a non-2xx answer (see `status` and the server's `detail`),
+ * `http` is a non-2xx answer (see `status` and the server's `detail` and `code`),
  * `network` is a request that never got an answer, `auth` is an `authToken`
  * function that threw, and `invalid-response` is a 2xx answer in a format the
  * protocol does not have. An aborted request rejects with the signal's own
@@ -21,12 +21,15 @@ export class ChatRequestError extends Error {
     kind;
     status;
     detail;
+    /** The server's name for the failure, such as `rate_limited`, when it sent one. */
+    code;
     constructor(kind, message, init = {}) {
         super(message, init.cause === undefined ? undefined : { cause: init.cause });
         this.name = 'ChatRequestError';
         this.kind = kind;
         this.status = init.status;
         this.detail = init.detail;
+        this.code = init.code;
     }
 }
 /**
@@ -213,32 +216,34 @@ async function post(options, headers, body) {
     if (!response.ok) {
         throw new ChatRequestError('http', `The chat answered ${response.status}.`, {
             status: response.status,
-            detail: await problemDetail(response)
+            ...(await problemOf(response))
         });
     }
     return response;
 }
 /**
  * The explanation a failed answer carries, when it is JSON with a `detail`
- * (a problem document) or a `message`. Anything else — an HTML error page
+ * (a problem document) or a `message`, and its `code`. Anything else — an HTML error page
  * from a proxy above all — yields nothing, so it can never reach the screen.
  */
-async function problemDetail(response) {
+async function problemOf(response) {
     if (!isJsonMedia(mediaType(response)))
-        return undefined;
+        return {};
     try {
         const value = await response.json();
         if (!isRecord(value))
-            return undefined;
+            return {};
+        const code = typeof value.code === 'string' ? { code: value.code } : {};
         if (typeof value.detail === 'string' && value.detail.trim() !== '')
-            return value.detail;
+            return { detail: value.detail, ...code };
         if (typeof value.message === 'string' && value.message.trim() !== '')
-            return value.message;
+            return { detail: value.message, ...code };
+        return code;
     }
     catch {
         // A body that says it is JSON and is not: no detail to show.
     }
-    return undefined;
+    return {};
 }
 /** A body read in one piece; a connection that drops mid-body is a network failure. */
 async function readText(response, signal) {

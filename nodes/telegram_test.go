@@ -682,7 +682,7 @@ func TestABotThatRanOutOfRunsConfirmsWhatItRan(t *testing.T) {
 		}
 		highest.Store(max(highest.Load(), asked.Offset))
 		first := max(asked.Offset, 1)
-		_, _ = fmt.Fprintf(w, `{"ok":true,"result":[{"update_id":%d,"message":{"text":"a"}}]}`, first)
+		_, _ = fmt.Fprintf(w, `{"ok":true,"result":[{"update_id":%d,"message":{"text":"a"}},{"update_id":%d,"message":{"text":"b"}}]}`, first, first+1)
 	})
 	t.Cleanup(nodes.TelegramAskAgainForTest(5 * time.Millisecond))
 	queue := &spentQueue{queued: make(chan string, 8), once: true}

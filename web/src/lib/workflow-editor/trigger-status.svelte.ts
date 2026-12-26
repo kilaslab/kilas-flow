@@ -98,11 +98,12 @@ export function triggerNotes(triggers: readonly WorkflowTriggerResource[], nodes
 
 /**
  * When to ask the server again, in milliseconds: soon while a trigger is only
- * starting. A workflow whose triggers all wait to be called has none to ask
- * about.
+ * starting. A workflow whose triggers all wait to be called has none listed until
+ * the workspace has used its runs for the month, so it asks now and then.
  */
 export function triggerRefetchInterval(triggers: readonly WorkflowTriggerResource[] | undefined): number | false {
-	if (!triggers || triggers.length === 0) return false;
+	if (!triggers) return false;
+	if (triggers.length === 0) return 60_000;
 	return triggers.some((trigger) => trigger.state === 'starting') ? 2_000 : 10_000;
 }
 

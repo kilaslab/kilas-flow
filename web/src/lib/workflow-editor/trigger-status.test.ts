@@ -79,8 +79,9 @@ describe('triggerNotes', () => {
 	});
 });
 
-it('asks more often while a trigger starts, and not at all where there is none', () => {
-	expect(triggerRefetchInterval([])).toBe(false);
+it('asks more often while a trigger starts, and seldom where there is none', () => {
+	expect(triggerRefetchInterval(undefined)).toBe(false);
+	expect(triggerRefetchInterval([])).toBe(60_000);
 	expect(triggerRefetchInterval([poll()])).toBe(10_000);
 	expect(triggerRefetchInterval([poll(), connection({ state: 'starting' })])).toBe(2_000);
 	expect(triggerRefetchInterval([connection({ state: 'waiting' })])).toBe(10_000);

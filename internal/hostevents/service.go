@@ -153,9 +153,9 @@ func (service *Service) Types(ctx context.Context, tenant repository.TenantScope
 // deduped per workflow, finishes the fan-out.
 //
 // A tenant that has used its runs for the month gets an
-// *execution.MonthlyLimitError for an event that would start one, and none is
-// queued. It is asked once for the whole event, before the first run: an event
-// starts all of its workflows or none.
+// *execution.MonthlyLimitError for an event that would start one, and this call
+// queues none. It is asked once for the whole event, before the first run, so that
+// the limit is not reached between two of its workflows.
 func (service *Service) Publish(ctx context.Context, tenant repository.TenantScope, event Event) (Result, error) {
 	if tenant.ID == "" {
 		return Result{}, repository.ErrTenantRequired

@@ -347,7 +347,7 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 		// the month asks for no more, and has the last day's updates once it may
 		// start runs again. The updates that did start one are confirmed first: a
 		// restart in the meantime would have them run twice.
-		if month, limited := pollers.runner.(monthAdmitter); limited && month.AdmitMonth(ctx, binding.TenantID) != nil {
+		if pollers.outOfRuns(ctx, binding) {
 			if confirmed < offset {
 				if _, err := pollers.fetch(ctx, binding, bot, offset, 0); err == nil {
 					confirmed = offset
@@ -385,6 +385,10 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 		failures, confirmed = 0, offset
 
 		for _, update := range updates {
+			// Those left over have not been confirmed, and come again.
+			if pollers.outOfRuns(ctx, binding) {
+				break
+			}
 			id, _ := update["update_id"].(float64)
 			if int(id) >= offset {
 				// The next call acknowledges this one. Telegram redelivers
@@ -399,6 +403,12 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 			}
 		}
 	}
+}
+
+// outOfRuns reports a workspace that has used its runs for the month.
+func (pollers *TelegramPollers) outOfRuns(ctx context.Context, binding repository.WebhookBinding) bool {
+	month, limited := pollers.runner.(monthAdmitter)
+	return limited && month.AdmitMonth(ctx, binding.TenantID) != nil
 }
 
 // deliver queues a run for one update, unless the trigger filters it out.

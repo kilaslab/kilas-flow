@@ -281,7 +281,8 @@ left. If a count is above zero, send it once more. Then delete the key from your
 | Load | The [metrics](/operate/metrics/): queue, busy workers and results. |
 | Whether the server is up | `GET /api/v1/health` and `GET /api/v1/ready`. |
 
-A customer who sends too much gets `429` with `Retry-After`. By default a tenant has 120
+A customer who sends too much gets `429` with `Retry-After`, and one with no runs left for
+the month gets it without. By default a tenant has 120
 runs, 600 webhook calls and 600 events a minute, and you can [change
 that](/operate/tenants/#tenant-settings) for one tenant.
 
@@ -374,7 +375,7 @@ const response = await fetch(`${KILASFLOW_URL}${toolRoute}`, {
 | `200 {"duplicate":true,…}` | You sent this call id in the last five minutes. | Use the answer you stored. This one does not have it. |
 | `401` | The header is wrong. | Correct the secret. |
 | `404` | The workflow is off or deleted, or the address is wrong. | Check it. |
-| `429` | The customer sent too much. | Wait for `Retry-After` and try again. |
+| `429` | The customer sent too much or, without `Retry-After`, has no runs left for the month. | Wait for `Retry-After` and try again. Without it, tell the model that the tool is not available. |
 | `500 {"message":"Error in workflow"}` | The run failed. | Tell the model that the tool failed. |
 | `503` with `Retry-After` | The server is stopping and ran nothing. | Wait and try again. |
 | `503` without it | The server stopped during the run. | Look at the run before you try again. |

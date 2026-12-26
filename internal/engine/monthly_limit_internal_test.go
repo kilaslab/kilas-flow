@@ -17,16 +17,24 @@ import (
 // countedStore is an execution store that knows how many runs a month has.
 type countedStore struct {
 	ExecutionStore
-	mu    sync.Mutex
-	runs  map[string]int64 // by month, as 2026-12
-	err   error
-	asked int
+	mu   sync.Mutex
+	runs map[string]int64 // by month, as 2026-12
+	// during, if set, runs while they are counted.
+	during func(context.Context)
+	err    error
+	asked  int
 }
 
-func (store *countedStore) RunsInMonth(_ context.Context, _ repository.TenantScope, month time.Time) (int64, error) {
+func (store *countedStore) RunsInMonth(ctx context.Context, _ repository.TenantScope, month time.Time) (int64, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.asked++
+	if store.during != nil {
+		store.during(ctx)
+	}
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
 	return store.runs[month.UTC().Format("2006-01")], store.err
 }
 
@@ -189,8 +197,7 @@ func TestACountHoldsUpOnlyWhoItWouldRefuse(t *testing.T) {
 	counting := make(chan error, 1)
 	go func() { counting <- month.AdmitMonth(context.Background(), "acme") }()
 	known := month.months.of("acme", month.at)
-	for known.counting.TryLock() {
-		known.counting.Unlock()
+	for len(known.counting) == 0 {
 		time.Sleep(time.Millisecond)
 	}
 	if refused := month.refused(t); refused != nil {
@@ -211,6 +218,108 @@ func TestACountHoldsUpOnlyWhoItWouldRefuse(t *testing.T) {
 		t.Error("admitted with 3 of 3 runs")
 	}
 	<-counting
+}
+
+// A count that began in December says nothing about January.
+func TestACountThatSpansTheEndOfAMonthIsDropped(t *testing.T) {
+	month := newMonthFixture(100)
+	month.store.runs["2026-12"] = 100
+	december, january := month.at, month.at.Add(2*time.Minute)
+	known := month.months.of("acme", december)
+	month.store.during = func(context.Context) {
+		month.store.during = nil
+		// Somebody else asks a moment later, in the new month.
+		start, _ := execution.MonthOf(january)
+		known.enough(start, january, 100)
+	}
+	if refused := month.refused(t); refused != nil {
+		t.Errorf("refused = %+v by a count of another month", refused)
+	}
+	month.at = january
+	if refused := month.refused(t); refused != nil {
+		t.Errorf("refused = %+v in January, by the runs of December", refused)
+	}
+	if month.store.asked != 2 {
+		t.Errorf("counted %d times, want each month once", month.store.asked)
+	}
+}
+
+// Who waits for a count of somebody else's leaves with its own context, and a
+// count that hangs is given up.
+func TestNobodyIsHeldByACountThatHangs(t *testing.T) {
+	month := newMonthFixture(1)
+	month.store.runs["2026-12"] = 1
+	begun := make(chan struct{})
+	month.store.during = func(ctx context.Context) {
+		if _, bounded := ctx.Deadline(); !bounded {
+			t.Error("the count may take for ever")
+		}
+		close(begun)
+		<-ctx.Done()
+	}
+	hanging, leave := context.WithCancel(context.Background())
+	counted := make(chan error, 1)
+	go func() { counted <- month.AdmitMonth(hanging, "acme") }()
+	<-begun
+	brief, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	waited := time.Now()
+	if err := month.AdmitMonth(brief, "acme"); err != nil {
+		t.Errorf("refused without a count: %v", err)
+	}
+	if took := time.Since(waited); took > time.Second {
+		t.Errorf("waited %s for somebody else's count", took)
+	}
+	leave()
+	if err := <-counted; err != nil {
+		t.Errorf("refused by a count that was given up: %v", err)
+	}
+	month.store.during = nil
+	if month.refused(t) == nil {
+		t.Error("admitted with every run used")
+	}
+}
+
+// A count that panics leaves the next one free to count.
+func TestACountThatPanicsHoldsUpNobody(t *testing.T) {
+	month := newMonthFixture(1)
+	month.store.runs["2026-12"] = 1
+	month.store.during = func(context.Context) { panic("a driver's") }
+	func() {
+		defer func() { _ = recover() }()
+		month.refused(t)
+	}()
+	month.store.during = nil
+	if month.refused(t) == nil {
+		t.Error("admitted with every run used")
+	}
+}
+
+// A fast run has no row until some time after it answered, and counts all the same.
+func TestRunsWithoutARowCount(t *testing.T) {
+	month := newMonthFixture(10)
+	month.store.runs["2026-12"] = 7
+	for _, run := range []*FastRun{{ID: "a"}, {ID: "b"}} {
+		month.unwritten.add(run, "acme")
+	}
+	month.unwritten.add(&FastRun{ID: "theirs"}, "globex")
+	month.fast = &fastRuns{recorder: &fastRecorder{pending: []pendingRun{
+		{run: repository.FinishedRun{Record: execution.Record{ID: "b", TenantID: "acme"}}},
+		{run: repository.FinishedRun{Record: execution.Record{ID: "c", TenantID: "acme"}}},
+		{run: repository.FinishedRun{Record: execution.Record{ID: "d", TenantID: "globex"}}},
+		{run: repository.FinishedRun{Record: execution.Record{ID: "stored while it ran", TenantID: "acme", LeaseOwner: "me"}}},
+		{run: repository.FinishedRun{Record: execution.Record{ID: "not taken", TenantID: "acme"}, Withdrawn: true}},
+	}}}
+	refused := month.refused(t)
+	if refused == nil || refused.Used != 10 {
+		t.Fatalf("refused = %+v, want 7 counted and a, b and c", refused)
+	}
+	// One of them turned out not to be taken, so it does not refuse for long.
+	month.fast.recorder.pending = nil
+	month.at = month.at.Add(fastFlushEvery)
+	if refused := month.refused(t); refused != nil {
+		t.Errorf("refused = %+v with 9 runs", refused)
+	}
 }
 
 // Nobody loses runs to a database that is away for a moment.

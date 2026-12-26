@@ -68,6 +68,7 @@ var indonesianPageWords = map[string]string{
 	"Form unavailable":                 "Formulir tidak tersedia",
 	"This form is not available. The link may be wrong, or the form was already answered.":        "Formulir ini tidak tersedia. Tautannya mungkin salah, atau formulirnya sudah diisi.",
 	"This form is not taking answers at the moment. Yours were not sent. Please try again later.": "Formulir ini sedang tidak menerima isian. Isian Anda belum terkirim. Coba lagi nanti.",
+	"This form is not taking answers at the moment. Please try again later.":                      "Formulir ini sedang tidak menerima isian. Coba lagi nanti.",
 	"This form has expired and can no longer be submitted.":                                       "Formulir ini sudah kedaluwarsa dan tidak bisa dikirim lagi.",
 	"This form could not be opened just now. Please try again in a moment.":                       "Formulir ini belum bisa dibuka. Coba lagi sebentar lagi.",
 	"Hosted forms are not available on this instance.":                                            "Server ini tidak menyediakan formulir.",

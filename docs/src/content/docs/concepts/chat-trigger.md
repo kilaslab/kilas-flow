@@ -278,6 +278,7 @@ log says why.
 | Time for an answer | 10 minutes, or [`webhook.response_timeout`](/operate/configuration-reference/#webhookresponse_timeout) if that is longer | `504`, or an `error` in a stream. The run goes on. |
 | Messages from one network | [`webhook.chat_caller_per_minute`](/operate/configuration-reference/#webhookchat_caller_per_minute), 30 a minute for each chat | `429` with `Retry-After` |
 | Messages to the workspace | [`ratelimit.webhook_per_minute`](/operate/configuration-reference/#ratelimitwebhook_per_minute), and the queue | `429` with `Retry-After` |
+| The workspace's [runs for the month](/operate/tenants/#runs-per-month) | The plan's | `429` without `Retry-After`. A conversation that waits for a reply goes on. |
 | Conversations loading from memory | 4 at once in a workspace | `503` with `Retry-After` after 2 seconds |
 
 | Status | What happened |

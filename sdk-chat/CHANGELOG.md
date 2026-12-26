@@ -8,6 +8,9 @@ yet (`"private": true`); every KilasFlow instance serves its modules at
 
 ## Unreleased
 
+- **Additive**: a `429` with the code `monthly_execution_limit_reached` shows
+  `errorUnavailable` ("This chat is not taking messages at the moment"), and `error`
+  events and `ChatRequestError` carry the server's `code`.
 - **Additive**: `createChat(options)` mounts the chat widget for a Chat
   Trigger and returns `{ open, close, toggle, destroy, newSession, send,
   element }`. `window` mode is a round button that opens a floating panel

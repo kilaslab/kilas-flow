@@ -802,7 +802,7 @@ function renderErrors(schemas) {
 				['`idempotency_key_reused`', '`409`', 'The `Idempotency-Key` was used for a different request.', 'Send a new key.'],
 				['`idempotency_key_in_flight`', '`409`', 'The first request with this key is still running.', 'Wait for `Retry-After`, and send the same key again.'],
 				['`active_workflow_limit_reached`', '`409`', 'The tenant has `limits.maxActiveWorkflows` active workflows. `value.limit` and `value.active` have the numbers.', 'Deactivate a workflow, or ask the operator to raise the [limit](/operate/tenants/#tenant-settings).'],
-				['`monthly_execution_limit_reached`', '`429`', 'The tenant has used the runs of `limits.maxExecutionsPerMonth`. `value.limit` and `value.used` have the numbers. A webhook, form or endpoint has the code beside `detail` instead of in `value`.', 'Wait until `value.resetsAt`, or ask the operator to raise the [limit](/operate/tenants/#runs-per-month). There is no `Retry-After`.']
+				['`monthly_execution_limit_reached`', '`429`', 'The tenant has used the runs of `limits.maxExecutionsPerMonth`. `value.limit` and `value.used` have the numbers. A webhook, form, chat or endpoint has only `code` and `resetsAt`, beside `detail` and not in `value`.', 'Wait until `resetsAt`, or ask the operator to raise the [limit](/operate/tenants/#runs-per-month). There is no `Retry-After`.']
 			]
 		),
 		'[Idempotent requests](/guides/idempotency/) explains the first two. Publishing a version of an active workflow is never refused for the third.',
