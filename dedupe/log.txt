@@ -1,4 +1,4 @@
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b755-eea4-732b-97e6-94e4baa7b074/run
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b764-2623-7c76-94a3-e5a3330afd40/run
    ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
 --- open the step
 Langsung ke isi
@@ -41,7 +41,7 @@ Jalankan otomasi
 
 Otomasi ini belum bisa dijalankan. Perbaiki dulu:
 
-Remove Duplicates: "Fields to compare" takes the names of fields, not an expression: switch it to Fixed and write No. HP
+Remove Duplicates: Isi dengan nama field, bukan expression: ubah ke Fixed lalu tulis No. HP
 Nama node
 
 Olah data
@@ -111,7 +111,7 @@ Kirim pesan
 Svelte Flow
 Jalankan otomasi
 
-Gagal menjalankan: Remove Duplicates: no item has a field called No HP, so there is nothing to compare Lihat run
+Gagal menjalankan: Remove Duplicates: Tidak ada item yang punya field No HP, jadi tidak ada yang bisa dibandingkan Lihat run
 (Dibuka di tab baru)
 
 Nama node
@@ -140,7 +140,7 @@ Proses terakhir
 Gagal
 Error
 
-no item has a field called No HP, so there is nothing to compare
+Tidak ada item yang punya field No HP, jadi tidak ada yang bisa dibandingkan
 
 Detail teknis
 Input
@@ -165,8 +165,8 @@ Tidak ada item
 
 Node berjalan tetapi tidak mengembalikan item.
 
-27 Des, 11.49.58 · 0 ms
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b756-1460-75ba-b3ab-30222af95460/run
+27 Des, 12.05.29 · 0 ms
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b764-4bc6-73fb-bbe3-365a8a880b4e/run
    ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
 --- open the step
 Skip to content
@@ -279,7 +279,7 @@ Kirim pesan
 Svelte Flow
 Execute workflow
 
-Run failed: Remove Duplicates: no item has a field called No HP, so there is nothing to compare View execution
+Run failed: Remove Duplicates: No item has a field called No HP, so there is nothing to compare View execution
 (Opens in a new tab)
 
 Node name
@@ -308,7 +308,7 @@ Last run
 Failed
 Error
 
-no item has a field called No HP, so there is nothing to compare
+No item has a field called No HP, so there is nothing to compare
 
 Technical detail
 Input
@@ -333,5 +333,5 @@ No items
 
 The node ran but returned no items.
 
-Dec 27, 11:50:07 AM · 0 ms
+Dec 27, 12:05:39 PM · 0 ms
 errors: 4
