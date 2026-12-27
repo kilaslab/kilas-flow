@@ -109,3 +109,16 @@ func TestANodesEventNamesItsRun(t *testing.T) {
 		}
 	}
 }
+
+// A client can tell a step whose data was left out from one that had none.
+func TestAnEventSaysThatItsDataWasLeftOut(t *testing.T) {
+	for want, event := range map[string]events.Event{
+		`"dataOmitted":true`: {Type: events.NodeCompleted, DataOmitted: true},
+		`"runIndex":0,`:      {Type: events.NodeCompleted},
+	} {
+		encoded, err := json.Marshal(typedEvent(executionEventResource(event), event.Type))
+		if err != nil || !strings.Contains(string(encoded), want) || strings.Contains(string(encoded), "dataOmitted") != event.DataOmitted {
+			t.Errorf("sent as %s, %v, want %s", encoded, err, want)
+		}
+	}
+}

@@ -52,6 +52,8 @@ export interface AIAgentCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -71,6 +73,8 @@ export interface AIAgentFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -224,6 +228,8 @@ export interface AIModelCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -243,6 +249,8 @@ export interface AIModelDeltaEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -262,6 +270,8 @@ export interface AIModelFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -281,6 +291,8 @@ export interface AIModelStartedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -300,6 +312,8 @@ export interface AIToolCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -319,6 +333,8 @@ export interface AIToolFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -338,6 +354,8 @@ export interface AIToolProgressEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -357,6 +375,8 @@ export interface AIToolStartedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -376,6 +396,8 @@ export interface AIToolWaitingEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -749,6 +771,8 @@ export interface CodeConsoleEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -1915,6 +1939,8 @@ export interface ExecutionCancelledEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -1934,6 +1960,8 @@ export interface ExecutionCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -1962,6 +1990,8 @@ export interface ExecutionFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2190,6 +2220,8 @@ export interface ExecutionStartedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2209,6 +2241,8 @@ export interface ExecutionWaitingEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2500,6 +2534,8 @@ export interface NodeCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2519,6 +2555,8 @@ export interface NodeFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2538,6 +2576,8 @@ export interface NodeOutputEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2557,6 +2597,8 @@ export interface NodeStartedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -2659,6 +2701,8 @@ export interface OtherEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -3372,6 +3416,8 @@ export interface WebhookResponseEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume
@@ -3519,6 +3565,8 @@ export interface WorkflowSavedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume

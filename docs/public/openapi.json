@@ -11,6 +11,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -59,6 +63,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -346,6 +354,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -394,6 +406,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -444,6 +460,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -492,6 +512,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -542,6 +566,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -590,6 +618,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -640,6 +672,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -689,6 +725,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -737,6 +777,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -1357,6 +1401,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -3655,6 +3703,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -3703,6 +3755,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -3779,6 +3835,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -4140,6 +4200,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -4271,6 +4335,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -5275,6 +5343,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -5323,6 +5395,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -5385,6 +5461,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -5433,6 +5513,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -5754,6 +5838,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
@@ -8016,6 +8104,10 @@
           "data": {
             "description": "Redacted, type-specific detail"
           },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
+          },
           "executionId": {
             "type": "string"
           },
@@ -8557,6 +8649,10 @@
           },
           "data": {
             "description": "Redacted, type-specific detail"
+          },
+          "dataOmitted": {
+            "description": "The event had data that is not sent here. The run itself has it.",
+            "type": "boolean"
           },
           "executionId": {
             "type": "string"
