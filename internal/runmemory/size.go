@@ -34,6 +34,8 @@ const (
 	// was made from, and hopText one of those.
 	originText = 80
 	hopText    = 60
+	// fileText is what one file has besides its name, its type and where it is.
+	fileText = 52
 	// fractionText is a number with a fraction as text, such as those of an
 	// embedding.
 	fractionText = 18
@@ -306,6 +308,24 @@ func Text(items []workflow.Item) int64 {
 	for _, item := range items {
 		size += TextOf(item.JSON) + itemText + Origin(item.Paired)
 	}
+	return size + filesText(items)
+}
+
+// filesText is about how long what the items say about their files is as JSON.
+func filesText(items []workflow.Item) int64 {
+	size, each, before := int64(0), int64(0), uintptr(0)
+	for _, item := range items {
+		if len(item.Binary) == 0 {
+			continue
+		}
+		if place := reflect.ValueOf(item.Binary).Pointer(); place != before {
+			before, each = place, itemText
+			for property, file := range item.Binary {
+				each += fileText + textLength(property) + textLength(file.ID) + textLength(file.FileName) + textLength(file.MediaType)
+			}
+		}
+		size += each
+	}
 	return size
 }
 
@@ -345,7 +365,7 @@ func Origins(items []workflow.Item) int64 {
 	for _, item := range items {
 		size += itemText + Origin(item.Paired) - itemRoom
 	}
-	return size
+	return size + filesText(items)
 }
 
 // Origin is about how long what an item has to say about where it comes from is

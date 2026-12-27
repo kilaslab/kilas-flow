@@ -676,8 +676,9 @@ func TestTextOfIsAboutTheLengthOfTheJSON(t *testing.T) {
 // it. With all of them a run that goes through alone would be refused.
 func TestRoomAndOriginsAreTheWholeText(t *testing.T) {
 	items := make([]workflow.Item, 1000)
+	file := map[string]workflow.BinaryRef{"data": {ID: "1", FileName: "rows.csv"}}
 	for index := range items {
-		items[index] = workflow.Item{JSON: map[string]any{"id": float64(index)}, Paired: &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index,
+		items[index] = workflow.Item{JSON: map[string]any{"id": float64(index)}, Binary: file, Paired: &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index,
 			Parent: &workflow.PairedItem{SourceNodeID: "hook"}, From: []workflow.ItemRef{{NodeID: "rows", Port: "main", Index: index}}}}
 	}
 	room, origins, text := Room(items), Origins(items), Text(items)
