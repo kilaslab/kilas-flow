@@ -869,10 +869,12 @@ func removeDuplicatesNode() node.Definition {
 			},
 			{
 				Key: "fieldsToExclude", Label: "Fields to exclude", Kind: node.PropertyString,
+				Description: "Comma-separated field names left out of the comparison.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "allFieldsExcept"}},
 			},
 			{
 				Key: "fieldsToCompare", Label: "Fields to compare", Kind: node.PropertyString,
+				Description: "Comma-separated field names. Items without the field count as the same one, so two customers with no phone become one.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "selectedFields"}},
 			},
 			{
