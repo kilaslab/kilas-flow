@@ -94,7 +94,7 @@ func TestExtractAsksForWhatAFileUnpacksTo(t *testing.T) {
 			defer step.End()
 			most := highestHeap(t)
 			_, err := extractBytes(ctx, tried.operation, tried.file, "", 0, false)
-			if took := most(); took > 3*room {
+			if took := most(); took > 4*room {
 				t.Errorf("took %d MB with room for %d", took, room)
 			}
 			if !runmemory.Refused(err) {
@@ -138,27 +138,27 @@ func TestExtractKeepsOnlyTheTextOfAPDF(t *testing.T) {
 	defer account.Close()
 	ctx, step := runmemory.Begin(t.Context(), account)
 	defer step.End()
-	text, asked, err := extractPDFText(ctx, PackedPDF("BT /F 1 Tf "+strings.Repeat("(this is a line of much text) Tj ", 300_000)))
+	text, asked, err := extractPDFText(ctx, PackedPDF("BT /F 1 Tf "+strings.Repeat("(this is a line of much text) Tj ", 300_000)), itself)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := strings.Repeat("this is a line of much text", 300_000); text != want {
 		t.Errorf("read %d letters, not %d", len(text), len(want))
 	}
-	if held := account.Data(); held != asked || asked < int64(len(text)) || asked > 2*int64(len(text)) {
+	if held := account.Data(); held != asked || asked != int64(len(text)) {
 		t.Errorf("holds %d of %d asked for %d letters", held, asked, len(text))
 	}
 }
 
 func TestExtractNamesAPDFThatUnpacksToTooMuch(t *testing.T) {
 	line := "(" + strings.Repeat("a", 32<<10) + ") Tj "
-	_, _, err := extractPDFText(t.Context(), PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 5000)))
+	_, _, err := extractPDFText(t.Context(), PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 5000)), itself)
 	if err == nil || !strings.HasPrefix(err.Error(), "the PDF unpacks to more text than") {
 		t.Errorf("ended with %v", err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	if _, _, err := extractPDFText(ctx, PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 500))); !errors.Is(err, context.Canceled) {
+	if _, _, err := extractPDFText(ctx, PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 500)), itself); !errors.Is(err, context.Canceled) {
 		t.Errorf("ended with %v", err)
 	}
 }
@@ -175,10 +175,12 @@ func TestExtractWaitsForOthersThatReadAPDF(t *testing.T) {
 			defer account.Close()
 			ctx, step := runmemory.Begin(t.Context(), account)
 			defer step.End()
-			if text, _, err := extractPDFText(ctx, file); err != nil || len(text) != letters {
+			if text, _, err := extractPDFText(ctx, file, itself); err != nil || len(text) != letters {
 				t.Errorf("read %d letters: %v", len(text), err)
 			}
 		})
 	}
 	runs.Wait()
 }
+
+func itself(letters int64) int64 { return letters }

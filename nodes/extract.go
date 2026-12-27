@@ -386,7 +386,9 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 		return decoded, nil
 	}
 	if operation == ExtractOperationPDF || strings.Contains(strings.ToLower(mediaType), "pdf") {
-		text, _, err := extractPDFText(ctx, payload)
+		text, _, err := extractPDFText(ctx, payload, func(letters int64) int64 {
+			return letters + runmemory.Saving(ctx, letters, 1, letters)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -450,10 +452,11 @@ func decodeFileText(ctx context.Context, payload []byte, from encoding.Encoding)
 // pdfMaxMemory is what reading a PDF may take at the most, about. It holds 100 MB of text.
 const pdfMaxMemory = 8 * extractMaxFileBytes
 
-// extractPDFText is the text layer of a PDF, which says itself how far it unpacks. asked
-// is the memory that the text has from the step.
-func extractPDFText(ctx context.Context, payload []byte) (text string, asked int64, err error) {
-	memory := &stepMemory{ctx: ctx}
+// extractPDFText is the text layer of a PDF, which says itself how far it unpacks. then is
+// what so much text takes afterwards. That is asked for with it, and is what the step
+// still has in the end, so that a run that has the text can go on.
+func extractPDFText(ctx context.Context, payload []byte, then func(letters int64) int64) (text string, asked int64, err error) {
+	memory := &stepMemory{ctx: ctx, unknown: true}
 	err = memory.holding(func() (err error) {
 		text, err = pdf.Text(payload, pdf.Limits{GoOn: ctx.Err, Grow: func(bytes int64) error {
 			if memory.held+bytes > pdfMaxMemory {
@@ -461,15 +464,30 @@ func extractPDFText(ctx context.Context, payload []byte) (text string, asked int
 			}
 			return memory.take(bytes)
 		}})
+		if err != nil {
+			return err
+		}
+		asked = then(int64(len(text)))
+		err = memory.take(max(0, asked-memory.held))
+		if tooMuch := (*runmemory.TooMuch)(nil); errors.As(err, &tooMuch) {
+			// The text may fit all the same, and a later step may not need all of it.
+			asked = memory.held
+			return nil
+		}
 		return err
 	})
-	asked = min(memory.asked, int64(len(text))*5/4)
+	if err != nil {
+		asked = 0
+	}
 	runmemory.Return(ctx, memory.asked-asked)
 	var unreadable *pdf.OpenError
 	if errors.As(err, &unreadable) {
 		return "", 0, fmt.Errorf("the PDF could not be opened (text-layer PDFs only; scanned pages need OCR, which this node does not run): %w", unreadable.Unwrap())
 	}
-	return text, asked, err
+	if err != nil {
+		return "", 0, err
+	}
+	return text, asked, nil
 }
 
 // extractCSVRows reads a CSV file the way n8n's CSV operation does: the first

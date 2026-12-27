@@ -669,7 +669,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 	calls := chainCallLog(request)
 	var files engine.HeldFiles
 	defer files.Release(ctx)
-	var asked int64 // for the text of the item's file, when that unpacks to more
+	var asked int64 // for the text of the item's file, when that is a PDF
 	defer func() { runmemory.Return(ctx, asked) }()
 	for index, job := range jobs {
 		runmemory.Return(ctx, asked)
@@ -705,18 +705,8 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			// The file's text is what the chunking reads, in place of the
 			// item's JSON.
 			resolved["textToSummarize"] = text
-			// The file is not needed any more, and a model takes its time. The text is
-			// there a second time in the parts, or in what is sent.
-			if asked == 0 {
-				files.Keep(ctx, 2*int64(len(text)))
-			} else {
-				files.Release(ctx)
-				more := 2*int64(len(text)) - asked
-				if err := runmemory.Gather(ctx, more); err != nil {
-					return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
-				}
-				asked += more
-			}
+			// The file is not needed any more, and a model takes its time.
+			files.Keep(ctx, summaryTextTakes(int64(len(text)))-asked)
 		}
 		if job.split {
 			chunks, err = summaryItemChunks(resolved, job.item, splitter)
@@ -800,7 +790,7 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 	untyped := mediaType == "" || mediaType == "application/octet-stream"
 	switch {
 	case mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-"))):
-		return extractPDFText(ctx, payload)
+		return extractPDFText(ctx, payload, summaryTextTakes)
 	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
 		if !utf8.Valid(payload) {
 			return "", 0, fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
@@ -817,6 +807,10 @@ const (
 	maxSummaryFileBytes = 64 << 20
 	summaryFileCopies   = 3
 )
+
+// summaryTextTakes is what a text takes while the model answers. It is there a second
+// time in the parts, or in what is sent.
+func summaryTextTakes(letters int64) int64 { return 2 * letters }
 
 // summaryTextTypes are the non-text/* media types binary input reads as text.
 var summaryTextTypes = map[string]bool{
