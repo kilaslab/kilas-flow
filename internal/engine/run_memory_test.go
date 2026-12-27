@@ -40,6 +40,8 @@ const megabyte = 1 << 20
 // limited is an install whose runs may take 64 MB: about 15 of data in one
 // step, which is saved in SQLite at three times its size beside itself.
 type limited struct {
+	// waitingRuns is ServiceDeps.WaitingRuns.
+	waitingRuns int
 	composition
 	db   *gorm.DB
 	pool *runmemory.Pool
@@ -239,6 +241,10 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	definitions := make([]node.Definition, 0, len(steps))
 	// test.whole is test.pause for all of its items at once.
 	steps["test.whole"] = steps["test.pause"]
+	steps["test.work"] = func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+		time.Sleep(time.Second / 2)
+		return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
+	}
 	for typeID := range steps {
 		definition := stepType(typeID, typeID)
 		definition.WholeBatch = typeID == "test.whole"
@@ -262,7 +268,7 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	deps := engine.ServiceDeps{
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
 		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
-		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
+		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType, WaitingRuns: setup.waitingRuns,
 	}
 	if setup.over != nil {
 		deps.Executions = setup.over

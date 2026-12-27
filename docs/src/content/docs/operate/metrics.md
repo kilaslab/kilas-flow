@@ -37,7 +37,7 @@ never listens on the address of the public API.
 | `kilasflow_node_run_seconds` | histogram | `node_type` | Time one node took. Look here for the slow step. |
 | `kilasflow_webhook_requests_total` | counter | `outcome` | Webhook requests that were `accepted`, `filtered` by the trigger's own filter, or `refused` (unknown address, failed authentication, too large, or not queued) |
 | `kilasflow_execution_queue_depth` | gauge | none | Runs waiting for a worker, on the whole server. Missing when the database cannot be read. |
-| `kilasflow_executions_running` | gauge | none | Runs in progress in this process. *Fast* endpoint runs count too, so it can pass the capacity. |
+| `kilasflow_executions_running` | gauge | none | Runs in progress in this process. *Fast* endpoint runs and runs that wait for another service count too, so it can pass the capacity. |
 | `kilasflow_execution_worker_capacity` | gauge | none | `execution.max_concurrent` of this process |
 | `kilasflow_tenant_executions_queued` | gauge | `tenant` | Runs waiting, for each tenant |
 | `kilasflow_tenant_executions_in_progress` | gauge | `tenant` | Runs in progress for each tenant, across every process. `limits.maxConcurrentExecutions` limits this number. |
