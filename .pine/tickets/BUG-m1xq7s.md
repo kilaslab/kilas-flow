@@ -15,7 +15,6 @@ updated: "2026-12-27T00:10:00Z"
 
 A last look at the places where the fixes of the bug hunt meet, with everything running at once, found:
 
-- A PostgreSQL or MySQL step saves all its items in one transaction now, so runs that write the same rows in another order wait for each other until the database ends one. On a table with few rows that took a second for each run, and some failed.
 - Two imports into a data table that update the same rows did the same on PostgreSQL, and one answered 500.
 - `$('Name').isExecuted` failed the step when the node had not run, which is what it is asked for.
 - A number, a boolean or an object could not be the value of a text parameter in PostgreSQL.
@@ -25,7 +24,6 @@ A last look at the places where the fixes of the bug hunt meet, with everything 
 - The CLI refused a workflow file that begins with a byte order mark.
 
 # Acceptance Criteria
-- [x] Runs that met on the same rows take turns: `TestManyRunsOnTheSameRowsAllSaveTheirItems`, `TestRunsTakeTurnsAfterADeadlockForAWhile`
 - [x] Imports that update the same rows all land: `TestBatchesOfUpsertsOnTheSameRowsAllLand`
 - [x] isExecuted is false for a node that did not run: `TestIsExecutedOfANodeThatDidNotRunIsFalse`
 - [x] Text parameters: `TestATextParameterTakesANumberABooleanAndAnObject`
