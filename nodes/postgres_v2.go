@@ -371,6 +371,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			})
 		}
 		parameters = columns.addTo(ctx, parameters, item)
+		options.dates = columns.dates(ctx, parameters)
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
@@ -624,6 +625,7 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 		if err != nil {
 			return sqlnode.Statement{}, err
 		}
+		options.compareDates(where)
 		if filterCombine != "" {
 			combine = filterCombine
 		}
@@ -646,6 +648,7 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 				}
 			}
 			where = conditions
+			options.compareDates(where)
 			if filterCombine != "" {
 				combine = filterCombine
 			}
@@ -678,6 +681,11 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 			return sqlnode.Statement{}, fmt.Errorf("%s has no columns to write", operation)
 		}
 		values = asTimes(values)
+		if options.dates != nil {
+			for column, value := range values {
+				values[column] = options.dates(column, value, false)
+			}
+		}
 		if options.ReplaceEmptyStrings {
 			// After the mapping rather than inside it: the mapping decides
 			// which columns are written, and this decides what an empty one

@@ -96,6 +96,7 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "columns", Label: "Columns", Kind: node.PropertyResourceMapper,
+				Description: "Dates and times are read and written in UTC. A DATE column takes the day that the date itself says, so today in Jakarta stays today.",
 				Mapper: &node.ResourceMapperDeclaration{
 					Schema: &node.OptionsLoader{
 						Source: property.LoaderInternal, Name: loadoptions.SQLMappingColumnsLoader,
