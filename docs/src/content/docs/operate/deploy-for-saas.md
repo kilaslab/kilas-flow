@@ -149,8 +149,8 @@ All of them count for each tenant. With several `api` or `both` processes, set
 
 Workers take the oldest run of the customer with the fewest runs in progress, so one
 customer's burst uses only what the others leave free. To sell plans, set
-`limits.maxConcurrentExecutions`, `limits.maxActiveWorkflows` and the rates for each
-tenant in its [settings](/operate/tenants/#tenant-settings).
+`limits.maxExecutionsPerMonth`, `limits.maxConcurrentExecutions`,
+`limits.maxActiveWorkflows` and the rates for each tenant in its [settings](/operate/tenants/#tenant-settings).
 
 Raise `execution.max_concurrent` or add workers when `kilasflow_executions_running` stays
 near `kilasflow_execution_worker_capacity` on the [metrics endpoint](/operate/metrics/).

@@ -7,6 +7,7 @@
  */
 import type { UsageExecutions } from './usageExecutions';
 import type { UsageModelTokens } from './usageModelTokens';
+import type { UsageMonthlyLimit } from './usageMonthlyLimit';
 import type { UsageResourceGranularity } from './usageResourceGranularity';
 import type { UsageTotals } from './usageTotals';
 
@@ -27,6 +28,8 @@ export interface UsageResource {
      * @nullable
      */
   models: UsageModelTokens[] | null;
+  /** How much of limits.maxExecutionsPerMonth the tenant has used in the current UTC month, whatever range was asked for. Absent for a tenant without that limit. */
+  monthlyLimit?: UsageMonthlyLimit;
   /** Last day of the range, inclusive, as a UTC date */
   to: string;
   /** The whole range summed */

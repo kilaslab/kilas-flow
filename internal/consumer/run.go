@@ -242,7 +242,7 @@ func (held *consumer) subscribe(ctx context.Context, loaded **workflow.Version, 
 	// Asked before connecting, and without an end to the patience: a queue
 	// that stays full would otherwise have the broker hand out the same
 	// messages every minute, and a broker may drop one it handed out too often.
-	if err := service.queue.wait(ctx, held.row.TenantID, 0, func() { held.health.waits(triggerproblem.QueueFull) }); err != nil {
+	if err := service.queue.wait(ctx, held.row.TenantID, 0, held.health.waits); err != nil {
 		return err
 	}
 	held.admitted.Store(true)

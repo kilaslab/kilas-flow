@@ -125,6 +125,14 @@ type fakeRunner struct {
 	claims   *fakeClaims     // settled with the run, as the store does
 	zones    map[string]string
 	zoneErr  error
+	// noRunsLeft is what AdmitMonth answers, and monthAsked how often it was asked.
+	noRunsLeft error
+	monthAsked int
+}
+
+func (runner *fakeRunner) AdmitMonth(context.Context, string) error {
+	runner.monthAsked++
+	return runner.noRunsLeft
 }
 
 func (runner *fakeRunner) WorkflowTimezone(_ context.Context, _ repository.TenantScope, workflowID, _ string) (string, error) {
@@ -444,5 +452,41 @@ func TestARetryWithoutAnEventIDReachesOnlyTheRest(t *testing.T) {
 	}
 	if strings.Contains(string(runner.inputs["wf_b"]), "key:1") {
 		t.Errorf("the workflow reads %s", runner.inputs["wf_b"])
+	}
+}
+
+// An event starts all of its workflows or, without runs left for the month, none:
+// it is asked once, and nothing is claimed before. One that starts nothing is
+// answered whatever is left.
+func TestAnEventStartsAllItsWorkflowsOrNone(t *testing.T) {
+	subscriptions := fakeSubscriptions{byType: map[string][]repository.HostEventTarget{
+		"message.received": {
+			{WorkflowID: "wf_a", WorkflowVersionID: "v1", NodeID: "n1"},
+			{WorkflowID: "wf_b", WorkflowVersionID: "v1", NodeID: "n2"},
+		},
+	}}
+	claims, runner := &fakeClaims{}, &fakeRunner{}
+	service := NewService(subscriptions, claims, runner, time.Minute)
+	event := Event{ID: "evt-1", Type: "message.received"}
+
+	runner.noRunsLeft = &execution.MonthlyLimitError{MonthlyRuns: execution.MonthlyRuns{Limit: 5, Used: 5}}
+	_, err := service.Publish(t.Context(), repository.TenantScope{ID: "tenant"}, event)
+	if refused, limited := errors.AsType[*execution.MonthlyLimitError](err); !limited || refused.Limit != 5 {
+		t.Fatalf("Publish() error = %v, want the limit", err)
+	}
+	if len(runner.queued) != 0 || len(claims.claimed) != 0 {
+		t.Errorf("the refused event queued %v and claimed %v", runner.queued, claims.claimed)
+	}
+	if result, err := service.Publish(t.Context(), repository.TenantScope{ID: "tenant"}, Event{Type: "nobody.listens"}); err != nil || len(result.Matched) != 0 {
+		t.Errorf("an event nobody listens for: %+v, %v", result, err)
+	}
+
+	runner.noRunsLeft, runner.monthAsked = nil, 0
+	result, err := service.Publish(t.Context(), repository.TenantScope{ID: "tenant"}, event)
+	if err != nil || len(result.Matched) != 2 {
+		t.Fatalf("the event once there are runs: %+v, %v; want both workflows", result, err)
+	}
+	if runner.monthAsked != 1 {
+		t.Errorf("asked %d times for one event, want once", runner.monthAsked)
 	}
 }
