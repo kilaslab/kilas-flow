@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -19,6 +21,8 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 			resolver := liveCredential(t, live.env, live.credential)
 			executor := newV2Executor(t, live.credential)
 			var said []string
+			var fromModel map[string]any
+			ctx := context.Background()
 			run := func(parameters map[string]any, items ...map[string]any) (workflow.NodeOutput, error) {
 				t.Helper()
 				said = nil
@@ -26,8 +30,8 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 				for _, item := range items {
 					input = append(input, workflow.Item{JSON: item})
 				}
-				return executor.Execute(context.Background(), v2Node(t, live.nodeType, live.credential, parameters), workflow.NodeInput{"main": input},
-					engine.Request{Credentials: resolver, Events: func(event engine.NodeEvent) {
+				return executor.Execute(ctx, v2Node(t, live.nodeType, live.credential, parameters), workflow.NodeInput{"main": input},
+					engine.Request{Credentials: resolver, FromAIArguments: fromModel, Events: func(event engine.NodeEvent) {
 						var detail engine.ConsoleDetail
 						if event.Name == engine.ConsoleEventName && json.Unmarshal(event.Detail, &detail) == nil {
 							for _, line := range detail.Lines {
@@ -95,6 +99,101 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 			write("insert", "defineBelow", map[string]any{"id": 5.0, "tier": "e", "phone": map[string]any{"mode": "expression", "value": "{{ $json.tel }}"}, "fone": "x"}, map[string]any{"tel": "0815"})
 			warned("Not saved, because the table has no column with this name: fone")
 			holds("1 a 0811; 2 b2 0812; 3 c 0813; 4 d 0814; 5 e 0815; ")
+
+			// Each case has a table of its own, because the columns are remembered for a while.
+			tables := 0
+			later := func(added string, change func(parameters map[string]any, table string), values map[string]any, item map[string]any) (map[string]any, string) {
+				t.Helper()
+				tables++
+				table := fmt.Sprintf("kf_later_%d", tables)
+				query("DROP TABLE IF EXISTS " + table)
+				t.Cleanup(func() { query("DROP TABLE IF EXISTS " + table) })
+				query("CREATE TABLE " + table + " (id INT PRIMARY KEY, tier " + live.text + ")")
+				query("ALTER TABLE " + table + " ADD COLUMN " + added)
+				columns := map[string]any{"mappingMode": "autoMapInputData", "matchingColumns": []any{"id"}, "schema": kept}
+				if values != nil {
+					columns["mappingMode"], columns["value"] = "defineBelow", values
+				}
+				parameters := map[string]any{"operation": "insert", "table": table, "columns": columns}
+				if name == "postgres" {
+					parameters["schema"] = "public"
+				}
+				if change != nil {
+					change(parameters, table)
+				}
+				if _, err := run(parameters, item); err != nil {
+					t.Fatalf("%s: %v", added, err)
+				}
+				words := strings.Join(said, "|")
+				return query("SELECT * FROM " + table)[0].JSON, words
+			}
+			phone := map[string]any{"id": 1.0, "phone": "0811"}
+			if row, words := later("phone "+live.text, func(parameters map[string]any, _ string) { delete(parameters, "schema") }, nil, phone); row["phone"] != "0811" || words != "" {
+				t.Errorf("without a schema: %v %q", row, words)
+			}
+			if row, words := later("phone "+live.text, func(parameters map[string]any, table string) {
+				parameters["table"] = map[string]any{"mode": "expression", "value": "{{ '" + table + "' }}"}
+			}, map[string]any{"id": 1.0, "phone": "0811", "fone": "x"}, map[string]any{}); row["phone"] != "0811" || !strings.HasSuffix(words, "this name: fone") {
+				t.Errorf("with the table as an expression: %v %q", row, words)
+			}
+			fromModel = map[string]any{"tel": "0811"}
+			row, words := later("phone "+live.text, nil, phone, map[string]any{"sessionId": "s"})
+			if fromModel = nil; row["phone"] != "0811" || words != "" {
+				t.Errorf("as an agent's tool: %v %q", row, words)
+			}
+			created := map[string]any{"id": 1.0, "created_at": "2001-02-03 04:05:06"}
+			if row, words := later("created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", nil, nil, created); !strings.HasPrefix(fmt.Sprint(row["created_at"]), "2001-02-03") || words != "" {
+				t.Errorf("a column with a default: %v %q", row, words)
+			}
+			if name == "mysql" {
+				// A list that has such a column as one that the database fills, as lists had it.
+				_, words := later("created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", func(parameters map[string]any, _ string) {
+					columns := parameters["columns"].(map[string]any)
+					columns["schema"] = append(slices.Clone(kept), map[string]any{"id": "created_at", "readOnly": true})
+				}, nil, created)
+				if !strings.HasSuffix(words, "mapping once: created_at") {
+					t.Errorf("the run says %q of a column that is not saved", words)
+				}
+			}
+			document := "JSONB"
+			if name == "mysql" {
+				document = "JSON"
+			}
+			if row, words := later("doc "+document, nil, nil, map[string]any{"id": 1.0, "doc": map[string]any{"x": []any{1.0}}}); row["doc"] != `{"x": [1]}` || words != "" {
+				t.Errorf("a JSON column: %v %q", row, words)
+			}
+
+			// What a transaction sees of a table is for nobody else to know.
+			if name != "postgres" {
+				return
+			}
+			credential, err := resolver.ResolveCredential(ctx, "cred")
+			if err != nil {
+				t.Fatal(err)
+			}
+			shared, err := sqlnode.Begin(ctx, sqlnode.DriverPostgres, credential.Fields, liveGuard(t, live.env), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			query("DROP TABLE IF EXISTS kf_later_undone")
+			t.Cleanup(func() { query("DROP TABLE IF EXISTS kf_later_undone") })
+			query("CREATE TABLE kf_later_undone (id INT PRIMARY KEY, tier TEXT)")
+			undone := map[string]any{"operation": "insert", "schema": "public", "table": "kf_later_undone",
+				"columns": map[string]any{"mappingMode": "autoMapInputData", "schema": kept}}
+			ctx = shared.Context(ctx)
+			query("ALTER TABLE kf_later_undone ADD COLUMN phone TEXT")
+			if _, err := run(undone, phone); err != nil || len(said) > 0 {
+				t.Errorf("in the transaction: %v %q", err, said)
+			}
+			if got := query("SELECT phone FROM kf_later_undone")[0].JSON["phone"]; got != "0811" {
+				t.Errorf("the transaction holds %v", got)
+			}
+			ctx = context.Background()
+			shared.Rollback()
+			if _, err := run(undone, phone); err != nil {
+				t.Errorf("after the transaction was undone: %v", err)
+			}
+			warned("Not saved, because the table has no column with this name: phone")
 		})
 	}
 }

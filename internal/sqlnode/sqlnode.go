@@ -392,8 +392,8 @@ func (connection *Connection) Close() error {
 // Open builds a connection from credential fields. Under the context of a
 // transaction on the same database and login it answers with that one's.
 func Open(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
-	if shared := sharedFrom(ctx); shared != nil && shared.key == sharedKey(driver, fields, guard) {
-		return shared.join(ctx)
+	if InTransaction(ctx, driver, fields, guard) {
+		return sharedFrom(ctx).join(ctx)
 	}
 	if driver == DriverSQLite {
 		// Opened and pinged together under a deadline the driver cannot

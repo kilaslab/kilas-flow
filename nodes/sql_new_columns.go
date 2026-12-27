@@ -17,87 +17,153 @@ import (
 // long, so that is how long a write may miss a column that was just added.
 const columnsAge = 5 * time.Second
 
-// withNewColumns is the parameters of a write with the columns that the table got after
-// the step kept its list of them. A field for such a column would be left out without a
-// word until somebody opens the step again. The table is only asked where a field is in
-// no column of the list, and what is in none of the table either is named on the run.
-func (executor *SQLOperationExecutor) withNewColumns(ctx context.Context, ir workflow.IRNode, items []workflow.Item,
-	credential engine.Credential, guard sqlnode.Guard, options sqlOptions, request engine.Request) map[string]any {
-	switch textValue(ir.Parameters["operation"], PostgresOperationExecuteQuery) {
+// newColumns adds to a write the columns that its table got after the step kept its list
+// of them. A field for such a column would be left out without a word until somebody changes
+// the step's mapping. The table is only asked where a field is in no column of the list, and
+// what is in none of the table either is named on the run.
+type newColumns struct {
+	executor   *SQLOperationExecutor
+	ir         workflow.IRNode
+	credential engine.Credential
+	guard      sqlnode.Guard
+	options    sqlOptions
+	request    engine.Request
+
+	// kept is the step's list, and true for a column that the database fills.
+	kept map[string]bool
+	// tables are the columns of those asked about, nil for one that did not answer.
+	tables map[[2]string][]sqlnode.Column
+	// unreachable is a database that could not be asked, so it is not asked once per table.
+	unreachable bool
+	// unknown, unread and filled are the fields that are not saved, by the reason.
+	unknown, unread, filled map[string]bool
+}
+
+func (executor *SQLOperationExecutor) newColumns(ir workflow.IRNode, credential engine.Credential, guard sqlnode.Guard, options sqlOptions, request engine.Request) *newColumns {
+	columns := &newColumns{
+		executor: executor, ir: ir, credential: credential, guard: guard, options: options, request: request,
+		tables: map[[2]string][]sqlnode.Column{}, unknown: map[string]bool{}, unread: map[string]bool{}, filled: map[string]bool{},
+	}
+	if mapping, ok := property.ReadMapping(ir.Parameters["columns"]); ok {
+		columns.kept = make(map[string]bool, len(mapping.Schema))
+		for _, field := range mapping.Schema {
+			columns.kept[field.ID] = field.ReadOnly
+		}
+	}
+	return columns
+}
+
+// addTo is an item's parameters with the columns that it needs and the step does not have.
+func (columns *newColumns) addTo(ctx context.Context, parameters map[string]any, item workflow.Item) map[string]any {
+	switch textValue(parameters["operation"], PostgresOperationExecuteQuery) {
 	case PostgresOperationInsert, PostgresOperationUpdate, PostgresOperationUpsert:
 	default:
-		return ir.Parameters
+		return parameters
 	}
-	mapping, ok := property.ReadMapping(ir.Parameters["columns"])
-	// With an expression each item may go to a table of its own.
-	if !ok || holdsExpressionMarker(ir.Parameters["schema"]) || holdsExpressionMarker(ir.Parameters["table"]) {
-		return ir.Parameters
+	mapping, ok := property.ReadMapping(parameters["columns"])
+	if !ok || columns.kept == nil {
+		return parameters
 	}
-	kept := make(map[string]bool, len(mapping.Schema))
-	for _, field := range mapping.Schema {
-		kept[field.ID] = true
-	}
-	unknown := map[string]bool{}
-	note := func(fields map[string]any) {
-		for name := range fields {
-			if !kept[name] {
-				unknown[name] = true
-			}
-		}
-	}
+	fields := mapping.Values
 	if mapping.Mode == property.MappingAuto {
-		for _, item := range items {
-			note(item.JSON)
+		if columns.request.FromAIArguments != nil {
+			return parameters // Refused: refuseToolAutoMapping.
 		}
-	} else {
-		note(mapping.Values)
+		fields = item.JSON
 	}
-	if len(unknown) == 0 {
-		return ir.Parameters
+	var missing, filled []string
+	for name := range fields {
+		if readOnly, kept := columns.kept[name]; !kept {
+			missing = append(missing, name)
+		} else if readOnly && columns.executor.driver == sqlnode.DriverMySQL {
+			// A list from before a default such as CURRENT_TIMESTAMP was told from a
+			// computed column.
+			filled = append(filled, name)
+		}
+	}
+	if len(missing)+len(filled) == 0 {
+		return parameters
 	}
 
-	schema, table := strings.TrimSpace(locatorText(ir.Parameters["schema"])), strings.TrimSpace(locatorText(ir.Parameters["table"]))
-	if schema == "" && executor.driver == sqlnode.DriverMySQL {
-		schema = strings.TrimSpace(credential.Fields["database"])
+	table := columns.of(ctx, strings.TrimSpace(locatorText(parameters["schema"])), strings.TrimSpace(locatorText(parameters["table"])))
+	if len(table) == 0 {
+		// The write itself says what is wrong with a database or a table that does not
+		// answer here.
+		for _, name := range missing {
+			columns.unread[name] = true
+		}
+		return parameters
 	}
-	if schema == "" || table == "" {
-		return ir.Parameters
+	find := func(name string) int {
+		return slices.IndexFunc(table, func(column sqlnode.Column) bool { return column.Name == name })
 	}
-	key := strings.Join([]string{request.Execution.TenantID, credential.ID, credential.Fields["host"], credential.Fields["port"],
-		credential.Fields["database"], credential.Fields["user"], schema, table}, "\x00")
-	columns, err := executor.columns.Get(ctx, key, func(ctx context.Context) ([]sqlnode.Column, error) {
-		connection, err := executor.open(ctx, ir, credential, guard, options)
+	for _, name := range filled {
+		if index := find(name); index >= 0 && !table[index].Generated {
+			columns.filled[name] = true
+		}
+	}
+	var added []any
+	for _, name := range missing {
+		if index := find(name); index >= 0 {
+			added = append(added, map[string]any{"id": name, "displayName": name, "readOnly": table[index].Generated})
+		} else {
+			columns.unknown[name] = true
+		}
+	}
+	if len(added) == 0 {
+		return parameters
+	}
+	stored, _ := parameters["columns"].(map[string]any)
+	stored = maps.Clone(stored)
+	schema, _ := stored["schema"].([]any)
+	stored["schema"] = append(slices.Clone(schema), added...)
+	parameters = maps.Clone(parameters)
+	parameters["columns"] = stored
+	return parameters
+}
+
+// of is the columns of a table, or none where they cannot be read.
+func (columns *newColumns) of(ctx context.Context, schema, table string) []sqlnode.Column {
+	name := [2]string{schema, table}
+	if known, asked := columns.tables[name]; asked || columns.unreachable || table == "" {
+		return known
+	}
+	fields := columns.credential.Fields
+	load := func(ctx context.Context) ([]sqlnode.Column, error) {
+		connection, err := columns.executor.open(ctx, columns.ir, columns.credential, columns.guard, columns.options)
 		if err != nil {
 			return nil, err
 		}
 		defer connection.Close()
 		return connection.ColumnsWithoutKeys(ctx, schema, table)
-	})
-	// The write itself says what is wrong with a database or a table that does not
-	// answer here.
-	if err != nil || len(columns) == 0 {
-		warnOnRun(ir, request, "Not saved, because this step's list of columns does not have them and the table's columns could not be read: "+
-			fieldList(slices.Sorted(maps.Keys(unknown))))
-		return ir.Parameters
 	}
-	var added []any
-	for _, column := range columns {
-		if unknown[column.Name] {
-			delete(unknown, column.Name)
-			added = append(added, map[string]any{"id": column.Name, "displayName": column.Name, "readOnly": column.Generated})
+	var found []sqlnode.Column
+	var err error
+	if sqlnode.InTransaction(ctx, columns.executor.driver, fields, columns.guard) {
+		// What it changed is for nobody else to see yet, and may be undone.
+		found, err = load(ctx)
+	} else {
+		key := strings.Join([]string{columns.request.Execution.TenantID, columns.credential.ID, fields["host"], fields["port"],
+			fields["database"], fields["user"], schema, table}, "\x00")
+		found, err = columns.executor.columns.Get(ctx, key, load)
+	}
+	columns.unreachable = err != nil
+	columns.tables[name] = found
+	return found
+}
+
+// warn names on the run what was not saved.
+func (columns *newColumns) warn() {
+	for _, told := range []struct {
+		fields map[string]bool
+		why    string
+	}{
+		{columns.unknown, "Not saved, because the table has no column with this name: "},
+		{columns.unread, "Not saved, because this step's list of columns does not have them and the table's columns could not be read: "},
+		{columns.filled, "Not saved, because this step has them as columns that the database fills. To load the table's columns again, change the step's column mapping once: "},
+	} {
+		if len(told.fields) > 0 {
+			warnOnRun(columns.ir, columns.request, told.why+fieldList(slices.Sorted(maps.Keys(told.fields))))
 		}
 	}
-	if len(unknown) > 0 {
-		warnOnRun(ir, request, "Not saved, because the table has no column with this name: "+fieldList(slices.Sorted(maps.Keys(unknown))))
-	}
-	if len(added) == 0 {
-		return ir.Parameters
-	}
-	stored, _ := ir.Parameters["columns"].(map[string]any)
-	stored = maps.Clone(stored)
-	fields, _ := stored["schema"].([]any)
-	stored["schema"] = append(slices.Clone(fields), added...)
-	parameters := maps.Clone(ir.Parameters)
-	parameters["columns"] = stored
-	return parameters
 }

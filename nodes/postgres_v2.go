@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -252,7 +253,7 @@ type SQLOperationExecutor struct {
 	dialect        sqlbuild.Dialect
 	guard          sqlnode.Guard
 	ceiling        sqlnode.Ceiling
-	// columns are those that tables had a moment ago (withNewColumns).
+	// columns are those that tables had a moment ago (newColumns).
 	columns *freshcache.Cache[[]sqlnode.Column]
 }
 
@@ -346,9 +347,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	// The first item's own resolved values replace these when it does resolve.
 	batching := readSQLOptions(ir.Parameters["options"])
 	mode := batching.QueryBatching
-	if request.FromAIArguments == nil {
-		ir.Parameters = executor.withNewColumns(ctx, ir, items, resolved, guard, batching, request)
-	}
+	columns := executor.newColumns(ir, resolved, guard, batching, request)
+	defer columns.warn()
 	for index, item := range items {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
@@ -369,6 +369,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				MaxRows: int(numberValue(parameters["maxRows"])),
 			})
 		}
+		parameters = columns.addTo(ctx, parameters, item)
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters["where"], item, options)
@@ -643,7 +644,7 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 		}
 		// The stored copy of the columns is what the mapping was built against.
 		// It has those that the table got since, if an item needs one
-		// (withNewColumns), and the database itself refuses a column that no
+		// (newColumns), and the database itself refuses a column that no
 		// longer exists.
 		values, _ := property.MappedColumns(mapping.Schema, mapping, item.JSON)
 		if len(values) == 0 {
@@ -656,6 +657,19 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 			for column, value := range values {
 				if text, isText := value.(string); isText && text == "" {
 					values[column] = nil
+				}
+			}
+		}
+		if dialect.Name() == sqlbuild.MySQL.Name() {
+			// Its driver takes no object and no list, and a json column takes the text.
+			for column, value := range values {
+				switch value.(type) {
+				case map[string]any, []any:
+					text, err := json.Marshal(value)
+					if err != nil {
+						return sqlnode.Statement{}, fmt.Errorf("column %q: %w", column, err)
+					}
+					values[column] = string(text)
 				}
 			}
 		}

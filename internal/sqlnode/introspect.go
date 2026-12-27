@@ -110,6 +110,9 @@ func (connection *Connection) Tables(ctx context.Context, schema string) ([]Tabl
 
 // Columns lists one table's columns, typed.
 func (connection *Connection) Columns(ctx context.Context, schema, table string) ([]Column, error) {
+	if strings.TrimSpace(schema) == "" {
+		return nil, fmt.Errorf("a column list needs a schema and a table")
+	}
 	columns, err := connection.ColumnsWithoutKeys(ctx, schema, table)
 	if err != nil {
 		return nil, err
@@ -125,10 +128,22 @@ func (connection *Connection) Columns(ctx context.Context, schema, table string)
 }
 
 // ColumnsWithoutKeys is Columns with one question to the server instead of two.
-// PrimaryKey is false for all of them.
+// PrimaryKey is false for all of them. Without a schema it is the table that a statement
+// with the table's name alone reaches.
 func (connection *Connection) ColumnsWithoutKeys(ctx context.Context, schema, table string) ([]Column, error) {
-	if strings.TrimSpace(schema) == "" || strings.TrimSpace(table) == "" {
+	if strings.TrimSpace(table) == "" {
 		return nil, fmt.Errorf("a column list needs a schema and a table")
+	}
+	parameters := []any{schema, table}
+	inSchema, named := connection.placeholder(1), connection.placeholder(2)
+	if strings.TrimSpace(schema) == "" {
+		parameters = []any{table}
+		inSchema, named = "DATABASE()", connection.placeholder(1)
+		if connection.driver == DriverPostgres {
+			// The first schema of the search path that has it.
+			inSchema = `(SELECT n.nspname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+				WHERE c.oid = to_regclass(quote_ident($1::text)))`
+		}
 	}
 
 	statement := `SELECT column_name,
@@ -144,24 +159,25 @@ func (connection *Connection) ColumnsWithoutKeys(ctx context.Context, schema, ta
 			      OR COALESCE(column_default, '') LIKE 'nextval(%'
 			     THEN 'YES' ELSE 'NO' END AS gen_flag
 		FROM information_schema.columns
-		WHERE table_schema = ` + connection.placeholder(1) + ` AND table_name = ` + connection.placeholder(2) + `
+		WHERE table_schema = ` + inSchema + ` AND table_name = ` + named + `
 		ORDER BY ordinal_position`
 	if connection.driver == DriverMySQL {
 		// MySQL has no udt_name, no is_identity and no is_generated. What it
-		// has is `extra`, which carries auto_increment and GENERATED, and
-		// `column_type`, which spells an enum out in full where data_type only
-		// says "enum".
+		// has is `extra`, which carries auto_increment and VIRTUAL or STORED
+		// GENERATED, and `column_type`, which spells an enum out in full where
+		// data_type only says "enum". DEFAULT_GENERATED in `extra` is a default
+		// such as CURRENT_TIMESTAMP, on a column that takes a value as well.
 		statement = `SELECT column_name,
 				CASE WHEN data_type IN ('enum', 'set') THEN column_type ELSE data_type END AS data_type,
 				is_nullable,
 				COALESCE(column_default, '') AS column_default,
 				-- Aliased away from the word "generated", which MySQL reserves.
-				CASE WHEN extra LIKE '%auto_increment%' OR extra LIKE '%GENERATED%' THEN 'YES' ELSE 'NO' END AS gen_flag
+				CASE WHEN extra LIKE '%auto_increment%' OR extra LIKE '%VIRTUAL GENERATED%' OR extra LIKE '%STORED GENERATED%' THEN 'YES' ELSE 'NO' END AS gen_flag
 			FROM information_schema.columns
-			WHERE table_schema = ? AND table_name = ?
+			WHERE table_schema = ` + inSchema + ` AND table_name = ` + named + `
 			ORDER BY ordinal_position`
 	}
-	rows, err := connection.introspect(ctx, statement, schema, table)
+	rows, err := connection.introspect(ctx, statement, parameters...)
 	if err != nil {
 		return nil, err
 	}
