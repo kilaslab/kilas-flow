@@ -80,6 +80,8 @@ type Event struct {
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
 	Redacted execution.Redacted `json:"-"`
+	// taken says that somebody read the event, live or in a replay.
+	taken bool
 }
 
 // BrokerOptions tunes fan-out and retention.
@@ -276,6 +278,7 @@ func (broker *Broker) Publish(event Event) {
 	}
 	current.lastID++
 	event.ID = current.lastID
+	event.taken = len(current.subscribers) > 0
 	current.history = append(current.history, event)
 	broker.leaveQuiet(current)
 	current.spare += spareData(event)
@@ -328,10 +331,10 @@ func (broker *Broker) open(key streamKey) *stream {
 
 // spareData is how much of an event's data its history can do without: all of
 // it, unless it is small. The run's record has it, and an event of another
-// process never had it. The answer to a webhook's caller is kept, because the
-// caller may start to read only after it was given.
+// process never had it. The answer to a webhook's caller is kept until somebody
+// took it, because the caller may start to read only after it was given.
 func spareData(event Event) int {
-	if len(event.Data) <= smallData || event.Type == WebhookResponse {
+	if len(event.Data) <= smallData || event.Type == WebhookResponse && !event.taken {
 		return 0
 	}
 	return len(event.Data)
@@ -345,7 +348,8 @@ func (broker *Broker) joinQuiet(current *stream) {
 	}
 	current.place = broker.quiet.PushBack(current)
 	broker.quietBytes += current.spare
-	for broker.quietBytes > broker.options.QuietBytes {
+	// Each round takes a stream out for good or ends within the bound.
+	for broker.quietBytes > broker.options.QuietBytes && broker.quiet.Len() > 0 {
 		longest := broker.quiet.Front().Value.(*stream)
 		broker.leaveQuiet(longest)
 		for index := range longest.history {
@@ -359,7 +363,7 @@ func (broker *Broker) joinQuiet(current *stream) {
 				}
 			}
 		}
-		if longest.spare > 0 {
+		if longest.spare > 0 && broker.quietBytes+longest.spare <= broker.options.QuietBytes {
 			longest.place = broker.quiet.PushFront(longest)
 			broker.quietBytes += longest.spare
 		}
@@ -481,10 +485,17 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 	if afterID > current.lastID {
 		afterID = 0
 	}
+	broker.leaveQuiet(current)
 	replay := make([]Event, 0, len(current.history))
-	for _, event := range current.history {
+	for index := range current.history {
+		event := &current.history[index]
 		if event.ID > afterID {
-			replay = append(replay, event)
+			replay = append(replay, *event)
+			if !event.taken {
+				current.spare -= spareData(*event)
+				event.taken = true
+				current.spare += spareData(*event)
+			}
 		}
 	}
 	// Retained IDs are consecutive, so a replay whose first event is not the
@@ -503,7 +514,6 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 		subscription.events <- event
 	}
 	current.subscribers[subscription] = struct{}{}
-	broker.leaveQuiet(current)
 	return subscription
 }
 
