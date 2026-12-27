@@ -11,6 +11,7 @@ import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#li
 import { resolveDefinition } from './document';
 import { resolvedPorts } from './ports';
 import { formatTimestamp, statusLabel } from './run-words';
+import { localizeServerMessage } from './server-messages';
 
 export * from './run-words';
 
@@ -389,7 +390,7 @@ export function describeError(error: unknown): { sentence: string; node?: string
 		node = named[1].replace(/\\(["\\])/g, '$1');
 		sentence = sentence.slice(named[0].length);
 	}
-	return { sentence: sentence.replace(REFUSED_CALL_PREFIX, ''), ...(node ? { node } : {}) };
+	return { sentence: localizeServerMessage(sentence.replace(REFUSED_CALL_PREFIX, '')), ...(node ? { node } : {}) };
 }
 
 /** Why a finished run did not succeed, in the one line the editor has for it. */
