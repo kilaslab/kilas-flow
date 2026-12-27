@@ -36,6 +36,7 @@ func (self *_parser) parseStatementList() (list []ast.Statement) {
 }
 
 func (self *_parser) parseStatement() ast.Statement {
+	defer self.deeper().shallower()
 
 	if self.token == token.EOF {
 		self.errorUnexpectedToken(self.token)
@@ -107,6 +108,7 @@ func (self *_parser) parseStatement() ast.Statement {
 		for _, value := range self.scope.labels {
 			if label == value {
 				self.error(identifier.Idx0(), "Label '%s' already exists", label)
+				break
 			}
 		}
 		self.scope.labels = append(self.scope.labels, label) // Push the label
@@ -299,6 +301,7 @@ func (self *_parser) parseArrowFunctionBody(async bool) (ast.ConciseBody, []*ast
 }
 
 func (self *_parser) parseClass(declaration bool) *ast.ClassLiteral {
+	defer self.deeper().shallower()
 	if declaration && !self.scope.allowLet && self.token == token.CLASS {
 		self.errorUnexpectedToken(token.CLASS)
 	}
