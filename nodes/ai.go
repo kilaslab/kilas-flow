@@ -503,7 +503,7 @@ func memoryNode() node.Definition {
 			},
 			{
 				Key: "sessionKey", Label: "Session key", Kind: node.PropertyString,
-				Description: "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}.",
+				Description: sessionKeyDescription,
 				// Copied onto a freshly placed Memory node. A plain string with
 				// `{{ … }}` is not an expression — see BUG-rjd6fm — so every
 				// editor-built conversation would share one bucket. Imported

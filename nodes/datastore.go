@@ -622,6 +622,9 @@ type DatastoreExecutor struct {
 	// this executor: the agent's arguments, which the parameters' expressions
 	// read through $fromAI as values. Nil for the step node.
 	fromAIArguments map[string]any
+	// authored is the parameters as the tool's author wrote them: a plain text's $fromAI
+	// is filled in before they get here. Nil for the step node, whose own are.
+	authored map[string]any
 }
 
 // NewDatastoreExecutor builds the data-table executor. A nil store refuses
@@ -739,6 +742,17 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 	case datastoreResourceRow:
 		if operation == DatastoreOperationIfExists || operation == DatastoreOperationIfNotExists {
 			return executor.runBranch(ctx, tenant, operation, parameters, item, lineage, emit)
+		}
+		if operation != DatastoreOperationGet {
+			authored := ir.Parameters
+			if executor.authored != nil {
+				authored = executor.authored
+			}
+			for _, key := range []string{"filters", "filterGroups"} {
+				if err := refuseEmptyPattern(authored[key], parameters[key], "%"); err != nil {
+					return nil, nil, false, err
+				}
+			}
 		}
 		produced, err := executor.runRow(ctx, tenant, operation, parameters, item, emit, unsaved)
 		return produced, nil, false, err
@@ -2332,7 +2346,7 @@ func (tool *datastoreTool) invokeWrite(ctx context.Context, arguments json.RawMe
 			Outputs: mainOutput(), ExecutorID: DatastoreExecutorID,
 		},
 	}
-	executor := &DatastoreExecutor{store: tool.store, fromAIArguments: fromAI}
+	executor := &DatastoreExecutor{store: tool.store, fromAIArguments: fromAI, authored: tool.parameters}
 	output, err := executor.Execute(ctx, node, workflow.NodeInput{"main": {{JSON: item}}}, tool.request)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
