@@ -48,7 +48,7 @@ func TestASQLDeleteRefusesAPatternWhoseExpressionCameToNothing(t *testing.T) {
 			for operation, refused := range map[string]bool{PostgresOperationDeleteTable: test.refused, PostgresOperationSelect: false} {
 				resolved["operation"] = operation
 				statement, err := buildSQLStatement(dialect, resolved, test.where, workflow.Item{}, sqlOptions{})
-				if refused != (err != nil && strings.Contains(err.Error(), "came to nothing")) || !refused && err != nil {
+				if refused != (err != nil && strings.Contains(err.Error(), "left only wildcards")) || !refused && err != nil {
 					t.Errorf("%s, %s: %q, error = %v, want refused = %v", name, operation, statement.SQL, err, refused)
 				}
 			}

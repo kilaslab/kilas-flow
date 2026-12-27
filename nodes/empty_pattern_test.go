@@ -44,7 +44,7 @@ func TestADataTableWriteRefusesAPatternWhoseExpressionCameToNothing(t *testing.T
 				_, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, operation, parameters), nil),
 					workflow.NodeInput{"main": {{JSON: test.input}}}, datastoreRequest())
 				refused := test.refused && operation != nodes.DatastoreOperationGet && operation != nodes.DatastoreOperationIfExists
-				if refused != (err != nil && strings.Contains(err.Error(), "came to nothing")) || !refused && err != nil {
+				if refused != (err != nil && strings.Contains(err.Error(), "left only wildcards")) || !refused && err != nil {
 					t.Errorf("%s, %s, %s: error = %v, want refused = %v", operation, condition, name, err, refused)
 				}
 				page, err := store.List(context.Background(), "tenant-a", id, datastore.RowQuery{ReturnAll: true})
@@ -73,16 +73,20 @@ func TestASupabaseWriteRefusesAPatternWhoseExpressionCameToNothing(t *testing.T)
 		extra   map[string]any
 		refused bool
 	}{
-		"nothing, *":                   {manual(marker("*{{ $json.status }}*")), true},
-		"nothing, %":                   {manual(marker("%{{ $json.status }}%")), true},
-		"filter string":                {text(marker("status=ilike.*{{ $json.status }}*"), ""), true},
-		"filter string's parameter":    {text("status=ilike.$1", marker("*{{ $json.status }}*")), true},
-		"filter string's tree":         {text(`or=(status.ilike."*$1*")`, marker("{{ $json.status }}")), true},
-		"a text":                       {manual(marker("*{{ $json.found }}*")), false},
-		"a text in the filter string":  {text("status=ilike.$1", marker("*{{ $json.found }}*")), false},
-		"typed":                        {manual("*"), false},
-		"typed, beside an expression":  {text("status=ilike.*&id=eq.$1", marker("{{ $json.id }}")), false},
-		"typed in the filter's string": {text("status=ilike.$1", "*"), false},
+		"nothing, *":                    {manual(marker("*{{ $json.status }}*")), true},
+		"nothing, %":                    {manual(marker("%{{ $json.status }}%")), true},
+		"filter string":                 {text(marker("status=ilike.*{{ $json.status }}*"), ""), true},
+		"filter string's parameter":     {text("status=ilike.$1", marker("*{{ $json.status }}*")), true},
+		"filter string's tree":          {text(`or=(status.ilike."*$1*")`, marker("{{ $json.status }}")), true},
+		"parameter after the *":         {text("status=ilike.*$1", marker("{{ $json.status }}")), true},
+		"typed, and one that is not":    {text("status=ilike.*&status=ilike.*$1", marker("{{ $json.status }}")), true},
+		"a text after the *":            {text("status=ilike.*$1", marker("{{ $json.found }}")), false},
+		"typed in an expression's text": {text(marker("status=ilike.*&id=eq.{{ $json.id }}"), ""), false},
+		"a text":                        {manual(marker("*{{ $json.found }}*")), false},
+		"a text in the filter string":   {text("status=ilike.$1", marker("*{{ $json.found }}*")), false},
+		"typed":                         {manual("*"), false},
+		"typed, beside an expression":   {text("status=ilike.*&id=eq.$1", marker("{{ $json.id }}")), false},
+		"typed in the filter's string":  {text("status=ilike.$1", "*"), false},
 	} {
 		for _, operation := range []string{"delete", "update", "getAll"} {
 			fake := newFakePostgREST(t)
@@ -95,11 +99,52 @@ func TestASupabaseWriteRefusesAPatternWhoseExpressionCameToNothing(t *testing.T)
 				run.input = workflow.NodeInput{"main": {{JSON: map[string]any{"id": 1.0, "found": "ne"}}}}
 			})
 			refused := test.refused && operation != "getAll"
-			if refused != (err != nil && strings.Contains(err.Error(), "came to nothing")) || !refused && err != nil {
+			if refused != (err != nil && strings.Contains(err.Error(), "left only wildcards")) || !refused && err != nil {
 				t.Errorf("%s, %s: error = %v, want refused = %v", operation, name, err, refused)
 			}
 			if refused != (len(fake.received()) == 0) {
 				t.Errorf("%s, %s: %d requests sent", operation, name, len(fake.received()))
+			}
+		}
+	}
+}
+
+// A tool's plain text can hold $fromAI too, which is filled in before the step sees it.
+func TestADataTableToolWriteRefusesAPatternOfWildcardsFromTheModel(t *testing.T) {
+	t.Parallel()
+	for _, value := range []any{datastoreToolFromAI("$fromAI('name')"), "$fromAI('name')", "%$fromAI('name')%", "%"} {
+		for name, left := range map[string]int{"%": 2, "ann": 1} {
+			for _, operation := range []string{nodes.DatastoreOperationDelete, nodes.DatastoreOperationUpdate} {
+				store := datastoreEngine(t)
+				id := datastoreTable(t, store, "Customers")
+				for _, title := range []string{"ann", "budi"} {
+					if _, err := store.Insert(context.Background(), "tenant-a", id, map[string]any{"title": title, "score": 1.0}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if value == "%" {
+					left = 0
+				}
+				parameters := datastoreToolParams(operation, map[string]any{"dataTableId": datastoreLocator("id", id),
+					"filters": datastoreConditions(map[string]any{"keyName": "title", "condition": "ilike", "keyValue": value}),
+					"columns": datastoreManualColumns(map[string]any{"score": 9.0})})
+				descriptor := datastoreToolDescriptor(t, store, datastoreToolIR(t, "Customers", parameters), "tenant-a")
+				if _, _, err := tryDatastoreToolAgent(t, store, descriptor, `{"name":"`+name+`"}`); err != nil {
+					t.Fatal(err)
+				}
+				page, err := store.List(context.Background(), "tenant-a", id, datastore.RowQuery{ReturnAll: true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				kept := 0
+				for _, row := range page.Rows {
+					if row["score"] == 1.0 {
+						kept++
+					}
+				}
+				if kept != left {
+					t.Errorf("%s, %v with %q: %d rows left as they were, want %d", operation, value, name, kept, left)
+				}
 			}
 		}
 	}

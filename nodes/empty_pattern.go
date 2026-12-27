@@ -36,7 +36,7 @@ func refuseEmptyPatternAt(authored, resolved any, many string, computed bool) er
 		if isPatternCondition(typed) {
 			for _, key := range []string{"keyValue", "value", "rightValue"} {
 				pattern, isText := typed[key].(string)
-				if isText && onlyWildcards(pattern, many) && (computed || holdsExpressionMarker(written[key])) {
+				if isText && onlyWildcards(pattern, many) && (computed || holdsExpressionMarker(written[key]) || holdsFromAIText(written[key])) {
 					return emptyPatternError(pattern)
 				}
 			}
@@ -52,9 +52,9 @@ func refuseEmptyPatternAt(authored, resolved any, many string, computed bool) er
 }
 
 func emptyPatternError(pattern string) error {
-	return fmt.Errorf("the expression in a like or ilike pattern came to nothing. What is left, %q, matches every row that "+
-		"has a value, so no row is touched. Check the value before this step, for example with an If. "+
-		"To mean every row, write the pattern without an expression", pattern)
+	return fmt.Errorf("an expression left only wildcards in a like or ilike pattern. %q matches every row that has a value, "+
+		"so no row is touched. Check the value before this step, for example with an If. "+
+		"To mean every row, type the pattern without an expression", pattern)
 }
 
 // isPatternCondition reads the operator of a condition row in any shape a node stores.
