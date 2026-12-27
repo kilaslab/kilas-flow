@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 170
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         size: [128, 256]
         db: [sqlite, pg]
@@ -22,13 +22,13 @@ jobs:
           - part: files
             list: files_default,fetches,files,files_out,pictures,archives,tables,spreadsheets,csvs,book30,csv30,scripts,burst,slow_service,slow_many,children,waits_many,csv_set,csv_steps,summaries,agent_pictures,commits,after_peak
           - part: days
-            list: webhooks,schedules,waits,waits_killed,waits_large,waits_mixed,loops,uploads,joined,sql_rows,many_senders,agents,editor,killed,moved,bodies,raised_bodies,dense_bodies,big_answers,many_workflows,many_large_workflows,huge_workflows,huge_settings,connections,backlog,health,history
+            list: webhooks,schedules,waits,waits_killed,waits_large,waits_mixed,loops,uploads,joined,sql_rows,many_senders,steady_senders,senders_sub,senders_one,senders_away,senders_killed,senders_moved,agents,editor,killed,moved,bodies,raised_bodies,dense_bodies,big_answers,many_workflows,many_large_workflows,huge_workflows,huge_settings,connections,backlog,health,history
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: 7e8b2bc1de51b6d243b0dab4b5194b08ea942d81, path: code, fetch-depth: 0 }
+        with: { ref: d9087ef577c7971d8d95812cbf440132fe5c12b1, path: code, fetch-depth: 0 }
       - run: |
-          for change in 85ce7158f63f280133fa1d582ae35d590f64bdc0 59a3ab7a3f7bdc8d76bc41beb6b4a7a1daa58aba; do git -C code -c user.name=test -c user.email=test@example.com merge --no-edit $change; done
+          for change in 28b6f64465c4c4581897ff975e4485efff117858; do git -C code -c user.name=test -c user.email=test@example.com merge --no-edit $change; done
       - run: docker build -t kilasflow:test code
       - run: |
           kind create cluster --wait 120s
