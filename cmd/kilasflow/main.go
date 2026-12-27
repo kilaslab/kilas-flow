@@ -825,6 +825,9 @@ func run(args []string) error {
 	variables := repository.NewVariableStore(db.DB)
 	memory := containerMemory(os.DirFS("/sys/fs/cgroup"))
 	runmemory.Container(memory)
+	if roomy := runmemory.CollectLess(machineMemory(os.DirFS("/proc"))); roomy > 0 {
+		log.Debug("the heap may take more memory than it needs", "mebibytes", roomy>>20)
+	}
 	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: finishedHistory(memory)})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()

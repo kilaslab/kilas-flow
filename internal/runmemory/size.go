@@ -305,6 +305,24 @@ func Room(items []workflow.Item) int64 {
 	return size
 }
 
+// Same reports whether two lists have the same data, item by item, without looking into
+// it: a copy of an item's data is not the same.
+func Same(data []map[string]any, items []workflow.Item) bool {
+	if len(data) != len(items) {
+		return false
+	}
+	for index := range data {
+		if address(data[index]) != address(items[index].JSON) {
+			return false
+		}
+	}
+	return true
+}
+
+func address(object map[string]any) unsafe.Pointer {
+	return *(*unsafe.Pointer)(unsafe.Pointer(&object))
+}
+
 // Origins is what Text has the items take that Room does not.
 func Origins(items []workflow.Item) int64 {
 	size := int64(0)
