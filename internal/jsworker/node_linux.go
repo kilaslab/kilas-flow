@@ -15,6 +15,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // nodeSupported says whether this platform can confine a node worker.
@@ -201,18 +203,5 @@ func grantFile(ruleset int, path string, access uint64, needed bool) error {
 // residentMemory is the private memory a process holds, or 0 when it cannot
 // be read. A worker's own word is not asked for.
 func residentMemory(pid int) uint64 {
-	text, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/statm")
-	if err != nil {
-		return 0
-	}
-	fields := strings.Fields(string(text))
-	if len(fields) < 3 {
-		return 0
-	}
-	resident, _ := strconv.ParseUint(fields[1], 10, 64)
-	shared, _ := strconv.ParseUint(fields[2], 10, 64)
-	if shared > resident {
-		return 0
-	}
-	return (resident - shared) * uint64(os.Getpagesize())
+	return uint64(runmemory.Private(strconv.Itoa(pid)))
 }

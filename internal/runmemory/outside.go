@@ -2,8 +2,11 @@ package runmemory
 
 import (
 	"math"
+	"os"
 	"runtime/debug"
 	"runtime/metrics"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,7 +20,7 @@ import (
 //
 // So Go's limit is lower by what they take once the two no longer fit. Nothing
 // happens where no container limits the memory (see Container).
-var elsewhere outside
+var elsewhere = outside{beside: besideGo}
 
 type outside struct {
 	mu        sync.Mutex
@@ -27,6 +30,10 @@ type outside struct {
 	// expected is what those that begin are to take, which their meters don't show yet,
 	// and before what all meters showed when the first of them began.
 	expected, before int64
+	// beside is what the process has besides Go, and kept what of it nobody had told of
+	// when copies were announced last.
+	beside func() int64
+	kept   int64
 
 	// asked is how often Go's limit was to change since somebody began to see to it.
 	asked atomic.Int64
@@ -122,7 +129,7 @@ func Fits(bytes int64) bool {
 	}
 	// The last collection has not seen what large runs took since.
 	held := max(liveHeap(), short.taken.Load()-elsewhere.bytes+ownMemory)
-	return float64(held)*withGarbage+float64(elsewhere.bytes+bytes) <= float64(elsewhere.container)*crowdedShare
+	return float64(held)*withGarbage+float64(elsewhere.bytes+elsewhere.unseen()+bytes) <= float64(elsewhere.container)*crowdedShare
 }
 
 // shortage is whether memory runs short, and what can go then without a loss. It
@@ -236,9 +243,10 @@ func (outside *outside) crowded(meter *Meter) bool {
 			return false
 		}
 	}
-	return float64(outside.bytes+liveHeap()) > float64(outside.container)*crowdedShare ||
+	others := outside.bytes + outside.unseen()
+	return float64(others+liveHeap()) > float64(outside.container)*crowdedShare ||
 		// Go gives garbage back only as fast as it can collect it.
-		outside.bytes+footprint() > outside.container-max(outside.container/lastPart, lastMemory)
+		others+footprint() > outside.container-max(outside.container/lastPart, lastMemory)
 }
 
 // scriptsWait is how long something of the server's waits for the end of a script when
@@ -272,10 +280,57 @@ func (outside *outside) meetsAScript(bytes int64) bool {
 }
 
 func (outside *outside) change(by int64) {
-	if by != 0 {
-		outside.add(by)
-		outside.tell()
+	if by == 0 {
+		return
 	}
+	outside.mu.Lock()
+	if by > 0 {
+		outside.kept = outside.unseen()
+	}
+	outside.mu.Unlock()
+	outside.add(by)
+	outside.tell()
+}
+
+// unseen is what nobody told of: SQLite keeps pages of the database, and memory of large
+// rows that it had. In a small container that is a good part of it. The caller holds mu.
+func (outside *outside) unseen() int64 {
+	if outside.container <= 0 {
+		return 0
+	}
+	bytes := outside.beside()
+	if announced := outside.bytes - outside.metered(); announced > 0 {
+		// The copies come on top of what was there, or was left of it since.
+		bytes = max(bytes-announced, min(outside.kept, bytes))
+	}
+	if bytes < outsideStep {
+		return 0
+	}
+	return bytes
+}
+
+// besideGo is the private memory of the process that Go does not have, or 0 where that
+// can't be read. Go's is read first: what it gives back meanwhile is not taken for
+// memory of others.
+func besideGo() int64 {
+	inGo := footprint()
+	return max(Private("self")-inGo, 0)
+}
+
+// Private is the memory that a process has for itself, without the files it reads, or 0
+// where that can't be read.
+func Private(process string) int64 {
+	text, err := os.ReadFile("/proc/" + process + "/statm")
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(text))
+	if len(fields) < 3 {
+		return 0
+	}
+	resident, _ := strconv.ParseInt(fields[1], 10, 64)
+	shared, _ := strconv.ParseInt(fields[2], 10, 64)
+	return max(resident-shared, 0) * int64(os.Getpagesize())
 }
 
 func (outside *outside) add(by int64) {
@@ -318,6 +373,7 @@ func (outside *outside) tell() {
 	outside.allow(bytes)
 	outside.mu.Lock()
 	container := outside.container
+	bytes += outside.unseen()
 	outside.mu.Unlock()
 	limit := outside.limit
 	if limit == 0 {
