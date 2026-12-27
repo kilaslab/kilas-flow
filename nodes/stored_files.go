@@ -19,6 +19,9 @@ import (
 type stepMemory struct {
 	ctx         context.Context
 	held, asked int64
+	// unknown is set for work that only finds out as it goes on how much it takes. When
+	// it starts again it has twice as much, so that it does not do so often.
+	unknown bool
 }
 
 // take asks for the memory of something the step is about to make. Where that has to
@@ -64,10 +67,19 @@ func (memory *stepMemory) holding(work func() error) error {
 		}
 		runmemory.Return(memory.ctx, memory.asked)
 		memory.held, memory.asked = 0, 0
-		if more.err = runmemory.Gather(memory.ctx, more.bytes); more.err != nil {
+		ask := more.bytes
+		if memory.unknown {
+			ask *= 2
+		}
+		more.err = runmemory.Gather(memory.ctx, ask)
+		if tooMuch := (*runmemory.TooMuch)(nil); ask > more.bytes && errors.As(more.err, &tooMuch) {
+			ask = more.bytes
+			more.err = runmemory.Gather(memory.ctx, ask)
+		}
+		if more.err != nil {
 			return err
 		}
-		memory.asked = more.bytes
+		memory.asked = ask
 	}
 }
 
