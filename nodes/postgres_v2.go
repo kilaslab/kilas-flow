@@ -627,6 +627,11 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 			if err != nil {
 				return sqlnode.Statement{}, err
 			}
+			if whereTemplate != nil {
+				if err := refuseEmptyPattern(whereTemplate, parameters["where"], "%"); err != nil {
+					return sqlnode.Statement{}, err
+				}
+			}
 			where = conditions
 			if filterCombine != "" {
 				combine = filterCombine

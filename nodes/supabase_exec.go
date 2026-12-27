@@ -75,8 +75,10 @@ func newSupabaseExecutor(policy safehttp.Policy, client *http.Client) *SupabaseE
 
 // supabaseCall is one item's resolved node and what its requests share.
 type supabaseCall struct {
-	executor   *SupabaseExecutor
-	ctx        context.Context
+	executor *SupabaseExecutor
+	ctx      context.Context
+	// authored is the parameters as they were written, and ir has them resolved.
+	authored   map[string]any
 	ir         workflow.IRNode
 	request    engine.Request
 	credential engine.Credential
@@ -105,11 +107,11 @@ func (executor *SupabaseExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		}
 	}
 	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
-		return executor.runItem(ctx, resolved, item, request)
+		return executor.runItem(ctx, ir.Parameters, resolved, item, request)
 	})
 }
 
-func (executor *SupabaseExecutor) runItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+func (executor *SupabaseExecutor) runItem(ctx context.Context, authored map[string]any, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	parameters := ir.Parameters
 	authentication := strings.TrimSpace(textValue(parameters["authentication"], SupabaseSecretKey))
 	if authentication != SupabaseSecretKey && authentication != SupabaseOAuth2 {
@@ -130,7 +132,7 @@ func (executor *SupabaseExecutor) runItem(ctx context.Context, ir workflow.IRNod
 			return nil, fmt.Errorf("node %q: schema: %s", ir.Name, problem)
 		}
 	}
-	call := &supabaseCall{executor: executor, ctx: ctx, ir: ir, request: request, table: table, schema: schema, operation: operation}
+	call := &supabaseCall{executor: executor, ctx: ctx, authored: authored, ir: ir, request: request, table: table, schema: schema, operation: operation}
 	connect := call.connect
 	if authentication == SupabaseOAuth2 {
 		connect = call.connectAccount
@@ -305,8 +307,28 @@ func (call *supabaseCall) filter(required bool) ([]supabasePair, error) {
 					"so %s as an agent's tool refuses it; give a pattern with some text in it", condition, call.operation)
 			}
 		}
+		if err := call.refuseEmptyPattern(filterType, filter); err != nil {
+			return nil, err
+		}
 	}
 	return filter, nil
+}
+
+// refuseEmptyPattern stops an Update or a Delete whose like or ilike pattern an
+// expression left with wildcards alone.
+func (call *supabaseCall) refuseEmptyPattern(filterType string, filter []supabasePair) error {
+	if filterType == SupabaseFilterManual {
+		return refuseEmptyPattern(call.authored["filters"], call.ir.Parameters["filters"], supabaseMany)
+	}
+	written := call.authored["filterString"]
+	if !holdsExpressionMarker(written) && !holdsExpressionMarker(call.authored["filterStringParameters"]) {
+		return nil
+	}
+	condition := supabaseWildcardCondition(filter)
+	if text, _ := written.(string); condition == "" || strings.Contains(text, condition) {
+		return nil
+	}
+	return emptyPatternError(condition)
 }
 
 // supabaseLikeValue reads a [not.]like or ilike comparison: its optional
@@ -410,7 +432,7 @@ func supabaseWildcardComparison(comparison string, inTree bool) bool {
 		// (any) or (all) take a list of patterns: {a,b}.
 		value = strings.TrimSuffix(strings.TrimPrefix(value, "{"), "}")
 		for _, element := range supabaseSplitTerms(value) {
-			if supabaseOnlyWildcards(supabaseUnquote(element)) {
+			if onlyWildcards(supabaseUnquote(element), supabaseMany) {
 				return true
 			}
 		}
@@ -419,7 +441,7 @@ func supabaseWildcardComparison(comparison string, inTree bool) bool {
 	if inTree {
 		value = supabaseUnquote(value)
 	}
-	return supabaseOnlyWildcards(value)
+	return onlyWildcards(value, supabaseMany)
 }
 
 // supabaseUnquote reads a double-quoted value, or returns it as it is.
@@ -437,15 +459,8 @@ func supabaseUnquote(value string) string {
 	return out.String()
 }
 
-// supabaseOnlyWildcards reports whether a like pattern holds a * or % and
-// nothing but wildcards (* % _) and space, so it matches every value or
-// every value of some length.
-func supabaseOnlyWildcards(pattern string) bool {
-	if !strings.ContainsAny(pattern, "*%") {
-		return false
-	}
-	return strings.TrimFunc(pattern, func(r rune) bool { return r == '*' || r == '%' || r == '_' || unicode.IsSpace(r) }) == ""
-}
+// supabaseMany are the characters PostgREST reads as any text in a like pattern.
+const supabaseMany = "*%"
 
 // supabaseNotFilters are the query parameters that shape an answer without
 // choosing rows.

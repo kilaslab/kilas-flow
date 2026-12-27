@@ -740,6 +740,13 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 		if operation == DatastoreOperationIfExists || operation == DatastoreOperationIfNotExists {
 			return executor.runBranch(ctx, tenant, operation, parameters, item, lineage, emit)
 		}
+		if operation != DatastoreOperationGet {
+			for _, key := range []string{"filters", "filterGroups"} {
+				if err := refuseEmptyPattern(ir.Parameters[key], parameters[key], "%"); err != nil {
+					return nil, nil, false, err
+				}
+			}
+		}
 		produced, err := executor.runRow(ctx, tenant, operation, parameters, item, emit, unsaved)
 		return produced, nil, false, err
 	default:
