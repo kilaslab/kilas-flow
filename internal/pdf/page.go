@@ -137,11 +137,9 @@ func (p Page) Font(name string) Font {
 // once so that repeated text operations don't re-parse its charmap.
 func (p Page) fontCache() map[string]*Font {
 	fonts := make(map[string]*Font)
-	for _, name := range p.Fonts() {
-		if _, ok := fonts[name]; !ok {
-			f := p.Font(name)
-			fonts[name] = &f
-		}
+	list := p.Resources().Key("Font")
+	for _, name := range list.Keys() {
+		fonts[name] = &Font{list.Key(name), nil}
 	}
 	return fonts
 }
@@ -190,7 +188,7 @@ func (f Font) getEncoder() TextEncoding {
 			return &nopEncoder{}
 		}
 	case Dict:
-		return &dictEncoder{enc.Key("Differences")}
+		return &dictEncoder{v: enc.Key("Differences")}
 	case Null:
 		return f.charmapEncoding()
 	default:
@@ -216,38 +214,44 @@ func (f *Font) charmapEncoding() TextEncoding {
 
 type dictEncoder struct {
 	v Value
+	// letters are the ones that were looked up before.
+	letters [256]rune
+	known   [256]bool
 }
 
 func (e *dictEncoder) Decode(raw string) (text string) {
 	r := make([]rune, 0, len(raw))
-	meter := e.v.meter()
-	meter.takes(int64(4 * len(raw)))
-	before := meter.now()
+	e.v.meter().takes(int64(4 * len(raw)))
 	for i := 0; i < len(raw); i++ {
-		meter.since(before)
-		meter.does(8 * e.v.Len())
-		ch := rune(raw[i])
-		n := -1
-		for j := 0; j < e.v.Len(); j++ {
-			x := e.v.Index(j)
-			if x.Kind() == Integer {
-				n = int(x.Int64())
-				continue
-			}
-			if x.Kind() == Name {
-				if int(raw[i]) == n {
-					r := nameToRune[x.Name()]
-					if r != 0 {
-						ch = r
-						break
-					}
-				}
-				n++
-			}
+		if code := raw[i]; !e.known[code] {
+			e.letters[code], e.known[code] = e.letter(code), true
 		}
-		r = append(r, ch)
+		r = append(r, e.letters[raw[i]])
 	}
 	return string(r)
+}
+
+func (e *dictEncoder) letter(code byte) rune {
+	meter := e.v.meter()
+	defer meter.since(meter.now())
+	meter.does(8 * e.v.Len())
+	n := -1
+	for j := 0; j < e.v.Len(); j++ {
+		x := e.v.Index(j)
+		if x.Kind() == Integer {
+			n = int(x.Int64())
+			continue
+		}
+		if x.Kind() == Name {
+			if int(code) == n {
+				if letter := nameToRune[x.Name()]; letter != 0 {
+					return letter
+				}
+			}
+			n++
+		}
+	}
+	return rune(code)
 }
 
 // A TextEncoding represents a mapping between
@@ -304,63 +308,66 @@ type cmap struct {
 	bfrange []bfrange
 	bfchar  []bfchar
 	meter   *meter
+	// found is for looking codes up, once all of the above is read.
+	found *codes
 }
 
 func (m *cmap) Decode(raw string) (text string) {
 	var r []rune
 	counted := 0
+	if m.found == nil {
+		m.found = m.codes()
+	}
 Parse:
 	for len(raw) > 0 {
-		m.meter.does(8 * (1 + len(m.bfchar) + len(m.bfrange)))
+		m.meter.does(64)
 		m.meter.takes(int64(12 * (len(r) - counted)))
 		counted = len(r)
 		for n := 1; n <= 4 && n <= len(raw); n++ { // number of digits in character replacement (1-4 possible)
-			for _, space := range m.space[n-1] { // find matching codespace Ranges for number of digits
-				if space.low <= raw[:n] && raw[:n] <= space.high { // see if value is in range
-					text := raw[:n]
-					raw = raw[n:]
-					for _, bfchar := range m.bfchar { // check for matching bfchar
-						if len(bfchar.orig) == n && bfchar.orig == text {
-							r = append(r, []rune(utf16Decode(bfchar.repl))...)
-							continue Parse
-						}
+			code := number(raw[:n])
+			if m.found.space[n-1].first(code) < 0 { // see if value is in a codespace range
+				continue
+			}
+			text := raw[:n]
+			raw = raw[n:]
+			if repl, ok := m.found.bfchar[text]; ok { // check for matching bfchar
+				m.meter.does(len(repl))
+				r = append(r, []rune(utf16Decode(repl))...)
+				continue Parse
+			}
+			if i := m.found.bfrange[n-1].first(code); i >= 0 { // check for matching bfrange
+				bfrange := m.bfrange[i]
+				if bfrange.dst.Kind() == String {
+					s := bfrange.dst.RawString()
+					m.meter.does(len(s))
+					if bfrange.lo != text { // value isn't at the beginning of the range so scale result
+						b := []byte(s)
+						b[len(b)-1] += text[len(text)-1] - bfrange.lo[len(bfrange.lo)-1] // increment last byte by difference
+						s = string(b)
 					}
-					for _, bfrange := range m.bfrange { // check for matching bfrange
-						if len(bfrange.lo) == n && bfrange.lo <= text && text <= bfrange.hi {
-							if bfrange.dst.Kind() == String {
-								s := bfrange.dst.RawString()
-								if bfrange.lo != text { // value isn't at the beginning of the range so scale result
-									b := []byte(s)
-									b[len(b)-1] += text[len(text)-1] - bfrange.lo[len(bfrange.lo)-1] // increment last byte by difference
-									s = string(b)
-								}
-								r = append(r, []rune(utf16Decode(s))...)
-								continue Parse
-							}
-							if bfrange.dst.Kind() == Array {
-								n := text[len(text)-1] - bfrange.lo[len(bfrange.lo)-1]
-								v := bfrange.dst.Index(int(n))
-								if v.Kind() == String {
-									s := v.RawString()
-									r = append(r, []rune(utf16Decode(s))...)
-									continue Parse
-								}
-								if DebugOn {
-									fmt.Printf("array %v\n", bfrange.dst)
-								}
-							} else {
-								if DebugOn {
-									fmt.Printf("unknown dst %v\n", bfrange.dst)
-								}
-							}
-							r = append(r, noRune)
-							continue Parse
-						}
-					}
-					r = append(r, noRune)
+					r = append(r, []rune(utf16Decode(s))...)
 					continue Parse
 				}
+				if bfrange.dst.Kind() == Array {
+					n := text[len(text)-1] - bfrange.lo[len(bfrange.lo)-1]
+					v := bfrange.dst.Index(int(n))
+					if v.Kind() == String {
+						s := v.RawString()
+						m.meter.does(len(s))
+						r = append(r, []rune(utf16Decode(s))...)
+						continue Parse
+					}
+					if DebugOn {
+						fmt.Printf("array %v\n", bfrange.dst)
+					}
+				} else {
+					if DebugOn {
+						fmt.Printf("unknown dst %v\n", bfrange.dst)
+					}
+				}
 			}
+			r = append(r, noRune)
+			continue Parse
 		}
 		if DebugOn {
 			println("no code space found")
