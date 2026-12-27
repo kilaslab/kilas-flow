@@ -759,10 +759,7 @@ func (executor ReadWriteFileExecutor) write(folder *os.Root, tenantID string, pa
 	}
 	written.JSON["fileName"] = rawName
 	if len(item.Binary) > 0 {
-		written.Binary = make(map[string]workflow.BinaryRef, len(item.Binary))
-		for key, value := range item.Binary {
-			written.Binary[key] = value
-		}
+		written.Binary = item.Binary
 	}
 	return []workflow.Item{written}, nil
 }

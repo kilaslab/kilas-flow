@@ -97,9 +97,10 @@ func runMemory(configuredMB int, container, machine int64) int64 {
 	}
 }
 
-// finishedHistory is how much the live history of ended runs may take, which a
-// reader who connects late replays. 0 is the broker's default.
-func finishedHistory(container int64) int {
+// liveHistory is how much the live history of ended runs may take, which a reader
+// who connects late replays, and as much again that of runs that go on or wait
+// while nobody reads it. 0 is the broker's default.
+func liveHistory(container int64) int {
 	if container <= 0 || container >= 2<<30 {
 		return 0
 	}

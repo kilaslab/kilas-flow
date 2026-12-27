@@ -745,6 +745,8 @@ export interface ExecutionEvent {
 	runIndex?: number;
 	at: string;
 	data?: unknown;
+	/** The event had data that is not sent here. The run itself has it. */
+	dataOmitted?: boolean;
 }
 
 export interface ExecutionEventOptions {

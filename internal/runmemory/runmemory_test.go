@@ -622,6 +622,31 @@ func TestUnpackedIsAboutWhatATextTakesOnceRead(t *testing.T) {
 	}
 }
 
+func TestAFileMapIsCountedOnce(t *testing.T) {
+	const rows = 1000
+	files := func() map[string]workflow.BinaryRef { return map[string]workflow.BinaryRef{"data": {ID: "1"}} }
+	items := func(files func() map[string]workflow.BinaryRef) workflow.NodeOutput {
+		made := make([]workflow.Item, rows)
+		for index := range made {
+			made[index].Binary = files()
+		}
+		return workflow.NodeOutput{made}
+	}
+	bare, _ := new(Data).Add(items(func() map[string]workflow.BinaryRef { return nil }))
+	shared := files()
+	same := items(func() map[string]workflow.BinaryRef { return shared })
+	var data Data
+	if fresh, whole := data.Add(same); fresh != bare+FilesOf(1) || whole != bare+rows*FilesOf(1) {
+		t.Errorf("rows that share a map take %d bytes, and %d with one each, want %d and %d", fresh, whole, bare+FilesOf(1), bare+rows*FilesOf(1))
+	}
+	if fresh, _ := data.Add(same); fresh != bare {
+		t.Errorf("the rows of the next step take %d bytes more, want %d", fresh, bare)
+	}
+	if fresh, _ := data.Add(items(files)); fresh != bare+rows*FilesOf(1) {
+		t.Errorf("rows with a map each take %d bytes, want %d", fresh, bare+rows*FilesOf(1))
+	}
+}
+
 func TestAddIsAboutWhatIsTaken(t *testing.T) {
 	measure := func(make func() []workflow.Item) (estimate, real int64) {
 		var before, after runtime.MemStats
@@ -635,20 +660,30 @@ func TestAddIsAboutWhatIsTaken(t *testing.T) {
 		runtime.KeepAlive(items)
 		return estimate, int64(after.HeapAlloc) - int64(before.HeapAlloc)
 	}
+	names := strings.Split("a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N", " ")
 	rows := func(text string) func() []workflow.Item {
 		return func() []workflow.Item {
 			items := make([]workflow.Item, 20000)
 			for index := range items {
-				_ = json.Unmarshal([]byte(text), &items[index].JSON)
+				if json.Unmarshal([]byte(text), &items[index].JSON) == nil {
+					continue
+				}
+				items[index] = workflow.Item{JSON: map[string]any{"n": 1.0}, Binary: map[string]workflow.BinaryRef{}}
+				for file := range max(len(text), 1) {
+					items[index].Binary[names[file]] = workflow.BinaryRef{}
+				}
 			}
 			return items
 		}
 	}
 	for name, text := range map[string]string{
-		"few fields":  `{"id":7,"name":"row 7","ok":true}`,
-		"many fields": `{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11,"l":12}`,
-		"a list":      `{"list":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`,
-		"texts":       `{"text":"` + strings.Repeat("y", 500) + `"}`,
+		"few fields":   `{"id":7,"name":"row 7","ok":true}`,
+		"many fields":  `{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11,"l":12}`,
+		"a list":       `{"list":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`,
+		"texts":        `{"text":"` + strings.Repeat("y", 500) + `"}`,
+		"a file":       ``,
+		"twelve files": strings.Repeat("f", 12),
+		"forty files":  strings.Repeat("f", 40),
 	} {
 		estimate, real := measure(rows(text))
 		t.Logf("%s: %d estimated, %d taken", name, estimate/20000, real/20000)
@@ -676,8 +711,9 @@ func TestTextOfIsAboutTheLengthOfTheJSON(t *testing.T) {
 // it. With all of them a run that goes through alone would be refused.
 func TestRoomAndOriginsAreTheWholeText(t *testing.T) {
 	items := make([]workflow.Item, 1000)
+	file := map[string]workflow.BinaryRef{"data": {ID: "1", FileName: "rows.csv"}}
 	for index := range items {
-		items[index] = workflow.Item{JSON: map[string]any{"id": float64(index)}, Paired: &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index,
+		items[index] = workflow.Item{JSON: map[string]any{"id": float64(index)}, Binary: file, Paired: &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index,
 			Parent: &workflow.PairedItem{SourceNodeID: "hook"}, From: []workflow.ItemRef{{NodeID: "rows", Port: "main", Index: index}}}}
 	}
 	room, origins, text := Room(items), Origins(items), Text(items)

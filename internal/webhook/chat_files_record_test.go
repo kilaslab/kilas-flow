@@ -248,6 +248,10 @@ func (site fileSite) storedFiles(t *testing.T) []string {
 	t.Helper()
 	var found []string
 	err := filepath.WalkDir(site.root, func(path string, entry fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && path != site.root {
+			// The server deleted the folder after it was listed.
+			return nil
+		}
 		if err == nil && !entry.IsDir() {
 			relative, _ := filepath.Rel(site.root, path)
 			found = append(found, filepath.ToSlash(relative))

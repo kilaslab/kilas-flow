@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"maps"
 	"math"
 	"testing"
 )
@@ -170,5 +172,32 @@ func TestASmallRunMayTakeLongerOnASlowMachine(t *testing.T) {
 		if fair := small.took <= patienceBeside(small.largeRunsPerSecond).Seconds(); fair != small.fair {
 			t.Errorf("%.1f s beside %.1f large runs a second pass: %v, want %v", small.took, small.largeRunsPerSecond, fair, small.fair)
 		}
+	}
+}
+
+// A 0.1.0 worker that is told to stop can write some of its runs down as
+// cancelled and leave the others as running, in the same stop.
+func TestSlowJobsAreHeldAgainstWhatTheOldReleaseWroteDown(t *testing.T) {
+	calls := func(changed map[string]int) map[string]int {
+		counts := map[string]int{}
+		for index := range queuedRuns {
+			counts[fmt.Sprintf("birch-%d", index)] = 1
+		}
+		maps.Copy(counts, changed)
+		return counts
+	}
+	started := calls(map[string]int{"birch-2": 2, "birch-3": 2})
+	done := calls(map[string]int{"birch-0": 0, "birch-1": 0, "birch-3": 2})
+	if count, err := slowJobs("birch", started, done, 2, true); count != 4 || err != nil {
+		t.Errorf("two cancelled and two abandoned jobs: %d interrupted, %v", count, err)
+	}
+	if _, err := slowJobs("birch", started, done, 1, true); err == nil {
+		t.Error("a job that never finished passes, though the old release did not cancel it")
+	}
+	if _, err := slowJobs("birch", started, done, 2, false); err == nil {
+		t.Error("a job that ran twice passes, though no run was abandoned")
+	}
+	if _, err := slowJobs("birch", calls(map[string]int{"birch-4": 0}), calls(map[string]int{"birch-4": 0}), 1, true); err == nil {
+		t.Error("a job that never started passes")
 	}
 }

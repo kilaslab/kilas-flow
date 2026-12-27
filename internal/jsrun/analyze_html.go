@@ -60,8 +60,9 @@ func mayHoldHTMLComment(source string) bool {
 		if at < 0 {
 			return false
 		}
-		before := strings.TrimRightFunc(source[lineStartBefore(source, offset+at):offset+at], isLineWhiteSpace)
-		if before == "" || strings.HasSuffix(before, "*/") {
+		before := strings.TrimRightFunc(source[:offset+at], isLineWhiteSpace)
+		last, _ := utf8.DecodeLastRuneInString(before)
+		if before == "" || isLineTerminator(last) || strings.HasSuffix(before, "*/") {
 			return true
 		}
 		rest, offset = rest[at+3:], offset+at+3
@@ -78,19 +79,6 @@ func firstHTMLCommentLine(source string) int {
 		}
 	}
 	return strings.Count(source[:first], "\n") + 1
-}
-
-// lineStartBefore is the offset just after the last line terminator before
-// offset, or 0.
-func lineStartBefore(text string, offset int) int {
-	for at := offset; at > 0; {
-		r, size := utf8.DecodeLastRuneInString(text[:at])
-		if isLineTerminator(r) {
-			return at
-		}
-		at -= size
-	}
-	return 0
 }
 
 func isLineTerminator(r rune) bool {
@@ -544,8 +532,41 @@ func restoreSources(program *ast.Program, blanked, original string) {
 	})
 }
 
-// eachNode calls visit with every AST node under value. The tree's depth is
-// bounded by maxNesting before this runs, so the recursion is too.
+// nestsDeeperThan reports whether a tree has more than levels nodes above one
+// another. It stops there, so it stays shallow whatever the tree.
+func nestsDeeperThan(value reflect.Value, levels int) bool {
+	switch value.Kind() {
+	case reflect.Interface:
+		return !value.IsNil() && nestsDeeperThan(value.Elem(), levels)
+	case reflect.Pointer:
+		if value.IsNil() || value.Type().Elem().PkgPath() != astPackage {
+			return false
+		}
+		if _, ok := value.Interface().(ast.Node); ok {
+			levels--
+		}
+		return levels < 0 || nestsDeeperThan(value.Elem(), levels)
+	case reflect.Struct:
+		if value.Type().PkgPath() != astPackage {
+			return false
+		}
+		for index := 0; index < value.NumField(); index++ {
+			if field := value.Type().Field(index); field.IsExported() && field.Name != "DeclarationList" && nestsDeeperThan(value.Field(index), levels) {
+				return true
+			}
+		}
+	case reflect.Slice:
+		for index := 0; index < value.Len(); index++ {
+			if nestsDeeperThan(value.Index(index), levels) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// eachNode calls visit with every AST node under value. The caller has bounded
+// the tree's depth (inspect, or nestsDeeperThan), so the recursion is too.
 func eachNode(value reflect.Value, visit func(any)) {
 	switch value.Kind() {
 	case reflect.Interface:

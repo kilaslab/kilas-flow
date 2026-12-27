@@ -98,6 +98,8 @@ type eventNotice struct {
 	// Recovered marks the execution.started of a run taken over from a worker
 	// whose lease expired.
 	Recovered bool `json:"recovered,omitempty"`
+	// Omitted says that the event has data this notice does not carry.
+	Omitted bool `json:"omitted,omitempty"`
 }
 
 // noticeDeltaBudget bounds the encoded size of the delta text one notice
@@ -138,6 +140,7 @@ func encodeEventNotices(origin string, event events.Event) ([]string, error) {
 			pieces = splitDelta(text, noticeDeltaBudget)
 		}
 	}
+	notice.Omitted = len(event.Data) > 0 && pieces[0] == "" && !notice.Recovered
 	payloads := make([]string, 0, len(pieces))
 	for _, piece := range pieces {
 		notice.Delta = piece
@@ -322,7 +325,7 @@ func remoteEvent(notice eventNotice) events.Event {
 		TenantID: notice.TenantID, ExecutionID: notice.ExecutionID,
 		WorkflowID: notice.WorkflowID, NodeID: notice.NodeID,
 		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence, RunIndex: notice.RunIndex,
-		At: at,
+		At: at, DataOmitted: notice.Omitted,
 	}
 	switch {
 	case notice.Type == modelDeltaType && notice.Delta != "":

@@ -32,9 +32,11 @@ type soakOptions struct {
 	Split    bool
 	Duration time.Duration
 	Rate     float64 // scales every arrival rate; 1 is about 17 runs a second
-	WorkDir  string
-	Out      string
-	Admin    *postgresAdmin
+	// MaxConcurrent is set in the configuration if it is not 0.
+	MaxConcurrent int
+	WorkDir       string
+	Out           string
+	Admin         *postgresAdmin
 }
 
 const soakTenants = 4
@@ -102,7 +104,10 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		}
 		deployment.Settings["outbound"]["allowed_private_endpoints"] = []string{stub.Endpoint, fmt.Sprintf("%s:%d", config.Host, config.Port)}
 	}
-	deployment.Settings["execution"] = object{"max_concurrent": 10, "retention": "20m", "wait_sweep_interval": "5s"}
+	deployment.Settings["execution"] = object{"retention": "20m", "wait_sweep_interval": "5s"}
+	if options.MaxConcurrent > 0 {
+		deployment.Settings["execution"]["max_concurrent"] = options.MaxConcurrent
+	}
 	deployment.Settings["history"] = object{"retention": "1h", "max_versions": 20}
 	deployment.Settings["idempotency"] = object{"retention": "1h"}
 	deployment.Settings["notifications"] = object{"retention": "1h"}
@@ -656,11 +661,12 @@ func (load *soakLoad) progress(rows []map[string]float64) string {
 func (load *soakLoad) followStreams(ctx context.Context, tenants []*soakTenant) {
 	for turn := 0; ctx.Err() == nil; turn++ {
 		tenant := tenants[turn%len(tenants)]
-		// Not the load's context, as in run: hanging up on the server as the time
-		// is up would put an error in the log this soak is judged by.
+		// Not the load's context, as in run, for the stream below as well: hanging
+		// up on the server as the time is up would put an error in the log this
+		// soak is judged by.
 		page, err := tenant.Client.call(context.WithoutCancel(ctx), http.MethodGet, "/executions?limit=1", nil)
 		if runs := list(page, "items"); err == nil && len(runs) == 1 {
-			streamCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			streamCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 			request, _ := http.NewRequestWithContext(streamCtx, http.MethodGet, tenant.Client.base+"/api/v1/executions/"+text(runs[0], "id")+"/events", nil)
 			request.Header.Set("Authorization", "Bearer "+tenant.Client.token)
 			if response, err := http.DefaultClient.Do(request); err == nil {

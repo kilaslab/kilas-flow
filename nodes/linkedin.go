@@ -42,6 +42,8 @@ const (
 	linkedInAPIRoot    = "https://api.linkedin.com"
 	// linkedInMaxUpload bounds the file one item uploads.
 	linkedInMaxUpload = 32 << 20
+	// linkedInCopies is how often an upload has its picture.
+	linkedInCopies = 1
 )
 
 // The selectors' values and defaults, n8n's.
@@ -480,11 +482,16 @@ func (call linkedInCall) upload(item workflow.Item, author, property string) (st
 	if reference.Size > linkedInMaxUpload {
 		return "", fmt.Errorf("node %q: binary field %q is %d bytes, more than the %d MiB this node uploads", name, property, reference.Size, linkedInMaxUpload>>20)
 	}
+	var files engine.HeldFiles
+	defer files.Release(call.ctx)
+	if err := files.Hold(call.ctx, call.request.Binaries, linkedInCopies, linkedInMaxUpload, reference); err != nil {
+		return "", fmt.Errorf("node %q: read binary field %q: %w", name, property, err)
+	}
 	stored, resolved, err := call.request.Binaries.Get(reference.ID)
 	if err != nil {
 		return "", fmt.Errorf("node %q: read binary field %q: %w", name, property, err)
 	}
-	contents, err := io.ReadAll(io.LimitReader(stored, linkedInMaxUpload+1))
+	contents, err := readWhole(stored, resolved.Size, linkedInMaxUpload)
 	_ = stored.Close()
 	if err != nil {
 		return "", fmt.Errorf("node %q: read binary field %q: %w", name, property, err)

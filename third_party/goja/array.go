@@ -218,7 +218,7 @@ func (a *arrayObject) _setOwnIdx(idx uint32, val Value, throw bool) bool {
 	}
 
 	if prop == nil {
-		if proto := a.prototype; proto != nil {
+		if proto := a.prototype; proto != nil && !proto.isPlainArrayPrototype() {
 			// we know it's foreign because prototype loops are not allowed
 			if res, ok := proto.self.setForeignIdx(valueInt(idx), val, a.val, throw); ok {
 				return res
@@ -253,6 +253,44 @@ func (a *arrayObject) _setOwnIdx(idx uint32, val Value, throw bool) bool {
 		}
 	}
 	a.values[idx] = val
+	return true
+}
+
+// isPlainArrayPrototype reports whether o is Array.prototype, and neither it nor
+// Object.prototype has an index for a property, so that nothing there is asked when an
+// array gets a new element.
+func (o *Object) isPlainArrayPrototype() bool {
+	array, ok := o.self.(*templatedArrayObject)
+	if !ok || array.hasIndex() {
+		return false
+	}
+	array.materialiseProto()
+	if array.prototype == nil {
+		return true
+	}
+	object, ok := array.prototype.self.(*templatedObject)
+	if !ok || object.hasIndex() {
+		return false
+	}
+	object.materialiseProto()
+	return object.prototype == nil
+}
+
+// addNew puts an element where the array has none, for a caller who knows that this is
+// all there is to do. It reports false, and does nothing, where it is not.
+func (a *arrayObject) addNew(idx uint32, val Value) bool {
+	if val == nil || !a.extensible || idx < uint32(len(a.values)) && a.values[idx] != nil || idx >= a.length && !a.lengthProp.writable {
+		return false
+	}
+	if idx >= a.length {
+		a.length = idx + 1
+	}
+	if idx >= uint32(len(a.values)) && !a.expand(idx) {
+		a.val.self.(*sparseArrayObject).add(idx, val)
+		return true
+	}
+	a.values[idx] = val
+	a.objCount++
 	return true
 }
 
@@ -344,6 +382,18 @@ func (a *arrayObject) hasPropertyIdx(idx valueInt) bool {
 	return false
 }
 
+// growArray is the room for an array that is to have size elements. It doubles up to a
+// megabyte and grows by half from there: by a quarter, as growCap does, an array that is
+// filled one by one is copied five times over.
+func growArray(size, room int) int {
+	const doubles = 64 << 10
+	grown := room * 2
+	if room >= doubles {
+		grown = room + room/2
+	}
+	return max(size, grown)
+}
+
 func (a *arrayObject) expand(idx uint32) bool {
 	targetLen := idx + 1
 	if targetLen > uint32(len(a.values)) {
@@ -369,7 +419,7 @@ func (a *arrayObject) expand(idx uint32) bool {
 					}
 				}
 				tl := int(targetLen)
-				newValues := make([]Value, tl, growCap(tl, len(a.values), cap(a.values)))
+				newValues := make([]Value, tl, growArray(tl, cap(a.values)))
 				copy(newValues, a.values)
 				a.values = newValues
 			}
