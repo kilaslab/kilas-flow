@@ -263,7 +263,7 @@ func (d *jsonReader) str() (text string, plain, ok bool) {
 
 // unquote reads on from the first byte of a string that is not plain.
 func (d *jsonReader) unquote(from, i int) (text string, plain, ok bool) {
-	out := append(make([]byte, 0, 2*(i-from)+16), d.text[from:i]...)
+	out := append(make([]byte, 0, i-from+64), d.text[from:i]...)
 	for i < len(d.text) {
 		c := d.text[i]
 		switch {
