@@ -182,7 +182,14 @@ type fromAICall struct {
 // regex, because arguments contain quotes, escapes, and nested parentheses
 // a regex gets wrong on real workflows.
 func scanFromAICalls(source string) ([]fromAICall, error) {
-	lowered := strings.ToLower(source)
+	// A byte for a byte, so that an offset in one is the same in the other:
+	// strings.ToLower makes some letters shorter, such as İ.
+	lowered := strings.Map(func(letter rune) rune {
+		if letter >= 'A' && letter <= 'Z' {
+			return letter + 'a' - 'A'
+		}
+		return letter
+	}, source)
 	var calls []fromAICall
 	search := 0
 	for search < len(source) {

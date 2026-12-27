@@ -70,6 +70,11 @@ type Options struct {
 	// default would quietly match rows the author did not mean.
 	CaseSensitive  bool       `json:"caseSensitive"`
 	TypeValidation Validation `json:"typeValidation,omitempty"`
+	// Zone is the workflow's time zone, set by whoever evaluates the filter and
+	// never read from a document. A text without an offset is read in it, as in
+	// an expression; nil is UTC. It holds beside a text too, because a date an
+	// expression made is text itself behind a Code node or a Wait.
+	Zone *time.Location `json:"-"`
 }
 
 // Filter is an ordered list of conditions and how to join them.
@@ -480,6 +485,9 @@ func matchDateTime(condition Condition, options Options, present bool) (bool, er
 	case "notEmpty":
 		return present, nil
 	}
+	if storedDay(condition.LeftValue) || storedDay(condition.RightValue) {
+		options.Zone = nil
+	}
 	// Both sides are read first, so a value that is neither a date nor empty
 	// still names itself instead of being hidden by the other side's absence.
 	left, err := asTime(condition.LeftValue, options, "left")
@@ -859,6 +867,16 @@ func asBoolean(value any, options Options, side string) (bool, error) {
 	return truthy(value), nil
 }
 
+// storedDay reports a text that is midnight in UTC, such as 2026-12-23T00:00:00Z.
+// A DATE column and a day in a data table arrive written like that, and neither
+// has a zone. A text beside one is read in UTC too: the 23rd is that row's 23rd
+// wherever the workflow runs.
+func storedDay(value any) bool {
+	text, _ := value.(string)
+	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(text))
+	return err == nil && at.Location() == time.UTC && at.Truncate(24*time.Hour).Equal(at)
+}
+
 // timeLayouts are the forms a workflow actually carries.
 //
 // RFC 3339 first because that is what every API and every expression's
@@ -878,8 +896,12 @@ func asTime(value any, options Options, side string) (time.Time, error) {
 	case time.Time:
 		return typed, nil
 	case string:
+		zone := options.Zone
+		if zone == nil {
+			zone = time.UTC
+		}
 		for _, layout := range timeLayouts {
-			if parsed, err := time.Parse(layout, strings.TrimSpace(typed)); err == nil {
+			if parsed, err := time.ParseInLocation(layout, strings.TrimSpace(typed), zone); err == nil {
 				return parsed.UTC(), nil
 			}
 		}

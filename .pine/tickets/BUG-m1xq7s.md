@@ -1,0 +1,36 @@
+---
+id: BUG-m1xq7s
+title: Imports into the same rows, isExecuted, and workflows written without the editor
+status: done
+priority: medium
+labels:
+    - expressions
+    - postgres
+    - cli
+created: "2026-12-27T00:10:00Z"
+updated: "2026-12-27T00:10:00Z"
+---
+
+# Description
+
+A last look at the places where the fixes of the bug hunt meet, with everything running at once, found:
+
+- Two imports into a data table that update the same rows waited for each other on PostgreSQL, and one answered 500.
+- `$('Name').isExecuted` failed the step when the node had not run, which is what it is asked for.
+- A number, a boolean or an object could not be the value of a text parameter in PostgreSQL.
+- PostgreSQL and MySQL inserts and updates of a workflow written over the API, with the CLI or by an agent had "no columns to write".
+- Renaming a step left its reads of itself with the old name.
+- `$fromAI` after a letter such as İ in the same text was not offered to the model.
+- The CLI refused a workflow file that begins with a byte order mark.
+
+# Acceptance Criteria
+- [x] Imports that update the same rows all land: `TestBatchesOfUpsertsOnTheSameRowsAllLand`
+- [x] isExecuted is false for a node that did not run: `TestIsExecutedOfANodeThatDidNotRunIsFalse`
+- [x] Text parameters: `TestATextParameterTakesANumberABooleanAndAnObject`
+- [x] A mapping without the table's columns: `TestAMappingWithoutTheTablesColumnsWritesWhatItNames`
+- [x] Rename: `web/src/lib/workflow-editor/document.test.ts`
+- [x] `$fromAI`: `TestExtractFromAIFindsACallAfterLettersOfAnotherSize`
+- [x] The byte order mark: `TestWorkflowImportSendsOneFileUnderTheImportEnvelope`
+
+# Related Files
+internal/sqlnode/text_parameters.go, internal/datastore/unique.go, internal/expression/evaluator.go, internal/ai/fromai.go, internal/cli/verbs_workflow.go, nodes/postgres_v2.go, web/src/lib/workflow-editor/document.ts

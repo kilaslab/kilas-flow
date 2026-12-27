@@ -66,6 +66,16 @@ func TestExtractFromAICaseInsensitiveAndTyped(t *testing.T) {
 
 // A provider caches a prompt from its start, where the tools are, so a tool has
 // to read the same on every call.
+// İ is a byte longer than its small letter, and Ⱥ a byte shorter.
+func TestExtractFromAIFindsACallAfterLettersOfAnotherSize(t *testing.T) {
+	for _, city := range []string{"İstanbul", "ȺȺȺ"} {
+		calls, err := ai.ExtractFromAI(map[string]any{"query": map[string]any{"mode": "expression", "value": "{{ '" + city + " ' + $fromAI('street') }}"}})
+		if err != nil || len(calls) != 1 || calls[0].Key != "street" {
+			t.Errorf("ExtractFromAI() after %q = %v, %v; want the street", city, calls, err)
+		}
+	}
+}
+
 func TestExtractFromAIReadsTheSameEveryTime(t *testing.T) {
 	parameters := map[string]any{"bodyFields": map[string]any{
 		"zip": "$fromAI('zip')", "city": "$fromAI('city')", "name": "$fromAI('name')", "age": "$fromAI('age')",

@@ -155,6 +155,7 @@ func check(declared any, context expression.Context) Result {
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter is malformed: %v", err)}
 	}
+	filter.Options.Zone = context.Location()
 	matched, err := conditions.Evaluate(filter)
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter could not be evaluated: %v", err)}
