@@ -18,3 +18,4 @@ jobs:
       - run: docker build -t kilasflow:test code
       - run: sudo modprobe sch_netem || { sudo apt-get update -qq; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)"; sudo modprobe sch_netem; }
       - run: python3 -u smallpods/upload.py 0 65536 131072 262144 0 65536
+# second try

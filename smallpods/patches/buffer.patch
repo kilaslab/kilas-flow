@@ -41,6 +41,32 @@ index 343ecac6..3485078d 100644
 +	}
 +	return int(max(container/2048, 32<<10))
 +}
+diff --git a/internal/api/buffers.go b/internal/api/buffers.go
+new file mode 100644
+index 00000000..d572db03
+--- /dev/null
++++ b/internal/api/buffers.go
+@@ -0,0 +1,20 @@
++package api
++
++import "net"
++
++// boundedListener bounds what each connection may have received that nobody has read
++// yet. The system lets that grow to several megabytes otherwise, for a request that waits
++// for its turn, and counts it as the container's memory. What is to be sent is not
++// bounded: the server would have to keep it instead.
++type boundedListener struct {
++	net.Listener
++	bytes int
++}
++
++func (listener boundedListener) Accept() (net.Conn, error) {
++	connection, err := listener.Listener.Accept()
++	if buffered, ok := connection.(interface{ SetReadBuffer(bytes int) error }); ok {
++		_ = buffered.SetReadBuffer(listener.bytes) // Without it all works too.
++	}
++	return connection, err
++}
 diff --git a/internal/api/server.go b/internal/api/server.go
 index 930829c7..c1b9c644 100644
 --- a/internal/api/server.go
