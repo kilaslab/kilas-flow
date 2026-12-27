@@ -313,6 +313,29 @@ func TestATriggerSwitchedOffWhileItPollsStoresNothing(t *testing.T) {
 	}
 }
 
+// lease_owner holds 128 characters, and --worker-id may have as many.
+func TestAWorkerWithALongNamePolls(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			fixture := newPollFixture(t, driver, time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+			fixture.publish(map[string]any{}, everyDay(9, 0))
+			owner := ""
+			service := fixture.service(strings.Repeat("ü", 128), func(options *poller.Options) {
+				options.Handlers = map[string]poller.Handler{"kilasflow.rssFeedReadTrigger": pollFunc(func(context.Context, poller.Claim) ([]workflow.Item, string, error) {
+					owner = fixture.row().LeaseOwner
+					return nil, "polled", nil
+				})}
+			})
+			if _, err := service.Tick(t.Context()); err != nil {
+				t.Fatalf("Tick() error = %v", err)
+			}
+			if length := len([]rune(owner)); length != 128 || fixture.cursor() != "polled" {
+				t.Errorf("the owner has %d characters and the cursor is %q, want 128 and a poll", length, fixture.cursor())
+			}
+		})
+	}
+}
+
 // The end of the server cuts off a fetch, whose trigger stays due for the next
 // start, and lets a poll finish that has begun to start runs.
 func TestCloseGivesPollsBackAndFinishesABatch(t *testing.T) {

@@ -246,6 +246,16 @@ func (service *Service) startDue(ctx context.Context, running *sync.WaitGroup, q
 	return ctx.Err()
 }
 
+// maximumOwner is the width of lease_owner in the database.
+const maximumOwner = 128
+
+// ownerOf names a claim. The id alone tells it from others; the worker is for
+// whoever reads the table, and gives way when both do not fit.
+func ownerOf(id, worker string) string {
+	owner := []rune(id + "/" + worker)
+	return string(owner[:min(len(owner), maximumOwner)])
+}
+
 // claim takes the poll that has been due for longest, or nil when none is due. A
 // workspace that has half of the places comes after all others.
 func (service *Service) claim(ctx context.Context) (time.Time, *claimed, error) {
@@ -258,7 +268,7 @@ func (service *Service) claim(ctx context.Context) (time.Time, *claimed, error) 
 		// Read again for each poll: a lease counted from the start of a long
 		// tick is over before its poll is, and another replica would poll too.
 		now := service.clock()
-		claim := &claimed{owner: service.workerID + "/" + id}
+		claim := &claimed{owner: ownerOf(id, service.workerID)}
 		due, err := service.cursors.ClaimDue(ctx, now, claim.owner, service.lease, crowding...)
 		if err != nil {
 			return now, nil, err
