@@ -213,10 +213,13 @@ func TestDecodingAPictureAsksForWhatItTakes(t *testing.T) {
 		"interlaced PNG":           {interlacedPNG(width, height), 1.1},
 		"GIF":                      {still, 2.1},
 		"interlaced GIF":           {interlaced, 1.1},
-		"TIFF":                     {asTIFF(patternPicture(width, height, true)), 1.2},
-		"TIFF of 16 bits":          {asTIFF(image.NewNRGBA64(size)), 1.2},
-		"WebP with many tables":    {manyTablesWebP(), 1.1},
-		"BMP":                      {write(func(file io.Writer) error { return bmp.Encode(file, patternPicture(width, height, false)) }), 1.1},
+		"TIFF":                     {asTIFF(patternPicture(width, height, true)), 2.2},
+		// Each of these unpacks to eight bytes a pixel, though it has one.
+		"grey TIFF with too much in it":   {greyTIFF(width, height, 0, width*height*8), 1.6},
+		"TIFF with a tile larger than it": {greyTIFF(16, 16, 1024, 1024*1024*8), 1.6},
+		"TIFF of 16 bits":                 {asTIFF(image.NewNRGBA64(size)), 1.3},
+		"WebP with many tables":           {manyTablesWebP(), 1.1},
+		"BMP":                             {write(func(file io.Writer) error { return bmp.Encode(file, patternPicture(width, height, false)) }), 1.1},
 	} {
 		account := runmemory.New(1<<30, false).Account()
 		ctx, _ := runmemory.Begin(t.Context(), account)
@@ -242,6 +245,64 @@ func TestDecodingAPictureAsksForWhatItTakes(t *testing.T) {
 			t.Errorf("%s: %d KB are held for a picture of %d", name, memory.held>>10, pictureBytes(picture)>>10)
 		}
 		account.Close()
+	}
+}
+
+// greyTIFF is a black picture of one strip, or of one tile that wide and long, that
+// unpacks to so many bytes.
+func greyTIFF(width, height, tile, unpacked int) []byte {
+	var body bytes.Buffer
+	packed := zlib.NewWriter(&body)
+	_, _ = packed.Write(make([]byte, unpacked))
+	_ = packed.Close()
+	fields := [][2]int{{256, width}, {257, height}, {258, 8}, {259, 8}, {262, 1}, {277, 1}}
+	if tile == 0 {
+		fields = append(fields[:5:5], [2]int{273, -1}, fields[5], [2]int{278, height}, [2]int{279, body.Len()})
+	} else {
+		fields = append(fields, [][2]int{{322, tile}, {323, tile}, {324, -1}, {325, body.Len()}}...)
+	}
+	file := binaryorder.LittleEndian.AppendUint16([]byte("II\x2A\x00\x08\x00\x00\x00"), uint16(len(fields)))
+	for _, field := range fields {
+		if field[1] < 0 { // where the strip or tile is
+			field[1] = 8 + 2 + 12*len(fields) + 4
+		}
+		file = binaryorder.LittleEndian.AppendUint16(binaryorder.LittleEndian.AppendUint16(file, uint16(field[0])), 4)
+		file = binaryorder.LittleEndian.AppendUint32(binaryorder.LittleEndian.AppendUint32(file, 1), uint32(field[1]))
+	}
+	return append(append(file, 0, 0, 0, 0), body.Bytes()...)
+}
+
+// A picture in many strips needs room for one at a time, and a header that doesn't say
+// how large they are is taken for one with a single strip.
+func TestTheLargestPieceOfATIFFIsReadFromItsHeader(t *testing.T) {
+	header := func(fields ...[4]uint32) storedFile {
+		file := binaryorder.BigEndian.AppendUint16([]byte("MM\x00\x2A\x00\x00\x00\x08"), uint16(len(fields)))
+		for _, field := range fields { // the field, its kind, how many, the value
+			file = binaryorder.BigEndian.AppendUint16(binaryorder.BigEndian.AppendUint16(file, uint16(field[0])), uint16(field[1]))
+			file = binaryorder.BigEndian.AppendUint32(binaryorder.BigEndian.AppendUint32(file, field[2]), field[3])
+		}
+		return inMemory{bytes.NewReader(file)}
+	}
+	const all = 2000 * 1500
+	for name, test := range map[string]struct {
+		file storedFile
+		want int64
+	}{
+		"strips":                   {header([4]uint32{278, 4, 1, 16}), 2000 * 16},
+		"strips, a short number":   {header([4]uint32{278, 3, 1, 16 << 16}), 2000 * 16},
+		"one strip":                {header([4]uint32{278, 4, 1, 1 << 31}), all},
+		"tiles":                    {header([4]uint32{322, 4, 1, 256}, [4]uint32{323, 4, 1, 128}), 256 * 128},
+		"tiles without a length":   {header([4]uint32{322, 4, 1, 256}), all},
+		"tiles that are too large": {header([4]uint32{322, 4, 1, 1 << 20}, [4]uint32{323, 4, 1, 8}), all},
+		"named twice":              {header([4]uint32{278, 4, 1, 16}, [4]uint32{278, 4, 1, 1500}), all},
+		"a list":                   {header([4]uint32{278, 4, 2, 16}), all},
+		"nothing said":             {header(), all},
+		"cut off":                  {inMemory{bytes.NewReader([]byte("II"))}, all},
+		"beyond its end":           {inMemory{bytes.NewReader([]byte("II\x2A\x00\xFF\xFF\xFF\xFF"))}, all},
+	} {
+		if got := tiffPiece(test.file, image.Config{Width: 2000, Height: 1500}); got != test.want {
+			t.Errorf("%s: %d pixels, want %d", name, got, test.want)
+		}
 	}
 }
 

@@ -182,6 +182,40 @@ func TestCompressionAsksForTheListOfAnArchive(t *testing.T) {
 	}
 }
 
+// Runs that each open an archive with a long list go on one after another.
+func TestRunsThatOpenLongArchivesWaitForEachOther(t *testing.T) {
+	var archive bytes.Buffer
+	packed := zip.NewWriter(&archive)
+	for index := range 30_000 {
+		_, _ = packed.Create(fmt.Sprintf("%d/", index))
+	}
+	_ = packed.Close()
+	store, _ := fileFolder(t)
+	pool := runmemory.New(14<<20, false)
+	const runs = 6
+	ended := make(chan error, runs)
+	for range runs {
+		reference, err := store.Put("files.zip", "application/zip", bytes.NewReader(archive.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+		go func() {
+			account := pool.Account()
+			defer account.Close()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			_, err := executeCompression(ctx, workflow.IRNode{Name: "Files", Parameters: map[string]any{"operation": "decompress"}},
+				workflow.NodeInput{"main": {item}}, engine.Request{Binaries: store})
+			ended <- err
+		}()
+	}
+	for range runs {
+		if err := <-ended; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // closings is a store that counts its files that are open.
 type closings struct {
 	engine.BinaryStore

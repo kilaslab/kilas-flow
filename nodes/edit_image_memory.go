@@ -122,8 +122,9 @@ func decodingBytes(file storedFile, config image.Config, format string) int64 {
 	case "gif":
 		return 2 * pixels // The rows of one that is interlaced are put in order in a copy.
 	case "tiff":
-		// Up to the whole picture is unpacked in one piece, in a buffer that grows.
-		return each * pixels * 7 / 2
+		// The pieces of a picture are unpacked one after another in a buffer that grows.
+		// The decoder lets each have eight bytes a pixel, whatever the picture has.
+		return each*pixels + 3*8*tiffPiece(file, config)
 	case "webp":
 		return file.Size() + 8*pixels + webpTables(file, config)
 	case "png":
@@ -136,6 +137,55 @@ func decodingBytes(file storedFile, config image.Config, format string) int64 {
 	default:
 		return each * pixels
 	}
+}
+
+// tiffPiece is how many pixels the largest piece of a TIFF picture has: a strip or a tile.
+// It is all of the picture, or the largest tile that the decoder takes for a smaller one,
+// where the header doesn't say.
+func tiffPiece(file io.ReaderAt, config image.Config) int64 {
+	const rowsPerStrip, tileWidth, tileLength = 278, 322, 323
+	width, height := int64(config.Width), int64(config.Height)
+	unknown := max(width*height, 1024*1024)
+	start := make([]byte, 8)
+	if _, err := file.ReadAt(start, 0); err != nil {
+		return unknown
+	}
+	var order binary.ByteOrder = binary.LittleEndian
+	if start[0] == 'M' {
+		order = binary.BigEndian
+	}
+	at, count := int64(order.Uint32(start[4:])), make([]byte, 2)
+	if _, err := file.ReadAt(count, at); err != nil {
+		return unknown
+	}
+	fields := make([]byte, 12*int(order.Uint16(count)))
+	if _, err := file.ReadAt(fields, at+2); err != nil {
+		return unknown
+	}
+	found := map[uint16]int64{}
+	for ; len(fields) > 0; fields = fields[12:] {
+		switch tag := order.Uint16(fields); tag {
+		case rowsPerStrip, tileWidth, tileLength:
+			value := int64(order.Uint32(fields[8:]))
+			if order.Uint16(fields[2:]) == 3 { // a short number
+				value = int64(order.Uint16(fields[8:]))
+			}
+			if order.Uint32(fields[4:]) != 1 || value < 1 || found[tag] != 0 {
+				return unknown
+			}
+			found[tag] = value
+		}
+	}
+	if across, down := found[tileWidth], found[tileLength]; across > 0 || down > 0 {
+		if across == 0 || down == 0 || across > max(width+16, 1024) || down > max(height+16, 1024) {
+			return unknown
+		}
+		return across * down
+	}
+	if rows := found[rowsPerStrip]; rows > 0 {
+		height = min(height, rows)
+	}
+	return width * height
 }
 
 // webpTables is the most that the tables of a WebP picture without loss take, or of
