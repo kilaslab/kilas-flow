@@ -841,6 +841,9 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("configure binary storage: %w", err)
 		}
+		if memory > 0 && memory < settledBelow {
+			fileStore.Settle()
+		}
 		binaries = fileStore
 		// Data table file columns keep their bytes in the same store, under
 		// a directory no execution can name. A file is bounded by both

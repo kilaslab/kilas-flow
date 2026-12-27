@@ -49,3 +49,22 @@ func TestAnHTTPRequestSaysThatItsRunWaits(t *testing.T) {
 		t.Errorf("%d requests waited, %d still do, and %d bytes came", run.all.Load(), run.waits.Load(), run.got.Load())
 	}
 }
+
+// A file on its way to the disk is not held by the run, however many a step loads.
+func TestARunHoldsNoFileThatWasStored(t *testing.T) {
+	run := &countedRun{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, 3<<20))
+	}))
+	defer server.Close()
+	store, _ := downloads(t)
+	output, err := nodes.NewHTTPExecutor(localPolicy()).Execute(awaiting.With(t.Context(), run),
+		httpNode(map[string]any{"method": "GET", "url": server.URL, "responseFormat": "file"}),
+		workflow.NodeInput{"main": {{JSON: map[string]any{}}, {JSON: map[string]any{}}}}, engine.Request{Binaries: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output[0][0].Binary["data"].Size != 3<<20 || run.got.Load() != 0 {
+		t.Errorf("the run holds %d bytes of %v", run.got.Load(), output)
+	}
+}
