@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -84,5 +85,49 @@ func rest(ctx context.Context, pause time.Duration) error {
 		return ctx.Err()
 	case <-timer.C:
 		return nil
+	}
+}
+
+// sweepRows deletes the rows that find names, at most batch at a time and at the
+// pace of a sweepPace, and returns how many went. what names them in an error.
+//
+// remove has to ask again whether a row may go: it can have changed since it was found.
+func sweepRows[K any](
+	ctx context.Context, db *gorm.DB, batch int, what string,
+	find func(tx *gorm.DB, limit int) ([]K, error),
+	remove func(tx *gorm.DB, keys []K) *gorm.DB,
+) (int64, error) {
+	pace := newSweepPace(db, batch)
+	var total int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		wanted := pace.batch
+		keys, err := find(db.WithContext(ctx), wanted)
+		if err != nil {
+			return total, fmt.Errorf("read %s: %w", what, err)
+		}
+		if len(keys) == 0 {
+			return total, nil
+		}
+		var removed int64
+		held, err := timed(db.WithContext(ctx), func(tx *gorm.DB) error {
+			result := remove(tx, keys)
+			removed = result.RowsAffected
+			return result.Error
+		})
+		if err != nil {
+			return total, fmt.Errorf("delete %s: %w", what, err)
+		}
+		total += removed
+		// A batch that removed nothing means that another process was there first,
+		// and the same rows would be found for ever.
+		if removed == 0 || len(keys) < wanted {
+			return total, nil
+		}
+		if err := rest(ctx, pace.took(held)); err != nil {
+			return total, err
+		}
 	}
 }

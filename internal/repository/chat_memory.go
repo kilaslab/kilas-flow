@@ -401,28 +401,15 @@ func (store *GORMChatMemoryStore) PruneExpired(ctx context.Context, batch int) (
 	}
 	// Fixed once, so a long sweep cannot chase a moving cutoff.
 	cutoff := store.now().UTC()
-	var total int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return total, err
-		}
-		var ids []uint
-		if err := store.db.WithContext(ctx).Model(&chatMemoryMessageModel{}).
-			Where("expires_at <= ?", cutoff).Order("id").Limit(batch).Pluck("id", &ids).Error; err != nil {
-			return total, fmt.Errorf("prune agent memory: %w", err)
-		}
-		if len(ids) == 0 {
-			return total, nil
-		}
-		deleted := store.db.WithContext(ctx).Where("id IN ? AND expires_at <= ?", ids, cutoff).Delete(&chatMemoryMessageModel{})
-		if deleted.Error != nil {
-			return total, fmt.Errorf("prune agent memory: %w", deleted.Error)
-		}
-		total += deleted.RowsAffected
-		if deleted.RowsAffected == 0 || len(ids) < batch {
-			return total, nil
-		}
-	}
+	return sweepRows(ctx, store.db, batch, "expired agent memory",
+		func(tx *gorm.DB, limit int) (ids []uint, err error) {
+			err = tx.Model(&chatMemoryMessageModel{}).
+				Where("expires_at <= ?", cutoff).Order("id").Limit(limit).Pluck("id", &ids).Error
+			return ids, err
+		},
+		func(tx *gorm.DB, ids []uint) *gorm.DB {
+			return tx.Where("id IN ? AND expires_at <= ?", ids, cutoff).Delete(&chatMemoryMessageModel{})
+		})
 }
 
 // effective is a node's bounds with every unset one taken from the store.

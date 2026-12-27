@@ -206,16 +206,18 @@ func (store *GORMEndpointAnswerStore) PruneExpired(ctx context.Context, now time
 		batch = 1000
 	}
 	cutoff := now.UTC()
+	pace := newSweepPace(store.db, batch)
 	var total int64
 	for {
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
+		wanted := pace.batch
 		var expired []struct{ KeyHash, ExecutionID string }
 		if err := store.db.WithContext(ctx).Model(&endpointAnswerModel{}).
 			Where("expires_at <= ?", cutoff).
 			Order("expires_at ASC").
-			Limit(batch).
+			Limit(wanted).
 			Select("key_hash", "execution_id").
 			Find(&expired).Error; err != nil {
 			return total, fmt.Errorf("read expired endpoint answers: %w", err)
@@ -239,15 +241,19 @@ func (store *GORMEndpointAnswerStore) PruneExpired(ctx context.Context, now time
 			}
 		}
 		// The expiry is asked again: a key may have been taken anew.
-		result := store.db.WithContext(ctx).
-			Where("key_hash IN ? AND expires_at <= ?", keys, cutoff).
-			Delete(&endpointAnswerModel{})
-		if result.Error != nil {
-			return total, fmt.Errorf("delete expired endpoint answers: %w", result.Error)
+		held, err := timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
+			result := tx.Where("key_hash IN ? AND expires_at <= ?", keys, cutoff).Delete(&endpointAnswerModel{})
+			total += result.RowsAffected
+			return result.Error
+		})
+		if err != nil {
+			return total, fmt.Errorf("delete expired endpoint answers: %w", err)
 		}
-		total += result.RowsAffected
-		if len(expired) < batch {
+		if len(expired) < wanted {
 			return total, nil
+		}
+		if err := rest(ctx, pace.took(held)); err != nil {
+			return total, err
 		}
 	}
 }

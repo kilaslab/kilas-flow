@@ -433,27 +433,16 @@ func (store *GORMOutboxStore) List(ctx context.Context, tenant TenantScope, filt
 // connection long enough to stall the terminal transitions waiting behind it.
 func (store *GORMOutboxStore) PruneOutbound(ctx context.Context, cutoff time.Time) (int64, error) {
 	cutoff = cutoff.UTC()
-	var pruned int64
-	for ctx.Err() == nil {
-		var ids []string
-		if err := store.db.WithContext(ctx).Model(&outboundEventModel{}).
-			Where("created_at < ?", cutoff).Order("created_at ASC, id ASC").
-			Limit(outboundPruneBatch).Pluck("id", &ids).Error; err != nil {
-			return pruned, fmt.Errorf("find expired outbound events: %w", err)
-		}
-		if len(ids) == 0 {
-			return pruned, nil
-		}
-		result := store.db.WithContext(ctx).Where("id IN ? AND created_at < ?", ids, cutoff).Delete(&outboundEventModel{})
-		if result.Error != nil {
-			return pruned, fmt.Errorf("prune outbound events: %w", result.Error)
-		}
-		pruned += result.RowsAffected
-		if len(ids) < outboundPruneBatch {
-			return pruned, nil
-		}
-	}
-	return pruned, ctx.Err()
+	return sweepRows(ctx, store.db, outboundPruneBatch, "expired outbound events",
+		func(tx *gorm.DB, limit int) (ids []string, err error) {
+			err = tx.Model(&outboundEventModel{}).
+				Where("created_at < ?", cutoff).Order("created_at ASC, id ASC").
+				Limit(limit).Pluck("id", &ids).Error
+			return ids, err
+		},
+		func(tx *gorm.DB, ids []string) *gorm.DB {
+			return tx.Where("id IN ? AND created_at < ?", ids, cutoff).Delete(&outboundEventModel{})
+		})
 }
 
 // outboundPruneBatch is how many outbox rows one prune statement deletes.

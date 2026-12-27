@@ -803,33 +803,18 @@ func (store *GORMWorkflowStore) PruneExpiredDeliveries(ctx context.Context, now 
 		batch = 1000
 	}
 	cutoff := now.UTC()
-	var total int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return total, err
-		}
-		var ids []uint
-		if err := store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
-			Where("expires_at < ?", cutoff).
-			Order("expires_at ASC, id ASC").
-			Limit(batch).
-			Pluck("id", &ids).Error; err != nil {
-			return total, fmt.Errorf("read expired deliveries: %w", err)
-		}
-		if len(ids) == 0 {
-			return total, nil
-		}
-		result := store.db.WithContext(ctx).
-			Where("id IN ? AND expires_at < ?", ids, cutoff).
-			Delete(&webhookDeliveryModel{})
-		if result.Error != nil {
-			return total, fmt.Errorf("delete expired deliveries: %w", result.Error)
-		}
-		total += result.RowsAffected
-		if len(ids) < batch {
-			return total, nil
-		}
-	}
+	return sweepRows(ctx, store.db, batch, "expired deliveries",
+		func(tx *gorm.DB, limit int) (ids []uint, err error) {
+			err = tx.Model(&webhookDeliveryModel{}).
+				Where("expires_at < ?", cutoff).
+				Order("expires_at ASC, id ASC").
+				Limit(limit).
+				Pluck("id", &ids).Error
+			return ids, err
+		},
+		func(tx *gorm.DB, ids []uint) *gorm.DB {
+			return tx.Where("id IN ? AND expires_at < ?", ids, cutoff).Delete(&webhookDeliveryModel{})
+		})
 }
 
 // EnsureWebhookRoutes mints the public routes for a workflow's webhook triggers
