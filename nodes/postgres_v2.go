@@ -375,6 +375,10 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
+		if unopened := (*notOpened)(nil); errors.As(columns.undated, &unopened) {
+			// The statement would wait for the same server once more.
+			return nil, unopened.error
+		}
 		if err == nil && request.FromAIArguments != nil {
 			// Run as an agent's tool form: the item is the agent's input,
 			// which is not a row anybody asked to write.

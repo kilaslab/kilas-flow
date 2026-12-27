@@ -122,7 +122,8 @@ func mysqlV2Node() node.Definition {
 				Key: "where", Label: "Conditions", Kind: node.PropertyConditions,
 				TypeOptions: &node.TypeOptions{Operations: sqlWhereOperations},
 				Description: "Which rows this acts on. Deleting rows needs at least one; " +
-					"use the truncate command to empty the whole table.",
+					"use the truncate command to empty the whole table. " +
+					"On a DATE column, before {{ $now }} includes today's rows and before {{ $today }} does not.",
 				VisibleWhen: shownFor(PostgresOperationSelect, PostgresOperationDeleteTable),
 			},
 			{

@@ -28,7 +28,7 @@ func (columns *newColumns) dates(ctx context.Context, parameters map[string]any)
 				return value
 			}
 		}
-		table := columns.of(ctx, strings.TrimSpace(locatorText(parameters["schema"])), strings.TrimSpace(locatorText(parameters["table"])))
+		table := columns.must(ctx, strings.TrimSpace(locatorText(parameters["schema"])), strings.TrimSpace(locatorText(parameters["table"])))
 		for _, column := range table {
 			// MySQL does not tell the names of columns apart by their case.
 			if strings.EqualFold(column.Name, name) {

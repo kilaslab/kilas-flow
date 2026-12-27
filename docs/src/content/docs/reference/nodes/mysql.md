@@ -25,7 +25,7 @@ These are the parameters of version 2. The editor shows a field when it applies,
 | Table<br />`table` | resourceLocator, required<br />The table to work on, in the database the credential names. Modes: `list` and `name`. |
 | Columns<br />`columns` | resourceMapper<br />Dates and times are read and written in UTC. A DATE column takes the day that the date itself says, so today in Jakarta stays today. |
 | Command<br />`deleteCommand` | options, default `delete`<br />Truncate and drop are DDL, which MySQL commits implicitly: inside a run over several items they commit whatever ran before them and cannot be rolled back. One of `delete`, `truncate` or `drop`. |
-| Conditions<br />`where` | conditions<br />Which rows this acts on. Deleting rows needs at least one; use the truncate command to empty the whole table. |
+| Conditions<br />`where` | conditions<br />Which rows this acts on. Deleting rows needs at least one; use the truncate command to empty the whole table. On a DATE column, before `{{ $now }}` includes today's rows and before `{{ $today }}` does not. |
 | Combine conditions<br />`combineConditions` | options, default `AND`<br />One of `AND` or `OR`. |
 | Return all<br />`returnAll` | boolean, default `false` |
 | Limit<br />`limit` | number, default `50`<br />The most rows to read. An expression that gives 0 reads none. |

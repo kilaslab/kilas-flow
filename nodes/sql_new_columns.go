@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -35,6 +36,8 @@ type newColumns struct {
 	tables map[[2]string][]sqlnode.Column
 	// unreachable is a database that could not be asked, so it is not asked once per table.
 	unreachable bool
+	// undated is why the columns could not be read for a date (must).
+	undated error
 	// unknown, unread and filled are the fields that are not saved, by the reason.
 	unknown, unread, filled map[string]bool
 }
@@ -130,32 +133,73 @@ func (columns *newColumns) of(ctx context.Context, schema, table string) []sqlno
 	if known, asked := columns.tables[name]; asked || columns.unreachable || table == "" {
 		return known
 	}
-	fields := columns.credential.Fields
-	load := func(ctx context.Context) ([]sqlnode.Column, error) {
-		connection, err := columns.executor.open(ctx, columns.ir, columns.credential, columns.guard, columns.options)
-		if err != nil {
-			return nil, err
-		}
-		defer connection.Close()
-		return connection.ColumnsWithoutKeys(ctx, schema, table)
-	}
+	load := columns.read(schema, table)
 	var found []sqlnode.Column
 	var err error
-	if sqlnode.InTransaction(ctx, columns.executor.driver, fields, columns.guard) {
+	if columns.inTransaction(ctx) {
 		// What it changed is for nobody else to see yet, and may be undone.
 		found, err = load(ctx)
 	} else {
-		key := strings.Join([]string{columns.request.Execution.TenantID, columns.credential.ID, fields["host"], fields["port"],
-			fields["database"], fields["user"], schema, table}, "\x00")
-		found, err = columns.executor.columns.Get(ctx, key, load)
+		found, err = columns.executor.columns.Get(ctx, columns.key(schema, table), load)
 	}
 	columns.unreachable = err != nil
 	columns.tables[name] = found
 	return found
 }
 
-// warn names on the run what was not saved.
+// must is of for a date, which can go to the wrong day without the column's type. It waits
+// for the server as long as the statement itself would, and undated is why it got no answer.
+func (columns *newColumns) must(ctx context.Context, schema, table string) []sqlnode.Column {
+	name := [2]string{schema, table}
+	if known, asked := columns.tables[name]; asked && !columns.unreachable || columns.undated != nil || table == "" {
+		return known
+	}
+	load, shared := columns.read(schema, table), !columns.inTransaction(ctx)
+	found, fresh := []sqlnode.Column(nil), false
+	if shared {
+		found, fresh = columns.executor.columns.Peek(ctx, columns.key(schema, table), load)
+	}
+	if !fresh {
+		if found, columns.undated = load(ctx); columns.undated != nil {
+			return nil
+		}
+		if shared {
+			columns.executor.columns.Put(columns.key(schema, table), found)
+		}
+	}
+	columns.tables[name], columns.unreachable = found, false
+	return found
+}
+
+// notOpened is the error of a database that could not be reached at all.
+type notOpened struct{ error }
+
+func (columns *newColumns) read(schema, table string) func(context.Context) ([]sqlnode.Column, error) {
+	return func(ctx context.Context) ([]sqlnode.Column, error) {
+		connection, err := columns.executor.open(ctx, columns.ir, columns.credential, columns.guard, columns.options)
+		if err != nil {
+			return nil, &notOpened{err}
+		}
+		defer connection.Close()
+		return connection.ColumnsWithoutKeys(ctx, schema, table)
+	}
+}
+
+func (columns *newColumns) inTransaction(ctx context.Context) bool {
+	return sqlnode.InTransaction(ctx, columns.executor.driver, columns.credential.Fields, columns.guard)
+}
+
+func (columns *newColumns) key(schema, table string) string {
+	fields := columns.credential.Fields
+	return strings.Join([]string{columns.request.Execution.TenantID, columns.credential.ID, fields["host"], fields["port"],
+		fields["database"], fields["user"], schema, table}, "\x00")
+}
+
+// warn names on the run what was not saved, or may be another day.
 func (columns *newColumns) warn() {
+	if unopened := (*notOpened)(nil); columns.undated != nil && !errors.As(columns.undated, &unopened) {
+		warnOnRun(columns.ir, columns.request, "The table's columns could not be read, so a date in a DATE column may be the day that it is in UTC.")
+	}
 	for _, told := range []struct {
 		fields map[string]bool
 		why    string
