@@ -108,6 +108,7 @@ func (self *_parser) parseStatement() ast.Statement {
 		for _, value := range self.scope.labels {
 			if label == value {
 				self.error(identifier.Idx0(), "Label '%s' already exists", label)
+				break
 			}
 		}
 		self.scope.labels = append(self.scope.labels, label) // Push the label
