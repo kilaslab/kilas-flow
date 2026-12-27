@@ -61,11 +61,13 @@ type message struct {
 	// blob and Found says there was one; a pairing is Index and Reason; the
 	// static data is the blob, or Reason says why there is none; a helper's
 	// Answer has its data in the blob.
-	Method  string             `json:"method,omitempty"`
-	Name    string             `json:"name,omitempty"`
-	Index   int                `json:"index"`
-	Found   bool               `json:"found,omitempty"`
-	Reason  string             `json:"reason,omitempty"`
+	Method string `json:"method,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Index  int    `json:"index"`
+	Found  bool   `json:"found,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Waited is how many milliseconds of a reply's time the server waited for memory.
+	Waited  int64              `json:"waited,omitempty"`
 	Request *jsrun.HostRequest `json:"request,omitempty"`
 	Answer  *jsrun.HostAnswer  `json:"answer,omitempty"`
 
