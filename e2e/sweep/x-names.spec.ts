@@ -14,15 +14,15 @@ scene('names', async (h) => {
 	const out = panel.getByTestId('expression-result').locator('output');
 	for (const typed of ['$json.', '$json.no', '$json.first', '$json.say', '$json.it', '$json.a[', '$json.a', '$json.0', '$json.tempat', '$json.order', '$json.order.q', '$json.order.id', '$json.pl', '$json["No', '$'])
 		await h.step(`type ${typed}`, async () => {
-			await box.fill('');
-			await box.pressSequentially(`{{ ${typed}`);
+			await box.fill('{{ ');
+			await box.pressSequentially(typed);
 			await p.waitForTimeout(400);
 			const shown = (await options.allInnerTexts()).map((t) => t.split('\n')[0]);
 			h.log(`${typed} offers ${JSON.stringify(shown)}`);
 			await h.shot(`offer-${typed}`);
 			for (let i = 0; i < Math.min(shown.length, 8); i++) {
-				await box.fill('');
-				await box.pressSequentially(`{{ ${typed}`);
+				await box.fill('{{ ');
+				await box.pressSequentially(typed);
 				await options.nth(i).click();
 				await p.waitForTimeout(900);
 				h.log(`    ${shown[i]} -> ${await box.inputValue()} = ${await out.innerText().catch(() => 'none')}`);
