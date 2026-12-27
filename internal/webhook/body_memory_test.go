@@ -20,6 +20,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -131,6 +132,38 @@ func TestALargeBodyWithoutATurnIsTurnedAway(t *testing.T) {
 			t.Errorf("the run got other rows: %s", answer.Body)
 		}
 	})
+}
+
+// The connection that brought a large body receives more once the body has its turn, not
+// before, and ends with it. One that brought a small body stays.
+func TestTheConnectionOfALargeBodyEndsWithIt(t *testing.T) {
+	impatient(t, 50*time.Millisecond)
+	h := newHarness(t).roomy(t)
+	s := newKeyedServer(t, h)
+	hook := s.url(t, s.activate(t, webhookDocument("Hook", map[string]any{"path": "hook", "httpMethod": http.MethodPost})))
+	server := httptest.NewUnstartedServer(s.handler)
+	inbound.Bound(server.Config, 64<<10)
+	server.Start()
+	defer server.Close()
+	at, _ := url.Parse(hook)
+	send := func(name, body string, status int, ends bool) {
+		t.Helper()
+		response, err := http.Post(server.URL+at.Path, "text/plain", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+		if response.StatusCode != status || response.Close != ends {
+			t.Errorf("%s: %s, and the connection ends = %t, want %d and %t", name, response.Status, response.Close, status, ends)
+		}
+	}
+	large := strings.Repeat("x", 200_000)
+	free := h.busy(t, true)
+	send("a large body without a turn", large, http.StatusServiceUnavailable, false)
+	free()
+	send("a large body", large, http.StatusOK, true)
+	send("a small body", "x", http.StatusOK, false)
 }
 
 // newKey is a key no other request has.
