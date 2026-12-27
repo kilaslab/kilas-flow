@@ -285,7 +285,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/datastores/$ID/rows/import?async=true&upser
 and `failed` lists the refused rows. `records`, `inserted`, `updated` and `skipped` are
 counts. Importing and reading a job both need the `datastore:write` scope.
 
-A tenant may have 3 imports pending at once, and a server 8. In a container, the files
-also share an eighth of its memory, though one file is always taken. The next one gets
-`429` until one ends. If the server stops during an import, the job reads `failed`, and you
+A tenant may have 3 imports pending at once, and a server 8. In a container, files of
+more than 1 MiB also share an eighth of its memory, though one is always taken. The next
+one gets `429` until one ends. If the server stops during an import, the job reads `failed`, and you
 can send the file again. Finished jobs are kept for 7 days.
