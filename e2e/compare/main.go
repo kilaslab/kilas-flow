@@ -21,6 +21,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/ai/openaitest"
 )
 
 // Record is one line of the result file.
@@ -33,7 +35,18 @@ type Record struct {
 	Progress bool   `json:"progress"`
 	Workers  int    `json:"kilasWorkers,omitempty"`
 	Memory   int    `json:"memoryLimitMiB"`
+	// CPUs is docker's --cpus, and N8nHeap Node.js's heap, where one was set.
+	CPUs    float64 `json:"cpuLimit,omitempty"`
+	N8nHeap int     `json:"n8nHeapMiB,omitempty"`
 	*LoadResult
+	// Rate is the requests sent each second whether or not the ones before
+	// were answered, instead of Callers.
+	Rate int `json:"rate,omitempty"`
+	// Finished counts the slow runs that ended with the right data, also after
+	// their caller got an error, and LastSeconds is when the last one did.
+	Finished      int     `json:"finished,omitempty"`
+	FinishedWrong int     `json:"finishedWrong,omitempty"`
+	LastSeconds   float64 `json:"lastSeconds,omitempty"`
 	// Sent counts the correct answers of the workload in this engine's life,
 	// and Saved the runs its own database holds as succeeded. They agree
 	// unless a request failed for its caller while the run went on.
@@ -65,20 +78,30 @@ type session struct {
 }
 
 func (s *session) write(record Record) {
-	record.Memory = s.options.MemoryMiB
+	record.Memory, record.CPUs = s.options.MemoryMiB, s.options.CPUs
+	if strings.HasPrefix(record.Engine, "n8n") {
+		record.N8nHeap = s.options.N8nHeapMiB
+	}
 	s.failed = s.failed || record.Failure != ""
 	if err := s.out.Encode(record); err != nil {
 		log.Fatal(err)
 	}
 	line := fmt.Sprintf("%-8s r%d %-10s %-8s %-9s", record.Suite, record.Round, record.Engine, record.Database, record.Workload)
-	if record.LoadResult != nil {
+	switch {
+	case record.LoadResult != nil && (record.Suite == slowSuite || record.Suite == agentsSuite):
+		line += fmt.Sprintf(" %d right, %d not  p50 %8.1f p95 %8.1f p99 %8.1f max %8.1f ms  peak %5.0f MiB  saved %d/%d (+%d)",
+			record.Completed, record.failures(), record.P50, record.P95, record.P99, record.Max, record.PeakMiB, record.Saved, record.Sent, record.SavedOther)
+		if record.Suite == slowSuite && record.Rate == 0 {
+			line += fmt.Sprintf(" finished %d, %d wrong, the last after %.1f s", record.Finished, record.FinishedWrong, record.LastSeconds)
+		}
+	case record.LoadResult != nil:
 		line += fmt.Sprintf(" c=%-4d %7.1f/s p50 %8.1f p95 %8.1f p99 %8.1f ms  cpu %6.1f + db %5.1f ms/run  peak %5.0f MiB  saved %d/%d (+%d)",
 			record.Callers, record.PerSecond, record.P50, record.P95, record.P99, record.CPUMsPerRun, record.BackendCPUMs, record.PeakMiB, record.Saved, record.Sent, record.SavedOther)
-		if len(record.Errors) > 0 {
-			line += fmt.Sprintf(" ERRORS %v", record.Errors)
-		}
-	} else {
+	default:
 		line += fmt.Sprintf(" first %.2fs restart %.2fs idle %.0f MiB cpu %.2f%% + db %.2f%%", record.FirstReadySecond, record.RestartSecond, record.IdleMiB, record.IdleCPUPercent, record.IdleBackendCPU)
+	}
+	if record.LoadResult != nil && len(record.Errors) > 0 {
+		line += fmt.Sprintf(" ERRORS %v", record.Errors)
 	}
 	log.Print(line + " " + record.Failure)
 }
@@ -116,8 +139,8 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		s.fail(suite, engine.Kind, round, workload.Key, err)
 		return
 	}
-	url := engine.urls[workload.Key]
-	warm := Drive(s.ctx, url, payload, check, min(8, slices.Max(callers)), s.warm)
+	targets := []target{{engine.urls[workload.Key], shot{payload, check}}}
+	warm := Drive(s.ctx, targets, min(8, slices.Max(callers)), s.warm)
 	sent, failed := warm.Completed, warm.failures()
 	if warm.Completed == 0 {
 		s.fail(suite, engine.Kind, round, workload.Key, fmt.Errorf("no correct answer while warming up: %v", warm.Errors))
@@ -150,7 +173,7 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		}
 		stolenBefore := stolen()
 		stopPeak := engine.usage.peakMemory()
-		result := Drive(s.ctx, url, payload, check, count, s.duration)
+		result := Drive(s.ctx, targets, count, s.duration)
 		sent, failed = sent+result.Completed, failed+result.failures()
 		saved, other, settleErr := engine.Settle(s.ctx, workload.Key, sent, failed)
 		after, err := engine.usage.CPUSeconds()
@@ -191,20 +214,26 @@ func order(engines []string, round int) []string {
 	return result
 }
 
-func startStub() (string, error) {
+func startStub(options *Options, modelDelay time.Duration) error {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return "", err
+		return err
 	}
+	options.Stub = listener.Addr().String()
+	options.slow = &slowService{finished: map[int]time.Time{}}
+	options.model = openaitest.NewFunc(noTest{}, func(request openaitest.Request) openaitest.Reply { return answerChat(request, modelDelay) })
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /delay", func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(50 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
+	mux.HandleFunc("GET /slow", options.slow.call)
+	mux.HandleFunc("GET /finish", options.slow.finish)
+	mux.Handle("/v1/", options.model)
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = server.Serve(listener) }()
-	return listener.Addr().String(), nil
+	return nil
 }
 
 func commandOutput(name string, arguments ...string) string {
@@ -245,9 +274,18 @@ func main() {
 	flag.StringVar(&options.AppCPUs, "app-cpus", "0,1", "cores the engine may use")
 	flag.StringVar(&options.BackendCPUs, "backend-cpus", "2", "cores PostgreSQL and Redis may use")
 	flag.IntVar(&options.MemoryMiB, "memory", 4096, "memory limit of the engine, MiB")
-	flag.IntVar(&options.KilasWorkers, "kilasflow-workers", 32, "KilasFlow's execution.max_concurrent (its default is 10; n8n has no limit)")
-	flag.IntVar(&options.Pool, "pool", 40, "PostgreSQL connections each engine may hold (n8n's default is 2, KilasFlow's follows its workers)")
-	suite := flag.String("suite", "load", "load, startup")
+	flag.IntVar(&options.KilasWorkers, "kilasflow-workers", 32, "KilasFlow's execution.max_concurrent (its default is 10; n8n has no limit); 0, and in the suites slow and agents unless it is given, leaves the default")
+	flag.IntVar(&options.Pool, "pool", 40, "PostgreSQL connections each engine may hold (n8n's default is 2, KilasFlow's follows its workers); 0, and in the suites slow and agents unless it is given, leaves the default")
+	flag.Float64Var(&options.CPUs, "cpus", 0, "processor limit of the engine in cores, like a pod's (docker --cpus); 0 is none beyond -app-cpus")
+	flag.IntVar(&options.N8nHeapMiB, "n8n-heap", 0, "Node.js heap of n8n, MiB (--max-old-space-size); 0 leaves it to Node.js")
+	var waits WaitPlan
+	flag.IntVar(&waits.SlowRuns, "slow-runs", 60, "suite slow: runs started at once that call the slow service")
+	flag.DurationVar(&waits.SlowDelay, "slow-delay", 15*time.Second, "suite slow: how long the service takes, up to a third more")
+	flag.IntVar(&waits.SmallRate, "small-rate", 20, "suite slow: small webhooks a second beside them")
+	flag.IntVar(&waits.Chats, "chats", 25, "suite agents: chats started at once")
+	flag.DurationVar(&waits.ModelDelay, "model-delay", time.Second, "suite agents: how long the model takes for each of the two calls of a chat")
+	workflows := flag.Int("workflows", 100, "suite many: active workflows, called in turns")
+	suite := flag.String("suite", "load", "load, startup, many (many workflows in turns), slow (runs that wait for a slow service beside small webhooks) or agents (many AI agent chats at once)")
 	engines := flag.String("engines", "kilasflow,n8n", "engines to run, of kilasflow, kilasflow-node, n8n and n8n-queue")
 	database := flag.String("database", "postgres", "postgres or sqlite")
 	only := flag.String("only", "", "comma-separated workload keys (default: all)")
@@ -266,11 +304,27 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if !slices.Contains([]string{"load", "startup", manySuite, slowSuite, agentsSuite}, *suite) {
+		log.Fatalf("there is no suite %q", *suite)
+	}
+	if waits.SlowRuns < 1 || waits.SmallRate < 1 || waits.Chats < 1 || *workflows < 1 {
+		log.Fatal("-slow-runs, -small-rate, -chats and -workflows are at least 1")
+	}
+	if *suite == slowSuite || *suite == agentsSuite {
+		given := map[string]bool{}
+		flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
+		if !given["kilasflow-workers"] {
+			options.KilasWorkers = 0
+		}
+		if !given["pool"] {
+			options.Pool = 0
+		}
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx, options, runPlan{
 		suite: *suite, engines: strings.Split(*engines, ","), database: *database, only: *only, callers: callers,
-		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, large: *large, output: *output,
+		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, large: *large, output: *output, waits: waits, workflows: *workflows,
 	}); err != nil {
 		log.Fatal(err)
 	}
@@ -283,6 +337,8 @@ type runPlan struct {
 	rounds                        int
 	duration, warm, idle          time.Duration
 	progress, large               bool
+	waits                         WaitPlan
+	workflows                     int
 }
 
 func run(ctx context.Context, options Options, plan runPlan) error {
@@ -293,7 +349,7 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 		return fmt.Errorf("another comparison is running: %w", err)
 	}
 	defer lock.Close()
-	if options.Stub, err = startStub(); err != nil {
+	if err := startStub(&options, plan.waits.ModelDelay); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(plan.output), 0o755); err != nil {
@@ -313,7 +369,7 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 		"cpu":   commandOutput("sh", "-c", "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2; nproc --all"),
 		"load":  commandOutput("cut", "-d ", "-f1-3", "/proc/loadavg"),
 		"kilas": imageFacts(options.KilasImage), "kilasNode": imageFacts(options.KilasNodeImage), "n8n": imageFacts(options.N8nImage), "postgres": imageFacts(options.PostgresImage), "redis": imageFacts(options.RedisImage),
-		"appCpus": options.AppCPUs, "backendCpus": options.BackendCPUs, "memoryMiB": options.MemoryMiB, "pool": options.Pool, "kilasWorkers": options.KilasWorkers,
+		"appCpus": options.AppCPUs, "backendCpus": options.BackendCPUs, "memoryMiB": options.MemoryMiB, "pool": options.Pool, "kilasWorkers": options.KilasWorkers, "cpus": options.CPUs, "n8nHeapMiB": options.N8nHeapMiB,
 		"uncommitted": uncommitted,
 	}); err != nil {
 		return err
@@ -352,6 +408,16 @@ func (s *session) round(plan runPlan, kind string, round int, workloads []Worklo
 	defer func() { engine.Stop() }()
 	if err != nil {
 		s.fail(plan.suite, kind, round, "", err)
+		return
+	}
+	if plan.suite == slowSuite || plan.suite == agentsSuite {
+		s.waitMeasure(plan.suite, plan.waits, engine, round)
+		return
+	}
+	if plan.suite == manySuite {
+		if err := s.many(plan, engine, round); err != nil {
+			s.fail(plan.suite, kind, round, "", err)
+		}
 		return
 	}
 	if plan.suite != "startup" {

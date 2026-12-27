@@ -215,6 +215,9 @@ type baseObject struct {
 	val        *Object
 	prototype  *Object
 	extensible bool
+	// mark is one more than what MarkElements gave the object, or 0. It takes no
+	// room of its own here.
+	mark int32
 
 	values    propMap
 	propNames []unistring.String

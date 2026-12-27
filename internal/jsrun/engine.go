@@ -389,6 +389,16 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 				return err
 			}
 		}
+		if goja.MarkElements(input.v, "json") {
+			if err := callbacks.Set("originOf", func(call goja.FunctionCall) goja.Value {
+				if index := goja.Marked(call.Argument(0)); index >= 0 {
+					return v.rt.ToValue(index)
+				}
+				return goja.Undefined()
+			}); err != nil {
+				return err
+			}
+		}
 		v.callbacks = callbacks
 		factories := v.rt.NewObject()
 		for _, name := range moduleOrder {

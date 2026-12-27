@@ -345,8 +345,12 @@ func (setup *limited) tooMuch(t *testing.T, record execution.Record, nodeID stri
 
 func (setup *limited) idle(t *testing.T) {
 	t.Helper()
-	if taken := setup.pool.Taken(); taken != 0 {
-		t.Errorf("%d bytes are still taken after the run", taken)
+	// A run is stored as finished a moment before what it took is handed back.
+	for deadline := time.Now().Add(5 * time.Second); setup.pool.Taken() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Errorf("%d bytes are still taken after the run", setup.pool.Taken())
+			return
+		}
 	}
 }
 

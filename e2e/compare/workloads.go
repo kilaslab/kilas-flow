@@ -18,9 +18,18 @@ type Workload struct {
 	Why      string
 	Document func(stub string) map[string]any
 	// Child is a workflow the document calls, by the ID childID stands for.
-	Child   func() map[string]any
-	Payload any
-	Expect  any
+	Child func() map[string]any
+	// Credential is one a node of the document needs.
+	Credential *Credential
+	Payload    any
+	Expect     any
+}
+
+// Credential is made in each engine before the workflow. The types and fields
+// carry the same names in both.
+type Credential struct {
+	Node, Type string
+	Fields     func(stub string) map[string]string
 }
 
 // childID stands in a document for the ID Child is given when it is loaded.

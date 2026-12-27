@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func TestDriveCountsOnlyCorrectAnswers(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	result := Drive(context.Background(), server.URL, []byte(`{}`), &checker{want: `{"a":1,"b":2}`}, 1, 100*time.Millisecond)
+	result := Drive(context.Background(), []target{{server.URL, shot{[]byte(`{}`), &checker{want: `{"a":1,"b":2}`}}}}, 1, 100*time.Millisecond)
 	if result.Completed != 1 {
 		t.Errorf("Completed = %d, want only the one correct answer", result.Completed)
 	}
@@ -60,7 +61,7 @@ func TestDriveCountsOnlyCorrectAnswers(t *testing.T) {
 func TestWorkloadsAreWired(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
-	for _, workload := range append(Workloads(), LargeWorkloads()...) {
+	for _, workload := range slices.Concat(Workloads(), LargeWorkloads(), []Workload{slowWorkload(), agentWorkload()}) {
 		if seen[workload.Key] {
 			t.Errorf("%s is listed twice", workload.Key)
 		}
@@ -74,7 +75,7 @@ func TestWorkloadsAreWired(t *testing.T) {
 				Name       string
 				Parameters map[string]any
 			}
-			Connections map[string]struct{ Main [][]struct{ Node string } }
+			Connections map[string]map[string][][]struct{ Node string }
 		}
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			t.Fatal(err)
@@ -90,9 +91,13 @@ func TestWorkloadsAreWired(t *testing.T) {
 			if !names[source] {
 				t.Errorf("%s connects from %q, which is no node", workload.Key, source)
 			}
-			for _, output := range connection.Main {
-				for _, target := range output {
-					reached[target.Node] = true
+			for kind, outputs := range connection {
+				// A model or a tool belongs to the agent it is wired to.
+				reached[source] = reached[source] || kind != "main"
+				for _, output := range outputs {
+					for _, target := range output {
+						reached[target.Node] = true
+					}
 				}
 			}
 		}
