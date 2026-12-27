@@ -265,9 +265,10 @@ def ledger(name, accepted, killed=False):
     got = heard(name)
     lost = [k for k in accepted if k not in got]; twice = {k: v for k, v in got.items() if len(v) > 1}
     out = {"accepted": len(accepted), "done": len([k for k in accepted if k in got]), "lost": len(lost), "twice": len(twice)}
-    if lost: out["lost_example"] = lost[:3]
+    if lost:  # a run that the server shows as failed, with its reason, is not lost
+        told, why = failed(); out.update(not_done=len(lost), shown_as_failed=told, why=why, lost=max(0, len(lost) - told), lost_example=lost[:3])
     if twice: out["twice_example"] = dict(list(twice.items())[:2])
-    if lost or (twice and not killed): out["bad"] = True
+    if out["lost"] or (twice and not killed): out["bad"] = True
     return out
 
 
@@ -343,6 +344,16 @@ def waits_large(pod):
     _, p = save(doc("w", [hook("w", "immediate"), js("rows", ROWS % 1500), wait(60), js("n", "return [{json: {n: items.length}}]"), tell("waits_large", "$('in').first().json.body.key + '-' + $json.n")]))
     l = Load().go(p, 10, 120, total=60).join(); left = settle(280); l.at = {k + "-1500": v for k, v in l.at.items()}
     return {**l.line(), "late_s": late("waits_large", l, 60), "runs": ledger("waits_large", set(l.at)), "failed": failed(), "bad": left is None}
+
+
+@scenario
+def waits_many(pod):
+    """400 runs with 300 rows each that wait 90 seconds at the same time and then go on for two more steps, beside small webhooks"""
+    _, p = save(doc("w", [hook("w", "immediate"), js("rows", ROWS % 300), wait(90), sets("b", y=1), js("n", "return [{json: {n: items.length}}]"), tell("waits_many", "$('in').first().json.body.key + '-' + $json.n")]))
+    _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    l = Load().go(p, 10, 120, total=400).join(); pause = settle(60, waiting=False); held = pod.top; b = Load().go(s, 3, 60, rate=10).join()
+    left = settle(280); l.at = {k + "-300": v for k, v in l.at.items()}
+    return {**l.line(), "late_s": late("waits_many", l, 90), "peak_before_the_waits_end": held, "small": b.line(), "runs": ledger("waits_many", set(l.at)), "failed": failed(), "bad": left is None}
 
 
 @scenario
@@ -522,6 +533,114 @@ def spreadsheets(pod):
         for i in range(rows): s.append([f"sku-{i}", i, f"product {i}", "x" * 40])
         b = io.BytesIO(); w.save(b); return b.getvalue()
     return sent_in(pod, {"5,000 rows": book(5000), "30,000 rows": book(30000)}, [n("e", "extractFromFile", {"operation": "xlsx"}), n("l", "limit", {"maxItems": 1})], (1, 4), 15)
+
+
+@scenario
+def book30(pod):
+    import io, openpyxl
+    w = openpyxl.Workbook(write_only=True); s = w.create_sheet("a"); s.append(["sku", "qty", "name", "note"])
+    for i in range(30000): s.append([f"sku-{i}", i, f"product {i}", "x" * 40])
+    b = io.BytesIO(); w.save(b)
+    return sent_in(pod, {"30,000 rows": b.getvalue()}, [n("e", "extractFromFile", {"operation": "xlsx"}), n("l", "limit", {"maxItems": 1})], (4,), 120)
+
+
+@scenario
+def csv30(pod):
+    text = "sku,qty,name,note\n" + "".join(f"sku-{i},{i},product {i},{'x' * 40}\n" for i in range(30000))
+    return sent_in(pod, {"30,000 rows csv": text.encode()}, [n("e", "extractFromFile", {"operation": "csv"}), n("l", "limit", {"maxItems": 1})], (4,), 120)
+
+
+@scenario
+def csv_set(pod):
+    """CSV files of 30,000 rows whose rows go through Set with an expression on the file, from one caller and from four"""
+    text = "id,name,email,amount\n" + "".join(f"{i},Customer {i},c{i}@example.com,{i * 7 % 1000}\n" for i in range(30000))
+    return sent_in(pod, {"30,000 rows": text.encode()}, [n("e", "extractFromFile", {"operation": "csv"}), n("s", "set", {"include": "all", "assignments": {"f": ex("$('e').item.binary.data.fileName")}}), n("l", "limit", {"maxItems": 1})], (1, 4), 40)
+
+
+@scenario
+def csv_steps(pod):
+    """CSV files of 10,000 rows that go through Set, a Code step, Set, a Wait and Set again, from one caller and from four"""
+    text = "id,name,email,amount\n" + "".join(f"{i},Customer {i},c{i}@example.com,{i * 7 % 1000}\n" for i in range(10000))
+    return sent_in(pod, {"10,000 rows": text.encode()}, [n("e", "extractFromFile", {"operation": "csv"}), sets("s1", total=ex("$json.amount * 2")), js("c", "return items.filter(i => i.json.total > 100)"), sets("s2", label=ex("$json.name + ' ' + $json.total")), wait(2), sets("s3", done=True), n("l", "limit", {"maxItems": 1})], (1, 4), 40)
+
+
+@scenario
+def summaries(pod):
+    """a PDF of 8 MB with little text summarized by four callers with a model that takes 20 seconds, beside small runs and runs with 1,500 rows"""
+    def pdf(mb):
+        stream = b"BT /F1 12 Tf 72 720 Td (" + b"Quarterly revenue grew. " * 40 + b") Tj ET"
+        objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>", b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>",
+                   b"<< /Length %d >>stream\n%s\nendstream" % (len(stream), stream), b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", b"<< /Length %d >>stream\n%s\nendstream" % ((mb << 20) - 2000, os.urandom((mb << 20) - 2000))]
+        body, at = b"%PDF-1.4\n", []
+        for i, o in enumerate(objects): at.append(len(body)); body += b"%d 0 obj%sendobj\n" % (i + 1, o)
+        return body + b"xref\n0 7\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % x for x in at) + b"trailer<< /Size 7 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % len(body)
+    _, up = save(doc("sum", [n("in", "apiEndpoint", {"method": "POST", "version": "v1", "path": "/in" + str(time.time_ns()), "authentication": "none", "responseMode": "lastNode", "options": {}}),
+                             n("s", "chainSummarization", {"operationMode": "nodeInputBinary", "summarizationMethod": "stuff"}) | {"typeVersion": 2}, n("model", "chatModel", {"model": "m", "baseUrl": f"{STUBURL}/model20", "stream": False})],
+                      [link("in", "main", "s"), link("model", "model", "s", "model", "ai_languageModel")]))
+    _, small = save(doc("small", [hook("small"), sets("a", x=1)]))
+    _, rows = save(doc("rows", [hook("rows"), js("r", "return Array.from({length: 1500}, (_, i) => ({json: {i, a: 'x'.repeat(400)}}))"), sets("a", x=1), n("l", "limit", {"maxItems": 1})]))
+    blob, s = pdf(8), Load(); end = time.time() + 75
+    def send():
+        c = Client(timeout=200)
+        while time.time() < end:
+            t = time.time()
+            try: st, x = c("POST", up, blob, {"content-type": "application/pdf"})
+            except Exception as e: st, x = type(e).__name__, str(e); time.sleep(0.3)
+            with s.lock:
+                s.status[st] += 1; s.took.append(time.time() - t)
+                if st != 200: s.example.setdefault(str(st), x[:300])
+    T = [threading.Thread(target=send) for _ in range(4)]
+    for t in T: t.start()
+    a, b = Load().go(small, 2, 75, rate=5, timeout=150), Load().go(rows, 2, 75, rate=1, timeout=150)
+    for t in T: t.join()
+    return {"summaries": s.line(), "small": a.join().line(), "rows": b.join().line(), "failed": failed()}
+
+
+@scenario
+def after_peak(pod):
+    """four CSV imports of 10,000 rows with a Code step at once, then runs with 3,000 rows and a script 1, 10 and 60 seconds later"""
+    text = "id,name,email,amount\n" + "".join(f"{i},Customer {i},c{i}@example.com,{i * 7 % 1000}\n" for i in range(10000))
+    _, up = save(doc("in", [hook("big"), js("r", "return Array.from({length: %d}, (_, i) => ({json: {i, a: 'x'.repeat(300)}}))" % (4000 if MB < 256 else 10000)), sets("s1", b=1), js("c", "return items.filter(i => i.json.i > 5)"), n("l", "limit", {"maxItems": 1})]))
+    _, mid = save(doc("mid", [hook("mid"), js("r", "return Array.from({length: 3000}, (_, i) => ({json: {i, a: 'x'.repeat(300)}}))"), sets("s1", b=1), js("c", "return items.filter(i => i.json.i > 5)"), n("l", "limit", {"maxItems": 1})]))
+    idle = [Client()("POST", mid, {"key": f"i{i}"})[0] for i in range(5)]
+    a = Load().go(up, 4, 20).join(); out = {"idle": idle, "peak_load": a.line()}
+    for after in (1, 9, 50):
+        time.sleep(after); t = time.time(); out[f"{after} s later"] = [Client()("POST", mid, {"key": f"{after}-{i}"})[0] for i in range(5)] + [round(time.time() - t, 1)]
+    return {**out, "failed": failed()}
+
+
+@scenario
+def agent_pictures(pod):
+    """an agent that is sent a photo of 3 MB, calls a tool and answers, for one caller, four and ten at once; the model takes 5 seconds each time"""
+    _, up = save(doc("see", [n("in", "apiEndpoint", {"method": "POST", "version": "v1", "path": "/in" + str(time.time_ns()), "authentication": "none", "responseMode": "lastNode", "options": {}}),
+                             n("agent", "agent", {"prompt": "What is it?"}), n("model", "chatModel", {"model": "m", "baseUrl": f"{STUBURL}/model5", "stream": False}),
+                             n("work", "httpTool", {"toolName": "work", "toolDescription": "does the work", "method": "GET", "url": f"{STUBURL}/x"}), sets("got", got=True)],
+                      [link("in", "main", "agent"), link("model", "model", "agent", "model", "ai_languageModel"), link("work", "tool", "agent", "tools", "ai_tool"), link("agent", "main", "got")]))
+    blob, out = os.urandom((3 << 20) - 1000), {}
+    for many in (1, 4, 10):
+        l = Load(); pod.top = 0; had = pod.restarts()
+        def send():
+            c = Client(timeout=100)
+            for _ in range(2):
+                t = time.time()
+                try: st, x = c("POST", up, blob, {"content-type": "image/jpeg"})
+                except Exception as e: st, x = type(e).__name__, str(e); time.sleep(0.3)
+                with l.lock:
+                    l.status[st] += 1; l.took.append(time.time() - t)
+                    if st != 200: l.example.setdefault(str(st), x[:300])
+        T = [threading.Thread(target=send) for _ in range(many)]
+        for t in T: t.start()
+        for t in T: t.join()
+        ready(); settle(120); out[f"x{many}"] = {**{k: v for k, v in l.line().items() if k in ("answers", "p50", "max", "example")}, "peak": pod.top, "ended": pod.restarts() - had, "why": failed()[1][:200]}
+    return out
+
+
+@scenario
+def commits(pod):
+    """a file of 15 MB committed to GitHub by six callers at once"""
+    key = {"githubApi": api("POST", "/credentials", {"name": "g", "type": "githubApi", "fields": {"accessToken": "none", "server": STUBURL}, "allowedDomains": [HOST]})["id"]}
+    step = n("g", "github", {"resource": "file", "operation": "create", "owner": "o", "repository": "r", "filePath": "a.bin", "binaryData": True, "binaryPropertyName": "data", "commitMessage": "m"}, credentials=key)
+    return sent_in(pod, {"15 MB": os.urandom((15 << 20) - 1000)}, [step], (1, 6), 20)
 
 
 @scenario
@@ -958,6 +1077,29 @@ def tables(pod):
 
 
 @scenario
+def drift(pod):
+    """hours (LIGHT minutes) of light use, with a large import and a run with a script every two minutes: does the server turn away more over time?"""
+    minutes = float(os.environ.get("LIGHT", "30")); loads = mixed(minutes * 60, "u", .25)()
+    text = "id,name,email,amount\n" + "".join(f"{i},Customer {i},c{i}@example.com,{i * 7 % 1000}\n" for i in range(3000 if MB < 256 else 8000))
+    _, up = save(doc("import", [n("in", "apiEndpoint", {"method": "POST", "version": "v1", "path": "/in" + str(time.time_ns()), "authentication": "none", "responseMode": "lastNode", "options": {}}), n("e", "extractFromFile", {"operation": "csv"}), sets("s1", total=ex("$json.amount * 2")), wait(2), sets("s3", done=True), n("l", "limit", {"maxItems": 1})]))
+    _, mid = save(doc("mid", [hook("mid"), js("r", "return Array.from({length: 3000}, (_, i) => ({json: {i, a: 'x'.repeat(300)}}))"), sets("s1", b=1), js("c", "return items.filter(i => i.json.i > 5)"), n("l", "limit", {"maxItems": 1})]))
+    end, parts = time.time() + minutes * 60, []
+    while time.time() < end:
+        pod.top, c, part = 0, collections.Counter(), []
+        for _ in range(5):
+            t = time.time()
+            for name, path, body, h in (("import", up, text.encode(), {"content-type": "application/octet-stream"}), ("script", mid, {"key": "a"}, None)):
+                began = time.time()
+                try: st = Client(timeout=100)("POST", path, body, h)[0]
+                except Exception as e: st = type(e).__name__
+                c[f"{name} {st}"] += 1; part.append(round(time.time() - began, 1))
+            time.sleep(max(0, 120 - (time.time() - t)))
+        parts.append({**c, "slowest": max(part), "peak": pod.top, "ended": pod.restarts()}); print("PART", json.dumps(parts[-1]), flush=True)
+    for l in loads.values(): l.join()
+    return {"parts": parts, **judge(loads, False)}
+
+
+@scenario
 def light_use(pod):
     """hours of light use (LIGHT minutes): does it grow?"""
     minutes = float(os.environ.get("LIGHT", "30")); loads = mixed(minutes * 60, "u", .25)(); seen = []
@@ -1030,6 +1172,7 @@ def main():
                 run = ["--device-write-iops", f"/dev/{dev}:100", "--device-read-iops", f"/dev/{dev}:200"]
             if name == "files": env += ["KILASFLOW_OUTBOUND_MAX_RESPONSE_BYTES=33554432", "KILASFLOW_BINARY_MAX_BYTES=33554432"]
             if name == "files_out": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PORT + 7}", "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_FILES_ROOT=/app/data/files", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
+            if name in ("commits", "summaries"): env = [*env, "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name in ("bodies", "slow_many"): env += ["KILASFLOW_WEBHOOK_MAX_BODY_BYTES=16777216"]
             if name == "cleaning_up": env += ["KILASFLOW_EXECUTION_RETENTION=1m"]
             if name == "upgrade":

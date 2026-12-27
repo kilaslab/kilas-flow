@@ -10,7 +10,7 @@ jobs:
   joint:
     name: kind ${{ matrix.size }} ${{ matrix.db }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -20,13 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: 6d6435b2e62c088ead99bd69784021af72746d5b, path: code }
+        with: { ref: 22a54332a68bae521890a62acc62653f9c8d2272, path: code, fetch-depth: 0 }
+      - run: git -C code -c user.name=test -c user.email=test@example.com merge --no-edit 85ce7158f63f280133fa1d582ae35d590f64bdc0
       - run: docker build -t kilasflow:test code
       - run: |
           kind create cluster --wait 120s
           kind load docker-image kilasflow:test
       - run: python3 -m pip install --quiet pillow || true
-      - run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }} files_default,files_default,files_default,fetches,fetches,files,files,files_out,pictures,archives,tables,spreadsheets,scripts,burst,slow_service,slow_many
+      - run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }} files_default,fetches,fetches,files,files,files_out,pictures,archives,tables,spreadsheets,csvs,book30,csv30,scripts,burst,slow_service,slow_many,children,waits_many,csv_set,csv_steps,summaries,agent_pictures,commits,after_peak
         env: { BACKEND: kind }
       - if: always()
         run: for f in /tmp/day-*.log; do echo "== $f"; grep -v '"level":"INFO"' "$f" | tail -40 | cut -c1-600; done

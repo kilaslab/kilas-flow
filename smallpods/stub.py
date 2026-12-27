@@ -32,13 +32,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply({"ok": True, "size": len(body)})
         if url.path == "/calls":
             with lock: return self.reply({k.split("/", 1)[1]: arrived[k] for k in calls if k.startswith(q["name"] + "/")})
+        if url.path == "/rows":  # ?n=
+            return self.reply({"rows": [{"id": i, "name": f"customer {i}", "mail": f"c{i}@example.com", "city": "Bandung", "tags": ["a", "b"], "note": "x" * 120} for i in range(int(q["n"]))]})
         if url.path == "/file":  # ?mb=
             mb = int(q["mb"])
             self.send_response(200); self.send_header("content-type", "application/octet-stream"); self.send_header("content-length", str(mb << 20)); self.end_headers()
             for _ in range(mb): self.wfile.write(BLOB)
             return
         if url.path.startswith("/model"):  # asks for its tool once, then answers
-            time.sleep(1.0)
+            time.sleep(20 if url.path.startswith("/model20") else 5 if url.path.startswith("/model5") else 1.0)
             m = json.loads(body or b"{}")
             usage = {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}
             seen = [x for x in m.get("messages", [])]
