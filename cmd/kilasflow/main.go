@@ -828,7 +828,8 @@ func run(args []string) error {
 	if roomy := runmemory.CollectLess(machineMemory(os.DirFS("/proc"))); roomy > 0 {
 		log.Debug("the heap may take more memory than it needs", "mebibytes", roomy>>20)
 	}
-	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: finishedHistory(memory)})
+	history := liveHistory(memory)
+	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: history, QuietBytes: history})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
 	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)
