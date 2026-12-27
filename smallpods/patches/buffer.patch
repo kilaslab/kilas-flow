@@ -12,100 +12,205 @@ index f0f80b5d..05e8347d 100644
  
  	// The HTTP surface and the workers drain side by side, both from the
 diff --git a/cmd/kilasflow/small.go b/cmd/kilasflow/small.go
-index 343ecac6..3485078d 100644
+index 343ecac6..ff49df2f 100644
 --- a/cmd/kilasflow/small.go
 +++ b/cmd/kilasflow/small.go
-@@ -5,6 +5,7 @@ import (
- 	"math"
- 	"os"
- 	"runtime"
-+	"strconv"
- 
- 	"github.com/kilaslab/kilas-flow/internal/config"
- )
-@@ -51,3 +52,17 @@ func fitContainer(cfg *config.Config, container int64, log *slog.Logger) {
+@@ -51,3 +51,12 @@ func fitContainer(cfg *config.Config, container int64, log *slog.Logger) {
  			"containerMiB", container>>20, "atOnce", cfg.Execution.MaxConcurrent)
  	}
  }
 +
-+// receiveBuffer is how much each connection may have received and not read in a
-+// container of less than a gigabyte, and 0 elsewhere: a connection over a long distance is
-+// faster with more.
++// receiveBuffer is how many bytes a connection may have received that nobody has read:
++// 64 KiB in a container of 128 MiB, and 0 without a limit or from a gigabyte on.
 +func receiveBuffer(container int64) int {
-+	if text := os.Getenv("PROBE_BUFFERS"); text != "" {
-+		n, _ := strconv.Atoi(text)
-+		return n
-+	}
 +	if container <= 0 || container >= 1<<30 {
 +		return 0
 +	}
 +	return int(max(container/2048, 32<<10))
 +}
-diff --git a/internal/api/buffers.go b/internal/api/buffers.go
-new file mode 100644
-index 00000000..d572db03
---- /dev/null
-+++ b/internal/api/buffers.go
-@@ -0,0 +1,20 @@
-+package api
-+
-+import "net"
-+
-+// boundedListener bounds what each connection may have received that nobody has read
-+// yet. The system lets that grow to several megabytes otherwise, for a request that waits
-+// for its turn, and counts it as the container's memory. What is to be sent is not
-+// bounded: the server would have to keep it instead.
-+type boundedListener struct {
-+	net.Listener
-+	bytes int
-+}
-+
-+func (listener boundedListener) Accept() (net.Conn, error) {
-+	connection, err := listener.Listener.Accept()
-+	if buffered, ok := connection.(interface{ SetReadBuffer(bytes int) error }); ok {
-+		_ = buffered.SetReadBuffer(listener.bytes) // Without it all works too.
+diff --git a/cmd/kilasflow/small_test.go b/cmd/kilasflow/small_test.go
+index 574a9207..c850e27f 100644
+--- a/cmd/kilasflow/small_test.go
++++ b/cmd/kilasflow/small_test.go
+@@ -42,6 +42,18 @@ func TestASmallContainerGetsTheCPUsThatFitItsMemory(t *testing.T) {
+ 	}
+ }
+ 
++func TestASmallContainerBoundsWhatAConnectionReceives(t *testing.T) {
++	const mib = 1 << 20
++	for container, want := range map[int64]int{
++		0: 0, 32 * mib: 32 << 10, 128 * mib: 64 << 10, 256 * mib: 128 << 10, 512 * mib: 256 << 10,
++		1024*mib - 1: 512<<10 - 1, 1024 * mib: 0, 8192 * mib: 0,
++	} {
++		if got := receiveBuffer(container); got != want {
++			t.Errorf("%d MiB give %d bytes, want %d", container/mib, got, want)
++		}
 +	}
-+	return connection, err
 +}
++
+ func TestWhatIsSetIsLeftAsItIs(t *testing.T) {
+ 	before := runtime.GOMAXPROCS(8)
+ 	defer runtime.GOMAXPROCS(before)
 diff --git a/internal/api/server.go b/internal/api/server.go
-index 930829c7..c1b9c644 100644
+index 930829c7..0505ba04 100644
 --- a/internal/api/server.go
 +++ b/internal/api/server.go
-@@ -259,6 +259,9 @@ type Deps struct {
+@@ -30,6 +30,7 @@ import (
+ 	"github.com/kilaslab/kilas-flow/internal/embed"
+ 	"github.com/kilaslab/kilas-flow/internal/events"
+ 	"github.com/kilaslab/kilas-flow/internal/idempotency"
++	"github.com/kilaslab/kilas-flow/internal/inbound"
+ 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+ 	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
+ 	"github.com/kilaslab/kilas-flow/internal/node"
+@@ -259,6 +260,9 @@ type Deps struct {
  	SupabaseIdentityURL string
  	// OAuthHTTP is the client used to exchange and refresh Google tokens.
  	OAuthHTTP *http.Client
 +	// ReceiveBuffer is how many bytes a connection may have received that nobody has read
-+	// yet. Zero leaves that to the system.
++	// (see inbound.Bound). Zero leaves that to the system.
 +	ReceiveBuffer int
  }
  
  // Server owns the HTTP listener and the route tree.
-@@ -271,6 +274,8 @@ type Server struct {
- 	// with, at the shutdown signal and with a shutdown.Cause naming how long
- 	// the drain may last; see Serve.
- 	stop context.CancelCauseFunc
-+	// receiveBuffer is Deps.ReceiveBuffer.
-+	receiveBuffer int
- }
- 
- // NewServer builds the router and the underlying http.Server.
-@@ -350,6 +355,8 @@ func NewServer(deps Deps) *Server {
- 		log:    deps.Logger,
- 		router: router,
- 		stop:   stop,
-+
-+		receiveBuffer: deps.ReceiveBuffer,
+@@ -359,6 +363,9 @@ func NewServer(deps Deps) *Server {
+ 		Handler:           shutdown.Release(stopping, router),
+ 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
  	}
- 
- 	srv.http = &http.Server{
-@@ -517,6 +524,9 @@ func (s *Server) Run(ctx context.Context) error {
- func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
- 	errCh := make(chan error, 1)
- 
-+	if s.receiveBuffer > 0 {
-+		listener = boundedListener{listener, s.receiveBuffer}
++	if deps.ReceiveBuffer > 0 {
++		inbound.Bound(srv.http, deps.ReceiveBuffer)
 +	}
- 	defer s.stop(context.Canceled)
- 	base := context.WithoutCancel(ctx)
- 	s.http.BaseContext = func(net.Listener) context.Context { return base }
+ 
+ 	return srv
+ }
+diff --git a/internal/inbound/inbound.go b/internal/inbound/inbound.go
+new file mode 100644
+index 00000000..547569ee
+--- /dev/null
++++ b/internal/inbound/inbound.go
+@@ -0,0 +1,63 @@
++// Package inbound bounds what a connection has received and nobody has read yet.
++//
++// Requests with large bodies take turns, but the system receives them all the same: up
++// to several megabytes for each connection, which it counts as the container's memory. In
++// a small container a connection receives only a little that way, and its sender waits.
++// While it uploads files the system decides again: they can be large, and a long way would
++// make them slow. Such a connection ends with its request: with less again, the system would drop
++// what is under way already, and wait before it asks for it once more. That is also why
++// other bodies get no more when they have their turn.
++//
++// What is to be sent is not bounded: the server would have to keep it instead.
++package inbound
++
++import (
++	"context"
++	"net"
++	"net/http"
++)
++
++// uploadShare is how many times as much a connection may receive while it uploads, where
++// the system can't decide.
++const uploadShare = 4
++
++type key struct{}
++
++// connection is one that is bounded. Its requests come one after the other.
++type connection struct {
++	buffered interface{ SetReadBuffer(bytes int) error }
++	bytes    int
++	// answer has the headers of the answer to its request.
++	answer http.Header
++}
++
++// Bound has the server's connections receive so many bytes that nobody has read. It is
++// called before the server serves.
++func Bound(server *http.Server, bytes int) {
++	server.ConnContext = func(ctx context.Context, accepted net.Conn) context.Context {
++		buffered, ok := accepted.(interface{ SetReadBuffer(bytes int) error })
++		if !ok {
++			return ctx
++		}
++		_ = buffered.SetReadBuffer(bytes) // Without it all works too.
++		return context.WithValue(ctx, key{}, &connection{buffered: buffered, bytes: bytes})
++	}
++	handler := server.Handler
++	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if used, _ := r.Context().Value(key{}).(*connection); used != nil {
++			used.answer = w.Header()
++		}
++		handler.ServeHTTP(w, r)
++	})
++}
++
++// Uploads is called when the request with ctx begins to be read as an upload, by whoever
++// answers it. Its connection may receive more from then on, and ends with the answer.
++func Uploads(ctx context.Context) {
++	if used, _ := ctx.Value(key{}).(*connection); used != nil {
++		if !tuned(used.buffered) {
++			_ = used.buffered.SetReadBuffer(uploadShare * used.bytes)
++		}
++		used.answer.Set("Connection", "close")
++	}
++}
+diff --git a/internal/inbound/tuned_linux.go b/internal/inbound/tuned_linux.go
+new file mode 100644
+index 00000000..3ed12177
+--- /dev/null
++++ b/internal/inbound/tuned_linux.go
+@@ -0,0 +1,24 @@
++package inbound
++
++import "syscall"
++
++// bufferLock is SO_BUF_LOCK (Linux 5.14 and later): which buffers keep the size that they
++// were given. The system sizes the others by how fast they are read.
++const bufferLock = 72
++
++// tuned gives the size of the connection's buffers back to the system, and reports whether
++// it took it.
++func tuned(connection any) bool {
++	socket, ok := connection.(syscall.Conn)
++	if !ok {
++		return false
++	}
++	raw, err := socket.SyscallConn()
++	if err != nil {
++		return false
++	}
++	failed := raw.Control(func(fd uintptr) {
++		err = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, bufferLock, 0)
++	})
++	return failed == nil && err == nil
++}
+diff --git a/internal/inbound/tuned_other.go b/internal/inbound/tuned_other.go
+new file mode 100644
+index 00000000..3b689914
+--- /dev/null
++++ b/internal/inbound/tuned_other.go
+@@ -0,0 +1,6 @@
++//go:build !linux
++
++package inbound
++
++// tuned is for Linux.
++func tuned(any) bool { return false }
+diff --git a/internal/webhook/upload_arrival.go b/internal/webhook/upload_arrival.go
+index 7d556453..e29b2e0f 100644
+--- a/internal/webhook/upload_arrival.go
++++ b/internal/webhook/upload_arrival.go
+@@ -10,6 +10,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
++	"github.com/kilaslab/kilas-flow/internal/inbound"
+ 	"github.com/kilaslab/kilas-flow/internal/repository"
+ 	"github.com/kilaslab/kilas-flow/internal/shutdown"
+ )
+@@ -147,6 +148,7 @@ func (upload *arrival) take(ctx context.Context, refusal string, places ...uploa
+ 		return &bodyRefusal{status: http.StatusServiceUnavailable, detail: refusal}
+ 	}
+ 	upload.releases = append(upload.releases, release)
++	inbound.Uploads(ctx)
+ 	// The wait was the server's and not the caller's.
+ 	upload.began = upload.began.Add(time.Since(asked))
+ 	return nil
