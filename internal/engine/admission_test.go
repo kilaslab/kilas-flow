@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -366,7 +367,7 @@ func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
 	setup := newLimited(t, 64*megabyte)
 	// Each of these keeps its 3 MB until the next one has its own, so that at every moment
 	// one has them, however slow the machine is. Once room may be made for the large run,
-	// the last of them ends too, before the time for that is over.
+	// the last of them ends too, in less time than is given to that at first.
 	var holding atomic.Int64
 	var over atomic.Bool
 	setup.between = func(ctx context.Context) error {
@@ -378,19 +379,24 @@ func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
 	}
 	grows, large := setup.save(t, chainOf("Grows", "some test.fill 3", "hold test.pause")), setup.save(t, chainOf("Large", "after test.little"))
 	setup.works(t, 4)
-	stop, stopped := make(chan struct{}), make(chan int)
+	stop, stopped, queued := make(chan struct{}), make(chan struct{}), 0
 	go func() {
-		queued := 0
+		defer close(stopped)
 		for ; ; queued++ {
 			select {
 			case <-stop:
-				stopped <- queued
 				return
 			case <-time.After(40 * time.Millisecond):
 				setup.queue(t, grows)
 			}
 		}
 	}()
+	end := sync.OnceFunc(func() {
+		over.Store(true)
+		close(stop)
+		<-stopped
+	})
+	defer end()
 	for began := time.Now(); holding.Load() == 0; time.Sleep(5 * time.Millisecond) {
 		if time.Since(began) > 15*time.Second {
 			t.Fatal("none of the others began")
@@ -399,9 +405,8 @@ func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
 	_, much := largeInput(40_000)
 	run := setup.queueWith(t, large, much)
 	took := setup.ends(t, run, 30*time.Second)
-	over.Store(true)
-	close(stop)
-	t.Logf("it took %s, beside %d others", took, <-stopped)
+	end()
+	t.Logf("it took %s, beside %d others", took, queued)
 	if took < roomAfter {
 		t.Error("the run did not have to wait, so this test says little")
 	}
