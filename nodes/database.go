@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -382,7 +383,7 @@ func (executor *DatabaseExecutor) runExecuteBatch(ctx context.Context, ir workfl
 
 	statements := make([]sqlnode.Statement, 0, len(resolved))
 	for index, parameters := range resolved {
-		bound, err := boundParameters(parameters["parameters"])
+		bound, err := boundParameters(parameters["parameters"], executor.driver)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -429,7 +430,7 @@ func appendClamped(items []workflow.Item, clamped map[string]any) []workflow.Ite
 
 func (executor *DatabaseExecutor) runOne(ctx context.Context, ir workflow.IRNode, connection *sqlnode.Connection, parameters map[string]any) ([]workflow.Item, error) {
 	limits, clamped := executor.limitsFor(parameters)
-	bound, err := boundParameters(parameters["parameters"])
+	bound, err := boundParameters(parameters["parameters"], executor.driver)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -495,12 +496,23 @@ func (executor *DatabaseExecutor) runOne(ctx context.Context, ir workflow.IRNode
 }
 
 // boundParameters decodes the JSON array bound to a statement's placeholders.
-func boundParameters(value any) ([]any, error) {
+//
+// A date in a list that an expression made goes to the driver as a time. SQLite
+// has no type for one and gets the text that the same date has in {{ $now }}.
+func boundParameters(value any, driver sqlnode.Driver) ([]any, error) {
 	switch typed := value.(type) {
 	case nil:
 		return nil, nil
 	case []any:
-		return typed, nil
+		bound := slices.Clone(typed)
+		for index, entry := range bound {
+			if at, ok := expression.DateOf(entry); ok && driver == sqlnode.DriverSQLite {
+				bound[index] = expression.DateText(at)
+			} else if ok {
+				bound[index] = at
+			}
+		}
+		return bound, nil
 	case string:
 		if strings.TrimSpace(typed) == "" {
 			return nil, nil

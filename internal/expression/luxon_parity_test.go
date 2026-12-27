@@ -142,6 +142,12 @@ func TestFromFormatReadsWhatLuxonReads(t *testing.T) {
 			sources = append(sources, "DateTime.fromMillis(1766457000000).setZone("+zone+").toISO()")
 		}
 	}
+	// The same clock in another zone, also in the hour that zone's clock skips.
+	for _, options := range []string{"{keepLocalTime: true}", "{keepCalendarTime: true}", "{keepLocalTime: false}", "{}"} {
+		for _, clock := range []string{"2026-02-01T00:30", "2026-03-08T02:30", "2026-07-15T23:59:59.999"} {
+			sources = append(sources, "DateTime.fromISO('"+clock+"').setZone('America/New_York', "+options+").toISO()", "DateTime.fromISO('"+clock+"').setZone('Asia/Kolkata', "+options+").toMillis()")
+		}
+	}
 	sameAsLuxon(t, sources)
 
 	// What toFormat writes, fromFormat reads back.

@@ -181,6 +181,9 @@ func coerceColumnValue(col ColumnDef, value any) (any, error) {
 			return v, nil
 		case []byte:
 			return string(v), nil
+		case time.Time:
+			// As an expression writes a date into a text.
+			return v.Format("2006-01-02T15:04:05.000-07:00"), nil
 		default:
 			return nil, fmt.Errorf("datastore: column %q is a string, got %T", col.Name, value)
 		}

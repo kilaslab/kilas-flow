@@ -1249,3 +1249,29 @@ func IsLarge(ctx context.Context) bool {
 	step, _ := ctx.Value(stepKey{}).(*Step)
 	return step != nil && step.account.Large()
 }
+
+// OthersHold reports whether anybody but the run whose step has ctx has memory that may
+// be given back: another run, a save, or SQLite with its copies. Sub-workflows are part
+// of the run. Without a step nobody knows, and it is so.
+func OthersHold(ctx context.Context) bool {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return true
+	}
+	return step.account.othersHold() || elsewhere.copies()
+}
+
+func (account *Account) othersHold() bool {
+	pool := account.pool
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	if pool.saving > 0 {
+		return true
+	}
+	for other := range pool.large {
+		if other != account && !other.empty() {
+			return true
+		}
+	}
+	return false
+}

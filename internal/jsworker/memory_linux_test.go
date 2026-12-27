@@ -278,6 +278,47 @@ func TestTheOnlyScriptWaitsForLargeRunsForAWhile(t *testing.T) {
 	}
 }
 
+// The only script of the only run that holds data does not wait: nobody gives anything
+// back. Once another run holds some it waits, also where that begins meanwhile.
+func TestTheOnlyScriptDoesNotWaitForItsOwnRun(t *testing.T) {
+	gojaOnly(t, "both begin alike")
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	runmemory.Container(400 * mb)
+	t.Cleanup(func() { runmemory.Container(0) })
+	memory := runmemory.New(400*mb, true)
+	mine, other := memory.Account(), memory.Account()
+	t.Cleanup(mine.Close)
+	t.Cleanup(other.Close)
+	ctx, step := runmemory.Begin(t.Context(), mine)
+	defer step.End()
+	if err := mine.Take(ctx, runmemory.Ask{Data: 300 * mb}); err != nil {
+		t.Fatal(err)
+	}
+	enter := func() time.Duration {
+		t.Helper()
+		began := time.Now()
+		_, place, err := pool.enter(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		place.done()
+		return time.Since(began)
+	}
+	if took := enter(); took > firstWaits/2 {
+		t.Errorf("alone it began after %v", took)
+	}
+	if err := other.Take(t.Context(), runmemory.Ask{Data: 50 * mb}); err != nil {
+		t.Fatal(err)
+	}
+	if took := enter(); took < firstWaits {
+		t.Errorf("beside another run it began after %v, want %v", took, firstWaits)
+	}
+	time.AfterFunc(time.Second, other.Close)
+	if took := enter(); took < time.Second || took > firstWaits*5/6 {
+		t.Errorf("it began after %v, want it as soon as the other run is over", took)
+	}
+}
+
 // Who waits for room and gives up leaves nothing behind.
 func TestAScriptThatWaitsForRoomCanBeCancelled(t *testing.T) {
 	gojaOnly(t, "the sizes are its; both begin alike")

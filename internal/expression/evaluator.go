@@ -909,13 +909,13 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		if textLength(left) == textLength(right) {
 			err = e.scan(textLength(left), copyRate)
 		}
-		equal := strictlyEqual(left, right)
+		equal := strictlyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "==="), err
 	case "==", "!=":
 		if left, right, err = e.comparable(left, right); err != nil {
 			return nil, err
 		}
-		equal := looselyEqual(left, right)
+		equal := looselyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "=="), nil
 	case "-", "*", "/", "%":
 		if err := e.scanNumbers(left, right); err != nil {
@@ -926,6 +926,7 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		if err := e.scanComparison(left, right); err != nil {
 			return nil, err
 		}
+		left, right = storedBesideText(left, right)
 		return compare(expression.op, left, right), nil
 	}
 	return nil, fmt.Errorf("operator %q is not supported", expression.op)

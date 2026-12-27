@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/poller"
 )
 
 // memoryShare is how much of a container's memory the server itself may
@@ -95,6 +96,17 @@ func runMemory(configuredMB int, container, machine int64) int64 {
 	default:
 		return unknownRunMemory
 	}
+}
+
+// pollPlaces is how many triggers poll beside each other. Each may hold an answer of
+// the largest size allowed, which takes four times that once it is read, and all of
+// them get a quarter of the container. Two is the least: with one, a service that
+// does not answer would hold up every other trigger.
+func pollPlaces(container, answer int64) int {
+	if container <= 0 || answer <= 0 {
+		return poller.DefaultPlaces
+	}
+	return int(min(max(container/(16*answer), 2), poller.DefaultPlaces))
 }
 
 // liveHistory is how much the live history of ended runs may take, which a reader

@@ -162,7 +162,7 @@ func registerStrings() {
 		return strings.HasSuffix(text, end), err
 	}))
 	registerE("indexOf", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
-		switch typed := receiver.(type) {
+		switch typed := storedText(receiver).(type) {
 		case string:
 			position, err := e.search(typed, args[0], strings.Index)
 			return float64(position), err
@@ -174,7 +174,7 @@ func registerStrings() {
 		}
 	})
 	registerE("lastIndexOf", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
-		switch typed := receiver.(type) {
+		switch typed := storedText(receiver).(type) {
 		case string:
 			position, err := e.search(typed, args[0], strings.LastIndex)
 			return float64(position), err
@@ -186,7 +186,7 @@ func registerStrings() {
 		}
 	})
 	registerE("slice", spaces, func(e *evaluator, receiver any, args []any) (any, error) {
-		switch typed := receiver.(type) {
+		switch typed := storedText(receiver).(type) {
 		case string:
 			_, length, err := e.walk(typed, math.MaxInt)
 			if err != nil {
@@ -276,7 +276,7 @@ func registerStrings() {
 		return strings.Repeat(text, count), nil
 	}))
 	registerE("includes", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
-		switch typed := receiver.(type) {
+		switch typed := storedText(receiver).(type) {
 		case string:
 			position, err := e.search(typed, args[0], strings.Index)
 			return position >= 0, err
@@ -1183,12 +1183,20 @@ func registerDates() {
 		if err != nil {
 			return nil, err
 		}
-		if args[0] == "" {
-			return dateValue{at: date.at.UTC()}, nil
+		location := time.UTC
+		if args[0] != "" {
+			if location, err = zoneNamed(e, args[0]); err != nil {
+				return nil, fmt.Errorf("setZone(): %w", err)
+			}
 		}
-		location, err := zoneNamed(e, args[0])
-		if err != nil {
-			return nil, fmt.Errorf("setZone(): %w", err)
+		if len(args) > 1 {
+			// 09:00 here becomes 09:00 there, another moment. The second name
+			// is Luxon's older one.
+			options, _ := args[1].(map[string]any)
+			if truthy(options["keepLocalTime"]) || truthy(options["keepCalendarTime"]) {
+				at := date.at
+				return dateValue{at: dateOnWall(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond(), location)}, nil
+			}
 		}
 		return dateValue{at: date.at.In(location)}, nil
 	})
@@ -1340,7 +1348,7 @@ func firstMatch(pattern *regexp.Regexp, name string) func(*evaluator, any, []any
 
 func stringMethod(name string, apply func(*evaluator, string, []any) (any, error)) func(*evaluator, any, []any) (any, error) {
 	return func(e *evaluator, receiver any, args []any) (any, error) {
-		text, ok := receiver.(string)
+		text, ok := storedText(receiver).(string)
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a string", name)
 		}

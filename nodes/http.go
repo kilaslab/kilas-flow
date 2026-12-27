@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/plainjson"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -1139,8 +1140,7 @@ func decodeBody(contents []byte, format, contentType string) any {
 		if len(bytes.TrimSpace(contents)) == 0 {
 			return map[string]any{}
 		}
-		var decoded any
-		if err := json.Unmarshal(bytes.TrimSpace(contents), &decoded); err == nil {
+		if decoded, err := plainjson.Unmarshal(bytes.TrimSpace(contents)); err == nil {
 			return decoded
 		}
 		// An upstream that mislabels its content type should not fail the node;
@@ -1162,11 +1162,12 @@ func textValue(value any, fallback string) string {
 		return strconv.FormatBool(typed)
 	case float64:
 		return strconv.FormatFloat(typed, 'f', -1, 64)
-	case time.Time:
-		// A field that is only a date, such as {{ $now }}. As JSON it would
-		// carry quotes into the text.
-		return expression.DateText(typed)
 	default:
+		// A date, such as {{ $now }}. As JSON it would carry quotes into the
+		// text.
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return fallback

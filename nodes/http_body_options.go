@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -114,9 +113,10 @@ func scalarText(value any) (string, bool) {
 		return strconv.Itoa(typed), true
 	case int64:
 		return strconv.FormatInt(typed, 10), true
-	case time.Time:
-		return expression.DateText(typed), true
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at), true
+		}
 		// Any other number an expression may hand back, in whatever Go
 		// integer or float width it chose.
 		switch reflect.ValueOf(value).Kind() {

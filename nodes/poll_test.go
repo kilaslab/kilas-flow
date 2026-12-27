@@ -29,7 +29,7 @@ type oneTrigger struct {
 	row  repository.PollCursor
 }
 
-func (store *oneTrigger) ClaimDue(_ context.Context, now time.Time, _ string, _ time.Duration) ([]repository.DuePoll, error) {
+func (store *oneTrigger) ClaimDue(_ context.Context, now time.Time, _ string, _ time.Duration, _ ...string) ([]repository.DuePoll, error) {
 	if store.row.NextPollAt.After(now) {
 		return nil, nil
 	}
@@ -45,6 +45,12 @@ func (store *oneTrigger) Postpone(_ context.Context, _ repository.DuePoll, next 
 	store.row.NextPollAt = &next
 	return nil
 }
+
+func (store *oneTrigger) Extend(context.Context, repository.DuePoll, time.Time, string) (bool, error) {
+	return true, nil
+}
+
+func (store *oneTrigger) Release(context.Context, repository.DuePoll, string) error { return nil }
 
 func (store *oneTrigger) GetVersionByID(context.Context, repository.TenantScope, string, string) (workflow.Version, error) {
 	return workflow.Version{Document: workflow.Document{Nodes: []workflow.Node{store.node}}}, nil

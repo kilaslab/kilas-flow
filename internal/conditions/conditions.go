@@ -881,9 +881,13 @@ func storedDay(value any) bool {
 //
 // RFC 3339 first because that is what every API and every expression's
 // `.toISOString()` produces; the date-only forms because a user types those.
+// Without seconds is what a date field on a web page sends, +0700 what Jira and
+// other Java services do, and a space with +07 is PostgreSQL's own text.
 var timeLayouts = []string{
 	time.RFC3339Nano, time.RFC3339,
 	"2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02",
+	"2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02T15:04Z07:00", "2006-01-02 15:04Z07:00",
+	"2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05Z0700", "2006-01-02 15:04:05Z0700", "2006-01-02 15:04:05Z07",
 }
 
 func asTime(value any, options Options, side string) (time.Time, error) {

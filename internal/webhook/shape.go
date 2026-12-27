@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/plainjson"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -367,6 +368,9 @@ func decodeText(raw []byte, contentType string) (any, bool) {
 		if decoded, err := parseXML(raw); err == nil {
 			return decoded, true
 		}
+	}
+	if decoded, ok := plainjson.Read(raw, maxBodyDepth); ok {
+		return decoded, true
 	}
 	if ReadableJSON(raw) {
 		var decoded any
