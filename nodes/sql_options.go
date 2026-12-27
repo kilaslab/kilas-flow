@@ -181,6 +181,10 @@ type sqlOptions struct {
 	LargeNumbersOutput  string
 	SkipOnConflict      bool
 	ReplaceEmptyStrings bool
+
+	// dates is no option of the form: it gives a column a date as its database takes it
+	// (newColumns.dates), and is nil where every date is right as it is.
+	dates func(column string, value any, compared bool) any
 }
 
 // unappliedSQLOptions are the keys this server keeps and does not act on.
