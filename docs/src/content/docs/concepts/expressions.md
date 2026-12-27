@@ -100,8 +100,9 @@ Every workflow in every tenant can read what you export with this prefix. Put se
 
 ## What an expression can't do
 
-It computes one value. It cannot assign, declare a variable, loop, load a module, open a
-file or reach the network. Use an **IF** or **Switch** for a branch, a **Set** node to
+It computes one value. It cannot loop, change a variable, load a module, open a file or
+reach the network. Regular expressions, `new Date()` and `const` inside a function work, with
+[a few limits](/reference/expression-grammar/#syntax). Use an **IF** or **Switch** for a branch, a **Set** node to
 shape data, and a [Code node](/guides/code-javascript/) for a longer computation.
 
 What an AI model writes into `$fromAI('id')` is only text. If it writes
