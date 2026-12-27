@@ -242,6 +242,7 @@ The first two settings are on the node, the others under its *Options*.
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
+| Address and headers together | 64 KiB | fixed |
 | Request with files, with *Receive files* on, or to a form with a File field | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
@@ -253,6 +254,7 @@ The first two settings are on the node, the others under its *Options*.
 | `404` | The route is unknown, the workflow is not active, or the method is wrong. The answer is the same for all three. | Check the address, the method and that the workflow is active. |
 | `408` | A large body arrived too slowly. Nothing ran. | Send it again. |
 | `413` | The body is too large, or holds too many values for the server's memory. | Send less, or raise the limit. |
+| `431` | The address and the headers are too large. | Send the data in the body. |
 | `429` with `Retry-After` | The tenant is over its rate limit, or its queue is full. Nothing was stored. | Send it again later. |
 | `503` with `Retry-After` | The server was stopping, could not reach its database, had no disk space left for it, or had too many [large requests](/operate/limits/#runs-with-much-data) to read. Nothing ran. | Send it again. |
 | `503` with `Retry-After`, too busy | The server was too busy to queue the run within 5 seconds. Very likely nothing ran. | Send it again, with a delivery id if a second run would do harm. |

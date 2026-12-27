@@ -261,6 +261,11 @@ type Deps struct {
 	OAuthHTTP *http.Client
 }
 
+// maxRequestHead is how much a request's address and headers may be together. They are
+// read before anything is known of the caller, so a small server has to have room for
+// those of many.
+const maxRequestHead = 64 << 10
+
 // Server owns the HTTP listener and the route tree.
 type Server struct {
 	cfg    config.Config
@@ -358,6 +363,7 @@ func NewServer(deps Deps) *Server {
 		// ones a router middleware answers itself.
 		Handler:           shutdown.Release(stopping, router),
 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
+		MaxHeaderBytes:    maxRequestHead,
 	}
 
 	return srv
