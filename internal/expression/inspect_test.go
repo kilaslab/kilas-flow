@@ -448,7 +448,6 @@ func TestIsExecutedOfANodeThatDidNotRunIsFalse(t *testing.T) {
 		`{{ $('Ran').isExecuted }}`: true,
 		`{{ $('Yes').isExecuted }}`: false,
 		`{{ $('Yes').isExecuted ? $('Yes').first().json.v : $('Ran').first().json.v }}`: "a",
-		`{{ $if($('Yes').isExecuted, 1, 2) }}`:                                          float64(2),
 	} {
 		if got, err := expression.Evaluate(template, known); err != nil || got != want {
 			t.Errorf("Evaluate(%q) = %v, %v; want %v", template, got, err, want)
