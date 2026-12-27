@@ -1,0 +1,6 @@
+
+Running 2 tests using 2 workers, shard 1 of 1
+
+[1/2] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
+[2/2] [chromium] › sweep/hunt.ts:162:2 › names
+  2 passed (2.1m)
