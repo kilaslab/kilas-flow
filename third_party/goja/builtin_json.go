@@ -1,7 +1,6 @@
 package goja
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -184,7 +183,7 @@ type _builtinJSON_stringifyContext struct {
 	propertyList     []Value
 	replacerFunction func(FunctionCall) Value
 	gap, indent      string
-	buf              bytes.Buffer
+	buf              jsonBuffer
 	allAscii         bool
 	// names are the property names of the objects that are being written.
 	names []unistring.String
@@ -347,7 +346,7 @@ func (ctx *_builtinJSON_stringifyContext) write(value Value, key jsonKey, holder
 				if err != nil {
 					panic(ctx.r.NewGoError(err))
 				}
-				ctx.buf.Write(b)
+				ctx.buf.WriteString(string(b))
 				ctx.allAscii = false
 				return true
 			} else {
@@ -380,7 +379,8 @@ func (ctx *_builtinJSON_stringifyContext) write(value Value, key jsonKey, holder
 	case String:
 		ctx.quote(value1)
 	case valueInt:
-		ctx.buf.Write(strconv.AppendInt(ctx.buf.AvailableBuffer(), int64(value1), 10))
+		ctx.buf.room(20)
+		ctx.buf.text = strconv.AppendInt(ctx.buf.text, int64(value1), 10)
 	case valueFloat:
 		if !math.IsNaN(float64(value1)) && !math.IsInf(float64(value1), 0) {
 			ctx.buf.WriteString(value.String())

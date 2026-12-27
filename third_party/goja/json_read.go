@@ -103,17 +103,18 @@ func (d *jsonReader) value(depth int) Value {
 
 func (d *jsonReader) object(depth int) Value {
 	d.at++
-	like := &d.like[depth%len(d.like)]
 	object := d.r.newBaseObject(d.r.global.ObjectPrototype, classObject)
+	if d.next() == '}' {
+		d.at++
+		return object.val
+	}
+	// What the last one had is said once, not to each of those that are in it.
+	like := &d.like[depth%len(d.like)]
 	if n := *like; n > 0 && n <= propMapSmall {
 		object.values.few = make([]propEntry, 0, n)
 		object.propNames = make([]unistring.String, 0, n)
 	}
-	if d.next() == '}' {
-		d.at++
-		*like = 0
-		return object.val
-	}
+	*like = 0
 	for {
 		if d.next() != '"' {
 			return nil

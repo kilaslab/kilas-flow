@@ -22,9 +22,10 @@
   var SetType = Set;
   var RegExpType = RegExp;
   var ProxyType = Proxy;
-  var mapGet = Map.prototype.get;
-  var mapSet = Map.prototype.set;
-  var mapHas = Map.prototype.has;
+  var WeakMapType = WeakMap;
+  var weakGet = WeakMap.prototype.get;
+  var weakSet = WeakMap.prototype.set;
+  var weakHas = WeakMap.prototype.has;
   var global = globalThis;
   var ObjectType = Object;
   var ArrayType = Array;
@@ -83,19 +84,19 @@
   // origins remembers which input item each input object is, so an item the
   // code returns keeps its own lineage however it was reordered or filtered.
   // The json object is remembered too, because `{ json: item.json }` is a
-  // common way to pass an item on. A Map for the reason proxies below is a Set.
-  var origins = new MapType();
+  // common way to pass an item on.
+  var origins = new WeakMapType();
 
   function remember(object, index) {
-    if (object !== null && typeof object === 'object' && !apply(mapHas, origins, [object])) {
-      apply(mapSet, origins, [object, index]);
+    if (object !== null && typeof object === 'object' && !apply(weakHas, origins, [object])) {
+      apply(weakSet, origins, [object, index]);
     }
   }
 
-  function originOf(object) {
+  var originOf = function (object) {
     if (object === null || typeof object !== 'object') return undefined;
-    return apply(mapGet, origins, [object]);
-  }
+    return apply(weakGet, origins, [object]);
+  };
 
   // explicitPair reads a returned pairedItem: an item index, { item }, or a
   // list of those. Several sources cannot be represented as one lineage, so
@@ -1384,9 +1385,14 @@
   // returns the one function the runner calls the user's code through.
   function install(snapshot, input, eachItem, host, factories) {
     var current = 0;
-    for (var index = 0; index < input.length; index++) {
-      remember(input[index], index);
-      remember(input[index].json, index);
+    if (host.originOf) {
+      // The engine has marked them already.
+      originOf = host.originOf;
+    } else {
+      for (var index = 0; index < input.length; index++) {
+        remember(input[index], index);
+        remember(input[index].json, index);
+      }
     }
 
     var inputRoot = {
