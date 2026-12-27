@@ -62,3 +62,24 @@ func TestProxiesOfProxies(t *testing.T) {
 		t.Errorf("%d proxies stay counted", vm.vm.proxies)
 	}
 }
+
+// The same where the handler itself is asked on the way.
+func TestProxyWhoseHandlerIsInTheCircle(t *testing.T) {
+	for _, setUp := range []string{
+		`const o = Object.create(null); const p = new Proxy(o, Reflect); Object.setPrototypeOf(o, p);`,
+		`const o = {}; const p = new Proxy({}, o); Object.setPrototypeOf(o, p);`, // the handler among its own prototypes
+	} {
+		for _, use := range []string{`p.x`, `p[7]`, `p[Symbol.iterator]`, `"x" in p`, `p.x = 1`, `String(p)`, `Reflect.set(p, "x", 1, {})`} {
+			vm := New()
+			vm.SetMaxCallStackSize(200)
+			_, err := vm.RunString(setUp + use)
+			var overflow *StackOverflowError
+			if !errors.As(err, &overflow) || vm.vm.proxies != 0 || len(vm.vm.callStack) != 0 {
+				t.Errorf("%s %s: %v, %d proxies and %d calls stay", setUp, use, err, vm.vm.proxies, len(vm.vm.callStack))
+			}
+			if value, err := vm.RunString(`Object.setPrototypeOf(o, null); 1 + 1`); err != nil || value.ToInteger() != 2 {
+				t.Errorf("after %s %s: %v, %v", setUp, use, value, err)
+			}
+		}
+	}
+}

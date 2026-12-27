@@ -303,7 +303,8 @@ func (p *proxyObject) checkHandler() proxyHandler {
 // pass. A proxy can be the prototype of its own target, and then there is no end.
 const maxProxies = 10_000
 
-// enter counts a proxy that asks its target, until leaveProxy.
+// enter counts a proxy that is asked, until leaveProxy. It counts before the handler is
+// looked at: that can be a proxy, or have one among its prototypes.
 func (p *proxyObject) enter() *vm {
 	vm := p.val.runtime.vm
 	if vm.proxies >= maxProxies {
@@ -489,6 +490,7 @@ func (p *proxyObject) proxyHasChecks(targetProp Value, target *Object, name fmt.
 }
 
 func (p *proxyObject) hasPropertyStr(name unistring.String) bool {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if b, ok := p.checkHandler().hasStr(target, name); ok {
 		if !b {
@@ -497,11 +499,11 @@ func (p *proxyObject) hasPropertyStr(name unistring.String) bool {
 		return b
 	}
 
-	defer p.enter().leaveProxy()
 	return target.self.hasPropertyStr(name)
 }
 
 func (p *proxyObject) hasPropertyIdx(idx valueInt) bool {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if b, ok := p.checkHandler().hasIdx(target, idx); ok {
 		if !b {
@@ -510,11 +512,11 @@ func (p *proxyObject) hasPropertyIdx(idx valueInt) bool {
 		return b
 	}
 
-	defer p.enter().leaveProxy()
 	return target.self.hasPropertyIdx(idx)
 }
 
 func (p *proxyObject) hasPropertySym(s *Symbol) bool {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if b, ok := p.checkHandler().hasSym(target, s); ok {
 		if !b {
@@ -523,7 +525,6 @@ func (p *proxyObject) hasPropertySym(s *Symbol) bool {
 		return b
 	}
 
-	defer p.enter().leaveProxy()
 	return target.self.hasPropertySym(s)
 }
 
@@ -632,6 +633,7 @@ func (p *proxyObject) proxyGetChecks(targetProp, trapResult Value, name fmt.Stri
 }
 
 func (p *proxyObject) getStr(name unistring.String, receiver Value) Value {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if receiver == nil {
 		receiver = p.val
@@ -640,11 +642,11 @@ func (p *proxyObject) getStr(name unistring.String, receiver Value) Value {
 		p.proxyGetChecks(target.self.getOwnPropStr(name), v, name)
 		return v
 	}
-	defer p.enter().leaveProxy()
 	return target.self.getStr(name, receiver)
 }
 
 func (p *proxyObject) getIdx(idx valueInt, receiver Value) Value {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if receiver == nil {
 		receiver = p.val
@@ -653,11 +655,11 @@ func (p *proxyObject) getIdx(idx valueInt, receiver Value) Value {
 		p.proxyGetChecks(target.self.getOwnPropIdx(idx), v, idx)
 		return v
 	}
-	defer p.enter().leaveProxy()
 	return target.self.getIdx(idx, receiver)
 }
 
 func (p *proxyObject) getSym(s *Symbol, receiver Value) Value {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if receiver == nil {
 		receiver = p.val
@@ -667,7 +669,6 @@ func (p *proxyObject) getSym(s *Symbol, receiver Value) Value {
 		return v
 	}
 
-	defer p.enter().leaveProxy()
 	return target.self.getSym(s, receiver)
 }
 
@@ -691,6 +692,7 @@ func (p *proxyObject) proxySetPostCheck(targetProp, value Value, name fmt.String
 }
 
 func (p *proxyObject) proxySetStr(name unistring.String, value, receiver Value, throw bool) bool {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if v, ok := p.checkHandler().setStr(target, name, value, receiver); ok {
 		if p.proxySetPreCheck(v, throw, name) {
@@ -699,11 +701,11 @@ func (p *proxyObject) proxySetStr(name unistring.String, value, receiver Value, 
 		}
 		return false
 	}
-	defer p.enter().leaveProxy()
 	return target.setStr(name, value, receiver, throw)
 }
 
 func (p *proxyObject) proxySetIdx(idx valueInt, value, receiver Value, throw bool) bool {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if v, ok := p.checkHandler().setIdx(target, idx, value, receiver); ok {
 		if p.proxySetPreCheck(v, throw, idx) {
@@ -712,11 +714,11 @@ func (p *proxyObject) proxySetIdx(idx valueInt, value, receiver Value, throw boo
 		}
 		return false
 	}
-	defer p.enter().leaveProxy()
 	return target.setIdx(idx, value, receiver, throw)
 }
 
 func (p *proxyObject) proxySetSym(s *Symbol, value, receiver Value, throw bool) bool {
+	defer p.enter().leaveProxy()
 	target := p.target
 	if v, ok := p.checkHandler().setSym(target, s, value, receiver); ok {
 		if p.proxySetPreCheck(v, throw, s) {
@@ -725,7 +727,6 @@ func (p *proxyObject) proxySetSym(s *Symbol, value, receiver Value, throw bool) 
 		}
 		return false
 	}
-	defer p.enter().leaveProxy()
 	return target.setSym(s, value, receiver, throw)
 }
 
