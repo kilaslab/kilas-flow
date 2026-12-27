@@ -93,6 +93,7 @@ func (b *buffer) errorf(format string, args ...interface{}) {
 func (b *buffer) reload() bool {
 	n := cap(b.buf) - int(b.offset%int64(cap(b.buf)))
 	n, err := b.r.Read(b.buf[:n])
+	b.meter.does(n + 1)
 	if n == 0 && err != nil {
 		b.buf = b.buf[:0]
 		b.pos = 0
@@ -103,7 +104,6 @@ func (b *buffer) reload() bool {
 		b.errorf("malformed PDF: reading at offset %d: %v", b.offset, err)
 		return false
 	}
-	b.meter.does(n + 1)
 	b.offset += int64(n)
 	b.buf = b.buf[:n]
 	b.pos = 0
@@ -508,6 +508,7 @@ func (b *buffer) readArray() object {
 
 func (b *buffer) readDict() object {
 	x := make(dict)
+	b.meter.takes(dictSize)
 	for {
 		tok := b.readToken()
 		if tok == nil || tok == keyword(">>") {

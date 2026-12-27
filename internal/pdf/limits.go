@@ -29,8 +29,10 @@ const (
 	// maxObjects is how many objects a file may have, as the specification of PDF 1.7
 	// has it (32000-1:2008, annex C).
 	maxObjects = 8_388_607
-	// maxChain is how far objects may lead on to each other, such as pages to the ones
-	// they are in. A file in which that leads round in a circle ends there.
+	// maxLevels is how deep pages may be in each other. A file in which that leads round
+	// in a circle ends there.
+	maxLevels = 100
+	// maxChain is how far streams of objects may lead on to each other.
 	maxChain = 1000
 	// maxLoading is how many objects may be needed at once to read another.
 	maxLoading = 50
@@ -48,8 +50,10 @@ const (
 	entrySize   = 48  // an object's place in the file
 	branchSize  = 192 // what is remembered of a part of the page tree
 	elementSize = 56  // an element of an array
+	dictSize    = 320 // a dictionary
 	fieldSize   = 120 // an entry of a dictionary
 	operandSize = 160 // an operand that waits for its operator
+	fontSize    = 224 // a font of a page
 	mappingSize = 320 // what a font says of a letter, and what finds it
 	unpackSize  = 44 << 10
 )

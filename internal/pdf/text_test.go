@@ -132,52 +132,59 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 		file []byte
 		full bool // whether it takes more than there is
 	}{
-		"much text":                {contents("BT /F 1 Tf " + many(400_000, "(this is a line of much text) Tj ")), true},
-		"one long text":            {contents("BT /F 1 Tf (" + many(12<<20, "a") + ") Tj"), true},
-		"one long hex text":        {contents("BT /F 1 Tf <" + many(12<<20, "61") + "> Tj"), true},
-		"one long name":            {contents("/" + many(12<<20, "a")), true},
-		"one long word":            {contents(many(12<<20, "a")), true},
-		"one long list":            {contents("[" + many(4<<20, "1 ") + "] TJ"), true},
-		"lists in a list":          {contents("[" + many(1<<20, "[]") + "] TJ"), true},
-		"no operator":              {contents(many(4<<20, "1 ")), true},
-		"many entries":             {contents("<<" + many(1<<20, "/a 1 ") + ">> x"), true},
-		"packed often":             {file("", catalog, onePage, page, nested("BT /F 1 Tf "+many(400_000, "(this is a line of much text) Tj "), 5), font), true},
-		"too many filters":         {file("", catalog, onePage, page, nested("BT", 40), font), false},
-		"packed nothing":           {file("", catalog, onePage, page, nested(hollow, 3), font), false},
-		"many letters":             {withFont("BT /F 1 Tf <0001> Tj", "1 begincodespacerange <0000> <ffff> endcodespacerange 1 beginbfchar "+many(1<<20, "<0001> <0041> ")+"endbfchar"), true},
-		"many letters, said":       {withFont("BT /F 1 Tf <0001> Tj", "1 begincodespacerange <0000> <ffff> endcodespacerange 999999999999 beginbfchar <0001> <0041> endbfchar 999999999999 beginbfrange <0001> <0002> <0041> endbfrange"), false},
-		"many ranges":              {withFont("BT /F 1 Tf <0001> Tj", many(1<<18, "1 beginbfrange <0001> <0002> <0041> endbfrange ")), true},
-		"many code spaces":         {withFont("BT /F 1 Tf <0001> Tj", many(1<<18, "1 begincodespacerange <0000> <ffff> endcodespacerange ")), true},
-		"a letter that is long":    {withFont("BT /F 1 Tf <"+many(100_000, "01")+"> Tj", "1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <01> <"+many(10_000, "0041")+"> endbfchar"), true},
-		"one very long letter":     {withFont("BT /F 1 Tf <01> Tj", "1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <01> <"+many(512<<10, "0041")+"> endbfchar"), true},
-		"a text without its end":   {contents("BT /F 1 Tf <61"), false},
-		"half a letter at the end": {contents("BT /F 1 Tf <6"), false},
-		"a filter that is a text":  {withFilter("(" + many(1<<20, "\x01") + ")"), false},
-		"a filter that is long":    {withFilter("/" + many(1<<20, "a")), false},
-		"a filter that is deep":    {withFilter(many(900, "<< /a ") + "(" + many(1<<20, "\x01") + ")" + many(900, " >>")), false},
-		"a word for a filter":      {withFilter(many(1<<20, "\x01")), false},
-		"a long number":            {withFilter(many(1<<20, "1")), false},
-		"letters looked for long":  {withFont("BT /F 1 Tf <"+many(2<<20, "0002")+"> Tj", "1 begincodespacerange <0000> <ffff> endcodespacerange 1000 beginbfchar "+many(1000, "<0001> <0041> ")+"endbfchar"), true},
-		"many fonts":               {file("", catalog, onePage, "<< /Type /Page /Contents 4 0 R /Resources 6 0 R >>", flate("BT"), font, "<< /Font << "+manyNames(200_000)+" >> >>"), true},
-		"many streams":             {file("", catalog, onePage, "<< /Type /Page /Contents ["+many(200_000, "4 0 R ")+"] >>", flate(many(1<<20, " ")), font), true},
-		"many pages, said":         {file("", catalog, "<< /Type /Pages /Count 9000000000 /Kids [3 0 R] >>", page, flate("BT /F 1 Tf (a) Tj"), font), false},
-		"the same page":            {file("", catalog, "<< /Type /Pages /Count 100000 /Kids ["+many(100_000, "3 0 R ")+"] >>", page, flate("BT /F 1 Tf "+many(1000, "(this is a line of much text) Tj ")), font), true},
-		"pages in a circle":        {file("", catalog, "<< /Type /Pages /Count 9 /Kids [2 0 R 2 0 R] >>"), false},
-		"parents in a circle":      {file("", catalog, onePage, "<< /Type /Page /Parent 3 0 R /Contents 4 0 R >>", flate("BT (a) Tj"), font), false},
-		"tables in a circle":       {circle(), false},
-		"objects in a stream each": {inItself(), false},
-		"a stream after itself":    {afterItself(), false},
-		"a length of itself":       {file("", catalog, onePage, page, "<< /Length 4 0 R >>\nstream\n\nendstream", font), false},
-		"many objects, said":       {xrefStream("/Size 8000000 /W [1 2 1]", ""), true},
-		"more objects, said":       {xrefStream("/Size 90000000000 /W [1 2 1]", ""), false},
-		"fewer than none":          {xrefStream("/Size -1 /W [1 2 1]", ""), false},
-		"a far object":             {xrefStream("/Size 2 /Index [8000000 1] /W [1 2 1]", "\x01\x00\x09\x00"), true},
-		"a farther object":         {xrefStream("/Size 2 /Index [90000000000 1] /W [1 2 1]", "\x01\x00\x09\x00"), false},
-		"an object before all":     {xrefStream("/Size 2 /Index [-5 1] /W [1 2 1]", "\x01\x00\x09\x00"), false},
-		"wide entries":             {xrefStream("/Size 2 /W [1 2000000000 1]", ""), false},
-		"entries of nothing":       {xrefStream("/Size 2 /Index [0 9000000000] /W [0 0 0]", ""), true},
-		"long rows":                {xrefStream("/Size 2 /W [1 2 1] /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 9000000000 >>", packed("")), false},
-		"a far object in a table":  {bytes.Replace(file("", catalog, onePage), []byte("xref\n0 3\n"), []byte("xref\n8000000 3\n"), 1), true},
+		"much text":                 {contents("BT /F 1 Tf " + many(400_000, "(this is a line of much text) Tj ")), true},
+		"one long text":             {contents("BT /F 1 Tf (" + many(12<<20, "a") + ") Tj"), true},
+		"one long hex text":         {contents("BT /F 1 Tf <" + many(12<<20, "61") + "> Tj"), true},
+		"one long name":             {contents("/" + many(12<<20, "a")), true},
+		"one long word":             {contents(many(12<<20, "a")), true},
+		"one long list":             {contents("[" + many(4<<20, "1 ") + "] TJ"), true},
+		"lists in a list":           {contents("[" + many(1<<20, "[]") + "] TJ"), true},
+		"no operator":               {contents(many(4<<20, "1 ")), true},
+		"many entries":              {contents("<<" + many(1<<20, "/a 1 ") + ">> x"), true},
+		"packed often":              {file("", catalog, onePage, page, nested("BT /F 1 Tf "+many(400_000, "(this is a line of much text) Tj "), 5), font), true},
+		"too many filters":          {file("", catalog, onePage, page, nested("BT", 40), font), false},
+		"packed nothing":            {file("", catalog, onePage, page, nested(hollow, 3), font), false},
+		"many letters":              {withFont("BT /F 1 Tf <0001> Tj", "1 begincodespacerange <0000> <ffff> endcodespacerange 1 beginbfchar "+many(1<<20, "<0001> <0041> ")+"endbfchar"), true},
+		"many letters, said":        {withFont("BT /F 1 Tf <0001> Tj", "1 begincodespacerange <0000> <ffff> endcodespacerange 999999999999 beginbfchar <0001> <0041> endbfchar 999999999999 beginbfrange <0001> <0002> <0041> endbfrange"), false},
+		"many ranges":               {withFont("BT /F 1 Tf <0001> Tj", many(1<<18, "1 beginbfrange <0001> <0002> <0041> endbfrange ")), true},
+		"many code spaces":          {withFont("BT /F 1 Tf <0001> Tj", many(1<<18, "1 begincodespacerange <0000> <ffff> endcodespacerange ")), true},
+		"a letter that is long":     {withFont("BT /F 1 Tf <"+many(100_000, "01")+"> Tj", "1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <01> <"+many(10_000, "0041")+"> endbfchar"), true},
+		"one very long letter":      {withFont("BT /F 1 Tf <01> Tj", "1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <01> <"+many(512<<10, "0041")+"> endbfchar"), true},
+		"dictionaries open":         {contents(many(1<<18, "0 dict begin ")), true},
+		"a dictionary stays open":   {contents(many(100, "<<"+strings.ReplaceAll(manyNames(20_000), " 5 0 R", " 1")+">> begin x ")), true},
+		"many things are defined":   {contents("0 dict begin " + defined(200_000)), true},
+		"small dictionaries":        {contents("[" + many(1<<18, "<</a 1>>") + "] TJ"), true},
+		"a list without its end":    {file("", catalog, onePage, page, streamOf("", "BT [<4"), font), false},
+		"a mapping without its end": {file("", catalog, onePage, page, flate("BT /F 1 Tf <01> Tj"), "<< /Type /Font /ToUnicode 6 0 R >>", streamOf("", "1 beginbfchar <41")), false},
+		"many levels of pages":      {levels(5000), false},
+		"a text without its end":    {contents("BT /F 1 Tf <61"), false},
+		"half a letter at the end":  {contents("BT /F 1 Tf <6"), false},
+		"a filter that is a text":   {withFilter("(" + many(1<<20, "\x01") + ")"), false},
+		"a filter that is long":     {withFilter("/" + many(1<<20, "a")), false},
+		"a filter that is deep":     {withFilter(many(900, "<< /a ") + "(" + many(1<<20, "\x01") + ")" + many(900, " >>")), false},
+		"a word for a filter":       {withFilter(many(1<<20, "\x01")), false},
+		"a long number":             {withFilter(many(1<<20, "1")), false},
+		"letters looked for long":   {withFont("BT /F 1 Tf <"+many(2<<20, "0002")+"> Tj", "1 begincodespacerange <0000> <ffff> endcodespacerange 1000 beginbfchar "+many(1000, "<0001> <0041> ")+"endbfchar"), true},
+		"many fonts":                {file("", catalog, onePage, "<< /Type /Page /Contents 4 0 R /Resources 6 0 R >>", flate("BT"), font, "<< /Font << "+manyNames(200_000)+" >> >>"), true},
+		"many streams":              {file("", catalog, onePage, "<< /Type /Page /Contents ["+many(200_000, "4 0 R ")+"] >>", flate(many(1<<20, " ")), font), true},
+		"many pages, said":          {file("", catalog, "<< /Type /Pages /Count 9000000000 /Kids [3 0 R] >>", page, flate("BT /F 1 Tf (a) Tj"), font), false},
+		"the same page":             {file("", catalog, "<< /Type /Pages /Count 100000 /Kids ["+many(100_000, "3 0 R ")+"] >>", page, flate("BT /F 1 Tf "+many(1000, "(this is a line of much text) Tj ")), font), true},
+		"pages in a circle":         {file("", catalog, "<< /Type /Pages /Count 9 /Kids [2 0 R 2 0 R] >>"), false},
+		"parents in a circle":       {file("", catalog, onePage, "<< /Type /Page /Parent 3 0 R /Contents 4 0 R >>", flate("BT (a) Tj"), font), false},
+		"tables in a circle":        {circle(), false},
+		"objects in a stream each":  {inItself(), false},
+		"a stream after itself":     {afterItself(), false},
+		"a length of itself":        {file("", catalog, onePage, page, "<< /Length 4 0 R >>\nstream\n\nendstream", font), false},
+		"many objects, said":        {xrefStream("/Size 8000000 /W [1 2 1]", ""), true},
+		"more objects, said":        {xrefStream("/Size 90000000000 /W [1 2 1]", ""), false},
+		"fewer than none":           {xrefStream("/Size -1 /W [1 2 1]", ""), false},
+		"a far object":              {xrefStream("/Size 2 /Index [8000000 1] /W [1 2 1]", "\x01\x00\x09\x00"), true},
+		"a farther object":          {xrefStream("/Size 2 /Index [90000000000 1] /W [1 2 1]", "\x01\x00\x09\x00"), false},
+		"an object before all":      {xrefStream("/Size 2 /Index [-5 1] /W [1 2 1]", "\x01\x00\x09\x00"), false},
+		"wide entries":              {xrefStream("/Size 2 /W [1 2000000000 1]", ""), false},
+		"entries of nothing":        {xrefStream("/Size 2 /Index [0 9000000000] /W [0 0 0]", ""), true},
+		"long rows":                 {xrefStream("/Size 2 /W [1 2 1] /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 9000000000 >>", packed("")), false},
+		"a far object in a table":   {bytes.Replace(file("", catalog, onePage), []byte("xref\n0 3\n"), []byte("xref\n8000000 3\n"), 1), true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := read(t, tried.file, room)
@@ -194,6 +201,24 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 
 // hollow is packed, long, and holds nothing.
 var hollow = "\x78\x9c" + strings.Repeat("\x00\x00\x00\xff\xff", 2<<20) + "\x01\x00\x00\xff\xff\x00\x00\x00\x01"
+
+// defined defines count names, each with an operator that nobody knows after it.
+func defined(count int) string {
+	var out strings.Builder
+	for i := range count {
+		fmt.Fprintf(&out, "1 /a%d (%s) def x ", i, "a value of some letters")
+	}
+	return out.String()
+}
+
+// levels is a PDF with a page that so many parts of the page tree are around.
+func levels(count int) []byte {
+	objects := []string{catalog}
+	for number := range count {
+		objects = append(objects, fmt.Sprintf("<< /Type /Pages /Count 1 /Kids [%d 0 R] >>", number+3))
+	}
+	return file("", append(objects, "<< /Type /Page >>")...)
+}
 
 func manyNames(count int) string {
 	var out strings.Builder
@@ -232,8 +257,9 @@ func TestTextStopsWhenItIsTold(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	for name, content := range map[string]string{
-		"text":           flate("BT /F 1 Tf " + strings.Repeat("(a) Tj ", 1<<20)),
-		"packed nothing": nested(hollow, 3),
+		"text":            flate("BT /F 1 Tf " + strings.Repeat("(a) Tj ", 1<<20)),
+		"packed nothing":  nested(hollow, 3),
+		"names not known": flate("BT " + strings.Repeat("0 dict begin x ", 20_000)),
 		"rows of nothing": streamOf("/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 0 >>",
 			packed(strings.Repeat("\x02", 8<<20))),
 	} {
