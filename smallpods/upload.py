@@ -14,7 +14,7 @@ def delay(ms, names):
     for name in names:  # what comes to them from the caller
         pid = sh("docker", "inspect", "-f", "{{.State.Pid}}", name).stdout.strip()
         if not pid or pid == "0": continue
-        i = sh("sudo", "nsenter", "-t", pid, "-n", "cat", "/sys/class/net/eth0/iflink").stdout.strip(); dev = next(d for d in os.listdir("/sys/class/net") if open(f"/sys/class/net/{d}/ifindex").read().strip() == i)
+        i = re.search(r"eth0@if(\d+)", sh("sudo", "nsenter", "-t", pid, "-n", "ip", "-o", "link", "show", "eth0").stdout)[1]; dev = next(d for d in os.listdir("/sys/class/net") if open(f"/sys/class/net/{d}/ifindex").read().strip() == i)
         sh("sudo", "tc", "qdisc", "del", "dev", dev, "root")
         if ms:
             r = sh("sudo", "tc", "qdisc", "add", "dev", dev, "root", "netem", "delay", f"{ms}ms", "limit", "20000"); assert not r.returncode, r.stderr
@@ -43,8 +43,9 @@ for size in sys.argv[1:]:
     for ms in (0, 100, 200):
         net = os.environ.get("NETEM", "1") == "1"
         if net: delay(ms, ["up-s"])
+        t = time.time(); ask(8080, "GET", "/api/v1/health"); seen = round((time.time() - t) * 1000)
         straight = [timed(8080, up, IP), timed(8080, up, IP)]
         if net: delay(0, ["up-s"]); delay(ms, ["up-c", "up-g"])  # a proxy is next to the server
-        print("buffer", size, "delay", ms, "ms, 20 MB in s: straight", *straight, "caddy", timed(80, up, "10.77.0.3"), "nginx", timed(80, up, "10.77.0.4"), flush=True)
+        print("buffer", size, "delay", ms, f"ms (a new connection with a small request takes {seen} ms), 20 MB in s: straight", *straight, "caddy", timed(80, up, "10.77.0.3"), "nginx", timed(80, up, "10.77.0.4"), flush=True)
         if os.environ.get("NETEM", "1") != "1": break
 sh("docker", "rm", "-fv", "up-s", "up-c", "up-g"); sh("docker", "network", "rm", NET)
