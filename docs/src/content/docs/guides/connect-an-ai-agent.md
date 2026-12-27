@@ -148,6 +148,7 @@ server {
 What the agent reads goes to its model, and that includes the data in your runs, such as
 customers' messages. A workflow it builds can send a credential to the hosts you allow
 for it, and the agent sees what they answer.
+The [privacy page](/privacy/) says where the plugin sends your data.
 
 A run is real: a step that sends a message sends it. Untick **Run workflows** for the key,
 or when an app asks, if you want to run things yourself. [All the scopes](/operate/tenants/#scoped-api-keys)

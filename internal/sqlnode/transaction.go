@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 )
 
@@ -175,9 +176,10 @@ func sharedKey(driver Driver, fields map[string]string, guard Guard) poolKey {
 	return pool.key(driver, fields, guard)
 }
 
-// Context is ctx for whatever works in the transaction.
+// Context is ctx for whatever works in the transaction. Other runs may wait for what it
+// has locked.
 func (shared *Shared) Context(ctx context.Context) context.Context {
-	return context.WithValue(ctx, sharedContextKey{}, shared)
+	return context.WithValue(awaiting.Stay(ctx), sharedContextKey{}, shared)
 }
 
 func sharedFrom(ctx context.Context) *Shared {
