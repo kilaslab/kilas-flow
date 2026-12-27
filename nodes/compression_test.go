@@ -123,8 +123,10 @@ func TestCompressionZipNamesTheArchiveByDefaultAndKeepsDuplicateNamesApart(t *te
 	item := workflow.Item{Binary: map[string]workflow.BinaryRef{
 		"a": putFile(t, store, "same.txt", "text/plain", []byte("one")),
 		"b": putFile(t, store, "same.txt", "text/plain", []byte("two")),
+		"c": putFile(t, store, "same-2.txt", "text/plain", []byte("three")),
+		"d": putFile(t, store, "same.txt", "text/plain", []byte("four")),
 	}}
-	out := runCompression(t, store, map[string]any{"operation": "compress", "binaryPropertyName": "a,b"}, item)
+	out := runCompression(t, store, map[string]any{"operation": "compress", "binaryPropertyName": "a,b,c,d"}, item)
 	archive := out[0].Binary["data"]
 	if archive.FileName != "data.zip" {
 		t.Fatalf("archive name = %q, want data.zip", archive.FileName)
@@ -135,8 +137,8 @@ func TestCompressionZipNamesTheArchiveByDefaultAndKeepsDuplicateNamesApart(t *te
 	for _, entry := range reader.File {
 		names = append(names, entry.Name)
 	}
-	if strings.Join(names, ",") != "same.txt,same-2.txt" {
-		t.Fatalf("entry names = %v, want the second to be renamed", names)
+	if strings.Join(names, ",") != "same.txt,same-2.txt,same-2-2.txt,same-3.txt" {
+		t.Fatalf("entry names = %v, want each file under a name of its own", names)
 	}
 }
 
