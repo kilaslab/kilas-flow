@@ -481,6 +481,7 @@ func (self *_parser) parseObjectProperty() ast.Property {
 }
 
 func (self *_parser) parseMethodDefinition(keyStartIdx file.Idx, kind ast.PropertyKind, generator, async bool) *ast.FunctionLiteral {
+	defer self.deeper().shallower()
 	idx1 := self.idx
 	if generator != self.scope.allowYield {
 		self.scope.allowYield = generator
@@ -694,6 +695,7 @@ func (self *_parser) parseBracketMember(left ast.Expression) ast.Expression {
 }
 
 func (self *_parser) parseNewExpression() ast.Expression {
+	defer self.deeper().shallower()
 	idx := self.expect(token.NEW)
 	if self.token == token.PERIOD {
 		self.next()
@@ -811,7 +813,7 @@ func (self *_parser) parseUpdateExpression() ast.Expression {
 		tkn := self.token
 		idx := self.idx
 		self.next()
-		operand := self.parseUnaryExpression()
+		operand := self.parseOperand()
 		switch operand.(type) {
 		case *ast.Identifier, *ast.DotExpression, *ast.PrivateDotExpression, *ast.BracketExpression:
 		default:
@@ -864,7 +866,7 @@ func (self *_parser) parseUnaryExpression() ast.Expression {
 		return &ast.UnaryExpression{
 			Operator: tkn,
 			Idx:      idx,
-			Operand:  self.parseUnaryExpression(),
+			Operand:  self.parseOperand(),
 		}
 	case token.AWAIT:
 		if self.scope.allowAwait {
@@ -882,12 +884,24 @@ func (self *_parser) parseUnaryExpression() ast.Expression {
 			}
 			return &ast.AwaitExpression{
 				Await:    idx,
-				Argument: self.parseUnaryExpression(),
+				Argument: self.parseOperand(),
 			}
 		}
 	}
 
 	return self.parseUpdateExpression()
+}
+
+// parseOperand reads what an operator in front of it applies to.
+func (self *_parser) parseOperand() ast.Expression {
+	defer self.deeper().shallower()
+	return self.parseUnaryExpression()
+}
+
+// parseExponent reads the right side of **, which takes in the next one.
+func (self *_parser) parseExponent() ast.Expression {
+	defer self.deeper().shallower()
+	return self.parseExponentiationExpression()
 }
 
 func (self *_parser) parseExponentiationExpression() ast.Expression {
@@ -906,7 +920,7 @@ func (self *_parser) parseExponentiationExpression() ast.Expression {
 			left = &ast.BinaryExpression{
 				Operator: token.EXPONENT,
 				Left:     left,
-				Right:    self.parseExponentiationExpression(),
+				Right:    self.parseExponent(),
 			}
 			if self.token != token.EXPONENT {
 				break
@@ -1234,6 +1248,7 @@ func (self *_parser) parseSingleArgArrowFunction(start file.Idx, async bool) ast
 }
 
 func (self *_parser) parseAssignmentExpression() ast.Expression {
+	defer self.deeper().shallower()
 	start := self.idx
 	parenthesis := false
 	async := false

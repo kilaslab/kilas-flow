@@ -21,6 +21,8 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: what `finally` throws** no longer reaches the `catch` of the same statement (`enterFinally` in `vm.go`).
 - **Fixed: bit operations and integer arrays** given numbers of 2^63 and more (`wrapFloat` in `runtime.go`).
 - **Fixed: zero times a negative number is `-0`** (`_mul` in `vm.go`).
+- **The parser stops at 1,500 levels** (`deeper` in `parser/parser.go`), before a deep source takes the process's stack, and when arrow functions in the parameters of others make it read the same text again and again (`readAgain`).
+- **Fixed: `"\u{10FFFF}"`** made the parser panic (`scanEscape` in `parser/lexer.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests

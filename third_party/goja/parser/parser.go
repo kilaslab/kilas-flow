@@ -106,7 +106,45 @@ type _parser struct {
 	mode Mode
 	opts options
 
+	depth  int // see deeper
+	reread int // see readAgain
+
 	file *file.File
+}
+
+// maxDepth is how deep a source may nest. The parser calls itself for every level, a
+// Go stack that overflows ends the process, and one level can take 5 KB of it.
+const maxDepth = 1500
+
+// TooDeep is the message of the error for a source that nests deeper.
+const TooDeep = "Too deeply nested"
+
+// TooOften is the message of the error for a source that has to be read again too often.
+const TooOften = "Too many arrow functions in the parameters of others"
+
+// tooMuch ends the parsing, with the errors there are.
+type tooMuch struct{}
+
+// deeper counts one level, until shallower. Whatever calls itself, straight or through
+// others, has to go through one that counts: TestEveryRecursionIsCounted.
+func (self *_parser) deeper() *_parser {
+	if self.depth++; self.depth > maxDepth {
+		self.error(self.idx, TooDeep)
+		panic(tooMuch{})
+	}
+	return self
+}
+
+func (self *_parser) shallower() { self.depth-- }
+
+// readAgain counts what is read again since state. Parameters are read as an expression
+// first and again once the arrow shows what they are, so an arrow function in the
+// parameters of another one is read twice as often as that one, and so on.
+func (self *_parser) readAgain(state *parserState) {
+	if self.reread += self.offset - state.offset; self.reread > 1<<20+16*self.length {
+		self.error(state.idx, TooOften)
+		panic(tooMuch{})
+	}
 }
 
 func _newParser(filename, src string, base int, opts ...Option) *_parser {
@@ -208,11 +246,20 @@ func (self *_parser) slice(idx0, idx1 file.Idx) string {
 	return ""
 }
 
-func (self *_parser) parse() (*ast.Program, error) {
+func (self *_parser) parse() (program *ast.Program, err error) {
+	defer func() {
+		switch thrown := recover().(type) {
+		case nil:
+		case tooMuch:
+			program, err = nil, self.errors.Err()
+		default:
+			panic(thrown)
+		}
+	}()
 	self.openScope()
 	defer self.closeScope()
 	self.next()
-	program := self.parseProgram()
+	program = self.parseProgram()
 	if false {
 		self.errors.Sort()
 	}
