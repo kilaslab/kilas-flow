@@ -34,6 +34,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -668,7 +669,11 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 	calls := chainCallLog(request)
 	var files engine.HeldFiles
 	defer files.Release(ctx)
+	var asked int64 // for the text of the item's file, when that is a PDF
+	defer func() { runmemory.Return(ctx, asked) }()
 	for index, job := range jobs {
+		runmemory.Return(ctx, asked)
+		asked = 0
 		calls.BeginItem(index)
 		scope := expressionContext(job.item, input, request, index)
 		resolved, err := expression.Resolve(parameters, scope)
@@ -685,7 +690,8 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 		chunks := job.texts
 		if job.binary {
-			text, readErr := summaryFileText(ctx, &files, request, resolved, job.item)
+			text, taken, readErr := summaryFileText(ctx, &files, request, resolved, job.item)
+			asked = taken
 			if readErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, readErr)
 			}
@@ -699,9 +705,8 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			// The file's text is what the chunking reads, in place of the
 			// item's JSON.
 			resolved["textToSummarize"] = text
-			// The file is not needed any more, and a model takes its time. The text is
-			// there a second time in the parts, or in what is sent.
-			files.Keep(ctx, 2*int64(len(text)))
+			// The file is not needed any more, and a model takes its time.
+			files.Keep(ctx, summaryTextTakes(int64(len(text)))-asked)
 		}
 		if job.split {
 			chunks, err = summaryItemChunks(resolved, job.item, splitter)
@@ -737,10 +742,10 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 // input: the binary property Options > Binary Property names, or the item's
 // only file. A PDF's text layer, and text files (plain, CSV, Markdown, HTML,
 // XML, JSON) as they are; any other kind is refused by name, rather than
-// summarized as bytes.
-func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, resolved map[string]any, item workflow.Item) (string, error) {
+// summarized as bytes. asked is the memory that the text has besides what files hold.
+func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
 	if request.Binaries == nil {
-		return "", fmt.Errorf("binary storage is not configured on this install")
+		return "", 0, fmt.Errorf("binary storage is not configured on this install")
 	}
 	key := strings.TrimSpace(textValue(mapValue(resolved[modelOptionsKey])["binaryDataKey"], DefaultSummaryBinaryKey))
 	if key == "" {
@@ -752,30 +757,30 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 		// file: a property someone named and the item lacks is a mistake to
 		// report, not a file to guess.
 		if key != DefaultSummaryBinaryKey || len(item.Binary) != 1 {
-			return "", fmt.Errorf("it has no file in binary property %q to summarize; set Options > Binary property "+
+			return "", 0, fmt.Errorf("it has no file in binary property %q to summarize; set Options > Binary property "+
 				"to the property that holds it", key)
 		}
 		for _, only := range item.Binary {
 			ref = only
 		}
 		if ref.ID == "" {
-			return "", fmt.Errorf("it has no file in binary property %q to summarize", key)
+			return "", 0, fmt.Errorf("it has no file in binary property %q to summarize", key)
 		}
 	}
 	if err := files.Hold(ctx, request.Binaries, summaryFileCopies, maxSummaryFileBytes, ref); err != nil {
-		return "", fmt.Errorf("read its file: %w", err)
+		return "", 0, fmt.Errorf("read its file: %w", err)
 	}
 	body, meta, err := request.Binaries.Get(ref.ID)
 	if err != nil {
-		return "", fmt.Errorf("read its file: %w", err)
+		return "", 0, fmt.Errorf("read its file: %w", err)
 	}
 	defer body.Close()
 	payload, err := readWhole(body, meta.Size, maxSummaryFileBytes)
 	if err != nil {
-		return "", fmt.Errorf("read its file: %w", err)
+		return "", 0, fmt.Errorf("read its file: %w", err)
 	}
 	if len(payload) > maxSummaryFileBytes {
-		return "", fmt.Errorf("its file is larger than the %d MB this chain reads", maxSummaryFileBytes>>20)
+		return "", 0, fmt.Errorf("its file is larger than the %d MB this chain reads", maxSummaryFileBytes>>20)
 	}
 	mediaType := strings.ToLower(strings.TrimSpace(firstNonEmpty(meta.MediaType, ref.MediaType)))
 	if semicolon := strings.Index(mediaType, ";"); semicolon >= 0 {
@@ -785,14 +790,14 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 	untyped := mediaType == "" || mediaType == "application/octet-stream"
 	switch {
 	case mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-"))):
-		return extractPDFText(payload)
+		return extractPDFText(ctx, payload, summaryTextTakes)
 	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
 		if !utf8.Valid(payload) {
-			return "", fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
+			return "", 0, fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
 		}
-		return string(payload), nil
+		return string(payload), 0, nil
 	}
-	return "", fmt.Errorf("its file is %s, which this chain cannot read text from: it reads PDF, plain text, "+
+	return "", 0, fmt.Errorf("its file is %s, which this chain cannot read text from: it reads PDF, plain text, "+
 		"CSV, Markdown, HTML, XML and JSON. Convert the file to text first (Extract From File)", firstNonEmpty(mediaType, name, "of no known type"))
 }
 
@@ -802,6 +807,10 @@ const (
 	maxSummaryFileBytes = 64 << 20
 	summaryFileCopies   = 3
 )
+
+// summaryTextTakes is what a text takes while the model answers. It is there a second
+// time in the parts, or in what is sent.
+func summaryTextTakes(letters int64) int64 { return 2 * letters }
 
 // summaryTextTypes are the non-text/* media types binary input reads as text.
 var summaryTextTypes = map[string]bool{

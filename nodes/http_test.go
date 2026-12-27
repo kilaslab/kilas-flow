@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
@@ -578,6 +579,13 @@ func TestHTTPRequestRefusesAnOversizedResponse(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", r.URL.Query().Get("type"))
+		if r.URL.Query().Has("packed") && r.Header.Get("Accept-Encoding") == "gzip" {
+			w.Header().Set("Content-Encoding", "gzip")
+			packed := gzip.NewWriter(w)
+			_, _ = packed.Write([]byte(`["` + strings.Repeat("a", 2<<20) + `"]`))
+			_ = packed.Close()
+			return
+		}
 		_, _ = w.Write([]byte(`["` + strings.Repeat("a", 124) + `"]`))
 	}))
 	defer server.Close()
@@ -607,6 +615,11 @@ func TestHTTPRequestRefusesAnOversizedResponse(t *testing.T) {
 		}
 		if err := run(128); err != nil {
 			t.Errorf("%s of exactly the bound: Execute() error = %v", name, err)
+		}
+		// What arrives is unpacked, and that is what the bound is for.
+		test.parameters["url"] = test.parameters["url"].(string) + "&packed=yes"
+		if err := run(1 << 20); err == nil || !strings.Contains(err.Error(), "larger than the 1048576 bytes") {
+			t.Errorf("%s that is packed: Execute() error = %v, want a refusal", name, err)
 		}
 	}
 }

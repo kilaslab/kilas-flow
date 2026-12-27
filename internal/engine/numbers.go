@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/plainjson"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -90,6 +91,13 @@ func jsonNumber(value any) (float64, bool) {
 // json.Unmarshal makes of it.
 func decodeItems(raw []byte, into any) error {
 	if !hasLongNumber(raw) {
+		if data, one := into.(*map[string]any); one && *data == nil {
+			value, err := plainjson.Unmarshal(raw)
+			if fields, ok := value.(map[string]any); ok && err == nil {
+				*data = fields
+				return nil
+			}
+		}
 		return json.Unmarshal(raw, into)
 	}
 	// A decoder reads one value and does not mind what follows it.

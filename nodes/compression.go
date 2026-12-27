@@ -374,7 +374,7 @@ func decompressFiles(ctx context.Context, files []compressionInput, prefix strin
 func zipEntries(memory *stepMemory, file compressionInput, most int, room int64) ([]*zip.File, error) {
 	var reader *zip.Reader
 	err := memory.holding(func() (err error) {
-		directory := &zipDirectory{ReaderAt: file.contents, memory: memory}
+		directory := &zipDirectory{ReaderAt: file.contents, take: memory.take}
 		reader, err = zip.NewReader(directory, file.contents.Size())
 		directory.read = true
 		return err
@@ -408,13 +408,13 @@ func zipEntries(memory *stepMemory, file compressionInput, most int, room int64)
 // times its length and has no limit. It asks for that as the list is read.
 type zipDirectory struct {
 	io.ReaderAt
-	memory *stepMemory
-	read   bool
+	take func(bytes int64) error
+	read bool
 }
 
 func (directory *zipDirectory) ReadAt(into []byte, from int64) (int, error) {
 	if !directory.read {
-		if err := directory.memory.take(5 * int64(len(into))); err != nil {
+		if err := directory.take(5 * int64(len(into))); err != nil {
 			return 0, err
 		}
 	}

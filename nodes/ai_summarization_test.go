@@ -840,6 +840,42 @@ func TestSummarizationV2AsksForTheFilesItReads(t *testing.T) {
 	}
 }
 
+// A small PDF may hold much text. That is asked for as it is read, and while the model
+// answers it is counted twice, for the text and its parts.
+func TestSummarizationV2AsksForTheTextOfASmallPDF(t *testing.T) {
+	const letters = 2 << 20
+	store := binaryStore(t)
+	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	reference, err := store.Put("file", "application/pdf",
+		bytes.NewReader(nodes.PackedPDF("BT /F 1 Tf "+strings.Repeat("(some text of 16.) Tj ", letters/16))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reference.Size > letters/100 {
+		t.Fatalf("the PDF is %d bytes long", reference.Size)
+	}
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+	for room, refused := range map[int64]bool{letters: true, 8 * letters: false} {
+		account := runmemory.New(room, false).Account()
+		ctx, _ := runmemory.Begin(t.Context(), account)
+		var waiting []int64
+		look := func() { waiting = append(waiting, account.Data()) }
+		whileWaiting.Store(&look)
+		_, err := runSummaryV2In(t, ctx, map[string]any{
+			"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
+			"chunkSize": float64(100_000), "chunkOverlap": float64(0),
+		}, model.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {item, item, item}})
+		whileWaiting.Store(nil)
+		if runmemory.Refused(err) != refused || !refused && err != nil || account.Data() != 0 {
+			t.Errorf("with room for %d: %v, and %d bytes are not given back", room, err, account.Data())
+		}
+		if !refused && !slices.Equal(waiting, []int64{2 * letters, 2 * letters, 2 * letters}) {
+			t.Errorf("%d bytes are held while the model answers, want %d for each of three files", waiting, 2*letters)
+		}
+		account.Close()
+	}
+}
+
 // What binary input cannot read is refused by name before any model call: an
 // item with no file where the option points, a file with no text, a file of a
 // kind it has no text reader for, and a file that is not text.

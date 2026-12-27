@@ -106,3 +106,17 @@ func TestLargeRunsGetAShareOfTheMemoryThereIs(t *testing.T) {
 		t.Errorf("without a meminfo the machine has %d", got)
 	}
 }
+
+func TestPollsBesideEachOtherFollowTheContainer(t *testing.T) {
+	for _, test := range []struct {
+		containerMB, answerMB int64
+		want                  int
+	}{
+		{128, 8, 2}, {256, 8, 2}, {512, 8, 4}, {1024, 8, 8}, {8192, 8, 8},
+		{1024, 32, 2}, {0, 8, 8},
+	} {
+		if got := pollPlaces(test.containerMB<<20, test.answerMB<<20); got != test.want {
+			t.Errorf("pollPlaces(%d MB, answers of %d MB) = %d, want %d", test.containerMB, test.answerMB, got, test.want)
+		}
+	}
+}

@@ -66,6 +66,14 @@ func TestDecodeItemsIsUnmarshalForEverythingElse(t *testing.T) {
 			t.Fatalf("decodeItems(%s) = %#v, want %#v", raw, got, want)
 		}
 	}
+	// The data of an item, and what is no item, with the errors a caller is told.
+	for _, raw := range []string{`{"a":[1,"b",null,{"c":1.5}]}`, `{}`, `null`, `[1]`, `"a"`, `1`, ``, `{"a":1`, `{"a":1} {}`, `{"a":1e999}`, `{"a":"\ud83d"}`} {
+		var got, want map[string]any
+		gotErr, wantErr := decodeItems([]byte(raw), &got), json.Unmarshal([]byte(raw), &want)
+		if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(gotErr, wantErr) {
+			t.Errorf("decodeItems(%s) = %#v, %v, want %#v, %v", raw, got, gotErr, want, wantErr)
+		}
+	}
 	for _, broken := range []string{`{"n":1234567890123456`, `{"n":1234567890123456} {}`, `{"n":1e999,"pad":"1234567890123456"}`, `[1234567890123456]`} {
 		var got map[string]any
 		if err := decodeItems([]byte(broken), &got); err == nil {
