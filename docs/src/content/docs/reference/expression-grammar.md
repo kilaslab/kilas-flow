@@ -343,6 +343,8 @@ and `format` write it.
 - `toLocaleString` and its two siblings write `en-US`, the usual dates in `en-GB`, and plain dates in `en-CA` and
   `sv-SE`. For another language use `.toDateTime().toFormat(…)`.
 - In text, say how it is written. `{{ new Date() }}` on its own is `2026-03-05T10:20:30.000Z`.
+- Saved to a `DATE` column it is the day in UTC, so before 07:00 in Jakarta it is the day before. Write
+  `{{ $now.toISODate() }}` there.
 - `plus`, `minus`, `.year` and the rest belong to `$now` and `DateTime`: add `.toDateTime()` first.
 
 #### Format tokens

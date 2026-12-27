@@ -83,15 +83,12 @@ server, and **PostgreSQL**, **MySQL** and **HTTP Request** connect to other mach
 
 ### Code nodes
 
-More than one node runs code. To take it all away, deny each of these:
-
-| Type | What it runs |
+| Deny | Takes away |
 | --- | --- |
-| `kilasflow.jsCode` | JavaScript, in **Code (JavaScript)** |
-| `kilasflow.codeTool` | JavaScript, in an agent's **Code Tool** |
-| `kilasflow.foreignCode` | JavaScript, in an imported **Code (JavaScript or Python)** |
+| `kilasflow.jsCode` | JavaScript in every built-in node: **Code (JavaScript)**, an agent's **Code Tool**, an imported **Code (JavaScript or Python)**, and **Sort** when its *Sort type* is **Code** |
 | `kilasflow.code` | Go, in **Code** |
-| `kilasflow.sort` | A JavaScript comparator, if *Sort type* is **Code**. Denying it hides all of Sort. |
+
+An `allow` list without one of them does the same.
 
 ### For one tenant, without a restart
 
