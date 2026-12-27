@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/csv"
+	"math"
 	"reflect"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestCSVExportNeutralisesFormulaCells(t *testing.T) {
 		{"leading at", "@SUM(1+1)", "'@SUM(1+1)"},
 		{"leading tab", "\t=1+1", "'\t=1+1"},
 		{"leading carriage return", "\r=1+1", "'\r=1+1"},
-		{"negative number", float64(-5), "'-5"},
+		{"negative number in a text", "-5", "'-5"},
 		// Untouched: ordinary text, a formula character that is not first, and a
 		// value that merely wears a quote.
 		{"ordinary text", "hello", "hello"},
@@ -63,12 +64,16 @@ func TestCSVExportNeutralisesFormulaCells(t *testing.T) {
 		{"quoted text", "'quoted", "'quoted"},
 		{"empty", "", ""},
 		{"true", true, "true"},
+		// A spreadsheet adds up a negative number only without a quote before it.
+		{"negative number", float64(-5), "-5"},
+		{"infinity", math.Inf(1), "'+Inf"},
+		{"negative integer", int64(-9007199254740991), "-9007199254740991"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			record := csvExportRecord(header, nil, datastore.Row{"note": testCase.value})
+			record := csvExportRecord(header, nil, nil, datastore.Row{"note": testCase.value})
 			if got := record[0]; got != testCase.want {
 				t.Errorf("exported %q as %q, want %q", testCase.value, got, testCase.want)
 			}
@@ -94,7 +99,7 @@ func TestCSVExportRoundTripRestoresTheStoredValue(t *testing.T) {
 	records := make([][]string, 0, len(rows)+1)
 	records = append(records, header)
 	for _, row := range rows {
-		records = append(records, csvExportRecord(header, nil, row))
+		records = append(records, csvExportRecord(header, nil, nil, row))
 	}
 
 	decoded, skipped, failed, err := decodeCSV(csvTestBody(t, records), csvTestColumns(), 1<<20, 1000)
