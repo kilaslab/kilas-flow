@@ -267,6 +267,12 @@ func executeWait(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	if request.Now != nil {
 		now = request.Now()
 	}
+	for _, key := range []string{"amount", "limitAmount"} {
+		if ir.Parameters[key] == nil {
+			// Not set is what the panel shows for it, and no expression that came to nothing.
+			parameters[key] = float64(1)
+		}
+	}
 	suspended, err := waitSuspension(parameters, now)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -380,7 +386,10 @@ func waitLimit(parameters map[string]any, now time.Time) (time.Time, string, err
 		}
 		return until, engine.WaitModeUntil, nil
 	}
-	amount := numberValue(parameters["limitAmount"])
+	amount, err := waitAmount(parameters["limitAmount"], "Limit amount")
+	if err != nil {
+		return time.Time{}, "", err
+	}
 	if amount <= 0 {
 		// A limit of zero is a limit already reached, like a zero pause: the
 		// node is done the moment it runs.
@@ -390,20 +399,40 @@ func waitLimit(parameters map[string]any, now time.Time) (time.Time, string, err
 	if err != nil {
 		return time.Time{}, "", err
 	}
-	// An amount past what a duration holds would overflow into the past and
-	// read as a limit already reached; the longest duration is refused as too
-	// long instead.
+	return now.Add(waitOf(amount, unit)), engine.WaitModeInterval, nil
+}
+
+// waitOf is so many units. An amount past what a duration holds would overflow into the
+// past and read as a wait already over; the longest duration is refused as too long
+// instead.
+func waitOf(amount float64, unit time.Duration) time.Duration {
 	if amount*float64(unit) >= math.MaxInt64 {
-		return now.Add(math.MaxInt64), engine.WaitModeInterval, nil
+		return math.MaxInt64
 	}
-	return now.Add(time.Duration(amount * float64(unit))), engine.WaitModeInterval, nil
+	return time.Duration(amount * float64(unit))
+}
+
+// waitAmount is how many units to wait. What is no number is refused: read as zero, a
+// pause was none, and a wait for an answer went on without one.
+func waitAmount(value any, label string) (float64, error) {
+	amount, ok := numberIn(value)
+	if datastoreBraced(value) {
+		return 0, fmt.Errorf("%q holds %s as plain text: switch it to Expression", label, shownValue(value))
+	}
+	if !ok {
+		return 0, fmt.Errorf("%q must be a number, not %s", label, shownValue(value))
+	}
+	return amount, nil
 }
 
 // waitDuration works out how long to pause.
 func waitDuration(parameters map[string]any, now time.Time) (time.Duration, error) {
 	switch mode := textValue(parameters["resume"], waitResumeInterval); mode {
 	case waitResumeInterval:
-		amount := numberValue(parameters["amount"])
+		amount, err := waitAmount(parameters["amount"], "Wait amount")
+		if err != nil {
+			return 0, err
+		}
 		if amount <= 0 {
 			return 0, nil
 		}
@@ -411,7 +440,7 @@ func waitDuration(parameters map[string]any, now time.Time) (time.Duration, erro
 		if err != nil {
 			return 0, err
 		}
-		return time.Duration(amount * float64(unit)), nil
+		return waitOf(amount, unit), nil
 
 	case waitResumeSpecificTime:
 		location, err := datetime.Zone(textValue(parameters["timezone"], "UTC"))

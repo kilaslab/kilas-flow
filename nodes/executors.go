@@ -411,7 +411,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		// by default and named on the parameter.
 		copies := 1
 		if resolved["duplicateItem"] == true {
-			if count, ok := numericParameter(resolved, "duplicateCount"); ok && count > 1 {
+			if count := numberValue(resolved["duplicateCount"]); count > 1 {
 				copies = int(count)
 			}
 		}

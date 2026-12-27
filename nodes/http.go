@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -1204,22 +1206,45 @@ func boolValue(value any) bool {
 	return typed
 }
 
+// numberValue is value as a number, and 0 for what is none.
 func numberValue(value any) float64 {
+	number, _ := numberIn(value)
+	return number
+}
+
+// numberIn is value as a number, and whether it is one. A number written as text, as one
+// out of a form, a query or a CSV file is, counts as that number: read as none, "3" made
+// a pause of three minutes one of zero.
+//
+// Text two people would read as two numbers is none. "1.500" is one and a half here and
+// fifteen hundred there, and "3,5" is no number to a computer. Nor is what only Go
+// writes, such as "1_000".
+func numberIn(value any) (float64, bool) {
 	switch typed := value.(type) {
 	case float64:
-		return typed
+		return typed, true
 	case int:
-		return float64(typed)
+		return float64(typed), true
 	case json.Number:
 		parsed, err := typed.Float64()
 		if err != nil {
-			return 0
+			return 0, false
 		}
-		return parsed
+		return parsed, true
+	case string:
+		text := strings.TrimSpace(typed)
+		parsed, err := strconv.ParseFloat(text, 64)
+		if err != nil || strings.ContainsAny(text, "_xX") || math.IsNaN(parsed) || math.IsInf(parsed, 0) || thousandsOrNot.MatchString(text) {
+			return 0, false
+		}
+		return parsed, true
 	default:
-		return 0
+		return 0, false
 	}
 }
+
+// thousandsOrNot matches a point that separates thousands to some and decimals to others.
+var thousandsOrNot = regexp.MustCompile(`^[+-]?[1-9][0-9]{0,2}\.[0-9]{3}$`)
 
 func mapValue(value any) map[string]any {
 	typed, _ := value.(map[string]any)
