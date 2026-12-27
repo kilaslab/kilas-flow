@@ -10,6 +10,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -442,6 +443,7 @@ func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workf
 	}
 	taken := make([]bool, len(itemsB))
 
+	gatherer := runmemory.Gatherer{Context: ctx}
 	onlyA, same, different, onlyB := []workflow.Item{}, []workflow.Item{}, []workflow.Item{}, []workflow.Item{}
 	for indexA, itemA := range itemsA {
 		key, keyed := compareKey(itemA, fieldsA, dotNotation)
@@ -463,7 +465,13 @@ func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workf
 			same = append(same, passItem(itemA))
 			continue
 		}
-		different = append(different, differenceItem(ir, indexA, itemA, itemB, pairs, sameFields, differing, resolve, dotNotation))
+		// An item of its own for each pair, with a small object for each field that
+		// differs: more than the two rows it is made from.
+		built := differenceItem(ir, indexA, itemA, itemB, pairs, sameFields, differing, resolve, dotNotation)
+		if err := gatherer.Add(runmemory.ItemOf(0) - runmemory.MapOf(0) + copiedBytes(built.JSON)); err != nil {
+			return nil, err
+		}
+		different = append(different, built)
 	}
 	for index, item := range itemsB {
 		if !taken[index] {
@@ -522,6 +530,27 @@ func jsonEqual(a, b any) bool {
 	encodedA, errA := json.Marshal(a)
 	encodedB, errB := json.Marshal(b)
 	return errA == nil && errB == nil && string(encodedA) == string(encodedB)
+}
+
+// copiedBytes is what cloneValue's copy of a value takes: its objects and lists,
+// while the texts and numbers in them are shared with the source.
+func copiedBytes(value any) int64 {
+	switch typed := value.(type) {
+	case map[string]any:
+		size := runmemory.MapOf(len(typed))
+		for _, field := range typed {
+			size += copiedBytes(field)
+		}
+		return size
+	case []any:
+		size := int64(0)
+		for _, element := range typed {
+			size += 16 + copiedBytes(element) // 16 bytes hold any value or point to it
+		}
+		return size
+	default:
+		return 0
+	}
 }
 
 // differenceItem builds one item of the Different output.

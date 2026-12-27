@@ -34,6 +34,11 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 	for index := range rows {
 		rows[index] = numbers[0]
 	}
+	before, after := make([]workflow.Item, 20_000), make([]workflow.Item, 20_000)
+	for index := range before {
+		before[index] = workflow.Item{JSON: map[string]any{"id": float64(index), "price": 1.0}}
+		after[index] = workflow.Item{JSON: map[string]any{"id": float64(index), "price": 2.0}}
+	}
 	objects := "[" + strings.Repeat(`{"a":1},`, many) + `{"a":1}]`
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
@@ -57,8 +62,10 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 	}{
 		"a list split out":            {nodes.SplitOutNodeType, map[string]any{"fieldToSplitOut": "list"}, workflow.NodeInput{"main": one(map[string]any{"list": list})}},
 		"every item with every other": {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": numbers, "input2": numbers}},
-		"a JSON answer":               {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": server.URL}, workflow.NodeInput{"main": one(map[string]any{})}},
-		"a JSON text set as fields":   {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"list":` + objects + `}`}, workflow.NodeInput{"main": one(map[string]any{})}},
+		"rows that differ": {nodes.CompareDatasetsNodeType, map[string]any{"mergeByFields": map[string]any{"values": []any{
+			map[string]any{"field1": "id", "field2": "id"}}}}, workflow.NodeInput{nodes.CompareInputA: before, nodes.CompareInputB: after}},
+		"a JSON answer":             {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": server.URL}, workflow.NodeInput{"main": one(map[string]any{})}},
+		"a JSON text set as fields": {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"list":` + objects + `}`}, workflow.NodeInput{"main": one(map[string]any{})}},
 		"a JSON text set as a list": {"kilasflow.set", map[string]any{"assignments": map[string]any{"assignments": []any{
 			map[string]any{"id": "1", "name": "list", "type": "array", "value": objects}}}}, workflow.NodeInput{"main": one(map[string]any{})}},
 		"a field set on many items": {"kilasflow.set", map[string]any{"assignments": map[string]any{"assignments": []any{
