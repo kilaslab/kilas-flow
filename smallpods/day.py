@@ -841,6 +841,59 @@ def raised_bodies(pod):
 
 
 @scenario
+def steady_senders(pod):
+    """8 callers that send webhooks of 1, 60, 100 and 300 KB without a pause, to a workflow that answers at once"""
+    _, p = save(doc("now", [hook("n", "immediate"), sets("a", x=1)])); out = {}
+    for size in (1, 60, 100, 300):
+        text = json.dumps({"rows": [{"i": i, "note": "x" * 300} for i in range(size * 1000 // 325)]}).encode()
+        was, pod.top = pod.restarts(), 0; l = Load().go(p, 8, 10, body=lambda k: text).join(); left = settle(200)
+        out[f"{size}_kb"] = {**l.line(), "peak": pod.top, "ended": pod.restarts() - was, "drained_s": left}
+    return {**out, "failed": failed()}
+
+
+def senders(pod, during=None, killed=False, seconds=25):
+    """8 callers that send webhooks of 100 KB without a pause, to a workflow that answers at once, calls another one and tells the outside; small answered webhooks beside them"""
+    child, _ = save(doc("child", [n("start", "executeWorkflowTrigger", {}), sets("a", x=1)]))
+    _, p = save(doc("large", [hook("large", "immediate"), n("call", "executeWorkflow", {"workflowId": {"__rl": True, "mode": "id", "value": child}}), tell("senders")])); _, q = save(doc("small", [hook("small"), sets("a", x=1)]))
+    rows = [{"i": i, "note": "x" * 300} for i in range(300)]
+    l = Load().go(p, 8, seconds, body=lambda k: {"key": k, "rows": rows}, timeout=30); b = Load().go(q, 2, seconds, rate=10, timeout=30)
+    if during: time.sleep(8); during()
+    l.join(); b.join(); ready(); left = settle(200)
+    return {**l.line(), "small": b.line(), "drained_s": left, "runs": ledger("senders", l.accepted, killed), "failed": failed(), "bad": left is None}
+
+
+@scenario
+def senders_sub(pod):
+    """nothing happens to the server while they send"""
+    return senders(pod)
+
+
+@scenario
+def senders_one(pod):
+    """the same with one run at once"""
+    return senders(pod, seconds=6)
+
+
+@scenario
+def senders_away(pod):
+    """PostgreSQL stands still for 10 seconds while they send"""
+    def away(): sh("docker", "pause", pg.name); time.sleep(10); sh("docker", "unpause", pg.name)
+    return senders(pod, away, seconds=35)
+
+
+@scenario
+def senders_killed(pod):
+    """the server is killed while they send"""
+    return senders(pod, pod.kill, True)
+
+
+@scenario
+def senders_moved(pod):
+    """the server is stopped and started while they send"""
+    return senders(pod, pod.move)
+
+
+@scenario
 def many_senders(pod):
     """bodies just below the default limit from 20, 50 and 100 callers, beside small webhooks"""
     out = {}; _, p = save(doc("body", [hook("b", "immediate"), sets("a", x=1)])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
@@ -1234,7 +1287,7 @@ class Postgres:
 def main():
     names = WANTED or [k for k in S if k not in ("light_use", "upgrade", *os.environ.get("SKIP", "").split(","))]
     for name in names:
-        if name in ("database_away", "far_database", "few_connections", "two_pods", "sql_rows") and DB != "pg" or name == "two_pods" and KIND or name == "upgrade" and KIND or name == "long_away" and KIND or name in ("full_disk", "slow_disk") and (DB != "sqlite" or KIND): continue
+        if name in ("database_away", "far_database", "few_connections", "two_pods", "sql_rows", "senders_away") and DB != "pg" or name == "two_pods" and KIND or name == "upgrade" and KIND or name == "long_away" and KIND or name in ("full_disk", "slow_disk") and (DB != "sqlite" or KIND): continue
         with __import__("socket").socket() as free:  # one that an ended round left would remember its runs
             free.setsockopt(1, 2, 1); free.bind(("", STUB))
         stub = subprocess.Popen([sys.executable, HERE + "/stub.py", str(STUB)]); pod = (Kube if KIND else Docker)(f"day-{PORT}"); out = {}; far = None
@@ -1260,6 +1313,7 @@ def main():
             if name in ("commits", "summaries"): env = [*env, "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name == "sql_rows": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PG}", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name in ("bodies", "slow_many", "raised_bodies"): env += ["KILASFLOW_WEBHOOK_MAX_BODY_BYTES=16777216"]
+            if name == "senders_one": env += ["KILASFLOW_EXECUTION_MAX_CONCURRENT=1"]
             if name == "cleaning_up": env += ["KILASFLOW_EXECUTION_RETENTION=1m"]
             if name == "upgrade":
                 pod.env, pod.data = env, f"/var/tmp/day-data-{PORT}"; sh("sudo", "rm", "-rf", pod.data); os.makedirs(pod.data); os.chmod(pod.data, 0o777)
