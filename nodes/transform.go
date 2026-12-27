@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -111,7 +112,7 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 		return workflow.NodeOutput{{built}}, nil
 	}
 
-	for _, field := range splitFieldList(textOf(ir.Parameters["fieldsToAggregate"])) {
+	for _, field := range fieldNames(textOf(ir.Parameters["fieldsToAggregate"]), items) {
 		gathered := make([]any, 0, len(items))
 		for _, item := range items {
 			// A field an item does not have contributes nothing rather than a
@@ -183,7 +184,7 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	fields := splitFieldList(textOf(ir.Parameters["fieldToSplitOut"]))
+	fields := fieldNames(textOf(ir.Parameters["fieldToSplitOut"]), input["main"])
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}
@@ -293,7 +294,7 @@ func splitOutCarried(parameters map[string]any, item workflow.Item, splitting []
 		}
 		return carried
 	case "selectedOtherFields":
-		wanted := splitFieldList(textOf(parameters["fieldsToInclude"]))
+		wanted := fieldNames(textOf(parameters["fieldsToInclude"]), []workflow.Item{item})
 		carried := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value := itemPath(item.JSON, name); value != nil {
@@ -469,7 +470,7 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		return workflow.NodeOutput{items}, nil
 	}
 
-	keys := splitFieldList(textOf(ir.Parameters["sortFieldsUI"]))
+	keys := sortKeys(textOf(ir.Parameters["sortFieldsUI"]), items)
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("node %q: a simple sort needs at least one field name", ir.Name)
 	}
@@ -478,12 +479,11 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	// for no reason a reader can see.
 	sort.SliceStable(items, func(left, right int) bool {
 		for _, key := range keys {
-			field, descending := sortDirection(key)
-			order := compareValues(itemPath(items[left].JSON, field), itemPath(items[right].JSON, field))
+			order := compareValues(itemPath(items[left].JSON, key.field), itemPath(items[right].JSON, key.field))
 			if order == 0 {
 				continue
 			}
-			if descending {
+			if key.descending {
 				return order > 0
 			}
 			return order < 0
@@ -491,13 +491,6 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		return false
 	})
 	return workflow.NodeOutput{items}, nil
-}
-
-func sortDirection(key string) (field string, descending bool) {
-	if name, suffix, found := strings.Cut(key, ":"); found {
-		return strings.TrimSpace(name), strings.EqualFold(strings.TrimSpace(suffix), "desc")
-	}
-	return key, false
 }
 
 // compareValues orders two field values.
@@ -675,7 +668,7 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	splitBy := splitFieldList(textOf(ir.Parameters["fieldsToSplitBy"]))
+	splitBy := fieldNames(textOf(ir.Parameters["fieldsToSplitBy"]), input["main"])
 	names := make([]string, len(splitBy))
 	for position, field := range splitBy {
 		names[position] = producedName(field, input["main"])
@@ -926,10 +919,18 @@ func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input work
 		return executeClearDedupeHistory(ctx, ir, input, request)
 	}
 
+	compare := textOf(ir.Parameters["compare"])
+	var names []string
+	switch compare {
+	case "allFieldsExcept":
+		names = fieldNames(textOf(ir.Parameters["fieldsToExclude"]), input["main"])
+	case "selectedFields":
+		names = fieldNames(textOf(ir.Parameters["fieldsToCompare"]), input["main"])
+	}
 	seen := map[string]bool{}
 	kept := []workflow.Item{}
 	for _, item := range input["main"] {
-		key, err := duplicateKey(ir.Parameters, item)
+		key, err := duplicateKey(compare, names, item)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -942,22 +943,19 @@ func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input work
 	return workflow.NodeOutput{kept}, nil
 }
 
-// duplicateKey renders the part of an item two rows must share to be the same.
-func duplicateKey(parameters map[string]any, item workflow.Item) (string, error) {
+// duplicateKey renders the part of an item two rows must share to be the same: all
+// of it, all but the named fields, or only those.
+func duplicateKey(compare string, names []string, item workflow.Item) (string, error) {
 	compared := map[string]any{}
-	switch textOf(parameters["compare"]) {
+	switch compare {
 	case "allFieldsExcept":
-		dropped := map[string]bool{}
-		for _, name := range splitFieldList(textOf(parameters["fieldsToExclude"])) {
-			dropped[name] = true
-		}
 		for key, value := range item.JSON {
-			if !dropped[key] {
+			if !slices.Contains(names, key) {
 				compared[key] = value
 			}
 		}
 	case "selectedFields":
-		for _, name := range splitFieldList(textOf(parameters["fieldsToCompare"])) {
+		for _, name := range names {
 			compared[name] = itemPath(item.JSON, name)
 		}
 	default:

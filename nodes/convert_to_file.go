@@ -292,7 +292,7 @@ func convertItemToFile(operation string, parameters map[string]any, item workflo
 }
 
 func sourceString(parameters map[string]any, item workflow.Item) (string, error) {
-	property := strings.TrimSpace(textValue(parameters["sourceProperty"], ""))
+	property := fieldName(textValue(parameters["sourceProperty"], ""), []workflow.Item{item})
 	if property == "" {
 		return "", fmt.Errorf("a source property is required")
 	}

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -324,6 +325,14 @@ func scanEscape(source string, position int) (string, int, error) {
 		code, err := strconv.ParseUint(source[position+2:position+6], 16, 32)
 		if err != nil {
 			return "", 0, fmt.Errorf("expression has an unreadable \\u escape")
+		}
+		// A character past U+FFFF, such as an emoji, is two of these escapes.
+		if next := position + 6; utf16.IsSurrogate(rune(code)) && next+6 <= len(source) && source[next:next+2] == `\u` {
+			if low, err := strconv.ParseUint(source[next+2:next+6], 16, 32); err == nil {
+				if pair := utf16.DecodeRune(rune(code), rune(low)); pair != utf8.RuneError {
+					return string(pair), next + 6, nil
+				}
+			}
 		}
 		return string(rune(code)), position + 6, nil
 	case 'x':

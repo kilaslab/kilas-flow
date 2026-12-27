@@ -162,6 +162,9 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 		return nil, fmt.Errorf("node %q: a rename needs at least one key to rename", ir.Name)
 	}
 
+	for index := range rows {
+		rows[index].current = fieldName(rows[index].current, input["main"])
+	}
 	renamed := make([]workflow.Item, 0, len(input["main"]))
 	for _, item := range input["main"] {
 		// cloneItem keeps the binary attachments and the provenance: a renamed
@@ -353,10 +356,10 @@ func readComparePairs(value any) ([]comparePair, error) {
 
 // compareOptions reads the options collection. A missing or malformed one is
 // the defaults.
-func compareOptions(parameters map[string]any) (skip []string, dotNotation bool) {
+func compareOptions(parameters map[string]any, streams ...[]workflow.Item) (skip []string, dotNotation bool) {
 	options, _ := parameters["options"].(map[string]any)
 	if text, ok := options["skipFields"].(string); ok {
-		skip = splitFieldList(text)
+		skip = fieldNames(text, streams...)
 	}
 	disabled, _ := options["disableDotNotation"].(bool)
 	return skip, !disabled
@@ -440,13 +443,14 @@ func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workf
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	skip, dotNotation := compareOptions(ir.Parameters)
+	skip, dotNotation := compareOptions(ir.Parameters, input[CompareInputA], input[CompareInputB])
 	resolve := defaultString(textOf(ir.Parameters["resolve"]), CompareResolveBoth)
 
 	fieldsA := make([]string, len(pairs))
 	fieldsB := make([]string, len(pairs))
 	for index, pair := range pairs {
-		fieldsA[index], fieldsB[index] = pair.a, pair.b
+		pairs[index] = comparePair{fieldName(pair.a, input[CompareInputA]), fieldName(pair.b, input[CompareInputB])}
+		fieldsA[index], fieldsB[index] = pairs[index].a, pairs[index].b
 	}
 
 	itemsA, itemsB := input[CompareInputA], input[CompareInputB]

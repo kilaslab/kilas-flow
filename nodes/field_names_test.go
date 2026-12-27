@@ -9,9 +9,10 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// A spreadsheet's column may have a dot in its name. The steps that take a field's
-// name read that column, and a path into an object where no column is called so.
-func TestStepsReadAColumnWithADotInItsName(t *testing.T) {
+// A spreadsheet's column may have a dot, a comma or a colon in its name, or a space at
+// its end. The steps that take a field's name read that column, and otherwise a path
+// into an object or the next name of a list.
+func TestStepsReadColumnsWithOddNames(t *testing.T) {
 	t.Parallel()
 
 	rows := func(texts ...string) []workflow.Item {
@@ -27,6 +28,8 @@ func TestStepsReadAColumnWithADotInItsName(t *testing.T) {
 	names := rows(`{"No. HP":"0813","name":"Ani"}`)
 	both := workflow.NodeInput{"input1": customers["main"], "input2": names}
 	lists := workflow.NodeInput{"main": rows(`{"No. HP":"0812","Isi 1.0":["a","b"]}`)}
+	people := workflow.NodeInput{"main": rows(`{"id":1,"n ":2,"Place, date of birth":"Solo, 1 May","Start: time":"08"}`, `{"id":2,"n ":1,"Place, date of birth":"Bogor, 2 May","Start: time":"07"}`)}
+	birth := `"Place, date of birth"`
 	nested := workflow.NodeInput{"main": rows(`{"order":{"total":10}}`, `{"order":{"total":9}}`)}
 
 	for name, step := range map[string]struct {
@@ -51,6 +54,22 @@ func TestStepsReadAColumnWithADotInItsName(t *testing.T) {
 			`[[{"No. HP":["0812","0813","0812"]}]]`},
 		"split out": {"splitOut", lists, map[string]any{"fieldToSplitOut": "Isi 1.0", "include": "selectedOtherFields", "fieldsToInclude": "No. HP"},
 			`[[{"Isi 1.0":"a","No. HP":"0812"},{"Isi 1.0":"b","No. HP":"0812"}]]`},
+		"a comma": {"removeDuplicates", people, map[string]any{"compare": "selectedFields", "fieldsToCompare": "Place, date of birth"},
+			`[[{"Place, date of birth":"Solo, 1 May","Start: time":"08","id":1,"n ":2},{"Place, date of birth":"Bogor, 2 May","Start: time":"07","id":2,"n ":1}]]`},
+		"a comma in a list": {"set", people, map[string]any{"include": "selected", "includeFields": "id, Place, date of birth,n", "assignments": map[string]any{"x": "1"}},
+			`[[{` + birth + `:"Solo, 1 May","id":1,"n ":2,"x":"1"},{` + birth + `:"Bogor, 2 May","id":2,"n ":1,"x":"1"}]]`},
+		"a comma left out": {"set", people, map[string]any{"include": "except", "excludeFields": "Start: time,Place, date of birth", "assignments": map[string]any{"x": "1"}},
+			`[[{"id":1,"n ":2,"x":"1"},{"id":2,"n ":1,"x":"1"}]]`},
+		"sort by a comma": {"sort", people, map[string]any{"sortFieldsUI": "Place, date of birth:asc, id"},
+			`[[{"Place, date of birth":"Bogor, 2 May","Start: time":"07","id":2,"n ":1},{"Place, date of birth":"Solo, 1 May","Start: time":"08","id":1,"n ":2}]]`},
+		"sort by a colon": {"sort", people, map[string]any{"sortFieldsUI": "Start: time"},
+			`[[{"Place, date of birth":"Bogor, 2 May","Start: time":"07","id":2,"n ":1},{"Place, date of birth":"Solo, 1 May","Start: time":"08","id":1,"n ":2}]]`},
+		"sort by a space, descending": {"sort", workflow.NodeInput{"main": rows(`{"n ":1}`, `{"n ":2}`)}, map[string]any{"sortFieldsUI": "n : desc"},
+			`[[{"n ":2},{"n ":1}]]`},
+		"two names": {"aggregate", people, map[string]any{"aggregate": "aggregateIndividualFields", "fieldsToAggregate": "id,Start: time"},
+			`[[{"Start: time":["08","07"],"id":[1,2]}]]`},
+		"rename a space": {"renameKeys", workflow.NodeInput{"main": rows(`{"n ":1}`)}, map[string]any{"keys": map[string]any{"key": []any{map[string]any{"currentKey": "n ", "newKey": "m"}}}},
+			`[[{"m":1}]]`},
 		"merge": {"merge", both, map[string]any{"mode": "combineByFields", "fieldsToMatch": "No. HP", "joinMode": "keepMatches"},
 			`[[{"Jml.":10,"No. HP":"0813","name":"Ani"}]]`},
 		"compare": {"compareDatasets", workflow.NodeInput{"input1": names, "input2": rows(`{"No. HP":"0813","name":"Ani"}`)},
