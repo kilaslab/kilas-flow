@@ -1081,9 +1081,10 @@ func fieldText(value any) (string, bool) {
 		return "", false
 	case string:
 		return typed, typed != ""
-	case time.Time:
-		return expression.DateText(typed), true
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at), true
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return "", false

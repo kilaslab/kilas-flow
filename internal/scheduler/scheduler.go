@@ -26,7 +26,7 @@ import (
 // Descriptors (@hourly and friends) stay off. They are a second vocabulary for
 // things the five fields already say, and one of them — @reboot — has no
 // meaning at all for a stored schedule.
-var parser = cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+var parser = expressionParser{cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)}
 
 // ErrNeverFires reports a cron expression with no future occurrence, such as
 // "0 0 31 2 *" (February 31st never exists). It is repository.ErrNeverFires

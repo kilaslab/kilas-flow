@@ -94,6 +94,10 @@ func TestParseReadsWhatOtherPeoplesAPIsSend(t *testing.T) {
 		// every date a customer's API sends without one.
 		"a zoneless timestamp is local to the zone": {value: "2026-09-05 09:00:00", want: "2026-09-05T02:00:00Z"},
 		"a bare date is local to the zone":          {value: "2026-09-05", want: "2026-09-04T17:00:00Z"},
+		"a date field of a web page":                {value: "2026-09-05T09:00", want: "2026-09-05T02:00:00Z"},
+		"no seconds, with an offset":                {value: "2026-09-05T09:00+09:00", want: "2026-09-05T00:00:00Z"},
+		"an offset without a colon":                 {value: "2026-09-05T09:00:00.000+0900", want: "2026-09-05T00:00:00Z"},
+		"PostgreSQL's text":                         {value: "2026-09-05 00:00:00.123+00", want: "2026-09-05T00:00:00Z"},
 		"a slash date":                              {value: "2026/09/05", want: "2026-09-04T17:00:00Z"},
 		"unix seconds":                              {value: float64(1_767_225_600), want: "2026-01-01T00:00:00Z"},
 		"unix milliseconds":                         {value: float64(1_767_225_600_000), want: "2026-01-01T00:00:00Z"},
