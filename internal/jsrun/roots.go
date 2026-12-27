@@ -1,6 +1,9 @@
 package jsrun
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Roots are what a body's globals read beyond its own input items: the
 // workflow, the execution, and the nodes that ran before it. The node that
@@ -88,6 +91,9 @@ type Host struct {
 	// Weigh is about how much memory that takes, here and in the code's hands.
 	// Only the server's host has it.
 	Weigh func(name string) int64
+	// Waited is how long the server waited for memory before it gave the last answer
+	// of Node. The code's time does not run then. Nil where the server never waits.
+	Waited func() time.Duration
 	// Pair is Roots.Pair.
 	Pair func(name string, index int) (int, string)
 	// StaticData returns the workflow's static data of one kind, "global" or
