@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"net/mail"
@@ -342,6 +341,7 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 		}
 	}
 	var out bytes.Buffer
+	out.Grow(attachmentsText(outgoing.attachments))
 	write := func(format string, arguments ...any) {
 		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
 	}
@@ -519,6 +519,10 @@ func gmailAttachmentProperties(options map[string]any) []string {
 	return properties
 }
 
+// gmailCopies is how often an attachment is in memory at once: as it is, as text in the
+// mail, and as that text again, twice, in the request to Gmail.
+const gmailCopies = 5
+
 func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Request, options map[string]any) ([]emailAttachment, error) {
 	properties := gmailAttachmentProperties(options)
 	if len(properties) == 0 {
@@ -535,12 +539,12 @@ func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 			return nil, fmt.Errorf("node %q: attaches binary %q, but this run has no binary store", ir.Name, property)
 		}
 		contents, err := func() ([]byte, error) {
-			body, _, err := request.Binaries.Get(reference.ID)
+			body, stored, err := request.Binaries.Get(reference.ID)
 			if err != nil {
 				return nil, err
 			}
 			defer body.Close()
-			return io.ReadAll(io.LimitReader(body, maxEmailAttachmentBytes+1))
+			return readWhole(body, stored.Size, maxEmailAttachmentBytes)
 		}()
 		if err != nil {
 			return nil, fmt.Errorf("node %q: read attachment %q: %w", ir.Name, property, err)

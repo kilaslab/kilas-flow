@@ -129,12 +129,12 @@ func (runner *Runner) Execute(ctx context.Context, job Job, answers Host) (execu
 	if err != nil {
 		return Executed{}, err
 	}
-	answer := host{node: answers.Node, pair: answers.Pair, staticData: answers.StaticData, call: answers.Call, console: printed.write}
+	clock := newClock(limits.Timeout, func() { v.interrupt(timedOut(limits.Timeout)) })
+	v.clock = clock
+	answer := host{node: clock.node(answers), pair: answers.Pair, staticData: answers.StaticData, call: answers.Call, console: printed.write}
 	if err := v.install(string(state), parsed, mode, answer); err != nil {
 		return Executed{}, err
 	}
-	clock := newClock(limits.Timeout, func() { v.interrupt(timedOut(limits.Timeout)) })
-	v.clock = clock
 	for _, id := range job.FileIDs {
 		v.files[id] = true
 	}

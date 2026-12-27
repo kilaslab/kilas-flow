@@ -82,6 +82,10 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		halves += fmt.Sprintf(" + '%c' + 'x'.repeat(%d)", mark, size-20)
 		cuts = fmt.Sprintf("%s.split('%c', 1)[0]", cuts, 'A'+'K'-mark)
 	}
+	apart := ""
+	for letter := rune(0x100); letter < 0x1100; letter += 2 {
+		apart += string(letter)
+	}
 	cases := []struct {
 		name string
 		ctx  expression.Context
@@ -147,6 +151,8 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"matching with groups", many, "$json.text.match('(x?)'.repeat(1000) + 'y')", steps},
 		{"a pattern of wide classes", many, "'x'.match('(?i)' + '[B-\U0001E900]'.repeat(8100))", steps},
 		{"a pattern of wide classes for each entry", many, "$json.rows.map(r => 'x'.match('(?i)' + '[\\\\x41-\\\\x{1E900}]'.repeat(9) + r)).length", steps},
+		{"a pattern of many groups in match", small, "'x'.match('()'.repeat(990) + '(?:x?){950}'.repeat(30) + 'q')", memory},
+		{"a pattern that repeats a class of many ranges", small, "'x'.match('^(?:[" + apart + "]){1000}')", "repeats too much"},
 		{"a pattern that repeats", many, "'x'.match('(x?){1000}'.repeat(200))", "repeats too much"},
 		{"extracting", large("x"), "$json.text.extractEmail()", steps},
 		{"writing JSON", many, "$json.rows.map(r => JSON.stringify($json.text).length).length", steps},
