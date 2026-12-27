@@ -200,9 +200,10 @@ func decodePorts(spec Spec, definition node.Definition, stdout []byte, nodeName 
 				built.JSON = map[string]any{}
 			}
 			if len(item.Binary) > 0 {
-				built.Binary = map[string]workflow.BinaryRef{}
+				files := make(map[string]workflow.BinaryRef, len(item.Binary))
+				built.Binary = files
 				for name, ref := range item.Binary {
-					built.Binary[name] = workflow.BinaryRef{
+					files[name] = workflow.BinaryRef{
 						ID: ref.ID, FileName: ref.FileName, MediaType: ref.MediaType, Size: ref.Size,
 					}
 				}

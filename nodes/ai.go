@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1489,6 +1491,8 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if paused != nil {
 		out = append(out, paused.Done...)
 	}
+	var pictures engine.HeldFiles
+	defer pictures.Release(ctx)
 	for index, item := range items {
 		if paused != nil && index < paused.Item {
 			continue
@@ -1496,6 +1500,11 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if boolOr(parameters, "passthroughBinaryImages", true) {
+			if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, itemPictures(request, item, true)...); err != nil {
+				return nil, fmt.Errorf("node %q: read the pictures: %w", ir.Name, err)
+			}
 		}
 
 		agentRequest, err := executor.agentRequest(ir, parts, parameters, item, input, request, index)
@@ -1513,7 +1522,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the whole
 		// node finished.
-		runCtx, cancel := awaiting.Limit(ctx, executor.runTimeout())
+		runCtx, cancel := awaiting.Limit(pictures.KeepOnceSent(ctx, waitingPictures), executor.runTimeout())
 		stream := newDeltaCoalescer(ir.ID, request, func(event ai.Event) {
 			events = append(events, event)
 			request.Events.Emit(engine.NodeEvent{
@@ -1582,11 +1591,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		addAgentExtras(payload, agentRequest.Controls, result)
 		output := workflow.Item{JSON: payload}
 		if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
-			binary := make(map[string]workflow.BinaryRef, len(item.Binary))
-			for name, ref := range item.Binary {
-				binary[name] = ref
-			}
-			output.Binary = binary
+			output.Binary = item.Binary
 		}
 		out = append(out, output)
 	}
@@ -1715,6 +1720,52 @@ func inputImages(request engine.Request, item workflow.Item) ([]string, error) {
 	return images, nil
 }
 
+// pictureCopies is how often a picture is in memory at once: as text, which is a third
+// longer, and as that text in the request and in the parts it is put together from.
+const pictureCopies = 4.5
+
+// waitingPictures is how often it is while the model answers: as text. The
+// request lets go of its copy once it is sent.
+const waitingPictures = 1.4
+
+// itemPictures are the pictures that a step sends to a model with an item: those that
+// its messages name, and with others the first few of the rest, as inputImages has them.
+func itemPictures(request engine.Request, item workflow.Item, others bool, named ...string) []workflow.BinaryRef {
+	pictures := attachedFiles(item, named...)
+	if !others || request.Binaries == nil {
+		return pictures
+	}
+	for _, name := range slices.Sorted(maps.Keys(item.Binary)) {
+		if len(pictures)-len(named) >= maxVisionImages {
+			break
+		}
+		file := item.Binary[name]
+		if slices.Contains(named, name) || !strings.HasPrefix(file.MediaType, "image/") {
+			continue
+		}
+		if contents, stored, err := request.Binaries.Get(file.ID); err == nil {
+			_ = contents.Close()
+			if stored.Size <= maxVisionBytes {
+				pictures = append(pictures, file)
+			}
+		}
+	}
+	return pictures
+}
+
+// rowPictures are the binary fields whose pictures a chain's messages send.
+func rowPictures(parameters map[string]any, item workflow.Item) []string {
+	rows, _ := chainMessageRows(parameters["messages"])
+	var names []string
+	for _, row := range rows {
+		name := firstNonEmpty(strings.TrimSpace(row.BinaryKey), "data")
+		if _, found := item.Binary[name]; found && row.Type == chainRoleHuman && row.MessageType == chainMessageImageBinary {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // imageDataURI reads one stored image into a data URI. An image over the
 // vision bound reports fits=false rather than an error, so each caller decides
 // whether that skips the picture or fails the item.
@@ -1723,19 +1774,24 @@ func imageDataURI(request engine.Request, name string, reference workflow.Binary
 	if err != nil {
 		return "", false, fmt.Errorf("read image %q: %w", name, err)
 	}
-	contents, readErr := io.ReadAll(io.LimitReader(body, maxVisionBytes+1))
-	body.Close()
-	if readErr != nil {
-		return "", false, fmt.Errorf("read image %q: %w", name, readErr)
-	}
-	if len(contents) > maxVisionBytes {
+	defer body.Close()
+	if resolved.Size > maxVisionBytes {
 		return "", false, nil
 	}
 	mediaType := resolved.MediaType
 	if mediaType == "" {
 		mediaType = reference.MediaType
 	}
-	return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(contents), true, nil
+	var address strings.Builder
+	address.Grow(len("data:;base64,") + len(mediaType) + base64.StdEncoding.EncodedLen(int(max(resolved.Size, 0))))
+	address.WriteString("data:" + mediaType + ";base64,")
+	encoder := base64.NewEncoder(base64.StdEncoding, &address)
+	size, err := io.Copy(encoder, io.LimitReader(body, maxVisionBytes+1))
+	if err != nil {
+		return "", false, fmt.Errorf("read image %q: %w", name, err)
+	}
+	_ = encoder.Close()
+	return address.String(), size <= maxVisionBytes, nil
 }
 
 // agentStep is one intermediate step in n8n's shape: the tool the model asked
@@ -1843,6 +1899,8 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	out := make([]workflow.Item, 0, len(items))
 	// The node run's call log, as the agent keeps one.
 	calls := ai.NewCallRecorder(request.Scrub)
+	var pictures engine.HeldFiles
+	defer pictures.Release(ctx)
 	for index, item := range items {
 		calls.BeginItem(index)
 		scope := expressionContext(item, input, request, index)
@@ -1853,6 +1911,10 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		answering, err := model.forItem(scope)
 		if err != nil {
 			return nil, err
+		}
+		if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes,
+			itemPictures(request, item, boolOr(parameters, "passthroughBinaryImages", true), rowPictures(parameters, item)...)...); err != nil {
+			return nil, fmt.Errorf("node %q: read the pictures: %w", ir.Name, err)
 		}
 		messages, err := chainMessagesForItem(ir.Name, parameters, item, request)
 		if err != nil {
@@ -1870,7 +1932,7 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(ctx, ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
+		output, err := executor.completeChainItem(pictures.KeepOnceSent(ctx, waitingPictures), ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
 		if err != nil {
 			return nil, err
 		}
@@ -2049,13 +2111,13 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 	// On by default, as on the agent: the parameter's declared default is
 	// what a document that never wrote it means.
 	if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
-		unsent := workflow.Item{Binary: make(map[string]workflow.BinaryRef, len(item.Binary))}
+		unsent := make(map[string]workflow.BinaryRef, len(item.Binary))
 		for name, reference := range item.Binary {
 			if !sent[name] {
-				unsent.Binary[name] = reference
+				unsent[name] = reference
 			}
 		}
-		images, err := inputImages(request, unsent)
+		images, err := inputImages(request, workflow.Item{Binary: unsent})
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", nodeName, err)
 		}

@@ -19,6 +19,13 @@ func comparisonContext(item workflow.Item, input workflow.NodeInput, request eng
 	return scope
 }
 
+// filterPasses evaluates a filter whose values were resolved in scope, reading
+// its dates in the same time zone as the expressions did.
+func filterPasses(filter conditions.Filter, scope *expression.Context) (bool, error) {
+	filter.Options.Zone = scope.Location()
+	return conditions.Evaluate(filter)
+}
+
 // readFilter reads a node's condition parameter in either shape.
 //
 // The rich shape is n8n's — an ordered list of

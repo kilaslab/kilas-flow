@@ -166,10 +166,16 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		items = []workflow.Item{{}}
 	}
 	output := make([]workflow.Item, 0, len(items))
+	var files engine.HeldFiles
+	defer files.Release(ctx)
 	for index, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
 			return nil, err
+		}
+		if err := files.Hold(ctx, request.Binaries, gmailCopies, maxEmailAttachmentBytes,
+			attachedFiles(item, gmailAttachmentProperties(gmailOptions(resolved))...)...); err != nil {
+			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
 		}
 		produced, err := executor.executeItem(ctx, resolved, item, request)
 		if err != nil {

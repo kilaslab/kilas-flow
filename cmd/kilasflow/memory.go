@@ -109,9 +109,10 @@ func pollPlaces(container, answer int64) int {
 	return int(min(max(container/(16*answer), 2), poller.DefaultPlaces))
 }
 
-// finishedHistory is how much the live history of ended runs may take, which a
-// reader who connects late replays. 0 is the broker's default.
-func finishedHistory(container int64) int {
+// liveHistory is how much the live history of ended runs may take, which a reader
+// who connects late replays, and as much again that of runs that go on or wait
+// while nobody reads it. 0 is the broker's default.
+func liveHistory(container int64) int {
 	if container <= 0 || container >= 2<<30 {
 		return 0
 	}
@@ -121,6 +122,10 @@ func finishedHistory(container int64) int {
 // compiledShare is the part of the container that the compiled workflows kept
 // between runs may take. One that is not kept is compiled again for its next run.
 const compiledShare = 16
+
+// settledBelow is the size of a container that files on their way to the disk could
+// fill.
+const settledBelow = 1 << 30
 
 // importShare is the part of the container that files on their way into data tables
 // may take together. A larger file is imported while no other is.

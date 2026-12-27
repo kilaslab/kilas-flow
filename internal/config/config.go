@@ -1383,10 +1383,10 @@ type Code struct {
 	JavaScriptNodePath string `koanf:"javascript_node_path"`
 
 	// JavaScriptTimeout bounds the user's own program in one JavaScript Code
-	// node run. Setting up the engine, loading a library and handling the
-	// input and output are not counted. A node's own time limit may lower it,
-	// never raise it. At most 5m, because a backtracking regular expression
-	// can overrun its limit by up to this long.
+	// node run. Setting up the engine, loading a library, handling the input
+	// and output and, with goja, waiting for memory are not counted. A node's
+	// own time limit may lower it, never raise it. At most 5m, because a
+	// backtracking regular expression can overrun its limit by up to this long.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_TIMEOUT. Default: 10s.
 	JavaScriptTimeout time.Duration `koanf:"javascript_timeout"`
 

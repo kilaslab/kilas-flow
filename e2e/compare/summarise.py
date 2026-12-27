@@ -19,6 +19,12 @@ def spread(rows, field, digits=1):
     return f"{middle} ({min(values):,.{digits}f} to {max(values):,.{digits}f})"
 
 
+def limits(row):
+    """What the container was held to, where it is not the usual."""
+    memory, cpus, heap = row.get("memoryLimitMiB", 4096), row.get("cpuLimit"), row.get("n8nHeapMiB")
+    return (f", {memory:,} MiB" if memory != 4096 else "") + (f", {cpus:g} CPU" if cpus else "") + (f", heap {heap} MiB" if heap else "")
+
+
 def main(paths):
     for path in paths:
         groups, failures = defaultdict(list), []
@@ -30,10 +36,19 @@ def main(paths):
                 if row.get("failure"):
                     failures.append(row)
                     continue
-                key = (row.get("workload", ""), row.get("callers", 0), row["engine"], row["database"], row["progress"], row.get("kilasWorkers", 0), row.get("memoryLimitMiB", 4096))
+                key = (row.get("workload", ""), row.get("callers", 0), row["engine"], row["database"], row["progress"], row.get("kilasWorkers", 0), limits(row))
                 groups[key].append(row)
         print(f"\n## {path}\n")
-        if any(row["suite"] == "startup" for rows in groups.values() for row in rows):
+        waits = [row for rows in groups.values() for row in rows if row["suite"] in ("slow", "agents")]
+        if waits:
+            print("| Suite | Requests | Engine | Right | Failed | p50, ms | p95, ms | p99, ms | Slowest, ms | Slow runs finished right | Last one after, s | Peak memory, MiB | Rounds |")
+            print("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+            for (workload, callers, engine, database, _, workers, limit), rows in sorted(groups.items()):
+                asked = f"{callers} at once" if callers else f"{rows[0]['rate']} a second"
+                failed = sum(sum(row.get("errors", {}).values()) for row in rows)
+                cells = [spread(rows, field) for field in ("p50Ms", "p95Ms", "p99Ms", "maxMs")] + [spread(rows, "finished", 0), spread(rows, "lastSeconds"), spread(rows, "peakMiB", 0)]
+                print(f"| {rows[0]['suite']} | {workload}, {asked} | {engine}, {database}{limit or ', 4,096 MiB'}{f', {workers} workers' if workers else ''} | {spread(rows, 'completed', 0)} | {failed} | " + " | ".join(cells) + f" | {len(rows)} |")
+        elif any(row["suite"] == "startup" for rows in groups.values() for row in rows):
             print("| Engine | First start, s | Restart to first answer, s | Idle memory, MiB | Idle CPU, % of a core | Idle database CPU, % |")
             print("| --- | ---: | ---: | ---: | ---: | ---: |")
             for key, rows in sorted(groups.items()):
@@ -41,9 +56,9 @@ def main(paths):
         else:
             print("| Workload | Callers | Engine | Runs/s | p50, ms | p95, ms | p99, ms | CPU per run, ms | Database CPU per run, ms | Peak memory, MiB | Errors | Rounds |")
             print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-            for (workload, callers, engine, database, progress, _, memory), rows in sorted(groups.items()):
+            for (workload, callers, engine, database, progress, _, limit), rows in sorted(groups.items()):
                 errors = sum(sum(row.get("errors", {}).values()) for row in rows)
-                name = f"{engine}, {database}" + (", progress saved" if progress else "") + (f", {memory:,} MiB" if memory != 4096 else "")
+                name = f"{engine}, {database}" + (", progress saved" if progress else "") + limit
                 cells = [spread(rows, field) for field in ("perSecond", "p50Ms", "p95Ms", "p99Ms", "cpuMsPerRun", "backendCpuMsPerRun")]
                 print(f"| {workload} | {callers} | {name} | " + " | ".join(cells) + f" | {spread(rows, 'peakMiB', 0)} | {errors} | {len(rows)} |")
                 for row in rows:

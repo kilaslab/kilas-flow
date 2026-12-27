@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"unicode/utf8"
 )
 
@@ -192,11 +193,21 @@ type ItemRef struct {
 
 // Item is the unit a node receives and emits.
 type Item struct {
-	JSON   map[string]any       `json:"json"`
+	JSON map[string]any `json:"json"`
+	// Binary is the item's files. Items share the map, such as the rows of one
+	// file and every copy of them, so nobody writes into it: WithFile adds.
 	Binary map[string]BinaryRef `json:"binary,omitempty"`
 	// Paired is where this item came from. Optional, and omitted when absent,
 	// so every already-persisted item decodes unchanged.
 	Paired *PairedItem `json:"pairedItem,omitempty"`
+}
+
+// WithFile is files with one more, or another under its name, in a new map.
+func WithFile(files map[string]BinaryRef, property string, reference BinaryRef) map[string]BinaryRef {
+	more := make(map[string]BinaryRef, len(files)+1)
+	maps.Copy(more, files)
+	more[property] = reference
+	return more
 }
 
 // NodeInput contains incoming items grouped by the destination port.

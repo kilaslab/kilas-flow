@@ -182,6 +182,16 @@ describe('runOverlayViews', () => {
 		expect(views.edges.get('b-c')).toEqual({ running: true });
 	});
 
+	it('shows a step whose data was left out as finished, and its count once the saved run has it', () => {
+		const feed = [event({ id: 2, type: 'node.completed', nodeId: 'a', status: 'succeeded', sequence: 1, dataOmitted: true })];
+		const views = runOverlayViews(document, definitions, null, feed);
+		// Not "no items": nothing says how many there were.
+		expect(views.nodes.get('a')).toEqual({ status: 'succeeded', runs: 1 });
+		expect(views.edges.has('a-b')).toBe(false);
+		const saved = [{ ...run('a', 'succeeded'), output: [items(4)] }];
+		expect(runOverlayViews(document, definitions, saved, feed).nodes.get('a')).toEqual({ status: 'succeeded', items: 4, runs: 1 });
+	});
+
 	it('counts a loop body’s runs and sums its wire as the iterations arrive', () => {
 		const feed = [
 			event({ id: 1, type: 'node.completed', nodeId: 'b', status: 'succeeded', sequence: 2, data: [items(1)] }),

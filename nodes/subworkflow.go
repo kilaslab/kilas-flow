@@ -545,10 +545,7 @@ func executeExecuteWorkflowTrigger(ctx context.Context, _ workflow.IRNode, _ wor
 				return nil, fmt.Errorf("the files the caller sent arrived in a shape this trigger cannot read")
 			}
 			item := &items[file.Item]
-			if item.Binary == nil {
-				item.Binary = map[string]workflow.BinaryRef{}
-			}
-			item.Binary[file.Property] = workflow.BinaryRef{ID: file.ID, FileName: file.Name, MediaType: file.MimeType, Size: file.Size}
+			item.Binary = workflow.WithFile(item.Binary, file.Property, workflow.BinaryRef{ID: file.ID, FileName: file.Name, MediaType: file.MimeType, Size: file.Size})
 		}
 		return workflow.NodeOutput{items}, nil
 	}

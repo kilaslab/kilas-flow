@@ -309,7 +309,7 @@ func TestADailyPollAcrossClockChanges(t *testing.T) {
 	forward := newPollFixture(t, "sqlite", time.Date(2030, 3, 9, 1, 0, 0, 0, newYork))
 	forward.publish(settings, everyDay(2, 30))
 	forward.runUntil(time.Date(2030, 3, 11, 12, 0, 0, 0, newYork), forward.service("a"))
-	forward.wantPolls(newYork, "03-09 01:00", "03-09 02:30", "03-11 02:30")
+	forward.wantPolls(newYork, "03-09 01:00", "03-09 02:30", "03-10 03:00", "03-11 02:30")
 }
 
 // A failed poll is tried again within minutes, not at the next poll time, and a

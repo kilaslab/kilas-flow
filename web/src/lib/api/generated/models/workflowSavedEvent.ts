@@ -10,6 +10,8 @@ export interface WorkflowSavedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
+  /** The event had data that is not sent here. The run itself has it. */
+  dataOmitted?: boolean;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume

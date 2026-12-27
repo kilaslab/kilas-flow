@@ -55,7 +55,7 @@ func (store *FileStore) PutDatastoreFile(tenantID, datastoreID string, body io.R
 	if err != nil {
 		return "", 0, fmt.Errorf("create data table file: %w", err)
 	}
-	written, copyErr := io.Copy(file, io.LimitReader(body, limit+1))
+	written, copyErr := store.write(file, io.LimitReader(body, limit+1))
 	closeErr := file.Close()
 	if copyErr != nil || closeErr != nil {
 		_ = os.Remove(path)

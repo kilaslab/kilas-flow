@@ -1001,6 +1001,11 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 	if request.Binaries == nil {
 		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, key)
 	}
+	var held engine.HeldFiles
+	defer held.Release(ctx)
+	if err := held.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, reference); err != nil {
+		return workflow.Item{}, fmt.Errorf("node %q: read the picture: %w", ir.Name, err)
+	}
 	image, fits, err := imageDataURI(request, key, reference)
 	if err != nil {
 		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1009,7 +1014,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB a vision request carries",
 			ir.Name, key, maxVisionBytes>>20)
 	}
-	response, err := executor.complete(ctx, ir, request, calls, bound, ai.ModelRequest{
+	response, err := executor.complete(held.KeepOnceSent(ctx, waitingPictures), ir, request, calls, bound, ai.ModelRequest{
 		Model: bound.name,
 		Messages: []ai.Message{{
 			Role: ai.RoleUser, Content: prompt, Images: []string{image},
