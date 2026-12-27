@@ -146,7 +146,8 @@ func dateTimeNode() node.Definition {
 			{
 				Key: "timezone", Label: "Timezone", Kind: node.PropertyString, Default: "UTC",
 				Description: "IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an " +
-					"offset keeps the instant it names; only a date without one is read in this zone.",
+					"offset keeps the instant it names; only a date without one is read in this zone. " +
+					"With UTC, days and hours count in the offset the date came with.",
 			},
 			{
 				Key: "outputField", Label: "Output field", Kind: node.PropertyString, Default: "date",
