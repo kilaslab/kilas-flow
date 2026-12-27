@@ -134,8 +134,8 @@ func TestHTTPRequestLeavesNoPartOfAFileBehind(t *testing.T) {
 			httpNode(map[string]any{"method": "GET", "url": server.URL + path}),
 			workflow.NodeInput{}, engine.Request{Binaries: store})
 		cancel()
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, %v; want an error with %q", path, output, err, want)
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "store response") {
+			t.Errorf("%s: %v, %v; want an error with %q that does not blame the store", path, output, err, want)
 		}
 		if left := files(); left != 0 {
 			t.Errorf("%s: %d files were left behind", path, left)
