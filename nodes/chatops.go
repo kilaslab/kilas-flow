@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -38,6 +40,9 @@ type chatAPI struct {
 	root   string
 	policy safehttp.Policy
 	client *http.Client
+	// rateLimitWaits bound how often a call refused with a 429 is sent again;
+	// nil for a node that waits by rules of its own.
+	rateLimitWaits []time.Duration
 }
 
 func newChatAPI(vendor, root string, policy safehttp.Policy) *chatAPI {
@@ -97,7 +102,7 @@ func (api *chatAPI) newRequest(ctx context.Context, ir workflow.IRNode, method s
 // send performs a built request and reads its answer within the policy's
 // size limit.
 func (api *chatAPI) send(ir workflow.IRNode, httpRequest *http.Request) ([]byte, *http.Response, error) {
-	response, err := api.client.Do(httpRequest)
+	response, err := toomany.Do(api.client, httpRequest, api.rateLimitWaits)
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %s could not be reached: %w", ir.Name, api.vendor, safehttp.RedactError(err))
 	}

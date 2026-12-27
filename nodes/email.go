@@ -28,12 +28,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"mime/quotedprintable"
 	netmail "net/mail"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/html/charset"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -724,7 +729,7 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	write := func(format string, arguments ...any) {
 		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
 	}
-	write("From: %s", message.from)
+	write("From: %s", headerRecipients([]string{message.from}))
 	write("To: %s", headerRecipients(message.to))
 	if len(message.cc) > 0 {
 		write("Cc: %s", headerRecipients(message.cc))
@@ -732,7 +737,7 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	// Bcc recipients are on the envelope only: a header naming them is the
 	// leak the field exists to prevent.
 	if message.replyTo != "" {
-		write("Reply-To: %s", message.replyTo)
+		write("Reply-To: %s", headerRecipients(emailAddresses(message.replyTo)))
 	}
 	write("Subject: %s", mime.QEncoding.Encode("utf-8", message.subject))
 	write("Date: %s", time.Now().Format(time.RFC1123Z))
@@ -789,12 +794,17 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	}
 	for _, attachment := range message.attachments {
 		write("--%s", boundary)
-		write("Content-Type: %s; name=%q", attachment.mediaType, attachment.fileName)
+		mediaType, parameters, err := mime.ParseMediaType(attachment.mediaType)
+		if err != nil {
+			mediaType, parameters = "application/octet-stream", map[string]string{}
+		}
+		parameters["name"] = attachment.fileName
+		write("Content-Type: %s", emailPartHeader(mediaType, parameters))
 		write("Content-Transfer-Encoding: base64")
 		if attachment.contentID != "" {
 			write("Content-ID: <%s>", attachment.contentID)
 		}
-		write("Content-Disposition: %s; filename=%q", attachment.disposition, attachment.fileName)
+		write("Content-Disposition: %s", emailPartHeader(attachment.disposition, map[string]string{"filename": attachment.fileName}))
 		write("")
 		if err := writeBase64(&out, attachment.contents); err != nil {
 			return nil, err
@@ -802,6 +812,25 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	}
 	write("--%s--", boundary)
 	return out.Bytes(), nil
+}
+
+// emailPartHeader is a part's header value with a file name in it. A plain name
+// is quoted; any other is written so that every mail client reads it, where the
+// bytes as they are would leave it to the client to guess.
+func emailPartHeader(value string, parameters map[string]string) string {
+	for _, key := range slices.Sorted(maps.Keys(parameters)) {
+		parameter := parameters[key]
+		if strings.ContainsFunc(parameter, func(char rune) bool { return char > unicode.MaxASCII }) {
+			continue
+		}
+		value += fmt.Sprintf("; %s=%q", key, parameter)
+		delete(parameters, key)
+	}
+	if len(parameters) == 0 {
+		return value
+	}
+	_, encoded, _ := strings.Cut(mime.FormatMediaType("x/x", parameters), ";")
+	return value + ";" + encoded
 }
 
 // writeBase64 writes bytes wrapped at 76 characters, the line length every
@@ -1082,7 +1111,8 @@ func headerValue(headers []emailHeader, name string) string {
 // decodeEmailHeader decodes RFC 2047 encoded words on a best-effort basis: an
 // undecodable value crosses as itself rather than costing the message.
 func decodeEmailHeader(value string) string {
-	decoded, err := new(mime.WordDecoder).DecodeHeader(value)
+	decoder := mime.WordDecoder{CharsetReader: mailCharsetReader}
+	decoded, err := decoder.DecodeHeader(value)
 	if err != nil {
 		return value
 	}
@@ -1091,7 +1121,8 @@ func decodeEmailHeader(value string) string {
 
 // collectBodies walks a MIME part: a multipart part recurses into its
 // children, a text part decodes into the body its subtype names, and anything
-// else is an attachment this slice leaves alone.
+// else is an attachment this slice leaves alone. So is a text that says it is
+// one: a notes.txt beside an HTML mail is not what the mail says.
 func collectBodies(body []byte, contentType string, parameters map[string]string, transferEncoding string, parsed *parsedEmailMessage) {
 	if contentType == "" {
 		contentType = "text/plain"
@@ -1111,8 +1142,11 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 				collectBodies(partBody, partType, partParameters, headerValue(partHeaders, "content-transfer-encoding"), parsed)
 				continue
 			}
+			if disposition, _, _ := strings.Cut(headerValue(partHeaders, "content-disposition"), ";"); strings.EqualFold(strings.TrimSpace(disposition), "attachment") {
+				continue
+			}
 			if partMedia, _, isText := strings.Cut(partType, "/"); isText && partMedia == "text" {
-				decoded := decodeTransfer(partBody, headerValue(partHeaders, "content-transfer-encoding"))
+				decoded := decodeText(partBody, headerValue(partHeaders, "content-transfer-encoding"), partParameters["charset"])
 				switch strings.ToLower(partType) {
 				case "text/plain":
 					if parsed.textPlain == "" {
@@ -1128,7 +1162,7 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 		return
 	}
 	if media, _, isText := strings.Cut(contentType, "/"); isText && media == "text" {
-		decoded := decodeTransfer(body, transferEncoding)
+		decoded := decodeText(body, transferEncoding, parameters["charset"])
 		switch strings.ToLower(contentType) {
 		case "text/plain":
 			parsed.textPlain = decoded
@@ -1138,22 +1172,83 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 	}
 }
 
+// decodeText is a text part's body in UTF-8, whatever charset it was written in.
+// Much mail is still in ISO-8859-1 or Windows-1252, and some of it does not say
+// so: bytes that are no UTF-8 are read as the latter, which is what they mostly
+// are. In a text that says it is UTF-8 they are a letter cut in half, and the
+// rest of it stays. A charset nobody can read leaves the text as it came.
+func decodeText(body []byte, transferEncoding, label string) string {
+	decoded := decodeTransfer(body, transferEncoding)
+	if utf8.ValidString(decoded) && (label == "" || strings.EqualFold(label, "utf-8") || strings.EqualFold(label, "us-ascii")) {
+		return decoded
+	}
+	if label == "" {
+		label = "windows-1252"
+	}
+	reader, err := mailCharsetReader(label, strings.NewReader(decoded))
+	if err != nil {
+		return decoded
+	}
+	text, err := io.ReadAll(reader)
+	if err != nil {
+		return decoded
+	}
+	return string(text)
+}
+
+// mailCharsetNames are names mail programs give a character set that the web's
+// list, which charset reads, knows under another one.
+var mailCharsetNames = map[string]string{
+	"cp932":       "shift_jis",
+	"cp936":       "gbk",
+	"ms936":       "gbk",
+	"windows-936": "gbk",
+	"cp949":       "euc-kr",
+	"ms949":       "euc-kr",
+	"cp950":       "big5",
+}
+
+// mailCharsetReader reads a text in the character set a mail names. The web's
+// list has a few it refuses to read, such as ISO-2022-KR: it stands one
+// replacement character in for the whole text. That is an error here, so the
+// text is kept as it came.
+func mailCharsetReader(label string, input io.Reader) (io.Reader, error) {
+	if known, renamed := mailCharsetNames[strings.ToLower(strings.TrimSpace(label))]; renamed {
+		label = known
+	}
+	if _, name := charset.Lookup(label); name == "replacement" {
+		return nil, fmt.Errorf("unsupported charset: %q", label)
+	}
+	return charset.NewReaderLabel(label, input)
+}
+
 // splitMultipart divides a multipart body on its boundary, dropping the
-// preamble and the epilogue.
+// preamble and the epilogue. The boundary stands on a line of its own: a part
+// inside may have one that begins the same way.
 func splitMultipart(body []byte, boundary string) [][]byte {
-	delimiter := []byte("--" + boundary)
 	segments := [][]byte{}
-	split := bytes.Split(body, delimiter)
-	for index, segment := range split {
-		if index == 0 {
-			continue
+	start := -1
+	for offset := 0; offset < len(body); {
+		end := len(body)
+		if newline := bytes.IndexByte(body[offset:], '\n'); newline >= 0 {
+			end = offset + newline + 1
 		}
-		segment = bytes.TrimPrefix(segment, []byte("\r\n"))
-		if bytes.HasPrefix(segment, []byte("--")) {
-			break
+		line := string(bytes.TrimRight(body[offset:end], " \t\r\n"))
+		if line == "--"+boundary || line == "--"+boundary+"--" {
+			if start >= 0 {
+				segment := bytes.TrimSuffix(body[start:offset], []byte("\n"))
+				segments = append(segments, bytes.TrimSuffix(segment, []byte("\r")))
+			}
+			start = end
+			if line != "--"+boundary {
+				return segments
+			}
 		}
-		segment = bytes.TrimSuffix(segment, []byte("\r\n"))
-		segments = append(segments, segment)
+		offset = end
+	}
+	if start >= 0 {
+		// Cut off before its last boundary: what arrived is still read.
+		segments = append(segments, body[start:])
 	}
 	return segments
 }

@@ -95,7 +95,9 @@ func TestEveryFunctionCountsItsWork(t *testing.T) {
 	scoped := &scope{params: []string{"a", "b"}}
 	for left, a := range values {
 		for right, b := range values {
-			for _, body := range []string{"a + b", "a - b", "a == b", "a === b", "a < b", "a[b]", "`${a}${b}`", "[...a, b]", "$json[a]", "$node[a]", "$env[a]", "!a", "-a", "a ? 1 : 2", "a && b", "$items(a)", "$(a)"} {
+			for _, body := range []string{"a + b", "a - b", "a == b", "a === b", "a < b", "a[b]", "`${a}${b}`", "[...a, b]", "$json[a]", "$node[a]", "$env[a]", "!a", "-a", "a ? 1 : 2", "a && b", "$items(a)", "$(a)",
+				"({ ...a })", "({ [a]: 1 })", "[...new Set(a)]", "typeof a", "(([c, ...d]) => d)(a)", "(({ c, ...d }) => d)(a)", "new Date(a)", "new RegExp(a)",
+				"a.replace(/x(x)?/gi, 'c$1')", "'c'.replace(/c/, a)", "a.split(/(X)/)", "a.match(/x/g)", "[...a.matchAll(/xX/g)]", "a.search(/\\d$/)", "/\\Wé$/.test(a)"} {
 				if !strings.Contains(body, "b") && right != "short" {
 					continue
 				}

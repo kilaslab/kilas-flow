@@ -332,6 +332,40 @@ func TestOffsetPaginationWalksPagesPerInputItem(t *testing.T) {
 	}
 }
 
+// A service that refuses one of a batch's calls as one too many says how long to
+// wait. The call goes again after that, whole, and the calls before it do not.
+func TestARoutedCallWaitsOutARateLimit(t *testing.T) {
+	t.Parallel()
+
+	var bodies []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(body))
+		if len(bodies) == 2 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+
+	description := packRouting(server.URL)
+	description.Options["operation"]["list"] = routing.Routing{
+		Request: &routing.Request{Method: "POST", URL: "/send", Body: map[string]any{"n": "{{ $json.n }}"}},
+	}
+	test := newHarness(t, localPolicy(), description)
+	output, err := test.executor.Execute(context.Background(), packNode(t, test.registry, map[string]any{
+		"resource": "chat", "operation": "list",
+	}, nil), workflow.NodeInput{"main": {{JSON: map[string]any{"n": "1"}}, {JSON: map[string]any{"n": "2"}}}}, engine.Request{})
+	if err != nil || len(output[0]) != 2 {
+		t.Fatalf("output = %v, error %v, want both items sent", output, err)
+	}
+	if want := `{"n":"1"},{"n":"2"},{"n":"2"}`; strings.Join(bodies, ",") != want {
+		t.Errorf("sent %v, want %s", bodies, want)
+	}
+}
+
 // The URL is assembled from the defaults' base and the operation's suffix, with
 // placeholders read from the node's own parameters and the credential's
 // non-secret fields.

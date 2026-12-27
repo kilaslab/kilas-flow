@@ -174,6 +174,13 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				Parameters: map[string]any{"operation": "upload", "name": "a.pdf"}}, workflow.NodeInput{"main": items}, request)
 			return err
 		}},
+		"Google Drive, new content": {1, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			request := secretRequest(google, nodes.GoogleDriveCredentialType)
+			request.Binaries = store
+			_, err := nodes.NewGoogleDriveExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Drive", Type: nodes.GoogleDriveNodeType, Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
+				Parameters: map[string]any{"operation": "update", "fileId": "1", "changeFileContent": true}}, workflow.NodeInput{"main": items}, request)
+			return err
+		}},
 		"AI Agent": {4.5, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			definition, _ := aiRegistry(t).Lookup(nodes.AgentNodeType, workflow.V(1))
 			input := agentModelInput(model.URL)

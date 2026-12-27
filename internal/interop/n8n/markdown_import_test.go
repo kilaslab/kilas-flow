@@ -62,29 +62,37 @@ func TestMarkdownToHTMLImportsRunsAndRoundTrips(t *testing.T) {
 func TestHTMLToMarkdownImportsWithN8NsOwnStyleDefaults(t *testing.T) {
 	t.Parallel()
 
-	imported, result := importNode(t, "n8n-nodes-base.markdown", 1, `{"mode":"htmlToMarkdown","html":"<h1>Title</h1><ul><li>a</li></ul><p><em>x</em></p>"}`)
-	if imported.Type != n8n.MarkdownNodeType {
-		t.Fatalf("imported as %q, want %q", imported.Type, n8n.MarkdownNodeType)
-	}
-	// Code blocks are written fenced here and indented in n8n: said, not blocking.
-	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
-		t.Fatalf("blocking issues %#v, want none", blocking)
-	}
-	foundNote := false
-	for _, issue := range result.Unsupported {
-		if issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy && strings.Contains(issue.Reason, "fenced") {
-			foundNote = true
+	// n8n leaves the mode out of a node that converts HTML to Markdown, since
+	// that is what a new one does. Read as the other way round, it wrote "".
+	for _, parameters := range []string{
+		`{"mode":"htmlToMarkdown","html":"<h1>Title</h1><ul><li>a</li></ul><p><em>x</em></p><hr><pre><code>c</code></pre>"}`,
+		`{"html":"<h1>Title</h1><ul><li>a</li></ul><p><em>x</em></p><hr><pre><code>c</code></pre>"}`,
+	} {
+		imported, result := importNode(t, "n8n-nodes-base.markdown", 1, parameters)
+		if imported.Type != n8n.MarkdownNodeType {
+			t.Fatalf("imported as %q, want %q", imported.Type, n8n.MarkdownNodeType)
+		}
+		for _, issue := range result.Unsupported {
+			if issue.NodeName == "Legacy" {
+				t.Fatalf("issue %#v, want none for n8n's defaults", issue)
+			}
+		}
+		output := executeImported(t, imported, nodes.MarkdownExecutorID, workflow.NodeInput{"main": {{JSON: map[string]any{}}}})
+		got, _ := output[0][0].JSON["data"].(string)
+		// What n8n 2.50 wrote for the same node.
+		want := "# Title\n\n* a\n\n_x_\n\n---\n\n```\nc\n```"
+		if got != want {
+			t.Fatalf("markdown = %q, want %q", got, want)
+		}
+		if returned := exportedLegacyNode(t, result); !reflect.DeepEqual(returned.Parameters["mode"], "htmlToMarkdown") {
+			t.Fatalf("exported parameters = %#v", returned.Parameters)
 		}
 	}
-	if !foundNote {
-		t.Fatalf("issues = %#v, want a lossy note about code block style", result.Unsupported)
-	}
 
-	output := executeImported(t, imported, nodes.MarkdownExecutorID, workflow.NodeInput{"main": {{JSON: map[string]any{}}}})
-	got, _ := output[0][0].JSON["data"].(string)
-	want := "Title\n=====\n\n* a\n\n_x_"
-	if got != want {
-		t.Fatalf("markdown = %q, want %q (n8n's setext, * and _ defaults)", got, want)
+	// Indented code blocks are written fenced here: said, not blocking.
+	_, result := importNode(t, "n8n-nodes-base.markdown", 1, `{"html":"x","options":{"codeBlockStyle":"indented"}}`)
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 || !hasReason(result.Unsupported, "fenced") {
+		t.Fatalf("issues = %#v, want a lossy note about code block style", result.Unsupported)
 	}
 
 	// An explicit fenced style is carried and raises no note.
@@ -97,9 +105,6 @@ func TestHTMLToMarkdownImportsWithN8NsOwnStyleDefaults(t *testing.T) {
 		if issue.NodeName == "Legacy" {
 			t.Fatalf("issue %#v, want none for fenced code blocks", issue)
 		}
-	}
-	if returned := exportedLegacyNode(t, result); !reflect.DeepEqual(returned.Parameters["mode"], "htmlToMarkdown") {
-		t.Fatalf("exported parameters = %#v", returned.Parameters)
 	}
 }
 

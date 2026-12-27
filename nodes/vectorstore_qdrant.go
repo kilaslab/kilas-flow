@@ -252,6 +252,13 @@ func qdrantCollectionName(raw any) string {
 }
 
 func (executor *VectorStoreQdrantExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+		return executor.run(ctx, ir, input, request)
+	})
+}
+
+// run is Execute with every parameter a value.
+func (executor *VectorStoreQdrantExecutor) run(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -432,7 +439,7 @@ func (executor *VectorStoreQdrantExecutor) search(ctx context.Context, ir workfl
 	if err != nil {
 		return nil, err
 	}
-	vectors, err := executor.embedder.EmbedFromDescriptor(ctx, ir.Name, descriptor, request, []string{queryText})
+	vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 	if err != nil {
 		return nil, err
 	}
@@ -440,7 +447,7 @@ func (executor *VectorStoreQdrantExecutor) search(ctx context.Context, ir workfl
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	hits, err := connection.search(ctx, cfg.collection, vectors[0], qdrantTopK(ir.Parameters["topK"]), cfg.filter)
+	hits, err := connection.search(ctx, cfg.collection, vector, qdrantTopK(ir.Parameters["topK"]), cfg.filter)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}

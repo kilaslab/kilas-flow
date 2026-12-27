@@ -86,6 +86,8 @@ type agentLoop struct {
 	// countedTokens what the provider said they and its answer came to.
 	counted, countedTokens int
 	summaryFailures        int
+	// spokeIn is the last iteration that streamed text, 0 before any did.
+	spokeIn int
 }
 
 func newAgentLoop(ctx context.Context, request AgentRequest, sink EventSink) (*agentLoop, error) {
@@ -269,6 +271,7 @@ func (loop *agentLoop) drive(ctx context.Context, first int) (AgentResult, error
 	// The flag travels with the fallback: only the runtime knows the bound was
 	// reached, and the caller must not have to recognise the sentence.
 	loop.result.MaxIterationsReached = true
+	loop.sayInstead(loop.maxIterations, MaxIterationsMessage)
 	return loop.finish(ctx, loop.maxIterations, MaxIterationsMessage, Message{Role: RoleAssistant, Content: MaxIterationsMessage})
 }
 
@@ -322,8 +325,31 @@ func (loop *agentLoop) stopAtLimit(ctx context.Context, iteration int) (bool, Ag
 		return false, AgentResult{}, nil
 	}
 	loop.result.StoppedBy = reason
+	loop.sayInstead(iteration, message)
 	result, err := loop.finish(ctx, iteration, message, Message{Role: RoleAssistant, Content: message})
 	return true, result, err
+}
+
+// say adds text to a streamed answer. What an earlier turn wrote before it
+// called a tool is a paragraph of its own.
+func (loop *agentLoop) say(iteration int, text string) {
+	if loop.spokeIn != 0 && loop.spokeIn != iteration {
+		text = "\n\n" + text
+	}
+	loop.spokeIn = iteration
+	loop.sink.Emit(Event{Kind: EventModelDelta, Iteration: iteration, Model: loop.settings().Model, Delta: text})
+}
+
+// sayInstead streams the answer a bound gives in the model's place, which
+// whoever reads the stream would otherwise never see.
+func (loop *agentLoop) sayInstead(iteration int, answer string) {
+	if !loop.request.Stream {
+		return
+	}
+	if loop.spokeIn == iteration {
+		answer = "\n\n" + answer
+	}
+	loop.say(iteration, answer)
 }
 
 // settings are the active model's name, knobs and bounds.
@@ -416,7 +442,7 @@ func (loop *agentLoop) turn(ctx context.Context, iteration int) (ModelResponse, 
 					return
 				}
 				streamed = true
-				loop.sink.Emit(Event{Kind: EventModelDelta, Iteration: iteration, Model: settings.Model, Delta: delta})
+				loop.say(iteration, delta)
 			})
 		} else {
 			response, err = loop.model().Complete(ctx, request)
@@ -452,7 +478,7 @@ func (loop *agentLoop) turn(ctx context.Context, iteration int) (ModelResponse, 
 		if streamed {
 			// Whoever reads the stream has half an answer that will not be
 			// finished; the fallback's own starts on a new line.
-			loop.sink.Emit(Event{Kind: EventModelDelta, Iteration: iteration, Model: loop.settings().Model, Delta: "\n\n"})
+			loop.say(iteration, "\n\n")
 		}
 	}
 }

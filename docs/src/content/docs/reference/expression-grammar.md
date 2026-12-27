@@ -12,25 +12,57 @@ has its own at `GET /api/v1/expression-grammar`, and that one is right for the s
 
 An expression is JavaScript that computes one value:
 
-- **Values**: numbers, `'…'`, `"…"`, `` `…${…}…` ``, `true`, `false`, `null`, `undefined`, lists and
-  objects
+- **Values**: numbers, `'…'`, `"…"`, `` `…${…}…` ``, `true`, `false`, `null`, `undefined`, lists,
+  objects and [regular expressions](#regular-expressions)
+- **Lists and objects**: `[...a, b]`, `{ ...a, name, [key]: 1 }`
 - **Access**: `.field`, `["key"]`, `[0]`, `?.field`, `?.[0]`, `?.()`
-- **Operators**: `+ - * / %`, `!`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and parentheses
+- **Operators**: `+ - * / %`, `!`, `typeof`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and
+  parentheses
 - **Calls**: `name(args)`, methods, and `...spread` between the arguments
-- **Arrow functions** inside `map`, `filter`, `find`, `findIndex`, `some`, `every`, `reduce` and
-  `flatMap`
+- **Functions**: `x => …`, `({ name }) => …`, `([first, ...rest]) => …` and `function (x) { … }`, for
+  `map`, `filter`, `reduce` and the like, or called at once: `(() => { … })()`
+- **`new`**: `new Date()`, `new RegExp()`, `[...new Set(list)]` and `new Array(3).fill(0)`
+- **Comments**: `// …` and `/* … */`
 
 ```
 {{ $json.items.filter(i => i.price > 10).map(i => i.name) }}
-{{ $json.total / 100 }}
 {{ $json.nickname ?? $json.name }}
 {{ `Order ${$json.id} shipped` }}
+{{ $json.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') }}
+{{ ({ ...$json, sent: true }) }}
 ```
 
-These fail the node: assignment (`=`, `+=`, `++`), the comma operator, `;`, comments, regular
-expressions, `let`, `const`, `var`, `function`, `class`, `new`, `import`, `typeof`, `instanceof`,
-`this`, and any name that is not on this page. A function that does not exist fails the node even in a
-branch of `? :` that is not taken.
+Between `{ }`, a function may have `const`, `let` and `var`, `if` and `else`, and `return`:
+
+```
+{{ $json.rows.map(r => { const total = r.price * r.count; return `${r.name}: ${total}` }) }}
+```
+
+These fail the node: loops, assignment (`=`, `+=`, `++`), the comma operator, `**`, `class`,
+`import`, `instanceof`, `this`, a parameter `(...all)`, `new` of anything else, and any name that is not
+on this page. Functions that change a list, such as `push`, are missing too: write `[...list, entry]`. A
+function that does not exist fails the node even in a branch of `? :` that is not taken.
+
+### Regular expressions
+
+`/…/flags` and `new RegExp(text, flags)` work in `match`, `matchAll`, `replace`, `replaceAll`, `split`,
+`search`, `test` and `exec`, with the flags `g`, `i`, `m`, `s` and `u`. The new text of `replace` may use
+`$1`, `$<name>` and `$&`, or be a function:
+
+```
+{{ $json.url.match(/[?&]id=([^&]+)/)?.[1] }}
+{{ $json.text.replace(/(\w+)@(\w+)/g, '$2 at $1') }}
+{{ [...$json.text.matchAll(/#(\w+)/g)].map(m => m[1]) }}
+```
+
+The answers are JavaScript's. Some patterns are an error instead, which names what it can't do:
+
+- looking ahead or behind, `(?=…)`, `(?!…)`, `(?<=…)` and `(?<!…)`
+- matching a group again, `\1` and `\k<name>`
+- the flags `y`, `d` and `v`
+- an emoji without the flag `u`, where the pattern would cut it in half
+
+Time grows only with the length of the text, so no pattern can hang a run.
 
 ### Limits
 
@@ -42,9 +74,10 @@ branch of `? :` that is not taken.
 | Texts, lists and objects it makes and still holds | 128 MiB |
 | The value it hands back | 256 MiB |
 | Arrow functions that call each other | 10,000 operations deep |
+| Parameters and constants a function can read | 1,000 |
 | Depth of a value written as text or handed back | 10,000 levels |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
-| Pattern of `match` | 64 KiB, or 100,000 parts with every `{n}` written out |
+| A regular expression | 64 KiB, or 100,000 parts with every `{n}` written out, and `{n}` up to 1,000 |
 | Pattern that a date is written in, or read with | 10,000 bytes, or 200 characters |
 
 An expression that reaches a limit fails the node, and the error names the limit. The 128 MiB are what the
@@ -79,6 +112,9 @@ them wait. When a server is nearly out of memory, it stops the runs whose expres
 
 `$input.params` is undefined. `$jmespath()` always fails, because it is not implemented. `$parameter`,
 `$value` and `$credentials` work only in the requests of a [node pack](/reference/node-packs/).
+
+`$if(test, yes, no)`, `$ifEmpty(value, instead)`, `$max(…)` and `$min(…)` are functions. `$ifEmpty`
+counts `null`, `undefined`, `''`, `[]` and `{}` as empty.
 
 ### Earlier nodes
 
@@ -168,27 +204,49 @@ nothing is stored. The CLI has it as [`kilasflow debug eval`](/reference/cli/).
 
 `toUpperCase`, `toLowerCase`, `trim`, `trimStart`, `trimEnd`, `split`, `replace`, `replaceAll`,
 `startsWith`, `endsWith`, `includes`, `indexOf`, `lastIndexOf`, `slice`, `substring`, `charAt`, `at`,
-`padStart`, `padEnd`, `repeat`, `match`, `concat`.
+`padStart`, `padEnd`, `repeat`, `match`, `matchAll`, `search`, `concat`, `substr`, `charCodeAt`, `codePointAt`,
+`toLocaleUpperCase`, `toLocaleLowerCase`, `urlEncode`, `urlDecode`, `base64Encode`, `base64Decode`, `hash`,
+`parseJson`, `removeTags`, `quote`.
 
-- `replace` changes the **first** match, and `replaceAll` every one.
+- `replace` changes the **first** match, and `replaceAll` every one. With a
+  [regular expression](#regular-expressions), the flag `g` decides.
+- `matchAll` gives its matches inside `[...]` or `Array.from()`.
+- `match` also takes a text, which it reads as a pattern in [Go's syntax](https://pkg.go.dev/regexp/syntax).
+- `hash()` is MD5. `hash('sha256')` and `sha1`, `sha224`, `sha384` and `sha512` are the others.
 - `.length` has no parentheses. It counts an emoji once.
 
 ### Lists
 
 `join`, `includes`, `indexOf`, `lastIndexOf`, `slice`, `concat`, `sort`, `map`, `filter`, `find`,
 `findIndex`, `some`, `every`, `reduce`, `flat`, `flatMap`, `reverse`, `first`, `last`, `all`, `sum`,
-`count`, `removeDuplicates`, `unique`.
+`count`, `removeDuplicates`, `unique`, `toSorted`, `toReversed`, `fill`, `chunk`, `compact`, `randomItem`, `pop`,
+`shift`.
 
 - `includes` compares type and value, so `[1, 2].includes('2')` is `false`.
 - `sort()` compares as text and gives `[1, 10, 9]`. For numbers use `sort((a, b) => a - b)`. The list
   itself does not change.
 - `join()` puts `,` between the entries.
+- `chunk(2)` cuts a list into lists of two. `compact()` drops empty entries.
+- `pop()` and `shift()` give the last and the first entry of a list made in the expression, as in
+  `$json.path.split('/').pop()`. For a list of the item use `.at(-1)` and `.at(0)`.
 - `.length` has no parentheses, and `count()` gives the same number.
+
+### Objects and numbers
+
+- Objects: `keys`, `values`, `hasField`, `hasOwnProperty` and `removeField`. `removeField` gives a copy.
+- Numbers: `toFixed`, `toLocaleString`, `abs`, `ceil`, `floor`, `round`, `isEven` and `isOdd`.
+  `(2.567).round(1)` is `2.6`.
+
+`toLocaleString()` writes `1,234.5`. It takes `minimumFractionDigits`, `maximumFractionDigits`, `useGrouping`,
+`style: 'percent'` and `style: 'currency'` with `USD`, `EUR` or `GBP`. American English is the only language for
+numbers.
 
 ### Any value
 
-`toString`, `toNumber`, `toBoolean`, `toJsonString`, `toDateTime`, `isEmpty`, `isNumeric`,
-`extractEmail`, `extractDomain`, `extractUrl`, `extractNumber`. Numbers also have `toFixed`.
+`toString`, `toNumber`, `toBoolean`, `toJsonString`, `toDateTime`, `isEmpty`, `isNotEmpty`, `isNumeric`,
+`extractEmail`, `extractDomain`, `extractUrl`, `extractNumber`.
+
+`toBoolean` reads the texts `false`, `no`, `0` and an empty one as `false`, and any other text as `true`.
 
 In text, an object appears as JSON and a list as its entries with commas. Count an object's fields with
 `Object.keys($json.rows).length`.
@@ -198,11 +256,13 @@ In text, an object appears as JSON and a list as its entries with commas. Count 
 | Namespace | Members |
 | --- | --- |
 | `JSON` | `stringify`, `parse` |
-| `Object` | `keys`, `values`, `entries`, `fromEntries` |
+| `Object` | `keys`, `values`, `entries`, `fromEntries`, `assign` into a new object: `Object.assign({}, $json, { sent: true })` |
 | `Array` | `isArray`, `from` |
-| `Math` | `abs`, `ceil`, `floor`, `round`, `trunc`, `sqrt`, `cbrt`, `sign`, `log`, `log2`, `log10`, `exp`, `sin`, `cos`, `tan`, `pow`, `hypot`, `min`, `max`, plus `Math.PI` and `Math.E` |
-| `Number` | `isInteger`, `isFinite`, `parseInt`, `parseFloat` |
-| `DateTime` | `now`, `local`, `utc`, `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat`, `fromJSDate` |
+| `Math` | `abs`, `ceil`, `floor`, `round`, `trunc`, `sqrt`, `cbrt`, `sign`, `log`, `log2`, `log10`, `exp`, `sin`, `cos`, `tan`, `pow`, `hypot`, `min`, `max`, `random`, plus `Math.PI` and `Math.E` |
+| `Number` | `isInteger`, `isFinite`, `isNaN`, `parseInt`, `parseFloat` |
+| `String` | `fromCharCode` |
+| `Date` | `now`, `parse`, `UTC` |
+| `DateTime` | `now`, `local`, `utc`, `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat`, `fromJSDate`, and layouts for `toLocaleString`: `DATE_SHORT`, `DATE_MED`, `DATE_FULL`, `DATE_HUGE`, `DATETIME_SHORT`, `DATETIME_MED`, `TIME_SIMPLE` |
 
 `parseInt`, `parseFloat`, `Number`, `String`, `Boolean`, `isNaN`, `encodeURIComponent`, `encodeURI`,
 `decodeURIComponent` and `decodeURI` work as in JavaScript. A list method takes them, and the members
@@ -220,7 +280,8 @@ These work on `$now`, `$today` and every other date:
 | `plus({days: 1})`, `plus(1, 'day')`, `minus(…)` | A later or earlier date |
 | `plusDays(n)`, `minusDays(n)` | The same in days |
 | `startOf(unit)`, `endOf(unit)` | The start or end of a unit. A week starts on Monday. |
-| `diff(other, unit)` | A number, in milliseconds without a unit |
+| `diff(other, unit)` | A number, in milliseconds without a unit. `diff(other, 'days').days` is the same number. |
+| `diff(other, ['months', 'days'])` | The difference spread over these units, as `{ months: 1, days: 3 }` |
 | `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. |
 | `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00` |
 | `toISOString()` | The same in UTC, with `Z` |
@@ -229,9 +290,13 @@ These work on `$now`, `$today` and every other date:
 | `toObject()` | The parts as an object |
 | `toJSDate()` | The date itself |
 | `isValid()` | `true` or `false` |
+| `isWeekend()` | `true` on Saturday and Sunday |
+| `toLocaleString(options)` | `9/19/2026`, or what the options or a layout such as `DateTime.DATE_MED` ask for |
 
 Read parts without parentheses: `.year`, `.month`, `.day`, `.hour`, `.minute`, `.second`,
-`.millisecond`, `.weekday` (Monday is 1), `.zoneName`, `.offset` (minutes) and `.isValid`.
+`.millisecond`, `.weekday` (Monday is 1), `.zoneName`, `.offset` (minutes), `.isValid`, `.quarter`,
+`.weekNumber`, `.weekYear`, `.ordinal` (the day of the year), `.daysInMonth`, `.daysInYear`, `.isInLeapYear`,
+`.monthLong`, `.monthShort`, `.weekdayLong`, `.weekdayShort` and `.ts` (milliseconds since 1970).
 
 Compare two dates with `<`, `>`, `<=`, `>=` and `==`. `$now - $today` gives milliseconds. In the
 JavaScript Code node, `==` between two dates is always `false`.
@@ -257,6 +322,27 @@ reads: `'ms'`, `'s'`, `'us'` or `'excel'` for a number, and the tokens below for
 The clock follows the workflow's `settings.timezone`, or else
 [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone). A zone the
 server does not know counts as UTC.
+
+#### JavaScript's Date
+
+`new Date()`, `new Date(text)`, `new Date(milliseconds)` and `new Date(2026, 0, 31)` make JavaScript's own date.
+It has `getFullYear`, `getMonth` (January is 0), `getDate`, `getDay`, `getHours`, `getMinutes`, `getSeconds`,
+`getMilliseconds`, `getTime` and `getTimezoneOffset`, the same with `UTC`, such as `getUTCDate`, and the `set…` of each.
+`toISOString`, `toJSON`, `toUTCString`, `toDateString`, `toLocaleDateString`, `toLocaleTimeString`, `toLocaleString`
+and `format` write it.
+
+```
+{{ new Date($json.created).toISOString() }}
+{{ new Date(Date.now() - 86400000).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) }}
+```
+
+- Days and hours are those of the workflow's time zone, as with `$now`.
+- It reads ISO 8601 and texts such as `Mar 5, 2026 10:20`, `3/5/2026` (the month first) and
+  `Thu, 05 Mar 2026 10:20:30 GMT`. Any other text is an error: read it with `DateTime.fromFormat`.
+- `toLocaleString` and its two siblings write `en-US`, the usual dates in `en-GB`, and plain dates in `en-CA` and
+  `sv-SE`. For another language use `.toDateTime().toFormat(…)`.
+- In text, say how it is written. `{{ new Date() }}` on its own is `2026-03-05T10:20:30.000Z`.
+- `plus`, `minus`, `.year` and the rest belong to `$now` and `DateTime`: add `.toDateTime()` first.
 
 #### Format tokens
 

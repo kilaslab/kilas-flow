@@ -141,6 +141,8 @@ func hasExpression(value any) bool {
 }
 
 func check(declared any, context expression.Context) Result {
+	// A field the event does not have compares differently from a null one.
+	context.KeepUndefined = true
 	resolved, err := expression.Resolve(map[string]any{ParameterKey: declared}, context)
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter could not be evaluated: %v", err)}
