@@ -11,8 +11,8 @@ import (
 //
 //   - arguments arrive as nil, bool, int64, float64, string or []byte (a
 //     typed array or ArrayBuffer), or []any and map[string]any;
-//   - a result may be any of those, and []byte arrives in JavaScript as an
-//     ArrayBuffer.
+//   - a result may be any of those or a []string, and []byte arrives in
+//     JavaScript as an ArrayBuffer.
 //
 // A native runs on the VM's goroutine while the code waits, so it must be
 // bounded: whatever size it is asked for is checked against the per-call caps
