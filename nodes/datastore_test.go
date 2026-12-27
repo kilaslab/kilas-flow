@@ -911,6 +911,52 @@ func compileDatastoreDocument(t *testing.T, parameters map[string]any) error {
 	return err
 }
 
+// An amount of an expression that comes to nothing used to add 1: a customer without points
+// got one, and a sale without a quantity took one piece of the stock.
+func TestDatastoreIncrementAddsNothingForAnExpressionOfNothing(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Points")
+	if _, err := store.Insert(context.Background(), "tenant-a", id, map[string]any{"title": "counter", "score": 10.0}); err != nil {
+		t.Fatal(err)
+	}
+	score := 10.0
+	for _, test := range []struct {
+		name   string
+		amount any
+		adds   float64
+		err    string
+	}{
+		{"not there", "{{ $json.gone }}", 0, `"Amount" must be a number, not empty`},
+		{"an empty text", "{{ $json.empty }}", 0, `"Amount" must be a number, not " "`},
+		{"a word", "{{ 'two' }}", 0, `increment amount "two" is not a number`},
+		{"a number", "{{ $json.points }}", 5, ""},
+		{"a number as text", "{{ '5' }}", 5, ""},
+		{"0", "{{ $json.points - 5 }}", 0, ""},
+		{"below 0", "{{ -$json.points }}", -5, ""},
+		{"with a default", "{{ $json.gone ?? 1 }}", 1, ""},
+		{"an empty box", nil, 1, ""},
+	} {
+		amount := test.amount
+		if amount != nil {
+			amount = map[string]any{"mode": "expression", "value": amount}
+		}
+		output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(),
+			datastoreNode(t, datastoreIncrementParams(id, map[string]any{"amount": amount}), nil),
+			workflow.NodeInput{"main": {{JSON: map[string]any{"points": 5.0, "empty": " "}}}}, datastoreRequest())
+		if test.err != "" {
+			if err == nil || !strings.Contains(err.Error(), test.err) {
+				t.Errorf("%s: error = %v, want %s", test.name, err, test.err)
+			}
+			continue
+		}
+		score += test.adds
+		if err != nil || len(output[0]) != 1 || output[0][0].JSON["score"] != score {
+			t.Errorf("%s: %+v, %v, want a score of %v", test.name, output, err, score)
+		}
+	}
+}
+
 func TestDatastoreIncrementNodeAddsAndReturnsTheNewValue(t *testing.T) {
 	t.Parallel()
 	store := datastoreEngine(t)

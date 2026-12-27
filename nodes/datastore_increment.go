@@ -39,9 +39,13 @@ type DatastoreIncrementer interface {
 // written by hand — can carry any JSON type, so the value is coerced
 // tolerantly and refused only when it is genuinely not a number. An absent
 // or blank amount is one, which is the n8n-shaped default the property
-// declares.
-func datastoreIncrementAmount(parameters map[string]any) (float64, error) {
+// declares. One whose expression came to nothing is refused: a missing number
+// of points or pieces would be counted as one.
+func datastoreIncrementAmount(authored, parameters map[string]any) (float64, error) {
 	raw, present := parameters["amount"]
+	if text, isText := raw.(string); holdsExpression(authored["amount"]) && (raw == nil || isText && strings.TrimSpace(text) == "") {
+		return 0, notANumber("Amount", "a number", raw)
+	}
 	if !present || raw == nil {
 		return 1, nil
 	}

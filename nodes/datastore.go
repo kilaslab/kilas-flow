@@ -929,7 +929,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		if column == "" {
 			return nil, fmt.Errorf("increment needs a column to add to")
 		}
-		amount, err := datastoreIncrementAmount(parameters)
+		amount, err := datastoreIncrementAmount(authored, parameters)
 		if err != nil {
 			return nil, err
 		}
