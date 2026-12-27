@@ -726,6 +726,7 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 			if len(blob) > 0 {
 				return failed(protocolViolation("a %s question carrying data", m.Method))
 			}
+			began := time.Now()
 			if _, asked := views[m.Name]; m.Method == methodNode && !asked {
 				giveBack, err := borrowView(calls, host, m.Name, job.Limits.Timeout, deadline)
 				if err != nil {
@@ -735,7 +736,9 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				defer giveBack()
 				borrowed = append(borrowed, giveBack)
 			}
+			waited := time.Since(began)
 			reply, view, err := pool.answer(host, m, views)
+			reply.Waited = waited.Milliseconds()
 			if err == nil {
 				err = pipe.write(reply, view)
 			}

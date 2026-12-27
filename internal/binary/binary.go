@@ -108,6 +108,7 @@ var safeSegment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 type FileStore struct {
 	root     string
 	maxBytes int64
+	settles  bool
 }
 
 var _ Store = (*FileStore)(nil)
@@ -150,7 +151,7 @@ func (store *FileStore) Put(scope Scope, name, mediaType string, body io.Reader)
 	if err != nil {
 		return workflow.BinaryRef{}, fmt.Errorf("create binary payload: %w", err)
 	}
-	written, copyErr := io.Copy(file, io.LimitReader(body, store.maxBytes+1))
+	written, copyErr := store.write(file, io.LimitReader(body, store.maxBytes+1))
 	closeErr := file.Close()
 	if copyErr != nil || closeErr != nil {
 		_ = os.Remove(path)

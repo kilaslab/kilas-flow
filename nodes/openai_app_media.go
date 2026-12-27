@@ -102,43 +102,50 @@ func (executor *AppModelExecutor) appPost(ctx context.Context, ir workflow.IRNod
 	return answer, response.Header, nil
 }
 
-// appReadAudio reads the item's audio binary for an upload to the speech
-// recognition endpoints, refusing a missing field, a non-audio file and a file
-// past the size the provider accepts.
-func appReadAudio(ir workflow.IRNode, request engine.Request, parameters map[string]any, item workflow.Item) ([]byte, workflow.BinaryRef, string, error) {
-	key := strings.TrimSpace(textValue(parameters["binaryInput"], appDefaultOutput))
-	if key == "" {
-		key = appDefaultOutput
-	}
+// appAudioField is the binary field with the recording.
+func appAudioField(parameters map[string]any) string {
+	return firstNonEmpty(strings.TrimSpace(textValue(parameters["binaryInput"], "")), appDefaultOutput)
+}
+
+// appWriteAudio writes the item's audio binary into a form for the speech
+// recognition endpoints, straight from the store, refusing a missing field, a
+// non-audio file and a file past the size the provider accepts.
+func appWriteAudio(ir workflow.IRNode, request engine.Request, parameters map[string]any, item workflow.Item, what string, payload *bytes.Buffer, writer *multipart.Writer) error {
+	key := appAudioField(parameters)
 	reference, ok := item.Binary[key]
 	if !ok {
-		return nil, workflow.BinaryRef{}, "", fmt.Errorf("node %q: reads binary %q, which the item does not carry", ir.Name, key)
+		return fmt.Errorf("node %q: reads binary %q, which the item does not carry", ir.Name, key)
 	}
 	if !strings.HasPrefix(reference.MediaType, "audio/") {
-		return nil, workflow.BinaryRef{}, "", fmt.Errorf("node %q: reads binary %q, which is %q rather than audio",
+		return fmt.Errorf("node %q: reads binary %q, which is %q rather than audio",
 			ir.Name, key, reference.MediaType)
 	}
 	if request.Binaries == nil {
-		return nil, workflow.BinaryRef{}, "", fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, key)
+		return fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, key)
 	}
 	body, resolved, err := request.Binaries.Get(reference.ID)
 	if err != nil {
-		return nil, workflow.BinaryRef{}, "", fmt.Errorf("node %q: read audio %q: %w", ir.Name, key, err)
+		return fmt.Errorf("node %q: read audio %q: %w", ir.Name, key, err)
 	}
-	contents, readErr := io.ReadAll(io.LimitReader(body, maxTranscriptionUploadBytes+1))
-	body.Close()
-	if readErr != nil {
-		return nil, workflow.BinaryRef{}, "", fmt.Errorf("node %q: read audio %q: %w", ir.Name, key, readErr)
-	}
-	if len(contents) > maxTranscriptionUploadBytes {
-		return nil, workflow.BinaryRef{}, "", fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB the speech endpoints accept",
-			ir.Name, key, maxTranscriptionUploadBytes>>20)
-	}
+	defer body.Close()
 	mediaType := resolved.MediaType
 	if mediaType == "" {
 		mediaType = reference.MediaType
 	}
-	return contents, reference, mediaType, nil
+	payload.Grow(int(max(0, min(resolved.Size, maxTranscriptionUploadBytes))) + 4096)
+	file, err := writer.CreateFormFile("file", appAudioFilename(reference, mediaType))
+	if err != nil {
+		return fmt.Errorf("node %q: build the %s request: %w", ir.Name, what, err)
+	}
+	written, err := io.Copy(file, io.LimitReader(body, maxTranscriptionUploadBytes+1))
+	if err != nil {
+		return fmt.Errorf("node %q: read audio %q: %w", ir.Name, key, err)
+	}
+	if written > maxTranscriptionUploadBytes {
+		return fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB the speech endpoints accept",
+			ir.Name, key, maxTranscriptionUploadBytes>>20)
+	}
+	return nil
 }
 
 // recognizeSpeech uploads the item's audio to one of the two speech
@@ -149,18 +156,15 @@ func (executor *AppModelExecutor) recognizeSpeech(ctx context.Context, ir workfl
 	if translate {
 		what, path = "translation", "/audio/translations"
 	}
-	contents, reference, mediaType, err := appReadAudio(ir, request, parameters, item)
-	if err != nil {
-		return workflow.Item{}, err
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	if err := files.Hold(ctx, request.Binaries, 1, maxTranscriptionUploadBytes, attachedFiles(item, appAudioField(parameters))...); err != nil {
+		return workflow.Item{}, fmt.Errorf("node %q: read the audio: %w", ir.Name, err)
 	}
 	var payload bytes.Buffer
 	writer := multipart.NewWriter(&payload)
-	file, err := writer.CreateFormFile("file", appAudioFilename(reference, mediaType))
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: build the %s request: %w", ir.Name, what, err)
-	}
-	if _, err := file.Write(contents); err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: build the %s request: %w", ir.Name, what, err)
+	if err := appWriteAudio(ir, request, parameters, item, what, &payload, writer); err != nil {
+		return workflow.Item{}, err
 	}
 	fields := [][2]string{{"model", bound.name}, {"response_format", "json"}}
 	if !translate {

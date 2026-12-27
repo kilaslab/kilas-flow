@@ -33,7 +33,7 @@ func checkImagePrimitive(primitive string) error {
 // the start out to the end, a line one pixel wide from the start to the end,
 // and a rectangle filled between the two as opposite corners, its corners
 // rounded by the corner radius.
-func drawImagePrimitive(canvas *image.RGBA, fields map[string]any) error {
+func drawImagePrimitive(memory *stepMemory, canvas *image.RGBA, fields map[string]any) error {
 	primitive := textValue(fields["primitive"], editImagePrimitiveRectangle)
 	if err := checkImagePrimitive(primitive); err != nil {
 		return err
@@ -83,6 +83,11 @@ func drawImagePrimitive(canvas *image.RGBA, fields map[string]any) error {
 	if area.Empty() {
 		return nil
 	}
+	mask := 8 * int64(area.Dx()) * int64(area.Dy())
+	if err := memory.take(mask); err != nil {
+		return noRoomForPicture("a shape", area.Dx(), area.Dy(), err)
+	}
+	defer memory.letGo(mask)
 	rasterizer := vector.NewRasterizer(area.Dx(), area.Dy())
 	rasterizer.DrawOp = draw.Over
 	originX, originY := float64(area.Min.X), float64(area.Min.Y)

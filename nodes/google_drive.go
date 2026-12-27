@@ -7,8 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -582,7 +582,9 @@ func (executor *GoogleDriveExecutor) uploadMedia(ctx context.Context, ir workflo
 }
 
 func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	reference, contents, err := driveInputFile(ir, item, request)
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	reference, contents, err := driveInputFile(ctx, &files, ir, item, request)
 	if err != nil {
 		return nil, err
 	}
@@ -622,8 +624,9 @@ func driveFileType(reference workflow.BinaryRef) string {
 	return strings.TrimSpace(mediaType)
 }
 
-// driveInputFile reads the item's file that an upload or an update sends.
-func driveInputFile(ir workflow.IRNode, item workflow.Item, request engine.Request) (workflow.BinaryRef, []byte, error) {
+// driveInputFile reads the item's file that an upload or an update sends. The
+// caller releases files once the bytes are sent.
+func driveInputFile(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, item workflow.Item, request engine.Request) (workflow.BinaryRef, []byte, error) {
 	property := textValue(ir.Parameters["binaryPropertyName"], textValue(ir.Parameters["inputDataFieldName"], "data"))
 	if property == "" {
 		property = "data"
@@ -634,13 +637,16 @@ func driveInputFile(ir workflow.IRNode, item workflow.Item, request engine.Reque
 	if request.Binaries == nil {
 		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: binary storage is not configured", ir.Name)
 	}
+	if err := files.Hold(ctx, request.Binaries, 1, math.MaxInt64, item.Binary[property]); err != nil {
+		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	contents, readErr := func() ([]byte, error) {
-		body, _, err := request.Binaries.Get(item.Binary[property].ID)
+		body, stored, err := request.Binaries.Get(item.Binary[property].ID)
 		if err != nil {
 			return nil, err
 		}
 		defer body.Close()
-		return io.ReadAll(body)
+		return readWhole(body, stored.Size, math.MaxInt64-1)
 	}()
 	if readErr != nil {
 		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: %w", ir.Name, readErr)
@@ -683,7 +689,9 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 		return nil, fmt.Errorf("node %q: fileId is required to update", ir.Name)
 	}
 	if boolValue(ir.Parameters["changeFileContent"]) {
-		reference, contents, err := driveInputFile(ir, item, request)
+		var files engine.HeldFiles
+		defer files.Release(ctx)
+		reference, contents, err := driveInputFile(ctx, &files, ir, item, request)
 		if err != nil {
 			return nil, err
 		}
