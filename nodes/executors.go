@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -708,7 +709,8 @@ func mergeByPosition(streams [][]workflow.Item) []workflow.Item {
 		for _, stream := range streams {
 			row = append(row, stream[index])
 		}
-		combined = append(combined, mergeItems(row))
+		merged, _ := mergeItems(row)
+		combined = append(combined, merged)
 	}
 	return combined
 }
@@ -728,8 +730,8 @@ func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow
 		var crossed []workflow.Item
 		for _, left := range combined {
 			for _, right := range stream {
-				merged := mergeItems([]workflow.Item{left, right})
-				if err := gatherer.Add(runmemory.ItemOf(len(merged.JSON))); err != nil {
+				merged, bytes := mergeItems([]workflow.Item{left, right})
+				if err := gatherer.Add(bytes); err != nil {
 					return nil, err
 				}
 				crossed = append(crossed, merged)
@@ -815,8 +817,8 @@ func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []str
 		}
 		matchedRight[key] = true
 		for _, partner := range partners {
-			merged := mergeItems([]workflow.Item{item, partner})
-			if err := gatherer.Add(runmemory.ItemOf(len(merged.JSON))); err != nil {
+			merged, bytes := mergeItems([]workflow.Item{item, partner})
+			if err := gatherer.Add(bytes); err != nil {
 				return nil, err
 			}
 			combined = append(combined, merged)
@@ -857,13 +859,12 @@ func matchKey(item workflow.Item, fields []string) (string, bool) {
 //
 // Later fields win, which is what "combine" means everywhere else in this
 // product. Binary attachments are carried the same way, so an item that had a
-// photo keeps it through a join.
-func mergeItems(items []workflow.Item) workflow.Item {
-	merged := workflow.Item{JSON: map[string]any{}}
+// photo keeps it through a join. bytes is the memory the new item takes besides
+// what is in its fields.
+func mergeItems(items []workflow.Item) (merged workflow.Item, bytes int64) {
+	merged.JSON = map[string]any{}
 	for _, item := range items {
-		for key, value := range item.JSON {
-			merged.JSON[key] = value
-		}
+		maps.Copy(merged.JSON, item.JSON)
 		for key, reference := range item.Binary {
 			if merged.Binary == nil {
 				merged.Binary = map[string]workflow.BinaryRef{}
@@ -871,6 +872,8 @@ func mergeItems(items []workflow.Item) workflow.Item {
 			merged.Binary[key] = reference
 		}
 	}
+	bytes = int64((len(merged.Binary)+7)/8) * filesBytes
+	bytes += runmemory.ItemOf(len(merged.JSON))
 	// The correspondence between a combined item and any one of its sources is
 	// genuinely unknown, and saying so is better than pointing at the first.
 	// What is known is each item it was made from, which is n8n's pairedItem
@@ -882,15 +885,21 @@ func mergeItems(items []workflow.Item) workflow.Item {
 	from := make([]workflow.ItemRef, 0, len(items))
 	for _, item := range items {
 		if item.Paired == nil || len(item.Paired.From) == 0 {
-			return merged
+			return merged, bytes
 		}
 		from = append(from, item.Paired.From...)
 	}
 	if len(from) > 0 {
 		merged.Paired = &workflow.PairedItem{Lost: true, From: from}
 	}
-	return merged
+	return merged, bytes + int64(len(from))*itemRefBytes
 }
+
+// itemRefBytes is one of the places an item comes from, with room for the list to grow.
+const itemRefBytes = 128
+
+// filesBytes is a list of files with room for eight.
+const filesBytes = 720
 
 func splitFieldList(value string) []string {
 	fields := make([]string, 0, 2)
