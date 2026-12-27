@@ -100,12 +100,14 @@ func newFastRecorder(store finishedRunStore, healthy func(context.Context) bool,
 // ends when a shutdown may wait no longer: the run is in the backlog then, and
 // close writes it or counts it as lost.
 func (recorder *fastRecorder) add(ctx context.Context, run repository.FinishedRun, now bool) {
-	recorder.addThen(ctx, run, now, nil)
+	recorder.addThen(ctx, run, now, nil, nil)
 }
 
 // addThen is add with something to do once the run is stored, or given up on,
 // and reports whether that is so by now. It is not known without now set.
-func (recorder *fastRecorder) addThen(ctx context.Context, run repository.FinishedRun, now bool, done func()) bool {
+// taken, if set, is called once the run is in the backlog: until then its
+// caller holds a place, which bounds how many wait for room.
+func (recorder *fastRecorder) addThen(ctx context.Context, run repository.FinishedRun, now bool, taken, done func()) bool {
 	entry := pendingRun{run: run, size: sizeOf(run), done: done}
 	if now {
 		entry.written = make(chan struct{})
@@ -130,6 +132,9 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	recorder.mu.Unlock()
 	if full || now {
 		recorder.wake()
+	}
+	if taken != nil {
+		taken()
 	}
 	if now {
 		select {

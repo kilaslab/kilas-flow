@@ -366,7 +366,7 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 	defer service.rescue(run.FastRun, run.record, func(record execution.Record) {
 		run.count()
 		if !run.stored {
-			service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Keep: true}, false, nil)
+			service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Keep: true}, false, nil, nil)
 			return
 		}
 		defer run.letGo()
@@ -501,7 +501,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		close(run.done)
 	}
 	// One with much data keeps its place and its memory until it is written.
-	service.inline.recorder.addThen(ctx, finished, outcome.reports || result.memory.large(), nil)
+	service.inline.recorder.addThen(ctx, finished, outcome.reports || result.memory.large(), nil, nil)
 	service.unwritten.handedOver(run.FastRun)
 	if outcome.reports {
 		// The caller hears of a failure that somebody is told about once it is
@@ -524,7 +524,7 @@ func (run *inlineRun) refuse(ctx context.Context, cause error) {
 		return
 	}
 	record.LeaseOwner, record.Input = service.inline.leases.owner, nil
-	service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Withdrawn: true}, false, nil)
+	service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Withdrawn: true}, false, nil, nil)
 }
 
 // settleStored writes the outcome of a run that has a row, and only then acts
@@ -533,12 +533,13 @@ func (run *inlineRun) refuse(ctx context.Context, cause error) {
 func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome, finished repository.FinishedRun, place *runPlace) {
 	var status execution.Status
 	finished.Settled = &status
+	var taken func()
 	if !outcome.reports {
 		// Nothing of the workflow runs any more, so the next run need not wait
-		// for the write.
-		place.free()
+		// for the write, only for this one to have room in the backlog.
+		taken = place.free
 	}
-	if !run.service.inline.recorder.addThen(ctx, finished, true, run.letGo) || status == "" {
+	if !run.service.inline.recorder.addThen(ctx, finished, true, taken, run.letGo) || status == "" {
 		// Not this process's to tell. A caller still waiting is answered from
 		// the row, by whoever ends it.
 		run.parked = true
