@@ -326,8 +326,9 @@ func (r *regexReader) count() (least, most int, counted bool) {
 	if r.accept("{") {
 		if least, counted = number(); counted {
 			if most = least; r.accept(",") {
-				if most, counted = number(); !counted {
-					most, counted = -1, true
+				var bounded bool
+				if most, bounded = number(); !bounded {
+					most = -1
 				}
 			}
 			if r.accept("}") {

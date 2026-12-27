@@ -283,7 +283,14 @@ func (m *matcher) from(at int) ([]int, error) {
 		// The character before counts as one byte.
 		base--
 	}
+	// The library keeps where every group began and ended for each part that is in
+	// question, at this character and at the next one.
+	room := times(m.pattern.parts, 16*(2+len(m.pattern.names)))
+	if err := m.e.hold(room); err != nil {
+		return nil, err
+	}
 	found := expression.FindReaderSubmatchIndex(&m.reader)
+	m.e.live -= room
 	if err := m.reader.settle(); err != nil {
 		return nil, err
 	}

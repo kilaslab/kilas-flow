@@ -98,6 +98,9 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"JSON in JSON by name", small, "$json.rows.reduce(JSON.stringify).length", stopped},
 		{"a separator", small, "$json.rows.map(c => $json.text).join($json.text + $json.text).length", stopped},
 		{"a separator in a list", many, "$json.rows.join([$json.text]).length", stopped},
+		// A pattern whose groups and parts take the memory, not its text.
+		{"a pattern of many groups", small, "/" + strings.Repeat("()", 990) + strings.Repeat("(?:x?){950}", 30) + "q/.test('x')", memory},
+		{"a pattern of many groups in replace", small, "'xy'.replace(/y" + strings.Repeat("()", 990) + strings.Repeat("(?:x?){950}", 30) + "q/g, '')", memory},
 		{"a replacement in a list", small, "$json.text.replaceAll('x', [$json.text]).length", stopped},
 		// Lists that grow, or are kept.
 		{"pieces of long texts", many, "[" + halves + "].map(t => $json.rows.map(r => (t + r)" + cuts + ")).length", steps},
