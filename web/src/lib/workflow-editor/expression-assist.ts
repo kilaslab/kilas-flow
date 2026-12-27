@@ -27,6 +27,9 @@ export function nodeReference(name: string): string {
 	return `$('${name.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}')`;
 }
 
+/** What the server lists that is written with `new`. */
+const CONSTRUCTORS = new Set(['Array', 'Date', 'RegExp', 'Set']);
+
 /**
  * Completion candidates for a template prefix: served roots first, then
  * upstream node names as `$('Name')`, then `$json` field paths. Matching
@@ -55,7 +58,7 @@ export function expressionCompletions(
 		insert: ` $json.${path} `,
 		detail: m.properties_suggest_field()
 	}));
-	const functionCandidates = functions.map((name) => ({ insert: `${name}()`, detail: m.properties_suggest_function() }));
+	const functionCandidates = functions.map((name) => ({ insert: CONSTRUCTORS.has(name) ? `new ${name}()` : `${name}()`, detail: m.properties_suggest_function() }));
 	// The step's own input first: it is what most expressions read, and the
 	// list shows only its first few rows.
 	return [

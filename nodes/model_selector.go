@@ -236,6 +236,7 @@ func chooseModel(parameters map[string]any, count int, scope expression.Context)
 	}
 	// The labels name places in the parameters of the node that asks.
 	scope.ParameterLabel = nil
+	scope.KeepUndefined = true
 	for index, written := range rules {
 		// One rule at a time: a rule after the one that matches is not read,
 		// so an expression in it cannot fail the item.

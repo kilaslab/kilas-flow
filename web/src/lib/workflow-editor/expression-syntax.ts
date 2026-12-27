@@ -2,14 +2,16 @@ import { javascriptLanguage } from '@codemirror/lang-javascript';
 
 import * as m from '#lib/paraglide/messages.js';
 
+import { Slashes } from './expression-slashes';
+
 /**
  * The problem with one `{{ … }}` body that is not a JavaScript expression, read
  * by the Lezer parser the code editor already ships, so no second grammar is
  * kept here.
  *
  * The server's parser (internal/expression/parser.go) is the authority, and it
- * reads a subset of JavaScript: no statements, comments, regular expressions,
- * `typeof` or assignment. A body that subset refuses but JavaScript allows is
+ * reads a subset of JavaScript: no assignment, no loops, and statements only
+ * inside a function. A body that subset refuses but JavaScript allows is
  * not flagged here; `workflow validate` names it. The badge is only for a
  * body that is not JavaScript at all, which the server refuses too.
  *
@@ -78,10 +80,24 @@ function uncachedOffset(body: string): number | null {
 	let end = body.length;
 	while (SERVER_SPACE.test(body[end - 1])) end--;
 	const trimmed = body.slice(start, end);
-	const at = firstErrorOffset(trimmed);
-	if (at === null || serverOnlyShape(trimmed)) return null;
+	// The server lets an expression end with a `;`.
+	const at = firstErrorOffset(trimmed.replace(/(?:\s*;)+$/, ''));
+	if (at === null || serverOnlyShape(trimmed) || onlySeparators(trimmed, at)) return null;
 	// An error at the end of what the server reads is at the end of the body.
-	return at === trimmed.length ? body.length : start + at;
+	return trimmed.slice(at).replace(/^[\s;]+$/, '') === '' ? body.length : start + at;
+}
+
+/** Whether nothing but `;` and comments is left from `at` on. */
+function onlySeparators(body: string, at: number): boolean {
+	if (body[at] !== ';') return false;
+	const slashes = new Slashes(body);
+	for (let index = at; index < body.length; index++) {
+		if (/[;\s]/.test(body[index])) continue;
+		if (body[index] !== '/') return false;
+		index = slashes.skip(index);
+		if (index < 0) return false;
+	}
+	return true;
 }
 
 const parser = javascriptLanguage.parser.configure({ top: 'SingleExpression' });
@@ -104,7 +120,7 @@ type Token = { kind: 'number' | 'string' | 'template' | 'ident' | 'punct'; text:
 
 /** Ordered longest first, as the server's multiCharacterOperators. */
 const OPERATORS = ['...', '===', '!==', '?.', '??', '=>', '==', '!=', '<=', '>=', '&&', '||'];
-const SINGLE = '+-*/%!<>()[]{}.?:,';
+const SINGLE = '+-*/%!<>()[]{}.?:,;=';
 
 /**
  * Words JavaScript reserves that the server reads as plain names. A body that
@@ -173,9 +189,18 @@ const MAX_TEMPLATE_NESTING = 32;
  */
 function lex(source: string, depth = 0): Token[] | null {
 	const tokens: Token[] = [];
+	const slashes = new Slashes(source);
 	let position = 0;
 	while (position < source.length) {
 		const char = source[position];
+		if (char === '/') {
+			const last = slashes.skip(position);
+			if (last >= 0) {
+				if (!/[/*]/.test(source[position + 1])) tokens.push({ kind: 'string', text: source.slice(position, last + 1), at: position });
+				position = last + 1;
+				continue;
+			}
+		}
 		if (char === ' ' || char === '\t' || char === '\n' || char === '\r') {
 			position++;
 		} else if (char >= '0' && char <= '9') {
@@ -280,9 +305,12 @@ function templateEnd(source: string, position: number, tokens: Token[], depth: n
  */
 function interpolationEnd(source: string, position: number, depth: number): number {
 	let braces = 1;
+	const slashes = new Slashes(source, position);
 	for (let index = position; index < source.length; index++) {
 		const char = source[index];
-		if (char === '{') {
+		if (char === '/') {
+			index = Math.max(index, slashes.skip(index));
+		} else if (char === '{') {
 			braces++;
 		} else if (char === '}') {
 			braces--;

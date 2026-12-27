@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -484,10 +485,18 @@ func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Req
 		Wait: mode != subworkflowFireAndForget && mode != subworkflowDetached,
 		Key:  fmt.Sprintf("%s/%d/%d", ir.ID, request.RunIndex, index),
 	})
-	if err != nil {
+	var failed *engine.SubworkflowError
+	switch {
+	case err == nil:
+		return result.Items, nil
+	case !errors.As(err, &failed) && errors.Is(err, repository.ErrNotFound):
+		// The lookup's own words are about a record, which tells the author
+		// nothing. A sub-workflow that ran and could not find something keeps
+		// its own error.
+		return nil, fmt.Errorf("node %q: the sub-workflow %q is not active, or it no longer exists. Activate it, or choose another one", ir.Name, target)
+	default:
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return result.Items, nil
 }
 
 // NamesCallFiles reports whether the input of a run of a called workflow can name the

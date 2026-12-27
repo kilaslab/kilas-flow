@@ -327,10 +327,14 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 	return invalidProblem(err, err.Error())
 }
 
+// scheduleResource is a schedule as the API shows it. A Schedule node's row
+// keeps its zone beside the expression, so the expression goes out with the zone
+// in front of it, which is how a caller writes one. Without it, 09:00 in Jakarta
+// read as 09:00 UTC, and became that when the caller sent the schedule back.
 func scheduleResource(schedule repository.Schedule) ScheduleResource {
 	return ScheduleResource{
 		ID: schedule.ID, WorkflowID: schedule.WorkflowID, NodeID: schedule.NodeID,
-		Cron: schedule.Cron, Active: schedule.Active,
+		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Active: schedule.Active,
 		LastRunAt: schedule.LastRunAt, NextRunAt: schedule.NextRunAt,
 		CreatedAt: schedule.CreatedAt, UpdatedAt: schedule.UpdatedAt,
 	}

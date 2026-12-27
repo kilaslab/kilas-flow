@@ -163,6 +163,26 @@ func TestSlackReadsAThreadsRepliesByCursor(t *testing.T) {
 	}
 }
 
+// A history bound with no offset is a time in the workflow's zone, as in every
+// other date the workflow reads.
+func TestSlackHistoryBoundsAreInTheWorkflowsZone(t *testing.T) {
+	t.Parallel()
+	stub := newChatStub(t, func(chatCall) (int, string) { return http.StatusOK, `{"ok":true,"messages":[]}` })
+	request := slackBot(stub)
+	request.Workflow.Timezone = "Asia/Jakarta"
+	_, err := nodes.NewSlackExecutorAt(stub.policy(t), stub.URL).Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackCredentialType, map[string]any{
+		"resource": "channel", "operation": "history", "channelId": "C0123456789",
+		"filters": map[string]any{"oldest": "2026-12-26T07:00:00", "latest": "2026-12-26T01:00:00Z"},
+	}), oneItem(), request)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	query := stub.received()[0].Query
+	if query.Get("oldest") != "1798243200.000000" || query.Get("latest") != "1798246800.000000" {
+		t.Errorf("bounds = %s to %s, want midnight and one o'clock UTC", query.Get("oldest"), query.Get("latest"))
+	}
+}
+
 // Message search goes to search.messages with the OAuth credential's user
 // token, never its bot token, pages by Slack's page number up to the limit,
 // and writes the channels and the sort the way Slack's search reads them.
@@ -197,8 +217,8 @@ func TestSlackSearchSendsTheUserTokenAndPagesToTheLimit(t *testing.T) {
 			t.Fatalf("call %d query = %v", index, call.Query)
 		}
 	}
-	if calls[0].Query.Get("count") != "3" || calls[0].Query.Get("page") != "1" || calls[1].Query.Get("count") != "1" || calls[1].Query.Get("page") != "2" {
-		t.Fatalf("paging = %v then %v, want 3 on page 1 and the one still wanted on page 2", calls[0].Query, calls[1].Query)
+	if calls[0].Query.Get("count") != "3" || calls[0].Query.Get("page") != "1" || calls[1].Query.Get("count") != "3" || calls[1].Query.Get("page") != "2" {
+		t.Fatalf("paging = %v then %v, want pages of one size, since Slack counts its pages in it", calls[0].Query, calls[1].Query)
 	}
 
 	// Relevance is Slack's score sort; Return All stops at the last page.

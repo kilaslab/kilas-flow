@@ -2410,6 +2410,15 @@ func TestChainSendsTheItemsImagesToTheModel(t *testing.T) {
 	if turn := promptContents(t, off)[0]; turn["content"] != "hi" {
 		t.Fatalf("content = %#v, want no image parts when the flag is off", turn["content"])
 	}
+
+	// A chat message may be a picture and no text at all.
+	alone := promptContents(t, runVisionChain(t, map[string]any{"promptType": "define", "text": ""}, item, store))
+	if len(alone) != 1 {
+		t.Fatalf("messages = %#v, want one user turn", alone)
+	}
+	if text, urls := imageParts(t, alone[0]); text != "" || len(urls) != 1 {
+		t.Fatalf("turn = %q %v, want the picture on its own", text, urls)
+	}
 }
 
 // TestChainSendsImageRows: n8n's chain takes Image (Binary) and Image (URL)

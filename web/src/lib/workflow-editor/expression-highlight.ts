@@ -22,7 +22,7 @@ const parser = javascriptLanguage.parser.configure({ top: 'SingleExpression' });
 const highlighter = tagHighlighter([
 	{ tag: [tags.variableName, tags.definition(tags.variableName), tags.propertyName, tags.definition(tags.propertyName)], class: 'data' },
 	{ tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], class: 'function' },
-	{ tag: [tags.string, tags.special(tags.string)], class: 'string' },
+	{ tag: [tags.string, tags.special(tags.string), tags.regexp], class: 'string' },
 	{ tag: [tags.number, tags.bool, tags.null], class: 'literal' },
 	{ tag: [tags.keyword, tags.self], class: 'keyword' }
 ]);

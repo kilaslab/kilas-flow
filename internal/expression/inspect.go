@@ -328,6 +328,80 @@ func (walker nameWalker) walk(tree node) {
 		}
 	case spreadNode:
 		walker.walk(typed.value)
+	default:
+		walker.walkPart(tree)
+	}
+}
+
+// within walks something with more names in scope.
+func (walker nameWalker) within(names []string, walk func()) {
+	for _, name := range names {
+		walker.bound[name]++
+	}
+	walk()
+	for _, name := range names {
+		walker.bound[name]--
+	}
+}
+
+// walkPart is walk for the nodes that few expressions have (see syntax.go).
+func (walker nameWalker) walkPart(tree node) {
+	switch typed := tree.(type) {
+	case listPartsNode:
+		for _, element := range typed.elements {
+			walker.walk(element)
+		}
+	case objectPartsNode:
+		for _, part := range typed.parts {
+			if part.computed != nil {
+				walker.walk(part.computed)
+			}
+			walker.walk(part.value)
+		}
+	case typeofNode:
+		// A name that means nothing is undefined there, and no error.
+		if name, ok := typed.operand.(identNode); !ok || strings.HasPrefix(name.name, "$") {
+			walker.walk(typed.operand)
+		}
+	case newDateNode:
+		for _, argument := range typed.args {
+			walker.walk(argument)
+		}
+	case newPatternNode:
+		for _, argument := range typed.args {
+			walker.walk(argument)
+		}
+	case setNode:
+		walker.walk(typed.values)
+	case arrayOfNode:
+		walker.walk(typed.length)
+	case apartNode:
+		walker.within(typed.names, func() {
+			for _, pattern := range typed.patterns {
+				pattern.walk(walker.maybe)
+			}
+			walker.walk(typed.body)
+		})
+	case *blockNode:
+		walker.within(typed.names, func() {
+			for _, statement := range typed.statements {
+				walker.maybe(statement)
+			}
+		})
+	case declareNode:
+		walker.walk(typed.value)
+		typed.to.walk(walker.maybe)
+	case returnNode:
+		walker.walk(typed.value)
+	case changeNode:
+		walker.walk(typed.call)
+	case ifNode:
+		walker.walk(typed.test)
+		for _, branch := range []node{typed.then, typed.otherwise} {
+			if branch != nil {
+				walker.maybe(branch)
+			}
+		}
 	}
 }
 

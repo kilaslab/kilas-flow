@@ -66,6 +66,16 @@ func (output *outputSize) add(value any, depth int, asJSON bool) error {
 	case nil, bool, namespaceValue:
 	case undefinedValue, closure, lineageError:
 		output.special = true
+	case *jsDate:
+		output.special = true
+		if own += numberOutput; !asJSON {
+			if err := typed.writable(); err != nil {
+				return err
+			}
+		}
+	case *pattern:
+		output.special = true
+		own += 2 * len(typed.source)
 	case []any:
 		own = collectionSize + 2*depth*output.indent
 		// Go writes a list that was never made as null.
@@ -254,6 +264,11 @@ func (e *evaluator) text(value any) (string, error) {
 	case string:
 		return typed, nil
 	case float64, nil, undefinedValue, bool, int, int64, dateValue, time.Time, namespaceValue, closure:
+		return jsString(value), nil
+	case *jsDate:
+		if err := typed.writable(); err != nil {
+			return "", err
+		}
 		return jsString(value), nil
 	}
 	output, err := e.output(value, false, 0)

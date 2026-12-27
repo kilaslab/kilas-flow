@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"fmt"
 	"math/rand"
 	"reflect"
 	"strings"
@@ -216,5 +217,41 @@ func TestTokenSplitterBoundaries(t *testing.T) {
 	// The text fits one chunk exactly: one chunk, not a trailing empty one.
 	if got := nodes.SplitTokensForTest("one two", 3, 1); !reflect.DeepEqual(got, []string{"one two"}) {
 		t.Errorf("one chunk = %q", got)
+	}
+}
+
+// The overlap is repeated once, in whole words, and stays inside the chunk:
+// it was added again for every kind of separator the text was tried at, joined
+// to the next word, on top of a full chunk.
+func TestRecursiveSplitterRepeatsTheOverlapOnceAndKeepsToTheSize(t *testing.T) {
+	words := make([]string, 60)
+	for index := range words {
+		words[index] = fmt.Sprintf("w%02d", index)
+	}
+	chunks := nodes.SplitRecursiveForTest(strings.Join(words, " "), 60, 20)
+	want := []string{
+		strings.Join(words[0:15], " "), strings.Join(words[10:25], " "), strings.Join(words[20:35], " "),
+		strings.Join(words[30:45], " "), strings.Join(words[40:55], " "), strings.Join(words[50:60], " "),
+	}
+	if !reflect.DeepEqual(chunks, want) {
+		t.Errorf("chunks = %q, want %q", chunks, want)
+	}
+}
+
+func TestRecursiveSplitterKeepsWhatStoodBetweenThePieces(t *testing.T) {
+	long := strings.Repeat("long ", 12) + "end"
+	chunks := nodes.SplitRecursiveForTest("One.\n\nTwo.\n\nThree is here.\n\n"+long+"\n\nLast.\n\nBye.", 30, 12)
+	want := []string{
+		"One.\n\nTwo.\n\nThree is here.",
+		"long long long long long long", "long long long long long long", "long long long long end",
+		"Last.\n\nBye.",
+	}
+	if !reflect.DeepEqual(chunks, want) {
+		t.Errorf("chunks = %q, want %q", chunks, want)
+	}
+	for _, chunk := range chunks {
+		if len(chunk) > 30 {
+			t.Errorf("chunk %q is longer than its size", chunk)
+		}
 	}
 }
