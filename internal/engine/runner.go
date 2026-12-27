@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
@@ -2061,7 +2062,7 @@ func (state *runState) otherEnds(graph preparedGraph, nodeID string) func() int6
 		size := int64(0)
 		for ended, output := range state.result.Output {
 			if ended != nodeID {
-				size += outputRoom(output)
+				size += state.memory.roomOf(output)
 			}
 		}
 		return size
@@ -2254,6 +2255,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 			}
 		}
 		step.End()
+		awaiting.Kept(ctx)
 		err = secrets.scrub(err)
 		if refused := state.memory.turnedAway(); refused != nil {
 			output, err = nil, refused
@@ -2885,7 +2887,7 @@ func nodeContext(parent context.Context, node workflow.IRNode) (context.Context,
 		return parent, func() {}, 0, nil
 	}
 	timeout := time.Duration(seconds * float64(time.Second))
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := awaiting.Limit(parent, timeout)
 	return ctx, cancel, timeout, nil
 }
 
@@ -3342,17 +3344,7 @@ func retryPolicy(settings map[string]any) retry {
 // sleepBetweenAttempts waits, and reports false when the execution was
 // cancelled instead — a retry loop must not outlive the run it belongs to.
 func sleepBetweenAttempts(ctx context.Context, wait time.Duration) bool {
-	if wait <= 0 {
-		return ctx.Err() == nil
-	}
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+	return awaiting.Pause(ctx, wait) == nil
 }
 
 // ErrorItemKey is the field a tolerated failure writes on each item it emits.

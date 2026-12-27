@@ -119,20 +119,8 @@ func scenarios() []scenario {
 			},
 		},
 		{
-			name: "kill-big-pauses", breaks: "SIGKILL of the only process, eight times, while runs with much data pause and go on", kills: true, big: true,
-			act: func(ctx context.Context, bench *bench) error {
-				for range 8 {
-					pause(ctx, 3*time.Second+rand.N(time.Second))
-					if len(bench.Processes()) == 0 {
-						return errors.New("the server had ended by itself")
-					}
-					bench.Kill()
-					if err := bench.Start(ctx, bench.binary); err != nil {
-						return err
-					}
-				}
-				return nil
-			},
+			name: "kill-big-pauses", breaks: "SIGKILL of the only process, eight times and until one has met a run with much data at work, while such runs pause and go on", kills: true, big: true,
+			act: killBigRuns(8),
 		},
 		{
 			name: "restart-server", breaks: "the only process is stopped and started again, six times",
@@ -171,19 +159,8 @@ func scenarios() []scenario {
 			},
 		},
 		{
-			name: "kill-big-pauses-on-workers", breaks: "SIGKILL of one worker of two, ten times, while runs with much data pause and go on", postgres: true, workers: 2, kills: true, big: true,
-			act: func(ctx context.Context, bench *bench) error {
-				for range 10 {
-					pause(ctx, 3*time.Second+rand.N(time.Second))
-					processes := slices.DeleteFunc(bench.Processes(), func(process *Process) bool { return process.Role == "api" })
-					victim := processes[rand.IntN(len(processes))]
-					victim.Kill()
-					if err := bench.replace(ctx, victim); err != nil {
-						return err
-					}
-				}
-				return nil
-			},
+			name: "kill-big-pauses-on-workers", breaks: "SIGKILL of one worker of two, ten times and until one has met a run with much data at work, while such runs pause and go on", postgres: true, workers: 2, kills: true, big: true,
+			act: killBigRuns(10),
 		},
 		{
 			name: "crash-database", breaks: "PostgreSQL crashes four times and is away for three seconds each", postgres: true, workers: 2, starves: true,
@@ -357,6 +334,57 @@ func scenarios() []scenario {
 			name: "memory-many-runs", breaks: "30 runs of 12,000 items each start at once, on a server with the memory settings of a 512 MB container", postgres: true, little: true, prepare: smallContainer, act: startManyRuns,
 		},
 	}
+}
+
+// mostKills is after how many kills killBigRuns gives up. A kill meets a run with much
+// data in about one of four.
+const mostKills = 40
+
+// killBigRuns kills the only process, or one worker, so many times, and goes on until a
+// kill has met a run with much data at work. Such a run pauses most of the time.
+func killBigRuns(times int) func(ctx context.Context, bench *bench) error {
+	return func(ctx context.Context, bench *bench) error {
+		met := 0
+		for kills := 0; kills < times || met == 0; kills++ {
+			if kills == mostKills {
+				return fmt.Errorf("none of %d kills met a run with much data", kills)
+			}
+			pause(ctx, 3*time.Second+rand.N(time.Second))
+			victims := bench.Processes()
+			if bench.Split {
+				victims = slices.DeleteFunc(victims, func(process *Process) bool { return process.Role == "api" })
+			}
+			if len(victims) == 0 {
+				return errors.New("the server had ended by itself")
+			}
+			victim := victims[rand.IntN(len(victims))]
+			victim.Kill()
+			if err := bench.replace(ctx, victim); err != nil {
+				return err
+			}
+			// After that, so that the new process finds SQLite as the dead one left it. The
+			// runs stay with the dead process until its leases are over.
+			cut, err := bench.cutOff(ctx, victim)
+			if err != nil {
+				return err
+			}
+			met += cut
+		}
+		bench.report.Facts["bigRunsMet"] = met
+		return nil
+	}
+}
+
+// cutOff is how many runs with much data a dead process was at work on.
+func (bench *bench) cutOff(ctx context.Context, victim *Process) (int, error) {
+	db, err := bench.openDatabase()
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	// The name of a worker has the process in it, eight random hex digits, and a number.
+	runs, err := column(ctx, db, fmt.Sprintf("SELECT id FROM executions WHERE status = 'running' AND workflow_id = '%s' AND lease_owner LIKE '%%-%d-________-%%'", bench.tenant.Workflows["much"], victim.PID()))
+	return len(runs), err
 }
 
 // long are expressions past what the server reads, by what makes them long, and

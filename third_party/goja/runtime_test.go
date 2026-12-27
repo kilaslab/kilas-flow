@@ -1385,13 +1385,10 @@ func TestSortComparatorReturnValueNegZero(t *testing.T) {
 	const SCRIPT = `
 	var a = [2, 1];
 	a.sort( function(a, b) { return a > b ? 0 : -0; } );
-	for (var i = 1; i < a.length; i++) {
-		if (a[i] < a[i-1]) {
-			throw new Error("Array is not sorted: " + a);
-		}
-	}
+	a.join();
 	`
-	testScript(SCRIPT, _undefined, t)
+	// -0 is 0: the two count as equal and stay in their order.
+	testScript(SCRIPT, asciiString("2,1"), t)
 }
 
 func TestNilApplyArg(t *testing.T) {
