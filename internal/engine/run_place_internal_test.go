@@ -24,8 +24,8 @@ func placeFor(t *testing.T, slots *fastSlots, tenant, workflow string) *runPlace
 // empty fails unless every place is free and nobody is known any more.
 func (slots *fastSlots) empty(t *testing.T, places int) {
 	t.Helper()
-	if slots.free != places || slots.away != 0 || len(slots.returning) != 0 || len(slots.tenants) != 0 {
-		t.Errorf("after everybody left: %d places are free, %d runs are away, %d come back, and there are %d tenants", slots.free, slots.away, len(slots.returning), len(slots.tenants))
+	if slots.free != places || slots.away != 0 || slots.out != 0 || len(slots.returning) != 0 || len(slots.tenants) != 0 {
+		t.Errorf("after everybody left: %d places are free, %d and %d runs are away, %d come back, and there are %d tenants", slots.free, slots.away, slots.out, len(slots.returning), len(slots.tenants))
 	}
 }
 
@@ -465,7 +465,7 @@ func TestNoRunBeginsWhileManyAreAway(t *testing.T) {
 			t.Fatalf("with %d runs away another began, or a place is not free", slots.away)
 		}
 		backs[0]()
-		if !places[0].held {
+		if places[0].is != placed {
 			t.Fatal("a run that was away has no place again")
 		}
 		// It may leave once more, and the next one comes back.
