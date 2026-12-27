@@ -240,7 +240,12 @@ func TestAPatternHasASize(t *testing.T) {
 		}, conditions.Options{})
 		return err
 	}
+	apart := ""
+	for letter := rune(0x100); letter < 0x1100; letter += 2 {
+		apart += string(letter)
+	}
 	for name, pattern := range map[string]string{
+		"many ranges":          "^(?:[" + apart + "]){1000}",
 		"counts":               strings.Repeat("(?:x?"+strings.Repeat("a", 100)+"){1000}", 2),
 		"ranges":               strings.Repeat("[B-\U0001E900]", 200),
 		"groups of characters": strings.Repeat(`\pL`, 5000),

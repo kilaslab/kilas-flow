@@ -157,6 +157,11 @@ func sizeOfPattern(tree *syntax.Regexp) int {
 	if tree.Op == syntax.OpLiteral {
 		size = len(tree.Rune)
 	}
+	if tree.Op == syntax.OpCharClass {
+		// Go copies the ranges of a class for every place it stands in, for a pattern
+		// that begins with `^`: sixteen take as much as a part.
+		size += len(tree.Rune) / 32
+	}
 	for _, sub := range tree.Sub {
 		size += sizeOfPattern(sub)
 	}
