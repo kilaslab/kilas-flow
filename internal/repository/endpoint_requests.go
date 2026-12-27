@@ -532,9 +532,7 @@ func (store *GORMEndpointRequestStore) PruneEndpointRequests(ctx context.Context
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
-		ids := store.db.WithContext(ctx).Model(&endpointRequestModel{}).
-			Select("id").Where("requested_at < ?", before.UTC()).Order("id").Limit(batch)
-		result := store.db.WithContext(ctx).Where("id IN (?)", ids).Delete(&endpointRequestModel{})
+		result := deleteOldEndpointRequests(store.db.WithContext(ctx), before, batch)
 		if result.Error != nil {
 			return total, fmt.Errorf("prune endpoint requests: %w", result.Error)
 		}
@@ -543,6 +541,15 @@ func (store *GORMEndpointRequestStore) PruneEndpointRequests(ctx context.Context
 			return total, nil
 		}
 	}
+}
+
+// deleteOldEndpointRequests deletes the oldest requests from before a time. Taken in the
+// order of their numbers, SQLite would read the whole log to find them, also when there
+// are none, and nobody else could write until it has.
+func deleteOldEndpointRequests(tx *gorm.DB, before time.Time, limit int) *gorm.DB {
+	ids := tx.Session(&gorm.Session{}).Model(&endpointRequestModel{}).
+		Select("id").Where("requested_at < ?", before.UTC()).Order("requested_at").Limit(limit)
+	return tx.Where("id IN (?)", ids).Delete(&endpointRequestModel{})
 }
 
 // clipRunes keeps at most limit runes of value, so a row never fails on a

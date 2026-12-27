@@ -63,6 +63,9 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 		{"the node runs of a tenant", "uidx_node_runs_", func(tx *gorm.DB) *gorm.DB {
 			return nodeRunsOf(tx, "tenant").Delete(&executionNodeRunModel{})
 		}},
+		{"the old requests of the endpoint log", "idx_endpoint_requests_time", func(tx *gorm.DB) *gorm.DB {
+			return deleteOldEndpointRequests(tx, time.Now(), 1000)
+		}},
 	} {
 		t.Run(statement.name, func(t *testing.T) {
 			sql := db.DB.ToSQL(statement.build)
@@ -72,7 +75,7 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 			}
 			for _, step := range steps {
 				t.Log(step.Detail)
-				if strings.Contains(step.Detail, "SCAN executions") || strings.Contains(step.Detail, "SCAN execution_waits") || strings.Contains(step.Detail, "SCAN execution_node_runs") || strings.Contains(step.Detail, "idx_executions_status_started") {
+				if strings.Contains(step.Detail, "SCAN endpoint_requests") || strings.Contains(step.Detail, "SCAN executions") || strings.Contains(step.Detail, "SCAN execution_waits") || strings.Contains(step.Detail, "SCAN execution_node_runs") || strings.Contains(step.Detail, "idx_executions_status_started") {
 					t.Errorf("the plan reads the whole history: %s", step.Detail)
 				}
 			}
