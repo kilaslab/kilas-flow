@@ -109,6 +109,51 @@ func TestExtractFromFileReadsTextAndJSON(t *testing.T) {
 	}
 }
 
+// A field that the item does not have stands for its only file, and never for one of
+// several: that was another one from run to run.
+func TestAFieldThatIsNotThereIsNotAnyOfTheItemsFiles(t *testing.T) {
+	t.Parallel()
+
+	store := binaryStore(t)
+	files := map[string]workflow.BinaryRef{}
+	for _, name := range []string{"terms", "invoice"} {
+		file, err := store.Put(name+".html", "text/html", strings.NewReader("<p>"+name+"</p>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = file
+	}
+	for name, read := range map[string]func(files map[string]workflow.BinaryRef) (any, error){
+		"Extract From File": func(files map[string]workflow.BinaryRef) (any, error) {
+			out, err := engine.ExecutorFunc(nodes.ExecuteExtractFromFileForTest).Execute(context.Background(), workflow.IRNode{Name: "x", Parameters: map[string]any{"operation": "text"}},
+				workflow.NodeInput{"main": {{Binary: files}}}, engine.Request{Binaries: store})
+			if err != nil {
+				return nil, err
+			}
+			return out[0][0].JSON["text"], nil
+		},
+		"HTML": func(files map[string]workflow.BinaryRef) (any, error) {
+			out, err := runHTMLErr(t, store, map[string]any{
+				"operation": "extractHtmlContent", "sourceData": "binary",
+				"extractionValues": extractionRows(map[string]any{"key": "p", "cssSelector": "p"}),
+			}, workflow.Item{Binary: files})
+			if err != nil {
+				return nil, err
+			}
+			return out[0].JSON["p"], nil
+		},
+	} {
+		if text, err := read(map[string]workflow.BinaryRef{"invoice": files["invoice"]}); err != nil || !strings.Contains(fmt.Sprint(text), "invoice") {
+			t.Errorf("%s, the only file: %v, %v", name, text, err)
+		}
+		for range 20 {
+			if text, err := read(files); err == nil || !strings.Contains(err.Error(), `has no binary property "data"; it has invoice, terms`) {
+				t.Fatalf("%s, two files and neither named: read %v, %v", name, text, err)
+			}
+		}
+	}
+}
+
 func TestExtractFromFileReadsAPDFTextLayer(t *testing.T) {
 	t.Parallel()
 

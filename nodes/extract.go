@@ -12,7 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -240,9 +242,9 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, resolveErr)
 			}
 		}
-		ref, found := firstBinary(item, wanted.propertyName)
-		if !found {
-			return nil, fmt.Errorf("node %q: item %d has no binary property %q", ir.Name, index+1, wanted.propertyName)
+		ref, err := firstBinary(item, wanted.propertyName)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: item %d %w", ir.Name, index+1, err)
 		}
 		body, meta, err := request.Binaries.Get(ref.ID)
 		if err != nil {
@@ -359,19 +361,22 @@ func extractDelimiter(raw any, ctx expression.Context) (rune, error) {
 	return ParseCSVDelimiter(text)
 }
 
-func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, bool) {
-	if item.Binary == nil {
-		return workflow.BinaryRef{}, false
-	}
+// firstBinary is the item's file in the field of this name, or the only file it has.
+// Which of several others was meant is not for this to guess.
+func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, error) {
 	if ref, found := item.Binary[name]; found && ref.ID != "" {
-		return ref, true
+		return ref, nil
 	}
-	for _, ref := range item.Binary {
-		if ref.ID != "" {
-			return ref, true
+	fields := slices.Sorted(maps.Keys(item.Binary))
+	switch len(fields) {
+	case 0:
+		return workflow.BinaryRef{}, fmt.Errorf("has no binary property %q", name)
+	case 1:
+		if ref := item.Binary[fields[0]]; ref.ID != "" {
+			return ref, nil
 		}
 	}
-	return workflow.BinaryRef{}, false
+	return workflow.BinaryRef{}, fmt.Errorf("has no binary property %q; it has %s", name, strings.Join(fields, ", "))
 }
 
 func extractBytes(memory *stepMemory, operation string, payload []byte, mediaType string, delimiter rune, raw bool) (any, error) {

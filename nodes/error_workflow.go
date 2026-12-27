@@ -227,7 +227,7 @@ func resolvedMessage(value any, ctx expression.Context) (string, error) {
 }
 
 // messageText reads a resolved message as text: a string as written, a
-// number or a boolean as its literal, and nothing for an object or a list,
+// number or a boolean as its literal, a date as its text, and nothing for an object or a list,
 // which is not a message.
 func messageText(value any) string {
 	switch typed := value.(type) {
@@ -240,6 +240,9 @@ func messageText(value any) string {
 	case json.Number:
 		return typed.String()
 	default:
+		if at, isDate := expression.DateOf(typed); isDate {
+			return expression.DateText(at)
+		}
 		return ""
 	}
 }

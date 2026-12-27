@@ -674,9 +674,9 @@ func emailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 		if name == "" {
 			name = property
 		}
-		// A name holding a line break or a quote would break the part's own
-		// headers; the property key is the honest fallback.
-		if strings.ContainsAny(name, "\r\n\"") {
+		// A name holding a line break would break the part's own headers; the
+		// property key is the honest fallback.
+		if strings.ContainsAny(name, "\r\n") {
 			name = property
 		}
 		media := reference.MediaType
@@ -822,7 +822,7 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 func emailPartHeader(value string, parameters map[string]string) string {
 	for _, key := range slices.Sorted(maps.Keys(parameters)) {
 		parameter := parameters[key]
-		if strings.ContainsFunc(parameter, func(char rune) bool { return char > unicode.MaxASCII }) {
+		if strings.ContainsFunc(parameter, func(char rune) bool { return char > unicode.MaxASCII || unicode.IsControl(char) }) {
 			continue
 		}
 		value += fmt.Sprintf("; %s=%q", key, parameter)

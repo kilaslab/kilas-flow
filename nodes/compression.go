@@ -285,13 +285,15 @@ func uniqueEntryName(name string, seen map[string]int) string {
 	if name == "" || name == "." {
 		name = "file"
 	}
-	count := seen[name]
-	seen[name] = count + 1
-	if count == 0 {
-		return name
-	}
 	extension := path.Ext(name)
-	return fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, extension), count+1, extension)
+	entry := name
+	for seen[entry] > 0 {
+		seen[name]++
+		entry = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, extension), seen[name], extension)
+	}
+	// The name made may be the next file's own.
+	seen[entry]++
+	return entry
 }
 
 // decompressFiles unpacks each input as a ZIP archive or a gzip stream, told
