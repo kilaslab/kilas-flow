@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 )
@@ -311,9 +312,12 @@ func (l *link) ask(ctx context.Context, nonce string, question message, blob str
 
 // host answers the code's questions for job nonce by asking the server.
 func (l *link) host(nonce string) jsrun.Host {
+	var waited time.Duration
 	return jsrun.Host{
+		Waited: func() time.Duration { return waited },
 		Node: func(name string) (string, bool) {
 			reply, err := l.ask(context.Background(), nonce, message{Method: methodNode, Name: name}, "")
+			waited = time.Duration(reply.m.Waited) * time.Millisecond
 			if err != nil || !reply.m.Found {
 				return "", false
 			}

@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/atcommit"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // This file is the row store (FEAT-nrfg6e): insert, get, list, update,
@@ -367,6 +368,11 @@ func canonicalValues(cols []ColumnDef, values map[string]any) (map[string]any, e
 // differ per driver — SQLite booleans arrive as 0/1, datetimes as strings —
 // so every column is normalised by its catalogue type here, once.
 func scanRows(sqlRows *sql.Rows, cols []ColumnDef) ([]Row, error) {
+	return scanRowsCounted(sqlRows, cols, nil)
+}
+
+// scanRowsCounted is scanRows that shows each row to count before it is kept.
+func scanRowsCounted(sqlRows *sql.Rows, cols []ColumnDef, count *rowCount) ([]Row, error) {
 	defer sqlRows.Close()
 	names, err := sqlRows.Columns()
 	if err != nil {
@@ -390,6 +396,14 @@ func scanRows(sqlRows *sql.Rows, cols []ColumnDef) ([]Row, error) {
 		for i, name := range names {
 			raw := *(holders[i].(*any))
 			row[name] = normaliseValue(name, byName[name], raw)
+			if count != nil {
+				count.cell(name, byName[name], raw, row[name])
+			}
+		}
+		if count != nil {
+			if err := count.row(len(row)); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, row)
 	}
@@ -532,12 +546,18 @@ func boolOf(v any) any {
 // normalised rows.
 func (e *Engine) selectProjection(ctx context.Context, dialect, table string, cols []ColumnDef, suffix string, args ...any) ([]Row, error) {
 	statement := "SELECT " + quotedProjection(dialect, cols) + " FROM " + quoteIdent(dialect, table) + suffix
-	e.emit(statement)
-	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
-	if err != nil {
-		return nil, fmt.Errorf("datastore: select rows: %w", err)
+	read := func(count *rowCount) ([]Row, error) {
+		e.emit(statement)
+		sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
+		if err != nil {
+			return nil, fmt.Errorf("datastore: select rows: %w", err)
+		}
+		return scanRowsCounted(sqlRows, cols, count)
 	}
-	return scanRows(sqlRows, cols)
+	if !runmemory.Gathering(ctx) {
+		return read(nil)
+	}
+	return e.readForStep(ctx, dialect, table, cols, suffix, args, read)
 }
 
 // Insert writes one row and reads it back: the id auto-increments from 1
@@ -889,6 +909,22 @@ func (e *Engine) matchIDsAndRows(ctx context.Context, dialect, table string, col
 		clause+" ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
 }
 
+// matchIDs is matchIDsAndRows for the ids alone.
+func (e *Engine) matchIDs(ctx context.Context, dialect, table string, cols []ColumnDef, filter *Filter) ([]int64, error) {
+	clause, args, err := buildFilterClause(dialect, cols, filter)
+	if err != nil {
+		return nil, err
+	}
+	id := quoteIdent(dialect, "id")
+	statement := "SELECT " + id + " FROM " + quoteIdent(dialect, table) + clause + " ORDER BY " + id + " ASC"
+	e.emit(statement)
+	var ids []int64
+	if err := e.db.WithContext(ctx).Raw(statement, args...).Scan(&ids).Error; err != nil {
+		return nil, fmt.Errorf("datastore: select ids: %w", err)
+	}
+	return ids, nil
+}
+
 // stampNow is the updatedAt bump writers apply on write: database-set, per
 // dialect, and strictly increasing per row. SQLite resolves to milliseconds
 // rather than CURRENT_TIMESTAMP's whole seconds, and both dialects take the
@@ -937,11 +973,11 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 		return nil, err
 	}
 	dialect := e.dialect()
-	before, err := e.matchIDsAndRows(ctx, dialect, table, cols, filter)
-	if err != nil {
-		return nil, err
-	}
 	if dryRun {
+		before, err := e.matchIDsAndRows(ctx, dialect, table, cols, filter)
+		if err != nil {
+			return nil, err
+		}
 		pairs := make([]DryRunPair, 0, len(before))
 		for _, row := range before {
 			after := Row{DryRunState: "after"}
@@ -959,7 +995,11 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 		}
 		return &UpdateResult{Matched: int64(len(before)), Pairs: pairs}, nil
 	}
-	if len(before) == 0 {
+	ids, err := e.matchIDs(ctx, dialect, table, cols, filter)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
 		return &UpdateResult{}, nil
 	}
 	set := make([]string, 0, len(bound)+1)
@@ -982,10 +1022,6 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 	res := e.db.WithContext(ctx).Exec(statement, append(args, filterArgs...)...)
 	if res.Error != nil {
 		return nil, e.writeViolation(fmt.Errorf("datastore: update rows: %w", res.Error), dsID, table, cols)
-	}
-	ids := make([]int64, 0, len(before))
-	for _, row := range before {
-		ids = append(ids, row["id"].(int64))
 	}
 	after, err := e.rowsByIDs(ctx, dialect, table, cols, ids)
 	if err != nil {
@@ -1062,7 +1098,7 @@ func (e *Engine) Upsert(ctx context.Context, tenantID, dsID string, filter *Filt
 		return e.upsertOnUnique(ctx, tenantID, dsID, table, cols, key, value, values, dryRun)
 	}
 	dialect := e.dialect()
-	matching, err := e.matchIDsAndRows(ctx, dialect, table, cols, filter)
+	matching, err := e.matchIDs(ctx, dialect, table, cols, filter)
 	if err != nil {
 		return nil, err
 	}

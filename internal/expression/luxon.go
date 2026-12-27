@@ -87,6 +87,34 @@ func (value dateValue) property(name string) (any, error) {
 	case "offset":
 		_, seconds := at.Zone()
 		return float64(seconds / 60), nil
+	case "quarter":
+		return float64((at.Month() + 2) / 3), nil
+	case "weekNumber":
+		_, week := at.ISOWeek()
+		return float64(week), nil
+	case "weekYear":
+		year, _ := at.ISOWeek()
+		return float64(year), nil
+	case "ordinal":
+		return float64(at.YearDay()), nil
+	case "daysInMonth":
+		return float64(time.Date(at.Year(), at.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()), nil
+	case "daysInYear":
+		return float64(time.Date(at.Year(), 12, 31, 0, 0, 0, 0, time.UTC).YearDay()), nil
+	case "isInLeapYear":
+		return time.Date(at.Year(), 12, 31, 0, 0, 0, 0, time.UTC).YearDay() == 366, nil
+	case "monthLong":
+		return at.Month().String(), nil
+	case "monthShort":
+		return at.Month().String()[:3], nil
+	case "weekdayLong":
+		return at.Weekday().String(), nil
+	case "weekdayShort":
+		return at.Weekday().String()[:3], nil
+	case "ts":
+		return float64(at.UnixMilli()), nil
+	case "zone":
+		return map[string]any{"name": at.Location().String()}, nil
 	default:
 		return Undefined, nil
 	}
@@ -132,6 +160,11 @@ func parseDate(value any, zone *time.Location) (dateValue, error) {
 		return typed, nil
 	case time.Time:
 		return dateValue{at: typed}, nil
+	case *jsDate:
+		if !typed.valid() {
+			return dateValue{}, fmt.Errorf("an invalid Date is not a date")
+		}
+		return dateOnClock(typed.utc(), zone), nil
 	case float64:
 		return dateOnClock(time.UnixMilli(int64(typed)), zone), nil
 	case string:

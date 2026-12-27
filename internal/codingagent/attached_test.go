@@ -512,7 +512,8 @@ func TestAFetchedSkill(t *testing.T) {
 		t.Skip("set KILASFLOW_TEST_INTERNET to fetch from github.com")
 	}
 	var progress []string
-	local, request := fakeRun(t, nil, "args")
+	// Two fetches over the internet, as long as they take.
+	local, request := fakeRun(t, func(options *Options) { options.Limits.Timeout = 3 * time.Minute }, "args")
 	request.Permission = PermissionReadOnly
 	request.Skills = []Skill{{Source: &SkillSource{
 		URL: "https://github.com/kilaslab/kilas-flow", Commit: "2ad1d966d870cd2ad2c241476a79e361598ca0b7", Path: "skills/kilasflow-ai-agents",

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -196,6 +197,15 @@ func matchString(condition Condition, options Options) (bool, error) {
 	}
 }
 
+// lastPattern spares the items of a node, which mostly bring the same pattern,
+// from compiling it again.
+var lastPattern atomic.Pointer[compiledPattern]
+
+type compiledPattern struct {
+	source   string
+	compiled *regexp.Regexp
+}
+
 // matchRegex compiles and applies a pattern.
 //
 // Go's regexp is RE2: it runs in time linear in the input and cannot backtrack
@@ -213,11 +223,24 @@ func matchRegex(pattern, input string, caseSensitive bool) (bool, error) {
 	if flags != "" {
 		source = "(?" + flags + ")" + source
 	}
-	compiled, err := regexp.Compile(source)
-	if err != nil {
-		return false, fmt.Errorf("condition pattern %q is not a valid regular expression: %w", pattern, err)
+	last := lastPattern.Load()
+	if last == nil || last.source != source {
+		compiled, err := expression.CompilePattern(source)
+		if err != nil {
+			return false, fmt.Errorf("condition pattern %q is not a valid regular expression: %w", clip(pattern), err)
+		}
+		last = &compiledPattern{source, compiled}
+		lastPattern.Store(last)
 	}
-	return compiled.MatchString(input), nil
+	return last.compiled.MatchString(input), nil
+}
+
+// clip keeps a long pattern from filling the message.
+func clip(pattern string) string {
+	if runes := []rune(pattern); len(runes) > 100 {
+		return string(runes[:100]) + "…"
+	}
+	return pattern
 }
 
 // parseRegexLiteral splits `/pattern/flags` into its halves, keeping only the
@@ -328,7 +351,16 @@ func matchNumber(condition Condition, options Options, present bool) (bool, erro
 	}
 
 	// A relational comparison: null counts as zero, undefined satisfies
-	// nothing.
+	// nothing. Under version 1's names (see numberOperation) both count as
+	// zero, which is how that If compared.
+	if operation != condition.Operator.Operation {
+		if leftKind == kindUndefined {
+			leftKind = kindNull
+		}
+		if rightKind == kindUndefined {
+			rightKind = kindNull
+		}
+	}
 	if leftKind == kindUndefined || rightKind == kindUndefined {
 		return false, nil
 	}

@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -43,6 +46,53 @@ type GoogleClient struct {
 	// by every run of the node this client serves; see ServiceAccountTokens
 	// for why a cached token cannot reach another tenant.
 	serviceAccounts *credentials.ServiceAccountTokens
+	// rateLimitWaits are the waits before a call refused with a 429 is sent
+	// again; see googleRateLimitWaits.
+	rateLimitWaits []time.Duration
+	// exhausted holds until when each credential that was refused all through
+	// those waits is not waited for again.
+	exhausted sync.Map
+}
+
+// googleExhausted is how long a credential whose limit outlasted a round of
+// waits gets no other. Its quota is not one of a minute, such as the mail an
+// account may send in a day, and a step that goes on after an error would wait
+// the whole round for every item.
+const googleExhausted = 5 * time.Minute
+
+// send does request, waiting out a limit unless that was in vain for the
+// credential a moment ago.
+func (google *GoogleClient) send(httpRequest *http.Request, credential string) (*http.Response, error) {
+	waits := google.rateLimitWaits
+	if until, found := google.exhausted.Load(credential); found {
+		if time.Now().Before(until.(time.Time)) {
+			waits = nil
+		} else {
+			google.exhausted.Delete(credential)
+		}
+	}
+	var round time.Duration
+	for _, wait := range waits {
+		round += wait
+	}
+	started := time.Now()
+	response, err := toomany.Do(google.client, httpRequest, waits)
+	if err == nil && response.StatusCode == http.StatusTooManyRequests && round > 0 && time.Since(started) >= round {
+		google.exhausted.Store(credential, time.Now().Add(googleExhausted))
+	}
+	return response, err
+}
+
+// googleRateLimitWaits come to a minute, because Google counts its quotas by
+// the minute (Sheets takes sixty reads) and says nothing of when to ask again.
+var googleRateLimitWaits = []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second}
+
+// newGooglePollClient is the client of a trigger's poll, which does not wait
+// out a limit: the next poll asks again.
+func newGooglePollClient(policy safehttp.Policy) *GoogleClient {
+	client := NewGoogleClient(policy)
+	client.rateLimitWaits = nil
+	return client
 }
 
 // NewGoogleClient builds the shared Drive/Gmail HTTP client.
@@ -51,6 +101,7 @@ func NewGoogleClient(policy safehttp.Policy) *GoogleClient {
 	return &GoogleClient{
 		policy: policy, client: client,
 		serviceAccounts: credentials.NewServiceAccountTokens(client, googleServiceAccountTokenURL),
+		rateLimitWaits:  googleRateLimitWaits,
 	}
 }
 
@@ -60,6 +111,12 @@ func NewGoogleClient(policy safehttp.Policy) *GoogleClient {
 type googleAuth struct {
 	credentialType string
 	scope          string
+}
+
+// googleMedia is a request body of a file's bytes.
+type googleMedia struct {
+	mediaType string
+	contents  []byte
 }
 
 func irFromNode(node workflow.Node) workflow.IRNode {
@@ -186,6 +243,9 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 	case []byte:
 		payload = bytes.NewReader(typed)
 		contentType = "application/octet-stream"
+	case googleMedia:
+		payload = bytes.NewReader(typed.contents)
+		contentType = typed.mediaType
 	default:
 		encoded, marshalErr := json.Marshal(typed)
 		if marshalErr != nil {
@@ -208,7 +268,7 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 	} else if err := request.AuthenticateAs(ctx, ir, auth.credentialType, httpRequest); err != nil {
 		return nil, nil, err
 	}
-	response, err := google.client.Do(httpRequest)
+	response, err := google.send(httpRequest, request.Execution.TenantID+"/"+ir.Credentials[auth.credentialType])
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}

@@ -112,12 +112,27 @@ smaller subset and fails naming the pattern rather than returning a plausible
 date, and a lone `{{ $now }}` is the `time.Time` the Set, DateTime and IF nodes
 accept (docs: reference/expression-grammar).
 
+`new Date(…)` is JavaScript's own date, with `getFullYear`, `toISOString` and
+the rest, on the workflow's clock like `$now`. It has none of Luxon's methods: add
+`.toDateTime()` before `plus` or `.year`. `new Date(text)` reads ISO 8601 and the
+English forms JavaScript documents, and refuses any other text.
+
+## JavaScript syntax
+
+Spread in lists and objects, computed keys, `typeof`, comments, regular
+expressions with the flags `g i m s u`, `[...new Set(list)]`, and functions with a
+body of `const`, `if` and `return` work as in JavaScript. Refused, with a message
+that names it: `(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`, `\1`, loops, assignment,
+`class`, `new` of anything but `Date`, `RegExp`, `Set` and `Array`, and functions
+that change a list, such as `push`.
+
 ## Functions
 
 The list is closed and served: strings, lists, any-value extractors and coercions
 (`toString`, `toNumber`, `toJsonString`, `isEmpty`, `extractEmail`,
 `extractNumber`), numbers (`toFixed`), the namespaces `JSON`, `Object`, `Array`,
-`Math`, `Number` and `DateTime`, and the plain globals `parseInt`, `parseFloat`,
+`Math`, `Number`, `String`, `Date` and `DateTime`, n8n's `$if`, `$ifEmpty`, `$max`
+and `$min`, and the plain globals `parseInt`, `parseFloat`,
 `isNaN`, `encodeURIComponent` and the rest.
 
 Where a name is also a JavaScript name it behaves as JavaScript does: `replace`
@@ -140,6 +155,7 @@ mistake only the author can fix.
 | --- | --- |
 | `expression root "$foo" is not supported` | the root is not on the served list |
 | `expression contains unsupported syntax at "…"` | statement-level or otherwise unparseable syntax |
+| `the regular expression /…/ looks ahead with (?=…), …` | a pattern this server cannot match; match more and cut it with a group |
 | `expression ends where a value is expected` | the body stops after an operator, as in `$json.a +` |
 | `$('X'): no node named "X" in this workflow` | a typo, or a node renamed or deleted since |
 | `$('X'): node "X" did not run before this one in this execution, …` | X is on a branch this run did not take, or runs after this node |

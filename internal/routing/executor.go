@@ -27,6 +27,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -51,6 +52,11 @@ type Executor struct {
 	// exact node type, version, resource and operation they serve.
 	natives map[nativeKey]engine.Executor
 }
+
+// rateLimitWaits bound how often a call the service refused as one too many is
+// sent again. Only a wait the service names is waited: a pack says nothing of
+// the limits of the API it describes.
+var rateLimitWaits = make([]time.Duration, 3)
 
 type nativeKey struct {
 	nodeType            string
@@ -453,7 +459,8 @@ func (executor *Executor) exchange(
 		return nil, err
 	}
 
-	response, err := client.Do(httpRequest)
+	// Telegram takes about twenty messages a minute for one group.
+	response, err := toomany.Do(client, httpRequest, rateLimitWaits)
 	if err != nil {
 		// The credential was just placed on this request, in its query or —
 		// for the Telegram Bot API — in its path, and the transport error
