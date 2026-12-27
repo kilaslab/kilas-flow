@@ -368,15 +368,11 @@ func (model *OpenAICompatible) isOpenAI() bool {
 }
 
 func (model *OpenAICompatible) sendPayload(ctx context.Context, request ModelRequest, stream bool, payload chatRequest) (*http.Response, error) {
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("encode model request: %w", err)
-	}
 	target := model.completionsURL
 	if target == "" {
 		target = model.baseURL + "/chat/completions"
 	}
-	return sendModelRequest(ctx, model.client, model.scope, request, stream, target, encoded, model.apiKey, func(httpRequest *http.Request) {
+	return sendModelRequest(ctx, model.client, model.scope, request, stream, target, payload, model.apiKey, func(httpRequest *http.Request) {
 		if model.apiKey == "" {
 			return
 		}
@@ -388,13 +384,52 @@ func (model *OpenAICompatible) sendPayload(ctx context.Context, request ModelReq
 	})
 }
 
-// sendModelRequest posts one encoded model request with the rules every
+// setModelRequestBody gives a request its payload as JSON, which is let go of once it is
+// sent. A model may take a minute to answer, and a request with pictures is large, so a
+// request that is sent again is encoded again.
+func setModelRequestBody(httpRequest *http.Request, payload any) error {
+	encode := func() (*sentOnce, int64, error) {
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			return nil, 0, fmt.Errorf("encode model request: %w", err)
+		}
+		return &sentOnce{unsent: encoded}, int64(len(encoded)), nil
+	}
+	body, length, err := encode()
+	if err != nil {
+		return err
+	}
+	httpRequest.Body, httpRequest.ContentLength = body, length
+	httpRequest.GetBody = func() (io.ReadCloser, error) {
+		body, _, err := encode()
+		return body, err
+	}
+	return nil
+}
+
+// sentOnce is a request's body that keeps nothing of what was read to its end.
+type sentOnce struct{ unsent []byte }
+
+func (body *sentOnce) Read(into []byte) (int, error) {
+	if len(body.unsent) == 0 {
+		return 0, io.EOF
+	}
+	count := copy(into, body.unsent)
+	if body.unsent = body.unsent[count:]; len(body.unsent) == 0 {
+		body.unsent = nil
+	}
+	return count, nil
+}
+
+func (body *sentOnce) Close() error { return nil }
+
+// sendModelRequest posts one model request with the rules every
 // adapter shares: a deadline per attempt (an idle one for a stream), the
 // credential's redirect scope on the context, retries with backoff on a
 // refusal worth retrying, and a transport error with the URL redacted.
 // authenticate sets the adapter's own key headers on every attempt; apiKey is
 // that key, withheld from the error a refused attempt leaves behind.
-func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.CredentialScope, request ModelRequest, stream bool, target string, encoded []byte, apiKey string, authenticate func(*http.Request)) (*http.Response, error) {
+func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.CredentialScope, request ModelRequest, stream bool, target string, payload any, apiKey string, authenticate func(*http.Request)) (*http.Response, error) {
 	// Retrying happens here rather than around Complete or Stream because this
 	// is the last point at which nothing has been consumed yet: a stream that
 	// has already emitted chunks to the caller cannot be replayed, and a
@@ -436,10 +471,14 @@ func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.
 		if scope != nil {
 			attemptCtx = safehttp.WithCredentialScope(attemptCtx, *scope)
 		}
-		httpRequest, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, target, bytes.NewReader(encoded))
+		httpRequest, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, target, nil)
 		if err != nil {
 			cancel()
 			return nil, fmt.Errorf("build model request: %w", err)
+		}
+		if err := setModelRequestBody(httpRequest, payload); err != nil {
+			cancel()
+			return nil, err
 		}
 		httpRequest.Header.Set("Content-Type", "application/json")
 		if authenticate != nil {
