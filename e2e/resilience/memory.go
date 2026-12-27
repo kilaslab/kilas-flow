@@ -80,13 +80,12 @@ func littleRunMemory(_ context.Context, bench *bench) error {
 	return nil
 }
 
-// smallContainer gives the server three settings that it takes for itself in a container
-// of manyMemory (cmd/kilasflow/memory.go): half of it for large runs, 70% before the
-// collector works harder, and ten runs at once. The server doesn't know of a container,
-// though, so it doesn't hold back scripts as it would in one.
+// smallContainer gives the server two settings that it takes for itself in a container
+// of manyMemory (cmd/kilasflow/memory.go): half of it for large runs, and 70% before the
+// collector works harder. The server doesn't know of a container, though, so it doesn't
+// hold back scripts as it would in one.
 func smallContainer(_ context.Context, bench *bench) error {
 	bench.Settings["execution"]["run_memory_mb"] = manyMemory >> 21
-	bench.Settings["execution"]["max_concurrent"] = places
 	bench.Settings["execution"]["default_timeout"] = "2m"
 	bench.Environment = append(bench.Environment, fmt.Sprintf("GOMEMLIMIT=%d", manyMemory/10*7))
 	return nil

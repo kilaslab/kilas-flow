@@ -37,24 +37,26 @@ type Analysis struct {
 
 // The bounds on a body's shape, checked before goja does anything costly.
 //
-// goja's parser and compiler recurse on nesting with no limit of their own,
-// and a Go stack overflow is fatal: it cannot be recovered, so it would take
-// the server down, not just one run. Some nesting is also quadratic: 20,000
-// nested arrow functions take seconds to parse, and 30,000 nested blocks
-// seconds to compile, all of it outside any time limit. Real code comes
+// goja's compiler recurses on nesting with no limit of its own, and a Go stack
+// overflow is fatal: it cannot be recovered, so it would take the server down,
+// not just one run. Some nesting is also quadratic: 30,000 nested blocks take
+// seconds to compile, outside any time limit. The parser stops by itself a
+// little deeper than maxNesting, so that reading a body takes little memory. Real code comes
 // nowhere near these bounds; the largest Code node among the 500 most-viewed
 // n8n templates is under 30 KiB.
 const (
-	// MaxSourceBytes bounds a body's length, which bounds how deep anything in
-	// it can nest while it is parsed.
+	// MaxSourceBytes bounds a body's length.
 	MaxSourceBytes = 128 << 10
 	// maxArrowFunctions bounds arrow functions, which are nested without
 	// brackets and parse in quadratic time. Counted in the raw text, where
 	// the count can only err high, so it cannot be dodged.
 	maxArrowFunctions = 1000
 	// maxNesting bounds the depth of the parsed tree, checked before it is
-	// compiled.
+	// compiled. The parser's own bound (maxDepth in third_party/goja/parser) has
+	// to be larger: brackets around an expression are a level only there.
 	maxNesting = 1000
+	// wrapperLevels is more than the wrapper has levels around the body.
+	wrapperLevels = 20
 	// maxFoldCost bounds the work goja does folding one constant expression
 	// while it compiles, in the units foldCost counts. A
 	// ||, && or ?? with a constant left side evaluates that side once to ask
@@ -88,6 +90,8 @@ func checkSourceSize(source string) error {
 	}
 	return nil
 }
+
+var tooDeep = fmt.Sprintf("nests more than %d levels deep", maxNesting)
 
 // shippedModules are the modules require() can return. There is no npm and no
 // module directory, so this list is the whole of it.
@@ -124,7 +128,13 @@ func Analyze(source string, mode Mode) (Analysis, error) {
 // blanked (see analyze_html.go). The blanked text is the same length, line
 // for line, so everything goja reports is in the user's coordinates, and
 // checkShape still proves the parsed body is exactly the wrapper's.
-func parseWrapped(w wrapped) (*ast.Program, error) {
+func parseWrapped(w wrapped) (program *ast.Program, err error) {
+	// A panic is the engine's fault, and it fails this body, never the process.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			program, err = nil, EngineFaultError(fmt.Sprintf("reading: %v", recovered))
+		}
+	}()
 	text, body := w.text, w.body()
 	candidate := mayHoldHTMLComment(body)
 	var scan htmlScan
@@ -132,13 +142,16 @@ func parseWrapped(w wrapped) (*ast.Program, error) {
 		scan = htmlComments(body)
 		text = w.text[:w.bodyStart()] + scan.blanked + w.text[w.bodyStart()+len(body):]
 	}
-	program, err := parser.ParseFile(nil, sourceName, text, 0, parser.WithDisableSourceMaps)
+	program, err = parser.ParseFile(nil, sourceName, text, 0, parser.WithDisableSourceMaps)
 	if err != nil {
 		read := w
 		read.text = text
 		return nil, classifyParseError(err, read)
 	}
-	if candidate {
+	// A long sum or chain of calls is a deep tree without being deep to read. What
+	// is too deep even with the wrapper's own levels is left to inspect, which
+	// refuses it for that.
+	if candidate && !nestsDeeperThan(reflect.ValueOf(program), maxNesting+wrapperLevels) {
 		if !checkHTMLComments(program, scan, w.bodyStart()) {
 			return nil, &UnsupportedError{Found: []Unsupported{{Subject: htmlCommentRefusal, Line: firstHTMLCommentLine(body)}}}
 		}
@@ -166,6 +179,12 @@ func classifyParseError(err error, w wrapped) error {
 	}
 	first := list[0]
 	line := w.userLine(first.Position.Line)
+	switch first.Message {
+	case parser.TooDeep:
+		return &UnsupportedError{Found: []Unsupported{{Subject: tooDeep, Line: line}}}
+	case parser.TooOften:
+		return &UnsupportedError{Found: []Unsupported{{Subject: "has too many arrow functions in the parameters of others", Line: line}}}
+	}
 	if subject := unsupportedAt(w.text, offsetOf(w.text, first.Position.Line, first.Position.Column), first.Message); subject != "" {
 		return &UnsupportedError{Found: []Unsupported{{Subject: subject, Line: line}}}
 	}
@@ -367,11 +386,11 @@ func (in *inspector) walk(value reflect.Value, bodyThis bool, depth int) {
 			if depth++; depth > maxNesting {
 				if !in.tooDeep {
 					in.tooDeep = true
-					in.refuse(fmt.Sprintf("nests more than %d levels deep", maxNesting), node.Idx0())
+					in.refuse(tooDeep, node.Idx0())
 				}
 				return
 			}
-			bodyThis = in.visit(node, bodyThis)
+			bodyThis = in.visit(node, bodyThis, depth)
 		}
 		in.walk(value.Elem(), bodyThis, depth)
 	case reflect.Struct:
@@ -395,7 +414,7 @@ func (in *inspector) walk(value reflect.Value, bodyThis bool, depth int) {
 
 // visit records one node and answers whether `this` below it is still the
 // body's.
-func (in *inspector) visit(node ast.Node, bodyThis bool) bool {
+func (in *inspector) visit(node ast.Node, bodyThis bool, depth int) bool {
 	switch node := node.(type) {
 	case *ast.FunctionLiteral:
 		if node.Async && node.Generator {
@@ -433,7 +452,7 @@ func (in *inspector) visit(node ast.Node, bodyThis bool) bool {
 			in.analysis.UsesLuxon = true
 		}
 	case *ast.BinaryExpression, *ast.UnaryExpression:
-		cost := in.foldCost(node.(ast.Expression))
+		cost := in.foldCost(node.(ast.Expression), depth)
 		if cost.ask+cost.emit > maxFoldCost {
 			in.refuse("has a constant expression too deeply nested to compile", node.Idx0())
 		}
@@ -461,8 +480,12 @@ type fold struct {
 // counts as constant, whatever its right side, since goja evaluates that left
 // side before it knows. Anything else is one unit that goja never folds
 // through; its own parts are measured where the walk reaches them. The sums
-// are floats so a hostile expression reaches +Inf rather than wrapping.
-func (in *inspector) foldCost(expression ast.Expression) fold {
+// are floats so a hostile expression reaches +Inf rather than wrapping. What lies
+// deeper than maxNesting is not looked at: the walk refuses the body for it.
+func (in *inspector) foldCost(expression ast.Expression, depth int) fold {
+	if depth > maxNesting {
+		return fold{ask: 1, emit: 1}
+	}
 	if cost, ok := in.folds[expression]; ok {
 		return cost
 	}
@@ -477,13 +500,13 @@ func (in *inspector) foldCost(expression ast.Expression) fold {
 	case *ast.StringLiteral, *ast.BooleanLiteral, *ast.NullLiteral:
 		cost.constant = true
 	case *ast.UnaryExpression:
-		operand := in.foldCost(node.Operand)
+		operand := in.foldCost(node.Operand, depth+1)
 		cost = fold{constant: operand.constant, ask: operand.ask, emit: operand.ask + operand.emit + 1}
 		if operand.bigBits > 0 && (node.Operator == token.MINUS || node.Operator == token.BITWISE_NOT) {
 			cost.bigBits, cost.bigMagnitude = operand.bigBits+1, operand.bigMagnitude+1
 		}
 	case *ast.BinaryExpression:
-		left, right := in.foldCost(node.Left), in.foldCost(node.Right)
+		left, right := in.foldCost(node.Left, depth+1), in.foldCost(node.Right, depth+1)
 		cost.emit = left.ask + left.emit + right.ask + right.emit + 1
 		switch node.Operator {
 		case token.LOGICAL_OR, token.LOGICAL_AND, token.COALESCE:
