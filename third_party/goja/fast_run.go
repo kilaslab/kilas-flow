@@ -394,7 +394,7 @@ func (f *fastFrame) element(object Value, key *fastNum, reg uint8) bool {
 	return false
 }
 
-// setElement overwrites an element of an ordinary array that is there.
+// setElement gives an ordinary array an element, where no code of the script has a say.
 func (f *fastFrame) setElement(object Value, key *fastNum, value uint8) bool {
 	i, ok := key.index()
 	if !ok {
@@ -405,8 +405,11 @@ func (f *fastFrame) setElement(object Value, key *fastNum, value uint8) bool {
 		return false
 	}
 	a, ok := o.self.(*arrayObject)
-	if !ok || i >= len(a.values) || a.values[i] == nil {
+	if !ok {
 		return false
+	}
+	if i >= len(a.values) || a.values[i] == nil {
+		return i < math.MaxUint32 && a.prototype != nil && a.prototype.isPlainArrayPrototype() && a.addNew(uint32(i), f.box(value))
 	}
 	if _, special := a.values[i].(*valueProperty); special {
 		return false
@@ -1023,6 +1026,10 @@ func (run *fastRun) known(which uint8, this, args uint8, pc int32) bool {
 			return false
 		}
 		length := a.length + 1
+		if a.prototype != nil && a.prototype.isPlainArrayPrototype() && a.addNew(a.length, f.box(first)) {
+			n[this] = fastIntOf(int64(length))
+			return true
+		}
 		a._setOwnIdx(a.length, f.box(first), true)
 		if a.length != length {
 			// A setter on the prototype took the element; push sets length all the same.

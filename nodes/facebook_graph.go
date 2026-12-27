@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -516,9 +515,10 @@ func facebookGraphQueryValue(value any) string {
 		return strconv.FormatBool(typed)
 	case float64:
 		return strconv.FormatFloat(typed, 'f', -1, 64)
-	case time.Time:
-		return expression.DateText(typed)
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return fmt.Sprint(typed)

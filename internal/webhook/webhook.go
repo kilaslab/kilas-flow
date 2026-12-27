@@ -29,6 +29,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/plainjson"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
@@ -2546,8 +2547,9 @@ func responseFromEvent(event events.Event) (nodeResponse, bool) {
 
 // parseResponse decodes the response a Respond node published.
 func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
-	var decoded map[string]any
-	if err := json.Unmarshal(payload, &decoded); err != nil {
+	value, err := plainjson.Unmarshal(payload)
+	decoded, ok := value.(map[string]any)
+	if err != nil || !ok && value != nil {
 		return nodeResponse{}, false
 	}
 	response := nodeResponse{statusCode: http.StatusOK, headers: responseHeaderEntries(decoded["headers"])}

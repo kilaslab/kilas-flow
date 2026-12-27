@@ -1036,13 +1036,24 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 		// What the hosted form stamps on every answer is not an answer: naming it
 		// would put a warning on each lead that was saved whole.
 		unsaved.add(slices.DeleteFunc(dropped, func(name string) bool { return name == "submittedAt" || name == "formMode" }))
-		return values, nil
+		return asTimes(values), nil
 	}
 	values := make(map[string]any, len(mapping.Values))
 	for column, value := range mapping.Values {
 		values[column] = value
 	}
-	return values, nil
+	return asTimes(values), nil
+}
+
+// asTimes hands a date on as a time, the only form of one that the table knows.
+// In an item that an expression made it is still the expression's own.
+func asTimes(values map[string]any) map[string]any {
+	for name, value := range values {
+		if at, isDate := expression.DateOf(value); isDate {
+			values[name] = at
+		}
+	}
+	return values
 }
 
 // unsavedFields collects, over one run of the node, the incoming fields

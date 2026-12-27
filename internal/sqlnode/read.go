@@ -263,7 +263,7 @@ func readRows(ctx context.Context, types *pgtype.Map, rows *pgconn.ResultReader,
 			if err != nil {
 				return Result{}, err
 			}
-			row[fields[index].Name] = normalize(value)
+			row[fields[index].Name] = normalize(DriverPostgres, value)
 		}
 		if err := gatherer.Add(runmemory.Size(row)); err != nil {
 			return Result{}, err

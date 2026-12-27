@@ -63,7 +63,7 @@ func TestDrawImagePrimitiveRasterizesOnlyTheShapesBounds(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if err := drawImagePrimitive(canvas, fields); err != nil {
+	if err := drawImagePrimitive(&stepMemory{ctx: t.Context()}, canvas, fields); err != nil {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
@@ -80,7 +80,7 @@ func TestDrawImagePrimitiveRasterizesOnlyTheShapesBounds(t *testing.T) {
 
 	// A picture that is not at the origin is drawn in its own coordinates.
 	offset := image.NewRGBA(image.Rect(50, 50, 70, 70))
-	if err := drawImagePrimitive(offset, map[string]any{"primitive": "rectangle", "color": "#0000ff",
+	if err := drawImagePrimitive(&stepMemory{ctx: t.Context()}, offset, map[string]any{"primitive": "rectangle", "color": "#0000ff",
 		"startPositionX": 55.0, "startPositionY": 55.0, "endPositionX": 60.0, "endPositionY": 60.0}); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestDrawImagePrimitiveRasterizesOnlyTheShapesBounds(t *testing.T) {
 func TestDrawImagePrimitiveFillsThePictureWithAHugeCircle(t *testing.T) {
 	t.Parallel()
 	canvas := image.NewRGBA(image.Rect(0, 0, 40, 30))
-	if err := drawImagePrimitive(canvas, map[string]any{"primitive": "circle", "color": "#0000ff",
+	if err := drawImagePrimitive(&stepMemory{ctx: t.Context()}, canvas, map[string]any{"primitive": "circle", "color": "#0000ff",
 		"startPositionX": 20.0, "startPositionY": 15.0, "endPositionX": 1e9, "endPositionY": 1e9}); err != nil {
 		t.Fatal(err)
 	}

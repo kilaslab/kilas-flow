@@ -45,6 +45,9 @@ func TestClaimDueLeasesADuePollAndSkipsAnOwnedLease(t *testing.T) {
 
 		cursors := repository.NewPollCursorStore(db.DB)
 		now := time.Now().UTC().Add(time.Minute)
+		if without, err := cursors.ClaimDue(ctx, now, "worker-a", time.Minute, "another", tenant.ID); err != nil || len(without) != 0 {
+			t.Fatalf("ClaimDue() without the workspace = %#v, %v, want nothing", without, err)
+		}
 		first, err := cursors.ClaimDue(ctx, now, "worker-a", time.Minute)
 		if err != nil {
 			t.Fatalf("ClaimDue() error = %v", err)

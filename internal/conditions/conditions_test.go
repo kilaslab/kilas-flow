@@ -3,6 +3,7 @@ package conditions_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -130,6 +131,25 @@ func TestLooseValidationConvertsAndStrictRefuses(t *testing.T) {
 	}
 }
 
+// A date in an item is the text it becomes once the item is stored, waits or goes
+// through a Code step, in both validations. It was that text in quotation marks,
+// so "starts with 2026" was false before and true after.
+func TestADateBesideATextIsItsText(t *testing.T) {
+	t.Parallel()
+	date := time.Date(2026, 2, 1, 0, 30, 0, 0, time.FixedZone("", 7*3600))
+	for operation, right := range map[string]string{
+		"equals": "2026-02-01T00:30:00+07:00", "startsWith": "2026-02-01T", "endsWith": "+07:00",
+		"contains": "T00:30", "notContains": `"`, "regex": "^2026-02-01T.*:00$", "notStartsWith": `"`, "notEmpty": "",
+	} {
+		for _, validation := range []conditions.Validation{conditions.ValidationLoose, conditions.ValidationStrict} {
+			condition := conditions.Condition{LeftValue: date, Operator: op(conditions.TypeString, operation), RightValue: right}
+			if got, err := conditions.Match(condition, conditions.Options{CaseSensitive: true, TypeValidation: validation}); err != nil || !got {
+				t.Errorf("%s %q (%s) = %t, %v, want true", operation, right, validation, got, err)
+			}
+		}
+	}
+}
+
 // Several conditions, joined. IF used to accept exactly one, which made every
 // "A and B" workflow unimportable.
 func TestCombinatorsJoinSeveralConditions(t *testing.T) {
@@ -228,6 +248,42 @@ func TestRegexOperators(t *testing.T) {
 		LeftValue: "x", Operator: op(conditions.TypeString, "regex"), RightValue: "[",
 	}, sensitive); err == nil {
 		t.Error("an invalid pattern was accepted")
+	}
+}
+
+// A pattern that is short to write can be a million parts long.
+func TestAPatternHasASize(t *testing.T) {
+	t.Parallel()
+	match := func(pattern string) error {
+		_, err := conditions.Match(conditions.Condition{
+			LeftValue: "x", Operator: op(conditions.TypeString, "regex"), RightValue: pattern,
+		}, conditions.Options{})
+		return err
+	}
+	apart := ""
+	for letter := rune(0x100); letter < 0x1100; letter += 2 {
+		apart += string(letter)
+	}
+	for name, pattern := range map[string]string{
+		"many ranges":          "^(?:[" + apart + "]){1000}",
+		"counts":               strings.Repeat("(?:x?"+strings.Repeat("a", 100)+"){1000}", 2),
+		"ranges":               strings.Repeat("[B-\U0001E900]", 200),
+		"groups of characters": strings.Repeat(`\pL`, 5000),
+		"text":                 strings.Repeat("x", 200_000),
+	} {
+		err := match(pattern)
+		if err == nil || (!strings.Contains(err.Error(), "repeats too much") && !strings.Contains(err.Error(), "longer than")) {
+			t.Errorf("%s: error = %.200v, want the limit", name, err)
+		}
+		if err != nil && len(err.Error()) > 400 {
+			t.Errorf("%s: the message has %d bytes", name, len(err.Error()))
+		}
+	}
+	// A long list of words, and classes that ignore case, are ordinary.
+	for _, pattern := range []string{strings.Repeat("keyword|", 10_000), strings.Repeat("[^@]", 200), `^\p{L}{1,200}$`} {
+		if err := match(pattern); err != nil {
+			t.Errorf("%.40s: error = %.200v", pattern, err)
+		}
 	}
 }
 

@@ -69,7 +69,8 @@ func runUpgrade(ctx context.Context, options upgradeOptions) (*Report, error) {
 	reach(deployment, stub)
 	// A run whose worker is killed waits out its lease, which in the old
 	// release is twice the longest a run may take.
-	deployment.Settings["execution"] = object{"default_timeout": "30s"}
+	// The example file of 0.1.0 sets how many runs there may be at once, too.
+	deployment.Settings["execution"] = object{"default_timeout": "30s", "max_concurrent": 4}
 
 	// --- The old release, in use.
 	if err := deployment.Start(ctx, options.Old); err != nil {
@@ -251,10 +252,17 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 		}
 	}
 	// A 0.1.0 worker process that is told to stop leaves the runs it held as
-	// running, just as a killed one does; a 0.1.0 process that is API and
-	// worker in one writes them down as cancelled.
+	// running, just as a killed one does, but may get to write some of them
+	// down as cancelled; a 0.1.0 process that is API and worker in one writes
+	// all of them down.
 	abandoned, waiting := false, 0
+	cancelled := map[string]int{}
 	for id, row := range before["executions"] {
+		for _, tenant := range seeded.Tenants {
+			if row["status"] == "cancelled" && row["workflow_id"] == tenant.Workflows["slow"] {
+				cancelled[tenant.ID]++
+			}
+		}
 		if terminal(row["status"]) {
 			continue
 		}
@@ -292,29 +300,44 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 			errs = append(errs, fmt.Errorf("%s ran for %v, want %v", name, calls, want))
 		}
 	}
-	// Every slow job reaches its second call once. A cancelled one never does;
-	// an abandoned one runs again from its start when its lease has run out,
-	// so its first call may have happened twice, and the second as well when
-	// the kill came between that call and the write that records it.
-	started, done := seeded.Stub.Calls("slow"), seeded.Stub.Calls("slow-done")
 	interrupted := 0
-	for index := range queuedRuns {
-		for _, tenant := range seeded.Tenants {
-			key := fmt.Sprintf("%s-%d", tenant.ID, index)
-			switch {
-			case started[key] == 1 && done[key] == 1:
-			case abandoned && started[key] == 2 && (done[key] == 1 || done[key] == 2), !abandoned && started[key] == 1 && done[key] == 0:
-				interrupted++
-			default:
-				errs = append(errs, fmt.Errorf("slow job %s: started %d times, finished %d times", key, started[key], done[key]))
-			}
-		}
+	started, done := seeded.Stub.Calls("slow"), seeded.Stub.Calls("slow-done")
+	for _, tenant := range seeded.Tenants {
+		count, err := slowJobs(tenant.ID, started, done, cancelled[tenant.ID], abandoned)
+		interrupted += count
+		errs = append(errs, err)
 	}
 	if interrupted > 8 {
 		errs = append(errs, fmt.Errorf("%d slow jobs were interrupted, more than the workers could hold", interrupted))
 	}
 	fmt.Printf("  %d runs were in a worker's hands when the old release ended\n", interrupted)
 	return errors.Join(errs...)
+}
+
+// slowJobs holds the calls of a tenant's slow jobs against what the old
+// release left behind, and counts the jobs it was working on when it ended.
+//
+// Every slow job reaches its second call once. A cancelled one never does; an
+// abandoned one runs again from its start when its lease has run out, so its
+// first call may have happened twice, and the second as well when the kill
+// came between that call and the write that records it.
+func slowJobs(tenant string, started, done map[string]int, cancelled int, abandoned bool) (int, error) {
+	var errs []error
+	interrupted, unfinished := 0, 0
+	for index := range queuedRuns {
+		key := fmt.Sprintf("%s-%d", tenant, index)
+		switch {
+		case started[key] == 1 && done[key] == 1:
+		case abandoned && started[key] == 2 && (done[key] == 1 || done[key] == 2):
+			interrupted++
+		case started[key] == 1 && done[key] == 0 && unfinished < cancelled:
+			interrupted++
+			unfinished++
+		default:
+			errs = append(errs, fmt.Errorf("slow job %s: started %d times, finished %d times", key, started[key], done[key]))
+		}
+	}
+	return interrupted, errors.Join(errs...)
 }
 
 func placeOrder(ctx context.Context, tenant *Tenant) (object, error) {

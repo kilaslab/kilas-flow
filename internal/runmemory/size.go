@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/bits"
 	"reflect"
+	"time"
 	"unsafe"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -20,8 +21,11 @@ const (
 	copiedItem = 120
 	// mapBytes is a map with room for eight fields, and slotBytes the place of a
 	// field in a larger one.
-	mapBytes     = 336
-	slotBytes    = 36
+	mapBytes  = 336
+	slotBytes = 36
+	// fileMap and fileSlot are the same for the files of an item.
+	fileMap      = 720
+	fileSlot     = 82
 	emptyMap     = 48
 	elementBytes = 16
 	numberBytes  = 8
@@ -33,6 +37,8 @@ const (
 	// was made from, and hopText one of those.
 	originText = 80
 	hopText    = 60
+	// fileText is what one file has besides its name, its type and where it is.
+	fileText = 52
 	// fractionText is a number with a fraction as text, such as those of an
 	// embedding.
 	fractionText = 18
@@ -63,6 +69,7 @@ func (levels *levels) up() { levels.depth-- }
 
 // Data is what a run holds so far, for telling what is new.
 type Data struct {
+	// texts are the places of the long texts and of the items' file maps.
 	texts map[*byte]struct{}
 	// last is what the last Add added to them.
 	last []*byte
@@ -82,12 +89,35 @@ func (data *Data) Forget() {
 func (data *Data) Add(output workflow.NodeOutput) (fresh, whole int64) {
 	data.last, data.levels = data.last[:0], levels{}
 	for _, items := range output {
+		var before *byte
 		for _, item := range items {
 			some, all := data.value(item.JSON)
 			fresh, whole = fresh+some+itemBytes, whole+all+itemBytes
+			if len(item.Binary) == 0 {
+				continue
+			}
+			size, place := FilesOf(len(item.Binary)), (*byte)(reflect.ValueOf(item.Binary).UnsafePointer())
+			whole += size
+			if place != before && data.first(place) {
+				fresh += size
+			}
+			before = place
 		}
 	}
 	return fresh, whole
+}
+
+// first notes the place of a text or a map, and reports whether it is new.
+func (data *Data) first(place *byte) bool {
+	if _, known := data.texts[place]; known {
+		return false
+	}
+	if data.texts == nil {
+		data.texts = map[*byte]struct{}{}
+	}
+	data.texts[place] = struct{}{}
+	data.last = append(data.last, place)
+	return true
 }
 
 func (data *Data) value(value any) (fresh, whole int64) {
@@ -101,15 +131,9 @@ func (data *Data) value(value any) (fresh, whole int64) {
 		if len(typed) < longText {
 			return size, size
 		}
-		start := unsafe.StringData(typed)
-		if _, known := data.texts[start]; known {
+		if !data.first(unsafe.StringData(typed)) {
 			return 0, size
 		}
-		if data.texts == nil {
-			data.texts = map[*byte]struct{}{}
-		}
-		data.texts[start] = struct{}{}
-		data.last = append(data.last, start)
 		return size, size
 	case map[string]any:
 		fresh = MapOf(len(typed))
@@ -143,6 +167,13 @@ func otherSize(value reflect.Value, levels *levels) int64 {
 	defer levels.up()
 	if !levels.down() {
 		return 0
+	}
+	if value.IsValid() && value.Type() == timeType {
+		// Not its zone, which all times share.
+		if levels.text {
+			return timeText
+		}
+		return timeBytes
 	}
 	switch value.Kind() {
 	case reflect.String:
@@ -185,6 +216,14 @@ func otherSize(value reflect.Value, levels *levels) int64 {
 	}
 }
 
+var timeType = reflect.TypeFor[time.Time]()
+
+// timeBytes is a time, and timeText its text.
+const (
+	timeBytes = 24
+	timeText  = 32
+)
+
 // Size is the memory a value takes.
 func Size(value any) int64 {
 	size, _ := new(Data).value(value)
@@ -198,6 +237,15 @@ func MapOf(fields int) int64 {
 		return mapBytes
 	}
 	return int64(slotBytes<<bits.Len(uint((fields*8+6)/7-1))) + 88
+}
+
+// FilesOf is the memory of the map of an item with this many files, which copies of
+// the item and the rows of one file share.
+func FilesOf(files int) int64 {
+	if files <= 8 {
+		return fileMap
+	}
+	return int64(fileSlot<<bits.Len(uint((files*8+6)/7-1))) + 88
 }
 
 // ItemOf is the memory a new item with this many fields takes besides what is in
@@ -290,6 +338,24 @@ func Text(items []workflow.Item) int64 {
 	for _, item := range items {
 		size += TextOf(item.JSON) + itemText + Origin(item.Paired)
 	}
+	return size + filesText(items)
+}
+
+// filesText is about how long what the items say about their files is as JSON.
+func filesText(items []workflow.Item) int64 {
+	size, each, before := int64(0), int64(0), uintptr(0)
+	for _, item := range items {
+		if len(item.Binary) == 0 {
+			continue
+		}
+		if place := reflect.ValueOf(item.Binary).Pointer(); place != before {
+			before, each = place, itemText
+			for property, file := range item.Binary {
+				each += fileText + textLength(property) + textLength(file.ID) + textLength(file.FileName) + textLength(file.MediaType)
+			}
+		}
+		size += each
+	}
 	return size
 }
 
@@ -329,7 +395,7 @@ func Origins(items []workflow.Item) int64 {
 	for _, item := range items {
 		size += itemText + Origin(item.Paired) - itemRoom
 	}
-	return size
+	return size + filesText(items)
 }
 
 // Origin is about how long what an item has to say about where it comes from is

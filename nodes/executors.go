@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
-	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -502,10 +502,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		includeBinary = false
 	}
 	if includeBinary && len(item.Binary) > 0 {
-		built.Binary = make(map[string]workflow.BinaryRef, len(item.Binary))
-		for key, reference := range item.Binary {
-			built.Binary[key] = reference
-		}
+		built.Binary = item.Binary
 	}
 	return built, nil
 }
@@ -598,7 +595,8 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 	// right item.
 	trueItems, falseItems := []workflow.Item{}, []workflow.Item{}
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(node.Parameters, comparisonContext(item, input, request, index))
+		scope := comparisonContext(item, input, request, index)
+		resolved, err := expression.Resolve(node.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -606,7 +604,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, err
 		}
-		matched, err := conditions.Evaluate(filter)
+		matched, err := filterPasses(filter, &scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -721,7 +719,8 @@ func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
 			combined = append(combined, row[0])
 			continue
 		}
-		combined = append(combined, mergeItems(row))
+		merged, _ := mergeItems(row)
+		combined = append(combined, merged)
 	}
 	return combined
 }
@@ -741,8 +740,8 @@ func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow
 		var crossed []workflow.Item
 		for _, left := range combined {
 			for _, right := range stream {
-				merged := mergeItems([]workflow.Item{left, right})
-				if err := gatherer.Add(runmemory.ItemOf(len(merged.JSON))); err != nil {
+				merged, bytes := mergeItems([]workflow.Item{left, right})
+				if err := gatherer.Add(bytes); err != nil {
 					return nil, err
 				}
 				crossed = append(crossed, merged)
@@ -841,8 +840,8 @@ func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []str
 		}
 		matchedRight[key] = true
 		for _, partner := range partners {
-			merged := mergeItems([]workflow.Item{item, partner})
-			if err := gatherer.Add(runmemory.ItemOf(len(merged.JSON))); err != nil {
+			merged, bytes := mergeItems([]workflow.Item{item, partner})
+			if err := gatherer.Add(bytes); err != nil {
 				return nil, err
 			}
 			combined = append(combined, merged)
@@ -901,20 +900,23 @@ func matchKey(item workflow.Item, fields []string) (string, bool) {
 //
 // Later fields win, which is what "combine" means everywhere else in this
 // product. Binary attachments are carried the same way, so an item that had a
-// photo keeps it through a join.
-func mergeItems(items []workflow.Item) workflow.Item {
-	merged := workflow.Item{JSON: map[string]any{}}
+// photo keeps it through a join. bytes is the memory the new item takes besides
+// what it shares with them.
+func mergeItems(items []workflow.Item) (merged workflow.Item, bytes int64) {
+	merged.JSON = map[string]any{}
 	for _, item := range items {
-		for key, value := range item.JSON {
-			merged.JSON[key] = value
+		maps.Copy(merged.JSON, item.JSON)
+		if len(item.Binary) == 0 {
+			continue
 		}
-		for key, reference := range item.Binary {
-			if merged.Binary == nil {
-				merged.Binary = map[string]workflow.BinaryRef{}
-			}
-			merged.Binary[key] = reference
+		// The list of files is shared where one item has all of them, such as the
+		// rows of one file or a list beside items without any.
+		files, made := joinFiles(merged.Binary, item.Binary)
+		if merged.Binary = files; made {
+			bytes += runmemory.FilesOf(len(files))
 		}
 	}
+	bytes += runmemory.ItemOf(len(merged.JSON))
 	// The correspondence between a combined item and any one of its sources is
 	// genuinely unknown, and saying so is better than pointing at the first.
 	// What is known is each item it was made from, which is n8n's pairedItem
@@ -926,14 +928,34 @@ func mergeItems(items []workflow.Item) workflow.Item {
 	from := make([]workflow.ItemRef, 0, len(items))
 	for _, item := range items {
 		if item.Paired == nil || len(item.Paired.From) == 0 {
-			return merged
+			return merged, bytes
 		}
 		from = append(from, item.Paired.From...)
 	}
 	if len(from) > 0 {
 		merged.Paired = &workflow.PairedItem{Lost: true, From: from}
 	}
-	return merged
+	return merged, bytes + int64(len(from))*itemRefBytes
+}
+
+// itemRefBytes is one of the places an item comes from, with room for the list to grow.
+const itemRefBytes = 128
+
+// joinFiles is two items' files, of which the later win, and whether that is a new
+// list: nobody writes into one that an item has.
+func joinFiles(earlier, later map[string]workflow.BinaryRef) (files map[string]workflow.BinaryRef, made bool) {
+	missing := 0
+	for key := range earlier {
+		if _, found := later[key]; !found {
+			missing++
+		}
+	}
+	if missing == 0 {
+		return later, false
+	}
+	files = maps.Clone(earlier)
+	maps.Copy(files, later)
+	return files, true
 }
 
 func splitFieldList(value string) []string {
@@ -1018,13 +1040,7 @@ func passItems(items []workflow.Item) []workflow.Item {
 // reason: an executor that maps items one to one loses the correspondence the
 // moment it appends to a fresh slice unless the clone brings it along.
 func cloneItem(item workflow.Item) workflow.Item {
-	cloned := workflow.Item{JSON: cloneMap(item.JSON)}
-	if item.Binary != nil {
-		cloned.Binary = make(map[string]workflow.BinaryRef, len(item.Binary))
-		for key, value := range item.Binary {
-			cloned.Binary[key] = value
-		}
-	}
+	cloned := workflow.Item{JSON: cloneMap(item.JSON), Binary: item.Binary}
 	if item.Paired != nil {
 		paired := *item.Paired
 		cloned.Paired = &paired

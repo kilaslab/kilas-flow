@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -117,7 +116,7 @@ func (row assignmentRow) coerce() (any, error) {
 		if text, ok := row.Value.(string); ok {
 			return text, nil
 		}
-		if at, ok := row.Value.(time.Time); ok {
+		if at, ok := expression.DateOf(row.Value); ok {
 			return expression.DateText(at), nil
 		}
 		encoded, err := json.Marshal(row.Value)

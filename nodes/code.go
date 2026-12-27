@@ -236,10 +236,7 @@ func withBinaryFrom(item workflow.Item, incoming []workflow.Item, index int) wor
 	if index >= len(incoming) || len(incoming[index].Binary) == 0 {
 		return item
 	}
-	item.Binary = make(map[string]workflow.BinaryRef, len(incoming[index].Binary))
-	for key, reference := range incoming[index].Binary {
-		item.Binary[key] = reference
-	}
+	item.Binary = incoming[index].Binary
 	return item
 }
 

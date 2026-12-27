@@ -362,6 +362,13 @@ var embeddedIPv4Prefixes = []struct {
 	{netip.MustParsePrefix("::ffff:0:0:0/96"), "IPv4-translated"}, // SIIT, RFC 2765
 }
 
+// keptFor is how long a connection waits for the next request. A service that
+// closes one just as a request goes out on it never gets that request, and
+// net/http repeats only those that are safe to repeat: a POST fails, and
+// nothing here can tell whether it was carried out. Many services close after
+// 5 seconds, the default of Apache and of Node.js, so this side does it first.
+const keptFor = 4 * time.Second
+
 // NewClient builds an HTTP client that enforces the policy on every
 // connection, including each redirect hop.
 //
@@ -409,7 +416,7 @@ func NewClient(policy Policy) *http.Client {
 		},
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          20,
-		IdleConnTimeout:       60 * time.Second,
+		IdleConnTimeout:       keptFor,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
 	}
@@ -557,6 +564,44 @@ func (policy Policy) ReadBody(body io.Reader) ([]byte, bool, error) {
 		return contents[:limit], true, nil
 	}
 	return contents, false, nil
+}
+
+// File is a body that goes straight to where files are stored. It ends with an error
+// after MaxResponseBytes, and never as if a part of it were the whole file.
+type File struct {
+	body    io.Reader
+	left    int64
+	tooMuch error
+	// Err is why the body could not be read whole, to tell it from a failure to
+	// store it.
+	Err error
+}
+
+// File reads a body that a step stores and does not keep. what names it in the error
+// for one that is too large.
+func (policy Policy) File(body io.Reader, what string) *File {
+	return &File{body: body, left: policy.responseLimit(), tooMuch: policy.TooLarge(what)}
+}
+
+func (file *File) Read(into []byte) (int, error) {
+	if file.Err != nil {
+		return 0, file.Err
+	}
+	// One byte past the limit is asked for, since that is how it shows.
+	if int64(len(into)) > file.left+1 {
+		into = into[:file.left+1]
+	}
+	count, err := file.body.Read(into)
+	if int64(count) > file.left {
+		file.Err = file.tooMuch
+		return int(file.left), file.Err
+	}
+	file.left -= int64(count)
+	if err != nil && err != io.EOF {
+		err = fmt.Errorf("read response: %w", err)
+		file.Err = err
+	}
+	return count, err
 }
 
 // ReadResponse is ReadBody for the answer to a request. What a workflow's step

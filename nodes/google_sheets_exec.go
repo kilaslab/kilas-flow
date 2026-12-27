@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -419,9 +418,10 @@ func sheetsCellText(value any) string {
 		return strconv.FormatFloat(typed, 'f', -1, 64)
 	case bool:
 		return strconv.FormatBool(typed)
-	case time.Time:
-		return expression.DateText(typed)
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return ""

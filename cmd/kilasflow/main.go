@@ -828,7 +828,8 @@ func run(args []string) error {
 	if roomy := runmemory.CollectLess(machineMemory(os.DirFS("/proc"))); roomy > 0 {
 		log.Debug("the heap may take more memory than it needs", "mebibytes", roomy>>20)
 	}
-	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: finishedHistory(memory)})
+	history := liveHistory(memory)
+	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: history, QuietBytes: history})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
 	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)
@@ -840,6 +841,9 @@ func run(args []string) error {
 		fileStore, err := binary.NewFileStore(cfg.Binary.Root, cfg.Binary.MaxBytes)
 		if err != nil {
 			return fmt.Errorf("configure binary storage: %w", err)
+		}
+		if memory > 0 && memory < settledBelow {
+			fileStore.Settle()
 		}
 		binaries = fileStore
 		// Data table file columns keep their bytes in the same store, under
@@ -1233,6 +1237,7 @@ func run(args []string) error {
 			Admit:           runtime.AdmitMonth,
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
+			Places:          pollPlaces(memory, outboundPolicy(cfg.Outbound).MaxResponseBytes),
 			Logger:          log,
 			DefaultTimezone: cfg.Execution.DefaultTimezone,
 		})
@@ -1240,6 +1245,8 @@ func run(args []string) error {
 			return fmt.Errorf("configure poller: %w", pollErr)
 		}
 		pollService.Start(ctx)
+		// Before the database closes, like the consumers below.
+		defer pollService.Close()
 		// Triggers that hold a subscription at a message broker open. Close,
 		// deferred here, waits for the messages being stored and gives the
 		// leases back before the database closes; it begins at the signal.

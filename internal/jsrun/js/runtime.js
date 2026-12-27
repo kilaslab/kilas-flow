@@ -93,10 +93,10 @@
     }
   }
 
-  function originOf(object) {
+  var originOf = function (object) {
     if (object === null || typeof object !== 'object') return undefined;
     return apply(weakGet, origins, [object]);
-  }
+  };
 
   // explicitPair reads a returned pairedItem: an item index, { item }, or a
   // list of those. Several sources cannot be represented as one lineage, so
@@ -1394,9 +1394,14 @@
   // returns the one function the runner calls the user's code through.
   function install(snapshot, input, eachItem, host, factories) {
     var current = 0;
-    for (var index = 0; index < input.length; index++) {
-      remember(input[index], index);
-      remember(input[index].json, index);
+    if (host.originOf) {
+      // The engine has marked them already.
+      originOf = host.originOf;
+    } else {
+      for (var index = 0; index < input.length; index++) {
+        remember(input[index], index);
+        remember(input[index].json, index);
+      }
     }
 
     var inputRoot = {

@@ -878,3 +878,32 @@ func TestATimeWithoutRunsLeftIsPassedOverQuietly(t *testing.T) {
 		t.Errorf("the first time with runs left queued %d, %v; want its own run and none of those before", count, err)
 	}
 }
+
+// Crontab and n8n write Sunday as 0 or as 7.
+func TestSundayMayBeSeven(t *testing.T) {
+	t.Parallel()
+	saturday := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	for expression, same := range map[string]string{
+		"0 9 * * 7": "0 9 * * 0", "TZ=Asia/Jakarta 0 9 * * 7": "TZ=Asia/Jakarta 0 9 * * 0", "30 0 9 * * 7": "30 0 9 * * 0",
+		"0 9 * * 6-7": "0 9 * * 6,0", "0 9 * * 0-7": "0 9 * * *", "0 9 * * 1-7/2": "0 9 * * 1,3,5,0", "0 9 * * 3,7 ": "0 9 * * 3,0", "0 9 * * */7": "0 9 * * 0",
+	} {
+		got, want := saturday, saturday
+		for range 10 {
+			var gotErr, wantErr error
+			got, gotErr = scheduler.Next(expression, got)
+			want, wantErr = scheduler.Next(same, want)
+			if gotErr != nil || wantErr != nil || !got.Equal(want) {
+				t.Errorf("%q runs at %v (%v), want %v (%v) as %q", expression, got, gotErr, want, wantErr, same)
+				break
+			}
+		}
+	}
+	for _, expression := range []string{"0 9 * * 8", "0 9 * * 5-8", "0 9 * 7", "7", "", "0 9 7 7 9"} {
+		if at, err := scheduler.Next(expression, saturday); err == nil {
+			t.Errorf("%q runs at %v, want an error", expression, at)
+		}
+	}
+	if words, err := scheduler.Describe("0 9 * * 7", "en"); err != nil || words != "At 09:00, Sunday" {
+		t.Errorf("Describe() = %q, %v", words, err)
+	}
+}

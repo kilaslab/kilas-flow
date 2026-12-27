@@ -503,6 +503,8 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 		runCtx = run.place.serves(runCtx)
 	}
 	item, counted, err := run.payload.input(runCtx)
+	// The request may hold the run for long after its memory was given back.
+	run.payload = Payload{}
 	if err != nil {
 		return Result{}, err
 	}

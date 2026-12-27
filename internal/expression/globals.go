@@ -544,7 +544,7 @@ func registerNamespaces() {
 		})
 	}
 	from("fromISO", func(value any, options dateOptions) (time.Time, bool, error) {
-		text, ok := value.(string)
+		text, ok := storedText(value).(string)
 		if !ok {
 			return time.Time{}, false, fmt.Errorf("DateTime.fromISO() needs an ISO string")
 		}

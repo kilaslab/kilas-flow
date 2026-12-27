@@ -47,6 +47,7 @@ type ExecutionEvent struct {
 	RunIndex    *int            `json:"runIndex,omitempty" doc:"On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same."`
 	At          time.Time       `json:"at"`
 	Data        json.RawMessage `json:"data,omitempty" doc:"Redacted, type-specific detail"`
+	DataOmitted bool            `json:"dataOmitted,omitempty" doc:"The event had data that is not sent here. The run itself has it."`
 }
 
 // One Go type per event name.
@@ -783,7 +784,7 @@ func executionEventResource(event events.Event) ExecutionEvent {
 	resource := ExecutionEvent{
 		ID: event.ID, Type: string(event.Type), ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID, Status: string(event.Status),
-		Sequence: event.Sequence, At: event.At, Data: event.Data,
+		Sequence: event.Sequence, At: event.At, Data: event.Data, DataOmitted: event.DataOmitted,
 	}
 	// Written out for the first run too, which is 0.
 	if event.Type == events.NodeCompleted || event.Type == events.NodeFailed {

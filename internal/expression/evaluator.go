@@ -2,6 +2,7 @@ package expression
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -287,7 +288,7 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 		}
 		text, ok := name.(string)
 		if !ok {
-			return nil, fmt.Errorf("$(…) needs a node name as text")
+			return nil, errNodeName
 		}
 		return e.node(text)
 	default:
@@ -340,6 +341,30 @@ func (e *evaluator) node(name string) (any, error) {
 	}
 	return view, e.holdView(view)
 }
+
+// isExecuted is `$('Name').isExecuted`. It is the one question about a node that
+// has an answer before the node ran, or when this run did not take its branch.
+// A name that no node has is still the error it is everywhere.
+func (e *evaluator) isExecuted(reference nodeRefNode) (any, error) {
+	name, err := e.eval(reference.name)
+	if err != nil {
+		return nil, err
+	}
+	text, ok := name.(string)
+	if !ok {
+		return nil, errNodeName
+	}
+	if _, ran := e.ctx.NodeItems[text]; ran {
+		return true, nil
+	}
+	if has, known := e.ctx.Workflow.hasNode(text); known && !has {
+		return nil, noOutputError(fmt.Sprintf("$('%s')", brief(text)), text, e.ctx)
+	}
+	return false, nil
+}
+
+// errNodeName refuses `$(…)` around anything but a name.
+var errNodeName = errors.New("$(…) needs a node name as text")
 
 // root is a `$` name that holds a value.
 func (e *evaluator) root(name string) (any, error) {
@@ -408,6 +433,9 @@ type unknownNameError string
 func (err unknownNameError) Error() string { return string(err) }
 
 func (e *evaluator) member(expression memberNode) (any, error) {
+	if reference, ok := expression.object.(nodeRefNode); ok && expression.name == "isExecuted" {
+		return e.isExecuted(reference)
+	}
 	receiver, err := e.eval(expression.object)
 	if err != nil {
 		return nil, err
@@ -881,13 +909,13 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		if textLength(left) == textLength(right) {
 			err = e.scan(textLength(left), copyRate)
 		}
-		equal := strictlyEqual(left, right)
+		equal := strictlyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "==="), err
 	case "==", "!=":
 		if left, right, err = e.comparable(left, right); err != nil {
 			return nil, err
 		}
-		equal := looselyEqual(left, right)
+		equal := looselyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "=="), nil
 	case "-", "*", "/", "%":
 		if err := e.scanNumbers(left, right); err != nil {
@@ -898,6 +926,7 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		if err := e.scanComparison(left, right); err != nil {
 			return nil, err
 		}
+		left, right = storedBesideText(left, right)
 		return compare(expression.op, left, right), nil
 	}
 	return nil, fmt.Errorf("operator %q is not supported", expression.op)

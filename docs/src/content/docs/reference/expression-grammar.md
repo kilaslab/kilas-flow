@@ -282,7 +282,7 @@ These work on `$now`, `$today` and every other date:
 | `startOf(unit)`, `endOf(unit)` | The start or end of a unit. A week starts on Monday. |
 | `diff(other, unit)` | A number, in milliseconds without a unit. `diff(other, 'days').days` is the same number. |
 | `diff(other, ['months', 'days'])` | The difference spread over these units, as `{ months: 1, days: 3 }` |
-| `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. |
+| `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. `setZone(zone, {keepLocalTime: true})` keeps the clock and moves the moment. |
 | `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00` |
 | `toISOString()` | The same in UTC, with `Z` |
 | `toISODate()`, `toISOTime()` | `2026-09-19`, `15:36:41.792+07:00` |
@@ -310,6 +310,7 @@ JavaScript Code node, `==` between two dates is always `false`.
 **Text is not a date.** Convert it first: `{{ $now > $json.due.toDateTime() }}`. `toDateTime()` and
 `fromISO()` read ISO 8601, such as `2026-12-31` or `2026-12-31T09:00:00+07:00`. Without an offset, the
 text is read in the workflow's time zone. `DateTime.fromFormat(text, pattern)` reads text that is not ISO.
+The date conditions of If, Filter and Switch read text the same way, with no need to convert it.
 
 **A date is in the workflow's time zone** when `DateTime` makes it with `fromISO`, `fromMillis`,
 `fromSeconds`, `fromFormat` or `fromJSDate`. `DateTime.fromMillis($json.ts).hour` is the hour there. End the

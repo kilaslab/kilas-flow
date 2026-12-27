@@ -487,6 +487,9 @@ Not in the report:
 
 - A `DATE` column gives text such as `2026-12-23T00:00:00Z`. PostgreSQL nodes in n8n
   below 2.7 give a JavaScript date.
+- A `bytea` or `BLOB` value that is no text comes as hex: `\x89504e47` from PostgreSQL,
+  `0x89504e47` from MySQL. To write it to another row, give PostgreSQL the value as it is.
+  In MySQL, write `UNHEX(SUBSTR(?, 3))`. n8n gives the bytes as an object.
 - Two options stay on the form and do nothing. `delayClosingIdleConnection` is the
   server's [`sql.pool_idle_time`](/operate/configuration-reference/#sqlpool_idle_time).
   `treatQueryParametersInSingleQuotesAsText` is not needed, because values never become

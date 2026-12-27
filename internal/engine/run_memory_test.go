@@ -13,10 +13,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"weak"
 
 	"gorm.io/gorm"
 
@@ -345,8 +347,12 @@ func (setup *limited) tooMuch(t *testing.T, record execution.Record, nodeID stri
 
 func (setup *limited) idle(t *testing.T) {
 	t.Helper()
-	if taken := setup.pool.Taken(); taken != 0 {
-		t.Errorf("%d bytes are still taken after the run", taken)
+	// A run is stored as finished a moment before what it took is handed back.
+	for deadline := time.Now().Add(5 * time.Second); setup.pool.Taken() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Errorf("%d bytes are still taken after the run", setup.pool.Taken())
+			return
+		}
 	}
 }
 
@@ -738,4 +744,51 @@ func TestALargeRunThatWaitsLeavesItsPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	setup.idle(t)
+}
+
+// A request may hold its run for long after the memory of the body was given back:
+// another body has it by then.
+func TestARunThatEndedKeepsNothingOfItsBody(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.service.EnableFast(engine.FastOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.service.Start(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	workflowID := setup.save(t, chainOf("Small", "little test.little"))
+	stored, err := setup.workflows.Get(t.Context(), setup.tenant, workflowID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := repository.WebhookBinding{TenantID: setup.tenant.ID, WorkflowID: workflowID, WorkflowVersionID: stored.ActiveVersion.ID, NodeID: stored.ActiveVersion.Document.Nodes[0].ID}
+	for name, start := range map[string]func(engine.Payload) (*engine.FastRun, error){
+		"inline": func(payload engine.Payload) (*engine.FastRun, error) {
+			return setup.service.StartInline(t.Context(), binding, payload, false)
+		},
+		"fast": func(payload engine.Payload) (*engine.FastRun, error) {
+			return setup.service.StartFast(t.Context(), binding, payload)
+		},
+	} {
+		value := new([1000]int)
+		kept := weak.Make(value)
+		run, err := start(engine.Payload{Text: []byte(`{}`), Item: map[string]any{"body": value}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-run.Done()
+		for deadline := time.Now().Add(5 * time.Second); kept.Value() != nil && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			runtime.GC()
+		}
+		if kept.Value() != nil {
+			t.Errorf("%s: the run that ended still has its body", name)
+		}
+		runtime.KeepAlive(run)
+	}
+	if err := setup.service.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }

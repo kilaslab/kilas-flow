@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/poller"
 )
 
 // memoryShare is how much of a container's memory the server itself may
@@ -97,9 +98,21 @@ func runMemory(configuredMB int, container, machine int64) int64 {
 	}
 }
 
-// finishedHistory is how much the live history of ended runs may take, which a
-// reader who connects late replays. 0 is the broker's default.
-func finishedHistory(container int64) int {
+// pollPlaces is how many triggers poll beside each other. Each may hold an answer of
+// the largest size allowed, which takes four times that once it is read, and all of
+// them get a quarter of the container. Two is the least: with one, a service that
+// does not answer would hold up every other trigger.
+func pollPlaces(container, answer int64) int {
+	if container <= 0 || answer <= 0 {
+		return poller.DefaultPlaces
+	}
+	return int(min(max(container/(16*answer), 2), poller.DefaultPlaces))
+}
+
+// liveHistory is how much the live history of ended runs may take, which a reader
+// who connects late replays, and as much again that of runs that go on or wait
+// while nobody reads it. 0 is the broker's default.
+func liveHistory(container int64) int {
 	if container <= 0 || container >= 2<<30 {
 		return 0
 	}
@@ -109,6 +122,10 @@ func finishedHistory(container int64) int {
 // compiledShare is the part of the container that the compiled workflows kept
 // between runs may take. One that is not kept is compiled again for its next run.
 const compiledShare = 16
+
+// settledBelow is the size of a container that files on their way to the disk could
+// fill.
+const settledBelow = 1 << 30
 
 // importShare is the part of the container that files on their way into data tables
 // may take together. A larger file is imported while no other is.

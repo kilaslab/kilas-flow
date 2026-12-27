@@ -322,12 +322,18 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		items = []workflow.Item{{}}
 	}
 	output := make([]workflow.Item, 0, len(items))
+	var files engine.HeldFiles
+	defer files.Release(ctx)
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		produced, err := executor.sendItem(ctx, ir, resolved, item, request, credential)
+		named, inline := emailAttachmentNames(resolved, mapValue(resolved["options"]))
+		if err := files.Hold(ctx, request.Binaries, emailCopies, maxEmailAttachmentBytes, attachedFiles(item, append(named, inline...)...)...); err != nil {
+			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+		}
+		produced, err := executor.sendItem(ctx, &files, ir, resolved, item, request, credential)
 		if err != nil {
 			return nil, err
 		}
@@ -336,7 +342,7 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	return workflow.NodeOutput{output}, nil
 }
 
-func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRNode, resolved map[string]any, item workflow.Item, request engine.Request, credential engine.Credential) (workflow.Item, error) {
+func (executor *EmailSendExecutor) sendItem(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, resolved map[string]any, item workflow.Item, request engine.Request, credential engine.Credential) (workflow.Item, error) {
 	from := strings.TrimSpace(textValue(resolved["fromEmail"], ""))
 	options := mapValue(resolved["options"])
 	to := emailAddresses(textValue(resolved["toEmail"], ""))
@@ -364,7 +370,7 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRN
 	}
 	recipients := append(append([]string{}, to...), append(cc, bcc...)...)
 	messageID := newMessageID(from)
-	if err := executor.deliver(ctx, ir, credential, options, recipients, emailMessage{
+	if err := executor.deliver(ctx, files, ir, credential, options, recipients, emailMessage{
 		from: from, to: to, cc: cc, replyTo: replyTo,
 		subject: subject, text: textBody, html: htmlBody,
 		messageID: messageID, attachments: attachments,
@@ -383,7 +389,7 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRN
 // deliver hands one message to the credential's server for every recipient,
 // the blind copies among them, which no header names. The recipients are as the
 // author wrote them, names included: a line break in a name reaches a header.
-func (executor *EmailSendExecutor) deliver(ctx context.Context, ir workflow.IRNode, credential engine.Credential, options map[string]any,
+func (executor *EmailSendExecutor) deliver(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, credential engine.Credential, options map[string]any,
 	recipients []string, outgoing emailMessage) error {
 	for _, header := range append(
 		[]struct{ key, value string }{{"fromEmail", outgoing.from}, {"subject", outgoing.subject}, {"replyTo", outgoing.replyTo}},
@@ -396,6 +402,8 @@ func (executor *EmailSendExecutor) deliver(ctx context.Context, ir workflow.IRNo
 	if err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	// Only the mail is left while the server is waited for.
+	files.Keep(ctx, int64(len(message)))
 	if err := mail.Send(ctx, mail.SMTPSettings{
 		Host: credential.Fields["host"], Port: credential.Fields["port"],
 		Secure: credentialBool(credential.Fields["secure"], true),
@@ -446,7 +454,7 @@ func (executor *EmailSendExecutor) sendAndWait(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, err
 	}
-	if err := executor.deliver(ctx, ir, credential, mapValue(parameters["options"]), to, emailMessage{
+	if err := executor.deliver(ctx, &engine.HeldFiles{}, ir, credential, mapValue(parameters["options"]), to, emailMessage{
 		from: from, to: to, subject: subject, messageID: newMessageID(from),
 		html: gmailSendAndWaitBody(message, plan.buttons, plan.attribution),
 	}); err != nil {
@@ -618,15 +626,25 @@ type emailAttachment struct {
 	disposition string
 }
 
+// emailCopies is how often an attachment is in memory at once: as it is, and as the text
+// in the mail, which is a third longer.
+const emailCopies = 2.5
+
+// emailAttachmentNames are the binary fields to send as files and those to show in the
+// text.
+func emailAttachmentNames(resolved, options map[string]any) (named, inline []string) {
+	named = append(
+		splitBinaryList(textValue(options["fileAttachments"], "")),
+		splitBinaryList(textValue(resolved["attachments"], ""))...,
+	)
+	return named, splitBinaryList(textValue(options["attachments"], ""))
+}
+
 // emailAttachments reads the binary properties the node names: v2's
 // options.fileAttachments (files) and options.attachments (inline), plus the
 // v1 top-level `attachments` list, which named files.
 func emailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Request, resolved, options map[string]any) ([]emailAttachment, error) {
-	fileProperties := append(
-		splitBinaryList(textValue(options["fileAttachments"], "")),
-		splitBinaryList(textValue(resolved["attachments"], ""))...,
-	)
-	inlineProperties := splitBinaryList(textValue(options["attachments"], ""))
+	fileProperties, inlineProperties := emailAttachmentNames(resolved, options)
 	if len(fileProperties) == 0 && len(inlineProperties) == 0 {
 		return nil, nil
 	}
@@ -639,12 +657,12 @@ func emailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 		if request.Binaries == nil {
 			return fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, property)
 		}
-		body, _, err := request.Binaries.Get(reference.ID)
+		body, stored, err := request.Binaries.Get(reference.ID)
 		if err != nil {
 			return fmt.Errorf("node %q: read attachment %q: %w", ir.Name, property, err)
 		}
 		defer body.Close()
-		contents, readErr := io.ReadAll(io.LimitReader(body, maxEmailAttachmentBytes+1))
+		contents, readErr := readWhole(body, stored.Size, maxEmailAttachmentBytes)
 		if readErr != nil {
 			return fmt.Errorf("node %q: read attachment %q: %w", ir.Name, property, readErr)
 		}
@@ -656,9 +674,9 @@ func emailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 		if name == "" {
 			name = property
 		}
-		// A name holding a line break or a quote would break the part's own
-		// headers; the property key is the honest fallback.
-		if strings.ContainsAny(name, "\r\n\"") {
+		// A name holding a line break would break the part's own headers; the
+		// property key is the honest fallback.
+		if strings.ContainsAny(name, "\r\n") {
 			name = property
 		}
 		media := reference.MediaType
@@ -709,6 +727,7 @@ type emailMessage struct {
 // throughout, so nothing depends on the transport being 8-bit clean.
 func buildEmailMessage(message emailMessage) ([]byte, error) {
 	var out bytes.Buffer
+	out.Grow(attachmentsText(message.attachments))
 	write := func(format string, arguments ...any) {
 		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
 	}
@@ -803,7 +822,7 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 func emailPartHeader(value string, parameters map[string]string) string {
 	for _, key := range slices.Sorted(maps.Keys(parameters)) {
 		parameter := parameters[key]
-		if strings.ContainsFunc(parameter, func(char rune) bool { return char > unicode.MaxASCII }) {
+		if strings.ContainsFunc(parameter, func(char rune) bool { return char > unicode.MaxASCII || unicode.IsControl(char) }) {
 			continue
 		}
 		value += fmt.Sprintf("; %s=%q", key, parameter)
@@ -819,16 +838,25 @@ func emailPartHeader(value string, parameters map[string]string) string {
 // writeBase64 writes bytes wrapped at 76 characters, the line length every
 // mail transport honours.
 func writeBase64(out *bytes.Buffer, contents []byte) error {
-	encoded := base64.StdEncoding.EncodeToString(contents)
-	for len(encoded) > 76 {
-		_, err := out.WriteString(encoded[:76] + "\r\n")
-		if err != nil {
+	const lineBytes = 76 / 4 * 3
+	line := make([]byte, 0, 78)
+	for {
+		part := contents[:min(lineBytes, len(contents))]
+		contents = contents[len(part):]
+		line = append(base64.StdEncoding.AppendEncode(line[:0], part), "\r\n"...)
+		if _, err := out.Write(line); err != nil || len(contents) == 0 {
 			return err
 		}
-		encoded = encoded[76:]
 	}
-	_, err := out.WriteString(encoded + "\r\n")
-	return err
+}
+
+// attachmentsText is a little more than the attachments take as text in a mail.
+func attachmentsText(attachments []emailAttachment) int {
+	size := 0
+	for _, attachment := range attachments {
+		size += len(attachment.contents)*4/3*78/76 + 1024
+	}
+	return size
 }
 
 // boundaryOf mints a MIME boundary no body is going to contain.

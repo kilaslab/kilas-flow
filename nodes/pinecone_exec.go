@@ -12,6 +12,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -415,6 +416,10 @@ func pineconeMetadata(content string, metadata map[string]any) map[string]any {
 					texts = append(texts, text)
 					continue
 				}
+				if at, isDate := expression.DateOf(element); isDate {
+					texts = append(texts, expression.DateText(at))
+					continue
+				}
 				encoded, err := json.Marshal(element)
 				if err == nil {
 					texts = append(texts, string(encoded))
@@ -422,7 +427,9 @@ func pineconeMetadata(content string, metadata map[string]any) map[string]any {
 			}
 			flat[prefix] = texts
 		default:
-			if encoded, err := json.Marshal(typed); err == nil {
+			if at, isDate := expression.DateOf(typed); isDate {
+				flat[prefix] = expression.DateText(at)
+			} else if encoded, err := json.Marshal(typed); err == nil {
 				flat[prefix] = string(encoded)
 			}
 		}

@@ -1,9 +1,6 @@
 package nodes
 
 import (
-	"archive/zip"
-	"bytes"
-	"context"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -37,13 +34,13 @@ const odsMaxCells = 5_000_000
 // cell comes out as its value rather than as text: a number as a number, a
 // boolean as true or false, a date as its spreadsheet serial number and a
 // time as a fraction of a day, which is what n8n's RAW Data option gives.
-func extractODSRows(ctx context.Context, payload []byte, raw bool) (any, error) {
-	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
+func extractODSRows(memory *stepMemory, payload []byte, raw bool) (any, error) {
+	archive, err := openZip(memory, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: %w", err)
 	}
 	if mimetype, found := findZipFile(archive, "mimetype"); found {
-		data, err := readZipFile(ctx, mimetype)
+		data, err := readZipFile(memory, mimetype)
 		if err == nil && strings.TrimSpace(string(data)) != "application/vnd.oasis.opendocument.spreadsheet" {
 			return nil, fmt.Errorf("the file is an OpenDocument file of type %q, not a spreadsheet", strings.TrimSpace(string(data)))
 		}
@@ -52,11 +49,11 @@ func extractODSRows(ctx context.Context, payload []byte, raw bool) (any, error) 
 	if !found {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: it has no content.xml")
 	}
-	data, err := readZipFile(ctx, content)
+	data, err := readZipFile(memory, content)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := odsFirstTable(ctx, data)
+	rows, err := odsFirstTable(memory, data)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +63,7 @@ func extractODSRows(ctx context.Context, payload []byte, raw bool) (any, error) 
 	if spreadsheetRecordCells(rows) > odsMaxCells {
 		return nil, errODSTooManyCells()
 	}
-	if err := gatherRecords(ctx, rows); err != nil {
+	if err := gatherRecords(memory, rows); err != nil {
 		return nil, err
 	}
 	return spreadsheetRecords(rows, raw), nil
@@ -74,9 +71,9 @@ func extractODSRows(ctx context.Context, payload []byte, raw bool) (any, error) 
 
 // odsFirstTable reads the rows of the document's first table:table, with
 // each row's trailing empty cells dropped and empty rows left out.
-func odsFirstTable(ctx context.Context, data []byte) ([][]sheetCell, error) {
-	decoder := xml.NewDecoder(bytes.NewReader(data))
-	reader := odsReader{gatherer: runmemory.Gatherer{Context: ctx}}
+func odsFirstTable(memory *stepMemory, data []byte) ([][]sheetCell, error) {
+	decoder := newPartReader(memory, data)
+	reader := odsReader{pieces: inPieces{memory: memory}}
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -109,7 +106,7 @@ func odsFirstTable(ctx context.Context, data []byte) ([][]sheetCell, error) {
 type odsReader struct {
 	rows       [][]sheetCell
 	seenTable  bool
-	gatherer   runmemory.Gatherer
+	pieces     inPieces
 	tableDepth int // nesting of table:table, so a table inside a cell does not end the read
 	cells      int // cells expanded so far, against odsMaxCells
 
@@ -167,7 +164,11 @@ func (reader *odsReader) read(token xml.Token) (bool, error) {
 		case "s":
 			if reader.inParagraph > 0 && reader.inNote == 0 && element.Name.Space == odsTextNS {
 				count := odsRepeat(element, "c")
-				reader.paragraph.WriteString(strings.Repeat(" ", min(count, 1024)))
+				count = min(count, 1024)
+				if err := reader.pieces.take(int64(count) * textBytes); err != nil {
+					return false, err
+				}
+				reader.paragraph.WriteString(strings.Repeat(" ", count))
 			}
 		case "tab":
 			if reader.inParagraph > 0 && reader.inNote == 0 && element.Name.Space == odsTextNS {
@@ -198,6 +199,11 @@ func (reader *odsReader) read(token xml.Token) (bool, error) {
 			if reader.inCell && reader.inNote == 0 && reader.inParagraph > 0 && element.Name.Space == odsTextNS {
 				reader.inParagraph--
 				if reader.inParagraph == 0 {
+					if len(reader.paragraphs) > 0 {
+						if err := reader.pieces.take(sharedStringBytes); err != nil {
+							return false, err
+						}
+					}
 					reader.paragraphs = append(reader.paragraphs, reader.paragraph.String())
 				}
 			}
@@ -308,7 +314,7 @@ func (reader *odsReader) count(cells int) error {
 	if reader.cells > odsMaxCells {
 		return errODSTooManyCells()
 	}
-	return reader.gatherer.Add(int64(cells) * spreadsheetCellBytes)
+	return reader.pieces.take(int64(cells) * spreadsheetCellBytes)
 }
 
 func errODSTooManyCells() error {
@@ -520,14 +526,26 @@ const (
 	spreadsheetCellBytes = int64(unsafe.Sizeof(sheetCell{}))
 	spreadsheetRowBytes  = 48
 	csvCellBytes         = 16
+	// csvFieldBytes is for a field of the row that is read, with its place in the row.
+	csvFieldBytes = 48
+	// sharedStringBytes is for an entry of a list of texts, with room to grow.
+	sharedStringBytes = 40
+
+	// What reading an element takes for each byte of its tag and of its text, and as
+	// long as it is open.
+	tagBytes         = 16
+	textBytes        = 4
+	openElementBytes = 160
+	// askedAtOnce is how much is asked for at a time. Less is not asked for.
+	askedAtOnce = 256 << 10
 )
 
 // gatherRecords asks for what spreadsheetRecords makes of rows.
-func gatherRecords(ctx context.Context, rows [][]sheetCell) error {
+func gatherRecords(memory *stepMemory, rows [][]sheetCell) error {
 	if len(rows) < 2 {
 		return nil
 	}
-	return runmemory.Gather(ctx, int64(len(rows)-1)*runmemory.ItemOf(len(rows[0])))
+	return memory.take(int64(len(rows)-1) * runmemory.ItemOf(len(rows[0])))
 }
 
 // spreadsheetRecords turns rows into records keyed by the first row, the

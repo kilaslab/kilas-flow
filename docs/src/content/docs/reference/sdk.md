@@ -1590,6 +1590,7 @@ interface ExecutionEvent {
   runIndex?: number;
   at: string;
   data?: unknown;
+  dataOmitted?: boolean;
 }
 ```
 

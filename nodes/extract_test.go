@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -107,6 +109,51 @@ func TestExtractFromFileReadsTextAndJSON(t *testing.T) {
 	}
 }
 
+// A field that the item does not have stands for its only file, and never for one of
+// several: that was another one from run to run.
+func TestAFieldThatIsNotThereIsNotAnyOfTheItemsFiles(t *testing.T) {
+	t.Parallel()
+
+	store := binaryStore(t)
+	files := map[string]workflow.BinaryRef{}
+	for _, name := range []string{"terms", "invoice"} {
+		file, err := store.Put(name+".html", "text/html", strings.NewReader("<p>"+name+"</p>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = file
+	}
+	for name, read := range map[string]func(files map[string]workflow.BinaryRef) (any, error){
+		"Extract From File": func(files map[string]workflow.BinaryRef) (any, error) {
+			out, err := engine.ExecutorFunc(nodes.ExecuteExtractFromFileForTest).Execute(context.Background(), workflow.IRNode{Name: "x", Parameters: map[string]any{"operation": "text"}},
+				workflow.NodeInput{"main": {{Binary: files}}}, engine.Request{Binaries: store})
+			if err != nil {
+				return nil, err
+			}
+			return out[0][0].JSON["text"], nil
+		},
+		"HTML": func(files map[string]workflow.BinaryRef) (any, error) {
+			out, err := runHTMLErr(t, store, map[string]any{
+				"operation": "extractHtmlContent", "sourceData": "binary",
+				"extractionValues": extractionRows(map[string]any{"key": "p", "cssSelector": "p"}),
+			}, workflow.Item{Binary: files})
+			if err != nil {
+				return nil, err
+			}
+			return out[0].JSON["p"], nil
+		},
+	} {
+		if text, err := read(map[string]workflow.BinaryRef{"invoice": files["invoice"]}); err != nil || !strings.Contains(fmt.Sprint(text), "invoice") {
+			t.Errorf("%s, the only file: %v, %v", name, text, err)
+		}
+		for range 20 {
+			if text, err := read(files); err == nil || !strings.Contains(err.Error(), `has no binary property "data"; it has invoice, terms`) {
+				t.Fatalf("%s, two files and neither named: read %v, %v", name, text, err)
+			}
+		}
+	}
+}
+
 func TestExtractFromFileReadsAPDFTextLayer(t *testing.T) {
 	t.Parallel()
 
@@ -140,7 +187,10 @@ func TestExtractFromFileRefusesWithoutBinaries(t *testing.T) {
 	}
 }
 
-func minimalPDF(text string) []byte {
+func minimalPDF(text string) []byte { return paddedPDF(text, 0) }
+
+// paddedPDF has an object of that many bytes besides, which nothing refers to.
+func paddedPDF(text string, padding int) []byte {
 	stream := "BT /F1 12 Tf 72 720 Td (" + text + ") Tj ET"
 	objects := []string{
 		"1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
@@ -148,6 +198,9 @@ func minimalPDF(text string) []byte {
 		"3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>endobj\n",
 		"4 0 obj<< /Length " + itoa(len(stream)) + " >>stream\n" + stream + "\nendstream\nendobj\n",
 		"5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n",
+	}
+	if padding > 0 {
+		objects = append(objects, "6 0 obj<< /Length "+itoa(padding)+" >>stream\n"+strings.Repeat("x", padding)+"\nendstream\nendobj\n")
 	}
 	header := "%PDF-1.4\n"
 	offsets := make([]int, len(objects))
@@ -159,12 +212,12 @@ func minimalPDF(text string) []byte {
 		cursor += len(object)
 	}
 	xrefPos := cursor
-	xref := "xref\n0 6\n0000000000 65535 f \n"
+	xref := "xref\n0 " + itoa(len(objects)+1) + "\n0000000000 65535 f \n"
 	for _, offset := range offsets {
 		padded := fmt.Sprintf("%010d 00000 n \n", offset)
 		xref += padded
 	}
-	xref += "trailer<< /Size 6 /Root 1 0 R >>\nstartxref\n" + itoa(xrefPos) + "\n%%EOF\n"
+	xref += "trailer<< /Size " + itoa(len(objects)+1) + " /Root 1 0 R >>\nstartxref\n" + itoa(xrefPos) + "\n%%EOF\n"
 	return []byte(body + xref)
 }
 
@@ -267,4 +320,118 @@ func writeXLSXFixture(buffer *bytes.Buffer) error {
 		return err
 	}
 	return archive.Close()
+}
+
+// A file past the limit was cut there, and the rest was missing without a word.
+func TestExtractFromFileRefusesAFilePastItsLimit(t *testing.T) {
+	t.Parallel()
+
+	const limit = 32 << 20
+	files, err := binary.NewFileStore(t.TempDir(), 2*limit)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	store := binary.For(files, "tenant-a", "exec-1")
+	read := func(size int) (workflow.NodeOutput, error) {
+		ref, err := store.Put("log.txt", "text/plain", bytes.NewReader(bytes.Repeat([]byte("x"), size)))
+		if err != nil {
+			t.Fatalf("Put() error = %v", err)
+		}
+		return engine.ExecutorFunc(nodes.ExecuteExtractFromFileForTest).Execute(context.Background(), workflow.IRNode{
+			ID: "x", Name: "Extract", Type: nodes.ExtractFromFileNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"operation": "text"},
+		}, workflow.NodeInput{"main": {{Binary: map[string]workflow.BinaryRef{"data": ref}}}}, engine.Request{Binaries: store})
+	}
+	output, err := read(limit)
+	if err != nil {
+		t.Fatalf("a file of exactly the limit: %v", err)
+	}
+	if text, _ := output[0][0].JSON["text"].(string); len(text) != limit {
+		t.Errorf("a file of exactly the limit gave %d bytes, want %d", len(text), limit)
+	}
+	if _, err := read(limit + 1); err == nil || !strings.Contains(err.Error(), "larger than 32 MiB") {
+		t.Errorf("a file past the limit: error = %v, want it refused with the limit", err)
+	}
+}
+
+// Runs whose files do not fit beside each other take turns: none holds a part of what it
+// reads while it waits for one that does the same.
+func TestExtractFromFileTakesTurnsForMemory(t *testing.T) {
+	const room = 24 << 20
+	files, err := binary.NewFileStore(t.TempDir(), 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := binary.For(files, "tenant-1", "exec-1")
+	put := func(mediaType string, contents []byte) workflow.BinaryRef {
+		file, err := store.Put("a", mediaType, bytes.NewReader(contents))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	rows := func(count int, row func(index int) string) string {
+		var text strings.Builder
+		for index := range count {
+			text.WriteString(row(index))
+		}
+		return text.String()
+	}
+	xlsx := func(parts map[string]string) []byte {
+		var packed bytes.Buffer
+		archive := zip.NewWriter(&packed)
+		for name, contents := range parts {
+			part, err := archive.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = part.Write([]byte(contents))
+		}
+		if err := archive.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return packed.Bytes()
+	}
+	pages := func(lines int) workflow.BinaryRef {
+		return put("application/pdf", nodes.PackedPDF("BT /F 1 Tf "+strings.Repeat("(this is a line of much text) Tj ", lines)))
+	}
+	slides := pages(100_000)
+	for name, test := range map[string]struct {
+		operation string
+		file      workflow.BinaryRef
+		items     int
+		first     *workflow.BinaryRef // a file that the step reads before
+	}{
+		"text": {"text", put("text/plain", bytes.Repeat([]byte("hello "), 14<<20/6)), 1, nil},
+		"CSV":  {"csv", put("text/csv", []byte("a,b\n"+rows(20000, func(index int) string { return fmt.Sprintf("%d,x\n", index) }))), 20000, nil},
+		"XLSX": {"xlsx", put("", xlsx(map[string]string{"xl/worksheets/sheet1.xml": "<worksheet><sheetData><row><c><v>1</v></c><c><v>2</v></c></row>" +
+			rows(16000, func(index int) string { return fmt.Sprintf("<row><c><v>%d</v></c><c><v>5</v></c></row>", index) }) + "</sheetData></worksheet>"})), 16000, nil},
+		"two PDFs": {"pdf", pages(150_000), 2, &slides},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool, done := runmemory.New(room, false), make(chan error)
+			const runs = 8
+			items := []workflow.Item{{Binary: map[string]workflow.BinaryRef{"data": test.file}}}
+			if test.first != nil {
+				items = append([]workflow.Item{{Binary: map[string]workflow.BinaryRef{"data": *test.first}}}, items...)
+			}
+			for range runs {
+				go func() {
+					account := pool.Account()
+					defer account.Close()
+					ctx, _ := runmemory.Begin(t.Context(), account)
+					out, err := nodes.ExecuteExtractFromFileForTest(ctx, workflow.IRNode{Name: "Extract", Parameters: map[string]any{"operation": test.operation}},
+						workflow.NodeInput{"main": items}, engine.Request{Binaries: store})
+					if err == nil && len(out[0]) != test.items {
+						err = fmt.Errorf("%d items, want %d", len(out[0]), test.items)
+					}
+					done <- err
+				}()
+			}
+			for range runs {
+				if err := <-done; err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
 }

@@ -76,7 +76,14 @@ func n8nDocument(t *testing.T, body string) string {
 // needs no editing — the CLI wraps it in {format, workflow} itself — and the
 // envelope carries the import's own response, report and all.
 func TestWorkflowImportSendsOneFileUnderTheImportEnvelope(t *testing.T) {
-	document := n8nDocument(t, `{"name":"Imported","nodes":[],"connections":{}}`)
+	const written = `{"name":"Imported","nodes":[],"connections":{}}`
+	t.Run("as n8n writes it", func(t *testing.T) { importsOneFile(t, written) })
+	t.Run("saved by a Windows editor", func(t *testing.T) { importsOneFile(t, "\ufeff"+written) })
+}
+
+func importsOneFile(t *testing.T, contents string) {
+	t.Helper()
+	document := n8nDocument(t, contents)
 
 	api := newRecordingAPI(map[string]http.HandlerFunc{
 		apiPrefix + "/auth/me":          jsonBody(http.StatusOK, identityWithoutScopes),

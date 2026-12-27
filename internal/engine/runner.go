@@ -3170,13 +3170,7 @@ func cloneItems(items []workflow.Item) []workflow.Item {
 // the kind of failure that stays invisible until one specific graph shape hits
 // it.
 func cloneItem(item workflow.Item) workflow.Item {
-	cloned := workflow.Item{JSON: cloneMap(item.JSON)}
-	if item.Binary != nil {
-		cloned.Binary = make(map[string]workflow.BinaryRef, len(item.Binary))
-		for key, value := range item.Binary {
-			cloned.Binary[key] = value
-		}
-	}
+	cloned := workflow.Item{JSON: cloneMap(item.JSON), Binary: item.Binary}
 	if item.Paired != nil {
 		paired := *item.Paired
 		cloned.Paired = &paired

@@ -146,7 +146,8 @@ func dateTimeNode() node.Definition {
 			{
 				Key: "timezone", Label: "Timezone", Kind: node.PropertyString, Default: "UTC",
 				Description: "IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an " +
-					"offset keeps the instant it names; only a date without one is read in this zone.",
+					"offset keeps the instant it names; only a date without one is read in this zone. " +
+					"With UTC, days and hours count in the offset the date came with.",
 			},
 			{
 				Key: "outputField", Label: "Output field", Kind: node.PropertyString, Default: "date",
@@ -257,7 +258,11 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		instant, err := datetime.Parse(parameters[key], location)
 		if err != nil || location == time.UTC {
 			// UTC is also what every node holds whose zone nobody chose, and such
-			// a node counts in the date's own offset.
+			// a node counts in the date's own offset, of a text and of a date such
+			// as $now alike.
+			if date, isDate := expression.DateOf(parameters[key]); isDate {
+				instant = date
+			}
 			return instant, err
 		}
 		return instant.In(location), nil
@@ -428,7 +433,9 @@ func startOf(instant time.Time, unit string) time.Time {
 	case "days":
 		return time.Date(year, month, day, 0, 0, 0, 0, location)
 	case "hours":
-		return instant.Truncate(time.Hour).In(location)
+		// On the wall clock: where the offset has half an hour, Truncate stops
+		// at 10:30.
+		return instant.Add(-time.Duration(instant.Minute())*time.Minute - time.Duration(instant.Second())*time.Second - time.Duration(instant.Nanosecond()))
 	case "minutes":
 		return instant.Truncate(time.Minute).In(location)
 	case "seconds":
@@ -478,14 +485,8 @@ func extract(instant time.Time, part string) any {
 // field to say which way round it was.
 func compare(left, right time.Time, unit string) float64 {
 	switch unit {
-	case "years":
-		return float64(calendarMonths(left, right) / 12)
-	case "months":
-		return float64(calendarMonths(left, right))
-	case "weeks":
-		return float64(int(right.Sub(left).Hours()) / (24 * 7))
-	case "days":
-		return float64(int(right.Sub(left).Hours()) / 24)
+	case "years", "months", "weeks", "days":
+		return float64(calendarUnits(left, right, unit))
 	case "hours":
 		return float64(int(right.Sub(left).Hours()))
 	case "minutes":
@@ -499,18 +500,36 @@ func compare(left, right time.Time, unit string) float64 {
 	}
 }
 
-// calendarMonths counts whole months between two instants.
+// calendarUnits counts how many whole years, months, weeks or days fit between
+// two instants, in the steps that adding them takes: from midnight to midnight is
+// a day when the clocks change too, and a month after 31 January is 28 February.
 //
 // Whole, not fractional: a difference of "1.97 months" is a number nobody has a
 // use for, and truncating toward zero is what every other unit here does.
-func calendarMonths(left, right time.Time) int {
-	months := (right.Year()-left.Year())*12 + int(right.Month()) - int(left.Month())
-	// The final month is only complete once the day of the month is reached.
-	if months > 0 && right.Day() < left.Day() {
-		months--
+func calendarUnits(left, right time.Time, unit string) int {
+	if right.Before(left) {
+		return -calendarUnits(right, left, unit)
 	}
-	if months < 0 && right.Day() > left.Day() {
-		months++
+	var units int
+	switch unit {
+	case "years":
+		units = right.Year() - left.Year()
+	case "months":
+		units = (right.Year()-left.Year())*12 + int(right.Month()) - int(left.Month())
+	default:
+		units = int(utcDay(right.In(left.Location())).Sub(utcDay(left)).Hours()) / 24
+		if unit == "weeks" {
+			units /= 7
+		}
 	}
-	return months
+	// The last one is only complete once its own day and hour are reached.
+	if units > 0 && shift(left, unit, float64(units)).After(right) {
+		units--
+	}
+	return units
+}
+
+// utcDay is the calendar day of a date, on a clock that never changes.
+func utcDay(at time.Time) time.Time {
+	return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC)
 }

@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -205,6 +206,31 @@ func TestTheDateNodeCountsInItsZone(t *testing.T) {
 				t.Errorf("date = %#v, want %#v", got, test.want)
 			}
 		})
+	}
+}
+
+// With the zone left as it is, a date such as {{ $now }} counts in its own offset,
+// as its text does. It was turned into UTC first: at 00:30 on 1 March in Jakarta
+// the day was 29, the hour 17, and a month later 29 March.
+func TestTheDateNodeCountsADateLikeItsText(t *testing.T) {
+	t.Parallel()
+	const at = "2024-03-01T00:30:00+07:00"
+	for name, testCase := range map[string]struct {
+		parameters map[string]any
+		want       any
+	}{
+		"day":            {map[string]any{"operation": "extractDate", "part": "day"}, 1},
+		"hour":           {map[string]any{"operation": "extractDate", "part": "hour"}, 0},
+		"a month later":  {map[string]any{"operation": "addToDate", "duration": 1.0, "unit": "months"}, "2024-03-31T17:30:00Z"},
+		"months between": {map[string]any{"operation": "getTimeBetweenDates", "endDate": "2024-04-01T00:30:00+07:00", "unit": "months"}, map[string]any{"months": 1.0}},
+	} {
+		for _, date := range []any{at, expr(`{{ DateTime.fromISO($json.at, {setZone: true}) }}`)} {
+			testCase.parameters["date"] = date
+			output := runNode(t, nodes.DateTimeNodeType, testCase.parameters, []workflow.Item{{JSON: map[string]any{"at": at}}})
+			if got := output[0][0].JSON["date"]; fmt.Sprint(got) != fmt.Sprint(testCase.want) {
+				t.Errorf("%s of %v = %v, want %v", name, date, got, testCase.want)
+			}
+		}
 	}
 }
 
@@ -505,6 +531,43 @@ func TestTheDateNodeMovesADateByAFraction(t *testing.T) {
 		}, []workflow.Item{{JSON: map[string]any{}}})
 		if got := output[0][0].JSON["moved"]; got != test.want {
 			t.Errorf("%v %s = %v, want %s", test.amount, test.unit, got, test.want)
+		}
+	}
+}
+
+// Hours and days are those of the clock on the wall, in a zone with a half hour
+// and on the days the clocks change, and what a step adds is what it counts.
+func TestTheDateNodeCountsOnTheWallClock(t *testing.T) {
+	t.Parallel()
+
+	round := func(zone, date, unit, mode string) map[string]any {
+		return map[string]any{"operation": "roundDate", "timezone": zone, "date": date, "roundTo": unit, "roundMode": mode}
+	}
+	between := func(zone, date, end, unit string) map[string]any {
+		return map[string]any{"operation": "getTimeBetweenDates", "timezone": zone, "date": date, "endDate": end, "unit": unit}
+	}
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		want       any
+	}{
+		"an hour in Kolkata":        {round("Asia/Kolkata", "2026-02-01T10:45:12.5", "hours", "roundDown"), "2026-02-01T10:00:00+05:30"},
+		"the next hour in Kolkata":  {round("Asia/Kolkata", "2026-02-01T10:15:00", "hours", "roundUp"), "2026-02-01T11:00:00+05:30"},
+		"an hour in Kathmandu":      {round("Asia/Kathmandu", "2026-02-01T10:40:00", "hours", "roundDown"), "2026-02-01T10:00:00+05:45"},
+		"an hour in Jakarta":        {round("Asia/Jakarta", "2026-02-01T10:45:00", "hours", "roundDown"), "2026-02-01T10:00:00+07:00"},
+		"days over a short one":     {between("America/New_York", "2026-03-07", "2026-03-09", "days"), map[string]any{"days": 2.0}},
+		"back over a short one":     {between("America/New_York", "2026-03-09", "2026-03-07", "days"), map[string]any{"days": -2.0}},
+		"a week with a short day":   {between("America/New_York", "2026-03-06", "2026-03-13", "weeks"), map[string]any{"weeks": 1.0}},
+		"days over a long one":      {between("America/New_York", "2026-10-31", "2026-11-02", "days"), map[string]any{"days": 2.0}},
+		"two hours over midnight":   {between("Asia/Jakarta", "2026-02-01T23:00:00", "2026-02-02T01:00:00", "days"), map[string]any{"days": 0.0}},
+		"a month to its last day":   {between("Asia/Jakarta", "2026-01-31", "2026-02-28", "months"), map[string]any{"months": 1.0}},
+		"a month but for an hour":   {between("Asia/Jakarta", "2026-01-15T10:00:00", "2026-02-15T09:00:00", "months"), map[string]any{"months": 0.0}},
+		"a month back":              {between("Asia/Jakarta", "2026-03-31", "2026-02-28", "months"), map[string]any{"months": -1.0}},
+		"a year from the leap day":  {between("Asia/Jakarta", "2024-02-29", "2025-02-28", "years"), map[string]any{"years": 1.0}},
+		"offsets of two dates, UTC": {between("UTC", "2026-02-02T01:00:00+07:00", "2026-02-02T20:00:00Z", "days"), map[string]any{"days": 1.0}},
+	} {
+		output := runNode(t, nodes.DateTimeNodeType, test.parameters, []workflow.Item{{JSON: map[string]any{}}})
+		if got := output[0][0].JSON["date"]; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s = %v, want %v", name, got, test.want)
 		}
 	}
 }

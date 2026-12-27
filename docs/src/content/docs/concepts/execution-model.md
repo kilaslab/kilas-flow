@@ -133,6 +133,13 @@ Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-w
 in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
 that mode is not tried again when its own code failed.
 
+A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
+peer` when the service closes the connection just then. KilasFlow closes an unused connection after
+4 seconds, before most services do. It does not send such a request again by itself, because the
+service may have carried it out. If the service closes sooner and can take the same request twice,
+turn on **Retry on fail**. KilasFlow does send a request again when it has an `Idempotency-Key`
+header.
+
 A run that fails has a code: `execution.failed`, `execution.timeout` or
 `execution.cancelled`.
 
@@ -312,8 +319,8 @@ closes when the run ends. A client that reconnects sends `Last-Event-ID` and goe
 there. [Events](/reference/api/events/) lists the names, and [Get the
 results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 
-Events can be missed, and one with more than 1 MB of data comes without it, so read the run
-itself for its result. Ignore names you do not know. No
+Events can be missed, and one with more than 1 KB of data can come without it. It then has
+`dataOmitted: true`. Read the run itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
 
 ### The AI call log

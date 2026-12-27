@@ -373,6 +373,7 @@ type vm struct {
 	result    Value
 
 	maxCallStackSize int
+	proxies          int // how many are asking their targets, see maxProxies
 
 	stashAllocs int
 
@@ -917,11 +918,15 @@ func (vm *vm) saveCtx(ctx *context) {
 		vm.prg, vm.stash, vm.privEnv, vm.newTarget, vm.result, vm.pc, vm.sb, vm.args
 }
 
+func (vm *vm) stackOverflow() *StackOverflowError {
+	ex := &StackOverflowError{}
+	ex.stack = vm.captureStack(nil, 0)
+	return ex
+}
+
 func (vm *vm) pushCtx() {
 	if len(vm.callStack) > vm.maxCallStackSize {
-		ex := &StackOverflowError{}
-		ex.stack = vm.captureStack(nil, 0)
-		panic(ex)
+		panic(vm.stackOverflow())
 	}
 	vm.callStack = append(vm.callStack, context{})
 	ctx := &vm.callStack[len(vm.callStack)-1]

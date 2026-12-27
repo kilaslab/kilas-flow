@@ -47,6 +47,21 @@ func (value dateValue) String() string { return DateText(value.at) }
 // text. A node that puts a date it was handed into a text field uses it.
 func DateText(at time.Time) string { return at.Format(isoMilliLayout) }
 
+// DateOf is the moment of a date in an item or a parameter, and whether the value
+// is one. A date that is a whole field reaches a node as a time.Time. Inside an
+// object or a list, and so in an item made of one, it keeps this package's type,
+// which no other package can name.
+func DateOf(value any) (time.Time, bool) {
+	switch typed := value.(type) {
+	case dateValue:
+		return typed.at, true
+	case time.Time:
+		return typed, true
+	default:
+		return time.Time{}, false
+	}
+}
+
 // MarshalJSON keeps a date that ends up inside an object or a list readable.
 func (value dateValue) MarshalJSON() ([]byte, error) {
 	return json.Marshal(value.String())

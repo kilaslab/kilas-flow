@@ -187,6 +187,12 @@ func sharedFrom(ctx context.Context) *Shared {
 	return shared
 }
 
+// InTransaction reports whether Open answers with the connection of a transaction.
+func InTransaction(ctx context.Context, driver Driver, fields map[string]string, guard Guard) bool {
+	shared := sharedFrom(ctx)
+	return shared != nil && shared.key == sharedKey(driver, fields, guard)
+}
+
 // join lends the transaction's connection to one node run, until it closes it.
 func (shared *Shared) join(ctx context.Context) (*Connection, error) {
 	select {

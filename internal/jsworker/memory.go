@@ -38,8 +38,9 @@ func borrowInput(ctx context.Context, task jsrun.Task) (handBack func(), err err
 	return runmemory.Borrow(ctx, large(memory))
 }
 
-// borrowView is borrowInput for the items of another node. The script's own time
-// runs on while it asks, so the wait is short.
+// borrowView is borrowInput for the items of another node. The wait is short, since the
+// script keeps its process meanwhile. The code is not charged for it (see
+// message.Waited), except in a Node.js worker, which cannot stop its time.
 func borrowView(ctx context.Context, host jsrun.Host, name string, timeout time.Duration, deadline *deadline) (handBack func(), err error) {
 	if host.Weigh == nil || !runmemory.IsLarge(ctx) {
 		return func() {}, nil
@@ -113,8 +114,8 @@ const (
 	settled = time.Second
 	// rememberedFor is for how long others are expected to take what a large one took.
 	rememberedFor = time.Minute
-	// firstWaits is for how long the only script waits while large runs have the memory.
-	// Then it begins without: they may be waiting for this one.
+	// firstWaits is for how long the only script waits while other large runs have the
+	// memory. Then it begins without: they may be waiting for this one.
 	firstWaits = 3 * time.Second
 )
 
@@ -140,7 +141,7 @@ func (running *running) begin(place *place, waited time.Duration) (next <-chan s
 		need += workerMemory
 	}
 	first := len(running.line) == 0 || running.line[0] == place
-	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits
+	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits && runmemory.OthersHold(place.ctx)
 	if !place.begun && (!first || waits && !runmemory.Fits(need)) {
 		if !slices.Contains(running.line, place) {
 			running.line = append(running.line, place)

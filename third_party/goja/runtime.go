@@ -2670,6 +2670,13 @@ func createDataProperty(o *Object, p Value, v Value) {
 }
 
 func createDataPropertyOrThrow(o *Object, p Value, v Value) {
+	if a, ok := o.self.(*arrayObject); ok {
+		if i, ok := p.(valueInt); ok {
+			if idx := toIdx(i); idx != math.MaxUint32 && a.addNew(idx, v) {
+				return
+			}
+		}
+	}
 	o.defineOwnProperty(p, PropertyDescriptor{
 		Writable:     FLAG_TRUE,
 		Enumerable:   FLAG_TRUE,
@@ -2679,6 +2686,9 @@ func createDataPropertyOrThrow(o *Object, p Value, v Value) {
 }
 
 func toPropertyKey(key Value) Value {
+	if _, ok := key.(valueInt); ok {
+		return key // its ToString is itself, in a new interface
+	}
 	return key.ToString()
 }
 

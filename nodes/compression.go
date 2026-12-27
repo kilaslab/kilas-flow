@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -16,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -113,11 +115,23 @@ func validateCompressionConfiguration(n workflow.Node) error {
 	return nil
 }
 
-// compressionFile is one file read from, or bound for, binary storage.
+// compressionFile is one file bound for binary storage.
 type compressionFile struct {
 	name      string
 	mediaType string
 	contents  []byte
+}
+
+// compressionInput is a file that is packed or unpacked.
+type compressionInput struct {
+	name     string
+	contents storedFile
+}
+
+// copyTo writes the whole file, from its start.
+func (file compressionInput) copyTo(into io.Writer) error {
+	_, err := io.Copy(into, io.NewSectionReader(file.contents, 0, file.contents.Size()))
+	return err
 }
 
 func executeCompression(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -148,60 +162,57 @@ func executeCompression(ctx context.Context, ir workflow.IRNode, input workflow.
 
 func compressItem(ctx context.Context, parameters map[string]any, item workflow.Item, store engine.BinaryStore) (workflow.Item, error) {
 	names := compressionPropertyNames(parameters["binaryPropertyName"])
-	files := make([]compressionFile, 0, len(names))
+	files := make([]compressionInput, 0, len(names))
+	defer func() {
+		for _, file := range files {
+			_ = file.contents.Close()
+		}
+	}()
 	for _, name := range names {
 		reference, found := item.Binary[name]
 		if !found || reference.ID == "" {
 			return workflow.Item{}, fmt.Errorf("the item has no binary field %q", name)
 		}
-		body, meta, err := store.Get(reference.ID)
-		if err != nil {
-			return workflow.Item{}, err
-		}
-		contents, readErr := io.ReadAll(io.LimitReader(body, compressionMaxInput+1))
-		_ = body.Close()
-		if readErr != nil {
-			return workflow.Item{}, fmt.Errorf("binary field %q could not be read: %w", name, readErr)
-		}
-		if len(contents) > compressionMaxInput {
+		contents, meta, err := openStored(ctx, store, reference, compressionMaxInput)
+		if errors.Is(err, errLargerThan) {
 			return workflow.Item{}, fmt.Errorf("binary field %q is larger than %d bytes", name, compressionMaxInput)
 		}
+		if err != nil {
+			return workflow.Item{}, fmt.Errorf("binary field %q could not be read: %w", name, err)
+		}
 		fileName := defaultFileName(meta.FileName, reference.FileName, name)
-		files = append(files, compressionFile{name: fileName, mediaType: defaultFileName(meta.MediaType, reference.MediaType, ""), contents: contents})
+		files = append(files, compressionInput{name: fileName, contents: contents})
 	}
 
-	var produced map[string]compressionFile
-	var order []string
+	written := map[string]workflow.BinaryRef{}
+	built := workflow.Item{JSON: cloneMap(item.JSON), Binary: written}
+	if item.Paired != nil {
+		paired := *item.Paired
+		built.Paired = &paired
+	}
+	// Each file goes to the store as it is made, and none is in memory whole.
+	put := func(property, name, mediaType string, write func(io.Writer) error) error {
+		reference, err := putWritten(store, name, mediaType, write)
+		written[property] = reference
+		return err
+	}
 	var err error
-	operation := textValue(parameters["operation"], CompressionDecompress)
-	prefix := textValue(parameters["outputPrefix"], "file_")
-	switch operation {
+	switch operation := textValue(parameters["operation"], CompressionDecompress); operation {
 	case CompressionDecompress:
-		produced, order, err = decompressFiles(ctx, files, prefix)
+		err = decompressFiles(ctx, files, textValue(parameters["outputPrefix"], "file_"), put)
 	case CompressionCompress:
-		produced, order, err = compressFiles(files, parameters)
+		err = compressFiles(files, parameters, put)
 	default:
 		return workflow.Item{}, fmt.Errorf("operation must be compress or decompress, not %q", operation)
 	}
 	if err != nil {
 		return workflow.Item{}, err
 	}
-
-	built := workflow.Item{JSON: cloneMap(item.JSON), Binary: map[string]workflow.BinaryRef{}}
-	if item.Paired != nil {
-		paired := *item.Paired
-		built.Paired = &paired
-	}
-	for _, property := range order {
-		file := produced[property]
-		reference, putErr := store.Put(file.name, file.mediaType, bytes.NewReader(file.contents))
-		if putErr != nil {
-			return workflow.Item{}, fmt.Errorf("store %s: %w", file.name, putErr)
-		}
-		built.Binary[property] = reference
-	}
 	return built, nil
 }
+
+// putFile stores a file that write makes, under a binary field.
+type putFile func(property, name, mediaType string, write func(io.Writer) error) error
 
 func defaultFileName(candidates ...string) string {
 	for _, candidate := range candidates {
@@ -226,54 +237,46 @@ func compressionPropertyNames(raw any) []string {
 	return names
 }
 
-func compressFiles(files []compressionFile, parameters map[string]any) (map[string]compressionFile, []string, error) {
+func compressFiles(files []compressionInput, parameters map[string]any, put putFile) error {
 	format := textValue(parameters["outputFormat"], CompressionZip)
 	switch format {
 	case CompressionGzip:
-		produced := map[string]compressionFile{}
-		order := make([]string, 0, len(files))
 		prefix := textValue(parameters["outputPrefix"], "file_")
 		for index, file := range files {
-			var packed bytes.Buffer
-			writer := gzip.NewWriter(&packed)
-			// The gzip header carries Latin-1 text only; a name outside it is
-			// left out of the header, and the output file keeps its own.
-			if name := path.Base(file.name); isLatin1(name) {
-				writer.Name = name
+			if err := put(fmt.Sprintf("%s%d", prefix, index), file.name+".gz", "application/gzip", func(packed io.Writer) error {
+				writer := gzip.NewWriter(packed)
+				// The gzip header carries Latin-1 text only; a name outside it is
+				// left out of the header, and the output file keeps its own.
+				if name := path.Base(file.name); isLatin1(name) {
+					writer.Name = name
+				}
+				if err := file.copyTo(writer); err != nil {
+					return err
+				}
+				return writer.Close()
+			}); err != nil {
+				return err
 			}
-			if _, err := writer.Write(file.contents); err != nil {
-				return nil, nil, err
-			}
-			if err := writer.Close(); err != nil {
-				return nil, nil, err
-			}
-			property := fmt.Sprintf("%s%d", prefix, index)
-			produced[property] = compressionFile{name: file.name + ".gz", mediaType: "application/gzip", contents: packed.Bytes()}
-			order = append(order, property)
 		}
-		return produced, order, nil
+		return nil
 	case CompressionZip:
-		var packed bytes.Buffer
-		writer := zip.NewWriter(&packed)
-		seen := map[string]int{}
-		for _, file := range files {
-			entryName := uniqueEntryName(path.Base(strings.ReplaceAll(file.name, `\`, "/")), seen)
-			entry, err := writer.Create(entryName)
-			if err != nil {
-				return nil, nil, err
-			}
-			if _, err := entry.Write(file.contents); err != nil {
-				return nil, nil, err
-			}
-		}
-		if err := writer.Close(); err != nil {
-			return nil, nil, err
-		}
 		property := textValue(parameters["binaryPropertyOutput"], "data")
-		name := textValue(parameters["fileName"], "data.zip")
-		return map[string]compressionFile{property: {name: name, mediaType: "application/zip", contents: packed.Bytes()}}, []string{property}, nil
+		return put(property, textValue(parameters["fileName"], "data.zip"), "application/zip", func(packed io.Writer) error {
+			writer := zip.NewWriter(packed)
+			seen := map[string]int{}
+			for _, file := range files {
+				entry, err := writer.Create(uniqueEntryName(path.Base(strings.ReplaceAll(file.name, `\`, "/")), seen))
+				if err != nil {
+					return err
+				}
+				if err := file.copyTo(entry); err != nil {
+					return err
+				}
+			}
+			return writer.Close()
+		})
 	default:
-		return nil, nil, fmt.Errorf("output format must be zip or gzip, not %q", format)
+		return fmt.Errorf("output format must be zip or gzip, not %q", format)
 	}
 }
 
@@ -282,104 +285,140 @@ func uniqueEntryName(name string, seen map[string]int) string {
 	if name == "" || name == "." {
 		name = "file"
 	}
-	count := seen[name]
-	seen[name] = count + 1
-	if count == 0 {
-		return name
-	}
 	extension := path.Ext(name)
-	return fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, extension), count+1, extension)
+	entry := name
+	for seen[entry] > 0 {
+		seen[name]++
+		entry = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, extension), seen[name], extension)
+	}
+	// The name made may be the next file's own.
+	seen[entry]++
+	return entry
 }
 
 // decompressFiles unpacks each input as a ZIP archive or a gzip stream, told
 // apart by the format's own first bytes rather than by what the file claims to
 // be, and numbers the files across all inputs.
-func decompressFiles(ctx context.Context, files []compressionFile, prefix string) (map[string]compressionFile, []string, error) {
-	produced := map[string]compressionFile{}
-	order := make([]string, 0)
-	var total int64
-	add := func(file compressionFile) error {
-		if len(order) >= compressionMaxEntries {
+func decompressFiles(ctx context.Context, files []compressionInput, prefix string, put putFile) error {
+	count, total := 0, int64(0)
+	// unpack stores one unpacked file, of which no more than most bytes are read.
+	unpack := func(from, name string, most int64, contents io.Reader) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if count++; count > compressionMaxEntries {
 			return fmt.Errorf("the archive holds more than %d files", compressionMaxEntries)
 		}
-		total += int64(len(file.contents))
-		if total > compressionMaxTotal {
-			return fmt.Errorf("the unpacked files are larger than %d bytes together", compressionMaxTotal)
-		}
-		property := fmt.Sprintf("%s%d", prefix, len(order))
-		produced[property] = file
-		order = append(order, property)
-		return nil
+		return put(fmt.Sprintf("%s%d", prefix, count-1), name, mediaTypeByName(name), func(file io.Writer) error {
+			most := min(most, compressionMaxFile)
+			written, err := io.Copy(file, io.LimitReader(contents, min(most, compressionMaxTotal-total)+1))
+			total += written
+			switch {
+			case err != nil:
+				return fmt.Errorf("%s could not be unpacked: %w", from, err)
+			case total > compressionMaxTotal:
+				return fmt.Errorf("the unpacked files are larger than %d bytes together", compressionMaxTotal)
+			case written > most:
+				return fmt.Errorf("%s unpacks to more than %d bytes", from, most)
+			}
+			return nil
+		})
 	}
+	memory := &stepMemory{ctx: ctx}
 	for _, file := range files {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+		head := make([]byte, 4)
+		if _, err := file.contents.ReadAt(head, 0); err != nil && err != io.EOF {
+			return fmt.Errorf("%s could not be read: %w", file.name, err)
 		}
 		switch {
-		case bytes.HasPrefix(file.contents, []byte("PK\x03\x04")) || bytes.HasPrefix(file.contents, []byte("PK\x05\x06")):
-			reader, err := zip.NewReader(bytes.NewReader(file.contents), int64(len(file.contents)))
+		case bytes.HasPrefix(head, []byte("PK\x03\x04")) || bytes.HasPrefix(head, []byte("PK\x05\x06")):
+			entries, err := zipEntries(memory, file, compressionMaxEntries-count, compressionMaxTotal-total)
 			if err != nil {
-				return nil, nil, fmt.Errorf("%s is not a readable ZIP archive: %w", file.name, err)
+				return err
 			}
-			for _, entry := range reader.File {
-				if entry.FileInfo().IsDir() {
-					continue
-				}
-				contents, err := readZipEntry(entry)
+			for _, entry := range entries {
+				opened, err := entry.Open()
 				if err != nil {
-					return nil, nil, err
+					return fmt.Errorf("%s could not be opened: %w", entry.Name, err)
 				}
 				// The entry's directory is dropped: the name only labels the
 				// binary field's file, and a path in it would be read as one.
-				name := path.Base(strings.ReplaceAll(entry.Name, `\`, "/"))
-				if err := add(compressionFile{name: name, mediaType: mediaTypeByName(name), contents: contents}); err != nil {
-					return nil, nil, err
+				err = unpack(entry.Name, path.Base(strings.ReplaceAll(entry.Name, `\`, "/")), int64(entry.UncompressedSize64), opened)
+				_ = opened.Close()
+				if err != nil {
+					return err
 				}
 			}
-		case bytes.HasPrefix(file.contents, []byte{0x1f, 0x8b}):
-			reader, err := gzip.NewReader(bytes.NewReader(file.contents))
+			memory.letGo(memory.held)
+		case bytes.HasPrefix(head, []byte{0x1f, 0x8b}):
+			reader, err := gzip.NewReader(io.NewSectionReader(file.contents, 0, file.contents.Size()))
 			if err != nil {
-				return nil, nil, fmt.Errorf("%s is not a readable gzip file: %w", file.name, err)
-			}
-			contents, err := io.ReadAll(io.LimitReader(reader, compressionMaxFile+1))
-			if err != nil {
-				return nil, nil, fmt.Errorf("%s could not be unpacked: %w", file.name, err)
-			}
-			if len(contents) > compressionMaxFile {
-				return nil, nil, fmt.Errorf("%s unpacks to more than %d bytes", file.name, compressionMaxFile)
+				return fmt.Errorf("%s is not a readable gzip file: %w", file.name, err)
 			}
 			name := strings.TrimSuffix(path.Base(file.name), ".gz")
 			if reader.Name != "" {
 				name = path.Base(reader.Name)
 			}
-			if err := add(compressionFile{name: name, mediaType: mediaTypeByName(name), contents: contents}); err != nil {
-				return nil, nil, err
+			if err := unpack(file.name, name, compressionMaxFile, reader); err != nil {
+				return err
 			}
 		default:
-			return nil, nil, fmt.Errorf("%s is neither a ZIP archive nor a gzip file", file.name)
+			return fmt.Errorf("%s is neither a ZIP archive nor a gzip file", file.name)
 		}
 	}
-	return produced, order, nil
+	return nil
 }
 
-func readZipEntry(entry *zip.File) ([]byte, error) {
-	if entry.UncompressedSize64 > compressionMaxFile {
-		return nil, fmt.Errorf("%s unpacks to more than %d bytes", entry.Name, compressionMaxFile)
+// zipEntries are the files in an archive. What the archive says of them is checked
+// before the first is unpacked, and that they keep to it while they are.
+func zipEntries(memory *stepMemory, file compressionInput, most int, room int64) ([]*zip.File, error) {
+	var reader *zip.Reader
+	err := memory.holding(func() (err error) {
+		directory := &zipDirectory{ReaderAt: file.contents, take: memory.take}
+		reader, err = zip.NewReader(directory, file.contents.Size())
+		directory.read = true
+		return err
+	})
+	if runmemory.Refused(err) {
+		return nil, fmt.Errorf("the list of files in %s: %w", file.name, err)
 	}
-	opened, err := entry.Open()
 	if err != nil {
-		return nil, fmt.Errorf("%s could not be opened: %w", entry.Name, err)
+		return nil, fmt.Errorf("%s is not a readable ZIP archive: %w", file.name, err)
 	}
-	defer opened.Close()
-	// The declared size is the archive's claim, so the read is bounded too.
-	contents, err := io.ReadAll(io.LimitReader(opened, compressionMaxFile+1))
-	if err != nil {
-		return nil, fmt.Errorf("%s could not be unpacked: %w", entry.Name, err)
+	entries := make([]*zip.File, 0, min(len(reader.File), most))
+	for _, entry := range reader.File {
+		if entry.FileInfo().IsDir() {
+			continue
+		}
+		if len(entries) == most {
+			return nil, fmt.Errorf("the archive holds more than %d files", compressionMaxEntries)
+		}
+		if entry.UncompressedSize64 > compressionMaxFile {
+			return nil, fmt.Errorf("%s unpacks to more than %d bytes", entry.Name, compressionMaxFile)
+		}
+		if room -= int64(entry.UncompressedSize64); room < 0 {
+			return nil, fmt.Errorf("the unpacked files are larger than %d bytes together", compressionMaxTotal)
+		}
+		entries = append(entries, entry)
 	}
-	if len(contents) > compressionMaxFile {
-		return nil, fmt.Errorf("%s unpacks to more than %d bytes", entry.Name, compressionMaxFile)
+	return entries, nil
+}
+
+// zipDirectory is an archive whose list of files is being read, which takes several
+// times its length and has no limit. It asks for that as the list is read.
+type zipDirectory struct {
+	io.ReaderAt
+	take func(bytes int64) error
+	read bool
+}
+
+func (directory *zipDirectory) ReadAt(into []byte, from int64) (int, error) {
+	if !directory.read {
+		if err := directory.take(5 * int64(len(into))); err != nil {
+			return 0, err
+		}
 	}
-	return contents, nil
+	return directory.ReaderAt.ReadAt(into, from)
 }
 
 func mediaTypeByName(name string) string {
