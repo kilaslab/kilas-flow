@@ -1,0 +1,23 @@
+--- close the notice
+Node name
+
+Transform
+
+Parameters
+Settings
+Operation
+Fixed
+Expression
+Remove items repeated within current input
+Compare
+Fixed
+Expression
+Selected fields
+Fields to compare
+Fixed
+Expression
+
+Drops items that repeat within this run, or that earlier runs of the workflow already let through.
+
+kilasflow.removeDuplicates@1
+errors: 0
