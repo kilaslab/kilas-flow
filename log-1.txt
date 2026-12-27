@@ -1,36 +1,7 @@
 
 Running 3 tests using 3 workers, shard 1 of 1
 
-[1/3] [chromium] › sweep/hunt.ts:162:2 › names
-[2/3] [chromium] › tests/expression-preview.spec.ts:92:1 › a suggestion reads the field it names, whatever its name is
-[3/3] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
-  1) [chromium] › tests/expression-preview.spec.ts:92:1 › a suggestion reads the field it names, whatever its name is 
-
-    TimeoutError: locator.pressSequentially: Timeout 8000ms exceeded.
-    Call log:
-      - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true })
-
-
-      114 | 	]) {
-      115 | 		await markdown.fill('');
-    > 116 | 		await markdown.pressSequentially(`{{ ${typed}`);
-          | 		               ^
-      117 | 		await suggestions.filter({ hasText: picked }).first().click();
-      118 | 		await expect(markdown).toHaveValue(`{{ ${picked} }}`);
-      119 | 		await expect(result).toHaveText(value);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-preview.spec.ts:116:18
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/tests-expression-preview-a-f3c76--names-whatever-its-name-is-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/tests-expression-preview-a-f3c76--names-whatever-its-name-is-chromium/attachments/kilasflow-server-log-186a43004aefa5b8a9fe6679993dbd1ea49c38b4.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: sweep/test-results/tests-expression-preview-a-f3c76--names-whatever-its-name-is-chromium/error-context.md
-
-
-  1 failed
-    [chromium] › tests/expression-preview.spec.ts:92:1 › a suggestion reads the field it names, whatever its name is 
-  2 passed (2.1m)
+[1/3] [chromium] › tests/expression-preview.spec.ts:92:1 › a suggestion reads the field it names, whatever its name is
+[2/3] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
+[3/3] [chromium] › sweep/hunt.ts:162:2 › names
+  3 passed (41.2s)

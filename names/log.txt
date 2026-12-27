@@ -1,16 +1,90 @@
-FAIL type $json.: TimeoutError: locator.pressSequentially: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.no: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.first: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.say: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.it: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.a[: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.a: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.0: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.tempat: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.order: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.order.q: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.order.id: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json.pl: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $json["No: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-FAIL type $: TimeoutError: locator.fill: Timeout 8000ms exceeded. / Call log: /   - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true }) / 
-errors: 0
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json. offers ["$json[\"0\"]","$json[\"First name\"]","$json[\"No. HP\"]","$json[\"Say \\\"hi\\\" [1]\"]","$json[\"Tempat, Tanggal Lahir\"]","$json[\"a[0]\"]","$json[\"it's\"]","$json.order"]
+    $json["0"] -> {{ $json["0"] }} = zero
+    $json["First name"] -> {{ $json["First name"] }} = Ani
+    $json["No. HP"] -> {{ $json["No. HP"] }} = 0812
+    $json["Say \"hi\" [1]"] -> {{ $json["Say \"hi\" [1]"] }} = quoted
+    $json["Tempat, Tanggal Lahir"] -> {{ $json["Tempat, Tanggal Lahir"] }} = Solo
+    $json["a[0]"] -> {{ $json["a[0]"] }} = two
+    $json["it's"] -> {{ $json["it's"] }} = one
+    $json.order -> {{ $json.order }} = {"Qty.":3,"id":7}
+--- type $json.
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.no offers ["$json[\"No. HP\"]"]
+    $json["No. HP"] -> {{ $json["No. HP"] }} = 0812
+--- type $json.no
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.first offers ["$json[\"First name\"]"]
+    $json["First name"] -> {{ $json["First name"] }} = Ani
+--- type $json.first
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.say offers ["$json[\"Say \\\"hi\\\" [1]\"]"]
+    $json["Say \"hi\" [1]"] -> {{ $json["Say \"hi\" [1]"] }} = quoted
+--- type $json.say
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.it offers ["$json[\"it's\"]"]
+    $json["it's"] -> {{ $json["it's"] }} = one
+--- type $json.it
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.a[ offers []
+--- type $json.a[
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.a offers ["$json[\"a[0]\"]"]
+    $json["a[0]"] -> {{ $json["a[0]"] }} = two
+--- type $json.a
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.0 offers ["$json[\"0\"]"]
+    $json["0"] -> {{ $json["0"] }} = zero
+--- type $json.0
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.tempat offers ["$json[\"Tempat, Tanggal Lahir\"]"]
+    $json["Tempat, Tanggal Lahir"] -> {{ $json["Tempat, Tanggal Lahir"] }} = Solo
+--- type $json.tempat
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.order offers ["$json.order","$json.order[\"Qty.\"]","$json.order.id"]
+    $json.order -> {{ $json.order }} = {"Qty.":3,"id":7}
+    $json.order["Qty."] -> {{ $json.order["Qty."] }} = 3
+    $json.order.id -> {{ $json.order.id }} = 7
+--- type $json.order
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.order.q offers ["$json.order[\"Qty.\"]"]
+    $json.order["Qty."] -> {{ $json.order["Qty."] }} = 3
+--- type $json.order.q
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.order.id offers ["$json.order.id"]
+    $json.order.id -> {{ $json.order.id }} = 7
+--- type $json.order.id
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json.pl offers ["$json.plain"]
+    $json.plain -> {{ $json.plain }} = p
+--- type $json.pl
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$json["No offers []
+--- type $json["No
+   ERR HTTP 422 POST /api/v1/executions/exec_01a2b724-170c-7108-aa90-77c2a0404bad/eval
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+$ offers ["$json[\"0\"]","$json[\"First name\"]","$json[\"No. HP\"]","$json[\"Say \\\"hi\\\" [1]\"]","$json[\"Tempat, Tanggal Lahir\"]","$json[\"a[0]\"]","$json[\"it's\"]","$json.order"]
+    $json["0"] -> {{ $json["0"] }} = zero
+    $json["First name"] -> {{ $json["First name"] }} = Ani
+    $json["No. HP"] -> {{ $json["No. HP"] }} = 0812
+    $json["Say \"hi\" [1]"] -> {{ $json["Say \"hi\" [1]"] }} = quoted
+    $json["Tempat, Tanggal Lahir"] -> {{ $json["Tempat, Tanggal Lahir"] }} = Solo
+    $json["a[0]"] -> {{ $json["a[0]"] }} = two
+    $json["it's"] -> {{ $json["it's"] }} = one
+    $json.order -> {{ $json.order }} = {"Qty.":3,"id":7}
+--- type $
+errors: 30
