@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -97,6 +98,18 @@ func TestOtherSettingsTakeANumberAsText(t *testing.T) {
 	for _, value := range []any{nil, "", "abc", "6,2", "NaN", "Inf"} {
 		if got, err := whatsAppDegrees(value, "Latitude"); err == nil {
 			t.Errorf("degrees %#v = %v, want it refused", value, got)
+		}
+	}
+}
+
+func TestSetDuplicatesNoMoreThanFits(t *testing.T) {
+	for _, count := range []any{9.3e18, "1e300"} {
+		ctx, _ := runmemory.Begin(t.Context(), runmemory.New(1<<20, false).Account())
+		output, err := executeSet(ctx, workflow.IRNode{ID: "s", Name: "Copies", Parameters: map[string]any{
+			"assignments": map[string]any{"a": "1"}, "duplicateItem": true, "duplicateCount": count,
+		}}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{})
+		if err == nil {
+			t.Errorf("%v copies gave %d items, want them refused", count, len(output[0]))
 		}
 	}
 }
