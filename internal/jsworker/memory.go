@@ -114,8 +114,8 @@ const (
 	settled = time.Second
 	// rememberedFor is for how long others are expected to take what a large one took.
 	rememberedFor = time.Minute
-	// firstWaits is for how long the only script waits while large runs have the memory.
-	// Then it begins without: they may be waiting for this one.
+	// firstWaits is for how long the only script waits while other large runs have the
+	// memory. Then it begins without: they may be waiting for this one.
 	firstWaits = 3 * time.Second
 )
 
@@ -141,7 +141,7 @@ func (running *running) begin(place *place, waited time.Duration) (next <-chan s
 		need += workerMemory
 	}
 	first := len(running.line) == 0 || running.line[0] == place
-	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits
+	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits && runmemory.OthersHold(place.ctx)
 	if !place.begun && (!first || waits && !runmemory.Fits(need)) {
 		if !slices.Contains(running.line, place) {
 			running.line = append(running.line, place)
