@@ -390,11 +390,8 @@ func (e *Engine) upsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName
 	}
 	dialect := e.dialect()
 	var count KeyedUpsertCount
-	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = e.oneBatchAtATime(ctx, table, func(tx *gorm.DB) error {
 		count = KeyedUpsertCount{}
-		if err := oneBatchAtATime(tx, table); err != nil {
-			return err
-		}
 		if err := batch.each(func(values map[string]any) error {
 			statement, args := upsertOnUniqueStatement(dialect, table, cols, *key, values, limits.MaxRowsPerDatastore)
 			e.emit(statement)
@@ -435,20 +432,45 @@ func (e *Engine) upsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName
 // internal/repository for the other classes in the same space).
 const batchUpsertLock int32 = 0x4b460007
 
-// oneBatchAtATime makes a batch of upserts wait for another one on the same table,
-// in whichever process it runs, until tx ends.
+// batchTurnWait is how often a batch looks whether the one before it has ended.
+const batchTurnWait = 25 * time.Millisecond
+
+// errNotMyTurn ends a transaction that found another batch on its table.
+var errNotMyTurn = errors.New("datastore: another import writes to this table")
+
+// oneBatchAtATime runs write in a transaction, after any other batch of upserts on
+// the same table has ended, in whichever process that runs.
 //
 // A batch holds each row it updated until its end. Two that name the same rows in
 // another order waited for each other, and PostgreSQL ended one of them, so that
 // import failed. SQLite has one writer anyway.
-func oneBatchAtATime(tx *gorm.DB, table string) error {
-	if tx.Dialector.Name() == "sqlite" {
-		return nil
+//
+// It asks for its turn instead of waiting for it in the database: a batch that
+// waits there keeps a connection, and a few of them behind a long import would
+// leave none for anything else the server does.
+func (e *Engine) oneBatchAtATime(ctx context.Context, table string, write func(tx *gorm.DB) error) error {
+	for {
+		err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if tx.Dialector.Name() != "sqlite" {
+				var mine bool
+				if err := tx.Raw("SELECT pg_try_advisory_xact_lock(?::integer, hashtext(?))", batchUpsertLock, table).Scan(&mine).Error; err != nil {
+					return fmt.Errorf("datastore: wait for another import: %w", err)
+				}
+				if !mine {
+					return errNotMyTurn
+				}
+			}
+			return write(tx)
+		})
+		if !errors.Is(err, errNotMyTurn) {
+			return err
+		}
+		select {
+		case <-time.After(batchTurnWait):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	if err := tx.Exec("SELECT pg_advisory_xact_lock(?::integer, hashtext(?))", batchUpsertLock, table).Error; err != nil {
-		return fmt.Errorf("datastore: wait for another import: %w", err)
-	}
-	return nil
 }
 
 // wasInserted reads whether an upsert's returned row is new: a fresh row

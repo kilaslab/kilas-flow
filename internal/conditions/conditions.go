@@ -462,6 +462,9 @@ func matchDateTime(condition Condition, options Options, present bool) (bool, er
 	case "notEmpty":
 		return present, nil
 	}
+	if storedDay(condition.LeftValue) || storedDay(condition.RightValue) {
+		options.Zone = nil
+	}
 	// Both sides are read first, so a value that is neither a date nor empty
 	// still names itself instead of being hidden by the other side's absence.
 	left, err := asTime(condition.LeftValue, options, "left")
@@ -839,6 +842,16 @@ func asBoolean(value any, options Options, side string) (bool, error) {
 	// value it cannot read as a boolean routes the item instead of failing the
 	// run.
 	return truthy(value), nil
+}
+
+// storedDay reports a text that is midnight in UTC, such as 2026-12-23T00:00:00Z.
+// A DATE column and a day in a data table arrive written like that, and neither
+// has a zone. A text beside one is read in UTC too: the 23rd is that row's 23rd
+// wherever the workflow runs.
+func storedDay(value any) bool {
+	text, _ := value.(string)
+	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(text))
+	return err == nil && at.Location() == time.UTC && at.Truncate(24*time.Hour).Equal(at)
 }
 
 // timeLayouts are the forms a workflow actually carries.

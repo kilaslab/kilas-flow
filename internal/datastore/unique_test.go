@@ -7,6 +7,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 )
 
 func uniqueTestColumns() []ColumnInput {
@@ -223,6 +226,53 @@ func TestBatchesOfUpsertsOnTheSameRowsAllLand(t *testing.T) {
 				t.Errorf("rows = %d, %v; want %d", count, err, keys)
 			}
 		})
+	}
+}
+
+// Imports that wait for a long one keep no connection, so the server can still read.
+func TestBatchesThatWaitForTheirTurnKeepNoConnection(t *testing.T) {
+	for _, drv := range testDrivers() {
+		if drv.name == "sqlite" {
+			continue // one connection, one writer
+		}
+		eng, ds := mustCreateRowStore(t, drv, "uqturns", uniqueTestColumns())
+		pool, err := eng.db.DB.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		const connections = 3
+		pool.SetMaxOpenConns(connections)
+		begun, end := make(chan struct{}), make(chan struct{})
+		var group sync.WaitGroup
+		group.Go(func() {
+			if err := eng.oneBatchAtATime(context.Background(), ds.Table, func(*gorm.DB) error {
+				close(begun)
+				<-end
+				return nil
+			}); err != nil {
+				t.Errorf("the long batch: %v", err)
+			}
+		})
+		<-begun
+		for batch := range connections {
+			group.Go(func() {
+				rows := []map[string]any{{"email": fmt.Sprintf("other-%d@x", batch), "score": 1.0}}
+				if _, err := eng.UpsertAllOnUnique(context.Background(), "tenant-1", ds.ID, "email", rows); err != nil {
+					t.Errorf("batch %d: %v", batch, err)
+				}
+			})
+		}
+		time.Sleep(4 * batchTurnWait)
+		ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		if _, err := eng.countRows(ctx, ds.Table); err != nil {
+			t.Errorf("a read beside the waiting batches: %v", err)
+		}
+		stop()
+		close(end)
+		group.Wait()
+		if count, err := eng.countRows(context.Background(), ds.Table); err != nil || count != connections {
+			t.Errorf("rows = %d, %v; want %d", count, err, connections)
+		}
 	}
 }
 

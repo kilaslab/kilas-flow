@@ -116,9 +116,12 @@ func TestADateIsComparedWithATextInTheWorkflowsZone(t *testing.T) {
 		// A date is text after a Code node, a Wait or another service.
 		"two texts, the same day": {dateCondition(dateExpression("{{ $json.midnight }}"), "dateTime", "equals", text), true},
 		"two texts":               {dateCondition(dateExpression("{{ $json.sent }}"), "dateTime", "before", text), false},
+		// What a DATE column or a day in a data table arrives as.
+		"a stored day is that day":     {dateCondition(dateExpression("{{ $json.stored }}"), "dateTime", "equals", text), true},
+		"a stored day is not after it": {dateCondition(dateExpression("{{ $json.stored }}"), "dateTime", "after", text), false},
 	} {
 		item := workflow.Item{JSON: map[string]any{
-			"day": "2026-02-01", "midnight": "2026-02-01T00:00:00+07:00", "sent": "2026-01-31T20:00:00Z",
+			"day": "2026-02-01", "midnight": "2026-02-01T00:00:00+07:00", "sent": "2026-01-31T20:00:00Z", "stored": "2026-02-01T00:00:00Z",
 		}}
 		run := func(nodeType, executorID string, parameters map[string]any) bool {
 			output, err := flowExecutor(t, executorID).Execute(context.Background(), flowNode(t, nodeType, parameters),
