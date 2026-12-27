@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -108,5 +109,20 @@ func TestTheFlushSkipsWhatTheLiveWriterStored(t *testing.T) {
 	}
 	if rows := flushed(0, nil); !slices.Equal(rows, []int{1, 2, 3}) {
 		t.Fatalf("without a live writer stored %v, want all three", rows)
+	}
+}
+
+// However many runs are under way, together they look no more often for their
+// cancellation than a pool's own do.
+func TestRunsThatWaitLookSeldomForTheirCancellation(t *testing.T) {
+	for runs, want := range map[int]time.Duration{1: 100 * time.Millisecond, 32: 100 * time.Millisecond, 320: time.Second} {
+		service := pollingService()
+		service.active = map[string]context.CancelFunc{}
+		for run := range runs {
+			service.active[strconv.Itoa(run)] = nil
+		}
+		if got := service.cancellationPause(); got != want {
+			t.Errorf("each of %d runs looks every %s, want %s", runs, got, want)
+		}
 	}
 }
