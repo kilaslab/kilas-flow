@@ -36,8 +36,6 @@ func (memory *stepMemory) take(bytes int64) error {
 	return nil
 }
 
-func (memory *stepMemory) letGo(bytes int64) { memory.held -= bytes }
-
 // needsMore ends work that would have to wait for memory while it holds some, which
 // runs that do so could do for good.
 type needsMore struct {
