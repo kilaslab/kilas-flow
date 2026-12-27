@@ -152,7 +152,7 @@ func TestExtractKeepsOnlyTheTextOfAPDF(t *testing.T) {
 func TestExtractNamesAPDFThatUnpacksToTooMuch(t *testing.T) {
 	line := "(" + strings.Repeat("a", 32<<10) + ") Tj "
 	_, _, err := extractPDFText(t.Context(), PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 5000)))
-	if err == nil || !strings.HasPrefix(err.Error(), "the PDF unpacks to more than") {
+	if err == nil || !strings.HasPrefix(err.Error(), "the PDF unpacks to more text than") {
 		t.Errorf("ended with %v", err)
 	}
 	ctx, stop := context.WithCancel(t.Context())

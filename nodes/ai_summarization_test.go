@@ -847,7 +847,7 @@ func TestSummarizationV2AsksForTheTextOfASmallPDF(t *testing.T) {
 	store := binaryStore(t)
 	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
 	reference, err := store.Put("file", "application/pdf",
-		bytes.NewReader(nodes.PackedPDF("BT /F 1 Tf "+strings.Repeat("(some text of 16) Tj ", letters/16))))
+		bytes.NewReader(nodes.PackedPDF("BT /F 1 Tf "+strings.Repeat("(some text of 16.) Tj ", letters/16))))
 	if err != nil {
 		t.Fatal(err)
 	}

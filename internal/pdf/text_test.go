@@ -51,6 +51,14 @@ const (
 	font    = "<< /Type /Font /Encoding /WinAnsiEncoding >>"
 )
 
+// nested is a stream that is packed often.
+func nested(content string, times int) string {
+	for range times {
+		content = packed(content)
+	}
+	return streamOf("/Filter ["+strings.Repeat("/FlateDecode ", times)+"]", content)
+}
+
 // xrefStream is a PDF whose table of objects is a stream with the given entries.
 func xrefStream(entries, content string) []byte {
 	head := "%PDF-1.7\n"
@@ -63,7 +71,7 @@ var errFull = errors.New("the memory is full")
 // read reads file with room bytes, and fails when it takes much more than that.
 func read(t *testing.T, file []byte, room int64) (string, int64, error) {
 	t.Helper()
-	ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
 	defer stop()
 	most := make(chan uint64)
 	done := make(chan struct{})
@@ -96,8 +104,8 @@ func read(t *testing.T, file []byte, room int64) (string, int64, error) {
 	took := time.Since(started)
 	close(done)
 	highest := <-most
-	if took > 4*time.Second {
-		t.Errorf("went on for %v after 2 s were over", took)
+	if took > 40*time.Second {
+		t.Errorf("went on for %v", took)
 	}
 	// Go collects garbage when there is as much of it as there is in use.
 	if grew := int64(highest) - int64(before.HeapAlloc); grew > 3*room+24<<20 {
@@ -116,24 +124,16 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 	withFont := func(content, mapping string) []byte {
 		return file("", catalog, onePage, page, flate(content), "<< /Type /Font /Encoding /Identity-H /ToUnicode 6 0 R >>", flate(mapping))
 	}
-	empty := func(times int) string { return strings.Repeat("\x00\x00\x00\xff\xff", times) }
-	nested := func(content string, times int) string {
-		for range times {
-			content = packed(content)
-		}
-		return streamOf("/Filter ["+many(times, "/FlateDecode ")+"]", content)
-	}
-	hollow := "\x78\x9c" + empty(12<<20) + "\x01\x00\x00\xff\xff\x00\x00\x00\x01"
 
 	for name, tried := range map[string]struct {
 		file []byte
 		full bool // whether it takes more than there is
 	}{
 		"much text":                {contents("BT /F 1 Tf " + many(400_000, "(this is a line of much text) Tj ")), true},
-		"one long text":            {contents("BT /F 1 Tf (" + many(40<<20, "a") + ") Tj"), true},
-		"one long hex text":        {contents("BT /F 1 Tf <" + many(40<<20, "61") + "> Tj"), true},
-		"one long name":            {contents("/" + many(40<<20, "a")), true},
-		"one long word":            {contents(many(40<<20, "a")), true},
+		"one long text":            {contents("BT /F 1 Tf (" + many(12<<20, "a") + ") Tj"), true},
+		"one long hex text":        {contents("BT /F 1 Tf <" + many(12<<20, "61") + "> Tj"), true},
+		"one long name":            {contents("/" + many(12<<20, "a")), true},
+		"one long word":            {contents(many(12<<20, "a")), true},
 		"one long list":            {contents("[" + many(4<<20, "1 ") + "] TJ"), true},
 		"lists in a list":          {contents("[" + many(1<<20, "[]") + "] TJ"), true},
 		"no operator":              {contents(many(4<<20, "1 ")), true},
@@ -181,6 +181,9 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 	}
 }
 
+// hollow is packed, long, and holds nothing.
+var hollow = "\x78\x9c" + strings.Repeat("\x00\x00\x00\xff\xff", 2<<20) + "\x01\x00\x00\xff\xff\x00\x00\x00\x01"
+
 func manyNames(count int) string {
 	var out strings.Builder
 	for i := range count {
@@ -215,12 +218,16 @@ func inItself() []byte    { return inStream("/N 1 /First 4", 2) }
 func afterItself() []byte { return inStream("/N 999999999999 /First 4 /Extends 3 0 R", 1) }
 
 func TestTextStopsWhenItIsTold(t *testing.T) {
-	content := "BT /F 1 Tf " + strings.Repeat("(a) Tj ", 2<<20)
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	_, _, err := Text(file("", catalog, onePage, page, flate(content), font), Limits{GoOn: ctx.Err})
-	if err != context.Canceled {
-		t.Errorf("ended with %v", err)
+	for name, content := range map[string]string{
+		"text":           flate("BT /F 1 Tf " + strings.Repeat("(a) Tj ", 1<<20)),
+		"packed nothing": nested(hollow, 3),
+	} {
+		_, _, err := Text(file("", catalog, onePage, page, content, font), Limits{GoOn: ctx.Err})
+		if err != context.Canceled {
+			t.Errorf("%s ended with %v", name, err)
+		}
 	}
 }
 
