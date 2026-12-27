@@ -413,6 +413,27 @@ func TestMergeCombinesStreamsEveryWayItAdvertises(t *testing.T) {
 		}
 	})
 
+	t.Run("pairs share the files of the only one that has some", func(t *testing.T) {
+		file := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"a": {ID: "1"}, "b": {ID: "2"}}}
+		newer := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"a": {ID: "3"}}}
+		for _, inputs := range []workflow.NodeInput{{"input1": {file}, "input2": input["input2"]}, {"input1": input["input1"], "input2": {file}}, {"input1": {newer}, "input2": {file}}} {
+			output, err := executor.Execute(t.Context(), mergeIR(t, map[string]any{"mode": "combineAll"}), inputs, engine.Request{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range output[0] {
+				if reflect.ValueOf(item.Binary).Pointer() != reflect.ValueOf(file.Binary).Pointer() {
+					t.Errorf("a pair has a list of files of its own: %v", item.Binary)
+				}
+			}
+		}
+		output, err := executor.Execute(t.Context(), mergeIR(t, map[string]any{"mode": "combineAll"}), workflow.NodeInput{"input1": {file}, "input2": {newer}}, engine.Request{})
+		want := map[string]workflow.BinaryRef{"a": {ID: "3"}, "b": {ID: "2"}}
+		if err != nil || !reflect.DeepEqual(output[0][0].Binary, want) || file.Binary["a"].ID != "1" || len(newer.Binary) != 1 {
+			t.Errorf("files %v, %v, want %v and the items' own unchanged", output, err, want)
+		}
+	})
+
 	t.Run("choose branch keeps one side", func(t *testing.T) {
 		output, err := executor.Execute(context.Background(),
 			mergeIR(t, map[string]any{"mode": "chooseBranch", "chooseBranch": float64(2)}), input, engine.Request{})

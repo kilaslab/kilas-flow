@@ -28,6 +28,16 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 	for index := range numbers {
 		numbers[index] = workflow.Item{JSON: map[string]any{"n": 1.0}}
 	}
+	// The lists of files of 25,000 pairs, of which every one is new, are more than
+	// half of what the pairs take.
+	withFile := func(field string, count int) []workflow.Item {
+		items := make([]workflow.Item, count)
+		for index := range items {
+			items[index] = workflow.Item{JSON: map[string]any{"n": 1.0}, Binary: map[string]workflow.BinaryRef{field: {ID: "1"}}}
+		}
+		return items
+	}
+	photos, invoices := withFile("photo", 200), withFile("invoice", 125)
 	// Together with a map of their own for each they are more than there is room
 	// for, though a node that only hands them on has room enough.
 	rows := make([]workflow.Item, 60_000)
@@ -57,6 +67,8 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 	}{
 		"a list split out":            {nodes.SplitOutNodeType, map[string]any{"fieldToSplitOut": "list"}, workflow.NodeInput{"main": one(map[string]any{"list": list})}},
 		"every item with every other": {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": numbers, "input2": numbers}},
+		"every file with every other": {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
+		"files with those that match": {"kilasflow.merge", map[string]any{"mode": "combineByFields", "fieldsToMatch": "n"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
 		"a JSON answer":               {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": server.URL}, workflow.NodeInput{"main": one(map[string]any{})}},
 		"a JSON text set as fields":   {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"list":` + objects + `}`}, workflow.NodeInput{"main": one(map[string]any{})}},
 		"a JSON text set as a list": {"kilasflow.set", map[string]any{"assignments": map[string]any{"assignments": []any{
