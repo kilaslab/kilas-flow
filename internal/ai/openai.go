@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -406,7 +407,7 @@ func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.
 			httpRequest.Header.Set("Accept", "text/event-stream")
 		}
 
-		response, err := client.Do(httpRequest)
+		response, err := awaiting.Do(client, httpRequest)
 		if err != nil {
 			cancel()
 			// The transport error prints the URL, which a provider's base URL
@@ -513,14 +514,7 @@ var waitBeforeRetry = func(ctx context.Context, delay time.Duration) error {
 	if delay <= 0 {
 		return nil
 	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return awaiting.Pause(ctx, delay)
 }
 
 // retryableStatus reports a refusal worth sending again.
@@ -972,7 +966,8 @@ func (body *idleBody) Read(buffer []byte) (int, error) {
 	if n > 0 {
 		body.deadline.timer.Reset(body.deadline.window)
 	}
-	if err != nil && body.deadline.expired() {
+	// The end is no silence, however long the run then waited for its place.
+	if err != nil && err != io.EOF && body.deadline.expired() {
 		err = fmt.Errorf("model stream was silent for %s (raise the model node's Timeout option to allow a longer pause): %w", body.deadline.window, err)
 	}
 	return n, err

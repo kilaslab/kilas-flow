@@ -59,6 +59,31 @@ func TestTheManifestsAgree(t *testing.T) {
 	}
 }
 
+// The catalogues show the icon and the privacy page to people who look for a plugin.
+func TestTheManifestsNameFilesAndPagesThatExist(t *testing.T) {
+	codex, _ := read(t, plugin+"/.codex-plugin/plugin.json")["interface"].(map[string]any)
+	for _, field := range []string{"composerIcon", "logo"} {
+		icon, _ := codex[field].(string)
+		if _, err := os.Stat(filepath.Join(plugin, icon)); icon == "" || err != nil {
+			t.Errorf("Codex: %s = %q, which isn't a file of the plugin", field, icon)
+		}
+	}
+	if _, err := os.Stat(plugin + "/.claude-plugin/icon.png"); err != nil {
+		t.Errorf("Claude's directory looks for the icon there: %v", err)
+	}
+
+	const page = "https://kilaslab.github.io/kilas-flow/privacy/"
+	if got := read(t, plugin+"/.claude-plugin/plugin.json")["privacyPolicyUrl"]; got != page {
+		t.Errorf("Claude: privacyPolicyUrl = %v, want %s", got, page)
+	}
+	if got := codex["privacyPolicyURL"]; got != page {
+		t.Errorf("Codex: privacyPolicyURL = %v, want %s", got, page)
+	}
+	if _, err := os.Stat(root + "/docs/src/content/docs/privacy.md"); err != nil {
+		t.Errorf("the privacy page is gone: %v", err)
+	}
+}
+
 func TestTheMarketplaceListsThePlugin(t *testing.T) {
 	listed, _ := read(t, root+"/.claude-plugin/marketplace.json")["plugins"].([]any)
 	if len(listed) != 1 {

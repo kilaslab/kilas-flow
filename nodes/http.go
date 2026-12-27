@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -604,7 +605,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, err
 	}
 
-	response, err := executor.redirectClient(parameters).Do(httpRequest)
+	response, err := awaiting.Do(executor.redirectClient(parameters), httpRequest)
 	if err != nil {
 		// The transport error prints the URL, and an httpQueryAuth credential
 		// was just written into its query: only the scheme and host go on.
@@ -649,6 +650,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
 	}
+	awaiting.Got(ctx, -int64(len(contents)))
 	// The payload itself never enters the item, the execution record or a log
 	// line — only the reference does.
 	stored := workflow.Item{
