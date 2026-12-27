@@ -110,6 +110,23 @@ func (connection *Connection) Tables(ctx context.Context, schema string) ([]Tabl
 
 // Columns lists one table's columns, typed.
 func (connection *Connection) Columns(ctx context.Context, schema, table string) ([]Column, error) {
+	columns, err := connection.ColumnsWithoutKeys(ctx, schema, table)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := connection.primaryKey(ctx, schema, table)
+	if err != nil {
+		return nil, err
+	}
+	for index := range columns {
+		columns[index].PrimaryKey = keys[columns[index].Name]
+	}
+	return columns, nil
+}
+
+// ColumnsWithoutKeys is Columns with one question to the server instead of two.
+// PrimaryKey is false for all of them.
+func (connection *Connection) ColumnsWithoutKeys(ctx context.Context, schema, table string) ([]Column, error) {
 	if strings.TrimSpace(schema) == "" || strings.TrimSpace(table) == "" {
 		return nil, fmt.Errorf("a column list needs a schema and a table")
 	}
@@ -148,21 +165,14 @@ func (connection *Connection) Columns(ctx context.Context, schema, table string)
 	if err != nil {
 		return nil, err
 	}
-	keys, err := connection.primaryKey(ctx, schema, table)
-	if err != nil {
-		return nil, err
-	}
-
 	columns := make([]Column, 0, len(rows))
 	for _, row := range rows {
-		name := rowText(row, "column_name")
 		columns = append(columns, Column{
-			Name:       name,
-			DataType:   rowText(row, "data_type"),
-			Nullable:   strings.EqualFold(rowText(row, "is_nullable"), "YES"),
-			Default:    rowText(row, "column_default"),
-			PrimaryKey: keys[name],
-			Generated:  strings.EqualFold(rowText(row, "gen_flag"), "YES"),
+			Name:      rowText(row, "column_name"),
+			DataType:  rowText(row, "data_type"),
+			Nullable:  strings.EqualFold(rowText(row, "is_nullable"), "YES"),
+			Default:   rowText(row, "column_default"),
+			Generated: strings.EqualFold(rowText(row, "gen_flag"), "YES"),
 		})
 	}
 	return columns, nil
