@@ -16,6 +16,8 @@ The module as published is the commit before the first change here: `git log -- 
 
 - **Hot loops run on registers.** `fast.go` says how and why it gives the same results; `fast_translate.go` and `fast_run.go` do it. Hooks: `compileAST` in `runtime.go`, `throw` and `run` in `vm.go`, and `fastMethodProp` on the built-ins a loop calls directly.
 - **Small objects keep their properties in a list,** not a map (`object_props.go`), and a function holds room for its usual ones (`func.go`).
+- **JSON is read straight into values,** not token by token through encoding/json (`json_read.go`), which still gets what is malformed or very deep, and says what is wrong with it. Plain arrays and objects are written without a list of keys or a text per index (`builtin_json.go`).
+- **Fixed: `JSON.stringify` with indentation** lost count after an empty array or object, and cut an indentation that isn't ASCII in the middle of a character.
 - **Fixed: `break` and `continue` in code that never runs,** such as `if (false) { break; }` in a loop, overwrote other instructions (`enterDummyMode` in `compiler.go`).
 - **Fixed: `arguments` first named in an arrow function** made the engine fail (`lookupName` in `compiler.go`).
 - **Fixed: what `finally` throws** no longer reaches the `catch` of the same statement (`enterFinally` in `vm.go`).

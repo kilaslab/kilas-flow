@@ -22,10 +22,9 @@
   var SetType = Set;
   var RegExpType = RegExp;
   var ProxyType = Proxy;
-  var WeakMapType = WeakMap;
-  var weakGet = WeakMap.prototype.get;
-  var weakSet = WeakMap.prototype.set;
-  var weakHas = WeakMap.prototype.has;
+  var mapGet = Map.prototype.get;
+  var mapSet = Map.prototype.set;
+  var mapHas = Map.prototype.has;
   var global = globalThis;
   var ObjectType = Object;
   var ArrayType = Array;
@@ -84,18 +83,18 @@
   // origins remembers which input item each input object is, so an item the
   // code returns keeps its own lineage however it was reordered or filtered.
   // The json object is remembered too, because `{ json: item.json }` is a
-  // common way to pass an item on.
-  var origins = new WeakMapType();
+  // common way to pass an item on. A Map for the reason proxies below is a Set.
+  var origins = new MapType();
 
   function remember(object, index) {
-    if (object !== null && typeof object === 'object' && !apply(weakHas, origins, [object])) {
-      apply(weakSet, origins, [object, index]);
+    if (object !== null && typeof object === 'object' && !apply(mapHas, origins, [object])) {
+      apply(mapSet, origins, [object, index]);
     }
   }
 
   function originOf(object) {
     if (object === null || typeof object !== 'object') return undefined;
-    return apply(weakGet, origins, [object]);
+    return apply(mapGet, origins, [object]);
   }
 
   // explicitPair reads a returned pairedItem: an item index, { item }, or a
