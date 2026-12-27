@@ -42,6 +42,7 @@ func TestAnExpressionIsNoFieldName(t *testing.T) {
 		"compare as text":        {"removeDuplicates", map[string]any{"compare": "selectedFields", "fieldsToCompare": "{{ $json.id }}"}, "not an expression: write id", "not an expression: write id", false},
 		"compare a column":       {"removeDuplicates", map[string]any{"compare": "selectedFields", "fieldsToCompare": marked(`{{ $json["No. HP"] }}`)}, fixed + "No. HP", fixed + "No. HP", false},
 		"compare two":            {"removeDuplicates", map[string]any{"compare": "selectedFields", "fieldsToCompare": marked(`{{ $json.id }} {{ $json.order.total }}`)}, fixed + "id, order.total", fixed + "id, order.total", false},
+		"compare one of each":    {"removeDuplicates", map[string]any{"compare": "selectedFields", "fieldsToCompare": marked("n, {{ $json.id }}")}, fixed + "n, id", fixed + "n, id", false},
 		"compare a plain word":   {"removeDuplicates", map[string]any{"compare": "selectedFields", "fieldsToCompare": marked(" id ")}, fixed + "id", fixed + "id", false},
 		"compare computed":       {"removeDuplicates", map[string]any{"compare": "selectedFields", "fieldsToCompare": marked("{{ $json.id.toLowerCase() }}")}, fixed + "the name itself, such as id", fixed + "the name itself", false},
 		"compare nothing":        {"removeDuplicates", map[string]any{"compare": "selectedFields"}, "comparing selected fields needs at least one field name", "at least one field name", false},
@@ -56,6 +57,7 @@ func TestAnExpressionIsNoFieldName(t *testing.T) {
 			`"The field of a summary" ` + fixed + "id", "", true},
 		"sort":            {"sort", map[string]any{"sortFieldsUI": id}, `"Fields to sort by" ` + fixed + "id", "", true},
 		"sort as text":    {"sort", map[string]any{"type": "simple", "sortFieldsUI": "{{ $json.id }}"}, `"Fields to sort by" takes the names of fields, not an expression: write id`, "", false},
+		"sort, reversed":  {"sort", map[string]any{"sortFieldsUI": marked("{{ $json.id }}:desc")}, `"Fields to sort by" ` + fixed + "id:desc", "", true},
 		"shuffle":         {"sort", map[string]any{"type": "random", "sortFieldsUI": id}, "", "", false},
 		"aggregate":       {"aggregate", map[string]any{"fieldsToAggregate": id}, `"Fields to aggregate" ` + fixed + "id", "", true},
 		"aggregate all":   {"aggregate", map[string]any{"aggregate": "aggregateAllItemData", "fieldsToAggregate": id}, "", "", false},
@@ -113,5 +115,28 @@ func TestAnExpressionIsNoFieldName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Two steps that found nothing and always give an item are two empty items once they
+// are put together. That is one, as before, and no reason to stop.
+func TestItemsThatAreAllTheSameAreOne(t *testing.T) {
+	t.Parallel()
+
+	name := map[string]any{"mode": "expression", "value": "{{ $json.phone }}"}
+	count := map[string]any{"values": []any{map[string]any{"aggregation": "count", "field": "id"}}}
+	for kind, parameters := range map[string][]map[string]any{
+		"removeDuplicates": {{"compare": "selectedFields", "fieldsToCompare": "phone"}, {"compare": "selectedFields", "fieldsToCompare": name}},
+		"summarize":        {{"fieldsToSummarize": count, "fieldsToSplitBy": name}},
+	} {
+		for _, step := range parameters {
+			for _, item := range []map[string]any{{}, {"id": 1.0}} {
+				output, err := flowExecutor(t, "core."+kind).Execute(context.Background(), flowNode(t, "kilasflow."+kind, step),
+					workflow.NodeInput{"main": {{JSON: item}, {JSON: item}}}, engine.Request{})
+				if err != nil || len(output[0]) != 1 {
+					t.Errorf("%s %v on two of %v: %v, %v, want one item", kind, step, item, output, err)
+				}
+			}
+		}
 	}
 }

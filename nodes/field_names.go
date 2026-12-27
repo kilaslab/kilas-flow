@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -154,6 +155,18 @@ func oddColumns(names []string, streams [][]workflow.Item) oddNames {
 	return odd
 }
 
+// alike is whether the items are all the same, as those of steps that found nothing
+// and always give an item are. One of them stands for all, whatever they are compared
+// on.
+func alike(items []workflow.Item) bool {
+	for _, item := range items[min(1, len(items)):] {
+		if !reflect.DeepEqual(item.JSON, items[0].JSON) {
+			return false
+		}
+	}
+	return true
+}
+
 func anyHas(name string, streams [][]workflow.Item) bool {
 	for _, stream := range streams {
 		for _, item := range stream {
@@ -182,16 +195,17 @@ func refuseExpression(label string, value any) error {
 	}
 
 	var names []string
-	rest := namedInExpression.ReplaceAllStringFunc(text, func(found string) string {
+	written := namedInExpression.ReplaceAllStringFunc(text, func(found string) string {
 		groups := namedInExpression.FindStringSubmatch(found)
 		names = append(names, groups[1]+groups[2]+groups[3])
-		return ""
+		return names[len(names)-1]
 	})
 	switch {
-	case strings.Trim(rest, ", \n") == "" && len(names) > 0:
+	case len(names) > 0 && strings.Trim(namedInExpression.ReplaceAllString(text, ""), ", \n") == "":
 		todo += strings.Join(names, ", ")
-	case !strings.Contains(text, "{{") && strings.TrimSpace(text) != "":
-		todo += strings.TrimSpace(text)
+	case !strings.Contains(written, "{{") && strings.TrimSpace(written) != "":
+		// A name beside one that was dragged in, or a direction after it.
+		todo += strings.TrimSpace(written)
 	default:
 		todo += "the name itself, such as id"
 	}

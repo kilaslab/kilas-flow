@@ -699,7 +699,7 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	if err := refuseExpression("Fields to split by", ir.Parameters["fieldsToSplitBy"]); err != nil && len(input["main"]) > 1 {
+	if err := refuseExpression("Fields to split by", ir.Parameters["fieldsToSplitBy"]); err != nil && !alike(input["main"]) {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	splitBy := fieldNames(textOf(ir.Parameters["fieldsToSplitBy"]), input["main"])
@@ -974,9 +974,11 @@ func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input work
 		return executeClearDedupeHistory(ctx, ir, input, request)
 	}
 
-	// One item is never a duplicate, however it is compared, so a workflow that was
-	// active before these were refused stops only where it would lose items.
-	if len(input["main"]) > 1 {
+	// One item is never a duplicate, however it is compared, and of items that are all
+	// the same one is kept. So a workflow that was active before these were refused
+	// stops only where it would lose items.
+	differ := !alike(input["main"])
+	if differ {
 		if err := validateRemoveDuplicatesNames(workflow.Node{Parameters: ir.Parameters}); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -988,7 +990,7 @@ func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input work
 		names = fieldNames(textOf(ir.Parameters["fieldsToExclude"]), input["main"])
 	case "selectedFields":
 		names = fieldNames(textOf(ir.Parameters["fieldsToCompare"]), input["main"])
-		if len(input["main"]) > 1 && !slices.ContainsFunc(names, func(name string) bool {
+		if differ && !slices.ContainsFunc(names, func(name string) bool {
 			return anyHas(name, [][]workflow.Item{input["main"]})
 		}) {
 			return nil, fmt.Errorf("node %q: no item has a field called %s, so there is nothing to compare", ir.Name, strings.Join(names, " or "))
