@@ -1,6 +1,6 @@
 ---
 id: BUG-m1xq7s
-title: Steps on the same PostgreSQL rows, isExecuted, and workflows written without the editor
+title: Imports into the same rows, isExecuted, and workflows written without the editor
 status: done
 priority: medium
 labels:
@@ -15,7 +15,7 @@ updated: "2026-12-27T00:10:00Z"
 
 A last look at the places where the fixes of the bug hunt meet, with everything running at once, found:
 
-- Two imports into a data table that update the same rows did the same on PostgreSQL, and one answered 500.
+- Two imports into a data table that update the same rows waited for each other on PostgreSQL, and one answered 500.
 - `$('Name').isExecuted` failed the step when the node had not run, which is what it is asked for.
 - A number, a boolean or an object could not be the value of a text parameter in PostgreSQL.
 - PostgreSQL and MySQL inserts and updates of a workflow written over the API, with the CLI or by an agent had "no columns to write".
@@ -32,9 +32,5 @@ A last look at the places where the fixes of the bug hunt meet, with everything 
 - [x] `$fromAI`: `TestExtractFromAIFindsACallAfterLettersOfAnotherSize`
 - [x] The byte order mark: `TestWorkflowImportSendsOneFileUnderTheImportEnvelope`
 
-# Notes
-
-- The turns are kept in one process. Runs of two processes can still end each other once, and start over as before.
-
 # Related Files
-internal/sqlnode/turns.go, internal/sqlnode/transaction.go, internal/sqlnode/text_parameters.go, internal/datastore/unique.go, internal/expression/evaluator.go, internal/ai/fromai.go, internal/cli/verbs_workflow.go, nodes/postgres_v2.go, web/src/lib/workflow-editor/document.ts
+internal/sqlnode/text_parameters.go, internal/datastore/unique.go, internal/expression/evaluator.go, internal/ai/fromai.go, internal/cli/verbs_workflow.go, nodes/postgres_v2.go, web/src/lib/workflow-editor/document.ts

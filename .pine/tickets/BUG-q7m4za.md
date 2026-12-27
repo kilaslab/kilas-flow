@@ -1,6 +1,6 @@
 ---
 id: BUG-q7m4za
-title: Large files, database bytes, the night the clocks go forward
+title: Large files, database bytes and the night the clocks go forward
 status: done
 priority: medium
 labels:
@@ -31,7 +31,6 @@ Four faults known from the bug hunt before v0.2.0 that no branch had taken yet:
 
 - The `live` tests need `KILASFLOW_TEST_POSTGRES_DSN` or `KILASFLOW_TEST_MYSQL_DSN`.
 - Left as documented: with Query empty, Get many searches for the first item's `text`. Pinecone's searches for each item's.
-- A transaction holds its locks to its end. One that the database ends because two waited for each other starts over, up to five times.
 
 # Related Files
-nodes/extract.go, nodes/postgres_v2.go, nodes/sql_options.go, internal/sqlnode/sqlnode.go, internal/sqlnode/read.go, internal/sqlnode/transaction.go, internal/sqlguard/sqlguard.go, internal/scheduler/scheduler.go
+nodes/extract.go, internal/sqlnode/sqlnode.go, internal/sqlnode/read.go, internal/scheduler/scheduler.go
