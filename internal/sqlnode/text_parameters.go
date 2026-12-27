@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -18,8 +19,33 @@ import (
 // that none of them takes.
 func textForText(_ context.Context, session *pgx.Conn) error {
 	types := session.TypeMap()
-	types.TryWrapEncodePlanFuncs = append(types.TryWrapEncodePlanFuncs[:len(types.TryWrapEncodePlanFuncs):len(types.TryWrapEncodePlanFuncs)], writeAsText)
+	types.TryWrapEncodePlanFuncs = append(append([]pgtype.TryWrapEncodePlanFunc{writeDateAsText}, types.TryWrapEncodePlanFuncs...), writeAsText)
 	return nil
+}
+
+// writeDateAsText lets a date be the value of a text parameter. It goes before
+// the driver's own conversions, the last of which writes a time as Go prints
+// one: 2026-02-01 00:30:00 +0700 WIB. For a column that holds dates it finds no
+// plan, and the driver goes on to its own.
+func writeDateAsText(value any) (pgtype.WrappedEncodePlanNextSetter, any, bool) {
+	at, ok := value.(time.Time)
+	return &datePlan{}, dateText{at}, ok
+}
+
+// dateText is a time that has a text and is nothing else to the driver.
+type dateText struct{ at time.Time }
+
+// TextValue writes the date as an expression does in a text.
+func (date dateText) TextValue() (pgtype.Text, error) {
+	return pgtype.Text{String: date.at.Format("2006-01-02T15:04:05.000-07:00"), Valid: true}, nil
+}
+
+type datePlan struct{ next pgtype.EncodePlan }
+
+func (plan *datePlan) SetNext(next pgtype.EncodePlan) { plan.next = next }
+
+func (plan *datePlan) Encode(value any, buffer []byte) ([]byte, error) {
+	return plan.next.Encode(dateText{value.(time.Time)}, buffer)
 }
 
 func writeAsText(value any) (pgtype.WrappedEncodePlanNextSetter, any, bool) {
