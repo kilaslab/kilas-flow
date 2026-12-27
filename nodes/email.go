@@ -322,10 +322,16 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		items = []workflow.Item{{}}
 	}
 	output := make([]workflow.Item, 0, len(items))
+	var files engine.HeldFiles
+	defer files.Release(ctx)
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		named, inline := emailAttachmentNames(resolved, mapValue(resolved["options"]))
+		if err := files.Hold(ctx, request.Binaries, emailCopies, maxEmailAttachmentBytes, attachedFiles(item, append(named, inline...)...)...); err != nil {
+			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
 		}
 		produced, err := executor.sendItem(ctx, ir, resolved, item, request, credential)
 		if err != nil {
@@ -618,15 +624,25 @@ type emailAttachment struct {
 	disposition string
 }
 
+// emailCopies is how often an attachment is in memory at once: as it is, and as the text
+// in the mail, which is a third longer.
+const emailCopies = 2.5
+
+// emailAttachmentNames are the binary fields to send as files and those to show in the
+// text.
+func emailAttachmentNames(resolved, options map[string]any) (named, inline []string) {
+	named = append(
+		splitBinaryList(textValue(options["fileAttachments"], "")),
+		splitBinaryList(textValue(resolved["attachments"], ""))...,
+	)
+	return named, splitBinaryList(textValue(options["attachments"], ""))
+}
+
 // emailAttachments reads the binary properties the node names: v2's
 // options.fileAttachments (files) and options.attachments (inline), plus the
 // v1 top-level `attachments` list, which named files.
 func emailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Request, resolved, options map[string]any) ([]emailAttachment, error) {
-	fileProperties := append(
-		splitBinaryList(textValue(options["fileAttachments"], "")),
-		splitBinaryList(textValue(resolved["attachments"], ""))...,
-	)
-	inlineProperties := splitBinaryList(textValue(options["attachments"], ""))
+	fileProperties, inlineProperties := emailAttachmentNames(resolved, options)
 	if len(fileProperties) == 0 && len(inlineProperties) == 0 {
 		return nil, nil
 	}
@@ -639,12 +655,12 @@ func emailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 		if request.Binaries == nil {
 			return fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, property)
 		}
-		body, _, err := request.Binaries.Get(reference.ID)
+		body, stored, err := request.Binaries.Get(reference.ID)
 		if err != nil {
 			return fmt.Errorf("node %q: read attachment %q: %w", ir.Name, property, err)
 		}
 		defer body.Close()
-		contents, readErr := io.ReadAll(io.LimitReader(body, maxEmailAttachmentBytes+1))
+		contents, readErr := readWhole(body, stored.Size, maxEmailAttachmentBytes)
 		if readErr != nil {
 			return fmt.Errorf("node %q: read attachment %q: %w", ir.Name, property, readErr)
 		}
@@ -709,6 +725,7 @@ type emailMessage struct {
 // throughout, so nothing depends on the transport being 8-bit clean.
 func buildEmailMessage(message emailMessage) ([]byte, error) {
 	var out bytes.Buffer
+	out.Grow(attachmentsText(message.attachments))
 	write := func(format string, arguments ...any) {
 		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
 	}
@@ -819,16 +836,25 @@ func emailPartHeader(value string, parameters map[string]string) string {
 // writeBase64 writes bytes wrapped at 76 characters, the line length every
 // mail transport honours.
 func writeBase64(out *bytes.Buffer, contents []byte) error {
-	encoded := base64.StdEncoding.EncodeToString(contents)
-	for len(encoded) > 76 {
-		_, err := out.WriteString(encoded[:76] + "\r\n")
-		if err != nil {
+	const lineBytes = 76 / 4 * 3
+	line := make([]byte, 0, 78)
+	for {
+		part := contents[:min(lineBytes, len(contents))]
+		contents = contents[len(part):]
+		line = append(base64.StdEncoding.AppendEncode(line[:0], part), "\r\n"...)
+		if _, err := out.Write(line); err != nil || len(contents) == 0 {
 			return err
 		}
-		encoded = encoded[76:]
 	}
-	_, err := out.WriteString(encoded + "\r\n")
-	return err
+}
+
+// attachmentsText is a little more than the attachments take as text in a mail.
+func attachmentsText(attachments []emailAttachment) int {
+	size := 0
+	for _, attachment := range attachments {
+		size += len(attachment.contents)*4/3*78/76 + 1024
+	}
+	return size
 }
 
 // boundaryOf mints a MIME boundary no body is going to contain.

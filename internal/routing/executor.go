@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -419,6 +420,11 @@ func (executor *Executor) exchange(
 	contentType := ""
 	switch {
 	case len(files) > 0:
+		var held engine.HeldFiles
+		defer held.Release(ctx)
+		if err := held.Hold(ctx, request.Binaries, 1, math.MaxInt64, slices.Collect(maps.Values(files))...); err != nil {
+			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+		}
 		// An upload turns the whole request into multipart: the scalar fields
 		// travel beside the file rather than as a JSON body, because that is
 		// the only shape an API accepting a file part understands.
@@ -731,6 +737,15 @@ func multipartBody(fields map[string]any, files map[string]workflow.BinaryRef, r
 		return nil, "", fmt.Errorf("binary storage is not configured on this server")
 	}
 	buffer := &bytes.Buffer{}
+	room := int64(4096)
+	for _, file := range files {
+		// The store knows the size.
+		if payload, stored, err := request.Binaries.Get(file.ID); err == nil {
+			payload.Close()
+			room += max(stored.Size, 0) + 1024
+		}
+	}
+	buffer.Grow(int(room))
 	writer := multipart.NewWriter(buffer)
 
 	// Sorted, so the same request encodes the same way twice — a body that
