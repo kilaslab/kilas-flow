@@ -36,6 +36,8 @@ const (
 	// gitHubMaxUpload bounds a binary file committed in one request. The
 	// contents API takes the whole file base64-encoded in a JSON body.
 	gitHubMaxUpload = 25 << 20
+	// gitHubCopies is how large a file is as base64, which is the one copy a commit has.
+	gitHubCopies = 1.4
 	// gitHubAPIVersion pins the REST API's shape the node was written
 	// against; GitHub keeps a dated version stable.
 	gitHubAPIVersion = "2022-11-28"
@@ -91,6 +93,8 @@ type gitHubCall struct {
 	site      gitHubSite
 	resource  string
 	operation string
+	// files is the memory of the file that a commit sends.
+	files engine.HeldFiles
 }
 
 func (executor *GitHubExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -114,6 +118,7 @@ func (executor *GitHubExecutor) runItem(ctx context.Context, ir workflow.IRNode,
 		return nil, err
 	}
 	call := &gitHubCall{executor: executor, ctx: ctx, ir: ir, request: request, site: site, resource: resource, operation: operation}
+	defer call.files.Release(ctx)
 	if resource == GitHubResourceFile && operation == "get" && gitHubFlag(ir.Parameters["asBinaryProperty"], true) {
 		produced, err := call.fileToBinary(item)
 		if err != nil {
@@ -500,7 +505,7 @@ func (call *gitHubCall) file(repo, named string, item workflow.Item) ([]map[stri
 		if err != nil {
 			return nil, err
 		}
-		body["content"] = content
+		body["content"] = gitHubContent(content)
 	}
 	if call.operation == "edit" || call.operation == "delete" {
 		sha, err := call.currentSHA(contents, branch, filePath, named)
@@ -591,19 +596,26 @@ func (call *gitHubCall) fileContent(item workflow.Item) (string, error) {
 	if reference.Size > gitHubMaxUpload {
 		return "", tooLarge(reference.Size)
 	}
-	stored, _, err := call.request.Binaries.Get(reference.ID)
+	if err := call.files.Hold(call.ctx, call.request.Binaries, gitHubCopies, gitHubMaxUpload, reference); err != nil {
+		return "", call.fail(fmt.Errorf("read binary field %q: %w", field, err))
+	}
+	stored, resolved, err := call.request.Binaries.Get(reference.ID)
 	if err != nil {
 		return "", call.fail(fmt.Errorf("read binary field %q: %w", field, err))
 	}
 	defer stored.Close()
-	contents, err := io.ReadAll(io.LimitReader(stored, gitHubMaxUpload+1))
+	var content strings.Builder
+	content.Grow(base64.StdEncoding.EncodedLen(int(max(0, min(resolved.Size, gitHubMaxUpload)))))
+	encoder := base64.NewEncoder(base64.StdEncoding, &content)
+	size, err := io.Copy(encoder, io.LimitReader(stored, gitHubMaxUpload+1))
 	if err != nil {
 		return "", call.fail(fmt.Errorf("read binary field %q: %w", field, err))
 	}
-	if len(contents) > gitHubMaxUpload {
-		return "", tooLarge(int64(len(contents)))
+	if size > gitHubMaxUpload {
+		return "", tooLarge(size)
 	}
-	return base64.StdEncoding.EncodeToString(contents), nil
+	_ = encoder.Close()
+	return content.String(), nil
 }
 
 // fileToBinary reads a file into a binary field of the item, keeping the
@@ -1014,17 +1026,14 @@ func (call *gitHubCall) send(method string, target *url.URL, body any, accept st
 	if err := call.executor.policy.CheckURL(target); err != nil {
 		return nil, nil, call.fail(safehttp.RedactError(err))
 	}
-	var payload io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return nil, nil, call.fail(fmt.Errorf("the GitHub request could not be encoded: %w", err))
-		}
-		payload = bytes.NewReader(encoded)
-	}
-	request, err := http.NewRequestWithContext(call.ctx, method, target.String(), payload)
+	request, err := http.NewRequestWithContext(call.ctx, method, target.String(), nil)
 	if err != nil {
 		return nil, nil, call.fail(errors.New("the GitHub request could not be built"))
+	}
+	if body != nil {
+		if err := setGitHubBody(request, body); err != nil {
+			return nil, nil, call.fail(fmt.Errorf("the GitHub request could not be encoded: %w", err))
+		}
 	}
 	if accept == "" {
 		accept = "application/vnd.github+json"

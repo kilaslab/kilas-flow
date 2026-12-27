@@ -459,7 +459,7 @@ func extractPDFText(ctx context.Context, payload []byte) (text string, asked int
 			room := int64(pdfMaxMemory)
 			return func(bytes int64) error {
 				if room -= bytes; room < 0 {
-					return fmt.Errorf("the PDF unpacks to more than Extract From File reads; split it into smaller files")
+					return fmt.Errorf("the PDF unpacks to more text than can be read from one file; split it into smaller files")
 				}
 				return runmemory.Gather(ctx, bytes)
 			}

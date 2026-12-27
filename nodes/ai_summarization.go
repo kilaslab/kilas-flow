@@ -26,7 +26,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -668,7 +667,10 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 	}
 	out := make([]workflow.Item, 0, len(jobs))
 	calls := chainCallLog(request)
-	var asked int64 // for the text of the item's file
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	var asked int64 // for the text of the item's file, when that unpacks to more
+	defer func() { runmemory.Return(ctx, asked) }()
 	for index, job := range jobs {
 		runmemory.Return(ctx, asked)
 		asked = 0
@@ -688,7 +690,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 		chunks := job.texts
 		if job.binary {
-			text, taken, readErr := summaryFileText(ctx, request, resolved, job.item)
+			text, taken, readErr := summaryFileText(ctx, &files, request, resolved, job.item)
 			asked = taken
 			if readErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, readErr)
@@ -703,6 +705,18 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			// The file's text is what the chunking reads, in place of the
 			// item's JSON.
 			resolved["textToSummarize"] = text
+			// The file is not needed any more, and a model takes its time. The text is
+			// there a second time in the parts, or in what is sent.
+			if asked == 0 {
+				files.Keep(ctx, 2*int64(len(text)))
+			} else {
+				files.Release(ctx)
+				more := 2*int64(len(text)) - asked
+				if err := runmemory.Gather(ctx, more); err != nil {
+					return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				}
+				asked += more
+			}
 		}
 		if job.split {
 			chunks, err = summaryItemChunks(resolved, job.item, splitter)
@@ -738,8 +752,8 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 // input: the binary property Options > Binary Property names, or the item's
 // only file. A PDF's text layer, and text files (plain, CSV, Markdown, HTML,
 // XML, JSON) as they are; any other kind is refused by name, rather than
-// summarized as bytes. asked is the memory the text has from the step.
-func summaryFileText(ctx context.Context, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
+// summarized as bytes. asked is the memory that the text has besides what files hold.
+func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
 	if request.Binaries == nil {
 		return "", 0, fmt.Errorf("binary storage is not configured on this install")
 	}
@@ -763,12 +777,15 @@ func summaryFileText(ctx context.Context, request engine.Request, resolved map[s
 			return "", 0, fmt.Errorf("it has no file in binary property %q to summarize", key)
 		}
 	}
+	if err := files.Hold(ctx, request.Binaries, summaryFileCopies, maxSummaryFileBytes, ref); err != nil {
+		return "", 0, fmt.Errorf("read its file: %w", err)
+	}
 	body, meta, err := request.Binaries.Get(ref.ID)
 	if err != nil {
 		return "", 0, fmt.Errorf("read its file: %w", err)
 	}
 	defer body.Close()
-	payload, err := io.ReadAll(io.LimitReader(body, maxSummaryFileBytes+1))
+	payload, err := readWhole(body, meta.Size, maxSummaryFileBytes)
 	if err != nil {
 		return "", 0, fmt.Errorf("read its file: %w", err)
 	}
@@ -794,8 +811,12 @@ func summaryFileText(ctx context.Context, request engine.Request, resolved map[s
 		"CSV, Markdown, HTML, XML and JSON. Convert the file to text first (Extract From File)", firstNonEmpty(mediaType, name, "of no known type"))
 }
 
-// maxSummaryFileBytes bounds the file binary input reads into memory.
-const maxSummaryFileBytes = 64 << 20
+// maxSummaryFileBytes bounds the file binary input reads into memory, and
+// summaryFileCopies is how often that is there: the file, its text and the parts.
+const (
+	maxSummaryFileBytes = 64 << 20
+	summaryFileCopies   = 3
+)
 
 // summaryTextTypes are the non-text/* media types binary input reads as text.
 var summaryTextTypes = map[string]bool{

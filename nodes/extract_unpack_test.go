@@ -31,8 +31,8 @@ func ods(table string) []byte {
 		`" xmlns:table="` + odsTableNS + `" xmlns:text="` + odsTextNS + `"><table:table>` + table + `</table:table></office:document-content>`})
 }
 
-// pdfOf is a PDF of one page with the given contents.
-func pdfOf(contents string) []byte {
+// PackedPDF is a PDF of one page with the given contents, which take little room in it.
+func PackedPDF(contents string) []byte {
 	var packed, out bytes.Buffer
 	into := zlib.NewWriter(&packed)
 	_, _ = into.Write([]byte(contents))
@@ -73,7 +73,7 @@ func TestExtractAsksForWhatAFileUnpacksTo(t *testing.T) {
 		operation string
 		file      []byte
 	}{
-		"text of a PDF":             {ExtractOperationPDF, pdfOf("BT /F 1 Tf " + many("(this is a line of much text) Tj ", 1_200_000))},
+		"text of a PDF":             {ExtractOperationPDF, PackedPDF("BT /F 1 Tf " + many("(this is a line of much text) Tj ", 1_200_000))},
 		"shared strings":            {ExtractOperationXLSX, workbook(map[string]string{"xl/sharedStrings.xml": "<sst>" + many("<si/>", 4<<20) + "</sst>", "xl/worksheets/sheet1.xml": sheet("<row><c><v>1</v></c></row>")})},
 		"a long row":                {ExtractOperationXLSX, workbook(map[string]string{"xl/worksheets/sheet1.xml": sheet("<row>" + many("<c/>", 3<<20) + "</row>")})},
 		"elements in elements":      {ExtractOperationXLSX, workbook(map[string]string{"xl/worksheets/sheet1.xml": many("<a>", 4<<20)})},
@@ -137,7 +137,7 @@ func TestExtractKeepsOnlyTheTextOfAPDF(t *testing.T) {
 	defer account.Close()
 	ctx, step := runmemory.Begin(t.Context(), account)
 	defer step.End()
-	text, asked, err := extractPDFText(ctx, pdfOf("BT /F 1 Tf "+strings.Repeat("(this is a line of much text) Tj ", 300_000)))
+	text, asked, err := extractPDFText(ctx, PackedPDF("BT /F 1 Tf "+strings.Repeat("(this is a line of much text) Tj ", 300_000)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,13 +151,13 @@ func TestExtractKeepsOnlyTheTextOfAPDF(t *testing.T) {
 
 func TestExtractNamesAPDFThatUnpacksToTooMuch(t *testing.T) {
 	line := "(" + strings.Repeat("a", 32<<10) + ") Tj "
-	_, _, err := extractPDFText(t.Context(), pdfOf("BT /F 1 Tf "+strings.Repeat(line, 5000)))
+	_, _, err := extractPDFText(t.Context(), PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 5000)))
 	if err == nil || !strings.HasPrefix(err.Error(), "the PDF unpacks to more than") {
 		t.Errorf("ended with %v", err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	if _, _, err := extractPDFText(ctx, pdfOf("BT /F 1 Tf "+strings.Repeat(line, 500))); !errors.Is(err, context.Canceled) {
+	if _, _, err := extractPDFText(ctx, PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 500))); !errors.Is(err, context.Canceled) {
 		t.Errorf("ended with %v", err)
 	}
 }

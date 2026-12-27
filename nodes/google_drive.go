@@ -696,6 +696,7 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 		if err := executor.uploadMedia(ctx, ir, request, fileID, driveMediaType(reference), contents); err != nil {
 			return nil, err
 		}
+		files.Release(ctx)
 	}
 	body := map[string]any{}
 	// newUpdatedFileName and changeFileContent are how an imported workflow

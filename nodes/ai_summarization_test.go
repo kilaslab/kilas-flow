@@ -8,12 +8,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -75,6 +77,11 @@ func (provider *summaryProvider) calls() []string {
 // test puts on main, document or splitter.
 func runSummaryV2(t *testing.T, parameters map[string]any, providerURL string, request engine.Request, input workflow.NodeInput) (workflow.NodeOutput, error) {
 	t.Helper()
+	return runSummaryV2In(t, context.Background(), parameters, providerURL, request, input)
+}
+
+func runSummaryV2In(t *testing.T, ctx context.Context, parameters map[string]any, providerURL string, request engine.Request, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	t.Helper()
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
@@ -99,7 +106,7 @@ func runSummaryV2(t *testing.T, parameters map[string]any, providerURL string, r
 	if !found {
 		t.Fatalf("executor %q is not registered", definition.ExecutorID)
 	}
-	return executor.Execute(context.Background(), ir, input, request)
+	return executor.Execute(ctx, ir, input, request)
 }
 
 // paragraph is n words of one letter, as one paragraph: n tokens by the
@@ -789,6 +796,83 @@ func TestSummarizationV2SummarizesEachItemsFile(t *testing.T) {
 	}
 	if len(output[0]) != 3 {
 		t.Fatalf("output = %#v, want one summary per item", output[0])
+	}
+}
+
+// A file is only read once there is memory for it. While the model answers, which may
+// take long, only its text is there and counted, and that is given back as well.
+func TestSummarizationV2AsksForTheFilesItReads(t *testing.T) {
+	const size = 1 << 19
+	store := binaryStore(t)
+	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	words := strings.Repeat("some text ", size/10+1)[:size]
+	for name, test := range map[string]struct {
+		contents, mediaType string
+		waiting             int64
+	}{
+		"text": {words, "text/plain", 2 * size},
+		"pdf":  {string(paddedPDF(words[:1000], size)), "application/pdf", 2 * 1000},
+	} {
+		reference, err := store.Put("file", test.mediaType, strings.NewReader(test.contents))
+		if err != nil {
+			t.Fatal(err)
+		}
+		item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+		for room, refused := range map[int64]bool{3*reference.Size - 1: true, 5 * reference.Size: false} {
+			account := runmemory.New(room, false).Account()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			var waiting []int64
+			look := func() { waiting = append(waiting, account.Data()) }
+			whileWaiting.Store(&look)
+			_, err := runSummaryV2In(t, ctx, map[string]any{
+				"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
+				"chunkSize": float64(100_000), "chunkOverlap": float64(0),
+			}, model.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {item, item, item}})
+			whileWaiting.Store(nil)
+			if runmemory.Refused(err) != refused || !refused && err != nil || account.Data() != 0 {
+				t.Errorf("%s, with room for %d: %v, and %d bytes are not given back", name, room, err, account.Data())
+			}
+			if !refused && (len(waiting) != 3 || slices.Max(waiting) > test.waiting+100 || slices.Min(waiting) < test.waiting-100) {
+				t.Errorf("%s: %d bytes are held while the model answers, want %d for each of three files", name, waiting, test.waiting)
+			}
+			account.Close()
+		}
+	}
+}
+
+// A small PDF may hold much text. That is asked for as it is read, and while the model
+// answers it is counted twice, for the text and its parts.
+func TestSummarizationV2AsksForTheTextOfASmallPDF(t *testing.T) {
+	const letters = 2 << 20
+	store := binaryStore(t)
+	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	reference, err := store.Put("file", "application/pdf",
+		bytes.NewReader(nodes.PackedPDF("BT /F 1 Tf "+strings.Repeat("(some text of 16) Tj ", letters/16))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reference.Size > letters/100 {
+		t.Fatalf("the PDF is %d bytes long", reference.Size)
+	}
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+	for room, refused := range map[int64]bool{letters: true, 8 * letters: false} {
+		account := runmemory.New(room, false).Account()
+		ctx, _ := runmemory.Begin(t.Context(), account)
+		var waiting []int64
+		look := func() { waiting = append(waiting, account.Data()) }
+		whileWaiting.Store(&look)
+		_, err := runSummaryV2In(t, ctx, map[string]any{
+			"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
+			"chunkSize": float64(100_000), "chunkOverlap": float64(0),
+		}, model.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {item, item, item}})
+		whileWaiting.Store(nil)
+		if runmemory.Refused(err) != refused || !refused && err != nil || account.Data() != 0 {
+			t.Errorf("with room for %d: %v, and %d bytes are not given back", room, err, account.Data())
+		}
+		if !refused && !slices.Equal(waiting, []int64{2 * letters, 2 * letters, 2 * letters}) {
+			t.Errorf("%d bytes are held while the model answers, want %d for each of three files", waiting, 2*letters)
+		}
+		account.Close()
 	}
 }
 
