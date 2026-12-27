@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/sheetsa1"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -520,12 +521,101 @@ func wholeNumber(value any) (int, bool) {
 
 // --- Delete and clear ----------------------------------------------------------
 
+// oneSheet refuses items that name another sheet than the first one does. The step works
+// on one, so the rows such an item names would go from a sheet it did not mean.
+func (run *sheetsRun) oneSheet(resolved []workflow.IRNode, first sheetRef) error {
+	for index, node := range resolved[1:] {
+		docID, err := sheetsDocumentID(node.Parameters["documentId"])
+		if err != nil {
+			return run.errorf("item %d: %v", index+1, err)
+		}
+		ref, err := sheetsSheetRef(node.Parameters["sheetName"])
+		if err != nil {
+			return run.errorf("item %d: %v", index+1, err)
+		}
+		if docID != run.docID || ref != first {
+			return run.errorf("item %d names another sheet than item 0, and this step works on one: "+
+				"put a Loop Over Items with a batch size of 1 before it", index+1)
+		}
+	}
+	return nil
+}
+
+// spanText is a setting of which cells go, or fallback where the author left it empty.
+// One that was set and comes to nothing is refused: read as empty, a row that was looked
+// for and not found became row 2, and the first record was gone.
+func (run *sheetsRun) spanText(index int, parameters map[string]any, key, label, fallback string) (string, error) {
+	authored := run.ir.Parameters[key]
+	if authored == nil || authored == "" {
+		return fallback, nil
+	}
+	text := textValue(parameters[key], "")
+	if strings.TrimSpace(text) == "" {
+		return "", run.errorf("item %d: %q came to nothing, so no cells are touched", index, label)
+	}
+	if run.partIsMissing(index, authored) {
+		return "", run.errorf("item %d: a part of %q came to nothing, so no cells are touched", index, label)
+	}
+	return text, nil
+}
+
+// partIsMissing reports a text in which one of several expressions came to nothing:
+// without its rows, A{{ … }}:F{{ … }} is A:F, and that is every row there is.
+func (run *sheetsRun) partIsMissing(index int, authored any) bool {
+	marker, _ := templateStringsAsExpressions(authored).(map[string]any)
+	template, _ := marker["value"].(string)
+	bodies, err := expression.Bodies(template)
+	if err != nil {
+		return false
+	}
+	context := expressionContext(run.input["main"][index], run.input, run.request, index)
+	return slices.ContainsFunc(bodies, func(body string) bool {
+		value, err := expression.Evaluate("{{"+body+"}}", context)
+		return err != nil || strings.TrimSpace(textValue(value, "")) == ""
+	})
+}
+
+// spanSwitch is spanText for a setting that is on or off.
+func (run *sheetsRun) spanSwitch(index int, parameters map[string]any, key, label string) (bool, error) {
+	if on, ok := parameters[key].(bool); ok {
+		return on, nil
+	}
+	text, err := run.spanText(index, parameters, key, label, "false")
+	if err != nil {
+		return false, err
+	}
+	on, err := strconv.ParseBool(strings.TrimSpace(text))
+	if err != nil {
+		return false, run.errorf("item %d: %q must be true or false, not %s", index, label, shownValue(parameters[key]))
+	}
+	return on, nil
+}
+
+// spanNumber is spanText for a whole number.
+func (run *sheetsRun) spanNumber(index int, parameters map[string]any, key, label string, fallback int) (int, error) {
+	text, err := run.spanText(index, parameters, key, label, "")
+	if err != nil || text == "" {
+		return fallback, err
+	}
+	number, whole := wholeNumber(parameters[key])
+	if !whole {
+		return 0, run.errorf("item %d: %q must be a whole number, not %s", index, label, shownValue(parameters[key]))
+	}
+	return number, nil
+}
+
 func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRNode, tab sheetsTab) ([]workflow.Item, error) {
 	requests := make([]any, 0, len(items))
 	for index := range items {
 		parameters := resolved[index].Parameters
-		kind := textValue(parameters["toDelete"], "rows")
-		count := intOr(parameters["numberToDelete"], 1)
+		kind, err := run.spanText(index, parameters, "toDelete", "Delete", "rows")
+		if err != nil {
+			return nil, err
+		}
+		count, err := run.spanNumber(index, parameters, "numberToDelete", "Number to delete", 1)
+		if err != nil {
+			return nil, err
+		}
 		if count < 1 {
 			return nil, run.errorf("item %d: the number to delete must be at least 1", index)
 		}
@@ -534,7 +624,11 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 		switch kind {
 		case "rows":
 			dimension = "ROWS"
-			start = intOr(parameters["startIndex"], 2) - 1
+			row, err := run.spanNumber(index, parameters, "startIndex", "Start", 2)
+			if err != nil {
+				return nil, err
+			}
+			start = row - 1
 			if start < 0 {
 				return nil, run.errorf("item %d: the start row must be at least 1", index)
 			}
@@ -543,9 +637,13 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 			}
 		case "columns":
 			dimension = "COLUMNS"
-			number := colNumber(textValue(parameters["startIndex"], "A"))
+			column, err := run.spanText(index, parameters, "startIndex", "Start", "A")
+			if err != nil {
+				return nil, err
+			}
+			number := colNumber(column)
 			if number < 1 {
-				return nil, run.errorf("item %d: the start column %q is not a column letter", index, textValue(parameters["startIndex"], ""))
+				return nil, run.errorf("item %d: the start column %q is not a column letter", index, column)
 			}
 			start = number - 1
 		default:
@@ -566,37 +664,61 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 }
 
 func (run *sheetsRun) clearSpans(items []workflow.Item, resolved []workflow.IRNode, tab sheetsTab) ([]workflow.Item, error) {
+	ranges := make([]string, 0, len(items))
 	for index := range items {
 		parameters := resolved[index].Parameters
-		kind := textValue(parameters["clear"], "wholeSheet")
+		kind, err := run.spanText(index, parameters, "clear", "Clear", "wholeSheet")
+		if err != nil {
+			return nil, err
+		}
 		title := sheetsa1.Quote(tab.title)
 		var rangeA1 string
 		switch kind {
 		case "wholeSheet":
 			rangeA1 = title
-			if boolValue(parameters["keepFirstRow"]) {
+			keep, err := run.spanSwitch(index, parameters, "keepFirstRow", "Keep first row")
+			if err != nil {
+				return nil, err
+			}
+			if keep {
 				if tab.rowCount < 2 {
 					continue
 				}
 				rangeA1 = title + "!2:" + strconv.Itoa(tab.rowCount)
 			}
 		case "specificRows":
-			start := intOr(parameters["startIndex"], 1)
-			count := intOr(parameters["rowsToDelete"], 1)
+			start, err := run.spanNumber(index, parameters, "startIndex", "Start", 1)
+			if err != nil {
+				return nil, err
+			}
+			count, err := run.spanNumber(index, parameters, "rowsToDelete", "Number of rows to clear", 1)
+			if err != nil {
+				return nil, err
+			}
 			if start < 1 || count < 1 {
 				return nil, run.errorf("item %d: the start row and the number of rows must be at least 1", index)
 			}
 			rangeA1 = title + "!" + strconv.Itoa(start) + ":" + strconv.Itoa(start+count-1)
 		case "specificColumns":
-			start := colNumber(textValue(parameters["startIndex"], "A"))
-			count := intOr(parameters["columnsToDelete"], 1)
+			column, err := run.spanText(index, parameters, "startIndex", "Start", "A")
+			if err != nil {
+				return nil, err
+			}
+			start := colNumber(column)
+			count, err := run.spanNumber(index, parameters, "columnsToDelete", "Number of columns to clear", 1)
+			if err != nil {
+				return nil, err
+			}
 			if start < 1 || count < 1 {
 				return nil, run.errorf("item %d: the start column must be a column letter and the number of columns at least 1", index)
 			}
 			rangeA1 = title + "!" + colLetters(start-1) + ":" + colLetters(start+count-2)
 		case "specificRange":
-			region := strings.TrimSpace(textValue(parameters["range"], "A:F"))
-			region = sheetsa1.Region(region)
+			region, err := run.spanText(index, parameters, "range", "Range", "A:F")
+			if err != nil {
+				return nil, err
+			}
+			region = sheetsa1.Region(strings.TrimSpace(region))
 			if region == "" {
 				return nil, run.errorf("item %d: the range to clear is empty", index)
 			}
@@ -604,6 +726,10 @@ func (run *sheetsRun) clearSpans(items []workflow.Item, resolved []workflow.IRNo
 		default:
 			return nil, run.errorf("item %d: clear %q is not supported", index, kind)
 		}
+		ranges = append(ranges, rangeA1)
+	}
+	// Cleared once every item is known to be in order.
+	for _, rangeA1 := range ranges {
 		err := run.call(http.MethodPost, run.valuesURL(rangeA1)+":clear", nil, map[string]any{}, nil)
 		run.wrote()
 		if err != nil {
