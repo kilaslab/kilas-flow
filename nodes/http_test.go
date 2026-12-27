@@ -835,6 +835,38 @@ func TestHTTPRequestAutodetectDecodesWhenThereIsNowhereToStore(t *testing.T) {
 	}
 }
 
+// A name keeps its spaces and accents, with the ending that says what the file is, also
+// from a server that writes the header as many do and the standard does not allow.
+func TestHTTPRequestReadsAFileNameWrittenWithoutQuotes(t *testing.T) {
+	t.Parallel()
+
+	for header, want := range map[string]string{
+		`attachment; filename="Invoice Jan.pdf"`:                    "Invoice Jan.pdf",
+		`attachment; filename=Invoice Jan.pdf`:                      "Invoice Jan.pdf",
+		`attachment; filename = Rechnung März.pdf ; size=5`:         "Rechnung März.pdf",
+		`attachment; filename=..\..\a b.pdf`:                        "a b.pdf",
+		"attachment; filename=\"Rechnung M\xe4rz.pdf\"":             "Rechnung März.pdf",
+		`attachment; filename="b.pdf"; filename*=UTF-8''%C3%A4.pdf`: "ä.pdf",
+		`attachment; size=5 6`:                                      "download",
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Content-Disposition", header)
+			_, _ = w.Write([]byte("bytes"))
+		}))
+		output, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"method": "GET", "url": server.URL + "/download",
+		}), workflow.NodeInput{}, engine.Request{Binaries: binaryStore(t)})
+		server.Close()
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		if name := output[0][0].Binary["data"].FileName; name != want {
+			t.Errorf("%q: FileName = %q, want %q", header, name, want)
+		}
+	}
+}
+
 // A remote server does not get to put a path in a name a person will read.
 func TestHTTPRequestReducesAResponseFileNameToOneSegment(t *testing.T) {
 	t.Parallel()

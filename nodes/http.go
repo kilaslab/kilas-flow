@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/charmap"
 
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
@@ -945,10 +948,8 @@ func mediaType(contentType string) string {
 // server does not get to put a path in it.
 func responseFileName(response *http.Response, target *url.URL) string {
 	if disposition := response.Header.Get("Content-Disposition"); disposition != "" {
-		if _, parameters, err := mime.ParseMediaType(disposition); err == nil {
-			if name := plainFileName(parameters["filename"]); name != "" {
-				return name
-			}
+		if name := plainFileName(dispositionFileName(disposition)); name != "" {
+			return name
 		}
 	}
 	if target != nil {
@@ -957,6 +958,28 @@ func responseFileName(response *http.Response, target *url.URL) string {
 		}
 	}
 	return "data"
+}
+
+// dispositionFileName is the file name in a Content-Disposition header. Many servers
+// write one with spaces or accents without the quotes it needs, or in Latin-1: a browser
+// reads the first up to the next semicolon, and so does this.
+func dispositionFileName(disposition string) string {
+	_, parameters, err := mime.ParseMediaType(disposition)
+	name := parameters["filename"]
+	if err != nil {
+		for _, parameter := range strings.Split(disposition, ";") {
+			if key, value, _ := strings.Cut(parameter, "="); strings.EqualFold(strings.TrimSpace(key), "filename") {
+				name = strings.Trim(strings.TrimSpace(value), `"'`)
+				break
+			}
+		}
+	}
+	if !utf8.ValidString(name) {
+		if decoded, err := charmap.Windows1252.NewDecoder().String(name); err == nil {
+			name = decoded
+		}
+	}
+	return name
 }
 
 // plainFileName reduces a candidate to a single path-free segment, or nothing.
