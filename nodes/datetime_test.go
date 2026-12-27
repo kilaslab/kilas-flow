@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -205,6 +206,31 @@ func TestTheDateNodeCountsInItsZone(t *testing.T) {
 				t.Errorf("date = %#v, want %#v", got, test.want)
 			}
 		})
+	}
+}
+
+// With the zone left as it is, a date such as {{ $now }} counts in its own offset,
+// as its text does. It was turned into UTC first: at 00:30 on 1 March in Jakarta
+// the day was 29, the hour 17, and a month later 29 March.
+func TestTheDateNodeCountsADateLikeItsText(t *testing.T) {
+	t.Parallel()
+	const at = "2024-03-01T00:30:00+07:00"
+	for name, testCase := range map[string]struct {
+		parameters map[string]any
+		want       any
+	}{
+		"day":            {map[string]any{"operation": "extractDate", "part": "day"}, 1},
+		"hour":           {map[string]any{"operation": "extractDate", "part": "hour"}, 0},
+		"a month later":  {map[string]any{"operation": "addToDate", "duration": 1.0, "unit": "months"}, "2024-03-31T17:30:00Z"},
+		"months between": {map[string]any{"operation": "getTimeBetweenDates", "endDate": "2024-04-01T00:30:00+07:00", "unit": "months"}, map[string]any{"months": 1.0}},
+	} {
+		for _, date := range []any{at, expr(`{{ DateTime.fromISO($json.at, {setZone: true}) }}`)} {
+			testCase.parameters["date"] = date
+			output := runNode(t, nodes.DateTimeNodeType, testCase.parameters, []workflow.Item{{JSON: map[string]any{"at": at}}})
+			if got := output[0][0].JSON["date"]; fmt.Sprint(got) != fmt.Sprint(testCase.want) {
+				t.Errorf("%s of %v = %v, want %v", name, date, got, testCase.want)
+			}
+		}
 	}
 }
 

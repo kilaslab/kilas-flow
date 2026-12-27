@@ -708,6 +708,9 @@ func asString(value any, options Options, side string) (string, error) {
 	if text, ok := value.(string); ok {
 		return text, nil
 	}
+	if text, ok := writtenAsText(value); ok {
+		return text, nil
+	}
 	if options.TypeValidation == ValidationStrict {
 		return "", fmt.Errorf("condition %s value is not text", side)
 	}
@@ -724,6 +727,18 @@ func asString(value any, options Options, side string) (string, error) {
 		return "", fmt.Errorf("condition %s value cannot be read as text", side)
 	}
 	return string(encoded), nil
+}
+
+// writtenAsText is the text a date has as JSON. It becomes that text once the item
+// is stored, waits or goes through a Code step, and a condition has to answer the
+// same before.
+func writtenAsText(value any) (text string, ok bool) {
+	date, ok := value.(json.Marshaler)
+	if !ok {
+		return "", false
+	}
+	encoded, err := date.MarshalJSON()
+	return text, err == nil && json.Unmarshal(encoded, &text) == nil
 }
 
 // Number reads a value the way n8n's own number conversion does: JavaScript's

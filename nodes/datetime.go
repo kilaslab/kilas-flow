@@ -146,7 +146,8 @@ func dateTimeNode() node.Definition {
 			{
 				Key: "timezone", Label: "Timezone", Kind: node.PropertyString, Default: "UTC",
 				Description: "IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an " +
-					"offset keeps the instant it names; only a date without one is read in this zone.",
+					"offset keeps the instant it names; only a date without one is read in this zone. " +
+					"With UTC, days and hours count in the offset the date came with.",
 			},
 			{
 				Key: "outputField", Label: "Output field", Kind: node.PropertyString, Default: "date",
@@ -257,7 +258,11 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		instant, err := datetime.Parse(parameters[key], location)
 		if err != nil || location == time.UTC {
 			// UTC is also what every node holds whose zone nobody chose, and such
-			// a node counts in the date's own offset.
+			// a node counts in the date's own offset, of a text and of a date such
+			// as $now alike.
+			if date, isDate := expression.DateOf(parameters[key]); isDate {
+				instant = date
+			}
 			return instant, err
 		}
 		return instant.In(location), nil
