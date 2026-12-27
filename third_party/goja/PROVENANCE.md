@@ -15,14 +15,14 @@ The module as published is the commit before the first change here: `git log -- 
 ## Changes
 
 - **Hot loops run on registers.** `fast.go` says how and why it gives the same results; `fast_translate.go` and `fast_run.go` do it. Hooks: `compileAST` in `runtime.go`, `throw` and `run` in `vm.go`, and `fastMethodProp` on the built-ins a loop calls directly.
+- **The parser stops at 1,500 levels** (`deeper` in `parser/parser.go`), before a deep source takes the process's stack, and when arrow functions in the parameters of others make it read the same text again and again (`readAgain`).
 - **Small objects keep their properties in a list,** not a map (`object_props.go`), and a function holds room for its usual ones (`func.go`).
 - **Fixed: `break` and `continue` in code that never runs,** such as `if (false) { break; }` in a loop, overwrote other instructions (`enterDummyMode` in `compiler.go`).
+- **Fixed: `"\u{10FFFF}"`** made the parser panic (`scanEscape` in `parser/lexer.go`).
 - **Fixed: `arguments` first named in an arrow function** made the engine fail (`lookupName` in `compiler.go`).
 - **Fixed: what `finally` throws** no longer reaches the `catch` of the same statement (`enterFinally` in `vm.go`).
 - **Fixed: bit operations and integer arrays** given numbers of 2^63 and more (`wrapFloat` in `runtime.go`).
 - **Fixed: zero times a negative number is `-0`** (`_mul` in `vm.go`).
-- **The parser stops at 1,500 levels** (`deeper` in `parser/parser.go`), before a deep source takes the process's stack, and when arrow functions in the parameters of others make it read the same text again and again (`readAgain`).
-- **Fixed: `"\u{10FFFF}"`** made the parser panic (`scanEscape` in `parser/lexer.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests
