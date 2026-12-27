@@ -530,10 +530,7 @@ func editImageItem(ctx context.Context, memory *stepMemory, parameters map[strin
 	if built.JSON == nil {
 		built.JSON = map[string]any{}
 	}
-	if built.Binary == nil {
-		built.Binary = map[string]workflow.BinaryRef{}
-	}
-	built.Binary[property] = reference
+	built.Binary = workflow.WithFile(built.Binary, property, reference)
 	return built, nil
 }
 

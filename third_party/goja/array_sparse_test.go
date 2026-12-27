@@ -94,8 +94,8 @@ func TestSparseArraySwitch(t *testing.T) {
 	}
 
 	// This should switch it back to sparse.
-	a[25590] = 25590;
-	if (a.length != 25591) {
+	a[61416] = 61416;
+	if (a.length != 61417) {
 		throw new Error("Invalid length: " + a.length);
 	}
 
@@ -111,14 +111,14 @@ func TestSparseArraySwitch(t *testing.T) {
 		}
 	}
 
-	for (var i = 20472; i < 25590; i++) {
+	for (var i = 20472; i < 61416; i++) {
 		if (a[i] !== undefined) {
 			throw new Error("Invalid value at " + i + ": " + a[i]);
 		}
 	}
 
-	if (a[25590] !== 25590) {
-		throw new Error("Invalid value at 25590: " + a[25590]);
+	if (a[61416] !== 61416) {
+		throw new Error("Invalid value at 61416: " + a[61416]);
 	}
 	`)
 	if err != nil {

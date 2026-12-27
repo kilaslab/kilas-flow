@@ -870,10 +870,7 @@ func (executor *Executor) download(
 	if err != nil {
 		return fmt.Errorf("node %q: store the download: %w", ir.Name, err)
 	}
-	if item.Binary == nil {
-		item.Binary = map[string]workflow.BinaryRef{}
-	}
-	item.Binary[property] = reference
+	item.Binary = workflow.WithFile(item.Binary, property, reference)
 	return nil
 }
 

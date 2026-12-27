@@ -290,6 +290,7 @@ func (encoder *ItemEncoder) items(text []byte, items []workflow.Item) ([]byte, e
 		return append(text, "null"...), nil
 	}
 	text = append(text, '[')
+	var files []byte
 	for index, item := range items {
 		if index > 0 {
 			text = append(text, ',')
@@ -317,14 +318,16 @@ func (encoder *ItemEncoder) items(text []byte, items []workflow.Item) ([]byte, e
 			}
 		}
 		if len(item.Binary) > 0 {
-			// Rare, and small: the files themselves are stored elsewhere.
-			binaries, err := json.Marshal(map[string]any{"binary": item.Binary})
-			if err != nil {
-				return nil, err
+			// The files themselves are stored elsewhere. Rows of one file say the same.
+			if index == 0 || !maps.Equal(item.Binary, items[index-1].Binary) {
+				binaries, err := json.Marshal(map[string]any{"binary": item.Binary})
+				if err != nil {
+					return nil, err
+				}
+				files = Redact(binaries)
 			}
-			binaries = Redact(binaries)
-			text = append(text, ',')
-			text = append(text, binaries[1:len(binaries)-1]...)
+			text = append(encoder.room(text, len(files)), ',')
+			text = append(text, files[1:len(files)-1]...)
 		}
 		if item.Paired != nil {
 			text = append(text, `,"pairedItem":`...)

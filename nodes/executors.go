@@ -9,7 +9,6 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
-	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -502,10 +501,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		includeBinary = false
 	}
 	if includeBinary && len(item.Binary) > 0 {
-		built.Binary = make(map[string]workflow.BinaryRef, len(item.Binary))
-		for key, reference := range item.Binary {
-			built.Binary[key] = reference
-		}
+		built.Binary = item.Binary
 	}
 	return built, nil
 }
@@ -598,7 +594,8 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 	// right item.
 	trueItems, falseItems := []workflow.Item{}, []workflow.Item{}
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(node.Parameters, comparisonContext(item, input, request, index))
+		scope := comparisonContext(item, input, request, index)
+		resolved, err := expression.Resolve(node.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -606,7 +603,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, err
 		}
-		matched, err := conditions.Evaluate(filter)
+		matched, err := filterPasses(filter, &scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -904,15 +901,17 @@ func matchKey(item workflow.Item, fields []string) (string, bool) {
 // photo keeps it through a join.
 func mergeItems(items []workflow.Item) workflow.Item {
 	merged := workflow.Item{JSON: map[string]any{}}
+	var files map[string]workflow.BinaryRef
 	for _, item := range items {
 		for key, value := range item.JSON {
 			merged.JSON[key] = value
 		}
 		for key, reference := range item.Binary {
-			if merged.Binary == nil {
-				merged.Binary = map[string]workflow.BinaryRef{}
+			if files == nil {
+				files = map[string]workflow.BinaryRef{}
+				merged.Binary = files
 			}
-			merged.Binary[key] = reference
+			files[key] = reference
 		}
 	}
 	// The correspondence between a combined item and any one of its sources is
@@ -1018,13 +1017,7 @@ func passItems(items []workflow.Item) []workflow.Item {
 // reason: an executor that maps items one to one loses the correspondence the
 // moment it appends to a fresh slice unless the clone brings it along.
 func cloneItem(item workflow.Item) workflow.Item {
-	cloned := workflow.Item{JSON: cloneMap(item.JSON)}
-	if item.Binary != nil {
-		cloned.Binary = make(map[string]workflow.BinaryRef, len(item.Binary))
-		for key, value := range item.Binary {
-			cloned.Binary[key] = value
-		}
-	}
+	cloned := workflow.Item{JSON: cloneMap(item.JSON), Binary: item.Binary}
 	if item.Paired != nil {
 		paired := *item.Paired
 		cloned.Paired = &paired

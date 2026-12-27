@@ -46,7 +46,9 @@ import (
 //     datastore write path uses it, and a test pins the absence. That
 //     describes the row-store write paths: the fleet runner's catalogue
 //     re-read (advance in fleet.go) is the one deliberate FOR UPDATE, on
-//     PostgreSQL only, and it claims no lock on SQLite.
+//     PostgreSQL only, and it claims no lock on SQLite. Batches of upserts
+//     take turns by an advisory lock on their table (oneBatchAtATime),
+//     which no other write waits for.
 //   - Limit checks are advisory under races: two inserts may both pass the
 //     row probe. The probe keeps the common case bounded; exactness under
 //     contention belongs to the statements, not the checks.

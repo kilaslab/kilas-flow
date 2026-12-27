@@ -43,6 +43,13 @@ func RoomAfterForTest(after time.Duration) (restore func()) {
 	return func() { roomAfter = before }
 }
 
+// WaitedForRoomForTest is how long the run has waited that waits for memory in the queue
+// for longest, or 0.
+func (service *Service) WaitedForRoomForTest() time.Duration {
+	_, waited := service.shortage.longest()
+	return waited
+}
+
 // TurnedAwayForTest has a run that is turned away start again for so long.
 func TurnedAwayForTest(longest time.Duration) (restore func()) {
 	before := turnedAwayFor

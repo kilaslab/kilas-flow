@@ -3,6 +3,7 @@ package execution
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"math"
 	"runtime"
@@ -67,6 +68,11 @@ func TestItemEncoderMatchesRedact(t *testing.T) {
 		Paired: &workflow.PairedItem{SourceNodeID: "n\"1", SourcePort: "main", RunIndex: 2, ItemIndex: 3, Lost: true,
 			Parent: &workflow.PairedItem{SourceNodeID: "p"}, From: []workflow.ItemRef{{NodeID: "a", Port: "b", Output: 1, Run: 2, Index: 3}, {}}},
 	}, {}}
+	// Rows next to each other may be of one file, of others or of none.
+	one, other := workflow.BinaryRef{ID: "1", FileName: "rows.csv"}, workflow.BinaryRef{ID: "2", FileName: "rows.csv"}
+	for _, files := range []map[string]workflow.BinaryRef{{"data": one}, {"data": one}, {"data": other}, {}, {"data": other}, {"token": other}, {"token": one}, {"data": one, "more": other}, nil, {"data": one}} {
+		whole = append(whole, workflow.Item{JSON: map[string]any{}, Binary: files})
+	}
 	for _, input := range []workflow.NodeInput{nil, {}, {"main": whole, "ai": nil, "token": whole, "empty": {}}} {
 		plain, err := json.Marshal(input)
 		if err != nil {
@@ -275,8 +281,14 @@ func TestALargeTextIsNotCopied(t *testing.T) {
 // was copied again and again on the way to its length.
 func TestTheLengthOfManySmallItemsIsKnown(t *testing.T) {
 	origin := &workflow.PairedItem{SourceNodeID: "hook", From: []workflow.ItemRef{{NodeID: "hook", Port: "main"}}}
+	files := func(id string) map[string]workflow.BinaryRef {
+		return map[string]workflow.BinaryRef{"data": {ID: "bin_5f0f5c1e-7f0b-4b3c-8d0c-" + id, FileName: "customers.csv", MediaType: "text/csv", Size: 1390000}}
+	}
+	fileOfAll := files("0d1f8f9a2b3c")
 	for name, paired := range map[string]func(int) *workflow.PairedItem{
-		"no origin": func(int) *workflow.PairedItem { return nil },
+		"no origin":       func(int) *workflow.PairedItem { return nil },
+		"rows of a file":  func(int) *workflow.PairedItem { return nil },
+		"a file for each": func(int) *workflow.PairedItem { return nil },
 		"one": func(index int) *workflow.PairedItem {
 			return &workflow.PairedItem{SourceNodeID: "rows", ItemIndex: index}
 		},
@@ -288,6 +300,12 @@ func TestTheLengthOfManySmallItemsIsKnown(t *testing.T) {
 		items := make([]workflow.Item, 60_000)
 		for index := range items {
 			items[index] = workflow.Item{JSON: map[string]any{"id": float64(index), "name": "name", "text": strings.Repeat("x", 50)}, Paired: paired(index)}
+			switch name {
+			case "rows of a file":
+				items[index].Binary = fileOfAll
+			case "a file for each":
+				items[index].Binary = files(fmt.Sprintf("%012d", index))
+			}
 		}
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
@@ -301,7 +319,11 @@ func TestTheLengthOfManySmallItemsIsKnown(t *testing.T) {
 			t.Errorf("%s: %d bytes are taken for %d", name, length, counted)
 		}
 		// Beside the text there is what the encoder knows of 60,000 objects.
-		if took := int64(after.TotalAlloc - before.TotalAlloc); took > length*2+16<<20 {
+		most := length*2 + 16<<20
+		if name == "a file for each" {
+			most += 60_000 * 1024
+		}
+		if took := int64(after.TotalAlloc - before.TotalAlloc); took > most {
 			t.Errorf("%s: writing %d bytes took %d", name, length, took)
 		}
 	}

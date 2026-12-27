@@ -523,6 +523,14 @@ describe('canvas authoring helpers', () => {
 		});
 	});
 
+	it("rewrites the node's reads of itself, as a running total in a loop has them", () => {
+		const total = (name: string) => `={{ $json.n + ($('${name}').isExecuted ? $('${name}').last().json.sum : 0) }}`;
+		const original = savedDocument();
+		original.nodes = (original.nodes ?? []).map((node) => (node.id === 'set-1' ? { ...node, parameters: { sum: total('Set') } } : node));
+		const renamed = renameNode(original, 'set-1', 'Sum').nodes?.find((node) => node.id === 'set-1');
+		expect(renamed).toMatchObject({ name: 'Sum', parameters: { sum: total('Sum') } });
+	});
+
 	it('refuses a rename that changes nothing, and one that would blank the name', () => {
 		const original = savedDocument();
 		expect(renameNode(original, 'set-1', 'Set')).toBe(original);

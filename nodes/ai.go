@@ -1522,7 +1522,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the whole
 		// node finished.
-		runCtx, cancel := awaiting.Limit(ctx, executor.runTimeout())
+		runCtx, cancel := awaiting.Limit(pictures.KeepOnceSent(ctx, waitingPictures), executor.runTimeout())
 		stream := newDeltaCoalescer(ir.ID, request, func(event ai.Event) {
 			events = append(events, event)
 			request.Events.Emit(engine.NodeEvent{
@@ -1591,11 +1591,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		addAgentExtras(payload, agentRequest.Controls, result)
 		output := workflow.Item{JSON: payload}
 		if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
-			binary := make(map[string]workflow.BinaryRef, len(item.Binary))
-			for name, ref := range item.Binary {
-				binary[name] = ref
-			}
-			output.Binary = binary
+			output.Binary = item.Binary
 		}
 		out = append(out, output)
 	}
@@ -1727,6 +1723,10 @@ func inputImages(request engine.Request, item workflow.Item) ([]string, error) {
 // pictureCopies is how often a picture is in memory at once: as text, which is a third
 // longer, and as that text in the request and in the parts it is put together from.
 const pictureCopies = 4.5
+
+// waitingPictures is how often it is while the model answers: as text. The
+// request lets go of its copy once it is sent.
+const waitingPictures = 1.4
 
 // itemPictures are the pictures that a step sends to a model with an item: those that
 // its messages name, and with others the first few of the rest, as inputImages has them.
@@ -1932,7 +1932,7 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(ctx, ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
+		output, err := executor.completeChainItem(pictures.KeepOnceSent(ctx, waitingPictures), ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
 		if err != nil {
 			return nil, err
 		}
@@ -2111,13 +2111,13 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 	// On by default, as on the agent: the parameter's declared default is
 	// what a document that never wrote it means.
 	if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
-		unsent := workflow.Item{Binary: make(map[string]workflow.BinaryRef, len(item.Binary))}
+		unsent := make(map[string]workflow.BinaryRef, len(item.Binary))
 		for name, reference := range item.Binary {
 			if !sent[name] {
-				unsent.Binary[name] = reference
+				unsent[name] = reference
 			}
 		}
-		images, err := inputImages(request, unsent)
+		images, err := inputImages(request, workflow.Item{Binary: unsent})
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", nodeName, err)
 		}

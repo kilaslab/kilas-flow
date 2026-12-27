@@ -19,6 +19,7 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,11 +59,22 @@ func mostHeap(work func()) int64 {
 	return most
 }
 
+// whileWaiting is called by the services below when they have a whole request and have
+// not answered it yet.
+var whileWaiting atomic.Pointer[func()]
+
+func waitedFor() {
+	if called := whileWaiting.Load(); called != nil {
+		(*called)()
+	}
+}
+
 // drain is a service that keeps nothing it is sent.
 func drain(t *testing.T, answer string) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
+		waitedFor()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, answer)
 	}))
@@ -114,6 +126,7 @@ func drainMail(t *testing.T) (host, port string) {
 					switch command := strings.ToUpper(string(line[:min(4, len(line))])); {
 					case text && string(line) == ".\r\n":
 						text = false
+						waitedFor()
 						say("250 kept nowhere")
 					case text:
 					case command == "DATA":
@@ -146,20 +159,32 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 	google := drain(t, `{"id":"1"}`)
 	t.Cleanup(nodes.SetGoogleAPIRootsForTest(google.URL+"/drive/v3", google.URL+"/gmail"))
 	host, port := drainMail(t)
+	github := drain(t, `{"content":{"sha":"1"},"commit":{"sha":"2"}}`)
+	var linkedIn *httptest.Server
+	linkedIn = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		waitedFor()
+		w.Header().Set("x-restli-id", "urn:li:share:1")
+		_, _ = fmt.Fprintf(w, `{"value":{"uploadUrl":%q,"image":"urn:li:image:1"}}`, linkedIn.URL+"/upload")
+	}))
+	t.Cleanup(linkedIn.Close)
 	attached := map[string]any{"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{"property": "data"}}}}
 	for name, test := range map[string]struct {
-		times     float64
+		times float64
+		// waiting is how much of it is still counted while the service has each request
+		// and has not answered.
+		waiting   []float64
 		mediaType string
 		run       func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error
 	}{
-		"Send Email": {2.5, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Send Email": {2.5, []float64{1.36}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			_, err := nodes.NewEmailSendExecutor(localPolicy()).Execute(ctx, workflow.IRNode{Name: "Mail", Credentials: map[string]string{nodes.SMTPCredentialType: "cred"}, Parameters: map[string]any{
 				"fromEmail": "a@example.test", "toEmail": "b@example.test", "subject": "s", "text": "t",
 				"options": map[string]any{"fileAttachments": "data"},
 			}}, workflow.NodeInput{"main": items}, engine.Request{Binaries: store, Credentials: smtpCredential(map[string]string{"host": host, "port": port, "secure": "false"})})
 			return err
 		}},
-		"Gmail": {5, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Gmail": {5, []float64{5}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			request := secretRequest(google, nodes.GmailCredentialType)
 			request.Binaries = store
 			_, err := nodes.NewGmailExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Gmail", Type: nodes.GmailNodeType, Credentials: map[string]string{nodes.GmailCredentialType: "cred"},
@@ -167,21 +192,21 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				workflow.NodeInput{"main": items}, request)
 			return err
 		}},
-		"Google Drive": {1, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Google Drive": {1, []float64{1, 1}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			request := secretRequest(google, nodes.GoogleDriveCredentialType)
 			request.Binaries = store
 			_, err := nodes.NewGoogleDriveExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Drive", Type: nodes.GoogleDriveNodeType, Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
 				Parameters: map[string]any{"operation": "upload", "name": "a.pdf"}}, workflow.NodeInput{"main": items}, request)
 			return err
 		}},
-		"Google Drive, new content": {1, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Google Drive, new content": {1, []float64{1, 0}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			request := secretRequest(google, nodes.GoogleDriveCredentialType)
 			request.Binaries = store
 			_, err := nodes.NewGoogleDriveExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Drive", Type: nodes.GoogleDriveNodeType, Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
 				Parameters: map[string]any{"operation": "update", "fileId": "1", "changeFileContent": true}}, workflow.NodeInput{"main": items}, request)
 			return err
 		}},
-		"AI Agent": {4.5, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"AI Agent": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			definition, _ := aiRegistry(t).Lookup(nodes.AgentNodeType, workflow.V(1))
 			input := agentModelInput(model.URL)
 			input["main"] = items
@@ -189,16 +214,29 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				Parameters: map[string]any{"prompt": "hi"}, Definition: definition}, input, engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
 		}},
-		"Basic LLM Chain": {4.5, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Basic LLM Chain": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			definition, _ := aiRegistry(t).Lookup(nodes.ChainNodeType, workflow.V(1))
 			_, err := nodes.NewChainExecutor(localPolicy(), 0).Execute(ctx, workflow.IRNode{ID: "chain", Name: "Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
 				Parameters: map[string]any{"promptType": "define", "text": "hi"}, Definition: definition}, chainModelInput(model.URL, items...), engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
 		}},
-		"Transcribe audio": {1, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"GitHub": {1.4, []float64{1.4}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			_, err := nodes.NewGitHubExecutor(allowing(github)).Execute(ctx, ghIR(map[string]any{"resource": "file", "operation": "create", "owner": "octo", "repository": "hello",
+				"filePath": "a.pdf", "binaryData": true, "binaryPropertyName": "data", "commitMessage": "m"}),
+				workflow.NodeInput{"main": items}, engine.Request{Credentials: ghCredentials(github.URL), Binaries: store})
+			return err
+		}},
+		"LinkedIn": {1, []float64{1, 1, 0}, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			request := secretRequest(linkedIn, nodes.LinkedInCredentialType)
+			request.Binaries = store
+			_, err := nodes.NewLinkedInExecutorAt(allowing(linkedIn), linkedIn.URL, linkedIn.URL).Execute(ctx, workflow.IRNode{Name: "LinkedIn", Type: nodes.LinkedInNodeType, Credentials: map[string]string{nodes.LinkedInCredentialType: "cred"},
+				Parameters: map[string]any{"postAs": "person", "person": "abc123", "text": "hi", "shareMediaCategory": "IMAGE", "binaryPropertyName": "data"}}, workflow.NodeInput{"main": items}, request)
+			return err
+		}},
+		"Transcribe audio": {1, []float64{1}, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"}, items, store)
 		}},
-		"Analyze a picture": {4.5, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Analyze a picture": {4.5, []float64{1.4}, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"}, items, store)
 		}},
 	} {
@@ -226,6 +264,37 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			// The files of one item are let go before those of the next.
 			if err, _ := run(asked+4<<20, item, item, item); err != nil {
 				t.Error(err)
+			}
+			account := runmemory.New(asked+4<<20, false).Account()
+			defer account.Close()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			var waiting []float64
+			look := func() {
+				if len(waiting) == len(test.waiting) {
+					t.Error("more requests than expected")
+					return
+				}
+				// The step may learn a little later that the request is out.
+				want, held := test.waiting[len(waiting)], 0.0
+				for range 200 {
+					if held = float64(account.Data()) / size; held <= want+0.02 {
+						break
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+				waiting = append(waiting, math.Round(held*100)/100)
+			}
+			whileWaiting.Store(&look)
+			err = test.run(ctx, []workflow.Item{item}, store)
+			whileWaiting.Store(nil)
+			if err != nil || len(waiting) != len(test.waiting) {
+				t.Errorf("%d requests, want %d: %v", len(waiting), len(test.waiting), err)
+			}
+			for index, held := range waiting {
+				if math.Abs(held-test.waiting[index]) > 0.02 {
+					t.Errorf("%v times the file is held while the service answers, want %v", waiting, test.waiting)
+					break
+				}
 			}
 			// Memory that nothing uses any more counts until it is collected, so the least
 			// of a few times is the closest.

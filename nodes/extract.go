@@ -41,7 +41,7 @@ const (
 	ExtractOperationToBinary = "binaryToProperty"
 )
 
-// extractMaxFileBytes is how much of an input file the node reads.
+// extractMaxFileBytes is the largest input file the node reads.
 const extractMaxFileBytes = 32 << 20
 
 func extractFromFileNode() node.Definition {
@@ -236,10 +236,13 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 				delimiter = '\t'
 			}
 		}
-		payload, readErr := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(body, extractMaxFileBytes)))
+		payload, readErr := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(body, extractMaxFileBytes+1)))
 		_ = body.Close()
 		if readErr != nil {
 			return nil, fmt.Errorf("node %q: item %d could not be read: %w", ir.Name, index+1, readErr)
+		}
+		if len(payload) > extractMaxFileBytes {
+			return nil, fmt.Errorf("node %q: item %d: the file is larger than %d MiB, the most Extract From File reads; split it into smaller files", ir.Name, index+1, extractMaxFileBytes>>20)
 		}
 		if replace {
 			// A byte order mark is not part of the document.

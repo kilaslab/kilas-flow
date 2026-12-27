@@ -1,7 +1,10 @@
 package jsrun_test
 
 import (
+	"encoding/json"
 	"errors"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -157,20 +160,26 @@ func TestNonASCIICodeIsNotMistakenForAnEscape(t *testing.T) {
 
 func jsTask(source string) jsrun.Task { return jsrun.Task{Source: source} }
 
-// goja's parser and compiler recurse on nesting with no limit of their own,
-// and a Go stack overflow cannot be recovered, so a body built to nest deeply
+// goja's parser and compiler recurse on nesting, and a Go stack overflow cannot be recovered, so a body built to nest deeply
 // would take the server down at save time. Some nesting is also quadratic to
 // parse or compile. Such bodies are refused before goja does anything costly.
 func TestOversizedOrDeeplyNestedCodeIsRefusedBeforeItCanHurtTheServer(t *testing.T) {
+	// Without the parser's own bound these took 300 MB of stack. Past this one the
+	// test process ends.
+	defer debug.SetMaxStack(debug.SetMaxStack(32 << 20))
 	for name, check := range map[string]struct {
 		source, subject string
 	}{
 		"too long":    {strings.Repeat("x = 1\n", jsrun.MaxSourceBytes/6+1), "is longer than 128 KiB"},
 		"arrow chain": {"return " + strings.Repeat("a=>", 1001) + "1", "has more than 1000 arrow functions"},
-		// Parentheses leave no trace in the tree, so their depth is bounded by
-		// the length cap instead; a nested literal keeps its depth.
-		"array nesting": {"return " + strings.Repeat("[", 5000) + strings.Repeat("]", 5000), "nests more than 1000 levels deep"},
-		"block nesting": {strings.Repeat("{", 20000) + strings.Repeat("}", 20000) + "\nreturn []", "nests more than 1000 levels deep"},
+		// Parentheses leave no trace in the tree, so only the parser sees them.
+		"parentheses":    {"return " + strings.Repeat("(", 60000) + "1" + strings.Repeat(")", 60000), "nests more than 1000 levels deep"},
+		"pattern":        {"let " + strings.Repeat("[", 60000) + "a" + strings.Repeat("]", 60000) + " = 1", "nests more than 1000 levels deep"},
+		"sum":            {"return 1" + strings.Repeat("+a", 60000), "nests more than 1000 levels deep"},
+		"parameters":     {"return " + strings.Repeat("(a=", 40) + "1" + strings.Repeat(")=>1", 40), "has too many arrow functions in the parameters of others"},
+		"sum, commented": {"return 1" + strings.Repeat("+a", 60000) + " <!-- a", "nests more than 1000 levels deep"},
+		"array nesting":  {"return " + strings.Repeat("[", 5000) + strings.Repeat("]", 5000), "nests more than 1000 levels deep"},
+		"block nesting":  {strings.Repeat("{", 20000) + strings.Repeat("}", 20000) + "\nreturn []", "nests more than 1000 levels deep"},
 	} {
 		start := time.Now()
 		_, err := analyze(t, check.source)
@@ -180,5 +189,39 @@ func TestOversizedOrDeeplyNestedCodeIsRefusedBeforeItCanHurtTheServer(t *testing
 		if elapsed := time.Since(start); elapsed > time.Second {
 			t.Errorf("%s: refusing took %v; it must happen before the costly work", name, elapsed)
 		}
+	}
+}
+
+// Brackets around an expression are no level of the tree, and a body may have more of
+// them than that has levels.
+func TestDeepCodeWithinTheBoundsRuns(t *testing.T) {
+	for source, want := range map[string]string{
+		"return [{json: {a: " + strings.Repeat("(", 1400) + "1" + strings.Repeat(")", 1400) + "}}]": `{"a":1}`,
+		`return [{json: {a: '\u{10FFFF}'.codePointAt(0)}}]`:                                         `{"a":1114111}`,
+	} {
+		result, err := jsrun.NewRunner(jsrun.Options{}).Run(t.Context(), jsTask(source))
+		if err != nil {
+			t.Errorf("%.40s: %v", source, err)
+			continue
+		}
+		if text, _ := json.Marshal(result.Items[0].JSON); string(text) != want {
+			t.Errorf("%.40s: %s, want %s", source, text, want)
+		}
+	}
+}
+
+// A label that is there already is one mistake, however many statements around have it.
+func TestReadingManyMistakesTakesLittleMemory(t *testing.T) {
+	source := strings.Repeat("l:{", 700) + strings.Repeat("l:;", 20000) + strings.Repeat("}", 700)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := jsrun.Analyze(source, jsrun.ModeAllItems)
+	runtime.ReadMemStats(&after)
+	var syntax *jsrun.SyntaxError
+	if !errors.As(err, &syntax) || syntax.Message != "Label 'l' already exists" || syntax.Line != 1 {
+		t.Errorf("%v", err)
+	}
+	if took := (after.TotalAlloc - before.TotalAlloc) >> 20; took > 100 {
+		t.Errorf("%d MB", took)
 	}
 }

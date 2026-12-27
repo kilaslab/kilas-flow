@@ -779,7 +779,6 @@ func TestARunThatEndedKeepsNothingOfItsBody(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		value = nil
 		<-run.Done()
 		for deadline := time.Now().Add(5 * time.Second); kept.Value() != nil && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 			runtime.GC()

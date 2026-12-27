@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -140,7 +141,10 @@ func TestExtractFromFileRefusesWithoutBinaries(t *testing.T) {
 	}
 }
 
-func minimalPDF(text string) []byte {
+func minimalPDF(text string) []byte { return paddedPDF(text, 0) }
+
+// paddedPDF has an object of that many bytes besides, which nothing refers to.
+func paddedPDF(text string, padding int) []byte {
 	stream := "BT /F1 12 Tf 72 720 Td (" + text + ") Tj ET"
 	objects := []string{
 		"1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
@@ -148,6 +152,9 @@ func minimalPDF(text string) []byte {
 		"3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>endobj\n",
 		"4 0 obj<< /Length " + itoa(len(stream)) + " >>stream\n" + stream + "\nendstream\nendobj\n",
 		"5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n",
+	}
+	if padding > 0 {
+		objects = append(objects, "6 0 obj<< /Length "+itoa(padding)+" >>stream\n"+strings.Repeat("x", padding)+"\nendstream\nendobj\n")
 	}
 	header := "%PDF-1.4\n"
 	offsets := make([]int, len(objects))
@@ -159,12 +166,12 @@ func minimalPDF(text string) []byte {
 		cursor += len(object)
 	}
 	xrefPos := cursor
-	xref := "xref\n0 6\n0000000000 65535 f \n"
+	xref := "xref\n0 " + itoa(len(objects)+1) + "\n0000000000 65535 f \n"
 	for _, offset := range offsets {
 		padded := fmt.Sprintf("%010d 00000 n \n", offset)
 		xref += padded
 	}
-	xref += "trailer<< /Size 6 /Root 1 0 R >>\nstartxref\n" + itoa(xrefPos) + "\n%%EOF\n"
+	xref += "trailer<< /Size " + itoa(len(objects)+1) + " /Root 1 0 R >>\nstartxref\n" + itoa(xrefPos) + "\n%%EOF\n"
 	return []byte(body + xref)
 }
 
@@ -267,4 +274,35 @@ func writeXLSXFixture(buffer *bytes.Buffer) error {
 		return err
 	}
 	return archive.Close()
+}
+
+// A file past the limit was cut there, and the rest was missing without a word.
+func TestExtractFromFileRefusesAFilePastItsLimit(t *testing.T) {
+	t.Parallel()
+
+	const limit = 32 << 20
+	files, err := binary.NewFileStore(t.TempDir(), 2*limit)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	store := binary.For(files, "tenant-a", "exec-1")
+	read := func(size int) (workflow.NodeOutput, error) {
+		ref, err := store.Put("log.txt", "text/plain", bytes.NewReader(bytes.Repeat([]byte("x"), size)))
+		if err != nil {
+			t.Fatalf("Put() error = %v", err)
+		}
+		return engine.ExecutorFunc(nodes.ExecuteExtractFromFileForTest).Execute(context.Background(), workflow.IRNode{
+			ID: "x", Name: "Extract", Type: nodes.ExtractFromFileNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"operation": "text"},
+		}, workflow.NodeInput{"main": {{Binary: map[string]workflow.BinaryRef{"data": ref}}}}, engine.Request{Binaries: store})
+	}
+	output, err := read(limit)
+	if err != nil {
+		t.Fatalf("a file of exactly the limit: %v", err)
+	}
+	if text, _ := output[0][0].JSON["text"].(string); len(text) != limit {
+		t.Errorf("a file of exactly the limit gave %d bytes, want %d", len(text), limit)
+	}
+	if _, err := read(limit + 1); err == nil || !strings.Contains(err.Error(), "larger than 32 MiB") {
+		t.Errorf("a file past the limit: error = %v, want it refused with the limit", err)
+	}
 }

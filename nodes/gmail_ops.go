@@ -799,17 +799,17 @@ func (executor *GmailExecutor) getThread(ctx context.Context, ir workflow.IRNode
 	for key, value := range thread {
 		out.JSON[key] = value
 	}
-	list := make([]any, 0, len(messages))
+	list, files := make([]any, 0, len(messages)), map[string]workflow.BinaryRef{}
 	for _, message := range messages {
 		list = append(list, message.JSON)
 		for key, reference := range message.Binary {
-			if out.Binary == nil {
-				out.Binary = map[string]workflow.BinaryRef{}
-			}
-			out.Binary[fmt.Sprintf("%s_%d", key, len(list)-1)] = reference
+			files[fmt.Sprintf("%s_%d", key, len(list)-1)] = reference
 		}
 	}
 	out.JSON["messages"] = list
+	if len(files) > 0 {
+		out.Binary = files
+	}
 	return []workflow.Item{out}, nil
 }
 

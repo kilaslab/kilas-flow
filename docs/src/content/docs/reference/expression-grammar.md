@@ -310,6 +310,7 @@ JavaScript Code node, `==` between two dates is always `false`.
 **Text is not a date.** Convert it first: `{{ $now > $json.due.toDateTime() }}`. `toDateTime()` and
 `fromISO()` read ISO 8601, such as `2026-12-31` or `2026-12-31T09:00:00+07:00`. Without an offset, the
 text is read in the workflow's time zone. `DateTime.fromFormat(text, pattern)` reads text that is not ISO.
+The date conditions of If, Filter and Switch read text the same way, with no need to convert it.
 
 **A date is in the workflow's time zone** when `DateTime` makes it with `fromISO`, `fromMillis`,
 `fromSeconds`, `fromFormat` or `fromJSDate`. `DateTime.fromMillis($json.ts).hour` is the hour there. End the

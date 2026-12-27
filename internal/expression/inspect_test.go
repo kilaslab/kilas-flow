@@ -435,6 +435,30 @@ func TestANodeWithNoOutputIsToldApartFromANodeThatDoesNotExist(t *testing.T) {
 	}
 }
 
+// isExecuted is asked about a node on the branch that was not taken, so it
+// answers false there. Reading that node's items stays an error.
+func TestIsExecutedOfANodeThatDidNotRunIsFalse(t *testing.T) {
+	ran := expression.NodeItem{JSON: map[string]any{"v": "a"}, Items: []map[string]any{{"v": "a"}}}
+	known := expression.Context{
+		JSON:      map[string]any{},
+		NodeItems: map[string]expression.NodeItem{"Ran": ran},
+		Workflow:  expression.WorkflowContext{NodeNames: []string{"Ran", "Yes"}},
+	}
+	for template, want := range map[string]any{
+		`{{ $('Ran').isExecuted }}`: true,
+		`{{ $('Yes').isExecuted }}`: false,
+		`{{ $('Yes').isExecuted ? $('Yes').first().json.v : $('Ran').first().json.v }}`: "a",
+	} {
+		if got, err := expression.Evaluate(template, known); err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %v, %v; want %v", template, got, err, want)
+		}
+	}
+	want := `$('Nope'): no node named "Nope" in this workflow`
+	if _, err := expression.Evaluate(`{{ $('Nope').isExecuted }}`, known); err == nil || err.Error() != want {
+		t.Errorf("isExecuted of a node the workflow does not have: %v, want %q", err, want)
+	}
+}
+
 func TestPathStringWritesAPathAsAJSONReaderWould(t *testing.T) {
 	for _, row := range []struct {
 		path []any

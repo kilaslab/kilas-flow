@@ -678,8 +678,9 @@ export function renameNode(document: Document, nodeID: string, rawName: string):
 		...document,
 		...(pinData === document.pinData ? {} : { pinData }),
 		nodes: (document.nodes ?? []).map((node) => {
-			if (node.id === nodeID) return { ...node, name };
-			return rewriteNodeReferences(node, new Map([[target.name, name]]));
+			// In a loop a node may read its own last run.
+			const rewritten = rewriteNodeReferences(node, new Map([[target.name, name]]));
+			return node.id === nodeID ? { ...rewritten, name } : rewritten;
 		})
 	};
 }

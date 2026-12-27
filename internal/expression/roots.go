@@ -862,6 +862,10 @@ func (ctx *Context) location() *time.Location {
 	return location
 }
 
+// Location is the zone this context's dates are in, for whoever reads a date
+// beside the ones an expression made.
+func (ctx *Context) Location() *time.Location { return ctx.location() }
+
 // clock is the instant `$now` and `$today` read. One instant per evaluation, so
 // two expressions in the same parameter tree cannot disagree about the time.
 func (ctx *Context) clock() time.Time {

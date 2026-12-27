@@ -333,7 +333,7 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		if err := files.Hold(ctx, request.Binaries, emailCopies, maxEmailAttachmentBytes, attachedFiles(item, append(named, inline...)...)...); err != nil {
 			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
 		}
-		produced, err := executor.sendItem(ctx, ir, resolved, item, request, credential)
+		produced, err := executor.sendItem(ctx, &files, ir, resolved, item, request, credential)
 		if err != nil {
 			return nil, err
 		}
@@ -342,7 +342,7 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	return workflow.NodeOutput{output}, nil
 }
 
-func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRNode, resolved map[string]any, item workflow.Item, request engine.Request, credential engine.Credential) (workflow.Item, error) {
+func (executor *EmailSendExecutor) sendItem(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, resolved map[string]any, item workflow.Item, request engine.Request, credential engine.Credential) (workflow.Item, error) {
 	from := strings.TrimSpace(textValue(resolved["fromEmail"], ""))
 	options := mapValue(resolved["options"])
 	to := emailAddresses(textValue(resolved["toEmail"], ""))
@@ -370,7 +370,7 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRN
 	}
 	recipients := append(append([]string{}, to...), append(cc, bcc...)...)
 	messageID := newMessageID(from)
-	if err := executor.deliver(ctx, ir, credential, options, recipients, emailMessage{
+	if err := executor.deliver(ctx, files, ir, credential, options, recipients, emailMessage{
 		from: from, to: to, cc: cc, replyTo: replyTo,
 		subject: subject, text: textBody, html: htmlBody,
 		messageID: messageID, attachments: attachments,
@@ -389,7 +389,7 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRN
 // deliver hands one message to the credential's server for every recipient,
 // the blind copies among them, which no header names. The recipients are as the
 // author wrote them, names included: a line break in a name reaches a header.
-func (executor *EmailSendExecutor) deliver(ctx context.Context, ir workflow.IRNode, credential engine.Credential, options map[string]any,
+func (executor *EmailSendExecutor) deliver(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, credential engine.Credential, options map[string]any,
 	recipients []string, outgoing emailMessage) error {
 	for _, header := range append(
 		[]struct{ key, value string }{{"fromEmail", outgoing.from}, {"subject", outgoing.subject}, {"replyTo", outgoing.replyTo}},
@@ -402,6 +402,8 @@ func (executor *EmailSendExecutor) deliver(ctx context.Context, ir workflow.IRNo
 	if err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	// Only the mail is left while the server is waited for.
+	files.Keep(ctx, int64(len(message)))
 	if err := mail.Send(ctx, mail.SMTPSettings{
 		Host: credential.Fields["host"], Port: credential.Fields["port"],
 		Secure: credentialBool(credential.Fields["secure"], true),
@@ -452,7 +454,7 @@ func (executor *EmailSendExecutor) sendAndWait(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, err
 	}
-	if err := executor.deliver(ctx, ir, credential, mapValue(parameters["options"]), to, emailMessage{
+	if err := executor.deliver(ctx, &engine.HeldFiles{}, ir, credential, mapValue(parameters["options"]), to, emailMessage{
 		from: from, to: to, subject: subject, messageID: newMessageID(from),
 		html: gmailSendAndWaitBody(message, plan.buttons, plan.attribution),
 	}); err != nil {

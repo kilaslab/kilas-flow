@@ -141,6 +141,9 @@ func TestADeltaNoticeCarriesTheTextAlone(t *testing.T) {
 	if event.TenantID != "tenant-a" || event.ExecutionID != "exe_1" || event.NodeID != "node_writer" || event.Type != modelDeltaType {
 		t.Fatalf("relayed identifiers = %+v, want the delta's own", event)
 	}
+	if event.DataOmitted {
+		t.Error("a relayed delta says that its data was left out, though it has the text")
+	}
 }
 
 func TestOtherEventsCrossAsOneNoticeWithoutData(t *testing.T) {
@@ -158,8 +161,8 @@ func TestOtherEventsCrossAsOneNoticeWithoutData(t *testing.T) {
 		if strings.Contains(payloads[0], "xxxx") || strings.Contains(payloads[0], `"delta"`) {
 			t.Fatalf("notice for %s carries Data: %s", event.Type, payloads[0])
 		}
-		if got := relayed(t, payloads)[0]; len(got.Data) != 0 {
-			t.Fatalf("relayed %s has Data %s, want none", event.Type, got.Data)
+		if got := relayed(t, payloads)[0]; len(got.Data) != 0 || !got.DataOmitted {
+			t.Fatalf("relayed %s has Data %s, left out %v, want none and a word of it", event.Type, got.Data, got.DataOmitted)
 		}
 	}
 }
@@ -172,8 +175,8 @@ func TestANodesRunCrossesWithItsEvent(t *testing.T) {
 	if err != nil || len(payloads) != 1 {
 		t.Fatalf("encodeEventNotices() = %d, %v", len(payloads), err)
 	}
-	if got := relayed(t, payloads)[0]; got.RunIndex != 3 || got.Sequence != 7 {
-		t.Errorf("relayed run %d of sequence %d, want 3 of 7", got.RunIndex, got.Sequence)
+	if got := relayed(t, payloads)[0]; got.RunIndex != 3 || got.Sequence != 7 || got.DataOmitted {
+		t.Errorf("relayed run %d of sequence %d, data left out %v, want 3 of 7 and none left out", got.RunIndex, got.Sequence, got.DataOmitted)
 	}
 }
 
@@ -188,8 +191,9 @@ func TestARecoveredStartCrossesAsOne(t *testing.T) {
 		if err != nil || len(payloads) != 1 {
 			t.Fatalf("%s: encodeEventNotices() = %d, %v", name, len(payloads), err)
 		}
-		if got := events.StartIsRecovery(relayed(t, payloads)[0]); got != test.want {
-			t.Fatalf("%s: relayed StartIsRecovery = %v, want %v", name, got, test.want)
+		got := relayed(t, payloads)[0]
+		if events.StartIsRecovery(got) != test.want || got.DataOmitted {
+			t.Fatalf("%s: relayed StartIsRecovery = %v, data left out %v, want %v and none left out", name, events.StartIsRecovery(got), got.DataOmitted, test.want)
 		}
 	}
 	// The mark means something only on a start.

@@ -36,11 +36,17 @@ type programCache struct {
 	compiled bool
 	mu       sync.Mutex
 	limit    int
-	entries  map[string]*list.Element
-	order    *list.List
-	hits     int
-	misses   int
+	// text is how many bytes of code the entries hold, maxCachedText at most.
+	text    int
+	entries map[string]*list.Element
+	order   *list.List
+	hits    int
+	misses  int
 }
+
+// maxCachedText bounds the code a cache holds on to. Thousands of ordinary bodies
+// fit; without it as many of the largest would fill a small server.
+const maxCachedText = 8 << 20
 
 type cacheEntry struct {
 	key      string
@@ -139,9 +145,10 @@ func (cache *programCache) put(key string, ready *prepared) {
 		return
 	}
 	cache.entries[key] = cache.order.PushFront(&cacheEntry{key: key, prepared: ready})
-	for cache.order.Len() > cache.limit {
-		oldest := cache.order.Back()
-		cache.order.Remove(oldest)
-		delete(cache.entries, oldest.Value.(*cacheEntry).key)
+	cache.text += len(ready.wrapped.text)
+	for cache.order.Len() > cache.limit || cache.text > maxCachedText {
+		oldest := cache.order.Remove(cache.order.Back()).(*cacheEntry)
+		cache.text -= len(oldest.prepared.wrapped.text)
+		delete(cache.entries, oldest.key)
 	}
 }
