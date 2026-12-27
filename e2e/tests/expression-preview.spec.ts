@@ -112,8 +112,8 @@ test('a suggestion reads the field it names, whatever its name is', async ({ pag
 		['$json.order.q', '$json.order["Qty."]', '3'],
 		['$json.order.id', '$json.order.id', '7']
 	]) {
-		await markdown.fill('');
-		await markdown.pressSequentially(`{{ ${typed}`);
+		await markdown.fill('{{ ');
+		await markdown.pressSequentially(typed);
 		await suggestions.filter({ hasText: picked }).first().click();
 		await expect(markdown).toHaveValue(`{{ ${picked} }}`);
 		await expect(result).toHaveText(value);
