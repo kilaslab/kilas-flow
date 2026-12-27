@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -109,12 +108,7 @@ func (executor *TelegramTriggerExecutor) download(ctx context.Context, ir workfl
 	if err != nil {
 		return fmt.Errorf("node %q: store the downloaded file: %w", ir.Name, err)
 	}
-	// A map of its own: the run's input may be shared.
-	item.Binary = maps.Clone(item.Binary)
-	if item.Binary == nil {
-		item.Binary = map[string]workflow.BinaryRef{}
-	}
-	item.Binary["data"] = reference
+	item.Binary = workflow.WithFile(item.Binary, "data", reference)
 	return nil
 }
 

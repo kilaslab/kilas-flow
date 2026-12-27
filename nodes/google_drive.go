@@ -414,9 +414,7 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	out.JSON = make(map[string]any, len(item.JSON)+len(meta))
 	maps.Copy(out.JSON, item.JSON)
 	maps.Copy(out.JSON, meta)
-	out.Binary = make(map[string]workflow.BinaryRef, len(item.Binary)+1)
-	maps.Copy(out.Binary, item.Binary)
-	out.Binary[property] = reference
+	out.Binary = workflow.WithFile(item.Binary, property, reference)
 	return []workflow.Item{out}, nil
 }
 

@@ -1591,11 +1591,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		addAgentExtras(payload, agentRequest.Controls, result)
 		output := workflow.Item{JSON: payload}
 		if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
-			binary := make(map[string]workflow.BinaryRef, len(item.Binary))
-			for name, ref := range item.Binary {
-				binary[name] = ref
-			}
-			output.Binary = binary
+			output.Binary = item.Binary
 		}
 		out = append(out, output)
 	}
@@ -2111,13 +2107,13 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 	// On by default, as on the agent: the parameter's declared default is
 	// what a document that never wrote it means.
 	if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
-		unsent := workflow.Item{Binary: make(map[string]workflow.BinaryRef, len(item.Binary))}
+		unsent := make(map[string]workflow.BinaryRef, len(item.Binary))
 		for name, reference := range item.Binary {
 			if !sent[name] {
-				unsent.Binary[name] = reference
+				unsent[name] = reference
 			}
 		}
-		images, err := inputImages(request, unsent)
+		images, err := inputImages(request, workflow.Item{Binary: unsent})
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", nodeName, err)
 		}

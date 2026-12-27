@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -675,12 +674,10 @@ func (call *gitHubCall) fileToBinary(item workflow.Item) (workflow.Item, error) 
 	if err != nil {
 		return workflow.Item{}, call.fail(fmt.Errorf("store %s: %w", filePath, err))
 	}
-	produced := workflow.Item{JSON: item.JSON, Binary: map[string]workflow.BinaryRef{}, Paired: item.Paired}
+	produced := workflow.Item{JSON: item.JSON, Binary: workflow.WithFile(item.Binary, field, reference), Paired: item.Paired}
 	if produced.JSON == nil {
 		produced.JSON = map[string]any{}
 	}
-	maps.Copy(produced.Binary, item.Binary)
-	produced.Binary[field] = reference
 	return produced, nil
 }
 

@@ -184,7 +184,8 @@ func compressItem(ctx context.Context, parameters map[string]any, item workflow.
 		files = append(files, compressionInput{name: fileName, contents: contents})
 	}
 
-	built := workflow.Item{JSON: cloneMap(item.JSON), Binary: map[string]workflow.BinaryRef{}}
+	written := map[string]workflow.BinaryRef{}
+	built := workflow.Item{JSON: cloneMap(item.JSON), Binary: written}
 	if item.Paired != nil {
 		paired := *item.Paired
 		built.Paired = &paired
@@ -192,7 +193,7 @@ func compressItem(ctx context.Context, parameters map[string]any, item workflow.
 	// Each file goes to the store as it is made, and none is in memory whole.
 	put := func(property, name, mediaType string, write func(io.Writer) error) error {
 		reference, err := putWritten(store, name, mediaType, write)
-		built.Binary[property] = reference
+		written[property] = reference
 		return err
 	}
 	var err error

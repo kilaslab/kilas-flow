@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"maps"
 	"path"
 	"strings"
 )
@@ -34,16 +35,22 @@ func (item Item) FileMetadata() map[string]any {
 }
 
 // FilesOf is FileMetadata for each of a list's items, or nil when none of them
-// has a file, which is what most lists are.
+// has a file, which is what most lists are. Items one after another with the same
+// files, as the rows of one file have them, share what it is: nobody changes it.
 func FilesOf(items []Item) []map[string]any {
 	var files []map[string]any
 	for index, item := range items {
-		if metadata := item.FileMetadata(); metadata != nil {
-			if files == nil {
-				files = make([]map[string]any, len(items))
-			}
-			files[index] = metadata
+		if len(item.Binary) == 0 {
+			continue
 		}
+		if files == nil {
+			files = make([]map[string]any, len(items))
+		}
+		if index > 0 && maps.Equal(item.Binary, items[index-1].Binary) {
+			files[index] = files[index-1]
+			continue
+		}
+		files[index] = item.FileMetadata()
 	}
 	return files
 }
