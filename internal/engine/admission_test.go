@@ -599,10 +599,19 @@ func TestARunIsQueuedAfterItsTimeWasUp(t *testing.T) {
 	}
 	binding := repository.WebhookBinding{TenantID: setup.tenant.ID, WorkflowID: id, WorkflowVersionID: stored.ActiveVersion.ID, NodeID: "manual"}
 	for _, late := range []bool{false, true} {
-		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		// To store the run takes as long as it takes on this machine, so the sender of the
+		// late one goes when it is stored, not after a time.
+		limit := 100 * time.Millisecond
+		if late {
+			limit = time.Minute
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), limit)
 		setup.store.queued = func(stored bool) error {
 			if stored != late {
 				return nil
+			}
+			if late {
+				cancel()
 			}
 			<-ctx.Done()
 			return errors.New("interrupted")
