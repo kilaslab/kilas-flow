@@ -30,8 +30,8 @@ type outside struct {
 	// expected is what those that begin are to take, which their meters don't show yet,
 	// and before what all meters showed when the first of them began.
 	expected, before int64
-	// beside is what the process has besides Go, and kept that when the first of the
-	// copies that are announced now was.
+	// beside is what the process has besides Go, and kept what of it nobody had told of
+	// when copies were announced last.
 	beside func() int64
 	kept   int64
 
@@ -277,7 +277,7 @@ func (outside *outside) change(by int64) {
 		return
 	}
 	outside.mu.Lock()
-	if by > 0 && outside.bytes == outside.metered() {
+	if by > 0 {
 		outside.kept = outside.unseen()
 	}
 	outside.mu.Unlock()
@@ -291,11 +291,10 @@ func (outside *outside) unseen() int64 {
 	if outside.container <= 0 {
 		return 0
 	}
-	announced := outside.bytes - outside.metered()
-	bytes := outside.beside() - announced
-	if announced > 0 {
-		// The copies come on top of what was there.
-		bytes = max(bytes, outside.kept)
+	bytes := outside.beside()
+	if announced := outside.bytes - outside.metered(); announced > 0 {
+		// The copies come on top of what was there, or was left of it since.
+		bytes = max(bytes-announced, min(outside.kept, bytes))
 	}
 	if bytes < outsideStep {
 		return 0

@@ -254,6 +254,21 @@ func TestWhatNobodyToldOfCounts(t *testing.T) {
 	script.Close()
 	Elsewhere(100 * mb)()
 	is("in the end", 700)
+
+	// The input of a run is announced for as long as that takes, and more comes and goes.
+	there = 200 * mb
+	run := Elsewhere(50 * mb)
+	is("with a run beside 200 MB", 550)
+	there = 50 * mb
+	Elsewhere(10 * mb)()
+	is("once SQLite gave them back during the run", 700)
+	there = 250 * mb
+	copies = Elsewhere(100 * mb)
+	is("with copies to come beside 200 MB that came during the run", 450)
+	copies()
+	there = 0
+	run()
+	is("after the run", 700)
 }
 
 // What is only kept in case it is needed again goes when large runs take much of
