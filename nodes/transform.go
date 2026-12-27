@@ -205,21 +205,31 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ir, err := batchParameters(ir, input, request, splitOutNode, "include", "destinationFieldName")
-	if err != nil {
-		return nil, err
-	}
 	fields := fieldNames(textOf(ir.Parameters["fieldToSplitOut"]), input["main"])
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}
+	own := make([]string, len(fields))
+	for position, field := range fields {
+		own[position] = producedName(field, input["main"])
+	}
+	// Each item is split by itself, so an expression is about that item.
+	authored, perItem := ir, holdsExpression(ir.Parameters["include"]) || holdsExpression(ir.Parameters["destinationFieldName"])
 	destination := textOf(ir.Parameters["destinationFieldName"])
-	names := splitOutNames(fields, destination, input["main"])
+	names := splitOutNames(own, destination)
 
 	// One long list is many items, each with a map of its own.
 	gatherer := runmemory.Gatherer{Context: ctx}
 	items := []workflow.Item{}
 	for index, item := range input["main"] {
+		if perItem {
+			var err error
+			if ir, err = parametersOn(expressionContext(item, input, request, index), authored, splitOutNode, "include", "destinationFieldName"); err != nil {
+				return nil, err
+			}
+			destination = textOf(ir.Parameters["destinationFieldName"])
+			names = splitOutNames(own, destination)
+		}
 		carried := splitOutCarried(ir.Parameters, item, fields)
 		// Several fields are split side by side: the first item has the first
 		// element of each, and a list that ends sooner is not in the rest.
@@ -269,12 +279,9 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 
 // splitOutNames is the field each split field's elements land in: the ones the
 // node names, in the order of the fields, or else the field's own.
-func splitOutNames(fields []string, destination string, items []workflow.Item) []string {
-	names := make([]string, len(fields))
-	for position, field := range fields {
-		names[position] = producedName(field, items)
-	}
-	if len(fields) == 1 {
+func splitOutNames(own []string, destination string) []string {
+	names := slices.Clone(own)
+	if len(names) == 1 {
 		names[0] = defaultString(destination, names[0])
 		return names
 	}

@@ -39,7 +39,11 @@ func batchParameters(ir workflow.IRNode, input workflow.NodeInput, request engin
 		// No item, so nothing to work them out on and nothing they decide.
 		return ir, nil
 	}
+	return parametersOn(*scope, ir, definition, keys...)
+}
 
+// parametersOn is ir with the expressions in these parameters worked out on one item.
+func parametersOn(scope expression.Context, ir workflow.IRNode, definition func() node.Definition, keys ...string) (workflow.IRNode, error) {
 	step := definition()
 	ir.Parameters = maps.Clone(ir.Parameters)
 	judged := maps.Clone(ir.Parameters)
@@ -57,7 +61,7 @@ func batchParameters(ir workflow.IRNode, input workflow.NodeInput, request engin
 		if !slices.Contains(keys, declared.Key) || !holdsExpression(value) || !property.VisibleProperty(declared, shown, step.Version.String()) {
 			continue
 		}
-		resolved, err := expression.Resolve(map[string]any{declared.Key: value}, *scope)
+		resolved, err := expression.Resolve(map[string]any{declared.Key: value}, scope)
 		if err != nil {
 			return ir, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
