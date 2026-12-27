@@ -1,0 +1,205 @@
+# Lab only, never merged: drives the UI on a runner and commits what it saw
+# (logs, pictures) to the branch lab-out/<name>. e2e/sweep/PLAN says what runs.
+name: Bug hunt UI
+on:
+  push:
+    branches: ['lab/bug-hunt-ui*']
+permissions:
+  contents: read
+concurrency:
+  group: bug-hunt-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      total: ${{ steps.plan.outputs.total }}
+      visual: ${{ steps.plan.outputs.visual }}
+      examples: ${{ steps.plan.outputs.examples }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          . e2e/sweep/PLAN
+          {
+            echo "total=$SHARDS"
+            echo "shards=$(seq -s, 1 "$SHARDS" | sed 's/^/[/;s/$/]/')"
+            echo "visual=${VISUAL:-no}"
+            echo "examples=${EXAMPLES:-no}"
+          } >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: make build-all
+        env:
+          KILASFLOW_DESIGN_HARNESS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin
+          path: bin/
+          retention-days: 1
+  sweep:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: kilas
+          POSTGRES_PASSWORD: hunter2
+          POSTGRES_DB: kilasflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kilas -d kilasflow"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile
+        working-directory: e2e
+      - run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: sdk
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: e2e
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin
+          path: bin/
+      - run: chmod +x bin/*
+      - name: Sweep
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+          KILASFLOW_E2E_POSTGRES_DSN: postgres://kilas:hunter2@127.0.0.1:5432/kilasflow?sslmode=disable
+        run: |
+          set -o pipefail
+          mkdir -p sweep/output
+          pnpm exec playwright test -c playwright.sweep.config.ts --shard=${{ matrix.shard }}/${{ needs.build.outputs.total }} 2>&1 | tee sweep/output/log-${{ matrix.shard }}.txt
+      - name: Keep what failed
+        if: always()
+        working-directory: e2e
+        run: |
+          mkdir -p sweep/output/failed
+          for d in test-results sweep/test-results; do
+            [ -d "$d" ] && (cd "$d" && find . \( -name '*.png' -o -name 'error-context.md' \) -size -2M | cpio -pdm ../$([ "$d" = test-results ] && echo sweep/)output/failed) || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.shard }}
+          path: e2e/sweep/output/
+          retention-days: 1
+  visual:
+    needs: build
+    if: needs.build.outputs.visual == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+        working-directory: e2e
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin
+          path: bin/
+      - run: chmod +x bin/*
+      - continue-on-error: true
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        working-directory: e2e
+        run: |
+          set -o pipefail
+          mkdir -p sweep/output/visual
+          pnpm exec playwright test -c playwright.visual.config.ts 2>&1 | tee sweep/output/log-visual.txt
+      - if: always()
+        working-directory: e2e
+        run: cd test-results-visual && find . -name '*.png' | cpio -pdm ../sweep/output/visual || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-visual
+          path: e2e/sweep/output/
+          retention-days: 1
+  examples:
+    needs: build
+    if: needs.build.outputs.examples == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: |
+          pnpm -C web install --frozen-lockfile
+          for dir in sdk sdk-react sdk-svelte e2e; do (cd "$dir" && pnpm install --frozen-lockfile); done
+          make examples-packages
+          cd e2e && pnpm exec playwright install --with-deps chromium
+      - continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p e2e/sweep/output
+          make test-examples 2>&1 | tail -c 60000 | tee e2e/sweep/output/log-examples.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-examples
+          path: e2e/sweep/output/
+          retention-days: 1
+  collect:
+    needs: [sweep, visual, examples]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: out-*
+          merge-multiple: true
+          path: out
+      - env:
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          branch="lab-out/${REF#lab/}"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          if ! git clone --quiet --depth 1 --branch "$branch" --single-branch "$remote" dest 2>/dev/null; then
+            rm -rf dest; git init --quiet -b "$branch" dest; git -C dest remote add origin "$remote"
+          fi
+          find dest -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R out/. dest/ 2>/dev/null || true
+          echo "${{ github.sha }}" > dest/SOURCE_SHA
+          git -C dest add -A
+          git -C dest commit --quiet --allow-empty -m "sweep output of ${{ github.sha }}"
+          git -C dest push --quiet origin "$branch"
