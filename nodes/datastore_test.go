@@ -159,7 +159,9 @@ func TestDatastoreGetTakesTheLimitItsExpressionGives(t *testing.T) {
 		"not there":     {marker("{{ $json.gone }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not empty`},
 		"a word":        {marker("{{ 'ten' }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not "ten"`},
 		"return all":    {marker("{{ $json.gone }}"), true, 60, ""},
+		"more than all": {marker("{{ 1e19 }}"), false, 60, ""},
 		"typed 0":       {0.0, false, 50, ""},
+		"typed -1":      {-1.0, false, 50, ""},
 		"an empty box":  {"", false, 50, ""},
 		"no such value": {nil, false, 50, ""},
 	} {

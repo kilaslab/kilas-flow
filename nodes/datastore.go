@@ -873,6 +873,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 					// Such as what is left of a quota.
 					return emit(nil), nil
 				}
+				query.Limit = count
 			}
 			if query.Limit <= 0 {
 				query.Limit = 50

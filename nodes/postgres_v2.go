@@ -605,7 +605,8 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 
 	switch operation {
 	case PostgresOperationSelect:
-		limit := int(numberValue(parameters["limit"]))
+		// A typed limit below 0 is none, as 0 is: it must not read as sqlbuild.NoRows.
+		limit := max(int(numberValue(parameters["limit"])), 0)
 		if truthy(parameters["returnAll"]) {
 			limit = 0
 		} else if holdsExpression(authored["limit"]) {

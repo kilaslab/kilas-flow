@@ -29,6 +29,8 @@ func TestASQLSelectTakesTheLimitItsExpressionGives(t *testing.T) {
 		"return all":               {marker("{{ $json.gone }}"), true, `"customers"`, ""},
 		"typed":                    {7.0, false, " LIMIT 7", ""},
 		"typed 0":                  {0.0, false, `"customers"`, ""},
+		"typed -1":                 {-1.0, false, `"customers"`, ""},
+		"typed -1, a text":         {"-1", false, `"customers"`, ""},
 		"an empty box":             {"", false, `"customers"`, ""},
 		"no limit stored":          {nil, false, `"customers"`, ""},
 	} {
