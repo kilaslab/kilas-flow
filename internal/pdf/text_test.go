@@ -111,6 +111,9 @@ func read(t *testing.T, file []byte, room int64) (string, error) {
 	if grew := int64(highest) - int64(before.HeapAlloc); grew > 3*room+24<<20 {
 		t.Errorf("took %d MB with room for %d MB", grew>>20, room>>20)
 	}
+	if err != nil && len(err.Error()) > 1000 {
+		t.Errorf("the error has %d letters", len(err.Error()))
+	}
 	return text, err
 }
 
@@ -120,6 +123,9 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 	contents := func(content string) []byte { return file("", catalog, onePage, page, flate(content), font) }
 	withFont := func(content, mapping string) []byte {
 		return file("", catalog, onePage, page, flate(content), "<< /Type /Font /Encoding /Identity-H /ToUnicode 6 0 R >>", flate(mapping))
+	}
+	withFilter := func(filter string) []byte {
+		return file("", catalog, onePage, page, "<< /Length 2 /Filter "+filter+" >>\nstream\nBT\nendstream", font)
 	}
 
 	for name, tried := range map[string]struct {
@@ -143,6 +149,14 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 		"many ranges":              {withFont("BT /F 1 Tf <0001> Tj", many(1<<18, "1 beginbfrange <0001> <0002> <0041> endbfrange ")), true},
 		"many code spaces":         {withFont("BT /F 1 Tf <0001> Tj", many(1<<18, "1 begincodespacerange <0000> <ffff> endcodespacerange ")), true},
 		"a letter that is long":    {withFont("BT /F 1 Tf <"+many(100_000, "01")+"> Tj", "1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <01> <"+many(10_000, "0041")+"> endbfchar"), true},
+		"one very long letter":     {withFont("BT /F 1 Tf <01> Tj", "1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <01> <"+many(512<<10, "0041")+"> endbfchar"), true},
+		"a text without its end":   {contents("BT /F 1 Tf <61"), false},
+		"half a letter at the end": {contents("BT /F 1 Tf <6"), false},
+		"a filter that is a text":  {withFilter("(" + many(1<<20, "\x01") + ")"), false},
+		"a filter that is long":    {withFilter("/" + many(1<<20, "a")), false},
+		"a filter that is deep":    {withFilter(many(900, "<< /a ") + "(" + many(1<<20, "\x01") + ")" + many(900, " >>")), false},
+		"a word for a filter":      {withFilter(many(1<<20, "\x01")), false},
+		"a long number":            {withFilter(many(1<<20, "1")), false},
 		"letters looked for long":  {withFont("BT /F 1 Tf <"+many(2<<20, "0002")+"> Tj", "1 begincodespacerange <0000> <ffff> endcodespacerange 1000 beginbfchar "+many(1000, "<0001> <0041> ")+"endbfchar"), true},
 		"many fonts":               {file("", catalog, onePage, "<< /Type /Page /Contents 4 0 R /Resources 6 0 R >>", flate("BT"), font, "<< /Font << "+manyNames(200_000)+" >> >>"), true},
 		"many streams":             {file("", catalog, onePage, "<< /Type /Page /Contents ["+many(200_000, "4 0 R ")+"] >>", flate(many(1<<20, " ")), font), true},
@@ -220,6 +234,8 @@ func TestTextStopsWhenItIsTold(t *testing.T) {
 	for name, content := range map[string]string{
 		"text":           flate("BT /F 1 Tf " + strings.Repeat("(a) Tj ", 1<<20)),
 		"packed nothing": nested(hollow, 3),
+		"rows of nothing": streamOf("/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 0 >>",
+			packed(strings.Repeat("\x02", 8<<20))),
 	} {
 		_, err := Text(file("", catalog, onePage, page, content, font), Limits{GoOn: ctx.Err})
 		if err != context.Canceled {

@@ -44,7 +44,7 @@ func isUTF16(s string) bool {
 }
 
 func utf16Decode(s string) string {
-	var u []uint16
+	u := make([]uint16, 0, (len(s)+1)/2)
 	for i := 0; i < len(s); i += 2 {
 		u = append(u, uint16(s[i])<<8|uint16(s[i+1]))
 	}

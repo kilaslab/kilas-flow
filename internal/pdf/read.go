@@ -71,6 +71,7 @@ import (
 	"io"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // DebugOn is responsible for logging messages into stdout. If problems arise during reading, set it true.
@@ -211,7 +212,7 @@ func readXref(r *Reader, b *buffer) ([]xref, objptr, dict, error) {
 		b.unreadToken(tok)
 		return readXrefStream(r, b)
 	}
-	return nil, objptr{}, nil, fmt.Errorf("malformed PDF: cross-reference table not found: %v", tok)
+	return nil, objptr{}, nil, fmt.Errorf("malformed PDF: cross-reference table not found: %v", objfmt(tok))
 }
 
 // readPrevXrefs walks a /Prev chain of cross-reference sections. first is the
@@ -223,7 +224,7 @@ func readPrevXrefs(r *Reader, first object, parse func(b *buffer) (object, error
 	for prev := first; prev != nil; {
 		off, ok := prev.(int64)
 		if !ok {
-			return fmt.Errorf("malformed PDF: xref Prev is not integer: %v", prev)
+			return fmt.Errorf("malformed PDF: xref Prev is not integer: %v", objfmt(prev))
 		}
 		if read[off] {
 			return fmt.Errorf("malformed PDF: xref Prev leads back to itself")
@@ -549,63 +550,81 @@ func (v Value) String() string {
 	return objfmt(v.data)
 }
 
+// maxShown is about how much of a file's own words is in an error. They may be as long as
+// the file unpacks to.
+const maxShown = 200
+
+// objfmt is what x looks like, and only the start of it when that is long.
 func objfmt(x interface{}) string {
+	var out strings.Builder
+	show(&out, x)
+	return out.String()
+}
+
+// show adds what x looks like to out, until that has maxShown bytes.
+func show(out *strings.Builder, x interface{}) {
+	if out.Len() >= maxShown {
+		return
+	}
 	switch x := x.(type) {
 	default:
-		return fmt.Sprint(x)
+		fmt.Fprint(out, x)
 	case string:
-		if isPDFDocEncoded(x) {
-			return strconv.Quote(pdfDocDecode(x))
+		text := start(x)
+		if isPDFDocEncoded(text) {
+			text = pdfDocDecode(text)
+		} else if isUTF16(text) {
+			text = utf16Decode(text[2:])
 		}
-		if isUTF16(x) {
-			return strconv.Quote(utf16Decode(x[2:]))
-		}
-		return strconv.Quote(x)
+		out.WriteString(strconv.Quote(text))
 	case name:
-		return "/" + string(x)
+		out.WriteString("/" + start(string(x)))
+	case keyword:
+		out.WriteString(start(string(x)))
 	case dict:
-		var keys []string
+		keys := make([]string, 0, len(x))
 		for k := range x {
 			keys = append(keys, string(k))
 		}
 		sort.Strings(keys)
-		var buf bytes.Buffer
-		buf.WriteString("<<")
+		out.WriteString("<<")
 		for i, k := range keys {
-			elem := x[name(k)]
-			if i > 0 {
-				buf.WriteString(" ")
+			if out.Len() >= maxShown {
+				break
 			}
-			buf.WriteString("/")
-			buf.WriteString(k)
-			buf.WriteString(" ")
-			buf.WriteString(objfmt(elem))
+			if i > 0 {
+				out.WriteString(" ")
+			}
+			out.WriteString("/" + start(k) + " ")
+			show(out, x[name(k)])
 		}
-		buf.WriteString(">>")
-		return buf.String()
-
+		out.WriteString(">>")
 	case array:
-		var buf bytes.Buffer
-		buf.WriteString("[")
+		out.WriteString("[")
 		for i, elem := range x {
-			if i > 0 {
-				buf.WriteString(" ")
+			if out.Len() >= maxShown {
+				break
 			}
-			buf.WriteString(objfmt(elem))
+			if i > 0 {
+				out.WriteString(" ")
+			}
+			show(out, elem)
 		}
-		buf.WriteString("]")
-		return buf.String()
-
+		out.WriteString("]")
 	case stream:
-		return fmt.Sprintf("%v@%d", objfmt(x.hdr), x.offset)
-
+		show(out, x.hdr)
+		fmt.Fprintf(out, "@%d", x.offset)
 	case objptr:
-		return fmt.Sprintf("%d %d R", x.id, x.gen)
-
+		fmt.Fprintf(out, "%d %d R", x.id, x.gen)
 	case objdef:
-		return fmt.Sprintf("{%d %d obj}%v", x.ptr.id, x.ptr.gen, objfmt(x.obj))
+		fmt.Fprintf(out, "{%d %d obj}", x.ptr.id, x.ptr.gen)
+		show(out, x.obj)
 	}
 }
+
+// start is the start of s, all of it when it is short. The length stays even, as that of
+// a text of UTF-16 is.
+func start(s string) string { return s[:min(len(s), maxShown/2)] }
 
 // Bool returns v's boolean value.
 // If v.Kind() != Bool, Bool returns false.
@@ -890,7 +909,7 @@ func (v Value) Reader() io.ReadCloser {
 func applyFilter(rd io.Reader, name string, param Value) io.Reader {
 	switch name {
 	default:
-		panic("unknown filter " + name)
+		panic("unknown filter " + start(name))
 	case "FlateDecode":
 		zr, err := zlib.NewReader(rd)
 		if err != nil {
@@ -911,7 +930,9 @@ func applyFilter(rd io.Reader, name string, param Value) io.Reader {
 			}
 			panic("pred")
 		case 12:
-			return &pngUpReader{r: zr, hist: make([]byte, 1+columns), tmp: make([]byte, 1+columns)}
+			// What is unpacked is counted here too: rows may be as good as empty.
+			param.meter().takes(2 * columns)
+			return &pngUpReader{r: &counting{zr, param.meter()}, hist: make([]byte, 1+columns), tmp: make([]byte, 1+columns)}
 		}
 	case "ASCII85Decode":
 		cleanASCII85 := newAlphaReader(rd)
