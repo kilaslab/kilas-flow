@@ -527,29 +527,20 @@ func (store *GORMEndpointRequestStore) PruneEndpointRequests(ctx context.Context
 	if err := store.db.WithContext(ctx).Where("minute < ?", before.UTC()).Delete(&endpointRequestGapModel{}).Error; err != nil {
 		return 0, fmt.Errorf("prune endpoint request gaps: %w", err)
 	}
-	var total int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return total, err
-		}
-		result := deleteOldEndpointRequests(store.db.WithContext(ctx), before, batch)
-		if result.Error != nil {
-			return total, fmt.Errorf("prune endpoint requests: %w", result.Error)
-		}
-		total += result.RowsAffected
-		if result.RowsAffected < int64(batch) {
-			return total, nil
-		}
-	}
+	return sweepRows(ctx, store.db, batch, "old endpoint requests",
+		func(tx *gorm.DB, limit int) (ids []int64, err error) {
+			err = oldEndpointRequests(tx, before, limit).Pluck("id", &ids).Error
+			return ids, err
+		},
+		func(tx *gorm.DB, ids []int64) *gorm.DB {
+			return tx.Where("id IN ?", ids).Delete(&endpointRequestModel{})
+		})
 }
 
-// deleteOldEndpointRequests deletes the oldest requests from before a time. Taken in the
-// order of their numbers, SQLite would read the whole log to find them, also when there
-// are none, and nobody else could write until it has.
-func deleteOldEndpointRequests(tx *gorm.DB, before time.Time, limit int) *gorm.DB {
-	ids := tx.Session(&gorm.Session{}).Model(&endpointRequestModel{}).
-		Select("id").Where("requested_at < ?", before.UTC()).Order("requested_at").Limit(limit)
-	return tx.Where("id IN (?)", ids).Delete(&endpointRequestModel{})
+// oldEndpointRequests selects the oldest requests from before a time. Taken in the order
+// of their numbers, SQLite would read the whole log to find them, also when there are none.
+func oldEndpointRequests(tx *gorm.DB, before time.Time, limit int) *gorm.DB {
+	return tx.Model(&endpointRequestModel{}).Where("requested_at < ?", before.UTC()).Order("requested_at").Limit(limit)
 }
 
 // clipRunes keeps at most limit runes of value, so a row never fails on a

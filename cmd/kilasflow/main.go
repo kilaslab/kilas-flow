@@ -1732,7 +1732,7 @@ func startHistorySweeper(ctx context.Context, cfg config.History, store *reposit
 				return
 			case <-ticker.C:
 				pruned, err := store.PruneAllVersions(ctx)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal: failing to prune costs disk,
 					// while stopping the server over it costs the customer their
 					// automation.
@@ -1927,7 +1927,7 @@ func startOutboxPruner(ctx context.Context, cfg config.Notifications, store *rep
 				return
 			case <-ticker.C:
 				pruned, err := store.PruneOutbound(ctx, time.Now().Add(-cfg.Retention))
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					log.Error("pruning the notification delivery log", "error", err)
 				}
 				if pruned > 0 {

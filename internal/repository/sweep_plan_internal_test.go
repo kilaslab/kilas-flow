@@ -64,7 +64,13 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 			return nodeRunsOf(tx, "tenant").Delete(&executionNodeRunModel{})
 		}},
 		{"the old requests of the endpoint log", "idx_endpoint_requests_time", func(tx *gorm.DB) *gorm.DB {
-			return deleteOldEndpointRequests(tx, time.Now(), 1000)
+			return oldEndpointRequests(tx, time.Now(), 1000).Pluck("id", &[]int64{})
+		}},
+		{"the versions nothing holds", "idx_executions_workflow_version_id", func(tx *gorm.DB) *gorm.DB {
+			return unheldVersions(tx.Model(&workflowVersionModel{}), TenantScope{ID: "tenant"}, "workflow", ids[:5]).Pluck("id", &[]string{})
+		}},
+		{"deleting them", "idx_executions_workflow_version_id", func(tx *gorm.DB) *gorm.DB {
+			return unheldVersions(tx, TenantScope{ID: "tenant"}, "workflow", ids[:5]).Delete(&workflowVersionModel{})
 		}},
 	} {
 		t.Run(statement.name, func(t *testing.T) {
