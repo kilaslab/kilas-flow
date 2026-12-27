@@ -257,7 +257,11 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		instant, err := datetime.Parse(parameters[key], location)
 		if err != nil || location == time.UTC {
 			// UTC is also what every node holds whose zone nobody chose, and such
-			// a node counts in the date's own offset.
+			// a node counts in the date's own offset, of a text and of a date such
+			// as $now alike.
+			if date, isDate := expression.DateOf(parameters[key]); isDate {
+				instant = date
+			}
 			return instant, err
 		}
 		return instant.In(location), nil
