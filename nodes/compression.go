@@ -17,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -320,6 +321,7 @@ func decompressFiles(ctx context.Context, files []compressionInput, prefix strin
 			return nil
 		})
 	}
+	memory := &stepMemory{ctx: ctx}
 	for _, file := range files {
 		head := make([]byte, 4)
 		if _, err := file.contents.ReadAt(head, 0); err != nil && err != io.EOF {
@@ -327,7 +329,7 @@ func decompressFiles(ctx context.Context, files []compressionInput, prefix strin
 		}
 		switch {
 		case bytes.HasPrefix(head, []byte("PK\x03\x04")) || bytes.HasPrefix(head, []byte("PK\x05\x06")):
-			entries, err := zipEntries(ctx, file, compressionMaxEntries-count, compressionMaxTotal-total)
+			entries, err := zipEntries(memory, file, compressionMaxEntries-count, compressionMaxTotal-total)
 			if err != nil {
 				return err
 			}
@@ -344,6 +346,7 @@ func decompressFiles(ctx context.Context, files []compressionInput, prefix strin
 					return err
 				}
 			}
+			memory.letGo(memory.held)
 		case bytes.HasPrefix(head, []byte{0x1f, 0x8b}):
 			reader, err := gzip.NewReader(io.NewSectionReader(file.contents, 0, file.contents.Size()))
 			if err != nil {
@@ -365,10 +368,17 @@ func decompressFiles(ctx context.Context, files []compressionInput, prefix strin
 
 // zipEntries are the files in an archive. What the archive says of them is checked
 // before the first is unpacked, and that they keep to it while they are.
-func zipEntries(ctx context.Context, file compressionInput, most int, room int64) ([]*zip.File, error) {
-	directory := &zipDirectory{ReaderAt: file.contents, memory: &stepMemory{ctx: ctx}}
-	reader, err := zip.NewReader(directory, file.contents.Size())
-	directory.read = true
+func zipEntries(memory *stepMemory, file compressionInput, most int, room int64) ([]*zip.File, error) {
+	var reader *zip.Reader
+	err := memory.holding(func() (err error) {
+		directory := &zipDirectory{ReaderAt: file.contents, memory: memory}
+		reader, err = zip.NewReader(directory, file.contents.Size())
+		directory.read = true
+		return err
+	})
+	if runmemory.Refused(err) {
+		return nil, fmt.Errorf("the list of files in %s: %w", file.name, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s is not a readable ZIP archive: %w", file.name, err)
 	}

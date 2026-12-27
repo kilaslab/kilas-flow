@@ -234,6 +234,9 @@ volumeMounts:
   at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
   server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
   have many.
+- **Pictures.** Edit Image needs memory for every pixel, whatever the size of the file. At 128 MiB
+  it can make a photo of 12 megapixels smaller. It refuses lossless WebP files above about 90 KB
+  there, and above 350 KB at 256 MiB. Use PNG, JPEG or lossy WebP.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.
