@@ -309,7 +309,17 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d is not JSON-serialisable: %w", ir.Name, index+1, err)
 		}
-		fields[wanted.destination] = extracted
+		destination := wanted.destination
+		if authored := ir.Parameters["destinationKey"]; expression.IsExpression(authored) {
+			resolved, err := expression.Resolve(map[string]any{"destinationKey": authored}, expressionContext(item, input, request, index))
+			if err != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			}
+			if destination = strings.TrimSpace(textValue(resolved["destinationKey"], "")); destination == "" {
+				return nil, fmt.Errorf("node %q: item %d: the destination key came out empty", ir.Name, index+1)
+			}
+		}
+		fields[destination] = extracted
 		output = append(output, workflow.Item{JSON: fields, Binary: item.Binary, Paired: item.Paired})
 	}
 	return output, nil

@@ -153,8 +153,8 @@ imports: an n8n expression that assigns, loops, matches with a pattern that look
 ahead or behind, or calls a function this server does not serve fails here, so it
 must become a node or a Code node, and the report names it as **blocking**; `$('Name').item` fails loudly
 rather than guessing when the paired-item lineage cannot be established; and some
-fields are read as written, such as a chat model's name, a Limit or a loop's
-batch size, so an expression there needs a fixed value instead
+fields are read as written, such as a chat model's name or the field names of a
+Sort, so an expression there needs a fixed value instead
 (docs: guides/n8n-migration).
 
 The report names that last kind, and an expression the import had no field for,
