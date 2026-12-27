@@ -732,7 +732,11 @@ func multipartBody(fields map[string]any, files map[string]workflow.BinaryRef, r
 	buffer := &bytes.Buffer{}
 	room := int64(4096)
 	for _, file := range files {
-		room += max(file.Size, 0) + 1024
+		// The store knows the size.
+		if payload, stored, err := request.Binaries.Get(file.ID); err == nil {
+			payload.Close()
+			room += max(stored.Size, 0) + 1024
+		}
 	}
 	buffer.Grow(int(room))
 	writer := multipart.NewWriter(buffer)

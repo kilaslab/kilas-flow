@@ -693,6 +693,16 @@ func (executor ReadWriteFileExecutor) write(folder *os.Root, tenantID string, pa
 	if stored.Size > executor.maxBytes {
 		return nil, fmt.Errorf("binary field %q is larger than the %d bytes this server writes (binary.max_bytes)", property, executor.maxBytes)
 	}
+	// Read once before the file is touched, so that contents that cannot be read leave
+	// it as it was.
+	if _, err := io.Copy(io.Discard, body); err != nil {
+		return nil, fmt.Errorf("binary field %q could not be read: %w", property, err)
+	}
+	contents, _, err := store.Get(reference.ID)
+	if err != nil {
+		return nil, fmt.Errorf("binary field %q could not be read: %w", property, err)
+	}
+	defer contents.Close()
 	options, _ := parameters["options"].(map[string]any)
 	appendTo := boolParameter(options["append"], false)
 
@@ -734,7 +744,7 @@ func (executor ReadWriteFileExecutor) write(folder *os.Root, tenantID string, pa
 			return nil, fmt.Errorf("appending to %q would make it larger than %d bytes (binary.max_bytes)", rawName, executor.maxBytes)
 		}
 	}
-	_, writeErr := io.Copy(file, io.LimitReader(body, executor.maxBytes))
+	_, writeErr := io.Copy(file, io.LimitReader(contents, executor.maxBytes))
 	closeErr := file.Close()
 	if writeErr != nil {
 		return nil, fmt.Errorf("%q could not be written: %w", rawName, writeErr)

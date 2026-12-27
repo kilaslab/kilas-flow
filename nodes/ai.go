@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1494,7 +1496,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		if boolOr(parameters, "passthroughBinaryImages", true) {
-			if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, itemPictures(item)...); err != nil {
+			if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, itemPictures(request, item, true)...); err != nil {
 				return nil, fmt.Errorf("node %q: read the pictures: %w", ir.Name, err)
 			}
 		}
@@ -1720,15 +1722,42 @@ func inputImages(request engine.Request, item workflow.Item) ([]string, error) {
 // longer, and as that text in the request and in the parts it is put together from.
 const pictureCopies = 4.5
 
-// itemPictures are the pictures that a step may send to a model with an item.
-func itemPictures(item workflow.Item) []workflow.BinaryRef {
-	var pictures []workflow.BinaryRef
-	for _, file := range item.Binary {
-		if strings.HasPrefix(file.MediaType, "image/") {
-			pictures = append(pictures, file)
+// itemPictures are the pictures that a step sends to a model with an item: those that
+// its messages name, and with others the first few of the rest, as inputImages has them.
+func itemPictures(request engine.Request, item workflow.Item, others bool, named ...string) []workflow.BinaryRef {
+	pictures := attachedFiles(item, named...)
+	if !others || request.Binaries == nil {
+		return pictures
+	}
+	for _, name := range slices.Sorted(maps.Keys(item.Binary)) {
+		if len(pictures)-len(named) >= maxVisionImages {
+			break
+		}
+		file := item.Binary[name]
+		if slices.Contains(named, name) || !strings.HasPrefix(file.MediaType, "image/") {
+			continue
+		}
+		if contents, stored, err := request.Binaries.Get(file.ID); err == nil {
+			_ = contents.Close()
+			if stored.Size <= maxVisionBytes {
+				pictures = append(pictures, file)
+			}
 		}
 	}
 	return pictures
+}
+
+// rowPictures are the binary fields whose pictures a chain's messages send.
+func rowPictures(parameters map[string]any, item workflow.Item) []string {
+	rows, _ := chainMessageRows(parameters["messages"])
+	var names []string
+	for _, row := range rows {
+		name := firstNonEmpty(strings.TrimSpace(row.BinaryKey), "data")
+		if _, found := item.Binary[name]; found && row.Type == chainRoleHuman && row.MessageType == chainMessageImageBinary {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // imageDataURI reads one stored image into a data URI. An image over the
@@ -1865,7 +1894,8 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		if err != nil {
 			return nil, err
 		}
-		if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, itemPictures(item)...); err != nil {
+		if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes,
+			itemPictures(request, item, boolOr(parameters, "passthroughBinaryImages", true), rowPictures(parameters, item)...)...); err != nil {
 			return nil, fmt.Errorf("node %q: read the pictures: %w", ir.Name, err)
 		}
 		messages, err := chainMessagesForItem(ir.Name, parameters, item, request)

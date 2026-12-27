@@ -45,6 +45,7 @@ func TestAnUploadAsksForTheMemoryOfItsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reference.Size = 1 << 50 // The store knows the size.
 	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
 	description := packRouting(server.URL)
 	description.Properties["text"] = routing.Routing{Send: &routing.Send{Type: "binary", Property: "text"}}

@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
+	"fmt"
 	"io"
 	"math"
 	"math/rand/v2"
@@ -332,3 +334,118 @@ func TestReadWriteFileKeepsItsLimitsWithoutReadingFiles(t *testing.T) {
 type endless struct{}
 
 func (endless) Read(into []byte) (int, error) { return len(into), nil }
+
+// A step asks for the pictures that it sends, which are the first four, those that its
+// messages name, or none, and not for all that its item has.
+func TestAModelStepAsksForThePicturesThatItSends(t *testing.T) {
+	const size = 1 << 20
+	server := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	files, err := binary.NewFileStore(t.TempDir(), 32<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := binary.For(files, "tenant-1", "exec-1")
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{}}
+	for index := range 12 {
+		ref, err := store.Put("a.png", "image/png", strings.NewReader(strings.Repeat("x", size)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		item.Binary[fmt.Sprintf("p%02d", index)] = ref
+	}
+	row := func(name string) any {
+		return map[string]any{"type": "human", "messageType": "imageBinary", "binaryImageDataKey": name}
+	}
+	for _, test := range []struct {
+		name       string
+		times      float64
+		agent      bool
+		parameters map[string]any
+	}{
+		{"agent", 4, true, map[string]any{"prompt": "hi"}},
+		{"agent without", 0, true, map[string]any{"prompt": "hi", "passthroughBinaryImages": false}},
+		{"chain", 4, false, map[string]any{"promptType": "define", "text": "hi"}},
+		{"chain without", 0, false, map[string]any{"promptType": "define", "text": "hi", "passthroughBinaryImages": false}},
+		{"chain with rows", 6, false, map[string]any{"promptType": "define", "text": "hi", "messages": map[string]any{"messageValues": []any{row("p03"), row("p03")}}}},
+	} {
+		run := func(room int64) (err error) {
+			account := runmemory.New(room, false).Account()
+			defer account.Close()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			if test.agent {
+				definition, _ := aiRegistry(t).Lookup(nodes.AgentNodeType, workflow.V(1))
+				input := agentModelInput(server.URL)
+				input["main"] = []workflow.Item{item}
+				_, err = nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil).Execute(ctx, workflow.IRNode{ID: "agent", Name: "Agent", Type: nodes.AgentNodeType, TypeVersion: workflow.V(1),
+					Parameters: test.parameters, Definition: definition}, input, engine.Request{Credentials: bearerResolver(), Binaries: store})
+				return err
+			}
+			definition, _ := aiRegistry(t).Lookup(nodes.ChainNodeType, workflow.V(1))
+			_, err = nodes.NewChainExecutor(localPolicy(), 0).Execute(ctx, workflow.IRNode{ID: "chain", Name: "Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
+				Parameters: test.parameters, Definition: definition}, chainModelInput(server.URL, item), engine.Request{Credentials: bearerResolver(), Binaries: store})
+			return err
+		}
+		if err := run(int64(test.times*4.5*size) + 2<<20); err != nil {
+			t.Errorf("%s: %v", test.name, err)
+		}
+		if test.times > 0 {
+			if err := run(int64(test.times*4.5*size) - 1); !runmemory.Refused(err) {
+				t.Errorf("%s: %v, want a refusal with less", test.name, err)
+			}
+		}
+	}
+}
+
+type breakingStore struct {
+	engine.BinaryStore
+	after int64
+}
+
+type bodyOf struct {
+	io.Reader
+	io.Closer
+}
+
+func (b breakingStore) Get(id string) (io.ReadCloser, workflow.BinaryRef, error) {
+	body, ref, err := b.BinaryStore.Get(id)
+	if err != nil {
+		return nil, ref, err
+	}
+	return bodyOf{io.MultiReader(io.LimitReader(body, b.after), badDisk{}), body}, ref, nil
+}
+
+type badDisk struct{}
+
+func (badDisk) Read([]byte) (int, error) { return 0, errors.New("input/output error") }
+
+// Contents that cannot be read to their end leave the file as it was.
+func TestReadWriteFileKeepsAFileThatItCannotReplace(t *testing.T) {
+	for _, appendTo := range []bool{false, true} {
+		root := t.TempDir()
+		dir := filepath.Join(root, "tenant-a")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "f"), []byte(strings.Repeat("old ", 1000)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		files, err := binary.NewFileStore(t.TempDir(), 32<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		store := binary.For(files, "tenant-a", "exec-1")
+		ref, err := store.Put("x", "text/plain", strings.NewReader(strings.Repeat("new", 100000)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = nodes.NewReadWriteFileExecutor(root, 32<<20).Execute(t.Context(), flowNode(t, nodes.ReadWriteFileNodeType, map[string]any{"operation": "write", "fileName": "/f", "dataPropertyName": "data", "options": map[string]any{"append": appendTo}}),
+			workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": ref}}}},
+			engine.Request{Binaries: breakingStore{store, 50000}, Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "tenant-a"}})
+		if err == nil || !strings.Contains(err.Error(), "could not be read") {
+			t.Errorf("append %v: %v", appendTo, err)
+		}
+		if after, _ := os.ReadFile(filepath.Join(dir, "f")); string(after) != strings.Repeat("old ", 1000) {
+			t.Errorf("append %v: the file was changed, it has %d bytes", appendTo, len(after))
+		}
+	}
+}
