@@ -15,7 +15,13 @@ def delay(ms):
     dev = "br-" + sh("docker", "network", "inspect", "-f", "{{.Id}}", NET).stdout[:12]; sh("sudo", "tc", "qdisc", "del", "dev", dev, "root")
     if ms: r = sh("sudo", "tc", "qdisc", "add", "dev", dev, "root", "netem", "delay", f"{ms}ms", "limit", "20000"); assert not r.returncode, r.stderr
 def timed(port, path, host, kind="application/octet-stream", blob=None):
-    blob = blob or os.urandom(20 << 20); t = time.time(); s, x = ask(port, "POST", path, blob, kind, host); return f"{time.time() - t:.2f}" + ("" if s == 200 else f" ({s} {x[:80]})")
+    blob = blob or os.urandom(20 << 20); how, _, path = path.rpartition(" "); t = time.time(); s, x = ask(port, how or "POST", path, blob, kind, host); return f"{time.time() - t:.2f}" + ("" if s // 100 == 2 else f" ({s} {x[:80]})")
+def table():
+    """a table with a column for files, and one row"""
+    d = api("POST", "/datastores", {"name": "stock", "columns": [{"name": "sku", "type": "string"}, {"name": "photo", "type": "file"}]})["id"]
+    s, x = ask(8080, "POST", f"/api/v1/datastores/{d}/rows/import", b"sku\none\n", "text/csv"); assert s == 200, x
+    row = api("GET", f"/datastores/{d}/rows"); row = (row.get("items") or row.get("rows"))[0]
+    return f"/api/v1/datastores/{d}/rows", f"PUT /api/v1/datastores/{d}/rows/{row['id']}/files/photo"
 def rate(path):
     n, end, lock = [0, 0], time.time() + 12, threading.Lock()
     def one():
@@ -36,11 +42,12 @@ for size in sys.argv[1:]:
         except Exception: time.sleep(.2)
     else: print(sh("docker", "logs", "up-s").stderr[-800:]); continue
     up = flow("apiEndpoint", {"method": "POST", "version": "v1", "path": "/up", "authentication": "none", "responseMode": "lastNode", "options": {}}); small = flow("webhook", {"path": "s", "httpMethod": "POST", "authentication": "none", "responseMode": "lastNode"})
+    rows, cell = table(); CSV = b"sku\n" + b"".join(b"%d %s\n" % (i, b"y" * 1000) for i in range(4600)); SAVED = json.dumps({"name": "large", "schemaVersion": 1, "settings": {}, "connections": [], "nodes": [{"id": "a", "name": "a", "type": "kilasflow.set", "typeVersion": 1, "position": {"x": 0, "y": 0}, "parameters": {"include": "all", "assignments": {"t": "x" * 950000}}}]}).encode()
     print(size, "small webhooks", rate(small), rate(small), flush=True)
     for ms in (0, 100, 200):
         if os.environ.get("NETEM", "1") == "1": delay(ms)
         elif ms: break
         t = time.time(); ask(8080, "GET", "/api/v1/health"); seen = round((time.time() - t) * 1000)
-        for what, path, kind, blob in (("20 MB upload", up, "application/octet-stream", None), ("0.9 MB webhook", small, "application/json", TEXT)):
+        for what, path, kind, blob in (("20 MB upload", up, "application/octet-stream", None), ("0.9 MB webhook", small, "application/json", TEXT), ("5 MB file of a table", cell, "application/octet-stream", os.urandom(5 << 20)), ("4.6 MB CSV", rows + "/import", "text/csv", CSV), ("0.9 MB workflow saved", "/api/v1/workflows", "application/json", SAVED)):
             print(size, what, "delay", ms, f"ms (new connection and a small request {seen} ms), s: straight", *(timed(8080, path, IP, kind, blob) for _ in range(3)), "caddy", *(timed(80, path, "10.77.0.3", kind, blob) for _ in range(2)), "nginx", *(timed(80, path, "10.77.0.4", kind, blob) for _ in range(2)), flush=True)
 sh("docker", "rm", "-fv", "up-s", "up-c", "up-g"); sh("docker", "network", "rm", NET)
