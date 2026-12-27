@@ -282,7 +282,7 @@ These work on `$now`, `$today` and every other date:
 | `startOf(unit)`, `endOf(unit)` | The start or end of a unit. A week starts on Monday. |
 | `diff(other, unit)` | A number, in milliseconds without a unit. `diff(other, 'days').days` is the same number. |
 | `diff(other, ['months', 'days'])` | The difference spread over these units, as `{ months: 1, days: 3 }` |
-| `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. |
+| `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. `setZone(zone, {keepLocalTime: true})` keeps the clock and moves the moment. |
 | `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00` |
 | `toISOString()` | The same in UTC, with `Z` |
 | `toISODate()`, `toISOTime()` | `2026-09-19`, `15:36:41.792+07:00` |
