@@ -2,6 +2,7 @@ import type { Definition, Document, Node as WorkflowNode, PropertyDefinition } f
 import * as m from '#lib/paraglide/messages.js';
 
 import { pinnedNames, resolveDefinition } from './document';
+import { localizeServerMessage } from './server-messages';
 import type { CanvasValidationIssue } from './validation';
 import { propertyVisible, withDefaults } from './visibility';
 
@@ -244,7 +245,8 @@ export function mergeRequiredIssues(
  * What a server issue about one node says without naming the node first: the
  * line and the badge put its name in front themselves. The refusals every
  * beginner meets (nothing leads to the node, nothing is in a slot it needs)
- * are said in the reader's language; any other keeps the server's reason,
+ * are said in the reader's language, and so is a sentence of ours that
+ * server-messages knows; any other keeps the server's reason,
  * without `node "…" configuration is invalid:`. Undefined when the sentence
  * is of another shape, and is then shown as it came.
  */
@@ -256,7 +258,7 @@ function plainReason(issue: CanvasValidationIssue, node: WorkflowNode): string |
 	if (slot !== undefined) return m.editor_issue_slot_empty({ slot });
 	const reason = /^node "(?:[^"\\]|\\.)*"(?::| configuration is invalid:) ([\s\S]+)$/.exec(text)?.[1];
 	if (reason === undefined) return undefined;
-	return node.name === '' ? undefined : reason;
+	return node.name === '' ? undefined : localizeServerMessage(reason);
 }
 
 /**
