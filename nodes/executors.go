@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"strings"
 	"time"
 
@@ -411,8 +412,9 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		// by default and named on the parameter.
 		copies := 1
 		if resolved["duplicateItem"] == true {
-			if count, ok := numericParameter(resolved, "duplicateCount"); ok && count > 1 {
-				copies = int(count)
+			if count := numberValue(resolved["duplicateCount"]); count > 1 {
+				// More than an int holds would turn negative, and hold and give nothing.
+				copies = int(min(count, math.MaxInt32))
 			}
 		}
 		if copies > 1 {
