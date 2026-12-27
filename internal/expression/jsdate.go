@@ -426,7 +426,7 @@ func registerJSDates() {
 			if err := e.charge(dateSteps); err != nil {
 				return nil, err
 			}
-			text, isText := args[0].(string)
+			text, isText := storedText(args[0]).(string)
 			if !isText {
 				return nil, fmt.Errorf("Date.parse() needs a text")
 			}
