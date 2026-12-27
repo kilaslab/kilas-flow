@@ -809,7 +809,9 @@ type AI struct {
 
 // Execution bounds workflow runs.
 type Execution struct {
-	// MaxConcurrent bounds how many workflow runs execute at once. The
+	// MaxConcurrent bounds how many workflow runs work at once. Runs with
+	// little data that wait for an HTTP Request step or an AI model do not
+	// count, unless this is set: then it bounds all runs under way. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
 	// raises the pool with it; SQLite always writes on one connection. In a
 	// container with less than 128 MiB of memory it is 4 unless it is set.
@@ -891,7 +893,8 @@ type Execution struct {
 	ExpressionMemoryMB int `koanf:"expression_memory_mb"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution
 	// set to Fast in the node's Options) this process runs at once, beside the
-	// MaxConcurrent runs of its workers. A request past it waits up to a
+	// MaxConcurrent runs of its workers, and runs that only wait for another
+	// service count as they do there. A request past it waits up to a
 	// second for a place, tenants taking turns and none holding more than three
 	// quarters of them, and is then refused with 503 and a Retry-After. Zero
 	// turns fast execution off: those endpoints are queued like any other. So
@@ -2043,6 +2046,18 @@ func (c *Config) LowerRuns(most int) bool {
 	c.Execution.MaxConcurrent = most
 	c.Database.MaxOpenConns, c.Database.MaxIdleConns = c.poolSet.PoolSize(most)
 	return true
+}
+
+// waitingRuns is how many runs may wait for another service for each that works.
+const waitingRuns = 50
+
+// WaitingRuns is how many runs may wait for another service beside those that work, or
+// 0 where a number of runs was set, which they all count for.
+func (c *Config) WaitingRuns() int {
+	if c.runsSet {
+		return 0
+	}
+	return waitingRuns * c.Execution.MaxConcurrent
 }
 
 // envValue maps one environment variable to a koanf path and value.

@@ -36,6 +36,14 @@ type outside struct {
 	// limit is Go's memory limit without them, and now what it was told last.
 	// Both are 0 while it is as it was.
 	limit, now int64
+	// heap is what Go may take with garbage that it could collect, less what others take,
+	// and garbage the percentage it was told (see CollectLess). heap is 0 where it
+	// collects as usual.
+	heap    int64
+	garbage int
+	// freed is when Go gave memory back last, and freedAt what others took then.
+	freed   time.Time
+	freedAt int64
 }
 
 const (
@@ -288,13 +296,21 @@ func (outside *outside) ask() {
 	}()
 }
 
+// others is what they take, and are about to.
+func (outside *outside) others() int64 {
+	outside.mu.Lock()
+	defer outside.mu.Unlock()
+	return outside.bytes + max(outside.expected-max(outside.metered()-outside.before, 0), 0)
+}
+
 // tell sets Go's limit to what the others leave it.
 func (outside *outside) tell() {
 	outside.telling.Lock()
 	defer outside.telling.Unlock()
+	bytes := outside.others()
+	outside.allow(bytes)
 	outside.mu.Lock()
-	container, bytes := outside.container, outside.bytes
-	bytes += max(outside.expected-max(outside.metered()-outside.before, 0), 0)
+	container := outside.container
 	outside.mu.Unlock()
 	limit := outside.limit
 	if limit == 0 {

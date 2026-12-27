@@ -159,6 +159,8 @@ type FastRun struct {
 	record   execution.Record
 	parked   bool
 	refused  bool
+	// place is set for a fast run that leaves its place while it waits for a service.
+	place *runPlace
 }
 
 // Answered is closed when a Respond to Webhook node answered the caller, with
@@ -203,6 +205,7 @@ func (service *Service) EnableFast(options FastOptions) error {
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
+	service.fast.slots.maxOut = service.waitingRuns
 	return nil
 }
 
@@ -237,8 +240,10 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		finish()
 		return nil, err
 	}
+	place := fast.slots.placeOf(binding.TenantID, binding.WorkflowID)
+	place.text = len(payload.Text)
 	release := func() {
-		fast.slots.release(binding.TenantID)
+		place.free()
 		finish()
 	}
 	record := execution.Record{
@@ -265,7 +270,11 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 	}
 	service.unwritten.add(run, record.TenantID)
 	service.months.started(record.TenantID)
-	go service.runFast(runmemory.With(runCtx, account), run, record, version, func() {
+	if limit <= 0 {
+		// Of a tenant that may have so many runs at once each counts, waiting or not.
+		run.place = place
+	}
+	go service.runFast(place.with(runmemory.With(runCtx, account)), run, record, version, func() {
 		account.Close()
 		release()
 	})
@@ -490,6 +499,9 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 	}
 	runCtx, cancel := service.runBudget(ctx, version.document)
 	defer cancel()
+	if run.place != nil {
+		runCtx = run.place.serves(runCtx)
+	}
 	item, counted, err := run.payload.input(runCtx)
 	if err != nil {
 		return Result{}, err

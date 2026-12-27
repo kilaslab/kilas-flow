@@ -87,7 +87,6 @@ type InlineOptions struct {
 
 type inlineRuns struct {
 	options     InlineOptions
-	places      *fastSlots
 	recorder    *fastRecorder
 	leases      *inlineLeases
 	variables   *freshcache.Cache[map[string]any]
@@ -114,14 +113,15 @@ func (service *Service) EnableInline(options InlineOptions) error {
 		return err
 	}
 	inline := &inlineRuns{
-		options: options, places: newFastSlots(options.Concurrency),
+		options:     options,
 		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		leases:      newInlineLeases(store, service.workerID+"/"+owner, service.leaseDurationOrDefault(), service.pollIntervalOrDefault(), service.log.Debug),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
 	inline.recorder.refused = service.failRefused
-	service.inline = inline
+	service.inline, service.places = inline, newFastSlots(options.Concurrency)
+	service.places.maxOut = service.waitingRuns
 	return nil
 }
 
@@ -190,14 +190,15 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if accepted {
 		wait = 0
 	}
-	if err := inline.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	if err := service.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
 		}
 		return nil, err
 	}
-	place := inline.places.placeOf(binding.TenantID, binding.WorkflowID)
+	place := service.places.placeOf(binding.TenantID, binding.WorkflowID)
+	place.text = len(record.Input)
 	release := func() {
 		place.free()
 		finish()
@@ -339,6 +340,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 // work executes the run and hands its outcome over to be written.
 func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, place *runPlace, release func()) {
 	defer release()
+	ctx = place.with(ctx)
 	service := run.service
 	defer service.unwritten.handedOver(run.FastRun)
 	defer func() {

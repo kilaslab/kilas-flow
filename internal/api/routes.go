@@ -100,7 +100,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	}
 	usage.Register(v1)
 	handlers.NewNotifications(deps.NotificationLog, deps.Tenants).Register(v1)
-	handlers.NewDatastores(deps.Datastores, deps.Tenants).WithIdempotency(deps.Idempotency).Register(v1)
+	handlers.NewDatastores(deps.Datastores, deps.Tenants).WithIdempotency(deps.Idempotency).WithImportMemory(deps.ImportMemory).Register(v1)
 	handlers.NewEmbedSessions(deps.EmbedIssuer, deps.Workflows, deps.Tenants).
 		WithDatastores(deps.Datastores).WithCredentials(deps.Credentials).Register(v1)
 	handlers.NewInterop(deps.Workflows, deps.NodeRegistry, deps.Tenants).Register(v1)

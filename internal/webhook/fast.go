@@ -224,7 +224,7 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 	}
 	if errors.Is(err, repository.ErrUnavailable) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
-		problem(w, http.StatusServiceUnavailable, "The workflow could not be read. Nothing was run. Try again.")
+		problem(w, http.StatusServiceUnavailable, "The database did not answer. Nothing was run. Try again.")
 		return
 	}
 	if errors.Is(err, engine.ErrNotStored) || database.Refused(err) {

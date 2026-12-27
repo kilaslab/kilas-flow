@@ -56,7 +56,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 | `$workflow`, `$execution`, `$runIndex`, `$nodeVersion` | This workflow and run. `$execution` has `id`, `mode`, `resumeUrl`, `approvalUrl`, `resumeFormUrl`, and `test`, which is true in a [test run](/guides/test-runs/). |
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
 | `$now`, `$today`, `DateTime`, `Duration`, `Interval` | Luxon, in the workflow's time zone. |
-| `console.log`, `info`, `warn`, `error`, `debug` | Printed text is in the **Console** tab of the node in the run, also when the code fails. |
+| `console.log`, `info`, `warn`, `error`, `debug` | Printed text is in the **Console** tab of the node in the run, also when the code fails. `console.time`, `group`, `count` and `assert` do nothing. |
 | `Buffer`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `structuredClone`, `queueMicrotask`, `Intl`, `crypto`, timers | As in Node.js, but `crypto.subtle` is refused. Timers end with the run. |
 | `require()` | `lodash` (4.18), `luxon` (3.7), `crypto`, `util`, `buffer` and `url`. `crypto` has hashes, HMAC, random values, `timingSafeEqual`, PBKDF2, scrypt, and AES in CBC, CTR and GCM. |
 
@@ -154,7 +154,8 @@ a Code node. Your code may notice these:
   take ten times longer or more. Reshaping 1,000 items takes about 20 ms. The server can
   use [Node.js](#the-nodejs-engine) instead.
 - **The Function and Function Item nodes are not imported.** Move their code into a Code
-  node that runs once for all items (Function) or once for each item (Function Item).
+  node that runs once for all items (Function) or once for each item (Function Item). In a
+  Function Item, `item` was the item's fields, so begin that code with `const item = $json;`.
 - **`moment` is not there.** Use Luxon. `NODE_FUNCTION_ALLOW_BUILTIN` and
   `NODE_FUNCTION_ALLOW_EXTERNAL` have no counterpart.
 - **Luxon's `toRelative()` answers in English**, and `Intl.RelativeTimeFormat` is

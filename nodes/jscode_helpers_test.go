@@ -54,6 +54,56 @@ func runCode(t *testing.T, executor engine.Executor, source string, input workfl
 	return executor.Execute(context.Background(), jsNode(nodes.JSCodeNodeType, map[string]any{"jsCode": source}), input, request)
 }
 
+// The placeholder of a Function or Function Item node says how to move its
+// code, and code that is moved so gives what it gave there.
+func TestAFunctionNodesCodeRunsWhereItsRefusalSendsIt(t *testing.T) {
+	refusal := nodes.FunctionNodeRefusal("item.total = item.price * 2;\nreturn item;")
+	const first = "const item = $json;"
+	for _, said := range []string{"Code (JavaScript) node", "once for all items", "once for each item", first, "$getWorkflowStaticData"} {
+		if !strings.Contains(refusal, said) {
+			t.Errorf("refusal = %q, want it to name %q", refusal, said)
+		}
+	}
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{"price": 4.0}}, {JSON: map[string]any{"price": 5.0}}}}
+	for mode, code := range map[string]string{
+		nodes.CodeModeEachItem: first + "\nitem.total = item.price * 2;\nreturn item;",
+		nodes.CodeModeAllItems: "for (item of items) { item.json.total = item.json.price * 2; }\nreturn items;",
+	} {
+		output, err := jsExecutorUnder(t, safehttp.DefaultPolicy()).Execute(t.Context(),
+			jsNode(nodes.JSCodeNodeType, map[string]any{"jsCode": code, "mode": mode}), input, engine.Request{})
+		if err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if len(output[0]) != 2 || output[0][0].JSON["total"] != 8.0 || output[0][1].JSON["total"] != 10.0 {
+			t.Errorf("%s: output = %v, want the totals 8 and 10", mode, output[0])
+		}
+	}
+}
+
+// What a request that got no answer says ends in the run's record, and a URL
+// can hold a key: only its host is named.
+func TestACodeNodesFailedRequestNamesOnlyTheHost(t *testing.T) {
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	moved := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, gone.URL+"/next?key=s3cret", http.StatusFound)
+	}))
+	defer moved.Close()
+	silent := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-silent }))
+	defer slow.Close()
+	defer close(silent)
+	executor := jsExecutorUnder(t, allowing(gone, moved, slow))
+	for name, test := range map[string]struct{ url, host string }{
+		"refused": {gone.URL, gone.URL}, "refused after a redirect": {moved.URL, gone.URL}, "too slow": {slow.URL, slow.URL},
+	} {
+		_, err := runCode(t, executor, "return await this.helpers.httpRequest({ url: '"+test.url+"/bot-s3cret/x', qs: { key: 's3cret' }, timeout: 300 })", nil, engine.Request{})
+		if err == nil || strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), test.host) {
+			t.Errorf("%s: error = %v, want one that names %s and no more of the URL", name, err, test.host)
+		}
+	}
+}
+
 // The server sends the request, under the deployment's policy, and hands the
 // code n8n's answer.
 func TestACodeNodesRequestIsSentByTheServerUnderThePolicy(t *testing.T) {

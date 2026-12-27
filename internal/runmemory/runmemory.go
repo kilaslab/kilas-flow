@@ -86,7 +86,9 @@ type Pool struct {
 	// data is what the large runs hold, and saving what the saves under way do.
 	// read is the part of data that readers hold.
 	data, saving, read int64
-	large              map[*Account]struct{}
+	// aside is what the runs may take that stand aside (see Aside).
+	aside int64
+	large map[*Account]struct{}
 	// known is what the shortage knows of the two.
 	known int64
 	// garbage is what was given back since the collection that began after
@@ -284,6 +286,78 @@ func (account *Account) Data() int64 {
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
 	return account.data
+}
+
+const (
+	// asideShare is the part of the pool that the runs may take which stand aside.
+	asideShare = 4
+	// asideRun is what a run takes beside its data while it waits.
+	asideRun = 128 << 10
+)
+
+// Aside is what a run takes that waits for another service without a place, or nil where
+// nothing bounds that.
+type Aside struct {
+	pool  *Pool
+	bytes int64
+}
+
+// Aside is asked before a run gives its place up to any other, because it only waits
+// for another service. A run with little data is not counted, since only a few work at
+// once. How many wait is not bounded like that, so here their sum is. holds is what the
+// run has beside the data of its steps, and got what a step has received and not put out.
+//
+// It reports false for a run that is counted, and where the others leave no room. Then
+// bytes is what the run takes.
+func (account *Account) Aside(holds, got int64) (aside *Aside, bytes int64, ok bool) {
+	if account == nil {
+		return nil, 0, true
+	}
+	pool := account.pool
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	// Its steps are kept as text as well, to be saved when it ends.
+	bytes = 2*(account.data+got) + holds + asideRun
+	if account.counted() || !pool.setAside(bytes) {
+		return nil, bytes, false
+	}
+	return &Aside{pool, bytes}, bytes, true
+}
+
+func (pool *Pool) setAside(bytes int64) bool {
+	aside := pool.aside + bytes
+	if aside > pool.limit/asideShare || aside+pool.data+pool.saving > pool.limit {
+		return false
+	}
+	pool.aside = aside
+	return true
+}
+
+// Got counts so many bytes more that have come, and reports false where there is no
+// room for them.
+func (aside *Aside) Got(bytes int64) bool {
+	if aside == nil {
+		return true
+	}
+	aside.pool.mu.Lock()
+	defer aside.pool.mu.Unlock()
+	if !aside.pool.setAside(2 * bytes) {
+		return false
+	}
+	aside.bytes += 2 * bytes
+	return true
+}
+
+// End is called when the run goes on.
+func (aside *Aside) End() {
+	if aside == nil {
+		return
+	}
+	aside.pool.mu.Lock()
+	defer aside.pool.mu.Unlock()
+	aside.pool.aside -= aside.bytes
+	aside.bytes = 0
+	aside.pool.settle()
 }
 
 // Take asks for data. It waits while other large runs hold it, for as long as

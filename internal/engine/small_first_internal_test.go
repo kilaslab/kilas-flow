@@ -15,12 +15,12 @@ func TestWhenSmallRunsGoFirst(t *testing.T) {
 		if of := service.smallFirst(repository.ClaimOf{}); of.Sooner != nil {
 			t.Error("a process without places asks for small runs")
 		}
-		service.inline = &inlineRuns{places: newFastSlots(1)}
-		service.inline.places.ran["small"] = time.Time{}
+		service.places = newFastSlots(1)
+		service.places.ran["small"] = time.Time{}
 		if of := service.smallFirst(repository.ClaimOf{}); !of.Any() {
 			t.Error("small runs are asked for while no workflow has large ones")
 		}
-		service.inline.places.ran["large"] = time.Now().Add(largeFor)
+		service.places.ran["large"] = time.Now().Add(largeFor)
 		if of := service.smallFirst(repository.ClaimOf{Only: "run"}); of.Sooner != nil {
 			t.Error("a claim of one run asks for others")
 		}

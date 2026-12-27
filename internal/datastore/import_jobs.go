@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"time"
 
 	"github.com/google/uuid"
@@ -220,8 +221,9 @@ func (e *Engine) FailImportJob(ctx context.Context, tenantID, jobID string, outc
 // transaction, the row ceiling checked for the whole batch, a refused row
 // rolling the rest back as a *BatchRowError — and marks the job succeeded,
 // with its counts, as the last statement of that same transaction. keyName
-// names the unique column each row upserts on, or is empty for plain inserts.
-func (e *Engine) RunImportJob(ctx context.Context, tenantID, dsID, jobID, keyName string, rows []map[string]any, skipped int) (KeyedUpsertCount, error) {
+// names the unique column each row upserts on, or is empty for plain inserts. It goes
+// through the rows more than once (see InsertEach).
+func (e *Engine) RunImportJob(ctx context.Context, tenantID, dsID, jobID, keyName string, rows iter.Seq[map[string]any], skipped int) (KeyedUpsertCount, error) {
 	succeed := func(tx *gorm.DB, count KeyedUpsertCount) error {
 		result := tx.Model(&importJobModel{}).
 			Where("tenant_id = ? AND id = ? AND state IN ?", tenantID, jobID, []string{ImportJobQueued, ImportJobRunning}).
@@ -239,7 +241,7 @@ func (e *Engine) RunImportJob(ctx context.Context, tenantID, dsID, jobID, keyNam
 		}
 		return nil
 	}
-	if len(rows) == 0 {
+	if none(rows) {
 		// Nothing to write still has to end the job, and the batch writers
 		// return before their transaction for an empty batch.
 		if _, _, _, err := e.gatedLookup(ctx, tenantID, dsID); err != nil {
@@ -250,10 +252,17 @@ func (e *Engine) RunImportJob(ctx context.Context, tenantID, dsID, jobID, keyNam
 		})
 	}
 	if keyName != "" {
-		return e.upsertAllOnUnique(ctx, tenantID, dsID, keyName, rows, succeed)
+		return e.upsertEachOnUnique(ctx, tenantID, dsID, keyName, rows, succeed)
 	}
-	inserted, err := e.insertAll(ctx, tenantID, dsID, rows, succeed)
+	inserted, err := e.insertEach(ctx, tenantID, dsID, rows, succeed)
 	return KeyedUpsertCount{Inserted: inserted}, err
+}
+
+func none(rows iter.Seq[map[string]any]) bool {
+	for range rows {
+		return false
+	}
+	return true
 }
 
 // GetImportJob reads one job of the tenant's data table. A queued or running

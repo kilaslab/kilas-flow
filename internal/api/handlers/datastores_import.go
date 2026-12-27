@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"log/slog"
 	"maps"
 	"mime"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -30,6 +33,7 @@ const (
 	// importAsyncMaxBodyBytes is the ceiling on an asynchronous import, and
 	// so the operation's own body limit: the file is held in memory until
 	// its job ends, so the ceiling is what one job can cost the server.
+	// Together the files take no more than Datastores.importMemory.
 	importAsyncMaxBodyBytes = 16 * 1024 * 1024
 	// importBodyReadTimeout gives a large upload time to arrive. The server's
 	// default of a few seconds suits a JSON request, not a migration file on
@@ -87,49 +91,136 @@ func importFormatOf(contentType string) (string, error) {
 	}
 }
 
-// decodeJSONImport reads a JSON array of row objects, or NDJSON with one row
-// object per line, into the rows the CSV reader produces, with the same
-// per-row issues. Each row names its own columns, so what a CSV header
-// refuses for the whole file — an unknown or reserved column, a required
-// column left out — is refused here for the row that does it.
+// importFile is an uploaded file and the table it is for.
 //
-// Line is the line a row starts on, in both formats, so a report points at
-// the same place an editor does. A JSON array that does not parse is
-// refused whole (nothing after the fault can be read); an NDJSON line that
-// does not parse is that line's issue, and the other lines are still read.
-func decodeJSONImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, ndjson bool) ([]csvDecodedRow, int, []CSVImportIssue, error) {
-	if err := importTextProblem(body); err != nil {
-		return nil, 0, nil, err
+// Its rows are read from the text again each time they are needed: once to check
+// them all, and then as they are written. As values they take many times their
+// text, so a small server has room for the file but not for all of them.
+type importFile struct {
+	format                    string
+	body                      []byte
+	columns                   []datastore.ColumnDef
+	maxValueBytes, maxRecords int
+}
+
+// eachImportRow is called for each record of a file, with its line. A record that
+// can't be a row has an issue in place of values.
+type eachImportRow func(line int, values map[string]any, issue *CSVImportIssue) error
+
+// each reads the file from its start to its end, or to the first error of each,
+// and answers how many blank lines it passed over. A file with more records than
+// the table may hold can never import, so reading stops at that count.
+func (file importFile) each(each eachImportRow) (skipped int, err error) {
+	if err := importTextProblem(file.body); err != nil {
+		return 0, err
 	}
+	if file.format == importFormatCSV {
+		return eachCSVRow(file.body, file.columns, file.maxValueBytes, file.maxRecords, each)
+	}
+	return eachJSONRow(file.body, file.columns, file.maxValueBytes, file.maxRecords, file.format == importFormatNDJSON, each)
+}
+
+// importCheck is what reading a file for the first time says about it.
+type importCheck struct {
+	// records counts the rows of the file, refused ones included.
+	records, skipped int
+	failed           []CSVImportIssue
+}
+
+// check reads the whole file, and reports every row that can't be written. key is
+// the column to upsert on, if it has a name.
+func (file importFile) check(key datastore.ColumnDef) (importCheck, error) {
+	var checked importCheck
+	keys := importKeys{column: key.Name, firstLine: map[string]int{}}
+	unkeyed := []CSVImportIssue{}
+	skipped, err := file.each(func(line int, values map[string]any, issue *CSVImportIssue) error {
+		checked.records++
+		if issue != nil {
+			checked.failed = append(checked.failed, *issue)
+		} else if key.Name != "" {
+			if issue := keys.issue(line, values); issue != nil {
+				unkeyed = append(unkeyed, *issue)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return importCheck{}, err
+	}
+	if key.Name != "" && file.format == importFormatCSV {
+		if err := csvHeaderCarries(file.body, key); err != nil {
+			return importCheck{}, err
+		}
+	}
+	checked.skipped, checked.failed = skipped, append(checked.failed, unkeyed...)
+	return checked, nil
+}
+
+// errEnoughRows ends the reading of a file whose reader needs no more of it.
+var errEnoughRows = errors.New("no more rows are needed")
+
+// rows are the values of a file that passed its check.
+func (file importFile) rows() iter.Seq[map[string]any] {
+	return func(yield func(map[string]any) bool) {
+		_, _ = file.each(func(_ int, values map[string]any, _ *CSVImportIssue) error {
+			if !yield(values) {
+				return errEnoughRows
+			}
+			return nil
+		})
+	}
+}
+
+// line is where in the file the row with this index starts, or 0 without such a row.
+func (file importFile) line(index int) (line int) {
+	if index < 0 {
+		return 0
+	}
+	_, _ = file.each(func(at int, _ map[string]any, _ *CSVImportIssue) error {
+		if index == 0 {
+			line = at
+			return errEnoughRows
+		}
+		index--
+		return nil
+	})
+	return line
+}
+
+// eachJSONRow reads a JSON array of row objects, or NDJSON with one row object
+// per line, and hands each on as the CSV reader does, with the same per-row
+// issues. Each row names its own columns, so what a CSV header refuses for the
+// whole file (an unknown or reserved column, a required column left out) is
+// refused here for the row that does it.
+//
+// The line is the one a row starts on, in both formats, so a report points at
+// the same place an editor does. A JSON array that does not parse is refused
+// whole (nothing after the fault can be read); an NDJSON line that does not
+// parse is that line's issue, and the other lines are still read.
+func eachJSONRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, ndjson bool, each eachImportRow) (skipped int, err error) {
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	if len(bytes.TrimSpace(body)) == 0 {
-		return nil, 0, nil, errors.New("the import is empty: send at least one row object, or [] for none")
+		return 0, errors.New("the import is empty: send at least one row object, or [] for none")
 	}
-	rows := []csvDecodedRow{}
-	failed := []CSVImportIssue{}
-	add := func(line int, raw []byte) error {
-		if len(rows)+len(failed) >= maxRecords {
+	records := 0
+	read := func(line int, raw []byte) error {
+		if records++; records > maxRecords {
 			return tooManyImportRecords(maxRecords)
 		}
 		values, issue := jsonDecodeRow(line, raw, cols, maxValueBytes)
-		if issue != nil {
-			failed = append(failed, *issue)
-			return nil
-		}
-		rows = append(rows, csvDecodedRow{line: line, values: values})
-		return nil
+		return each(line, values, issue)
 	}
 	if ndjson {
-		skipped := 0
-		for index, text := range bytes.Split(body, []byte("\n")) {
-			text = bytes.TrimSpace(text)
-			if len(text) == 0 {
+		line := 0
+		for text := range bytes.SplitSeq(body, []byte("\n")) {
+			line++
+			if text = bytes.TrimSpace(text); len(text) == 0 {
 				// A blank line is spacing, the way a blank CSV line is.
 				skipped++
 				continue
 			}
-			if err := add(index+1, text); err != nil {
-				return nil, 0, nil, err
+			if err := read(line, text); err != nil {
+				return 0, err
 			}
 		}
 		// The newline after the last row ends that row; it is not a blank
@@ -137,30 +228,32 @@ func decodeJSONImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, ma
 		if bytes.HasSuffix(bytes.TrimRight(body, " \t\r"), []byte("\n")) {
 			skipped--
 		}
-		return rows, skipped, failed, nil
+		return skipped, nil
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	open, err := decoder.Token()
 	if err != nil || open != json.Delim('[') {
-		return nil, 0, nil, errors.New("a JSON import is an array of row objects, [{...}, {...}]; for one object per line send application/x-ndjson")
+		return 0, errors.New("a JSON import is an array of row objects, [{...}, {...}]; for one object per line send application/x-ndjson")
 	}
+	line, counted := 1, 0
 	for decoder.More() {
 		start := jsonValueStart(body, int(decoder.InputOffset()))
+		line, counted = line+bytes.Count(body[counted:start], []byte("\n")), start
 		var raw json.RawMessage
 		if err := decoder.Decode(&raw); err != nil {
-			return nil, 0, nil, fmt.Errorf("the JSON array cannot be read from line %d: %s", lineAt(body, start), jsonSyntaxDetail(err))
+			return 0, fmt.Errorf("the JSON array cannot be read from line %d: %s", line, jsonSyntaxDetail(err))
 		}
-		if err := add(lineAt(body, start), raw); err != nil {
-			return nil, 0, nil, err
+		if err := read(line, raw); err != nil {
+			return 0, err
 		}
 	}
 	if _, err := decoder.Token(); err != nil {
-		return nil, 0, nil, fmt.Errorf("the JSON array is not closed: %s", jsonSyntaxDetail(err))
+		return 0, fmt.Errorf("the JSON array is not closed: %s", jsonSyntaxDetail(err))
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return nil, 0, nil, errors.New("the JSON array is followed by more content; send one array")
+		return 0, errors.New("the JSON array is followed by more content; send one array")
 	}
-	return rows, 0, failed, nil
+	return 0, nil
 }
 
 // tooManyImportRecords refuses a file holding more records than the table
@@ -182,13 +275,6 @@ func jsonValueStart(body []byte, offset int) int {
 		}
 	}
 	return offset
-}
-
-func lineAt(body []byte, offset int) int {
-	if offset > len(body) {
-		offset = len(body)
-	}
-	return bytes.Count(body[:offset], []byte("\n")) + 1
 }
 
 // jsonSyntaxDetail keeps the decoder's message and drops Go's type names,
@@ -409,11 +495,78 @@ type getDatastoreImportOutput struct {
 	Body DatastoreImportJobResource
 }
 
-// startImport records a queued job and hands the decoded rows to a
+// importMemory is the memory of the files this process holds, from before one
+// arrives to the end of its import. It is process-wide, as importHeld is.
+var importMemory struct {
+	sync.Mutex
+	held int64
+}
+
+// takeImportMemory counts a file of so many bytes, until free is called. It
+// reports false when the files that are held leave no room for it in most, if
+// that is set. One that is larger than that has its turn when no other is held.
+func takeImportMemory(bytes, most int64) (free func(), ok bool) {
+	importMemory.Lock()
+	defer importMemory.Unlock()
+	if most > 0 && importMemory.held > 0 && importMemory.held+bytes > most {
+		return nil, false
+	}
+	importMemory.held += bytes
+	return sync.OnceFunc(func() {
+		importMemory.Lock()
+		defer importMemory.Unlock()
+		importMemory.held -= bytes
+	}), true
+}
+
+// smallImport is the size of a file that needs no room of its own.
+const smallImport = 1 << 20
+
+type importRoomKey struct{}
+
+// importRoom is the memory that a request's file has.
+type importRoom struct {
+	free func()
+	kept bool
+}
+
+// holdImport takes the memory for a file before it arrives, or refuses it.
+func (handler *Datastores) holdImport(ctx huma.Context, next func(huma.Context)) {
+	bytes := int64(importAsyncMaxBodyBytes)
+	if length, err := strconv.ParseInt(ctx.Header("Content-Length"), 10, 64); err == nil {
+		bytes = min(bytes, max(length, 0))
+		// One this small is no more than any other request may bring, and does not
+		// wait behind a large one that comes slowly.
+		if bytes <= smallImport {
+			next(ctx)
+			return
+		}
+	}
+	free, ok := takeImportMemory(bytes, handler.importMemory)
+	if !ok {
+		// Many clients read an answer only once they have sent everything.
+		_ = ctx.SetReadDeadline(time.Now().Add(importBodyReadTimeout))
+		_, _ = io.Copy(io.Discard, io.LimitReader(ctx.BodyReader(), importAsyncMaxBodyBytes))
+		_ = ctx.SetReadDeadline(time.Time{})
+		ctx.SetHeader("Retry-After", "10")
+		_ = huma.WriteErr(handler.api, ctx, http.StatusTooManyRequests,
+			"this server has no room for another file beside the imports under way; nothing was imported, try again when one has finished")
+		return
+	}
+	room := &importRoom{free: free}
+	defer func() {
+		if !room.kept {
+			free()
+		}
+	}()
+	next(huma.WithValue(ctx, importRoomKey{}, room))
+}
+
+// startImport records a queued job and hands the file to a
 // background runner, answering 202 with the job. Rows refused while decoding
 // still make a job: it ends failed with the same report a synchronous import
 // would give, so a client polls one way whatever the file holds.
-func (handler *Datastores) startImport(ctx context.Context, tenant, datastoreID, format, keyName string, rows []csvDecodedRow, skipped int, failed []CSVImportIssue) (*importDatastoreRowsOutput, error) {
+func (handler *Datastores) startImport(ctx context.Context, tenant, datastoreID, keyName string, file importFile, checked importCheck) (*importDatastoreRowsOutput, error) {
 	select {
 	case importHeld <- struct{}{}:
 	default:
@@ -421,7 +574,7 @@ func (handler *Datastores) startImport(ctx context.Context, tenant, datastoreID,
 			"this server is already holding %d imports; try again when one has finished", importHeldJobs))
 	}
 	job, err := handler.store.CreateImportJob(ctx, tenant, datastoreID, datastore.ImportJobSpec{
-		Format: format, UpsertOn: keyName, Records: importRecords(rows, failed),
+		Format: file.format, UpsertOn: keyName, Records: checked.records,
 	})
 	if err != nil {
 		<-importHeld
@@ -435,30 +588,19 @@ func (handler *Datastores) startImport(ctx context.Context, tenant, datastoreID,
 	// values (the request id the logs carry) are kept, its cancellation is
 	// not, and its own deadline bounds the work instead.
 	background, cancel := context.WithTimeout(context.WithoutCancel(ctx), importJobTimeout)
+	// The request's buffer is used again for another request.
+	file.body = bytes.Clone(file.body)
+	free := func() {}
+	if room, ok := ctx.Value(importRoomKey{}).(*importRoom); ok {
+		room.kept, free = true, room.free
+	}
 	go func() {
 		defer func() { <-importHeld }()
+		defer free()
 		defer cancel()
-		handler.runImport(background, tenant, datastoreID, job.ID, keyName, rows, skipped, failed)
+		handler.runImport(background, tenant, datastoreID, job.ID, keyName, file, checked)
 	}()
 	return &importDatastoreRowsOutput{Status: http.StatusAccepted, Body: importJobResource(job)}, nil
-}
-
-// importRecords counts the rows a file holds: the decoded ones, and the
-// refused ones that never decoded. A row refused for its upsert key decoded
-// first, so it is in both lists and counts once.
-func importRecords(rows []csvDecodedRow, failed []CSVImportIssue) int {
-	decoded := make(map[int]bool, len(rows))
-	for _, row := range rows {
-		decoded[row.line] = true
-	}
-	records := len(rows)
-	for _, issue := range failed {
-		if !decoded[issue.Line] {
-			decoded[issue.Line] = true
-			records++
-		}
-	}
-	return records
 }
 
 // importSlots is the semaphore every background import of this process
@@ -475,13 +617,13 @@ var importHeld = make(chan struct{}, importHeldJobs)
 // transaction that also records the success. Every way out ends the job,
 // a panic included, and a heartbeat runs the whole time so a reader can tell
 // a slow job from one whose server went away.
-func (handler *Datastores) runImport(ctx context.Context, tenant, datastoreID, jobID, keyName string, rows []csvDecodedRow, skipped int, failed []CSVImportIssue) {
+func (handler *Datastores) runImport(ctx context.Context, tenant, datastoreID, jobID, keyName string, file importFile, checked importCheck) {
 	fail := func(outcome datastore.ImportJobOutcome) {
 		// The job's own context may be what ended it, and the failure still
 		// has to be recorded.
 		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
-		outcome.Skipped = skipped
+		outcome.Skipped = checked.skipped
 		if err := handler.store.FailImportJob(record, tenant, jobID, outcome); err != nil {
 			slog.ErrorContext(ctx, "import job outcome not recorded", slog.String("job", jobID), slog.String("error", err.Error()))
 		}
@@ -518,23 +660,19 @@ func (handler *Datastores) runImport(ctx context.Context, tenant, datastoreID, j
 		fail(datastore.ImportJobOutcome{Error: "the import could not start; no rows were written"})
 		return
 	}
-	if len(failed) > 0 {
-		report, _ := json.Marshal(failed)
-		fail(datastore.ImportJobOutcome{Issues: report, Error: fmt.Sprintf("%d rows were refused; no rows were written", len(failed))})
+	if len(checked.failed) > 0 {
+		report, _ := json.Marshal(checked.failed)
+		fail(datastore.ImportJobOutcome{Issues: report, Error: fmt.Sprintf("%d rows were refused; no rows were written", len(checked.failed))})
 		return
 	}
-	values := make([]map[string]any, len(rows))
-	for index, decoded := range rows {
-		values[index] = decoded.values
-	}
-	if _, err := handler.store.RunImportJob(ctx, tenant, datastoreID, jobID, keyName, values, skipped); err != nil {
-		message, internal := importRefusalMessage(ctx, err, rows)
+	if _, err := handler.store.RunImportJob(ctx, tenant, datastoreID, jobID, keyName, file.rows(), checked.skipped); err != nil {
+		message, internal := importRefusalMessage(ctx, err, file)
 		outcome := datastore.ImportJobOutcome{Error: message}
 		if internal {
 			// The job's reader sees the generic message; the cause, which
 			// names physical tables, stays in the server's log.
 			slog.ErrorContext(ctx, "import job write failed", slog.String("job", jobID), slog.String("error", err.Error()))
-		} else if issue := importRefusalIssue(confineReferenceError(ctx, err), rows); issue != nil {
+		} else if issue := importRefusalIssue(confineReferenceError(ctx, err), file); issue != nil {
 			report, _ := json.Marshal([]CSVImportIssue{*issue})
 			outcome.Issues = report
 		}
@@ -544,9 +682,13 @@ func (handler *Datastores) runImport(ctx context.Context, tenant, datastoreID, j
 
 // importRefusalIssue is the refused row of a batch write as a report entry,
 // when the engine names the row.
-func importRefusalIssue(err error, rows []csvDecodedRow) *CSVImportIssue {
+func importRefusalIssue(err error, file importFile) *CSVImportIssue {
 	var rowErr *datastore.BatchRowError
-	if !errors.As(err, &rowErr) || rowErr.Index < 0 || rowErr.Index >= len(rows) {
+	if !errors.As(err, &rowErr) {
+		return nil
+	}
+	line := file.line(rowErr.Index)
+	if line == 0 {
 		return nil
 	}
 	column := ""
@@ -562,7 +704,7 @@ func importRefusalIssue(err error, rows []csvDecodedRow) *CSVImportIssue {
 		column = repeat.Column
 	}
 	return &CSVImportIssue{
-		Line: rows[rowErr.Index].line, Column: column, Severity: "blocking",
+		Line: line, Column: column, Severity: "blocking",
 		Reason: strings.TrimPrefix(rowErr.Err.Error(), "datastore: "),
 	}
 }
