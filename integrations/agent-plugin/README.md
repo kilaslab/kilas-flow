@@ -34,4 +34,6 @@ In Claude Code:
 - A run is real: a step that sends a message sends it. The skill tells the agent to ask you
   first.
 
+Kilaslab receives none of your data. See the [privacy page](https://kilaslab.github.io/kilas-flow/privacy/).
+
 License: Apache-2.0

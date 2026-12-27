@@ -1,6 +1,7 @@
 package expression
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -20,10 +21,21 @@ import (
 // which is what JavaScript's own variadic methods allow.
 type arity struct{ min, max int }
 
-func (bounds arity) check(name string, count int) error {
-	switch {
-	case count < bounds.min:
+// checkLeast refuses a call with too few arguments. The parser counts them as they
+// are written, and `f(...list)` hands over as many as the list has. More than a
+// function reads do no harm.
+func (bounds arity) checkLeast(name string, count int) error {
+	if count < bounds.min {
 		return fmt.Errorf("%s() takes at least %d argument(s), got %d", name, bounds.min, count)
+	}
+	return nil
+}
+
+func (bounds arity) check(name string, count int) error {
+	if err := bounds.checkLeast(name, count); err != nil {
+		return err
+	}
+	switch {
 	case bounds.max >= 0 && count > bounds.max:
 		return fmt.Errorf("%s() takes at most %d argument(s), got %d", name, bounds.max, count)
 	default:
@@ -100,6 +112,9 @@ func init() {
 	registerLists()
 	registerDates()
 	registerCommon()
+	registerPatterns()
+	registerJSDates()
+	registerExtensions()
 }
 
 func registerStrings() {
@@ -113,17 +128,20 @@ func registerStrings() {
 		return strings.TrimRight(text, " \t\n\r\v\f")
 	}))
 	registerE("split", spaces, stringMethod("split", func(e *evaluator, text string, args []any) (any, error) {
-		separator := ""
-		if len(args) > 0 && !isNullish(args[0]) {
-			var err error
-			if separator, err = e.argument(args[0]); err != nil {
-				return nil, err
-			}
-		}
 		limit := math.MaxInt
 		if len(args) > 1 {
 			if count, ok := indexOf(args[1]); ok && count >= 0 {
 				limit = count
+			}
+		}
+		separator := ""
+		if len(args) > 0 && !isNullish(args[0]) {
+			if of, isPattern := args[0].(*pattern); isPattern {
+				return e.splitPattern(of, text, limit)
+			}
+			var err error
+			if separator, err = e.argument(args[0]); err != nil {
+				return nil, err
 			}
 		}
 		if separator == "" {
@@ -273,6 +291,9 @@ func registerStrings() {
 		}
 	})
 	registerE("match", fixed(1), stringMethod("match", func(e *evaluator, text string, args []any) (any, error) {
+		if of, isPattern := args[0].(*pattern); isPattern {
+			return e.matchPattern(of, text)
+		}
 		pattern, err := e.argument(args[0])
 		if err != nil {
 			return nil, err
@@ -381,8 +402,17 @@ func (e *evaluator) splitText(text, separator string, limit int) ([]any, error) 
 // negative for all.
 func replaceText(name string, most int) func(*evaluator, any, []any) (any, error) {
 	return stringMethod(name, func(e *evaluator, text string, args []any) (any, error) {
+		if of, isPattern := args[0].(*pattern); isPattern {
+			return e.replacePattern(of, text, args[1], most < 0)
+		}
 		search, err := e.argument(args[0])
 		if err != nil {
+			return nil, err
+		}
+		if fn, isFunction := args[1].(closure); isFunction {
+			return e.replaceBy(fn, text, search, most)
+		}
+		if err := isReplacement(args[1]); err != nil {
 			return nil, err
 		}
 		if search == "" && most < 0 {
@@ -409,6 +439,51 @@ func replaceText(name string, most int) func(*evaluator, any, []any) (any, error
 		}
 		return strings.Replace(text, search, replacement, most), nil
 	})
+}
+
+// replaceBy is replaceText with a function that answers for each text found.
+func (e *evaluator) replaceBy(fn closure, text, search string, most int) (any, error) {
+	if search == "" {
+		return nil, fmt.Errorf("replace() needs a text to look for before a function")
+	}
+	if err := e.scanSearch(len(text), search); err != nil {
+		return nil, err
+	}
+	var made strings.Builder
+	begin, position := 0, 0
+	for ; most != 0; most-- {
+		found := strings.Index(text[begin:], search)
+		if found < 0 {
+			break
+		}
+		if err := e.scan(found, copyRate/2); err != nil {
+			return nil, err
+		}
+		position += utf8.RuneCountInString(text[begin : begin+found])
+		found += begin
+		before := e.live
+		answer, err := e.replaceWith(fn, []any{search, float64(position), text})
+		if e.live = before; err != nil {
+			return nil, err
+		}
+		if err := e.holdText(2 * (found - begin + len(answer))); err != nil {
+			return nil, err
+		}
+		if err := e.scan(found-begin+len(answer), copyRate); err != nil {
+			return nil, err
+		}
+		made.WriteString(text[begin:found])
+		made.WriteString(answer)
+		begin, position = found+len(search), position+utf8.RuneCountInString(search)
+	}
+	if begin == 0 {
+		return text, nil
+	}
+	if err := e.holdText(2 * (len(text) - begin)); err != nil {
+		return nil, err
+	}
+	made.WriteString(text[begin:])
+	return made.String(), nil
 }
 
 // scanSearch counts looking for a text in another one of that length.
@@ -637,6 +712,18 @@ func registerLists() {
 		list, err := needList(receiver, "flat")
 		if err != nil {
 			return nil, err
+		}
+		depth := numberOr(args, 0, 1)
+		for depth > 1 && holdsList(list) {
+			flatter, err := e.flatten(list)
+			if err != nil {
+				return nil, err
+			}
+			list, _ = flatter.([]any)
+			depth--
+		}
+		if depth < 1 {
+			return list, nil
 		}
 		return e.flatten(list)
 	})
@@ -954,6 +1041,10 @@ func needed(name string, items itemList) itemList {
 func registerDates() {
 	for _, name := range []string{"format", "toFormat"} {
 		registerE(name, fixed(1), func(e *evaluator, receiver any, args []any) (any, error) {
+			if date, isJSDate := receiver.(*jsDate); isJSDate && date.valid() && name == "format" {
+				// n8n has it for both, and toFormat only for its own dates.
+				receiver = date.local()
+			}
 			date, err := needDate(receiver, name)
 			if err != nil {
 				return nil, err
@@ -1001,6 +1092,9 @@ func registerDates() {
 	})
 	// toISOString is JavaScript's Date method: UTC, milliseconds, `Z`.
 	register("toISOString", fixed(0), func(receiver any, _ []any) (any, error) {
+		if date, isJSDate := receiver.(*jsDate); isJSDate {
+			return date.iso()
+		}
 		date, err := needDate(receiver, "toISOString")
 		if err != nil {
 			return nil, err
@@ -1022,6 +1116,9 @@ func registerDates() {
 		return float64(date.at.Unix()), nil
 	})
 	register("valueOf", fixed(0), func(receiver any, _ []any) (any, error) {
+		if date, isJSDate := receiver.(*jsDate); isJSDate {
+			return date.time, nil
+		}
 		date, err := needDate(receiver, "valueOf")
 		if err != nil {
 			return nil, err
@@ -1031,6 +1128,9 @@ func registerDates() {
 	// toJSON, toUnixInteger and toObject are Luxon's own names for values the
 	// methods above already produce.
 	register("toJSON", fixed(0), func(receiver any, _ []any) (any, error) {
+		if date, isJSDate := receiver.(*jsDate); isJSDate {
+			return date.json(), nil
+		}
 		date, err := needDate(receiver, "toJSON")
 		if err != nil {
 			return nil, err
@@ -1045,6 +1145,10 @@ func registerDates() {
 		return float64(date.at.Unix()), nil
 	})
 	register("toObject", fixed(0), func(receiver any, _ []any) (any, error) {
+		if split, isObject := receiver.(map[string]any); isObject {
+			// What diff() gives for several units.
+			return split, nil
+		}
 		date, err := needDate(receiver, "toObject")
 		if err != nil {
 			return nil, err
@@ -1097,13 +1201,16 @@ func registerDates() {
 		if err != nil {
 			return nil, err
 		}
-		unit := "milliseconds"
 		if len(args) > 1 {
-			if unit, err = e.argument(args[1]); err != nil {
-				return nil, err
+			if units, several := args[1].([]any); several {
+				return e.splitDifference(date.at, other.at, units)
 			}
 		}
-		return float64(unitDuration(date.at.Sub(other.at), unit)), nil
+		unit, err := e.differenceUnit(args)
+		if err != nil {
+			return nil, err
+		}
+		return difference(date.at, other.at, unit), nil
 	})
 	register("isValid", fixed(0), func(receiver any, _ []any) (any, error) {
 		return !isNullish(receiver), nil
@@ -1117,7 +1224,14 @@ func registerCommon() {
 	registerE("toNumber", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
 		return e.number(receiver)
 	})
+	// toBoolean is n8n's extension, which reads what a text says and not that
+	// there is one: `'false'` from a form or a sheet is false.
 	register("toBoolean", fixed(0), func(receiver any, _ []any) (any, error) {
+		if text, isText := receiver.(string); isText {
+			if text == "0" || strings.EqualFold(text, "false") || strings.EqualFold(text, "no") {
+				return false, nil
+			}
+		}
 		return truthy(receiver), nil
 	})
 	registerE("toFixed", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
@@ -1334,26 +1448,39 @@ type dateDuration struct {
 	clock        time.Duration
 }
 
+// add counts whole units on the calendar and what is left of one on the clock,
+// as Luxon does: a day and a half is a day and 12 hours, and half a month 15
+// days.
 func (total *dateDuration) add(amount float64, unit string) {
+	whole, rest := math.Modf(amount)
+	const day = 24 * float64(time.Hour)
+	// Rounded, because 2.3 hours is a hair under 2 hours and 18 minutes as a
+	// float, and would read as 17 minutes and 59.999 seconds.
+	clock := func(length float64) { total.clock += time.Duration(math.Round(length)) }
 	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
 	case "year":
-		total.months += 12 * int(amount)
+		total.months += 12 * int(whole)
+		clock(rest * 365 * day)
 	case "quarter":
-		total.months += 3 * int(amount)
+		total.months += 3 * int(whole)
+		clock(rest * 91 * day)
 	case "month":
-		total.months += int(amount)
+		total.months += int(whole)
+		clock(rest * 30 * day)
 	case "week":
-		total.days += 7 * int(amount)
+		total.days += 7 * int(whole)
+		clock(rest * 7 * day)
 	case "hour":
-		total.clock += time.Duration(amount * float64(time.Hour))
+		clock(amount * float64(time.Hour))
 	case "minute":
-		total.clock += time.Duration(amount * float64(time.Minute))
+		clock(amount * float64(time.Minute))
 	case "second":
-		total.clock += time.Duration(amount * float64(time.Second))
+		clock(amount * float64(time.Second))
 	case "millisecond":
-		total.clock += time.Duration(amount * float64(time.Millisecond))
+		clock(amount * float64(time.Millisecond))
 	default:
-		total.days += int(amount)
+		total.days += int(whole)
+		clock(rest * day)
 	}
 }
 
@@ -1448,27 +1575,144 @@ func boundOf(at time.Time, unit string, end bool) time.Time {
 	}
 }
 
-func unitDuration(duration time.Duration, unit string) float64 {
-	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
-	case "year":
-		return duration.Hours() / (24 * 365)
-	case "quarter":
-		return duration.Hours() / (24 * 91)
-	case "month":
-		return duration.Hours() / (24 * 30)
-	case "week":
-		return duration.Hours() / (24 * 7)
-	case "day":
-		return duration.Hours() / 24
-	case "hour":
-		return duration.Hours()
-	case "minute":
-		return duration.Minutes()
-	case "second":
-		return duration.Seconds()
-	default:
-		return float64(duration.Milliseconds())
+// durationUnits are the units a difference is given in, the largest first.
+var durationUnits = []string{"year", "quarter", "month", "week", "day", "hour", "minute", "second", "millisecond"}
+
+// durationUnit is the unit a name such as `days` or `Day` stands for, or "".
+func durationUnit(name string) string {
+	unit := strings.TrimSuffix(strings.ToLower(name), "s")
+	if slices.Contains(durationUnits, unit) {
+		return unit
 	}
+	return ""
+}
+
+// differenceUnit is the unit the arguments of diff() ask for. Without one, and
+// for a name that is none, it is the millisecond.
+func (e *evaluator) differenceUnit(args []any) (string, error) {
+	if len(args) < 2 || isNullish(args[1]) {
+		return "millisecond", nil
+	}
+	name, err := e.argument(args[1])
+	if err != nil {
+		return "", err
+	}
+	return cmp.Or(durationUnit(name), "millisecond"), nil
+}
+
+// difference is how long it is from one date to a later one, in one unit.
+//
+// A year, a month, a week and a day are counted on the calendar, as Luxon
+// counts them: from 15 January to 15 February is one month, and what is left
+// at the end is a part of the unit it falls in. From a later date to an earlier
+// one it is the same, below zero.
+func difference(at, from time.Time, unit string) float64 {
+	if at.Before(from) {
+		return -difference(from, at, unit)
+	}
+	var step func(count int) time.Time
+	start := from.In(at.Location())
+	elapsed := at.Sub(from)
+	estimate := 0
+	months := func(length int) {
+		estimate = ((at.Year()-start.Year())*12 + int(at.Month()) - int(start.Month())) / length
+		step = func(count int) time.Time { return datetime.AddMonths(start, count*length) }
+	}
+	days := func(length int) {
+		// Not from elapsed, which ends at 292 years.
+		estimate = int((at.Unix()-from.Unix())/(24*60*60)) / length
+		step = func(count int) time.Time { return start.AddDate(0, 0, count*length) }
+	}
+	switch unit {
+	case "year":
+		months(12)
+	case "quarter":
+		months(3)
+	case "month":
+		months(1)
+	case "week":
+		days(7)
+	case "day":
+		days(1)
+	case "hour":
+		return elapsed.Hours()
+	case "minute":
+		return elapsed.Minutes()
+	case "second":
+		return elapsed.Seconds()
+	default:
+		return float64(elapsed.Milliseconds())
+	}
+	// The estimate is off by the part of a unit at either end, or by an hour
+	// that a clock was put back.
+	for range 2 {
+		if step(estimate).After(at) {
+			estimate--
+		} else if !step(estimate + 1).After(at) {
+			estimate++
+		}
+	}
+	reached, next := step(estimate), step(estimate+1)
+	return float64(estimate) + float64(at.Sub(reached))/float64(next.Sub(reached))
+}
+
+// splitDifference is a difference spread over several units, as in one month
+// and three days: `diff(other, ['months', 'days'])`. Every unit but the
+// smallest is whole.
+func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error) {
+	if err := e.charge(len(names)); err != nil {
+		return nil, err
+	}
+	asked := map[string]bool{}
+	for _, name := range names {
+		text, _ := name.(string)
+		unit := durationUnit(text)
+		if unit == "" {
+			return nil, fmt.Errorf("diff() does not know the unit %q", text)
+		}
+		asked[unit] = true
+	}
+	sign := 1.0
+	if at.Before(from) {
+		at, from, sign = from, at, -1
+	}
+	split := map[string]any{}
+	left := len(asked)
+	for _, unit := range durationUnits {
+		if !asked[unit] {
+			continue
+		}
+		left--
+		amount := difference(at, from, unit)
+		if left > 0 {
+			amount = math.Floor(amount)
+			var reached dateDuration
+			reached.add(amount, unit)
+			from = reached.from(from)
+		}
+		// Adding zero turns a negative zero, which JSON writes as -0, into one.
+		split[unit+"s"] = sign*amount + 0
+	}
+	return split, nil
+}
+
+// differenceMember reads a unit off a difference that is asked for right there:
+// `$now.diff(other, 'days').days`. diff() answers with the number itself, so
+// that it can be compared, and the unit it was asked in reads as that number.
+// Any other one is zero, as in Luxon.
+func (e *evaluator) differenceMember(call callNode, amount float64, name string) (any, error) {
+	args, err := e.arguments(call)
+	if err != nil {
+		return nil, err
+	}
+	unit, err := e.differenceUnit(args)
+	if err != nil {
+		return nil, err
+	}
+	if durationUnit(name) == unit {
+		return amount, nil
+	}
+	return 0.0, nil
 }
 
 // sameValueZero is the comparison Array.prototype.includes uses: strict
@@ -1556,8 +1800,20 @@ func writeList(text *strings.Builder, list []any, separator string) {
 			writeList(text, nested, ",")
 			continue
 		}
+		if isNullish(entry) {
+			// `[1, null].join()` is "1,": a list writes nothing for them.
+			continue
+		}
 		text.WriteString(jsString(entry))
 	}
+}
+
+// holdsList is whether a list has another one in it.
+func holdsList(list []any) bool {
+	return slices.ContainsFunc(list, func(entry any) bool {
+		_, nested := entry.([]any)
+		return nested
+	})
 }
 
 // flatten is a list with the entries of the lists in it in their place.
@@ -1652,6 +1908,10 @@ func FunctionNames() []string {
 		if IsCallableRoot(root) {
 			add(root)
 		}
+	}
+	// What `new` makes, and RegExp and Array without it too.
+	for _, name := range []string{"Array", "Date", "RegExp", "Set"} {
+		add(name)
 	}
 	return sortedStrings(names)
 }

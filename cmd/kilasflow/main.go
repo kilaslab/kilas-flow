@@ -825,6 +825,9 @@ func run(args []string) error {
 	variables := repository.NewVariableStore(db.DB)
 	memory := containerMemory(os.DirFS("/sys/fs/cgroup"))
 	runmemory.Container(memory)
+	if roomy := runmemory.CollectLess(machineMemory(os.DirFS("/proc"))); roomy > 0 {
+		log.Debug("the heap may take more memory than it needs", "mebibytes", roomy>>20)
+	}
 	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: finishedHistory(memory)})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
@@ -965,6 +968,7 @@ func run(args []string) error {
 		// How deep one tenant's queue may grow from webhook deliveries before
 		// the next is refused with 429 (execution.max_queued_per_tenant).
 		MaxQueuedPerTenant: cfg.Execution.MaxQueuedPerTenant,
+		WaitingRuns:        cfg.WaitingRuns(),
 		// Named so a called workflow starts from its sub-workflow trigger and
 		// not from a webhook or schedule it also happens to carry.
 		SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,

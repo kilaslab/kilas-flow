@@ -22,6 +22,11 @@ describe('expression completions', () => {
 		expect(completions.map((candidate) => candidate.insert)).not.toContain(" $('Billing') ");
 	});
 
+	it('offers what is made with new as it is written', () => {
+		setExpressionGrammar({ roots: ['$json'], functions: ['Date', 'toISODate'] });
+		expect(expressionCompletions('date').map((candidate) => candidate.insert)).toEqual(['new Date()', 'toISODate()']);
+	});
+
 	it("escapes a quote or a backslash in a node's name, so the inserted expression still parses", () => {
 		setExpressionGrammar({ roots: ['$json'], functions: [] });
 		const inserts = expressionCompletions('', { nodeNames: ["Bob's API", 'a\\b'] }).map((candidate) => candidate.insert);

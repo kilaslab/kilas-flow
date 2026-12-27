@@ -348,21 +348,13 @@ func TestSimpleVectorStoreImportsOntoTheInternalStoreInEveryMode(t *testing.T) {
 		t.Errorf("Load Store query = %#v, want the prompt's expression", query)
 	}
 
-	dropped, promptNamed := false, false
-	defer func() {
-		if !promptNamed {
-			t.Error("the prompt's expression is not reported, and the store does not evaluate it")
-		}
-	}()
+	dropped := false
 	for _, issue := range result.Unsupported {
 		if strings.Contains(issue.Reason, "held back") {
 			t.Errorf("an edge was held back: %s", issue.Reason)
 		}
-		// The store embeds its query as it is written, so the prompt's
-		// expression is carried and has to be said.
 		if issue.NodeName == "Load Store" && issue.Field == "prompt" {
-			promptNamed = issue.Severity == n8n.SeverityBlocking
-			continue
+			t.Errorf("the store evaluates its prompt, and the report says %q", issue.Reason)
 		}
 		// The Ollama credential is the one thing that cannot come along: every
 		// n8n credential imports unbound.

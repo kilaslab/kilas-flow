@@ -113,6 +113,12 @@ type NodeDefinition struct {
 	// at run time or from a dry run, names the field the author sees. Nil
 	// names nothing, and the stored path is used.
 	ParameterLabel func(parameters map[string]any, typeVersion TypeVersion, path []any) string
+	// Withheld names the parameter that keeps the tenant this catalogue was
+	// narrowed to from running a node so configured, and says why; both are ""
+	// when nothing does. It is how a node the tenant may use is refused in the
+	// one configuration it may not: a Sort with a JavaScript comparator, where
+	// scripts are off. Nil withholds nothing.
+	Withheld func(parameters map[string]any, typeVersion TypeVersion) (key, reason string)
 	// WebhookPathParameter is the parameter key holding this trigger's route
 	// label, when it declares an inbound webhook.
 	//
@@ -230,7 +236,7 @@ const (
 	ErrorInvalidTopology  ErrorCode = "workflow.invalid_topology"
 	ErrorUnknownNode      ErrorCode = "node.unknown_type"
 	ErrorUnknownVersion   ErrorCode = "node.unknown_version"
-	ErrorNodeNotAvailable ErrorCode = "node.not_available" // a registered type scoped to other tenants; see RestrictedCatalog
+	ErrorNodeNotAvailable ErrorCode = "node.not_available" // a registered type scoped to other tenants, or a script the tenant may not run; see RestrictedCatalog and NodeDefinition.Withheld
 	ErrorUnknownPort      ErrorCode = "port.unknown"
 	ErrorIncompatiblePort ErrorCode = "port.incompatible"
 	// Named separately from ErrorUnknownPort on purpose: "this port is full",
@@ -438,6 +444,17 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 			Pinned:      pinned,
 			Definition:  cloneNodeDefinition(definition),
 		})
+		// Asked before the disabled check, as a type the tenant may not use is
+		// refused on a disabled node too.
+		if definition.Withheld != nil {
+			if key, reason := definition.Withheld(node.Parameters, node.TypeVersion); key != "" {
+				issues.add(ValidationError{
+					Code: ErrorNodeNotAvailable, Path: fmt.Sprintf("/nodes/%d/parameters/%s", index, key), NodeID: node.ID,
+					Message: reason,
+				})
+				continue
+			}
+		}
 		// A disabled node is never invoked, so what it would need in order to
 		// run is not a reason to refuse the workflow: n8n imports routinely
 		// carry a switched-off Gmail or HTTP node whose credential is long

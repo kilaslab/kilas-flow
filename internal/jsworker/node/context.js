@@ -7,7 +7,7 @@
 //
 //   - it makes a bare V8 VM look like the one goja gives the runtime: what
 //     goja does not have is taken away, and the Buffer, URL and
-//     URLSearchParams that goja_nodejs provides there are defined;
+//     URLSearchParams that a script has there are defined;
 //   - it stands between the VM and the runner (runner.js), which lives in
 //     Node's own realm. An object of that realm would hand a script Node's
 //     own constructors, so none is ever given to code: the runner answers in

@@ -851,3 +851,34 @@ func TestToolFamilyDefinitions(t *testing.T) {
 		t.Error("parser with an unknown schema type was accepted")
 	}
 }
+
+// TestIntermediateStepsKeepTheirOwnAnswers: some servers number their calls
+// anew on every turn, so an id alone does not say which answer is a call's.
+func TestIntermediateStepsKeepTheirOwnAnswers(t *testing.T) {
+	t.Parallel()
+	provider := scriptProvider(t, []string{
+		assistantToolCalls(`{"name":"calculator","arguments":"{\"expression\":\"1+1\"}"}`),
+		assistantToolCalls(`{"name":"calculator","arguments":"{\"expression\":\"2+2\"}"}`),
+		assistantAnswer("done"),
+	})
+	output, err := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil).Execute(context.Background(),
+		agentIR(t, map[string]any{"prompt": "Add", "returnIntermediateSteps": true}),
+		workflow.NodeInput{
+			"main": {{JSON: map[string]any{}}}, "model": {modelItem(provider.URL)},
+			"tools": {toolItem(map[string]any{
+				"kind": "calculator", "name": "calculator", "description": "Adds.", "nodeName": "Calculator",
+				"parameters": map[string]any{"expression": ""},
+			})},
+		}, engine.Request{Credentials: agentCredentials(), Execution: agentExecution(), Events: func(engine.NodeEvent) {}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	encoded, _ := json.Marshal(output[0][0].JSON["intermediateSteps"])
+	var steps []struct{ Observation string }
+	if err := json.Unmarshal(encoded, &steps); err != nil || len(steps) != 2 {
+		t.Fatalf("intermediateSteps = %s, %v, want two steps", encoded, err)
+	}
+	if !strings.Contains(steps[0].Observation, "2") || !strings.Contains(steps[1].Observation, "4") {
+		t.Errorf("observations = %q and %q, want 2 and 4", steps[0].Observation, steps[1].Observation)
+	}
+}

@@ -88,7 +88,7 @@ A loop goes back to an earlier node. It must pass through one of these:
 
 | Through | Use it to | Most passes in a run |
 | --- | --- | --- |
-| **Loop Over Items** | Work through a list in batches | No limit |
+| **Loop Over Items** | Work through a list in batches | 10,000, or the node's *Maximum iterations* |
 | **Wait** | Ask a service again until it is ready | 100 |
 | **IF** or **Switch** with a branch that leaves the loop | Repeat until a check passes, or fetch the next page | 100 for each node |
 | **Database Transaction** | [Save several database steps together](/guides/transactions/) | 100 |
@@ -150,13 +150,19 @@ has not ended cannot be retried (`409`).
 | [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout) | 2 minutes | One run, unless its workflow has a limit of its own. Waiting does not count. |
 | `settings.executionTimeout` in the workflow | none | The same, in seconds. A negative number means no limit. |
 | [`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout) | 1 hour | The longest limit a workflow can choose |
-| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs at the same time in one server process |
+| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs that work at the same time in one server process |
 
 Change the workflow's limit under **Execution timeout** in **Workflow settings**. The server
 reads its own settings at start.
 
 A sub-workflow that another one waits for ends at its own limit, or with the workflow that
 called it, whichever comes first.
+
+A run with little data that waits for an HTTP Request step or an AI model leaves its place to the next
+one after a moment, so slow services do not hold up other workflows. One server process has several
+hundred such runs under way at most, and fewer with little memory. Other steps keep the place of their
+run, and so does everything inside a transaction. If you set `execution.max_concurrent` yourself, runs
+that wait count as well. Set it if a service of yours cannot take many calls at once.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. On a busy server, small runs go [before older ones with much

@@ -58,6 +58,29 @@ describe('validateExpressionShape', () => {
 	});
 });
 
+describe('validateExpressionShape, on what else JavaScript writes', () => {
+	const served = { roots: ['$json', '$input', '$items', '$('], functions: ['$if', '$ifEmpty', 'Date', 'RegExp', 'Set', 'map', 'replace', 'getTime', 'toISOString', 'test', 'join', 'entries'] };
+
+	it('reads no function in a string, a regular expression or a comment', () => {
+		setExpressionGrammar(served);
+		expect(validateExpressionShape('{{ $json.s.replace(/foo(bar)|\\{\\{baz(1)}}/g, "call me(now)") }}')).toBe(null);
+		expect(validateExpressionShape("{{ $json.a /* then() */ + `x.y(1) ${$json.b}` // done()\n }}")).toBe(null);
+		expect(validateExpressionShape('{{ `${$json.a.hack()}` }}')).toContain('hack()');
+	});
+
+	it('knows the functions that begin with a $, new, and names of the expression itself', () => {
+		setExpressionGrammar(served);
+		expect(validateExpressionShape("{{ $if($json.a, 'yes', 'no') }}")).toBe(null);
+		expect(validateExpressionShape('{{ new Date($json.when).getTime() }}')).toBe(null);
+		expect(validateExpressionShape('{{ [...new Set($json.tags)].join() }}')).toBe(null);
+		expect(validateExpressionShape('{{ (() => { const twice = n => n * 2; if ($json.a) { return (twice(2)); } return 0; })() }}')).toBe(null);
+		expect(validateExpressionShape('{{ (() => { const all = x => [x]; return [...all(1), ...typeof ($json.a), ...$json.b.map(function (x) { return x })]; })() }}')).toBe(null);
+		expect(validateExpressionShape('{{ [...nope($json.a)] }}')).toContain('nope()');
+		expect(validateExpressionShape('{{ new URL($json.u) }}')).toContain('URL()');
+		expect(validateExpressionShape('{{ $nope($json.a) }}')).toContain('$nope(');
+	});
+});
+
 describe('referencedNodeNames', () => {
 	it('reads every reference form, in both quote styles', () => {
 		expect(referencedNodeNames(`{{ $('Fetch').item.json.id }}`)).toEqual(['Fetch']);

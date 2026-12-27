@@ -1036,6 +1036,7 @@ func (c *compiler) compileSwitchStatement(v *ast.SwitchStatement, needResult boo
 	}
 
 	var enter *enterBlock
+	var enterAt int
 	var db *binding
 	if scopeDeclared {
 		c.block = &block{
@@ -1044,6 +1045,7 @@ func (c *compiler) compileSwitchStatement(v *ast.SwitchStatement, needResult boo
 			needResult: needResult,
 		}
 		enter = &enterBlock{}
+		enterAt = len(c.p.code)
 		c.emit(enter)
 		// create anonymous variable for the discriminant
 		bindings := c.scope.bindings
@@ -1116,7 +1118,17 @@ func (c *compiler) compileSwitchStatement(v *ast.SwitchStatement, needResult boo
 	}
 	if enter != nil {
 		c.leaveScopeBlock(enter)
-		enter.stackSize--
+		if c.scope.dynLookup {
+			// A direct eval put all variables in the stash, so the discriminant
+			// has to move there from the stack, as the value of a catch does.
+			c.p.code[enterAt] = &enterCatchBlock{
+				names:     enter.names,
+				stashSize: enter.stashSize,
+				stackSize: enter.stackSize,
+			}
+		} else {
+			enter.stackSize--
+		}
 		c.popScope()
 	}
 	c.leaveBlock()
