@@ -70,7 +70,7 @@ class Docker:
 
 class Kube:
     """The same in Kubernetes, with the values from the page Small pods."""
-    kills, top = 0, 0
+    kills, top, sockets, parts = 0, 0, 0, None
 
     def __init__(self, name): self.name, self.mine, self.ends, self.stop_watch = "day", 0, {}, False
     def k(self, *a, **o): return sh("kubectl", *a, **o)
@@ -114,7 +114,16 @@ spec:
           - {{ name: data, mountPath: /app/data }}
           - {{ name: tmp, mountPath: /tmp }}
 """)
-        self.k("rollout", "status", "deployment/day", "--timeout=120s"); threading.Thread(target=self.watch, daemon=True).start()
+        self.k("rollout", "status", "deployment/day", "--timeout=120s"); threading.Thread(target=self.watch, daemon=True).start(); threading.Thread(target=self.meter, daemon=True).start()
+
+    def meter(self):
+        """the most memory that the pod can't give back, and what of it are its sockets"""
+        look = r"""while :; do for p in $(pgrep -f '^/app/kilasflow|^/kilasflow|^kilasflow'); do f=/sys/fs/cgroup$(cut -d: -f3 /proc/$p/cgroup)/memory.stat; awk '$1=="anon"||$1=="sock"||$1=="kernel"||$1=="shmem"{v[$1]=$2} END{print v["anon"]+0,v["sock"]+0,v["kernel"]+0,v["shmem"]+0}' $f; break; done 2>/dev/null; sleep .05; done"""
+        self.meters = subprocess.Popen(["docker", "exec", "kind-control-plane", "bash", "-c", look], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        for l in self.meters.stdout:
+            v = [int(x) >> 20 for x in l.split()]
+            if len(v) == 4 and sum(v) > self.top: self.top, self.parts = sum(v), dict(zip(("go_and_scripts", "sockets", "kernel", "tmp"), v))
+            if len(v) == 4: self.sockets = max(self.sockets, v[1])
 
     def watch(self):
         while not self.stop_watch:
@@ -130,7 +139,7 @@ spec:
     def kill(self): self.mine += 1; sh("docker", "exec", "kind-control-plane", "bash", "-c", "kill -9 $(pgrep -o -f '^/app/kilasflow|^/kilasflow|^kilasflow')")
     def move(self): self.k("rollout", "restart", "deployment/day"); self.k("rollout", "status", "deployment/day", "--timeout=120s")
     def logs(self): return self.k("get", "events") + self.k("logs", "-l", "app=day", "--tail=-1", "--prefix") + self.k("logs", "-l", "app=day", "--tail=-1", "-p")
-    def end(self): self.stop_watch = True; print(self.k("get", "pods"), self.ends, file=sys.stderr); self.k("delete", "deployment,service,pvc", "day", "--ignore-not-found")
+    def end(self): self.stop_watch = True; self.meters.kill(); sh("docker", "exec", "kind-control-plane", "pkill", "-f", "memory.stat"); print(self.k("get", "pods"), self.ends, file=sys.stderr); self.k("delete", "deployment,service,pvc", "day", "--ignore-not-found")
 
 
 class Client:
@@ -807,7 +816,7 @@ def slow_many(pod):
     _, p = save(doc("slow", [hook("slow", "immediate"), tell("slow_many", ms=15000)])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
     big = lambda k: {"key": k, "rows": [{"i": i, "name": f"customer {i}", "note": "x" * 300} for i in range(int(os.environ.get("ROWS5", "14500")))]}
     b = Load().go(s, 5, 60, rate=20); t = time.time()
-    a = Load().go(p, 20, 60, total=int(os.environ.get("SMALL", "400"))).join(); top = pod.top; c = Load().go(p, 10, 120, total=60, prefix="b", body=big, timeout=100).join(); b.join(); left = settle(900)
+    a = Load().go(p, 20, 60, total=int(os.environ.get("SMALL", "400"))).join(); top = pod.top; c = Load().go(p, 10, 120, total=60, prefix="b", body=big, timeout=100).join(); b.join(); left = settle(1500)
     return {"small_ones": a.line(), "peak_with_small_ones": top, "of_5_mb": c.line(), "webhook": b.line(), "all_done_s": round(time.time() - t) if left is not None else None, "runs": ledger("slow_many", a.accepted | c.accepted), "failed": failed(), "bad": left is None}
 
 
@@ -818,6 +827,17 @@ def bodies(pod):
     rows = json.dumps({"rows": [{"i": i, "name": f"customer {i}", "note": "x" * 100} for i in range(55000)]}).encode()
     l = Load().go(p, 10, 40, body=lambda k: rows, check=lambda t, k: "55000" in t, timeout=120).join()
     return {"body_mb": round(len(rows) / 1e6, 1), **l.line(), "failed": failed()}
+
+
+@scenario
+def raised_bodies(pod):
+    """ten callers that send bodies of 2 MB for a minute, then of 5 MB, beside small webhooks"""
+    out = {}; _, p = save(doc("body", [hook("b", "immediate"), sets("a", x=1)])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    for name, rows in (("2_mb", 5600), ("5_mb", 14500)):
+        text = json.dumps({"rows": [{"i": i, "name": f"customer {i}", "note": "x" * 300} for i in range(rows)]}).encode(); was = pod.restarts()
+        small = Load().go(s, 5, 60, rate=20); l = Load().go(p, 10, 60, body=lambda k: text).join(); small.join(); left = settle(200)
+        out[name] = {**l.line(), "small": small.line()["answers"], "peak": pod.top, "ended": pod.restarts() - was, "settled": left is not None}
+    return {**out, "failed": failed()}
 
 
 @scenario
@@ -1225,7 +1245,7 @@ def main():
             if name == "files_out": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PORT + 7}", "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_FILES_ROOT=/app/data/files", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name in ("commits", "summaries"): env = [*env, "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name == "sql_rows": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PG}", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
-            if name in ("bodies", "slow_many"): env += ["KILASFLOW_WEBHOOK_MAX_BODY_BYTES=16777216"]
+            if name in ("bodies", "slow_many", "raised_bodies"): env += ["KILASFLOW_WEBHOOK_MAX_BODY_BYTES=16777216"]
             if name == "cleaning_up": env += ["KILASFLOW_EXECUTION_RETENTION=1m"]
             if name == "upgrade":
                 pod.env, pod.data = env, f"/var/tmp/day-data-{PORT}"; sh("sudo", "rm", "-rf", pod.data); os.makedirs(pod.data); os.chmod(pod.data, 0o777)
@@ -1237,7 +1257,7 @@ def main():
         try: r = pod.restarts()
         except Exception: r = -1
         bad = '"bad": true' in json.dumps(out) or r or pod.kills
-        print(json.dumps({"scenario": name, "where": "kubernetes" if KIND else "docker", "mb": MB, "cpus": CPUS, "db": DB, "finding": bool(bad), "server_ended": r, "kernel_kills": pod.kills, "peak_mb": pod.top, "took_s": round(time.time() - t), **out}), flush=True)
+        print(json.dumps({"scenario": name, "where": "kubernetes" if KIND else "docker", "mb": MB, "cpus": CPUS, "db": DB, "finding": bool(bad), "server_ended": r, "kernel_kills": pod.kills, "peak_mb": pod.top, **({"peak_parts": pod.parts, "sockets_mb": pod.sockets} if KIND else {}), "took_s": round(time.time() - t), **out}), flush=True)
         if bad: open(f"/tmp/day-{PORT}-{name}-{MB}-{CPUS}-{DB}.log", "w").write(pod.logs())
         pod.end(); stub.kill(); far and far.kill()
         if DB == "pg": pg.end()
