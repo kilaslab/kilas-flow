@@ -27,6 +27,9 @@ var nested = map[string][3]string{
 	"tagged":         {"f`${", "1", "}`"},
 	"not":            {"!", "1", ""},
 	"typeof":         {"typeof ", "1", ""},
+	"await":          {"await ", "1", ""},
+	"yield":          {"yield ", "1", ""},
+	"sum":            {"1+(", "1", ")"},
 	"minus":          {"- ", "1", ""},
 	"increment":      {"++ ", "a", ""},
 	"new":            {"new ", "A", ""},
@@ -84,6 +87,10 @@ func source(name string, levels int) string {
 	case "increment", "let array", "bare class":
 		// Not valid, but what comes first is read all the same.
 		return "(" + text + ")"
+	case "await":
+		return "async function f() { " + text + " }"
+	case "yield":
+		return "function* f() { " + text + " }"
 	case "array pattern", "object pattern":
 		return "let " + text + " = 1"
 	}
