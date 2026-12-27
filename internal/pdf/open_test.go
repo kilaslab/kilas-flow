@@ -7,22 +7,6 @@ import (
 	"testing"
 )
 
-// TestOpenMissingFile guards against the regression where os.Open failing
-// used to call f.Close() on a nil *os.File, turning a simple "file not
-// found" into a nil-pointer panic.
-func TestOpenMissingFile(t *testing.T) {
-	f, r, err := Open("testdata/does-not-exist.pdf")
-	if err == nil {
-		t.Fatal("expected error opening missing file, got nil")
-	}
-	if f != nil {
-		t.Fatal("expected nil *os.File on open failure")
-	}
-	if r != nil {
-		t.Fatal("expected nil *Reader on open failure")
-	}
-}
-
 func TestNewReaderRejectsInvalidHeader(t *testing.T) {
 	data := []byte("this is not a pdf at all")
 	_, err := NewReader(bytes.NewReader(data), int64(len(data)))
@@ -87,13 +71,13 @@ func TestNewReaderEncryptedStopsOnEmptyPassword(t *testing.T) {
 
 func TestEnsureXrefLen(t *testing.T) {
 	var table []xref
-	table = ensureXrefLen(table, 3)
+	table = (*meter)(nil).ensureXrefLen(table, 3)
 	if len(table) != 4 || cap(table) < 4 {
 		t.Fatalf("len/cap = %d/%d, want len 4", len(table), cap(table))
 	}
 	table[3] = xref{ptr: objptr{id: 3}}
 	// Already-large-enough table is returned unchanged.
-	table2 := ensureXrefLen(table, 1)
+	table2 := (*meter)(nil).ensureXrefLen(table, 1)
 	if len(table2) != len(table) || table2[3].ptr.id != 3 {
 		t.Fatal("ensureXrefLen mutated an already-sufficient table")
 	}

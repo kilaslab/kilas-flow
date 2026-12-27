@@ -48,22 +48,17 @@ func buildUnterminatedArrayPDF() []byte {
 // io.EOF objects forever, allocating memory without bound.
 func TestUnterminatedArrayTerminates(t *testing.T) {
 	data := buildUnterminatedArrayPDF()
-	r, err := NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		t.Fatalf("NewReader: %v", err)
-	}
-
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		// The extracted text is irrelevant; the call just has to return.
-		r.GetPlainText()
+		_, _, _ = Text(data, Limits{})
 	}()
 
 	select {
 	case <-done:
 		// ok: extraction terminated
 	case <-time.After(5 * time.Second):
-		t.Fatal("GetPlainText did not return within 5s: readArray is looping on io.EOF at end of a truncated content stream")
+		t.Fatal("Text did not return within 5s: readArray is looping on io.EOF at end of a truncated content stream")
 	}
 }

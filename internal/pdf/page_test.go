@@ -1,8 +1,6 @@
 package pdf
 
 import (
-	"reflect"
-	"sort"
 	"testing"
 )
 
@@ -90,83 +88,6 @@ func TestCmapDecodeBFChar(t *testing.T) {
 	}
 }
 
-func TestMatrixMul(t *testing.T) {
-	m := matrix{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}
-	if got := ident.mul(m); got != m {
-		t.Fatalf("ident.mul(m) = %v, want %v", got, m)
-	}
-	if got := m.mul(ident); got != m {
-		t.Fatalf("m.mul(ident) = %v, want %v", got, m)
-	}
-
-	a := matrix{{1, 0, 0}, {0, 1, 0}, {2, 3, 1}}
-	b := matrix{{1, 0, 0}, {0, 1, 0}, {5, 7, 1}}
-	want := matrix{{1, 0, 0}, {0, 1, 0}, {7, 10, 1}}
-	if got := a.mul(b); got != want {
-		t.Fatalf("a.mul(b) = %v, want %v", got, want)
-	}
-}
-
-func TestTextVerticalSort(t *testing.T) {
-	x := TextVertical{
-		{Y: 10, X: 5, S: "a"},
-		{Y: 20, X: 1, S: "b"},
-		{Y: 10, X: 2, S: "c"},
-	}
-	sort.Sort(x)
-	var got []string
-	for _, t := range x {
-		got = append(got, t.S)
-	}
-	want := []string{"b", "c", "a"} // topmost Y first, then leftmost X
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("sorted order = %v, want %v", got, want)
-	}
-}
-
-func TestTextHorizontalSort(t *testing.T) {
-	x := TextHorizontal{
-		{X: 5, Y: 10, S: "a"},
-		{X: 1, Y: 20, S: "b"},
-		{X: 5, Y: 30, S: "c"},
-	}
-	sort.Sort(x)
-	var got []string
-	for _, t := range x {
-		got = append(got, t.S)
-	}
-	want := []string{"b", "c", "a"} // leftmost X first, then topmost Y
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("sorted order = %v, want %v", got, want)
-	}
-}
-
-func TestFontAccessors(t *testing.T) {
-	f := Font{V: testValue(dict{
-		name("BaseFont"):  name("Helvetica"),
-		name("FirstChar"): int64(32),
-		name("LastChar"):  int64(33),
-		name("Widths"):    array{int64(250), int64(500)},
-	})}
-
-	if f.BaseFont() != "Helvetica" {
-		t.Fatalf("BaseFont() = %q, want Helvetica", f.BaseFont())
-	}
-	if f.FirstChar() != 32 || f.LastChar() != 33 {
-		t.Fatalf("FirstChar/LastChar = %d/%d, want 32/33", f.FirstChar(), f.LastChar())
-	}
-	want := []float64{250, 500}
-	if got := f.Widths(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Widths() = %v, want %v", got, want)
-	}
-	if f.Width(32) != 250 || f.Width(33) != 500 {
-		t.Fatal("Width() returned wrong value for in-range code")
-	}
-	if f.Width(31) != 0 || f.Width(34) != 0 {
-		t.Fatal("Width() should return 0 for out-of-range code")
-	}
-}
-
 func TestFontEncoderCaches(t *testing.T) {
 	f := &Font{V: testValue(dict{name("Encoding"): name("WinAnsiEncoding")})}
 	e1 := f.Encoder()
@@ -176,29 +97,5 @@ func TestFontEncoderCaches(t *testing.T) {
 	}
 	if e1 != e2 {
 		t.Fatal("Encoder() returned different instances; caching is broken")
-	}
-}
-
-func TestBuildOutline(t *testing.T) {
-	entry := testValue(dict{
-		name("Title"): "Root",
-		name("First"): dict{
-			name("Title"): "Chapter 1",
-			name("Next"): dict{
-				name("Title"): "Chapter 2",
-			},
-		},
-	})
-
-	got := buildOutline(entry)
-	want := Outline{
-		Title: "Root",
-		Child: []Outline{
-			{Title: "Chapter 1"},
-			{Title: "Chapter 2"},
-		},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("buildOutline = %+v, want %+v", got, want)
 	}
 }

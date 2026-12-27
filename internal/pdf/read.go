@@ -69,7 +69,6 @@ import (
 	"encoding/ascii85"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strconv"
 )
@@ -86,6 +85,10 @@ type Reader struct {
 	trailerptr objptr
 	key        []byte
 	useAES     bool
+	meter      *meter
+	loading    int // how many objects are being read, each for the one before
+	top        *branch
+	branches   map[objptr]*branch
 }
 
 type xref struct {
@@ -93,26 +96,6 @@ type xref struct {
 	inStream bool
 	stream   objptr
 	offset   int64
-}
-
-// Open opens a file for reading.
-func Open(file string) (*os.File, *Reader, error) {
-	f, err := os.Open(file)
-	if err != nil {
-		// f is nil here; calling f.Close() would panic.
-		return nil, nil, err
-	}
-	fi, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, nil, err
-	}
-	reader, err := NewReader(f, fi.Size())
-	if err != nil {
-		f.Close()
-		return nil, nil, err
-	}
-	return f, reader, err
 }
 
 // NewReader opens a file for reading, using the data in f with the given total size.
@@ -125,10 +108,16 @@ func NewReader(f io.ReaderAt, size int64) (*Reader, error) {
 // to try. If pw returns the empty string, NewReaderEncrypted stops trying to decrypt
 // the file and returns an error.
 func NewReaderEncrypted(f io.ReaderAt, size int64, pw func() string) (r *Reader, err error) {
+	return newReader(f, size, pw, nil)
+}
+
+func newReader(f io.ReaderAt, size int64, pw func() string, meter *meter) (r *Reader, err error) {
 	defer func() {
 		if x := recover(); x != nil {
 			r = nil
-			if e, ok := x.(error); ok {
+			if limit, ok := x.(stopped); ok {
+				err = limit.err
+			} else if e, ok := x.(error); ok {
 				err = e
 			} else {
 				err = fmt.Errorf("malformed PDF: %v", x)
@@ -137,14 +126,14 @@ func NewReaderEncrypted(f io.ReaderAt, size int64, pw func() string) (r *Reader,
 	}()
 
 	buf := make([]byte, 10)
-	f.ReadAt(buf, 0)
+	_, _ = f.ReadAt(buf, 0)
 	if !bytes.HasPrefix(buf, []byte("%PDF-1.")) || buf[7] < '0' || buf[7] > '7' || buf[8] != '\r' && buf[8] != '\n' {
 		return nil, fmt.Errorf("not a PDF file: invalid header")
 	}
 	end := size
 	const endChunk = 100
 	buf = make([]byte, endChunk)
-	f.ReadAt(buf, end-endChunk)
+	_, _ = f.ReadAt(buf, end-endChunk)
 	for len(buf) > 0 && buf[len(buf)-1] == '\n' || buf[len(buf)-1] == '\r' {
 		buf = buf[:len(buf)-1]
 	}
@@ -158,11 +147,12 @@ func NewReaderEncrypted(f io.ReaderAt, size int64, pw func() string) (r *Reader,
 	}
 
 	r = &Reader{
-		f:   f,
-		end: end,
+		f:     f,
+		end:   end,
+		meter: meter,
 	}
 	pos := end - endChunk + int64(i)
-	b := newBuffer(io.NewSectionReader(f, pos, end-pos), pos)
+	b := r.buffer(io.NewSectionReader(f, pos, end-pos), pos)
 	if b.readToken() != keyword("startxref") {
 		return nil, fmt.Errorf("malformed PDF file: missing startxref")
 	}
@@ -170,7 +160,7 @@ func NewReaderEncrypted(f io.ReaderAt, size int64, pw func() string) (r *Reader,
 	if !ok {
 		return nil, fmt.Errorf("malformed PDF file: startxref not followed by integer")
 	}
-	b = newBuffer(io.NewSectionReader(r.f, startxref, r.end-startxref), startxref)
+	b = r.buffer(io.NewSectionReader(r.f, startxref, r.end-startxref), startxref)
 	xref, trailerptr, trailer, err := readXref(r, b)
 	if err != nil {
 		return nil, err
@@ -205,6 +195,13 @@ func (r *Reader) Trailer() Value {
 	return Value{r, r.trailerptr, r.trailer}
 }
 
+// buffer reads r's tokens from rd, and counts what they take.
+func (r *Reader) buffer(rd io.Reader, offset int64) *buffer {
+	b := newBuffer(rd, offset)
+	b.meter = r.meter
+	return b
+}
+
 func readXref(r *Reader, b *buffer) ([]xref, objptr, dict, error) {
 	tok := b.readToken()
 	if tok == keyword("xref") {
@@ -222,12 +219,18 @@ func readXref(r *Reader, b *buffer) ([]xref, objptr, dict, error) {
 // positioned at the start of each previous section and must return that
 // section's own /Prev entry (or nil) to continue the chain.
 func readPrevXrefs(r *Reader, first object, parse func(b *buffer) (object, error)) error {
+	read := map[int64]bool{}
 	for prev := first; prev != nil; {
 		off, ok := prev.(int64)
 		if !ok {
 			return fmt.Errorf("malformed PDF: xref Prev is not integer: %v", prev)
 		}
-		b := newBuffer(io.NewSectionReader(r.f, off, r.end-off), off)
+		if read[off] {
+			return fmt.Errorf("malformed PDF: xref Prev leads back to itself")
+		}
+		read[off] = true
+		r.meter.keeps(entrySize)
+		b := r.buffer(io.NewSectionReader(r.f, off, r.end-off), off)
 		next, err := parse(b)
 		if err != nil {
 			return err
@@ -255,6 +258,10 @@ func readXrefStream(r *Reader, b *buffer) ([]xref, objptr, dict, error) {
 	if !ok {
 		return nil, objptr{}, nil, fmt.Errorf("malformed PDF: xref stream missing Size")
 	}
+	if size < 0 || size > maxObjects {
+		return nil, objptr{}, nil, fmt.Errorf("malformed PDF: xref stream of %d objects", size)
+	}
+	r.meter.keeps(size * entrySize)
 	table := make([]xref, size)
 
 	table, err := readXrefStreamData(r, strm, table, size)
@@ -313,7 +320,7 @@ func readXrefStreamData(r *Reader, strm stream, table []xref, size int64) ([]xre
 	var w []int
 	for _, x := range ww {
 		i, ok := x.(int64)
-		if !ok || int64(int(i)) != i {
+		if !ok || i < 0 || i > maxFieldWidth {
 			return nil, fmt.Errorf("invalid W array %v", objfmt(ww))
 		}
 		w = append(w, int(i))
@@ -327,6 +334,9 @@ func readXrefStreamData(r *Reader, strm stream, table []xref, size int64) ([]xre
 	for _, wid := range w {
 		wtotal += wid
 	}
+	if wtotal > maxFieldWidth {
+		return nil, fmt.Errorf("invalid W array %v", objfmt(ww))
+	}
 	buf := make([]byte, wtotal)
 	data := v.Reader()
 	for len(index) > 0 {
@@ -337,6 +347,7 @@ func readXrefStreamData(r *Reader, strm stream, table []xref, size int64) ([]xre
 		}
 		index = index[2:]
 		for i := 0; i < int(n); i++ {
+			r.meter.does(wtotal + 1)
 			_, err := io.ReadFull(data, buf)
 			if err != nil {
 				return nil, fmt.Errorf("error reading xref stream: %v", err)
@@ -348,7 +359,7 @@ func readXrefStreamData(r *Reader, strm stream, table []xref, size int64) ([]xre
 			v2 := decodeInt(buf[w[0] : w[0]+w[1]])
 			v3 := decodeInt(buf[w[0]+w[1] : w[0]+w[1]+w[2]])
 			x := int(start) + i
-			table = ensureXrefLen(table, x)
+			table = r.meter.ensureXrefLen(table, x)
 			if table[x].ptr != (objptr{}) {
 				continue
 			}
@@ -380,10 +391,14 @@ func decodeInt(b []byte) int {
 // ensureXrefLen grows table, if needed, so that table[x] is a valid element.
 // The previous idiom (repeatedly append(table[:cap(table)], xref{})) was
 // correct but hard to follow, so this replaces it with an explicit resize.
-func ensureXrefLen(table []xref, x int) []xref {
+func (meter *meter) ensureXrefLen(table []xref, x int) []xref {
 	if x < len(table) {
 		return table
 	}
+	if x >= maxObjects {
+		panic(fmt.Errorf("malformed PDF: object %d", x))
+	}
+	meter.keeps(int64(x-len(table)+1) * entrySize)
 	return append(table, make([]xref, x-len(table)+1)...)
 }
 
@@ -450,7 +465,7 @@ func readXrefTableData(b *buffer, table []xref) ([]xref, error) {
 				return nil, fmt.Errorf("malformed xref table")
 			}
 			x := int(start) + i
-			table = ensureXrefLen(table, x)
+			table = b.meter.ensureXrefLen(table, x)
 			if alloc == "n" && table[x].offset == 0 {
 				table[x] = xref{ptr: objptr{uint32(x), uint16(gen)}, offset: int64(off)}
 			}
@@ -750,11 +765,18 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 		if xref.ptr != ptr || !xref.inStream && xref.offset == 0 {
 			return Value{}
 		}
+		if r.loading++; r.loading > maxLoading {
+			panic("objects that need each other to be read")
+		}
+		defer func() { r.loading-- }()
 		var obj object
 		if xref.inStream {
 			strm := r.resolve(parent, xref.stream)
 		Search:
-			for {
+			for chain := 0; ; chain++ {
+				if chain > maxChain {
+					panic("cannot find object in stream")
+				}
 				if strm.Kind() != Stream {
 					panic("not a stream")
 				}
@@ -766,9 +788,9 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 				if first == 0 {
 					panic("missing First")
 				}
-				b := newBuffer(strm.Reader(), 0)
+				b := r.buffer(strm.Reader(), 0)
 				b.allowEOF = true
-				for i := 0; i < n; i++ {
+				for i := 0; i < n && !b.eof; i++ {
 					id, _ := b.readToken().(int64)
 					off, _ := b.readToken().(int64)
 					if uint32(id) == ptr.id {
@@ -784,7 +806,7 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 				strm = ext
 			}
 		} else {
-			b := newBuffer(io.NewSectionReader(r.f, xref.offset, r.end-xref.offset), xref.offset)
+			b := r.buffer(io.NewSectionReader(r.f, xref.offset, r.end-xref.offset), xref.offset)
 			b.key = r.key
 			b.useAES = r.useAES
 			obj = b.readObject()
@@ -850,10 +872,15 @@ func (v Value) Reader() io.ReadCloser {
 	case Null:
 		// ok
 	case Name:
-		rd = applyFilter(rd, filter.Name(), param)
+		v.r.meter.takes(unpackSize)
+		rd = &counting{applyFilter(rd, filter.Name(), param), v.r.meter}
 	case Array:
+		if filter.Len() > maxFilters {
+			panic(fmt.Errorf("a stream with %d filters", filter.Len()))
+		}
 		for i := 0; i < filter.Len(); i++ {
-			rd = applyFilter(rd, filter.Index(i).Name(), param.Index(i))
+			v.r.meter.takes(unpackSize)
+			rd = &counting{applyFilter(rd, filter.Index(i).Name(), param.Index(i)), v.r.meter}
 		}
 	}
 
@@ -874,6 +901,9 @@ func applyFilter(rd io.Reader, name string, param Value) io.Reader {
 			return zr
 		}
 		columns := param.Key("Columns").Int64()
+		if columns < 0 || columns > maxColumns {
+			panic(fmt.Errorf("a predictor with %d columns", columns))
+		}
 		switch pred.Int64() {
 		default:
 			if DebugOn {
@@ -1139,7 +1169,7 @@ func decryptStream(key []byte, useAES bool, ptr objptr, rd io.Reader) io.Reader 
 			panic("AES: " + err.Error())
 		}
 		iv := make([]byte, 16)
-		io.ReadFull(rd, iv)
+		_, _ = io.ReadFull(rd, iv)
 		cbc := cipher.NewCBCDecrypter(cb, iv)
 		rd = &cbcReader{cbc: cbc, rd: rd, buf: make([]byte, 16)}
 	} else {

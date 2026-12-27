@@ -312,24 +312,3 @@ func TestPDFDocEncodedHelpers(t *testing.T) {
 		t.Fatalf("pdfDocDecode(mixed) = %q, want %q", got, "a\u2022")
 	}
 }
-
-func TestIsSameSentence(t *testing.T) {
-	base := Text{Font: "Arial", FontSize: 10, X: 0, Y: 100, S: "hello"}
-	same := Text{Font: "Arial", FontSize: 10, X: 50, Y: 102, S: "world"}
-	if !IsSameSentence(base, same) {
-		t.Fatal("expected same sentence for matching font/size and nearby Y")
-	}
-
-	if IsSameSentence(base, Text{Font: "Times", FontSize: 10, Y: 100, S: "x"}) {
-		t.Fatal("different font should not be same sentence")
-	}
-	if IsSameSentence(base, Text{Font: "Arial", FontSize: 10.2, Y: 100, S: "x"}) {
-		t.Fatal("different font size should not be same sentence")
-	}
-	if IsSameSentence(base, Text{Font: "Arial", FontSize: 10, Y: 106, S: "x"}) {
-		t.Fatal("Y distance >= 5 should not be same sentence")
-	}
-	if IsSameSentence(Text{Font: "Arial", FontSize: 10, Y: 100, S: ""}, same) {
-		t.Fatal("empty last.S should not be same sentence")
-	}
-}

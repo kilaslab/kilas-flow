@@ -5,11 +5,7 @@
 package pdf
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
-	"io"
-	"sort"
 	"strings"
 )
 
@@ -24,113 +20,103 @@ type Page struct {
 // If the page is not found, Page returns a Page with p.V.IsNull().
 func (r *Reader) Page(num int) Page {
 	num-- // now 0-indexed
-	page := r.Trailer().Key("Root").Key("Pages")
+	defer r.meter.since(r.meter.now())
+	if r.top == nil {
+		r.top = r.branch(r.Trailer().Key("Root").Key("Pages"), objptr{})
+	}
+	page := r.top
 Search:
-	for page.Key("Type").Name() == "Pages" {
-		count := int(page.Key("Count").Int64())
-		if count < num {
+	for level := 0; level < maxChain && page.isPages; level++ {
+		if page.count < num {
 			return Page{}
 		}
-		kids := page.Key("Kids")
-		for i := 0; i < kids.Len(); i++ {
-			kid := kids.Index(i)
-			if kid.Key("Type").Name() == "Pages" {
-				c := int(kid.Key("Count").Int64())
-				if num < c {
-					page = kid
+		if num < page.before {
+			page.next, page.before = 0, 0
+		}
+		num -= page.before
+		before := r.meter.now()
+		for ; page.next < page.kids.Len(); page.next++ {
+			r.meter.does(1)
+			r.meter.since(before)
+			kid := page.kids.Index(page.next)
+			pages := 0
+			switch kid.Key("Type").Name() {
+			case "Pages":
+				pages = int(kid.Key("Count").Int64())
+				if num < pages {
+					page = r.branch(kid, page.kids.ref(page.next))
 					continue Search
 				}
-				num -= c
-				continue
-			}
-			if kid.Key("Type").Name() == "Page" {
+			case "Page":
 				if num == 0 {
 					return Page{kid}
 				}
-				num--
+				pages = 1
 			}
+			num -= pages
+			page.before += pages
 		}
 		break
 	}
 	return Page{}
 }
 
+// A branch is a part of the page tree. It remembers how far it was searched, so that
+// finding the next page does not read all the ones before it again.
+type branch struct {
+	isPages bool
+	count   int
+	kids    Value
+	// next is the kid that the last page was in, and before the pages in the ones
+	// before it.
+	next, before int
+}
+
+// branch is what page has, which is the object that ref names. ref is empty for one
+// that is written in place.
+func (r *Reader) branch(page Value, ref objptr) *branch {
+	if known, ok := r.branches[ref]; ok {
+		return known
+	}
+	before := r.meter.now()
+	found := &branch{
+		isPages: page.Key("Type").Name() == "Pages",
+		count:   int(page.Key("Count").Int64()),
+		kids:    page.Key("Kids"),
+	}
+	r.meter.since(before)
+	if ref == (objptr{}) {
+		return found
+	}
+	r.meter.keeps(branchSize + int64(elementSize*found.kids.Len()))
+	if r.branches == nil {
+		r.branches = map[objptr]*branch{}
+	}
+	r.branches[ref] = found
+	return found
+}
+
+// ref names the object that element i of the array v is, if it is not written in place.
+func (v Value) ref(i int) objptr {
+	list, _ := v.data.(array)
+	ref, _ := list[i].(objptr)
+	return ref
+}
+
 // NumPage returns the number of pages in the PDF file.
 func (r *Reader) NumPage() int {
+	defer r.meter.since(r.meter.now())
 	return int(r.Trailer().Key("Root").Key("Pages").Key("Count").Int64())
 }
 
-// GetPlainText returns all the text in the PDF file
-func (r *Reader) GetPlainText() (reader io.Reader, err error) {
-	pages := r.NumPage()
-	var buf bytes.Buffer
-	fonts := make(map[string]*Font)
-	for i := 1; i <= pages; i++ {
-		p := r.Page(i)
-		for name, f := range p.fontCache() { // cache fonts so we don't continually parse charmap
-			if _, ok := fonts[name]; !ok {
-				fonts[name] = f
-			}
-		}
-		text, err := p.GetPlainText(fonts)
-		if err != nil {
-			return nil, err
-		}
-		buf.WriteString(text)
-	}
-	return &buf, nil
-}
-
-// GetStyledTexts returns list all sentences in an array, that are included styles
-func (r *Reader) GetStyledTexts() (sentences []Text, err error) {
-	totalPage := r.NumPage()
-	for pageIndex := 1; pageIndex <= totalPage; pageIndex++ {
-		p := r.Page(pageIndex)
-
-		if p.V.IsNull() || p.V.Key("Contents").Kind() == Null {
-			continue
-		}
-		var lastTextStyle Text
-		texts := p.Content().Text
-		for _, text := range texts {
-			if lastTextStyle == (Text{}) {
-				lastTextStyle = text
-				continue
-			}
-
-			if IsSameSentence(lastTextStyle, text) {
-				lastTextStyle.S = lastTextStyle.S + text.S
-			} else {
-				sentences = append(sentences, lastTextStyle)
-				lastTextStyle = text
-			}
-		}
-		if len(lastTextStyle.S) > 0 {
-			sentences = append(sentences, lastTextStyle)
-		}
-	}
-
-	return sentences, err
-}
-
 func (p Page) findInherited(key string) Value {
-	for v := p.V; !v.IsNull(); v = v.Key("Parent") {
+	for level, v := 0, p.V; level < maxChain && !v.IsNull(); level, v = level+1, v.Key("Parent") {
 		if r := v.Key(key); !r.IsNull() {
 			return r
 		}
 	}
 	return Value{}
 }
-
-/*
-func (p Page) MediaBox() Value {
-	return p.findInherited("MediaBox")
-}
-
-func (p Page) CropBox() Value {
-	return p.findInherited("CropBox")
-}
-*/
 
 // Resources returns the resources dictionary associated with the page.
 func (p Page) Resources() Value {
@@ -170,37 +156,6 @@ type Font struct {
 // BaseFont returns the font's name (BaseFont property).
 func (f Font) BaseFont() string {
 	return f.V.Key("BaseFont").Name()
-}
-
-// FirstChar returns the code point of the first character in the font.
-func (f Font) FirstChar() int {
-	return int(f.V.Key("FirstChar").Int64())
-}
-
-// LastChar returns the code point of the last character in the font.
-func (f Font) LastChar() int {
-	return int(f.V.Key("LastChar").Int64())
-}
-
-// Widths returns the widths of the glyphs in the font.
-// In a well-formed PDF, len(f.Widths()) == f.LastChar()+1 - f.FirstChar().
-func (f Font) Widths() []float64 {
-	x := f.V.Key("Widths")
-	var out []float64
-	for i := 0; i < x.Len(); i++ {
-		out = append(out, x.Index(i).Float64())
-	}
-	return out
-}
-
-// Width returns the width of the given code point.
-func (f Font) Width(code int) float64 {
-	first := f.FirstChar()
-	last := f.LastChar()
-	if code < first || last < code {
-		return 0
-	}
-	return f.V.Key("Widths").Index(code - first).Float64()
 }
 
 // Encoder returns the encoding between font code point sequences and UTF-8.
@@ -265,7 +220,12 @@ type dictEncoder struct {
 
 func (e *dictEncoder) Decode(raw string) (text string) {
 	r := make([]rune, 0, len(raw))
+	meter := e.v.meter()
+	meter.takes(int64(4 * len(raw)))
+	before := meter.now()
 	for i := 0; i < len(raw); i++ {
+		meter.since(before)
+		meter.does(8 * e.v.Len())
 		ch := rune(raw[i])
 		n := -1
 		for j := 0; j < e.v.Len(); j++ {
@@ -343,12 +303,17 @@ type cmap struct {
 	space   [4][]byteRange // codespace range
 	bfrange []bfrange
 	bfchar  []bfchar
+	meter   *meter
 }
 
 func (m *cmap) Decode(raw string) (text string) {
 	var r []rune
+	counted := 0
 Parse:
 	for len(raw) > 0 {
+		m.meter.does(8 * (1 + len(m.bfchar) + len(m.bfrange)))
+		m.meter.takes(int64(12 * (len(r) - counted)))
+		counted = len(r)
 		for n := 1; n <= 4 && n <= len(raw); n++ { // number of digits in character replacement (1-4 possible)
 			for _, space := range m.space[n-1] { // find matching codespace Ranges for number of digits
 				if space.low <= raw[:n] && raw[:n] <= space.high { // see if value is in range
@@ -408,7 +373,7 @@ Parse:
 
 func readCmap(toUnicode Value) *cmap {
 	n := -1
-	var m cmap
+	m := cmap{meter: toUnicode.meter()}
 	ok := true
 	Interpret(toUnicode, func(stk *Stack, op string) {
 		if !ok {
@@ -442,6 +407,7 @@ func readCmap(toUnicode Value) *cmap {
 					ok = false
 					return
 				}
+				m.meter.keeps(mappingSize)
 				m.space[len(lo)-1] = append(m.space[len(lo)-1], byteRange{lo, hi})
 			}
 			n = -1
@@ -452,7 +418,11 @@ func readCmap(toUnicode Value) *cmap {
 				panic("missing beginbfchar")
 			}
 			for i := 0; i < n; i++ {
+				if stk.Len() == 0 {
+					break // It says there are more than there are.
+				}
 				repl, orig := stk.Pop().RawString(), stk.Pop().RawString()
+				m.meter.keeps(mappingSize + int64(len(repl)+len(orig)))
 				m.bfchar = append(m.bfchar, bfchar{orig, repl})
 			}
 		case "beginbfrange":
@@ -462,7 +432,11 @@ func readCmap(toUnicode Value) *cmap {
 				panic("missing beginbfrange")
 			}
 			for i := 0; i < n; i++ {
+				if stk.Len() == 0 {
+					break
+				}
 				dst, srcHi, srcLo := stk.Pop(), stk.Pop().RawString(), stk.Pop().RawString()
+				m.meter.keeps(mappingSize + int64(len(srcLo)+len(srcHi)+len(dst.RawString())+elementSize*dst.Len()))
 				m.bfrange = append(m.bfrange, bfrange{srcLo, srcHi, dst})
 			}
 		case "defineresource":
@@ -480,64 +454,6 @@ func readCmap(toUnicode Value) *cmap {
 		return nil
 	}
 	return &m
-}
-
-type matrix [3][3]float64
-
-var ident = matrix{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
-
-func (x matrix) mul(y matrix) matrix {
-	var z matrix
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 3; j++ {
-			for k := 0; k < 3; k++ {
-				z[i][j] += x[i][k] * y[k][j]
-			}
-		}
-	}
-	return z
-}
-
-// A Text represents a single piece of text drawn on a page.
-type Text struct {
-	Font     string  // the font used
-	FontSize float64 // the font size, in points (1/72 of an inch)
-	X        float64 // the X coordinate, in points, increasing left to right
-	Y        float64 // the Y coordinate, in points, increasing bottom to top
-	W        float64 // the width of the text, in points
-	S        string  // the actual UTF-8 text
-}
-
-// A Rect represents a rectangle.
-type Rect struct {
-	Min, Max Point
-}
-
-// A Point represents an X, Y pair.
-type Point struct {
-	X float64
-	Y float64
-}
-
-// Content describes the basic content on a page: the text and any drawn rectangles.
-type Content struct {
-	Text []Text
-	Rect []Rect
-}
-
-type gstate struct {
-	Tc    float64
-	Tw    float64
-	Th    float64
-	Tl    float64
-	Tf    Font
-	Tfs   float64
-	Tmode int
-	Trise float64
-	Tm    matrix
-	Tlm   matrix
-	Trm   matrix
-	CTM   matrix
 }
 
 // popArgs pops every value currently on the stack and returns them with the
@@ -558,7 +474,7 @@ func popArgs(stk *Stack) []Value {
 func recoverTo(err *error, reset func()) {
 	if r := recover(); r != nil {
 		reset()
-		*err = errors.New(fmt.Sprint(r))
+		*err = caught(r)
 	}
 }
 
@@ -572,27 +488,37 @@ func decodeText(enc TextEncoding, raw string) string {
 }
 
 // GetPlainText returns the page's all text without format.
-// fonts can be passed in (to improve parsing performance) or left nil
-func (p Page) GetPlainText(fonts map[string]*Font) (result string, err error) {
-	defer recoverTo(&err, func() { result = "" })
+func (p Page) GetPlainText() (result string, err error) {
+	var all strings.Builder
+	err = p.text(&all)
+	return all.String(), err
+}
+
+// text adds the page's text to all.
+func (p Page) text(all *strings.Builder) (err error) {
+	defer recoverTo(&err, func() {})
+
+	meter := p.V.meter()
+	if meter != nil {
+		kept, passing := meter.kept, meter.passing
+		defer func() { meter.kept, meter.passing = kept, passing }()
+	}
 
 	// Handle in case the content page is empty
 	if p.V.IsNull() || p.V.Key("Contents").Kind() == Null {
-		return "", nil
+		return nil
 	}
 	strm := p.V.Key("Contents")
 	var enc TextEncoding = &nopEncoder{}
+	fonts := p.fontCache()
 
-	if fonts == nil {
-		fonts = p.fontCache()
-	}
-
-	var textBuilder bytes.Buffer
 	showText := func(s string) {
-		textBuilder.WriteString(s)
+		meter.shows(len(s))
+		all.WriteString(s)
 	}
 	showEncodedText := func(s string) {
-		textBuilder.WriteString(decodeText(enc, s))
+		meter.takes(int64(8 * len(s)))
+		showText(decodeText(enc, s))
 	}
 
 	Interpret(strm, func(stk *Stack, op string) {
@@ -641,452 +567,5 @@ func (p Page) GetPlainText(fonts map[string]*Font) (result string, err error) {
 			}
 		}
 	})
-	return textBuilder.String(), nil
-}
-
-// Column represents the contents of a column
-type Column struct {
-	Position int64
-	Content  TextVertical
-}
-
-// Columns is a list of column
-type Columns []*Column
-
-// GetTextByColumn returns the page's all text grouped by column
-func (p Page) GetTextByColumn() (result Columns, err error) {
-	defer recoverTo(&err, func() { result = Columns{} })
-
-	showText := func(enc TextEncoding, currentX, currentY float64, s string) {
-		text := Text{
-			S: decodeText(enc, s),
-			X: currentX,
-			Y: currentY,
-		}
-
-		var currentColumn *Column
-		columnFound := false
-		for _, column := range result {
-			if int64(currentX) == column.Position {
-				currentColumn = column
-				columnFound = true
-				break
-			}
-		}
-
-		if !columnFound {
-			currentColumn = &Column{
-				Position: int64(currentX),
-				Content:  TextVertical{},
-			}
-			result = append(result, currentColumn)
-		}
-
-		currentColumn.Content = append(currentColumn.Content, text)
-	}
-
-	p.walkTextBlocks(showText)
-
-	for _, column := range result {
-		sort.Sort(column.Content)
-	}
-
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].Position < result[j].Position
-	})
-
-	return result, err
-}
-
-// Row represents the contents of a row
-type Row struct {
-	Position int64
-	Content  TextHorizontal
-}
-
-// Rows is a list of rows
-type Rows []*Row
-
-// GetTextByRow returns the page's all text grouped by rows
-func (p Page) GetTextByRow() (result Rows, err error) {
-	defer recoverTo(&err, func() { result = Rows{} })
-
-	showText := func(enc TextEncoding, currentX, currentY float64, s string) {
-		text := Text{
-			S: decodeText(enc, s),
-			X: currentX,
-			Y: currentY,
-		}
-
-		var currentRow *Row
-		rowFound := false
-		for _, row := range result {
-			if int64(currentY) == row.Position {
-				currentRow = row
-				rowFound = true
-				break
-			}
-		}
-
-		if !rowFound {
-			currentRow = &Row{
-				Position: int64(currentY),
-				Content:  TextHorizontal{},
-			}
-			result = append(result, currentRow)
-		}
-
-		currentRow.Content = append(currentRow.Content, text)
-	}
-
-	p.walkTextBlocks(showText)
-
-	for _, row := range result {
-		sort.Sort(row.Content)
-	}
-
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].Position > result[j].Position
-	})
-
-	return result, err
-}
-
-func (p Page) walkTextBlocks(walker func(enc TextEncoding, x, y float64, s string)) {
-	// Handle in case the content page is empty
-	if p.V.IsNull() || p.V.Key("Contents").Kind() == Null {
-		return
-	}
-
-	strm := p.V.Key("Contents")
-
-	fonts := p.fontCache()
-
-	var enc TextEncoding = &nopEncoder{}
-	var currentX, currentY float64
-	Interpret(strm, func(stk *Stack, op string) {
-		args := popArgs(stk)
-
-		// if DebugOn {
-		// 	fmt.Println(op, "->", args)
-		// }
-
-		switch op {
-		default:
-			return
-		case "T*": // move to start of next line
-		case "Tf": // set text font and size
-			if len(args) != 2 {
-				panic("bad TL")
-			}
-
-			if font, ok := fonts[args[0].Name()]; ok {
-				enc = font.Encoder()
-			} else {
-				enc = &nopEncoder{}
-			}
-		case "\"": // set spacing, move to next line, and show text
-			if len(args) != 3 {
-				panic("bad \" operator")
-			}
-			fallthrough
-		case "'": // move to next line and show text
-			if len(args) != 1 {
-				panic("bad ' operator")
-			}
-			fallthrough
-		case "Tj": // show text
-			if len(args) != 1 {
-				panic("bad Tj operator")
-			}
-
-			walker(enc, currentX, currentY, args[0].RawString())
-		case "TJ": // show text, allowing individual glyph positioning
-			v := args[0]
-			for i := 0; i < v.Len(); i++ {
-				x := v.Index(i)
-				if x.Kind() == String {
-					walker(enc, currentX, currentY, x.RawString())
-				}
-			}
-		case "Td":
-			walker(enc, currentX, currentY, "")
-		case "Tm":
-			currentX = args[4].Float64()
-			currentY = args[5].Float64()
-		}
-	})
-}
-
-// Content returns the page's content.
-func (p Page) Content() Content {
-	// Handle in case the content page is empty
-	if p.V.IsNull() || p.V.Key("Contents").Kind() == Null {
-		return Content{}
-	}
-	strm := p.V.Key("Contents")
-	var enc TextEncoding = &nopEncoder{}
-
-	var g = gstate{
-		Th:  1,
-		CTM: ident,
-	}
-
-	var text []Text
-	showText := func(s string) {
-		n := 0
-		decoded := enc.Decode(s)
-		for _, ch := range decoded {
-			var w0 float64
-			if n < len(s) {
-				w0 = g.Tf.Width(int(s[n]))
-			}
-			n++
-
-			f := g.Tf.BaseFont()
-			if i := strings.Index(f, "+"); i >= 0 {
-				f = f[i+1:]
-			}
-
-			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
-			text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w0 / 1000 * Trm[0][0], string(ch)})
-
-			tx := w0/1000*g.Tfs + g.Tc
-			tx *= g.Th
-			g.Tm = matrix{{1, 0, 0}, {0, 1, 0}, {tx, 0, 1}}.mul(g.Tm)
-		}
-	}
-
-	var rect []Rect
-	var gstack []gstate
-	Interpret(strm, func(stk *Stack, op string) {
-		args := popArgs(stk)
-		switch op {
-		default:
-			// if DebugOn {
-			// 	fmt.Println(op, args)
-			// }
-			return
-
-		case "cm": // update g.CTM
-			if len(args) != 6 {
-				panic("bad g.Tm")
-			}
-			var m matrix
-			for i := 0; i < 6; i++ {
-				m[i/2][i%2] = args[i].Float64()
-			}
-			m[2][2] = 1
-			g.CTM = m.mul(g.CTM)
-
-		case "gs": // set parameters from graphics state resource
-			//gs := p.Resources().Key("ExtGState").Key(args[0].Name())
-			//font := gs.Key("Font")
-			//if font.Kind() == Array && font.Len() == 2 {
-			// if DebugOn {
-			// 	fmt.Println("FONT", font)
-			// }
-			//}
-
-		case "f": // fill
-		case "g": // setgray
-		case "l": // lineto
-		case "m": // moveto
-
-		case "cs": // set colorspace non-stroking
-		case "scn": // set color non-stroking
-
-		case "re": // append rectangle to path
-			if len(args) != 4 {
-				panic("bad re")
-			}
-			x, y, w, h := args[0].Float64(), args[1].Float64(), args[2].Float64(), args[3].Float64()
-			rect = append(rect, Rect{Point{x, y}, Point{x + w, y + h}})
-
-		case "q": // save graphics state
-			gstack = append(gstack, g)
-
-		case "Q": // restore graphics state
-			n := len(gstack) - 1
-			g = gstack[n]
-			gstack = gstack[:n]
-
-		case "BT": // begin text (reset text matrix and line matrix)
-			g.Tm = ident
-			g.Tlm = g.Tm
-
-		case "ET": // end text
-
-		case "T*": // move to start of next line
-			x := matrix{{1, 0, 0}, {0, 1, 0}, {0, -g.Tl, 1}}
-			g.Tlm = x.mul(g.Tlm)
-			g.Tm = g.Tlm
-
-		case "Tc": // set character spacing
-			if len(args) != 1 {
-				panic("bad g.Tc")
-			}
-			g.Tc = args[0].Float64()
-
-		case "TD": // move text position and set leading
-			if len(args) != 2 {
-				panic("bad Td")
-			}
-			g.Tl = -args[1].Float64()
-			fallthrough
-		case "Td": // move text position
-			if len(args) != 2 {
-				panic("bad Td")
-			}
-			tx := args[0].Float64()
-			ty := args[1].Float64()
-			x := matrix{{1, 0, 0}, {0, 1, 0}, {tx, ty, 1}}
-			g.Tlm = x.mul(g.Tlm)
-			g.Tm = g.Tlm
-
-		case "Tf": // set text font and size
-			if len(args) != 2 {
-				panic("bad TL")
-			}
-			f := args[0].Name()
-			g.Tf = p.Font(f)
-			enc = g.Tf.Encoder()
-			if enc == nil {
-				if DebugOn {
-					println("no cmap for", f)
-				}
-				enc = &nopEncoder{}
-			}
-			g.Tfs = args[1].Float64()
-
-		case "\"": // set spacing, move to next line, and show text
-			if len(args) != 3 {
-				panic("bad \" operator")
-			}
-			g.Tw = args[0].Float64()
-			g.Tc = args[1].Float64()
-			args = args[2:]
-			fallthrough
-		case "'": // move to next line and show text
-			if len(args) != 1 {
-				panic("bad ' operator")
-			}
-			x := matrix{{1, 0, 0}, {0, 1, 0}, {0, -g.Tl, 1}}
-			g.Tlm = x.mul(g.Tlm)
-			g.Tm = g.Tlm
-			fallthrough
-		case "Tj": // show text
-			if len(args) != 1 {
-				panic("bad Tj operator")
-			}
-			showText(args[0].RawString())
-
-		case "TJ": // show text, allowing individual glyph positioning
-			v := args[0]
-			for i := 0; i < v.Len(); i++ {
-				x := v.Index(i)
-				if x.Kind() == String {
-					showText(x.RawString())
-				} else {
-					tx := -x.Float64() / 1000 * g.Tfs * g.Th
-					g.Tm = matrix{{1, 0, 0}, {0, 1, 0}, {tx, 0, 1}}.mul(g.Tm)
-				}
-			}
-			showText("\n")
-
-		case "TL": // set text leading
-			if len(args) != 1 {
-				panic("bad TL")
-			}
-			g.Tl = args[0].Float64()
-
-		case "Tm": // set text matrix and line matrix
-			if len(args) != 6 {
-				panic("bad g.Tm")
-			}
-			var m matrix
-			for i := 0; i < 6; i++ {
-				m[i/2][i%2] = args[i].Float64()
-			}
-			m[2][2] = 1
-			g.Tm = m
-			g.Tlm = m
-
-		case "Tr": // set text rendering mode
-			if len(args) != 1 {
-				panic("bad Tr")
-			}
-			g.Tmode = int(args[0].Int64())
-
-		case "Ts": // set text rise
-			if len(args) != 1 {
-				panic("bad Ts")
-			}
-			g.Trise = args[0].Float64()
-
-		case "Tw": // set word spacing
-			if len(args) != 1 {
-				panic("bad g.Tw")
-			}
-			g.Tw = args[0].Float64()
-
-		case "Tz": // set horizontal text scaling
-			if len(args) != 1 {
-				panic("bad Tz")
-			}
-			g.Th = args[0].Float64() / 100
-		}
-	})
-	return Content{text, rect}
-}
-
-// TextVertical implements sort.Interface for sorting
-// a slice of Text values in vertical order, top to bottom,
-// and then left to right within a line.
-type TextVertical []Text
-
-func (x TextVertical) Len() int      { return len(x) }
-func (x TextVertical) Swap(i, j int) { x[i], x[j] = x[j], x[i] }
-func (x TextVertical) Less(i, j int) bool {
-	if x[i].Y != x[j].Y {
-		return x[i].Y > x[j].Y
-	}
-	return x[i].X < x[j].X
-}
-
-// TextHorizontal implements sort.Interface for sorting
-// a slice of Text values in horizontal order, left to right,
-// and then top to bottom within a column.
-type TextHorizontal []Text
-
-func (x TextHorizontal) Len() int      { return len(x) }
-func (x TextHorizontal) Swap(i, j int) { x[i], x[j] = x[j], x[i] }
-func (x TextHorizontal) Less(i, j int) bool {
-	if x[i].X != x[j].X {
-		return x[i].X < x[j].X
-	}
-	return x[i].Y > x[j].Y
-}
-
-// An Outline is a tree describing the outline (also known as the table of contents)
-// of a document.
-type Outline struct {
-	Title string    // title for this element
-	Child []Outline // child elements
-}
-
-// Outline returns the document outline.
-// The Outline returned is the root of the outline tree and typically has no Title itself.
-// That is, the children of the returned root are the top-level entries in the outline.
-func (r *Reader) Outline() Outline {
-	return buildOutline(r.Trailer().Key("Root").Key("Outlines"))
-}
-
-func buildOutline(entry Value) Outline {
-	var x Outline
-	x.Title = entry.Key("Title").Text()
-	for child := entry.Key("First"); child.Kind() == Dict; child = child.Key("Next") {
-		x.Child = append(x.Child, buildOutline(child))
-	}
-	return x
+	return nil
 }

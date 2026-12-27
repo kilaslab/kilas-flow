@@ -54,20 +54,20 @@ func newDict() Value {
 //
 // There is no support for executable blocks, among other limitations.
 func Interpret(strm Value, do func(stk *Stack, op string)) {
+	meter := strm.meter()
+	before := meter.now()
+	defer func() { meter.since(before) }()
 	var stk Stack
 	var dicts []dict
 	var rd io.Reader
 	if strm.Kind() == Array {
-		readers := make([]io.Reader, 0, strm.Len())
-		for i := 0; i < strm.Len(); i++ {
-			readers = append(readers, strm.Index(i).Reader())
-		}
-		rd = io.MultiReader(readers...)
+		rd = &streams{list: strm}
 	} else {
 		rd = strm.Reader()
 	}
 
 	b := newBuffer(rd, 0)
+	b.meter = meter
 	b.allowEOF = true
 	b.allowObjptr = false
 	b.allowStream = false
@@ -79,6 +79,7 @@ Reading:
 			break
 		}
 		if kw, ok := tok.(keyword); ok {
+			meter.takes(operandSize)
 			switch kw {
 			case "null", "[", "]", "<<", ">>":
 				break
@@ -90,6 +91,10 @@ Reading:
 					}
 				}
 				do(&stk, string(kw))
+				if stk.Len() == 0 {
+					// What the operator needed is gone.
+					meter.since(before)
+				}
 				continue
 			case "dict":
 				stk.Pop()
@@ -136,6 +141,10 @@ Reading:
 					continue
 				}
 				dicts[len(dicts)-1][key] = val.data
+				if stk.Len() == 0 {
+					meter.keeps(meter.now() - before)
+					meter.since(before)
+				}
 				continue
 			case "pop":
 				stk.Pop()
@@ -147,8 +156,45 @@ Reading:
 		if !ok {
 			continue
 		}
+		meter.takes(operandSize)
 		stk.Push(Value{nil, objptr{}, obj})
 	}
+}
+
+// streams reads the streams of a list one after the other. Each is only opened when the
+// one before was read, since a stream that is unpacked takes memory.
+type streams struct {
+	list Value
+	next int
+	open io.Reader
+}
+
+func (all *streams) Read(into []byte) (int, error) {
+	for {
+		if all.open == nil {
+			if all.next == all.list.Len() {
+				return 0, io.EOF
+			}
+			all.list.meter().does(1)
+			all.open = all.list.Index(all.next).Reader()
+			all.next++
+		}
+		count, err := all.open.Read(into)
+		if err == io.EOF {
+			all.open, err = nil, nil
+		}
+		if count > 0 || err != nil {
+			return count, err
+		}
+	}
+}
+
+// meter is the one of the file that a value is from.
+func (v Value) meter() *meter {
+	if v.r == nil {
+		return nil
+	}
+	return v.r.meter
 }
 
 // readObjectRecover reads one object, recovering a panic from malformed
@@ -171,7 +217,8 @@ func readObjectRecover(b *buffer) (obj object, ok bool) {
 			// "discard this operand and keep going". Anything else (nil
 			// deref, index out of range, ...) is a genuine bug and must not
 			// be silently swallowed as malformed input.
-			if _, isRuntime := r.(runtime.Error); isRuntime {
+			_, isRuntime := r.(runtime.Error)
+			if _, isLimit := r.(stopped); isLimit || isRuntime {
 				panic(r)
 			}
 			obj, ok = nil, false

@@ -52,6 +52,7 @@ type buffer struct {
 	useAES      bool
 	objptr      objptr
 	depth       int // current object nesting depth
+	meter       *meter
 }
 
 // newBuffer returns a new buffer reading from r at the given offset.
@@ -77,6 +78,14 @@ func (b *buffer) readByte() byte {
 	return c
 }
 
+// add is append for a token, which may be as long as the file says.
+func (b *buffer) add(tmp []byte, c byte) []byte {
+	if len(tmp) == cap(tmp) && cap(tmp) >= 4096 {
+		b.meter.keeps(int64(cap(tmp) / 2))
+	}
+	return append(tmp, c)
+}
+
 func (b *buffer) errorf(format string, args ...interface{}) {
 	panic(fmt.Errorf(format, args...))
 }
@@ -94,6 +103,7 @@ func (b *buffer) reload() bool {
 		b.errorf("malformed PDF: reading at offset %d: %v", b.offset, err)
 		return false
 	}
+	b.meter.does(n + 1)
 	b.offset += int64(n)
 	b.buf = b.buf[:n]
 	b.pos = 0
@@ -202,9 +212,10 @@ func (b *buffer) readHexString() token {
 			b.errorf("malformed hex string %c %c %s", c, c2, b.buf[b.pos:])
 			break
 		}
-		tmp = append(tmp, byte(x))
+		tmp = b.add(tmp, byte(x))
 	}
 	b.tmp = tmp
+	b.meter.takes(int64(len(tmp)))
 	return string(tmp)
 }
 
@@ -228,32 +239,32 @@ Loop:
 		c := b.readByte()
 		switch c {
 		default:
-			tmp = append(tmp, c)
+			tmp = b.add(tmp, c)
 		case '(':
 			depth++
-			tmp = append(tmp, c)
+			tmp = b.add(tmp, c)
 		case ')':
 			if depth--; depth == 0 {
 				break Loop
 			}
-			tmp = append(tmp, c)
+			tmp = b.add(tmp, c)
 		case '\\':
 			switch c = b.readByte(); c {
 			default:
 				b.errorf("invalid escape sequence \\%c", c)
 				tmp = append(tmp, '\\', c)
 			case 'n':
-				tmp = append(tmp, '\n')
+				tmp = b.add(tmp, '\n')
 			case 'r':
-				tmp = append(tmp, '\r')
+				tmp = b.add(tmp, '\r')
 			case 'b':
-				tmp = append(tmp, '\b')
+				tmp = b.add(tmp, '\b')
 			case 't':
-				tmp = append(tmp, '\t')
+				tmp = b.add(tmp, '\t')
 			case 'f':
-				tmp = append(tmp, '\f')
+				tmp = b.add(tmp, '\f')
 			case '(', ')', '\\':
-				tmp = append(tmp, c)
+				tmp = b.add(tmp, c)
 			case '\r':
 				if b.readByte() != '\n' {
 					b.unreadByte()
@@ -274,11 +285,12 @@ Loop:
 				if x > 255 {
 					b.errorf("invalid octal escape \\%03o", x)
 				}
-				tmp = append(tmp, byte(x))
+				tmp = b.add(tmp, byte(x))
 			}
 		}
 	}
 	b.tmp = tmp
+	b.meter.takes(int64(len(tmp)))
 	return string(tmp)
 }
 
@@ -295,12 +307,13 @@ func (b *buffer) readName() token {
 			if x < 0 {
 				b.errorf("malformed name")
 			}
-			tmp = append(tmp, byte(x))
+			tmp = b.add(tmp, byte(x))
 			continue
 		}
-		tmp = append(tmp, c)
+		tmp = b.add(tmp, c)
 	}
 	b.tmp = tmp
+	b.meter.takes(int64(len(tmp)))
 	return name(string(tmp))
 }
 
@@ -312,9 +325,10 @@ func (b *buffer) readKeyword() token {
 			b.unreadByte()
 			break
 		}
-		tmp = append(tmp, c)
+		tmp = b.add(tmp, c)
 	}
 	b.tmp = tmp
+	b.meter.takes(int64(len(tmp)))
 	s := string(tmp)
 	switch {
 	case s == "true":
@@ -472,6 +486,7 @@ func (b *buffer) readObject() object {
 func (b *buffer) readArray() object {
 	var x array
 	for {
+		b.meter.takes(elementSize)
 		tok := b.readToken()
 		// Break on io.EOF as well (readToken returns io.EOF as a token value
 		// once the input is exhausted, and readDict already guards for it):
@@ -505,6 +520,7 @@ func (b *buffer) readDict() object {
 			b.errorf("unexpected non-name key %T(%v) parsing dictionary", tok, tok)
 			continue
 		}
+		b.meter.takes(fieldSize)
 		x[n] = b.readObject()
 	}
 

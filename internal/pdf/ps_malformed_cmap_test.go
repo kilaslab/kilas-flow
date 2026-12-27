@@ -32,7 +32,7 @@ func TestInterpretToleratesMalformedCMapPreamble(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	text, err := reader.Page(1).GetPlainText(nil)
+	text, err := reader.Page(1).GetPlainText()
 	if err != nil {
 		t.Fatalf("GetPlainText returned an error (want the malformed CMap preamble to be tolerated): %v", err)
 	}

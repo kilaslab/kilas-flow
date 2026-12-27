@@ -14,7 +14,7 @@ func TestInterpretContinuesTokensAcrossContentStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	text, err := reader.Page(1).GetPlainText(nil)
+	text, err := reader.Page(1).GetPlainText()
 	if err != nil {
 		t.Fatal(err)
 	}
