@@ -626,19 +626,22 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 // It deliberately does not resolve expressions: its parameters are a mode, a
 // count and a field list, and an expression there would name a mode that
 // depends on the data, which is not something this node offers.
-func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if textOf(ir.Parameters["mode"]) == MergeCombine {
+		// n8n's `combine` names a family; `combineBy` says which one.
+		ir.Parameters = maps.Clone(ir.Parameters)
+		ir.Parameters["mode"] = defaultString(textOf(ir.Parameters["combineBy"]), MergeByFields)
+	}
+	authored := ir.Parameters
+	ir, err := batchParameters(ir, input, request, mergeNode, "mode", "joinMode", "outputDataFrom", "chooseBranch")
+	if err != nil {
 		return nil, err
 	}
 	streams := mergeStreams(ir, input)
 	mode := textOf(ir.Parameters["mode"])
-	if mode == MergeCombine {
-		// n8n's `combine` names a family; `combineBy` says which one.
-		mode = textOf(ir.Parameters["combineBy"])
-		if mode == "" {
-			mode = MergeByFields
-		}
-	}
 
 	switch mode {
 	case "", MergeAppend:
@@ -654,7 +657,12 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 
 	case MergeChooseBranch:
 		branch := 1
-		if declared, ok := numericParameter(ir.Parameters, "chooseBranch"); ok {
+		if holdsExpression(authored["chooseBranch"]) {
+			branch, err = countParameter(authored, ir.Parameters, "chooseBranch", "Branch to keep", 1, 1)
+			if err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else if declared, ok := numericParameter(ir.Parameters, "chooseBranch"); ok {
 			branch = int(declared)
 		}
 		if branch < 1 || branch > len(streams) {

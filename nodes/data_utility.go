@@ -460,8 +460,12 @@ func removeCompareField(object map[string]any, field string, dotNotation bool) {
 // is "in A only"; what is left of B is "in B only". Ordering is A's order for
 // the first three outputs and B's for the last, so the result never depends on
 // map iteration.
-func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ir, err := batchParameters(ir, input, request, compareDatasetsNode, "resolve")
+	if err != nil {
 		return nil, err
 	}
 	if err := validateCompareDatasetsConfiguration(workflow.Node{Parameters: ir.Parameters}); err != nil {

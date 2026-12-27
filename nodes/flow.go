@@ -344,17 +344,22 @@ func validateLimitConfiguration(n workflow.Node) error {
 	}
 }
 
-func executeLimit(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeLimit(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	items := passItems(input["main"])
-	maximum := 1
-	if declared, ok := numericParameter(ir.Parameters, "maxItems"); ok {
-		maximum = int(declared)
+	if len(items) == 0 {
+		return workflow.NodeOutput{items}, nil
 	}
-	if maximum < 0 {
-		maximum = 0
+	authored := ir.Parameters
+	ir, err := batchParameters(ir, input, request, limitNode, "maxItems", "keep")
+	if err != nil {
+		return nil, err
+	}
+	maximum, err := countParameter(authored, ir.Parameters, "maxItems", "Max items", 0, 1)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if len(items) > maximum {
 		if textOf(ir.Parameters["keep"]) == "lastItems" {
