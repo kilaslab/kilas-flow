@@ -357,7 +357,11 @@ func column(ctx context.Context, db *sql.DB, query string) ([]string, error) {
 }
 
 func readTable(ctx context.Context, db *sql.DB, table string, keys []string) (map[string]map[string]string, error) {
-	rows, err := db.QueryContext(ctx, "SELECT * FROM "+quote(table, '"'))
+	return readRows(ctx, db, "SELECT * FROM "+quote(table, '"'), keys, cell)
+}
+
+func readRows(ctx context.Context, db *sql.DB, query string, keys []string, render func(any) string) (map[string]map[string]string, error) {
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +382,7 @@ func readTable(ctx context.Context, db *sql.DB, table string, keys []string) (ma
 		}
 		row := map[string]string{}
 		for index, name := range names {
-			row[name] = cell(values[index])
+			row[name] = render(values[index])
 		}
 		var key []string
 		for _, name := range keys {

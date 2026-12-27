@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -693,8 +696,10 @@ type sampler struct {
 	previous   time.Time
 	logOffset  map[string]int64
 	heap       map[string]float64
-	failing    []string // quoted ids of the workflows that are meant to fail
-	unread     int      // samples with a gauge that could not be read
+	failing    []string             // quoted ids of the workflows that are meant to fail
+	unread     int                  // samples with a gauge that could not be read
+	failed     map[string]failedRun // by id, the runs that should have succeeded
+	firstError string
 }
 
 func newSampler(deployment *Deployment, path string) (*sampler, error) {
@@ -705,7 +710,8 @@ func newSampler(deployment *Deployment, path string) (*sampler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sampler{deployment: deployment, file: file, writer: csv.NewWriter(file), ticks: map[int]float64{}, logOffset: map[string]int64{}, heap: map[string]float64{}}, nil
+	_ = os.Remove(failedRunsPath(path)) // of an earlier soak
+	return &sampler{deployment: deployment, file: file, writer: csv.NewWriter(file), ticks: map[int]float64{}, logOffset: map[string]int64{}, heap: map[string]float64{}, failed: map[string]failedRun{}}, nil
 }
 
 func (sampler *sampler) close() {
@@ -762,6 +768,7 @@ func (sampler *sampler) database(ctx context.Context, row map[string]float64) er
 		return err
 	}
 	defer db.Close()
+	unexpected := ` WHERE status IN ('failed', 'cancelled') AND workflow_id NOT IN (` + strings.Join(sampler.failing, ", ") + `)`
 	queries := map[string]string{
 		"runs.queued":  `SELECT count(*) FROM executions WHERE status = 'queued'`,
 		"runs.running": `SELECT count(*) FROM executions WHERE status = 'running'`,
@@ -769,8 +776,7 @@ func (sampler *sampler) database(ctx context.Context, row map[string]float64) er
 		"runs.stored":  `SELECT count(*) FROM executions`,
 		// Runs that should have succeeded. Every run is stored for far longer
 		// than a sample takes, so none ends between two of them unseen.
-		"runs.unexpected": `SELECT count(*) FROM executions WHERE status IN ('failed', 'cancelled') AND workflow_id NOT IN (` +
-			strings.Join(sampler.failing, ", ") + `)`,
+		"runs.unexpected": `SELECT count(*) FROM executions` + unexpected,
 	}
 	if sampler.deployment.Driver == "postgres" {
 		maps.Copy(queries, map[string]string{
@@ -806,9 +812,77 @@ func (sampler *sampler) database(ctx context.Context, row map[string]float64) er
 		}
 		row[column] = value
 	}
+	if row["runs.unexpected"] > 0 {
+		errs = append(errs, sampler.keepFailed(ctx, db, unexpected))
+	}
 	size, files := directorySize(filepath.Join(sampler.deployment.DataDir(), "binary"))
 	row["files.MiB"], row["files.count"] = size, files
 	return errors.Join(errs...)
+}
+
+// keepFailed writes the runs that should have succeeded beside the samples,
+// each with its steps: the server clears its old runs, and the database is
+// dropped at the end. It keeps the first hundred, twenty at a time.
+func (sampler *sampler) keepFailed(ctx context.Context, db *sql.DB, unexpected string) error {
+	if len(sampler.failed) >= 100 {
+		return nil
+	}
+	var kept []string
+	for id := range sampler.failed {
+		kept = append(kept, quote(id, '\''))
+	}
+	if len(kept) > 0 {
+		unexpected += ` AND id NOT IN (` + strings.Join(kept, ", ") + `)`
+	}
+	runs, err := readRows(ctx, db, `SELECT * FROM executions`+unexpected+` ORDER BY started_at LIMIT 20`, []string{"id"}, plain)
+	if err != nil {
+		return fmt.Errorf("read the failed runs: %w", err)
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(runs)) { // ids begin with their time
+		steps, err := readRows(ctx, db, `SELECT * FROM execution_node_runs WHERE execution_id = `+quote(id, '\''), []string{"sequence"}, plain)
+		errs = append(errs, err)
+		sampler.failed[id] = failedRun{Run: runs[id], Steps: steps}
+		if sampler.firstError == "" {
+			sampler.firstError = fmt.Sprintf("%s: %.500s", id, runs[id]["error"])
+		}
+	}
+	encoded, err := json.MarshalIndent(sampler.failed, "", "  ")
+	if err == nil {
+		err = os.WriteFile(failedRunsPath(sampler.file.Name()), encoded, 0o600)
+	}
+	return errors.Join(append(errs, err)...)
+}
+
+func failedRunsPath(samples string) string {
+	return strings.TrimSuffix(samples, ".csv") + "-failed-runs.json"
+}
+
+type failedRun struct {
+	Run   map[string]string            `json:"run"`
+	Steps map[string]map[string]string `json:"steps"`
+}
+
+// plain renders a value as text, and only the start of a very long one.
+func plain(value any) string {
+	var rendered string
+	switch value := value.(type) {
+	case nil:
+		return ""
+	case []byte:
+		rendered = string(value)
+	case time.Time:
+		rendered = value.UTC().Format(time.RFC3339Nano)
+	default:
+		rendered = fmt.Sprint(value)
+	}
+	if len(rendered) > 20000 {
+		return fmt.Sprintf("%s … (%d bytes)", rendered[:20000], len(rendered))
+	}
+	return rendered
 }
 
 func directorySize(root string) (mebibytes, count float64) {
@@ -951,7 +1025,7 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	err = nil
 	for _, row := range sampler.rows {
 		if count := row["runs.unexpected"]; count > 0 {
-			err = fmt.Errorf("%.0f runs that should have succeeded had not, %.0f minutes in; see %s", count, row["minutes"], deployment.Dir)
+			err = fmt.Errorf("%.0f runs that should have succeeded had not, %.0f minutes in; the first is %s; see %s", count, row["minutes"], sampler.firstError, failedRunsPath(sampler.file.Name()))
 			break
 		}
 	}
