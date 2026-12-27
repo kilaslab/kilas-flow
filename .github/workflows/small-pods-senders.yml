@@ -8,15 +8,15 @@ permissions:
   contents: read
 jobs:
   senders:
-    name: kind ${{ matrix.size }} ${{ matrix.buffer }}
+    name: kind ${{ matrix.size }} ${{ matrix.db }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         size: [128, 256]
-        buffer: [0, 65536]
+        db: [sqlite, pg]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,10 +27,10 @@ jobs:
           kind create cluster --wait 120s
           kind load docker-image kilasflow:test
       - run: |
-          for i in 1 2 3 4 5; do
-            python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} 0.5 sqlite many_senders >> out.txt 2>&1 || true
+          for i in 1 2 3 4; do for buffer in 0 65536 131072; do
+            echo "== buffer $buffer" >> out.txt
+            PODENV=PROBE_BUFFERS=$buffer python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} 0.5 ${{ matrix.db }} many_senders >> out.txt 2>&1 || true
             sudo dmesg -c | grep -vE "veth|cni|docker0|br-" | cut -c1-900 | tail -90 >> out.txt || true
-          done
+          done; done
           gzip -9 out.txt; openssl cms -encrypt -binary -aes256 -in out.txt.gz -outform PEM smallpods/results.pem
-        env: { BACKEND: kind, PODENV: 'PROBE_BUFFERS=${{ matrix.buffer }}' }
-# second try
+        env: { BACKEND: kind }
