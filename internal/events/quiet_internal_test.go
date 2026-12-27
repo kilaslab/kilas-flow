@@ -98,6 +98,21 @@ func TestQuietRunsShareABound(t *testing.T) {
 	}
 }
 
+// A run that gave up part of its data stays the first to give up the rest.
+func TestTheLongestQuietRunGivesUpAllItsDataFirst(t *testing.T) {
+	t.Parallel()
+	broker := NewBroker(BrokerOptions{QuietBytes: 6000})
+	for _, id := range []string{"a", "a", "b", "c", "d"} {
+		step(broker, id, 2000)
+		broker.check(t)
+	}
+	for id, want := range map[string][]int{"a": {0, 0}, "b": {2000}, "c": {2000}, "d": {2000}} {
+		if got := sizes(broker, id, 0); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s replays %v, want %v", id, got, want)
+		}
+	}
+}
+
 // A run somebody watches loses nothing, however much it and the others hold. Its
 // data counts from the moment the last reader leaves.
 func TestAWatchedRunKeepsItsData(t *testing.T) {
