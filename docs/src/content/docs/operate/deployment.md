@@ -229,10 +229,10 @@ volumeMounts:
 - **Code steps.** At 256 MiB about two scripts run at once, and one at 128, so that they fit beside
   the server. Many Code steps at a time take up to twice as long there. Call slow services with the
   HTTP Request step, which does not take up a script.
-- **Below 128 MiB**, 4 workflows run at once instead of 10. Set `execution.max_concurrent` higher if
-  yours mostly wait for other services. Use the Execute Sub-workflow step to call workflows of the same
-  server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
-  them all.
+- **Below 128 MiB**, 4 workflows work at once instead of 10. Those that
+  [wait for another service](/concepts/execution-model/#timeouts-and-concurrency) do not count, as long
+  as they hold little data. Use the Execute Sub-workflow step to call workflows of the same server. Over
+  HTTP each call is a run of its own, and callers with much data can fill all places.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
   at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
   server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you

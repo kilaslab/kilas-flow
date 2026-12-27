@@ -21,13 +21,13 @@ const (
 // before it began. Among themselves small ones keep their order, and so do large ones.
 //
 // A run counts as large when its workflow had a large one in this process lately, so the
-// first runs of a new one go with the small ones. A process without places for requests
+// first runs of a new one go with the small ones. A process without places
 // knows none, and claims in the order in which runs came.
 func (service *Service) smallFirst(of repository.ClaimOf) repository.ClaimOf {
-	if of.Only != "" || service.inline == nil {
+	if of.Only != "" || service.places == nil {
 		return of
 	}
-	large := service.inline.places.large()
+	large := service.places.large()
 	if len(large) == 0 {
 		return of
 	}

@@ -1144,3 +1144,24 @@ func TestNotificationsDefaultsEnvironmentAndBounds(t *testing.T) {
 		}
 	}
 }
+
+// Runs that wait for another service go beside those that work, unless a number of
+// runs was set.
+func TestWaitingRunsCountForANumberThatWasSet(t *testing.T) {
+	for body, want := range map[string]int{"": 500, "execution:\n  fast_concurrency: 8\n": 500, "execution:\n  max_concurrent: 10\n": 0} {
+		path := filepath.Join(t.TempDir(), "kilasflow.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.WaitingRuns(); got != want {
+			t.Errorf("with %q %d runs may wait, want %d", body, got, want)
+		}
+		if cfg.LowerRuns(4) && cfg.WaitingRuns() != 200 {
+			t.Errorf("where 4 work %d may wait", cfg.WaitingRuns())
+		}
+	}
+}

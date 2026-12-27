@@ -183,7 +183,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   needs `KILASFLOW_AUTH_ENABLED=false`, or `KILASFLOW_AUTH_ENABLED=true` with an operator key.
 - [ ] **Stopping takes longer.** Runs may finish for up to `server.shutdown_timeout` (15 s).
   Outside the new `compose.yaml`, set your [grace period](/operate/deployment/#stopping-a-process)
-  at least 5 seconds above that.
+  at least 5 seconds above that. Runs that are not done by then are cancelled, and several hundred
+  can be under way now. If your services answer slowly, raise `server.shutdown_timeout`.
 - [ ] **`server.public_url` must start with `http://` or `https://`.** The server refuses to start
   on `flows.example.com`.
 - [ ] **A SQLite path with a `#` is refused at start.** 0.1.0 used another file than you named. The
@@ -209,6 +210,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that collect much data: [how much fits](/operate/limits/#runs-with-much-data). On a small server a run
   that went through before can fail now, above all one with a Wait: such a run could end the server.
   Raise the setting, or give the container more memory.
+- [ ] **More runs can wait for other services at once.** Runs with little data that wait for an HTTP
+  Request step or an AI model no longer count for the 10 that work at once, so a slow service may get
+  several hundred calls at a time. To limit them, set `execution.max_concurrent`. If your configuration
+  file already has it, as the example file of 0.1.0 did, remove the line to let waiting runs go beside
+  the others.
 - [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
   another number. We recommend 256 MiB for everyday work, and 512 MiB for many large runs at once on
   SQLite: see [Small pods](/operate/deployment/#small-pods).
