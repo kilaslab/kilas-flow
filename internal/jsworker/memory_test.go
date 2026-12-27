@@ -153,6 +153,7 @@ func TestAScriptAsksForTheItemsOfAnotherNode(t *testing.T) {
 // While it waits for them its place is another script's, which may have it for longer
 // than the code may take. That is no time of the code's.
 func TestTheWaitForTheItemsOfAnotherNodeIsNotTheCodesTime(t *testing.T) {
+	gojaOnly(t, "V8 cannot stop the time of code that waits")
 	pool := newTestPool(t, Options{MaxConcurrent: 1})
 	memory := runmemory.New(100*mb, true)
 	_, other := largeRun(t, memory, 70*mb)
