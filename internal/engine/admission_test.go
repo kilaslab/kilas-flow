@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -361,32 +362,52 @@ func newSmallAndLarge(t *testing.T) (setup *limited, small, large string) {
 // Many runs that begin with little and then hold much could keep a large one waiting
 // for good. Once it has waited for a while they wait for it.
 func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
-	defer engine.RoomAfterForTest(time.Second)()
+	const roomAfter = time.Second
+	defer engine.RoomAfterForTest(roomAfter)()
 	setup := newLimited(t, 64*megabyte)
-	// At every moment one of these has its 3 MB.
-	setup.between = func(context.Context) error { time.Sleep(200 * time.Millisecond); return nil }
+	// Each of these keeps its 3 MB until the next one has its own, so that at every moment
+	// one has them, however slow the machine is. Once room may be made for the large run,
+	// the last of them ends too, in less time than is given to that at first.
+	var holding atomic.Int64
+	var over atomic.Bool
+	setup.between = func(ctx context.Context) error {
+		mine, began := holding.Add(1), time.Now()
+		for ctx.Err() == nil && !over.Load() && holding.Load() == mine && (setup.service.WaitedForRoomForTest() < roomAfter || time.Since(began) < roomAfter/4) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		return nil
+	}
 	grows, large := setup.save(t, chainOf("Grows", "some test.fill 3", "hold test.pause")), setup.save(t, chainOf("Large", "after test.little"))
 	setup.works(t, 4)
-	stop, stopped := make(chan struct{}), make(chan int)
+	stop, stopped, queued := make(chan struct{}), make(chan struct{}), 0
 	go func() {
-		queued := 0
+		defer close(stopped)
 		for ; ; queued++ {
 			select {
 			case <-stop:
-				stopped <- queued
 				return
 			case <-time.After(40 * time.Millisecond):
 				setup.queue(t, grows)
 			}
 		}
 	}()
-	time.Sleep(300 * time.Millisecond)
+	end := sync.OnceFunc(func() {
+		over.Store(true)
+		close(stop)
+		<-stopped
+	})
+	defer end()
+	for began := time.Now(); holding.Load() == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Since(began) > 15*time.Second {
+			t.Fatal("none of the others began")
+		}
+	}
 	_, much := largeInput(40_000)
 	run := setup.queueWith(t, large, much)
-	took := setup.ends(t, run, 15*time.Second)
-	close(stop)
-	t.Logf("it took %s, beside %d others", took, <-stopped)
-	if took < 500*time.Millisecond {
+	took := setup.ends(t, run, 30*time.Second)
+	end()
+	t.Logf("it took %s, beside %d others", took, queued)
+	if took < roomAfter {
 		t.Error("the run did not have to wait, so this test says little")
 	}
 	// All of them, or the next test on this database finds them in the queue.

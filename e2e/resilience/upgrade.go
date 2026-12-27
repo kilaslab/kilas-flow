@@ -69,7 +69,8 @@ func runUpgrade(ctx context.Context, options upgradeOptions) (*Report, error) {
 	reach(deployment, stub)
 	// A run whose worker is killed waits out its lease, which in the old
 	// release is twice the longest a run may take.
-	deployment.Settings["execution"] = object{"default_timeout": "30s"}
+	// The example file of 0.1.0 sets how many runs there may be at once, too.
+	deployment.Settings["execution"] = object{"default_timeout": "30s", "max_concurrent": 4}
 
 	// --- The old release, in use.
 	if err := deployment.Start(ctx, options.Old); err != nil {

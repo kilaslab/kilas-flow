@@ -39,6 +39,7 @@ func run() error {
 		pictures  = flags.String("pictures", "", "upgrade: take screenshots before and after into this directory (needs Playwright in e2e)")
 		duration  = flags.Duration("duration", time.Hour, "soak: how long the load lasts")
 		rate      = flags.Float64("rate", 1, "soak: scales the load; 1 is about 11 requests a second")
+		runs      = flags.Int("max-concurrent", 0, "soak: execution.max_concurrent; 0 leaves it unset, and then runs that wait for a service do not count")
 		only      = flags.String("only", "", "faults: run the scenarios whose name contains this")
 		admin     = flags.String("admin-dsn", os.Getenv("KILASFLOW_RESILIENCE_ADMIN_DSN"), "postgres:// URL of a throwaway server, with CREATEDB")
 		pgBin     = flags.String("pg-bin", "", "directory of pg_dump, psql, initdb and pg_ctl; empty takes the first two from PATH")
@@ -84,7 +85,7 @@ func run() error {
 		return runFaults(ctx, faultOptions{Binary: bin, PGBin: *pgBin, WorkDir: *workDir}, *only, *out)
 	case "soak":
 		report, err = runSoak(ctx, soakOptions{
-			Binary: bin, Driver: *driver, Split: *split, Duration: *duration, Rate: *rate,
+			Binary: bin, Driver: *driver, Split: *split, Duration: *duration, Rate: *rate, MaxConcurrent: *runs,
 			WorkDir: *workDir, Out: *out, Admin: server,
 		})
 	default:
