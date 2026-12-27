@@ -26,7 +26,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -667,6 +666,8 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 	}
 	out := make([]workflow.Item, 0, len(jobs))
 	calls := chainCallLog(request)
+	var files engine.HeldFiles
+	defer files.Release(ctx)
 	for index, job := range jobs {
 		calls.BeginItem(index)
 		scope := expressionContext(job.item, input, request, index)
@@ -684,7 +685,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 		chunks := job.texts
 		if job.binary {
-			text, readErr := summaryFileText(request, resolved, job.item)
+			text, readErr := summaryFileText(ctx, &files, request, resolved, job.item)
 			if readErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, readErr)
 			}
@@ -734,7 +735,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 // only file. A PDF's text layer, and text files (plain, CSV, Markdown, HTML,
 // XML, JSON) as they are; any other kind is refused by name, rather than
 // summarized as bytes.
-func summaryFileText(request engine.Request, resolved map[string]any, item workflow.Item) (string, error) {
+func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, resolved map[string]any, item workflow.Item) (string, error) {
 	if request.Binaries == nil {
 		return "", fmt.Errorf("binary storage is not configured on this install")
 	}
@@ -758,12 +759,15 @@ func summaryFileText(request engine.Request, resolved map[string]any, item workf
 			return "", fmt.Errorf("it has no file in binary property %q to summarize", key)
 		}
 	}
+	if err := files.Hold(ctx, request.Binaries, summaryFileCopies, maxSummaryFileBytes, ref); err != nil {
+		return "", fmt.Errorf("read its file: %w", err)
+	}
 	body, meta, err := request.Binaries.Get(ref.ID)
 	if err != nil {
 		return "", fmt.Errorf("read its file: %w", err)
 	}
 	defer body.Close()
-	payload, err := io.ReadAll(io.LimitReader(body, maxSummaryFileBytes+1))
+	payload, err := readWhole(body, meta.Size, maxSummaryFileBytes)
 	if err != nil {
 		return "", fmt.Errorf("read its file: %w", err)
 	}
@@ -789,8 +793,12 @@ func summaryFileText(request engine.Request, resolved map[string]any, item workf
 		"CSV, Markdown, HTML, XML and JSON. Convert the file to text first (Extract From File)", firstNonEmpty(mediaType, name, "of no known type"))
 }
 
-// maxSummaryFileBytes bounds the file binary input reads into memory.
-const maxSummaryFileBytes = 64 << 20
+// maxSummaryFileBytes bounds the file binary input reads into memory, and
+// summaryFileCopies is how often that is there: the file, its text and the parts.
+const (
+	maxSummaryFileBytes = 64 << 20
+	summaryFileCopies   = 3
+)
 
 // summaryTextTypes are the non-text/* media types binary input reads as text.
 var summaryTextTypes = map[string]bool{

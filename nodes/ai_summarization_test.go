@@ -14,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -75,6 +76,11 @@ func (provider *summaryProvider) calls() []string {
 // test puts on main, document or splitter.
 func runSummaryV2(t *testing.T, parameters map[string]any, providerURL string, request engine.Request, input workflow.NodeInput) (workflow.NodeOutput, error) {
 	t.Helper()
+	return runSummaryV2In(t, context.Background(), parameters, providerURL, request, input)
+}
+
+func runSummaryV2In(t *testing.T, ctx context.Context, parameters map[string]any, providerURL string, request engine.Request, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	t.Helper()
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
@@ -99,7 +105,7 @@ func runSummaryV2(t *testing.T, parameters map[string]any, providerURL string, r
 	if !found {
 		t.Fatalf("executor %q is not registered", definition.ExecutorID)
 	}
-	return executor.Execute(context.Background(), ir, input, request)
+	return executor.Execute(ctx, ir, input, request)
 }
 
 // paragraph is n words of one letter, as one paragraph: n tokens by the
@@ -789,6 +795,32 @@ func TestSummarizationV2SummarizesEachItemsFile(t *testing.T) {
 	}
 	if len(output[0]) != 3 {
 		t.Fatalf("output = %#v, want one summary per item", output[0])
+	}
+}
+
+// A file is only read once there is memory for it, and that is given back.
+func TestSummarizationV2AsksForTheFilesItReads(t *testing.T) {
+	t.Parallel()
+
+	const size = 1 << 20
+	store := binaryStore(t)
+	reference, err := store.Put("notes.txt", "text/plain", strings.NewReader(strings.Repeat("some text ", size/10+1)[:size]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	for room, refused := range map[int64]bool{3*size - 1: true, 5 * size: false} {
+		account := runmemory.New(room, false).Account()
+		ctx, _ := runmemory.Begin(t.Context(), account)
+		_, err := runSummaryV2In(t, ctx, map[string]any{
+			"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
+			"chunkSize": float64(100_000), "chunkOverlap": float64(0),
+		}, model.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {item, item, item}})
+		if runmemory.Refused(err) != refused || !refused && err != nil || account.Data() != 0 {
+			t.Errorf("with room for %d: %v, and %d bytes are not given back", room, err, account.Data())
+		}
+		account.Close()
 	}
 }
 

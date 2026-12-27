@@ -146,6 +146,14 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 	google := drain(t, `{"id":"1"}`)
 	t.Cleanup(nodes.SetGoogleAPIRootsForTest(google.URL+"/drive/v3", google.URL+"/gmail"))
 	host, port := drainMail(t)
+	github := drain(t, `{"content":{"sha":"1"},"commit":{"sha":"2"}}`)
+	var linkedIn *httptest.Server
+	linkedIn = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("x-restli-id", "urn:li:share:1")
+		_, _ = fmt.Fprintf(w, `{"value":{"uploadUrl":%q,"image":"urn:li:image:1"}}`, linkedIn.URL+"/upload")
+	}))
+	t.Cleanup(linkedIn.Close)
 	attached := map[string]any{"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{"property": "data"}}}}
 	for name, test := range map[string]struct {
 		times     float64
@@ -193,6 +201,19 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			definition, _ := aiRegistry(t).Lookup(nodes.ChainNodeType, workflow.V(1))
 			_, err := nodes.NewChainExecutor(localPolicy(), 0).Execute(ctx, workflow.IRNode{ID: "chain", Name: "Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
 				Parameters: map[string]any{"promptType": "define", "text": "hi"}, Definition: definition}, chainModelInput(model.URL, items...), engine.Request{Credentials: bearerResolver(), Binaries: store})
+			return err
+		}},
+		"GitHub": {1.4, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			_, err := nodes.NewGitHubExecutor(allowing(github)).Execute(ctx, ghIR(map[string]any{"resource": "file", "operation": "create", "owner": "octo", "repository": "hello",
+				"filePath": "a.pdf", "binaryData": true, "binaryPropertyName": "data", "commitMessage": "m"}),
+				workflow.NodeInput{"main": items}, engine.Request{Credentials: ghCredentials(github.URL), Binaries: store})
+			return err
+		}},
+		"LinkedIn": {1, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			request := secretRequest(linkedIn, nodes.LinkedInCredentialType)
+			request.Binaries = store
+			_, err := nodes.NewLinkedInExecutorAt(allowing(linkedIn), linkedIn.URL, linkedIn.URL).Execute(ctx, workflow.IRNode{Name: "LinkedIn", Type: nodes.LinkedInNodeType, Credentials: map[string]string{nodes.LinkedInCredentialType: "cred"},
+				Parameters: map[string]any{"postAs": "person", "person": "abc123", "text": "hi", "shareMediaCategory": "IMAGE", "binaryPropertyName": "data"}}, workflow.NodeInput{"main": items}, request)
 			return err
 		}},
 		"Transcribe audio": {1, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
