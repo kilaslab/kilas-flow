@@ -547,8 +547,6 @@ func TestSheetsWritesInvalidateWhatWasRead(t *testing.T) {
 }
 
 func TestGoogleSheetsTouchesNoCellsForASpanThatComesToNothing(t *testing.T) {
-	t.Parallel()
-
 	// Made anew each time: the fake deletes in place.
 	rows := func() [][]any {
 		return [][]any{sheetsRow("a", "b"), sheetsRow(1.0, 2.0), sheetsRow(3.0, 4.0), sheetsRow(5.0, 6.0)}
@@ -575,12 +573,19 @@ func TestGoogleSheetsTouchesNoCellsForASpanThatComesToNothing(t *testing.T) {
 		"clear, how many rows": {"clear", map[string]any{"clear": "specificRows", "rowsToDelete": "many"}, `must be a whole number, not "many"`},
 		"clear, start column":  {"clear", map[string]any{"clear": "specificColumns", "startIndex": sheetsExpr("{{ $json.column }}")}, `"Start" came to nothing`},
 		"clear, range":         {"clear", map[string]any{"clear": "specificRange", "range": sheetsExpr("{{ $json.range }}")}, `"Range" came to nothing`},
+		"clear, range's rows":  {"clear", map[string]any{"clear": "specificRange", "range": sheetsExpr("A{{ $json.row_number }}:B{{ $json.row_number }}")}, `a part of "Range" came to nothing`},
+		"clear, range's end":   {"clear", map[string]any{"clear": "specificRange", "range": "A3:B{{ $json.row_number }}"}, `a part of "Range" came to nothing`},
+		"start row, a digit":   {"delete", map[string]any{"startIndex": sheetsExpr("1{{ $json.row_number }}")}, `a part of "Start" came to nothing`},
+		"clear, the header":    {"clear", map[string]any{"keepFirstRow": sheetsExpr("{{ $json.keep }}")}, `"Keep first row" came to nothing`},
+		"clear, the header, ?": {"clear", map[string]any{"keepFirstRow": sheetsExpr("{{ $json.keep || $json.word }}")}, `"Keep first row" must be true or false, not "none"`},
+		"another sheet":        {"delete", map[string]any{"startIndex": 3.0, "sheetName": sheetsLocator("name", sheetsExpr("{{ $json.word ? 'Sheet' + ($json.zero ? 1 : 2) : '' }}"))}, "item 1 names another sheet than item 0"},
+		"no sheet":             {"clear", map[string]any{"sheetName": sheetsLocator("name", sheetsExpr("{{ $json.row_number ? 'Sheet1' : '' }}"))}, "item 1: sheetName is empty"},
 		"clear, what":          {"clear", map[string]any{"clear": sheetsExpr("{{ $json.kind }}")}, `"Clear" came to nothing`},
 	} {
 		setup := newSheetsSetup(t)
 		setup.fake.addTab(5, "Sheet1", 5, rows()...)
 		// The first item is in order and the second is not: neither is touched.
-		first := map[string]any{"word": 3.0, "many": 1.0, "zero": 1.0, "kind": "rows"}
+		first := map[string]any{"keep": true, "word": 3.0, "many": 1.0, "zero": 1.0, "kind": "rows"}
 		for key, value := range found {
 			first[key] = value
 		}
@@ -608,4 +613,17 @@ func TestGoogleSheetsTouchesNoCellsForASpanThatComesToNothing(t *testing.T) {
 	setup.fake.addTab(5, "Sheet1", 5, rows()...)
 	setup.run(t, sheetsParams("delete", map[string]any{"startIndex": sheetsExpr("{{ $json.text }}")}), sheetItems(found))
 	expectGrid(t, setup, sheetsRow("a", "b"), sheetsRow(1.0, 2.0), sheetsRow(5.0, 6.0))
+}
+
+func TestGoogleSheetsClearsWhatTheExpressionsSay(t *testing.T) {
+	for _, parameters := range map[string]map[string]any{
+		"a range in parts":            {"clear": "specificRange", "range": sheetsExpr("A{{ $json.row }}:B{{ $json.row }}")},
+		"an open end, one expression": {"clear": "specificRange", "range": sheetsExpr("{{ 'A2:B' + ($json.last || '') }}")},
+		"the header, as a text":       {"keepFirstRow": sheetsExpr("{{ $json.keep }}")},
+	} {
+		setup := newSheetsSetup(t)
+		setup.fake.addTab(5, "Sheet1", 5, sheetsRow("a", "b"), sheetsRow(1.0, 2.0))
+		setup.run(t, sheetsParams("clear", parameters), sheetItems(map[string]any{"row": 2.0, "keep": "true"}, map[string]any{"row": 2.0, "keep": "true"}))
+		expectGrid(t, setup, sheetsRow("a", "b"))
+	}
 }

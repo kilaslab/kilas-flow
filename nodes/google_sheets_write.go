@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/sheetsa1"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -520,18 +521,74 @@ func wholeNumber(value any) (int, bool) {
 
 // --- Delete and clear ----------------------------------------------------------
 
+// oneSheet refuses items that name another sheet than the first one does. The step works
+// on one, so the rows such an item names would go from a sheet it did not mean.
+func (run *sheetsRun) oneSheet(resolved []workflow.IRNode, first sheetRef) error {
+	for index, node := range resolved[1:] {
+		docID, err := sheetsDocumentID(node.Parameters["documentId"])
+		if err != nil {
+			return run.errorf("item %d: %v", index+1, err)
+		}
+		ref, err := sheetsSheetRef(node.Parameters["sheetName"])
+		if err != nil {
+			return run.errorf("item %d: %v", index+1, err)
+		}
+		if docID != run.docID || ref != first {
+			return run.errorf("item %d names another sheet than item 0, and this step works on one: "+
+				"put a Loop Over Items with a batch size of 1 before it", index+1)
+		}
+	}
+	return nil
+}
+
 // spanText is a setting of which cells go, or fallback where the author left it empty.
 // One that was set and comes to nothing is refused: read as empty, a row that was looked
 // for and not found became row 2, and the first record was gone.
 func (run *sheetsRun) spanText(index int, parameters map[string]any, key, label, fallback string) (string, error) {
-	if authored := run.ir.Parameters[key]; authored == nil || authored == "" {
+	authored := run.ir.Parameters[key]
+	if authored == nil || authored == "" {
 		return fallback, nil
 	}
 	text := textValue(parameters[key], "")
 	if strings.TrimSpace(text) == "" {
 		return "", run.errorf("item %d: %q came to nothing, so no cells are touched", index, label)
 	}
+	if run.partIsMissing(index, authored) {
+		return "", run.errorf("item %d: a part of %q came to nothing, so no cells are touched", index, label)
+	}
 	return text, nil
+}
+
+// partIsMissing reports a text in which one of several expressions came to nothing:
+// without its rows, A{{ … }}:F{{ … }} is A:F, and that is every row there is.
+func (run *sheetsRun) partIsMissing(index int, authored any) bool {
+	marker, _ := templateStringsAsExpressions(authored).(map[string]any)
+	template, _ := marker["value"].(string)
+	bodies, err := expression.Bodies(template)
+	if err != nil {
+		return false
+	}
+	context := expressionContext(run.input["main"][index], run.input, run.request, index)
+	return slices.ContainsFunc(bodies, func(body string) bool {
+		value, err := expression.Evaluate("{{"+body+"}}", context)
+		return err != nil || strings.TrimSpace(textValue(value, "")) == ""
+	})
+}
+
+// spanSwitch is spanText for a setting that is on or off.
+func (run *sheetsRun) spanSwitch(index int, parameters map[string]any, key, label string) (bool, error) {
+	if on, ok := parameters[key].(bool); ok {
+		return on, nil
+	}
+	text, err := run.spanText(index, parameters, key, label, "false")
+	if err != nil {
+		return false, err
+	}
+	on, err := strconv.ParseBool(strings.TrimSpace(text))
+	if err != nil {
+		return false, run.errorf("item %d: %q must be true or false, not %s", index, label, shownValue(parameters[key]))
+	}
+	return on, nil
 }
 
 // spanNumber is spanText for a whole number.
@@ -619,7 +676,11 @@ func (run *sheetsRun) clearSpans(items []workflow.Item, resolved []workflow.IRNo
 		switch kind {
 		case "wholeSheet":
 			rangeA1 = title
-			if boolValue(parameters["keepFirstRow"]) {
+			keep, err := run.spanSwitch(index, parameters, "keepFirstRow", "Keep first row")
+			if err != nil {
+				return nil, err
+			}
+			if keep {
 				if tab.rowCount < 2 {
 					continue
 				}

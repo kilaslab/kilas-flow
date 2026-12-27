@@ -34,7 +34,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Number to delete<br />`numberToDelete` | number, default `1` |
 | Number of rows to clear<br />`rowsToDelete` | number, default `1` |
 | Number of columns to clear<br />`columnsToDelete` | number, default `1` |
-| Range<br />`range` | string, default `A:F`<br />The range to clear, in A1 notation. A sheet name before ! is ignored: the tab chosen above is used. |
+| Range<br />`range` | string, default `A:F`<br />The range to clear, in A1 notation. A sheet name before ! is ignored: the tab chosen above is used. If a part written as `{{ … }}` comes to nothing, nothing is cleared. For an end that may stay open, write one expression: `{{ 'A3:F' + ($json.last \|\| '') }}`. |
 | Options<br />`options` | collection |
 | Locale<br />`options.locale` | string<br />The new spreadsheet's locale, such as en_US or de_DE, which sets how dates and numbers are shown. Empty uses the account's. |
 | Recalculation interval<br />`options.autoRecalc` | options<br />How often volatile functions such as NOW and RAND are recalculated. One of `ON_CHANGE`, `MINUTE` or `HOUR`. |
