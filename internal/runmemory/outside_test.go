@@ -7,6 +7,11 @@ import (
 	"time"
 )
 
+// The other tests are about what is announced and metered.
+func nothingBeside() int64 { return 0 }
+
+func init() { elsewhere.beside = nothingBeside }
+
 // Go's limit gives way to what others take, past a part that is left for them,
 // never below half, and is as it was when they are gone. Not parallel: the
 // limit is the process's.
@@ -194,6 +199,61 @@ func TestScriptsAreReadWhileGoCollects(t *testing.T) {
 	for elsewhere.asked.Load() != 0 {
 		time.Sleep(time.Millisecond)
 	}
+}
+
+// What SQLite keeps counts as well: it is no part of what is announced, and copies come
+// on top of it. It counts for as long as it is there.
+func TestWhatNobodyToldOfCounts(t *testing.T) {
+	before := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() { debug.SetMemoryLimit(before) })
+	debug.SetMemoryLimit(700 * mb)
+	Container(1000 * mb)
+	t.Cleanup(func() { Container(0) })
+	var there int64
+	elsewhere.beside = func() int64 { return there }
+	t.Cleanup(func() { elsewhere.beside = nothingBeside })
+	is := func(when string, want int64) {
+		t.Helper()
+		if limit := debug.SetMemoryLimit(-1) / mb; limit != want {
+			t.Errorf("%s it is %d MB, want %d", when, limit, want)
+		}
+	}
+
+	there = 5 * mb
+	first := Elsewhere(100 * mb)
+	is("with a little that is always there", 700)
+	there = 90 * mb
+	first()
+	there = 200 * mb
+	copies := Elsewhere(100 * mb)
+	is("with copies to come beside 200 MB", 500)
+	there = 300 * mb
+	more := Elsewhere(50 * mb)
+	is("once they are there, with more to come", 450)
+	more()
+	is("without more", 500)
+	there = 400 * mb
+	Elsewhere(10 * mb)()
+	is("where they take more than announced", 400)
+
+	var script Meter
+	script.Set(500 * mb)
+	if !script.Crowded() {
+		t.Error("a script may have 500 MB beside 400 MB")
+	}
+	there = 0
+	copies()
+	if script.Crowded() || !Fits(100*mb) {
+		t.Error("what is gone still counts")
+	}
+	there = 400 * mb
+	if Fits(100 * mb) {
+		t.Error("500 MB, 400 MB and 100 MB fit into 1000 MB")
+	}
+	there = 0
+	script.Close()
+	Elsewhere(100 * mb)()
+	is("in the end", 700)
 }
 
 // What is only kept in case it is needed again goes when large runs take much of
