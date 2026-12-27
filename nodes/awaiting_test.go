@@ -1,0 +1,51 @@
+package nodes_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+type countedRun struct{ waits, all, got atomic.Int64 }
+
+func (run *countedRun) Waits(int64) func() {
+	run.waits.Add(1)
+	run.all.Add(1)
+	return func() { run.waits.Add(-1) }
+}
+
+func (run *countedRun) Got(bytes int64) { run.got.Add(bytes) }
+
+func (*countedRun) Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, most)
+}
+
+func (*countedRun) Kept() {}
+
+// The HTTP Request step says that its run only waits, for each of its items.
+func TestAnHTTPRequestSaysThatItsRunWaits(t *testing.T) {
+	run := &countedRun{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if run.waits.Load() != 1 {
+			t.Error("a request is under way and its run does not wait")
+		}
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	defer server.Close()
+	if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(awaiting.With(t.Context(), run), httpNode(map[string]any{"method": "GET", "url": server.URL}),
+		workflow.NodeInput{"main": {{JSON: map[string]any{}}, {JSON: map[string]any{}}}}, engine.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if run.all.Load() != 2 || run.waits.Load() != 0 || run.got.Load() != 22 {
+		t.Errorf("%d requests waited, %d still do, and %d bytes came", run.all.Load(), run.waits.Load(), run.got.Load())
+	}
+}

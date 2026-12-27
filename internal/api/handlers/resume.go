@@ -123,7 +123,7 @@ func (handler *Resume) info(writer http.ResponseWriter, request *http.Request, t
 	// Refused without consuming: the info call never marks anything, so each
 	// refusal is stable and asking again gets the same answer.
 	now := time.Now().UTC()
-	if wait.ConsumedAt != nil {
+	if wait.ConsumedAt != nil && !wait.TimedOut() {
 		writeResumeProblem(writer, http.StatusConflict, "wait.answered", engine.ErrWaitConsumed.Error())
 		return
 	}

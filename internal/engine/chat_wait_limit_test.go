@@ -193,8 +193,8 @@ func TestChatWaitGoesOnAtItsLimitOnAnotherWorker(t *testing.T) {
 		if settled, err := service.SweepWaits(site.ctx); err != nil || settled != 1 {
 			t.Fatalf("SweepWaits() at the limit = (%d, %v), want the wait settled", settled, err)
 		}
-		if err := site.reply(service, wait.ResumeToken, "Large"); !errors.Is(err, repository.ErrWaitConsumed) && !errors.Is(err, repository.ErrWaitNotFound) {
-			t.Errorf("a reply after the limit was settled = %v, want it refused", err)
+		if err := site.reply(service, wait.ResumeToken, "Large"); !errors.Is(err, repository.ErrWaitExpired) {
+			t.Errorf("a reply after the limit was settled = %v, want %v still", err, repository.ErrWaitExpired)
 		}
 		if settled, err := site.worker(t, "worker-3").SweepWaits(site.ctx); err != nil || settled != 0 {
 			t.Errorf("a second sweep = (%d, %v), want nothing left", settled, err)

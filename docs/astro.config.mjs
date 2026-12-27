@@ -190,6 +190,7 @@ const sidebar = [
 		items: [
 			{ label: 'Contributing', slug: 'contributing' },
 			{ label: 'Acceptance tests', slug: 'operate/acceptance-capstone' },
+			{ label: 'Privacy of the agent plugin', slug: 'privacy' },
 		],
 	},
 ];

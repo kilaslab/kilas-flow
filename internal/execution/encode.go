@@ -60,6 +60,8 @@ type ItemEncoder struct {
 	nesting int
 	// fresh are the objects whose text is still in the buffer.
 	fresh []uintptr
+	// had is what the buffer had room for before anything was written.
+	had int
 	// length answers about how long the text being written gets. It is nil once
 	// it was asked.
 	length func() int64
@@ -83,8 +85,12 @@ var buffers = sync.Pool{New: func() any { return new([]byte) }}
 const largestBuffer = 4 << 20
 
 // measuredFrom is how long a text gets before its whole length is measured, so
-// that the room for the rest is made once.
-const measuredFrom = 256 << 10
+// that the room for the rest is made once. That waits while the text is in a buffer that
+// had room for more than leastRoom from the start, as most have from a text before.
+const (
+	measuredFrom = 256 << 10
+	leastRoom    = 32 << 10
+)
 
 // objectShape is an object's keys in the order they are written. The items of
 // a list nearly always have the same ones, and collecting and sorting them
@@ -157,7 +163,9 @@ func outputLength(output workflow.NodeOutput) int64 {
 // room makes room for the whole text at once when it turns out to be a large
 // one. Growing step by step takes several times its size on the way.
 func (encoder *ItemEncoder) room(text []byte, more int) []byte {
-	if len(text)+more <= measuredFrom || encoder.length == nil {
+	// In JSON a character takes up to six bytes.
+	fits := cap(text) == encoder.had && len(text)+6*more+leastRoom <= cap(text)
+	if len(text)+more <= measuredFrom || encoder.length == nil || fits {
 		return text
 	}
 	length := encoder.length()
@@ -184,6 +192,7 @@ func (encoder *ItemEncoder) buffered(write func([]byte) ([]byte, error)) (Redact
 			*encoder = ItemEncoder{}
 		}
 	}()
+	encoder.had = cap(*buffer)
 	text, err := write((*buffer)[:0])
 	panicked = false
 	encoder.length = nil

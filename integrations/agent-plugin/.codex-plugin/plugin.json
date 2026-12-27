@@ -7,5 +7,27 @@
   "repository": "https://github.com/kilaslab/kilas-flow",
   "license": "Apache-2.0",
   "keywords": ["workflow", "automation", "schedule", "mcp", "self-hosted"],
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "KilasFlow",
+    "shortDescription": "Hand repeating jobs to your own workflow server",
+    "longDescription": "Teaches Codex which jobs to hand to KilasFlow, a workflow server you host yourself, and how to build, test and correct a workflow there. The server then runs it on schedule without a model call. You need a KilasFlow server and a key you make on it. Connect it to Codex with one command.",
+    "developerName": "Kilaslab",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://kilaslab.github.io/kilas-flow/",
+    "privacyPolicyURL": "https://kilaslab.github.io/kilas-flow/privacy/",
+    "defaultPrompt": [
+      "Build a workflow in KilasFlow that posts our daily report at 9",
+      "Find out why last night's KilasFlow workflow failed",
+      "List my KilasFlow workflows and what each one does"
+    ],
+    "brandColor": "#E6C540",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  }
 }

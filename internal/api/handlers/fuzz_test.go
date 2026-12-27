@@ -76,7 +76,7 @@ func FuzzCSVImport(f *testing.F) {
 
 	columns := fuzzCSVColumns()
 	f.Fuzz(func(t *testing.T, body []byte) {
-		rows, skipped, failed, err := decodeCSVImport(body, columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
+		rows, skipped, failed, err := decodeCSV(body, columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
 		if err != nil {
 			return
 		}
@@ -135,7 +135,7 @@ func FuzzCSVImport(f *testing.F) {
 			}
 		}
 		writer.Flush()
-		again, _, refused, err := decodeCSVImport(buffer.Bytes(), columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
+		again, _, refused, err := decodeCSV(buffer.Bytes(), columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
 		if err != nil || len(refused) != 0 {
 			t.Fatalf("export of %q does not import: err %v, failed %+v\nexport:\n%s", body, err, refused, buffer.Bytes())
 		}
@@ -156,7 +156,7 @@ func FuzzCSVImport(f *testing.F) {
 	})
 }
 
-// fuzzReadCSV reads the body as decodeCSVImport does and returns its header
+// fuzzReadCSV reads the body as eachCSVRow does and returns its header
 // and how many records follow it.
 func fuzzReadCSV(t *testing.T, body []byte) ([]string, int) {
 	t.Helper()
