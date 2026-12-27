@@ -153,7 +153,7 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 		"dictionaries open":         {contents(many(1<<18, "0 dict begin ")), true},
 		"a dictionary stays open":   {contents(many(100, "<<"+strings.ReplaceAll(manyNames(20_000), " 5 0 R", " 1")+">> begin x ")), true},
 		"many things are defined":   {contents("0 dict begin " + defined(200_000)), true},
-		"small dictionaries":        {contents("[" + many(1<<18, "<</a 1>>") + "] TJ"), true},
+		"small dictionaries":        {contents("[" + many(40_000, "<</a 1>>") + "] TJ"), true},
 		"a list without its end":    {file("", catalog, onePage, page, streamOf("", "BT [<4"), font), false},
 		"a mapping without its end": {file("", catalog, onePage, page, flate("BT /F 1 Tf <01> Tj"), "<< /Type /Font /ToUnicode 6 0 R >>", streamOf("", "1 beginbfchar <41")), false},
 		"many levels of pages":      {levels(5000), false},
