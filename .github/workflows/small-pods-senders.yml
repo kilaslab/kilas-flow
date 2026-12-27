@@ -8,21 +8,20 @@ permissions:
   contents: read
 jobs:
   senders:
-    name: kind ${{ matrix.size }} ${{ matrix.db }}
+    name: kind 128 pg part ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
-        size: [128]
-        db: [sqlite, pg]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: 458da0dea2b19477a8943dd5aa642d0206d15f5f, path: code, fetch-depth: 0 }
+        with: { ref: 03c17c1ba18c0247cef80b8d7da5ee66829cfe8a, path: code, fetch-depth: 0 }
+      - run: git -C code -c user.name=test -c user.email=test@example.com merge --no-edit 5b2b3d5910cacc518e4112f95e6c5fc18de8484f
       - run: docker build -t kilasflow:old code
-      - run: git -C code checkout -q 5b2b3d5910cacc518e4112f95e6c5fc18de8484f
+      - run: git -C code -c user.name=test -c user.email=test@example.com merge --no-edit 9fc6254da3e3023e251b9a661e4e2c65122b7f8b
       - run: docker build -t kilasflow:new code
       - run: |
           kind create cluster --wait 120s
@@ -30,8 +29,22 @@ jobs:
       - run: |
           for i in 1 2 3 4 5; do for image in old new; do
             echo "== buffer $image" >> out.txt
-            python3 -u smallpods/day.py kilasflow:$image ${{ matrix.size }} 0.5 ${{ matrix.db }} many_senders >> out.txt 2>&1 || true
+            python3 -u smallpods/day.py kilasflow:$image 128 0.5 pg many_senders >> out.txt 2>&1 || true
             sudo dmesg -c | grep -vE "veth|cni|docker0|br-" | cut -c1-900 | tail -90 >> out.txt || true
           done; done
           gzip -9 out.txt; openssl cms -encrypt -binary -aes256 -in out.txt.gz -outform PEM smallpods/results.pem
         env: { BACKEND: kind }
+  rates:
+    name: webhooks a second
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 03c17c1ba18c0247cef80b8d7da5ee66829cfe8a, path: code, fetch-depth: 0 }
+      - run: docker build -t kilasflow:old code
+      - run: git -C code checkout -q 9fc6254da3e3023e251b9a661e4e2c65122b7f8b
+      - run: docker build -t kilasflow:new code
+      - run: |
+          for i in 1 2 3 4; do for how in both split; do for image in old new; do python3 -u smallpods/rates.py kilasflow:$image 26000 $how; done; done; done
+        env: { DAY: smallpods/day.py }

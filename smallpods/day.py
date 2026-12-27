@@ -1162,7 +1162,7 @@ def tables(pod):
 @scenario
 def drift(pod):
     """hours (LIGHT minutes) of light use, with a large import and a run with a script every two minutes: does the server turn away more over time?"""
-    minutes = float(os.environ.get("LIGHT", "30")); loads = mixed(minutes * 60, "u", .25)()
+    minutes = float(os.environ.get("LIGHT", "30")); loads = mixed(minutes * 60, "u", float(os.environ.get("RATE", ".25")))()
     text = "id,name,email,amount\n" + "".join(f"{i},Customer {i},c{i}@example.com,{i * 7 % 1000}\n" for i in range(3000 if MB < 256 else 8000))
     _, up = save(doc("import", [n("in", "apiEndpoint", {"method": "POST", "version": "v1", "path": "/in" + str(time.time_ns()), "authentication": "none", "responseMode": "lastNode", "options": {}}), n("e", "extractFromFile", {"operation": "csv"}), sets("s1", total=ex("$json.amount * 2")), wait(2), sets("s3", done=True), n("l", "limit", {"maxItems": 1})]))
     _, mid = save(doc("mid", [hook("mid"), js("r", "return Array.from({length: 3000}, (_, i) => ({json: {i, a: 'x'.repeat(300)}}))"), sets("s1", b=1), js("c", "return items.filter(i => i.json.i > 5)"), n("l", "limit", {"maxItems": 1})]))
@@ -1176,7 +1176,7 @@ def drift(pod):
                 try: st = Client(timeout=100)("POST", path, body, h)[0]
                 except Exception as e: st = type(e).__name__
                 c[f"{name} {st}"] += 1; part.append(round(time.time() - began, 1))
-            time.sleep(max(0, 120 - (time.time() - t)))
+            time.sleep(max(0, float(os.environ.get("GAP", "120")) - (time.time() - t)))
         parts.append({**c, "slowest": max(part), "peak": pod.top, "ended": pod.restarts()}); print("PART", json.dumps(parts[-1]), flush=True)
     for l in loads.values(): l.join()
     return {"parts": parts, **judge(loads, False)}
@@ -1185,7 +1185,7 @@ def drift(pod):
 @scenario
 def light_use(pod):
     """hours of light use (LIGHT minutes): does it grow?"""
-    minutes = float(os.environ.get("LIGHT", "30")); loads = mixed(minutes * 60, "u", .25)(); seen = []
+    minutes = float(os.environ.get("LIGHT", "30")); loads = mixed(minutes * 60, "u", float(os.environ.get("RATE", ".25")))(); seen = []
     clock, _ = save(doc("clock", [n("c", "schedule", {"cron": "* * * * *"}), tell("clock", "$execution.id")]))
     end = time.time() + minutes * 60; pod.top = 0
     while time.time() < end: time.sleep(min(minutes * 6, 600)); seen.append(pod.top); pod.top = 0
@@ -1235,6 +1235,8 @@ def main():
     names = WANTED or [k for k in S if k not in ("light_use", "upgrade", *os.environ.get("SKIP", "").split(","))]
     for name in names:
         if name in ("database_away", "far_database", "few_connections", "two_pods", "sql_rows") and DB != "pg" or name == "two_pods" and KIND or name == "upgrade" and KIND or name == "long_away" and KIND or name in ("full_disk", "slow_disk") and (DB != "sqlite" or KIND): continue
+        with __import__("socket").socket() as free:  # one that an ended round left would remember its runs
+            free.setsockopt(1, 2, 1); free.bind(("", STUB))
         stub = subprocess.Popen([sys.executable, HERE + "/stub.py", str(STUB)]); pod = (Kube if KIND else Docker)(f"day-{PORT}"); out = {}; far = None
         t = time.time()
         try:
@@ -1270,8 +1272,10 @@ def main():
         except Exception: r = -1
         bad = '"bad": true' in json.dumps(out) or r or pod.kills
         print(json.dumps({"scenario": name, "where": "kubernetes" if KIND else "docker", "mb": MB, "cpus": CPUS, "db": DB, "finding": bool(bad), "server_ended": r, "kernel_kills": pod.kills, "peak_mb": pod.top, **({"peak_parts": pod.parts, "sockets_mb": pod.sockets} if KIND else {}), "took_s": round(time.time() - t), **out}), flush=True)
-        if bad: open(f"/tmp/day-{PORT}-{name}-{MB}-{CPUS}-{DB}.log", "w").write(pod.logs())
-        pod.end(); stub.kill(); far and far.kill()
+        try:
+            if bad: open(f"/tmp/day-{PORT}-{name}-{MB}-{CPUS}-{DB}.log", "w").write(pod.logs())
+        except OSError as e: print("no log:", e, flush=True)
+        pod.end(); stub.kill(); stub.wait(); far and far.kill()
         if DB == "pg": pg.end()
         if name == "full_disk" or name == "long_away" and DB == "sqlite": sh("sudo", "umount", pod.disk)
 
