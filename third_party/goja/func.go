@@ -538,8 +538,9 @@ func hasInstance(val *Object, v Value) bool {
 	if v, ok := v.(*Object); ok {
 		o := val.self.getStr("prototype", nil)
 		if o1, ok := o.(*Object); ok {
+			var walk prototypes
 			for {
-				v = v.self.proto()
+				v = walk.after(v)
 				if v == nil {
 					return false
 				}
