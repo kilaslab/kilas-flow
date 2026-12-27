@@ -52,10 +52,7 @@ func dueUnsaved(cutoff time.Time) func(*gorm.DB) *gorm.DB {
 	}
 }
 
-// unsavedQuery reads one batch of them, the longest due first.
-func unsavedQuery(tx *gorm.DB, due func(*gorm.DB) *gorm.DB, limit int) *gorm.DB {
-	return due(tx.Model(&executionModel{}).Select("id", "tenant_id")).Order("discard_after ASC, id ASC").Limit(limit)
-}
+const unsavedOrder = "discard_after ASC, id ASC"
 
 // DiscardUnsaved deletes the executions MarkUnsaved scheduled whose time has
 // come, with everything they own, and reports how many went.
@@ -78,48 +75,6 @@ func (store *GORMExecutionStore) DiscardUnsaved(
 	batch int,
 	discard func(tenantID, executionID string) error,
 ) (int, error) {
-	if batch <= 0 {
-		batch = DefaultExecutionPruneBatch
-	}
-	due := dueUnsaved(now.UTC())
-	pace := newSweepPace(store.db, batch)
-	total := 0
-	for {
-		if err := ctx.Err(); err != nil {
-			return total, err
-		}
-		wanted := pace.batch
-		var candidates []expiredExecution
-		reading, err := timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
-			return unsavedQuery(tx, due, wanted).Find(&candidates).Error
-		})
-		if err != nil {
-			return total, fmt.Errorf("read the unsaved executions to discard: %w", err)
-		}
-		if len(candidates) == 0 {
-			return total, nil
-		}
-		if discard != nil {
-			for _, candidate := range candidates {
-				if err := discard(candidate.TenantID, candidate.ID); err != nil {
-					return total, fmt.Errorf("discard the payloads of execution %s: %w", candidate.ID, err)
-				}
-			}
-		}
-		ids := make([]string, 0, len(candidates))
-		for _, candidate := range candidates {
-			ids = append(ids, candidate.ID)
-		}
-		removed, held, err := store.deleteExecutionRows(ctx, ids, due)
-		if err != nil {
-			return total, err
-		}
-		total += removed
-		if removed == 0 || len(candidates) < wanted {
-			return total, nil
-		}
-		if err := rest(ctx, pace.took(reading+held)); err != nil {
-			return total, err
-		}
-	}
+	// The longest due first.
+	return store.sweepExecutions(ctx, batch, dueUnsaved(now.UTC()), unsavedOrder, discard)
 }

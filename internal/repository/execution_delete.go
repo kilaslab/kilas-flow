@@ -65,6 +65,9 @@ func (store *GORMExecutionStore) DeleteFinished(
 		return fmt.Errorf("%w: execution %s is %s", ErrExecutionActive, executionID, current.Status)
 	}
 
+	if _, err := store.readAhead(ctx, []string{executionID}); err != nil {
+		return err
+	}
 	if discard != nil {
 		if err := discard(tenant.ID, executionID); err != nil {
 			return fmt.Errorf("discard the payloads of execution %s: %w", executionID, err)

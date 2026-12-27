@@ -63,6 +63,17 @@ func (pace *sweepPace) took(elapsed time.Duration) time.Duration {
 	return min(sweepRest*elapsed, sweepLongestRest)
 }
 
+// after is took for a batch of rows that were read ahead for a while first, which may be
+// fewer than the pace allowed. The reading held nobody up, but it kept the disk busy, so the
+// disk gets as long for the others.
+func (pace *sweepPace) after(rows int, held, reading time.Duration) time.Duration {
+	if pace.free {
+		return 0
+	}
+	pace.batch = rows
+	return max(pace.took(held), min(reading, sweepLongestRest))
+}
+
 // timed runs query on a connection of its own and reports how long it took,
 // without the time spent waiting for that connection: on a busy SQLite server
 // that wait is most of it, and would shrink the batches until a sweep could

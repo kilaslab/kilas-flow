@@ -475,6 +475,9 @@ func (store *GORMWorkflowStore) pruneVersions(ctx context.Context, tenant Tenant
 	for len(doomed) > 0 && err == nil {
 		batch := doomed[:min(pace.batch, len(doomed))]
 		doomed = doomed[len(batch):]
+		if err = readAhead(store.db.WithContext(ctx).Model(&workflowVersionModel{}).Where("id IN ?", batch), "created_at"); err != nil {
+			break
+		}
 		var held time.Duration
 		held, err = timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
 			pruned, err := deleteVersionsAlone(tx, tenant, workflowID, batch)
