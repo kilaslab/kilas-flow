@@ -44,6 +44,11 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 	for index := range rows {
 		rows[index] = numbers[0]
 	}
+	before, after := make([]workflow.Item, 20_000), make([]workflow.Item, 20_000)
+	for index := range before {
+		before[index] = workflow.Item{JSON: map[string]any{"id": float64(index), "price": 1.0}}
+		after[index] = workflow.Item{JSON: map[string]any{"id": float64(index), "price": 2.0}}
+	}
 	objects := "[" + strings.Repeat(`{"a":1},`, many) + `{"a":1}]`
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
@@ -67,6 +72,8 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 	}{
 		"a list split out":            {nodes.SplitOutNodeType, map[string]any{"fieldToSplitOut": "list"}, workflow.NodeInput{"main": one(map[string]any{"list": list})}},
 		"every item with every other": {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": numbers, "input2": numbers}},
+		"rows that differ": {nodes.CompareDatasetsNodeType, map[string]any{"mergeByFields": map[string]any{"values": []any{
+			map[string]any{"field1": "id", "field2": "id"}}}}, workflow.NodeInput{nodes.CompareInputA: before, nodes.CompareInputB: after}},
 		"every file with every other": {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
 		"files with those that match": {"kilasflow.merge", map[string]any{"mode": "combineByFields", "fieldsToMatch": "n"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
 		"a JSON answer":               {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": server.URL}, workflow.NodeInput{"main": one(map[string]any{})}},
