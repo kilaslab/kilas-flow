@@ -1415,6 +1415,8 @@ func run(args []string) error {
 		Version:         version,
 		OAuthSigningKey: oauthSigningKey,
 		OAuthHTTP:       oauthHTTP,
+
+		ReceiveBuffer: receiveBuffer(memory),
 	})
 
 	// The HTTP surface and the workers drain side by side, both from the

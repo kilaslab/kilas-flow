@@ -51,3 +51,12 @@ func fitContainer(cfg *config.Config, container int64, log *slog.Logger) {
 			"containerMiB", container>>20, "atOnce", cfg.Execution.MaxConcurrent)
 	}
 }
+
+// receiveBuffer is how many bytes a connection may have received that nobody has read:
+// 64 KiB in a container of 128 MiB, and 0 without a limit or from a gigabyte on.
+func receiveBuffer(container int64) int {
+	if container <= 0 || container >= 1<<30 {
+		return 0
+	}
+	return int(max(container/2048, 32<<10))
+}
