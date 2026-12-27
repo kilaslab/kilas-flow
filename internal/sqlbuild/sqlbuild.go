@@ -71,6 +71,9 @@ type Order struct {
 	Descending bool
 }
 
+// NoRows is a Select's limit for a read of none, since 0 is one without a limit.
+const NoRows = -1
+
 // Select builds a read.
 //
 // Combine is "AND" or "OR", defaulting to AND: a WHERE with several terms and
@@ -110,6 +113,9 @@ func Select(dialect Dialect, target Target, columns []string, where []Comparison
 			terms = append(terms, column+direction)
 		}
 		statement += " ORDER BY " + strings.Join(terms, ", ")
+	}
+	if limit == NoRows {
+		statement += " LIMIT 0"
 	}
 	if limit > 0 {
 		// The limit is a number this package produced, never a string the

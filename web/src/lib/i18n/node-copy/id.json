@@ -145,7 +145,7 @@
 		"Add sort key": "Tambah field pengurut",
 		"Return all": "Ambil semua",
 		"Limit per input row": "Batas per item masuk",
-		"How many rows one input item reads at most.": "Paling banyak berapa baris yang dibaca untuk satu item masuk.",
+		"How many rows one input item reads at most. An expression that gives 0 reads none.": "Paling banyak berapa baris yang dibaca untuk satu item masuk. Kalau expression-nya menghasilkan 0, tidak ada baris yang dibaca.",
 		"Date & Time": "Tanggal & waktu",
 		"Reads, shifts, rounds, formats and compares dates.": "Membaca, menggeser, membulatkan, memformat dan membandingkan tanggal.",
 		"Get current date": "Ambil tanggal sekarang",

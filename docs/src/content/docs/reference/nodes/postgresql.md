@@ -27,7 +27,7 @@ These are the parameters of version 2. The editor shows a field when it applies,
 | Conditions<br />`where` | conditions<br />Which rows this acts on. Deleting rows needs at least one; use the truncate command to empty the whole table. |
 | Combine conditions<br />`combineConditions` | options, default `AND`<br />One of `AND` or `OR`. |
 | Return all<br />`returnAll` | boolean, default `false` |
-| Limit<br />`limit` | number, default `50` |
+| Limit<br />`limit` | number, default `50`<br />The most rows to read. An expression that gives 0 reads none. |
 | Statement timeout (seconds)<br />`statementTimeoutSeconds` | number, default `30` |
 | Maximum rows<br />`maxRows` | number, default `10000` |
 | Sort<br />`sort` | fixedCollection<br />The order rows come back in. Several rules may be added, and they apply in the order they are listed — without one, the database is free to return the rows in any order at all, which is what makes an unsorted Limit return an arbitrary subset. |

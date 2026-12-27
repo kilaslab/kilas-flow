@@ -135,6 +135,49 @@ func TestDatastoreNodeResolvesWithItsExecutorBound(t *testing.T) {
 	}
 }
 
+// A limit of 0, such as what is left of a quota, read the 50 rows of the default.
+func TestDatastoreGetTakesTheLimitItsExpressionGives(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Customers")
+	for index := range 60 {
+		if _, err := store.Insert(context.Background(), "tenant-a", id, map[string]any{"score": float64(index)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marker := func(template string) any { return map[string]any{"mode": "expression", "value": template} }
+	for name, test := range map[string]struct {
+		limit any
+		all   bool
+		rows  int
+		err   string
+	}{
+		"nothing left":  {marker("{{ $json.quota - $json.sent }}"), false, 0, ""},
+		"some left":     {marker("{{ $json.quota - $json.sent + 7 }}"), false, 7, ""},
+		"a text":        {marker("{{ '7' }}"), false, 7, ""},
+		"below 0":       {marker("{{ $json.sent - 101 }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not "-1"`},
+		"not there":     {marker("{{ $json.gone }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not empty`},
+		"a word":        {marker("{{ 'ten' }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not "ten"`},
+		"return all":    {marker("{{ $json.gone }}"), true, 60, ""},
+		"typed 0":       {0.0, false, 50, ""},
+		"an empty box":  {"", false, 50, ""},
+		"no such value": {nil, false, 50, ""},
+	} {
+		output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationGet,
+			map[string]any{"limitPerInputRow": test.limit, "returnAll": test.all}), nil),
+			workflow.NodeInput{"main": {{JSON: map[string]any{"quota": 100.0, "sent": 100.0}}}}, datastoreRequest())
+		if test.err != "" {
+			if err == nil || !strings.Contains(err.Error(), test.err) {
+				t.Errorf("%s: error = %v, want %s", name, err, test.err)
+			}
+			continue
+		}
+		if err != nil || len(output[0]) != test.rows {
+			t.Errorf("%s: %d rows, %v, want %d", name, len(output[0]), err, test.rows)
+		}
+	}
+}
+
 // Get with Order By returns rows in the panel's order, ties by id, and the
 // per-row limit takes the first rows of that order.
 func TestDatastoreGetOrderBy(t *testing.T) {
