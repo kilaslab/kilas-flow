@@ -8,6 +8,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -271,6 +273,65 @@ func TestABatchOfLargeRunsIsCutShort(t *testing.T) {
 		slices.Sort(gone)
 		if strings.Join(gone, " ") != strings.Join(ids, " ") {
 			t.Errorf("the files of %v went, want each run's once", gone)
+		}
+	})
+}
+
+// However many delete at once, some of the connections that read stay free.
+func TestReadingAheadLeavesConnectionsForOthers(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		if db.Dialector.Name() != "sqlite" {
+			t.Skip("only SQLite reads what it deletes")
+		}
+		seed := historySeed{tenant: TenantScope{ID: "ahead"}, workflow: "wf_ahead", ages: make([]time.Duration, 1)}
+		seed.save(t, db)
+		const people = 8
+		for index := range people {
+			oldRun(t, db, seed, fmt.Sprint("run", index), func(run *executionModel, _ *executionNodeRunModel) { run.Output = large(1 << 20) })
+		}
+		var now, most atomic.Int32
+		callbacks := db.Callback().Row()
+		if err := callbacks.Before("gorm:row").Register("test:begin", func(tx *gorm.DB) {
+			if _, reads := tx.Statement.Clauses["SELECT"]; !reads && len(tx.Statement.Selects) == 0 {
+				return
+			}
+			working := now.Add(1)
+			for before := most.Load(); working > before && !most.CompareAndSwap(before, working); before = most.Load() {
+			}
+			time.Sleep(20 * time.Millisecond)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := callbacks.After("gorm:row").Register("test:end", func(tx *gorm.DB) {
+			if _, reads := tx.Statement.Clauses["SELECT"]; reads || len(tx.Statement.Selects) > 0 {
+				now.Add(-1)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var group sync.WaitGroup
+		for index := range people {
+			group.Go(func() {
+				if err := NewExecutionStore(db.DB).DeleteFinished(context.Background(), seed.tenant, fmt.Sprint("run", index), nil); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		group.Wait()
+		if got := most.Load(); got < 1 || got > 2 {
+			t.Errorf("%d of the four connections that read were taken, want at most two", got)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		for range readAheadAtOnce {
+			done, err := waitToReadAhead(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer done()
+		}
+		cancel()
+		if _, err := NewExecutionStore(db.DB).readAhead(ctx, []string{"run"}); !errors.Is(err, context.Canceled) {
+			t.Errorf("who gave up while it waited got %v", err)
 		}
 	})
 }

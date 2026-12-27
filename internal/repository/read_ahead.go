@@ -27,7 +27,23 @@ const (
 	sqlitePage = 4096
 	// readAheadPasses is how often untilQuick reads at most.
 	readAheadPasses = 3
+	// readAheadAtOnce is how many read at the same time. SQLite has four connections that
+	// only read, and on a slow disk each of these takes one for seconds: several sweeps and
+	// people who delete runs would leave none for the editor and the API.
+	readAheadAtOnce = 2
 )
+
+var readingAhead = make(chan struct{}, readAheadAtOnce)
+
+// waitToReadAhead waits until fewer than readAheadAtOnce others read. done lets the next in.
+func waitToReadAhead(ctx context.Context) (done func(), err error) {
+	select {
+	case readingAhead <- struct{}{}:
+		return func() { <-readingAhead }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
 
 // readAhead reads the pages of the rows that query selects.
 //
@@ -38,6 +54,16 @@ func readAhead(query *gorm.DB, after string) error {
 	if query.Dialector.Name() != "sqlite" {
 		return nil
 	}
+	done, err := waitToReadAhead(query.Statement.Context)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return readPages(query, after)
+}
+
+// readPages is readAhead for who has waited already.
+func readPages(query *gorm.DB, after string) error {
 	query = query.Select("COUNT(" + after + ")").Session(&gorm.Session{})
 	return untilQuick(func() error {
 		var rows int64
@@ -109,6 +135,11 @@ func (store *GORMExecutionStore) readAhead(ctx context.Context, ids []string) (i
 	if store.db.Dialector.Name() != "sqlite" || len(ids) == 0 {
 		return len(ids), nil
 	}
+	done, err := waitToReadAhead(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer done()
 	type runSize struct {
 		ID          string
 		Bytes, Rest int64
@@ -139,7 +170,7 @@ func (store *GORMExecutionStore) readAhead(ctx context.Context, ids []string) (i
 			bytes, rest = bytes+sizes[index][id].Bytes, max(rest, sizes[index][id].Rest)
 		}
 		if data.after != "" && bytes > sqlitePage {
-			if err := readAhead(data.of(db, ids[:taken]), data.after); err != nil {
+			if err := readPages(data.of(db, ids[:taken]), data.after); err != nil {
 				return 0, fmt.Errorf("read the executions to delete: %w", err)
 			}
 		}
@@ -161,5 +192,5 @@ func readLast(query *gorm.DB, last string, largest int64) error {
 		return nil
 	}
 	defer runmemory.Elsewhere(largest)()
-	return readAhead(query, "SUBSTR("+last+", 1, 1)")
+	return readPages(query, "SUBSTR("+last+", 1, 1)")
 }
