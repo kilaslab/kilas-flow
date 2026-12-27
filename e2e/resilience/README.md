@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-two ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-four ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -95,9 +95,9 @@ may take a run from a worker that could not renew its lease because the database
 was gone, so none of their steps happens twice.
 
 The scenarios `kill-waiting-runs` and `kill-waiting-runs-on-workers` start 150
-runs that call a service which takes ten seconds, and kill a server while more
-of them wait at once than there are places for runs that work. Each of them goes
-on after the kill and ends, and the other runs go on beside them.
+runs that call a service which takes ten seconds, and kill a server while at
+least 75 of them wait at once, where ten may work. Each run that was cut off
+begins again and ends.
 
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.

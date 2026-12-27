@@ -167,7 +167,7 @@ func scenarios() []scenario {
 			act: killBigRuns(10),
 		},
 		{
-			name: "kill-waiting-runs", breaks: "SIGKILL of the only process, twice, while 150 runs wait for a slow service at once", kills: true, waiting: true,
+			name: "kill-waiting-runs", breaks: "SIGKILL of the only process, twice, each time while 75 runs or more wait for a slow service at once", kills: true, waiting: true,
 			act: func(ctx context.Context, bench *bench) error {
 				for range 2 {
 					if err := bench.startWaitingRuns(ctx, 0); err != nil {
@@ -182,7 +182,7 @@ func scenarios() []scenario {
 			},
 		},
 		{
-			name: "kill-waiting-runs-on-workers", breaks: "SIGKILL of one worker of two, twice, while 150 runs wait for a slow service at once", postgres: true, workers: 2, kills: true, waiting: true,
+			name: "kill-waiting-runs-on-workers", breaks: "SIGKILL of one worker of two, twice, each time while 75 runs or more wait for a slow service at once", postgres: true, workers: 2, kills: true, waiting: true,
 			act: func(ctx context.Context, bench *bench) error {
 				for range 2 {
 					if err := bench.startWaitingRuns(ctx, places); err != nil {
@@ -514,7 +514,7 @@ func panicForAWhile(ctx context.Context, bench *bench) error {
 }
 
 // leaseProcess is the process of a lease in PostgreSQL: its owner without the worker.
-const leaseProcess = "regexp_replace(lease_owner, '-(in)?[0-9]+/.*$', '')"
+const leaseProcess = "regexp_replace(lease_owner, '-((in)?[0-9]+|small|room)/.*$', '')"
 
 // waitingRuns is how many runs startWaitingRuns starts, and slowService how long the
 // service takes that they all call first. A server that began them ten at a time would
@@ -524,49 +524,53 @@ const (
 	slowService = 10 * time.Second
 )
 
-// startWaitingRuns starts runs that wait for a slow service, and returns once more of
-// them do so at the same time than there are places for runs that work. Where least is
-// not 0, two workers have more than so many of them each.
+// startWaitingRuns starts runs that wait for a slow service, and returns once half of
+// them do so at the same time, which is far more than there are places for runs that
+// work. Where least is not 0, two workers have to hold more than so many of them each.
 func (bench *bench) startWaitingRuns(ctx context.Context, least int) error {
-	before, round := len(bench.stub.Calls("slow-first")), len(bench.waiting)/waitingRuns
+	round := fmt.Sprintf("slow-%d-", len(bench.waiting)/waitingRuns)
 	var starts sync.WaitGroup
 	var mu sync.Mutex
 	var refused error
-	began := time.Now()
 	for number := range waitingRuns {
-		key := fmt.Sprintf("slow-%d-%03d", round, number)
+		key := fmt.Sprintf("%s%03d", round, number)
 		bench.waiting = append(bench.waiting, key)
 		starts.Go(func() {
-			if _, err := deliver(ctx, bench.tenant, "slow", object{"key": key}); err != nil {
-				mu.Lock()
-				defer mu.Unlock()
-				refused = errors.Join(refused, err)
-			}
+			err := eventually(ctx, slowService, func() error {
+				_, err := deliver(ctx, bench.tenant, "slow", object{"key": key}, "X-Delivery-Id", key)
+				return err
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			refused = errors.Join(refused, err)
 		})
 	}
-	starts.Wait()
-	if refused != nil {
-		return refused
-	}
-	// Until then the service has answered none of them.
-	if err := eventually(ctx, time.Until(began.Add(slowService-time.Second)), func() error {
-		if begun := len(bench.stub.Calls("slow-first")) - before; begun < waitingRuns/2 {
-			return fmt.Errorf("%d of %d runs wait for the service", begun, waitingRuns)
+	err := eventually(ctx, 2*slowService, func() error {
+		var ids []string
+		for call := range bench.stub.Waiting("slow-first") {
+			if id, key, _ := strings.Cut(call, "~"); strings.HasPrefix(key, round) {
+				ids = append(ids, "'"+id+"'")
+			}
 		}
-		return nil
-	}); err != nil || least == 0 {
+		if len(ids) < waitingRuns/2 {
+			return fmt.Errorf("%d of %d runs wait for the service at once", len(ids), waitingRuns)
+		}
+		if least == 0 {
+			return nil
+		}
+		db, err := bench.openDatabase()
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		owners, err := column(ctx, db, fmt.Sprintf("SELECT "+leaseProcess+" FROM executions WHERE status = 'running' AND id IN (%s) GROUP BY 1 HAVING COUNT(*) > %d", strings.Join(ids, ", "), least))
+		if err == nil && len(owners) < 2 {
+			err = fmt.Errorf("only %v holds more than %d of the runs that wait", owners, least)
+		}
 		return err
-	}
-	db, err := bench.openDatabase()
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	owners, err := column(ctx, db, fmt.Sprintf("SELECT "+leaseProcess+" FROM executions WHERE status = 'running' AND workflow_id = '%s' GROUP BY 1 HAVING COUNT(*) > %d", bench.tenant.Workflows["slow"], least))
-	if err == nil && len(owners) < 2 {
-		err = fmt.Errorf("only %v holds more than %d of the runs that wait", owners, least)
-	}
-	return err
+	})
+	starts.Wait()
+	return errors.Join(refused, err)
 }
 
 // places is how many runs work at a time in one process, unless it is told otherwise.
@@ -753,6 +757,8 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		}
 	}
 	if scenario.long {
+		// With this set, a run that waits keeps its place, so that the workers are full.
+		bench.Settings["execution"]["max_concurrent"] = places
 		bench.Settings["outbound"]["timeout"] = "5m"
 	}
 	if scenario.prepare != nil {
@@ -941,7 +947,7 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 			callStub("last", stub, "once-last", fromHook, 0), set("answer", object{"key": expr(fromHook)})),
 	}
 	if bench.scenario.waiting {
-		workflows["slow"] = chain("Slow service", webhookNode("slow", "POST", "immediate"), callStub("first", stub, "slow-first", fromHook, int(slowService.Milliseconds())), callStub("last", stub, "slow-last", fromHook, 0))
+		workflows["slow"] = chain("Slow service", deduplicated("slow"), callStub("first", stub, "slow-first", fromHook, int(slowService.Milliseconds())), callStub("last", stub, "slow-last", fromHook, 0))
 	}
 	if bench.scenario.long {
 		// Its first step outlasts the outage.
