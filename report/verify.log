@@ -1,0 +1,4 @@
+
+> kilasflow-e2e@0.1.0 test:visual /home/runner/work/kilas-flow/kilas-flow/e2e
+> bash review.sh --repeat-each=3
+

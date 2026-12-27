@@ -1,0 +1,557 @@
+
+> kilasflow-e2e@0.1.0 test:visual /home/runner/work/kilas-flow/kilas-flow/e2e
+> bash review.sh --update-snapshots=all
+
+
+Running 4 tests using 2 workers
+
+[1/4] [chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again
+[2/4] [chromium] › review/late.spec.ts:45:1 › the page of a run, opened late
+[chromium] › review/late.spec.ts:45:1 › the page of a run, opened late
+REVIEW late reader: 1 execution.started  none, 2 node.started start none, 3 node.completed start data, 4 node.started rows none, 5 node.completed rows left out, 6 node.started copy none, 7 node.completed copy left out, 8 node.started hold none, 9 execution.waiting hold data
+
+[chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again
+REVIEW 4-editor-waiting: ["1 Start [Manual Trigger, Succeeded, 1 item.; Succeeded, 1 item; Start; Start output main]","40 Make rows [Code (JavaScript), Succeeded, 40 items.; Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [No Operation, Succeeded, 40 items.; Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Wait, Waiting.; Waiting; Hold; Hold input main; Hold output main]","Pause timeInterval [Wait.; Pause; Pause input main; Pause output main]","More rows [Code (JavaScript).; More rows; More rows input main; More rows output main]","End [No Operation.; End; End input main; End output main; Add a step after End]"] wires ["1 item\n40 items\n40 items"]
+
+[chromium] › review/late.spec.ts:45:1 › the page of a run, opened late
+REVIEW 1-run-page-waiting: ["1 Start [Succeeded, 1 item; Start; Start output main]","40 Make rows [Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Waiting; Hold; Hold input main; Hold output main]","Pause timeInterval [Pause; Pause input main; Pause output main]","More rows [More rows; More rows input main; More rows output main]","End [End; End input main; End output main]"] wires ["1 item\n40 items\n40 items"]
+
+[chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again
+REVIEW 5-editor-opened-again: ["Start [Manual Trigger.; Start; Start output main]","Make rows [Code (JavaScript).; Make rows; Make rows input main; Make rows output main]","Copy [No Operation.; Copy; Copy input main; Copy output main]","Hold webhook [Wait.; Hold; Hold input main; Hold output main]","Pause timeInterval [Wait.; Pause; Pause input main; Pause output main]","More rows [Code (JavaScript).; More rows; More rows input main; More rows output main]","End [No Operation.; End; End input main; End output main; Add a step after End]"] wires [""]
+
+[3/4] (retries) [chromium] › review/late.spec.ts:45:1 › the page of a run, opened late (retry #1)
+[4/4] (retries) [chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again (retry #1)
+[chromium] › review/late.spec.ts:45:1 › the page of a run, opened late
+REVIEW late reader: 1 execution.started  none, 2 node.started start none, 3 node.completed start data, 4 node.started rows none, 5 node.completed rows left out, 6 node.started copy none, 7 node.completed copy left out, 8 node.started hold none, 9 execution.waiting hold data
+
+[chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again
+REVIEW 4-editor-waiting: ["1 Start [Manual Trigger, Succeeded, 1 item.; Succeeded, 1 item; Start; Start output main]","40 Make rows [Code (JavaScript), Succeeded, 40 items.; Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [No Operation, Succeeded, 40 items.; Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Wait, Waiting.; Waiting; Hold; Hold input main; Hold output main]","Pause timeInterval [Wait.; Pause; Pause input main; Pause output main]","More rows [Code (JavaScript).; More rows; More rows input main; More rows output main]","End [No Operation.; End; End input main; End output main; Add a step after End]"] wires ["1 item\n40 items\n40 items"]
+
+[chromium] › review/late.spec.ts:45:1 › the page of a run, opened late
+REVIEW 1-run-page-waiting: ["1 Start [Succeeded, 1 item; Start; Start output main]","40 Make rows [Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Waiting; Hold; Hold input main; Hold output main]","Pause timeInterval [Pause; Pause input main; Pause output main]","More rows [More rows; More rows input main; More rows output main]","End [End; End input main; End output main]"] wires ["1 item\n40 items\n40 items"]
+
+[chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again
+REVIEW 5-editor-opened-again: ["Start [Manual Trigger.; Start; Start output main]","Make rows [Code (JavaScript).; Make rows; Make rows input main; Make rows output main]","Copy [No Operation.; Copy; Copy input main; Copy output main]","Hold webhook [Wait.; Hold; Hold input main; Hold output main]","Pause timeInterval [Wait.; Pause; Pause input main; Pause output main]","More rows [Code (JavaScript).; More rows; More rows input main; More rows output main]","End [No Operation.; End; End input main; End output main; Add a step after End]"] wires [""]
+
+[5/4] (retries) [chromium] › review/late.spec.ts:45:1 › the page of a run, opened late (retry #2)
+[6/4] (retries) [chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again (retry #2)
+[chromium] › review/late.spec.ts:45:1 › the page of a run, opened late
+REVIEW late reader: 1 execution.started  none, 2 node.started start none, 3 node.completed start data, 4 node.started rows none, 5 node.completed rows left out, 6 node.started copy none, 7 node.completed copy left out, 8 node.started hold none, 9 execution.waiting hold data
+
+[chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again
+REVIEW 4-editor-waiting: ["1 Start [Manual Trigger, Succeeded, 1 item.; Succeeded, 1 item; Start; Start output main]","40 Make rows [Code (JavaScript), Succeeded, 40 items.; Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [No Operation, Succeeded, 40 items.; Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Wait, Waiting.; Waiting; Hold; Hold input main; Hold output main]","Pause timeInterval [Wait.; Pause; Pause input main; Pause output main]","More rows [Code (JavaScript).; More rows; More rows input main; More rows output main]","End [No Operation.; End; End input main; End output main; Add a step after End]"] wires ["1 item\n40 items\n40 items"]
+
+[chromium] › review/late.spec.ts:45:1 › the page of a run, opened late
+REVIEW 1-run-page-waiting: ["1 Start [Succeeded, 1 item; Start; Start output main]","40 Make rows [Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Waiting; Hold; Hold input main; Hold output main]","Pause timeInterval [Pause; Pause input main; Pause output main]","More rows [More rows; More rows input main; More rows output main]","End [End; End input main; End output main]"] wires ["1 item\n40 items\n40 items"]
+
+  1) [chromium] › review/late.spec.ts:45:1 › the page of a run, opened late ────────────────────────
+
+    TypeError: Failed to parse URL from /resume/94DDI6nT7YOihc9WMTjMQA
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:55:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium/attachments/kilasflow-server-log-ef709aac22a45474d74fb70fd3dc2841dab5123e.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-page-of-a-run-opened-late-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-page-of-a-run-opened-late-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/LPKBLA4J1hGmUBHWPlOdzg
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:55:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry1/attachments/kilasflow-server-log-d7ffad7e8f859db50f315f204a53a50211ac9173.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-page-of-a-run-opened-late-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-page-of-a-run-opened-late-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/bA1L8lI7llr6h2TM4cS6FA
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:55:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry2/attachments/kilasflow-server-log-78a91e59680a49f857cf03360f592b1d6ef04093.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-page-of-a-run-opened-late-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-page-of-a-run-opened-late-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-page-of-a-run-opened-late-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[7/4] [chromium] › review/late.spec.ts:81:1 › the connection drops while steps finish, and comes back
+[chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again
+REVIEW 5-editor-opened-again: ["Start [Manual Trigger.; Start; Start output main]","Make rows [Code (JavaScript).; Make rows; Make rows input main; Make rows output main]","Copy [No Operation.; Copy; Copy input main; Copy output main]","Hold webhook [Wait.; Hold; Hold input main; Hold output main]","Pause timeInterval [Wait.; Pause; Pause input main; Pause output main]","More rows [Code (JavaScript).; More rows; More rows input main; More rows output main]","End [No Operation.; End; End input main; End output main; Add a step after End]"] wires [""]
+
+  2) [chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again ──────────
+
+    TypeError: Failed to parse URL from /resume/pKEsv_KddaI20vs9x5vSEw
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:76:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium/attachments/kilasflow-server-log-25948e6a1bc4d5f8365fe298e02ff46a522c69cf.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-editor-run-there-left-and-opened-again-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-editor-run-there-left-and-opened-again-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/rSdlFDz47Qgs4NtIxkRD7w
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:76:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry1/attachments/kilasflow-server-log-147b6de6df8c1aa952a69755062380c34ce18ee7.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/b8Qc_Oe_eyyduMUj4foo6g
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:76:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry2/attachments/kilasflow-server-log-2236c243645bb8a13e89b6bbdaab4c063e113498.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-editor-run-there-left-and-opened-again-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[8/4] [chromium] › review/late.spec.ts:98:1 › the embedded editor and the embedded run, opened late
+[9/4] (retries) [chromium] › review/late.spec.ts:81:1 › the connection drops while steps finish, and comes back (retry #1)
+[chromium] › review/late.spec.ts:98:1 › the embedded editor and the embedded run, opened late
+REVIEW 8-embed-run-waiting: ["1 Start [Succeeded, 1 item; Start; Start output main]","40 Make rows [Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Hold; Hold input main; Hold output main]","Pause timeInterval [Pause; Pause input main; Pause output main]","More rows [More rows; More rows input main; More rows output main]","End [End; End input main; End output main]"] wires ["1 item\n40 items\n40 items"]
+
+[10/4] (retries) [chromium] › review/late.spec.ts:81:1 › the connection drops while steps finish, and comes back (retry #2)
+[11/4] (retries) [chromium] › review/late.spec.ts:98:1 › the embedded editor and the embedded run, opened late (retry #1)
+  3) [chromium] › review/late.spec.ts:81:1 › the connection drops while steps finish, and comes back 
+
+    TypeError: Failed to parse URL from /resume/7Me68xjnm__Xaoe2xWgHbg
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:91:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium/attachments/kilasflow-server-log-b44b2f02456180750f2f5c4f5b546e9813b32516.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/ULuTUw1W4bBrwCCk104G3g
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:91:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry1/attachments/kilasflow-server-log-761c8122c62d856fbd0ed98a280e2423b54709b8.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/ChvGlcWBD-6XSvbOUpDXFA
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:91:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry2/attachments/kilasflow-server-log-3ef760bbcc24f80432b87abc50600332f8f94322.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-connection-drops-while-steps-finish-and-comes-back-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+REVIEW 8-embed-run-waiting: ["1 Start [Succeeded, 1 item; Start; Start output main]","40 Make rows [Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Hold; Hold input main; Hold output main]","Pause timeInterval [Pause; Pause input main; Pause output main]","More rows [More rows; More rows input main; More rows output main]","End [End; End input main; End output main]"] wires ["1 item\n40 items\n40 items"]
+
+[12/4] (retries) [chromium] › review/late.spec.ts:98:1 › the embedded editor and the embedded run, opened late (retry #2)
+REVIEW 8-embed-run-waiting: ["1 Start [Succeeded, 1 item; Start; Start output main]","40 Make rows [Succeeded, 40 items; Make rows; Make rows input main; Make rows output main]","40 Copy [Succeeded, 40 items; Copy; Copy input main; Copy output main]","Hold webhook [Hold; Hold input main; Hold output main]","Pause timeInterval [Pause; Pause input main; Pause output main]","More rows [More rows; More rows input main; More rows output main]","End [End; End input main; End output main]"] wires ["1 item\n40 items\n40 items"]
+
+  4) [chromium] › review/late.spec.ts:98:1 › the embedded editor and the embedded run, opened late ─
+
+    TypeError: Failed to parse URL from /resume/mofmcWKJYE-LP5Mi7Z1ITA
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:108:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium/attachments/kilasflow-server-log-1fe1605f991425227863024bbf4714287924e92c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/V2_bqlcoM_VlDG0gEIEjcw
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:108:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry1/attachments/kilasflow-server-log-d03f2931b3d631dada9a63ae184204f3ddc4cd32.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TypeError: Failed to parse URL from /resume/roBgJYWcXwSv_SCFqgXUMw
+    [cause]: TypeError: Invalid URL
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/review/late.spec.ts:108:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry2/attachments/kilasflow-server-log-15a10a6d6db4d9d4adf128ec0207283cb394a49d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/late-the-embedded-editor-and-the-embedded-run-opened-late-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  4 failed
+    [chromium] › review/late.spec.ts:45:1 › the page of a run, opened late ─────────────────────────
+    [chromium] › review/late.spec.ts:62:1 › the editor, run there, left and opened again ───────────
+    [chromium] › review/late.spec.ts:81:1 › the connection drops while steps finish, and comes back 
+    [chromium] › review/late.spec.ts:98:1 › the embedded editor and the embedded run, opened late ──
+[1/148] [chromium] › tests/agent-tool.spec.ts:10:1 › a specialist has inputs of its own, and its calls are nested in the run’s logs
+[2/148] [chromium] › tests/ai-logs.spec.ts:18:1 › an agent’s model and tool calls are kept with its run and shown as a tree, live and on replay
+[3/148] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[4/148] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[5/148] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+[6/148] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[7/148] [chromium] › tests/canvas-chat-dock.spec.ts:177:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+[8/148] [chromium] › tests/canvas-chat-dock.spec.ts:239:1 › a refused message offers Try again, which sends it once more
+[9/148] [chromium] › tests/canvas-chat-dock.spec.ts:256:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[10/148] [chromium] › tests/canvas-chat-dock.spec.ts:309:1 › the dock’s height, chat width and open state are remembered across a reload
+[11/148] [chromium] › tests/canvas-chat-dock.spec.ts:356:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[12/148] [chromium] › tests/canvas-chat-dock.spec.ts:397:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[13/148] [chromium] › tests/canvas-chat-dock.spec.ts:423:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[14/148] [chromium] › tests/canvas-chat-dock.spec.ts:446:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[15/148] [chromium] › tests/canvas-chat-dock.spec.ts:495:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[16/148] [chromium] › tests/canvas-chrome.spec.ts:59:1 › every tile shares one idle border, one selection ring, and keeps its colour on the glyph
+[17/148] [chromium] › tests/canvas-chrome.spec.ts:102:1 › light tiles keep a soft border: none darker than L 0.60 at rest
+[18/148] [chromium] › tests/canvas-chrome.spec.ts:138:1 › the minimap takes the light card surface in light and the dark one in dark
+[19/148] [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again
+[20/148] [chromium] › tests/canvas-every-node.spec.ts:100:1 › Tab pressed faster than the canvas draws loses no step
+[21/148] [chromium] › tests/canvas-every-node.spec.ts:113:1 › Home pressed while the canvas zooms ends on the first step, in sight
+[22/148] [chromium] › tests/canvas-every-node.spec.ts:125:1 › a pan that the wheel cuts short does not bring the focus back later
+[23/148] [chromium] › tests/canvas-every-node.spec.ts:149:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
+[24/148] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 360 px wide the toolbar of a step is whole
+[25/148] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 390 px wide the toolbar of a step is whole
+[26/148] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
+[27/148] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
+[28/148] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[29/148] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[30/148] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[31/148] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[32/148] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[33/148] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[34/148] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[35/148] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[36/148] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
+[37/148] [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas
+[38/148] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
+[39/148] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a sticky note is typed on the note, as one undoable edit
+[40/148] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[41/148] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[42/148] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[43/148] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[44/148] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[45/148] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[46/148] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[47/148] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[48/148] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[49/148] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[50/148] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[51/148] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[52/148] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[53/148] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[54/148] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+[55/148] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[56/148] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[57/148] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[58/148] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[59/148] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[60/148] [chromium] › tests/editor-placement-picker.spec.ts:143:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[61/148] [chromium] › tests/editor-placement-picker.spec.ts:162:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[62/148] [chromium] › tests/editor-placement-picker.spec.ts:182:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[63/148] [chromium] › tests/editor-placement-picker.spec.ts:233:1 › the API and the CLI serve the same aliases the picker searches
+[64/148] [chromium] › tests/editor-placement-picker.spec.ts:246:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[65/148] [chromium] › tests/editor-placement-picker.spec.ts:279:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[66/148] [chromium] › tests/editor-save-and-line.spec.ts:29:1 › "Save mine anyway" saves what is on the canvas now, not what was refused
+[67/148] [chromium] › tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
+[68/148] [chromium] › tests/editor-styled-controls.spec.ts:57:1 › a node property select in the inspector is a styled select the keyboard and pointer drive, and a save keeps the pick
+[69/148] [chromium] › tests/editor-styled-controls.spec.ts:122:1 › the workflow settings dialog's selects are styled selects, and Apply then Save keeps what they hold
+[70/148] [chromium] › tests/editor-styled-controls.spec.ts:188:1 › the embedded run list's filters are styled selects inside the frame
+[71/148] [chromium] › tests/embed-branding.spec.ts:54:1 › one host accent recolours every accent use inside the embed shell
+[72/148] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
+[73/148] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
+[74/148] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
+[75/148] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
+[76/148] [chromium] › tests/embed-executions.spec.ts:55:1 › the embedded run list opens a read-only trace and tells the host which run
+[77/148] [chromium] › tests/embed-executions.spec.ts:123:1 › ?execution= opens one run directly, and another workflow's run is refused by name
+[78/148] [chromium] › tests/embed-executions.spec.ts:149:1 › the run list follows the session locale
+[79/148] [chromium] › tests/embed-executions.spec.ts:171:1 › on a phone, a run's start time stays clear of its duration
+[80/148] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
+[81/148] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
+[82/148] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
+[83/148] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
+[84/148] [chromium] › tests/embed-session-renewal.spec.ts:96:1 › a host that hands over one ended session after the other is not asked without end
+[85/148] [chromium] › tests/embed-session-renewal.spec.ts:115:1 › the run list asks for a session again after one of its runs was open
+[86/148] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
+[87/148] [chromium] › tests/embed-theme.spec.ts:46:1 › a light theme, serif font and square corners reach the shell, the canvas and portalled dialogs
+[88/148] [chromium] › tests/embed-theme.spec.ts:81:1 › system follows the viewer, and an omitted theme keeps the dark default
+[89/148] [chromium] › tests/embed-theme.spec.ts:97:1 › a stored theme choice reaches an embed with no theme and never overrides a host that named one
+[90/148] [chromium] › tests/embed-theme.spec.ts:120:1 › a frame that waits for its session shows the colours its host named last
+[91/148] [chromium] › tests/execute-command.spec.ts:15:1 › a command runs on the server and its files go on to the next node
+[92/148] [chromium] › tests/execute-command.spec.ts:44:1 › a server that asks nobody to sign in says why no command runs
+[93/148] [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending
+[94/148] [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere
+[95/148] [chromium] › tests/hosted-chat.spec.ts:71:1 › a public chat’s hosted page loads its widget under a strict policy, in the trigger’s own words
+[96/148] [chromium] › tests/hosted-chat.spec.ts:115:1 › n8n’s shape of the address, the chat’s with /chat after it, serves the same chat
+[97/148] [chromium] › tests/hosted-chat.spec.ts:132:1 › a message is answered by the agent, its markdown rendered as formatting
+[98/148] [chromium] › tests/hosted-chat.spec.ts:153:1 › a streaming chat shows the agent’s reply as it is written
+[99/148] [chromium] › tests/hosted-chat.spec.ts:197:1 › a chat that starts with a welcome screen shows its button first
+[100/148] [chromium] › tests/hosted-chat.spec.ts:226:1 › a returning visitor sees the conversation the trigger’s memory kept
+[101/148] [chromium] › tests/hosted-chat.spec.ts:274:1 › a private chat has no address, and an embedded chat has no page but takes messages
+[102/148] [chromium] › tests/hosted-chat.spec.ts:298:1 › a chat behind basic auth asks for credentials and works with them
+[103/148] [chromium] › tests/hosted-chat.spec.ts:334:1 › the widget embedded on an allowed origin chats across origins
+[104/148] [chromium] › tests/hosted-chat.spec.ts:365:1 › the widget embedded on an origin the chat does not allow is refused, by the browser and by the chat
+[105/148] [chromium] › tests/hosted-chat.spec.ts:448:1 › the hosted page always takes its own messages, whichever sites its allowed origins name
+[106/148] [chromium] › tests/human-review.spec.ts:10:1 › a person allows or refuses an agent’s tool from the run
+[107/148] [chromium] › tests/human-review.spec.ts:58:1 › the editor shows the question of a run it started
+[108/148] [chromium] › tests/live-backend-api.spec.ts:114:1 › a workflow authored over REST answers as a JSON API
+[109/148] [chromium] › tests/live-backend-api.spec.ts:168:1 › four REST-shaped CRUD endpoints over one datastore share their rows
+[110/148] [chromium] › tests/live-backend-api.spec.ts:318:1 › the builder lifecycle: conflict, versions, restore, publish, delete, paging
+[111/148] [chromium] › tests/live-backend-api.spec.ts:408:1 › a workflow is published, called and withdrawn as a tool
+[112/148] [chromium] › tests/live-backend-api.spec.ts:470:1 › the event subscriptions follow the active workflows
+[113/148] [chromium] › tests/live-backend-datastore.spec.ts:57:1 › the datastore REST surface serves tables, columns, rows, filters, paging and CSV
+[114/148] [chromium] › tests/live-backend-datastore.spec.ts:185:1 › a workflow node writes and reads the same rows the REST surface serves
+[115/148] [chromium] › tests/live-backend-datastore.spec.ts:245:1 › a workflow reaches an external postgres through its credential
+[116/148] [chromium] › tests/live-backend-http-auth.spec.ts:48:1 › query auth reaches the API key in the query string
+[117/148] [chromium] › tests/live-backend-http-auth.spec.ts:72:1 › custom auth sends every header and query parameter in its template
+[118/148] [chromium] › tests/live-backend-queue.spec.ts:52:1 › a manual run queues, executes, feeds events, and pages
+[119/148] [chromium] › tests/live-backend-queue.spec.ts:103:1 › a parked execution accepts a cancellation and reports it on the feed
+[120/148] [chromium] › tests/live-backend-queue.spec.ts:136:1 › an activated schedule fires on the scheduler tick, and the schedule rows are manageable over REST
+[121/148] [chromium] › tests/live-backend-queue.spec.ts:191:1 › a timed wait resumes by itself once its interval elapses
+[122/148] [chromium] › tests/live-backend-webhook.spec.ts:68:1 › an endpoint that cannot route is refused at activation, and deactivation unbinds it
+[123/148] [chromium] › tests/live-backend-webhook.spec.ts:109:1 › jwtAuth verifies deliveries from its credential and refuses every other caller
+[124/148] [chromium] › tests/live-backend-webhook.spec.ts:202:1 › basic auth refuses a nameless caller and admits the credential holder
+[125/148] [chromium] › tests/live-backend-webhook.spec.ts:228:1 › header auth refuses a wrong key and admits the configured one
+[126/148] [chromium] › tests/live-backend-webhook.spec.ts:247:1 › response modes answer the caller immediately, from the last node, or from Respond
+[127/148] [chromium] › tests/live-backend-webhook.spec.ts:323:1 › a repeated delivery with the same identifier runs the workflow once
+[128/148] [chromium] › tests/live-backend-webhook.spec.ts:373:1 › routing answers the bound method, the CORS preflight, and the body ceiling
+[129/148] [chromium] › tests/run-files.spec.ts:38:1 › a run’s files open with View and save with Download; HTML only downloads
+[130/148] [chromium] › tests/run-files.spec.ts:102:1 › Execute step runs a node that made files again, and the files open from the step’s own run
+[131/148] [chromium] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
+[132/148] [chromium] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
+[133/148] [chromium] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
+[134/148] [chromium] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
+[135/148] [chromium] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
+[136/148] [chromium] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
+[137/148] [chromium] › tests/step-after-reload.spec.ts:6:1 › Execute step after a reload still has the request the workflow was run with
+[138/148] [chromium] › tests/step-after-reload.spec.ts:40:1 › Execute step runs a step the last trigger does not lead to
+[139/148] [chromium] › tests/trigger-status.spec.ts:37:1 › a trigger that cannot do its work says why, until it can
+[140/148] [chromium] › tests/trigger-status.spec.ts:100:1 › an embedded editor that may only look shows it, in the language and on the screen it has
+[141/148] [chromium] › tests/trigger-status.spec.ts:120:1 › a revision published from the history is looked at at once
+[142/148] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
+[143/148] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
+[144/148] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
+[145/148] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
+[146/148] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
+[147/148] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
+[148/148] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
+  1 skipped
+  147 passed (3.6m)
