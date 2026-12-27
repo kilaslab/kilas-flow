@@ -361,10 +361,21 @@ func newSmallAndLarge(t *testing.T) (setup *limited, small, large string) {
 // Many runs that begin with little and then hold much could keep a large one waiting
 // for good. Once it has waited for a while they wait for it.
 func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
-	defer engine.RoomAfterForTest(time.Second)()
+	const roomAfter = time.Second
+	defer engine.RoomAfterForTest(roomAfter)()
 	setup := newLimited(t, 64*megabyte)
-	// At every moment one of these has its 3 MB.
-	setup.between = func(context.Context) error { time.Sleep(200 * time.Millisecond); return nil }
+	// Each of these keeps its 3 MB until the next one has its own, so that at every moment
+	// one has them, however slow the machine is. Once room may be made for the large run,
+	// the last of them ends too, before the time for that is over.
+	var holding atomic.Int64
+	var over atomic.Bool
+	setup.between = func(ctx context.Context) error {
+		mine, began := holding.Add(1), time.Now()
+		for ctx.Err() == nil && !over.Load() && holding.Load() == mine && (setup.service.WaitedForRoomForTest() < roomAfter || time.Since(began) < roomAfter/4) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		return nil
+	}
 	grows, large := setup.save(t, chainOf("Grows", "some test.fill 3", "hold test.pause")), setup.save(t, chainOf("Large", "after test.little"))
 	setup.works(t, 4)
 	stop, stopped := make(chan struct{}), make(chan int)
@@ -380,13 +391,18 @@ func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
 			}
 		}
 	}()
-	time.Sleep(300 * time.Millisecond)
+	for began := time.Now(); holding.Load() == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Since(began) > 15*time.Second {
+			t.Fatal("none of the others began")
+		}
+	}
 	_, much := largeInput(40_000)
 	run := setup.queueWith(t, large, much)
-	took := setup.ends(t, run, 15*time.Second)
+	took := setup.ends(t, run, 30*time.Second)
+	over.Store(true)
 	close(stop)
 	t.Logf("it took %s, beside %d others", took, <-stopped)
-	if took < 500*time.Millisecond {
+	if took < roomAfter {
 		t.Error("the run did not have to wait, so this test says little")
 	}
 	// All of them, or the next test on this database finds them in the queue.
