@@ -27,6 +27,7 @@ export const WorkflowTriggerResourceProblem = {
   service_error: 'service_error',
   unexpected_answer: 'unexpected_answer',
   queue_full: 'queue_full',
+  monthly_limit: 'monthly_limit',
   partition_offline: 'partition_offline',
   over_limit: 'over_limit',
   other: 'other',

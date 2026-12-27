@@ -36,6 +36,9 @@ type Queue interface {
 	// AdmitWebhook answers with execution.ErrTenantQueueFull while a
 	// workspace has as many runs waiting as it may.
 	AdmitWebhook(ctx context.Context, tenantID string) error
+	// AdmitMonth answers with an *execution.MonthlyLimitError once a workspace
+	// has used its runs for the month.
+	AdmitMonth(ctx context.Context, tenantID string) error
 }
 
 // deliver is the consumer's Deliver.
@@ -44,7 +47,7 @@ func (held *consumer) deliver(ctx context.Context, message Message) error {
 		return err
 	}
 	if !held.admitted.Swap(false) {
-		if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience, func() {}); err != nil {
+		if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience, func(triggerproblem.Code) {}); err != nil {
 			return err
 		}
 	}
@@ -109,9 +112,12 @@ func deliveryIDOf(key string) string {
 
 // queueGate asks whether a workspace's queue has room, for all its consumers
 // together and about once a second. The answer in between is the last one, so
-// a fast consumer can pass the limit by what it stores in that time.
+// a fast consumer can pass the limit by what it stores in that time. Whether the
+// workspace has runs left for the month is asked for every message, which costs
+// next to nothing.
 type queueGate struct {
 	ask   func(ctx context.Context, tenantID string) error
+	month func(ctx context.Context, tenantID string) error
 	every time.Duration
 
 	mu      sync.Mutex
@@ -124,26 +130,33 @@ type queueAnswer struct {
 	answer error
 }
 
-func newQueueGate(ask func(context.Context, string) error, every time.Duration) *queueGate {
-	return &queueGate{ask: ask, every: every, tenants: map[string]*queueAnswer{}}
+func newQueueGate(queue Queue, every time.Duration) *queueGate {
+	return &queueGate{ask: queue.AdmitWebhook, month: queue.AdmitMonth, every: every, tenants: map[string]*queueAnswer{}}
 }
 
-// wait returns nil once there is room, and calls full once if there was none. A
-// patience above zero ends the wait with the queue's own error.
-func (gate *queueGate) wait(ctx context.Context, tenantID string, patience time.Duration, full func()) error {
-	begun, full := time.Now(), sync.OnceFunc(full)
+// wait returns nil once there is room, and calls full with what is in the way when
+// there is none, and again when that changes. A patience above zero ends the wait
+// with the queue's own error.
+func (gate *queueGate) wait(ctx context.Context, tenantID string, patience time.Duration, full func(triggerproblem.Code)) error {
+	begun, told := time.Now(), triggerproblem.None
 	for {
 		err := gate.current(ctx, tenantID)
 		if err == nil {
 			return nil
 		}
-		if !errors.Is(err, execution.ErrTenantQueueFull) {
+		problem := triggerproblem.QueueFull
+		if _, limited := errors.AsType[*execution.MonthlyLimitError](err); limited {
+			problem = triggerproblem.MonthlyLimit
+		} else if !errors.Is(err, execution.ErrTenantQueueFull) {
 			return ownTrouble(err)
 		}
 		if patience > 0 && time.Since(begun) >= patience {
-			return triggerproblem.As(triggerproblem.QueueFull, err)
+			return triggerproblem.As(problem, err)
 		}
-		full()
+		if problem != told {
+			told = problem
+			full(problem)
+		}
 		pause := time.NewTimer(gate.every)
 		select {
 		case <-ctx.Done():
@@ -155,6 +168,9 @@ func (gate *queueGate) wait(ctx context.Context, tenantID string, patience time.
 }
 
 func (gate *queueGate) current(ctx context.Context, tenantID string) error {
+	if err := gate.month(ctx, tenantID); err != nil {
+		return err
+	}
 	gate.mu.Lock()
 	last := gate.tenants[tenantID]
 	if last == nil {

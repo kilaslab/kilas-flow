@@ -17,12 +17,28 @@ const usageMaxDays = 400
 
 // UsageResource is a tenant's metered usage over a range of UTC days.
 type UsageResource struct {
-	From        string             `json:"from" format:"date" doc:"First day of the range, inclusive, as a UTC date"`
-	To          string             `json:"to" format:"date" doc:"Last day of the range, inclusive, as a UTC date"`
-	Granularity string             `json:"granularity" enum:"day,month,total" doc:"How the rows are grouped"`
-	Totals      UsageTotals        `json:"totals" doc:"The whole range summed"`
-	Executions  []UsageExecutions  `json:"executions" doc:"Executions by period, trigger and final status, ordered by period, then trigger, then status"`
-	Models      []UsageModelTokens `json:"models" doc:"Model calls by period and model name, ordered by period, then model"`
+	From        string      `json:"from" format:"date" doc:"First day of the range, inclusive, as a UTC date"`
+	To          string      `json:"to" format:"date" doc:"Last day of the range, inclusive, as a UTC date"`
+	Granularity string      `json:"granularity" enum:"day,month,total" doc:"How the rows are grouped"`
+	Totals      UsageTotals `json:"totals" doc:"The whole range summed"`
+	// Whatever the range is, because the question is asked now.
+	MonthlyLimit *UsageMonthlyLimit `json:"monthlyLimit,omitempty" doc:"How much of limits.maxExecutionsPerMonth the tenant has used in the current UTC month, whatever range was asked for. Absent for a tenant without that limit."`
+	Executions   []UsageExecutions  `json:"executions" doc:"Executions by period, trigger and final status, ordered by period, then trigger, then status"`
+	Models       []UsageModelTokens `json:"models" doc:"Model calls by period and model name, ordered by period, then model"`
+}
+
+// UsageMonthlyLimit is where a tenant stands with its runs of this month.
+type UsageMonthlyLimit struct {
+	Limit    int64     `json:"limit" doc:"Runs the tenant may have in a UTC month"`
+	Used     int64     `json:"used" doc:"Runs of this month: those that ended in it, and those that began in it and have not ended. Every trigger counts but manual and subworkflow."`
+	Reached  bool      `json:"reached" doc:"True while the tenant's workflows start no runs by themselves"`
+	ResetsAt time.Time `json:"resetsAt" doc:"When the next month begins"`
+}
+
+// MonthlyRunsReader reads where a tenant stands with its limit of runs a month, nil
+// without one. The engine's Service implements it.
+type MonthlyRunsReader interface {
+	MonthlyRuns(ctx context.Context, tenantID string) (*execution.MonthlyRuns, error)
 }
 
 // UsageTotals sums a usage read.
@@ -66,6 +82,14 @@ type Usage struct {
 	store   repository.UsageRepository
 	tenants TenantResolver
 	now     func() time.Time
+	months  MonthlyRunsReader
+}
+
+// WithMonthlyRuns has the report say where the tenant stands with its limit of runs
+// a month. A nil reader leaves it out.
+func (handler *Usage) WithMonthlyRuns(months MonthlyRunsReader) *Usage {
+	handler.months = months
+	return handler
 }
 
 // NewUsage builds the usage handler. A nil store answers 503.
@@ -156,6 +180,17 @@ func (handler *Usage) read(ctx context.Context, tenant repository.TenantScope, w
 		From: from, To: to, Granularity: granularity,
 		Executions: make([]UsageExecutions, 0, len(usage.Executions)),
 		Models:     make([]UsageModelTokens, 0, len(usage.Models)),
+	}
+	if handler.months != nil {
+		month, err := handler.months.MonthlyRuns(ctx, tenant.ID)
+		if err != nil {
+			return nil, serverProblem(ctx, "usage failed", err)
+		}
+		if month != nil {
+			resource.MonthlyLimit = &UsageMonthlyLimit{
+				Limit: month.Limit, Used: month.Used, Reached: month.Used >= month.Limit, ResetsAt: month.ResetsAt,
+			}
+		}
 	}
 	for _, row := range usage.Executions {
 		resource.Executions = append(resource.Executions, UsageExecutions{

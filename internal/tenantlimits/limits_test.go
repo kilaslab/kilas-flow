@@ -1,8 +1,10 @@
 package tenantlimits_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
@@ -32,6 +34,8 @@ func TestTheLimitsSectionAcceptsZeroToItsCeilings(t *testing.T) {
 		`{"maxConcurrentExecutions":0}`,
 		`{"maxConcurrentExecutions":10000}`,
 		`{"maxActiveWorkflows":25,"maxConcurrentExecutions":4}`,
+		`{"maxExecutionsPerMonth":0}`,
+		`{"maxExecutionsPerMonth":1000000000}`,
 		`{"maxDatastores":0,"maxRowsPerDatastore":0}`,
 		`{"maxDatastores":500,"maxRowsPerDatastore":1000000000}`,
 		`{"maxChatMemoryMessages":0}`,
@@ -57,6 +61,9 @@ func TestTheLimitsSectionRefusesWhatIsNotAQuota(t *testing.T) {
 		{`{"maxConcurrentExecutions":10001}`, "limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
 		{`{"maxConcurrentExecutions":true}`, "limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
 		{`{"maxConcurrentExecutions":2.5}`, "limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
+		{`{"maxExecutionsPerMonth":-1}`, "limits.maxExecutionsPerMonth", tenantsettings.CodeInvalid},
+		{`{"maxExecutionsPerMonth":1000000001}`, "limits.maxExecutionsPerMonth", tenantsettings.CodeInvalid},
+		{`{"maxExecutionsPerMonth":"many"}`, "limits.maxExecutionsPerMonth", tenantsettings.CodeInvalid},
 		{`{"maxWebhooks":10}`, "limits.maxWebhooks", tenantsettings.CodeUnknownKey},
 		{`{"maxDatastores":-1}`, "limits.maxDatastores", tenantsettings.CodeInvalid},
 		{`{"maxDatastores":100001}`, "limits.maxDatastores", tenantsettings.CodeInvalid},
@@ -143,5 +150,35 @@ func TestFromDocumentReadsTheChatMemoryQuota(t *testing.T) {
 		if got := tenantlimits.FromDocument([]byte(stored)).ChatMemoryMessages(); got != want {
 			t.Errorf("FromDocument(%s).ChatMemoryMessages() = %d, want %d", stored, got, want)
 		}
+	}
+}
+
+// settingsStore answers with one tenant's settings, or not at all.
+type settingsStore struct {
+	stored string
+	err    error
+}
+
+func (store *settingsStore) ReadTenantSettings(context.Context, string) ([]byte, int64, error) {
+	return []byte(store.stored), 1, store.err
+}
+
+func TestPerMonthReadsTheQuotaAndNoneWithoutSettings(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	for stored, want := range map[string]int{
+		`{"limits":{"maxExecutionsPerMonth":500}}`: 500,
+		`{"limits":{"maxExecutionsPerMonth":0}}`:   0,
+		`{"limits":{"maxActiveWorkflows":3}}`:      0,
+		`{"limits":{"maxExecutionsPerMonth":-3}}`:  0,
+		``: 0,
+	} {
+		cache := tenantsettings.NewCache(registry(t), &settingsStore{stored: stored})
+		if got := tenantlimits.PerMonth(cache, quiet)(t.Context(), "acme"); got != want {
+			t.Errorf("PerMonth() = %d with %q, want %d", got, stored, want)
+		}
+	}
+	away := tenantsettings.NewCache(registry(t), &settingsStore{err: errors.New("away")})
+	if got := tenantlimits.PerMonth(away, quiet)(t.Context(), "acme"); got != 0 {
+		t.Errorf("PerMonth() = %d while the settings cannot be read, want no quota", got)
 	}
 }

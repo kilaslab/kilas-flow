@@ -59,6 +59,8 @@ const (
 	UnexpectedAnswer Code = "unexpected_answer"
 	// QueueFull is a workspace with as many runs waiting as it may have.
 	QueueFull Code = "queue_full"
+	// MonthlyLimit is a workspace that has used its runs for the month.
+	MonthlyLimit Code = "monthly_limit"
 	// PartitionOffline is a part of a topic nothing can be read from now, while
 	// the rest of it is.
 	PartitionOffline Code = "partition_offline"
@@ -72,7 +74,7 @@ const (
 // Codes are the problems a trigger can have, for the API to list.
 var Codes = []Code{
 	Unreachable, Timeout, TLS, AddressNotAllowed, LoginRefused, NoAccess, NotFound, CredentialMissing,
-	CredentialUnusable, TooLarge, RateLimited, ServiceError, UnexpectedAnswer, QueueFull, PartitionOffline,
+	CredentialUnusable, TooLarge, RateLimited, ServiceError, UnexpectedAnswer, QueueFull, MonthlyLimit, PartitionOffline,
 	OverLimit, Other,
 }
 

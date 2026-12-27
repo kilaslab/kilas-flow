@@ -127,6 +127,8 @@ a workflow did not start
 +-- the caller got 429
 |     -> Retry-After says when to try again; nothing ran
 |        code rate_limited: the tenant is past its webhook deliveries per minute
+|        code monthly_execution_limit_reached, without Retry-After: the tenant has used its
+|        runs for the month; kilasflow usage shows monthlyLimit, and only the operator raises it
 |        otherwise: it already has execution.max_queued_per_tenant runs waiting
 |
 +-- the caller got 200 with "Workflow was started" and no run exists
@@ -134,7 +136,8 @@ a workflow did not start
 |        a filtered delivery, an ignored bot and a duplicate all answer 200 too
 |
 +-- the schedule never fired
-|     -> kilasflow schedule list: is there a row, is it active, is nextRunAt what you meant?
+|     -> kilasflow usage: does monthlyLimit say reached? Then nothing starts by itself this month
+|        kilasflow schedule list: is there a row, is it active, is nextRunAt what you meant?
 |        the row exists only while the workflow is active; times are the workflow timezone
 |
 +-- the graph called another workflow and that call failed

@@ -268,7 +268,11 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		}
 	}
 	cancelAccept()
-	record, queued := handler.queueAdmitted(w, r, binding, payload, message.files)
+	// The message starts a run, and only then does it need one of the month's.
+	record, queued := execution.Record{}, false
+	if handler.admitMonth(w, r, binding) {
+		record, queued = handler.queueAdmitted(w, r, binding, payload, message.files)
+	}
 	if !queued {
 		if claimed && r.Context().Err() == nil {
 			// Nothing ran, so the session is not left pointing at nothing.

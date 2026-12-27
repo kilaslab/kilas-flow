@@ -112,9 +112,21 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 	// trigger: a retried webhook run is a production run, and keeps the
 	// workflow's static data as one. It records who asked for the retry, not
 	// who queued the original.
+	//
+	// A retry of a run that started by itself is one of the month's runs, as it is
+	// in the usage. A retry of a manual run is a manual run.
+	month, limited := handler.controller.(monthAdmitter)
+	if limited = limited && record.Trigger.CountsTowardsMonth(); limited {
+		if err := month.AdmitMonth(ctx, tenant.ID); err != nil {
+			return nil, monthlyLimitProblem(err)
+		}
+	}
 	created, err := handler.queueRetry(audited(ctx, ""), tenant, record, options)
 	if err != nil {
 		return nil, handler.retryProblem(ctx, err)
+	}
+	if limited {
+		month.NoteRunOfMonth(tenant.ID)
 	}
 	handler.controller.Wake()
 	return &retryExecutionOutput{Status: http.StatusCreated, Body: executionResource(created)}, nil

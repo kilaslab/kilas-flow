@@ -49,6 +49,9 @@ type fastRecorder struct {
 	mu      sync.Mutex
 	room    sync.Cond
 	pending []pendingRun
+	// writing is how many of the first in pending are being written. Each may have
+	// its row already.
+	writing int
 	// prompt is how many of them were stored while they ran. They are written
 	// at once, with whatever waits beside them: until then a crash would have
 	// them run again.
@@ -198,11 +201,13 @@ func (recorder *fastRecorder) flush() bool {
 	recorder.mu.Lock()
 	batch := recorder.nextBatch()
 	closed := recorder.closed
-	recorder.mu.Unlock()
 	limit := recorder.limit
 	if len(batch) == 0 || limit.Err() != nil {
+		recorder.mu.Unlock()
 		return false
 	}
+	recorder.writing = len(batch)
+	recorder.mu.Unlock()
 	settled, reached := recorder.write(limit, batch)
 	recorder.mu.Lock()
 	for _, entry := range batch[:settled] {
@@ -219,6 +224,7 @@ func (recorder *fastRecorder) flush() bool {
 	// array behind it.
 	recorder.pending = append(make([]pendingRun, 0, rest), recorder.pending[settled:]...)
 	recorder.settled += uint64(settled)
+	recorder.writing = 0
 	prompt = prompt || recorder.settled < recorder.wanted
 	recorder.room.Broadcast()
 	recorder.mu.Unlock()
