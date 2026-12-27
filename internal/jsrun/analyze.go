@@ -55,6 +55,8 @@ const (
 	// compiled. The parser's own bound (maxDepth in third_party/goja/parser) has
 	// to be larger: brackets around an expression are a level only there.
 	maxNesting = 1000
+	// wrapperLevels is more than the wrapper has levels around the body.
+	wrapperLevels = 20
 	// maxFoldCost bounds the work goja does folding one constant expression
 	// while it compiles, in the units foldCost counts. A
 	// ||, && or ?? with a constant left side evaluates that side once to ask
@@ -146,7 +148,10 @@ func parseWrapped(w wrapped) (program *ast.Program, err error) {
 		read.text = text
 		return nil, classifyParseError(err, read)
 	}
-	if candidate {
+	// A long sum or chain of calls is a deep tree without being deep to read. What
+	// is too deep even with the wrapper's own levels is left to inspect, which
+	// refuses it for that.
+	if candidate && !nestsDeeperThan(reflect.ValueOf(program), maxNesting+wrapperLevels) {
 		if !checkHTMLComments(program, scan, w.bodyStart()) {
 			return nil, &UnsupportedError{Found: []Unsupported{{Subject: htmlCommentRefusal, Line: firstHTMLCommentLine(body)}}}
 		}

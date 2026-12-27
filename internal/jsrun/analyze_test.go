@@ -3,6 +3,7 @@ package jsrun_test
 import (
 	"encoding/json"
 	"errors"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -172,12 +173,13 @@ func TestOversizedOrDeeplyNestedCodeIsRefusedBeforeItCanHurtTheServer(t *testing
 		"too long":    {strings.Repeat("x = 1\n", jsrun.MaxSourceBytes/6+1), "is longer than 128 KiB"},
 		"arrow chain": {"return " + strings.Repeat("a=>", 1001) + "1", "has more than 1000 arrow functions"},
 		// Parentheses leave no trace in the tree, so only the parser sees them.
-		"parentheses":   {"return " + strings.Repeat("(", 60000) + "1" + strings.Repeat(")", 60000), "nests more than 1000 levels deep"},
-		"pattern":       {"let " + strings.Repeat("[", 60000) + "a" + strings.Repeat("]", 60000) + " = 1", "nests more than 1000 levels deep"},
-		"sum":           {"return 1" + strings.Repeat("+a", 60000), "nests more than 1000 levels deep"},
-		"parameters":    {"return " + strings.Repeat("(a=", 40) + "1" + strings.Repeat(")=>1", 40), "has too many arrow functions in the parameters of others"},
-		"array nesting": {"return " + strings.Repeat("[", 5000) + strings.Repeat("]", 5000), "nests more than 1000 levels deep"},
-		"block nesting": {strings.Repeat("{", 20000) + strings.Repeat("}", 20000) + "\nreturn []", "nests more than 1000 levels deep"},
+		"parentheses":    {"return " + strings.Repeat("(", 60000) + "1" + strings.Repeat(")", 60000), "nests more than 1000 levels deep"},
+		"pattern":        {"let " + strings.Repeat("[", 60000) + "a" + strings.Repeat("]", 60000) + " = 1", "nests more than 1000 levels deep"},
+		"sum":            {"return 1" + strings.Repeat("+a", 60000), "nests more than 1000 levels deep"},
+		"parameters":     {"return " + strings.Repeat("(a=", 40) + "1" + strings.Repeat(")=>1", 40), "has too many arrow functions in the parameters of others"},
+		"sum, commented": {"return 1" + strings.Repeat("+a", 60000) + " <!-- a", "nests more than 1000 levels deep"},
+		"array nesting":  {"return " + strings.Repeat("[", 5000) + strings.Repeat("]", 5000), "nests more than 1000 levels deep"},
+		"block nesting":  {strings.Repeat("{", 20000) + strings.Repeat("}", 20000) + "\nreturn []", "nests more than 1000 levels deep"},
 	} {
 		start := time.Now()
 		_, err := analyze(t, check.source)
@@ -205,5 +207,21 @@ func TestDeepCodeWithinTheBoundsRuns(t *testing.T) {
 		if text, _ := json.Marshal(result.Items[0].JSON); string(text) != want {
 			t.Errorf("%.40s: %s, want %s", source, text, want)
 		}
+	}
+}
+
+// A label that is there already is one mistake, however many statements around have it.
+func TestReadingManyMistakesTakesLittleMemory(t *testing.T) {
+	source := strings.Repeat("l:{", 700) + strings.Repeat("l:;", 20000) + strings.Repeat("}", 700)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := jsrun.Analyze(source, jsrun.ModeAllItems)
+	runtime.ReadMemStats(&after)
+	var syntax *jsrun.SyntaxError
+	if !errors.As(err, &syntax) || syntax.Message != "Label 'l' already exists" || syntax.Line != 1 {
+		t.Errorf("%v", err)
+	}
+	if took := (after.TotalAlloc - before.TotalAlloc) >> 20; took > 100 {
+		t.Errorf("%d MB", took)
 	}
 }
