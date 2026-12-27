@@ -1,0 +1,85 @@
+diff --git a/cmd/kilasflow/main.go b/cmd/kilasflow/main.go
+index f0f80b5d..05e8347d 100644
+--- a/cmd/kilasflow/main.go
++++ b/cmd/kilasflow/main.go
+@@ -1415,6 +1415,8 @@ func run(args []string) error {
+ 		Version:         version,
+ 		OAuthSigningKey: oauthSigningKey,
+ 		OAuthHTTP:       oauthHTTP,
++
++		ReceiveBuffer: receiveBuffer(memory),
+ 	})
+ 
+ 	// The HTTP surface and the workers drain side by side, both from the
+diff --git a/cmd/kilasflow/small.go b/cmd/kilasflow/small.go
+index 343ecac6..3485078d 100644
+--- a/cmd/kilasflow/small.go
++++ b/cmd/kilasflow/small.go
+@@ -5,6 +5,7 @@ import (
+ 	"math"
+ 	"os"
+ 	"runtime"
++	"strconv"
+ 
+ 	"github.com/kilaslab/kilas-flow/internal/config"
+ )
+@@ -51,3 +52,17 @@ func fitContainer(cfg *config.Config, container int64, log *slog.Logger) {
+ 			"containerMiB", container>>20, "atOnce", cfg.Execution.MaxConcurrent)
+ 	}
+ }
++
++// receiveBuffer is how much each connection may have received and not read in a
++// container of less than a gigabyte, and 0 elsewhere: a connection over a long distance is
++// faster with more.
++func receiveBuffer(container int64) int {
++	if text := os.Getenv("PROBE_BUFFERS"); text != "" {
++		n, _ := strconv.Atoi(text)
++		return n
++	}
++	if container <= 0 || container >= 1<<30 {
++		return 0
++	}
++	return int(max(container/2048, 32<<10))
++}
+diff --git a/internal/api/server.go b/internal/api/server.go
+index 930829c7..c1b9c644 100644
+--- a/internal/api/server.go
++++ b/internal/api/server.go
+@@ -259,6 +259,9 @@ type Deps struct {
+ 	SupabaseIdentityURL string
+ 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
+ 	OAuthHTTP *http.Client
++	// ReceiveBuffer is how many bytes a connection may have received that nobody has read
++	// yet. Zero leaves that to the system.
++	ReceiveBuffer int
+ }
+ 
+ // Server owns the HTTP listener and the route tree.
+@@ -271,6 +274,8 @@ type Server struct {
+ 	// with, at the shutdown signal and with a shutdown.Cause naming how long
+ 	// the drain may last; see Serve.
+ 	stop context.CancelCauseFunc
++	// receiveBuffer is Deps.ReceiveBuffer.
++	receiveBuffer int
+ }
+ 
+ // NewServer builds the router and the underlying http.Server.
+@@ -350,6 +355,8 @@ func NewServer(deps Deps) *Server {
+ 		log:    deps.Logger,
+ 		router: router,
+ 		stop:   stop,
++
++		receiveBuffer: deps.ReceiveBuffer,
+ 	}
+ 
+ 	srv.http = &http.Server{
+@@ -517,6 +524,9 @@ func (s *Server) Run(ctx context.Context) error {
+ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+ 	errCh := make(chan error, 1)
+ 
++	if s.receiveBuffer > 0 {
++		listener = boundedListener{listener, s.receiveBuffer}
++	}
+ 	defer s.stop(context.Canceled)
+ 	base := context.WithoutCancel(ctx)
+ 	s.http.BaseContext = func(net.Listener) context.Context { return base }

@@ -841,6 +841,18 @@ def raised_bodies(pod):
 
 
 @scenario
+def many_senders(pod):
+    """bodies just below the default limit from 20, 50 and 100 callers, beside small webhooks"""
+    out = {}; _, p = save(doc("body", [hook("b", "immediate"), sets("a", x=1)])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    text = json.dumps({"rows": [{"i": i, "name": f"customer {i}", "note": "x" * 300} for i in range(2700)]}).encode()
+    for callers in (20, 50, 100):
+        was = pod.restarts(); pod.top = pod.sockets = 0
+        small = Load().go(s, 5, 25, rate=20); l = Load().go(p, callers, 25, body=lambda k: text).join(); small.join(); left = settle(200)
+        out[f"x{callers}"] = {**l.line(), "small": small.line()["answers"], "peak": pod.top, "parts": getattr(pod, "parts", None), "sockets": getattr(pod, "sockets", None), "ended": pod.restarts() - was, "settled": left is not None}
+    return {**out, "failed": failed()}
+
+
+@scenario
 def burst(pod):
     """30 large runs at once (12,000 rows, or 5,000 below 256 MB) after ordinary traffic"""
     _, s = save(doc("small", [hook("s"), sets("a", x=1)])); Load().go(s, 20, 8).join()
