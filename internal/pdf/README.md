@@ -1,0 +1,24 @@
+# pdf: provenance
+
+Reads the text layer of a PDF file, for Extract From File and the Summarization Chain.
+
+| | |
+| --- | --- |
+| Upstream | <https://github.com/ledongthuc/pdf>, itself a fork of <https://github.com/rsc/pdf> |
+| Commit | `6c8c28e0e8a0` (module version `v0.0.0-20260907135840-6c8c28e0e8a0`) |
+| Licence | BSD 3-Clause. See `LICENSE` in this directory |
+
+The package as published is the commit before the first change here: `git log -- internal/pdf`. Left out: its examples and its password guesser.
+
+## Changes
+
+- **Reading asks for memory and can be stopped** (`limits.go`): `Text` counts what a file unpacks to and lets its caller refuse more. Lists that a file only gives the length of are counted before they are made.
+- **A page is found from the one before** (`Page` in `page.go`), not from the first page. A file of 3,000 pages takes 0.5 seconds instead of 19.
+- **A page's streams are opened one after the other** (`streams` in `ps.go`), not all at once.
+- **What leads back to itself ends**: tables of objects, streams of objects, pages, and objects that need each other to be read.
+- **Damaged files are an error,** not a panic, wherever the damage is (`Text`).
+- Gone is what KilasFlow does not use: opening a file by its name, rows, columns, styles and the outline.
+
+## Tests
+
+`go test ./internal/pdf` runs upstream's tests of what is left and `text_test.go`.

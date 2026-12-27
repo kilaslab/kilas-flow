@@ -3,11 +3,13 @@ package nodes
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,9 +20,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/pdf"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
-	"github.com/ledongthuc/pdf"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/unicode"
@@ -381,7 +383,9 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 		return decoded, nil
 	}
 	if operation == ExtractOperationPDF || strings.Contains(strings.ToLower(mediaType), "pdf") {
-		text, err := extractPDFText(payload)
+		text, _, err := extractPDFText(ctx, payload, func(letters int64) int64 {
+			return letters + runmemory.Saving(ctx, letters, 1, letters)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -442,27 +446,45 @@ func decodeFileText(ctx context.Context, payload []byte, from encoding.Encoding)
 	return text, nil
 }
 
-func extractPDFText(payload []byte) (string, error) {
-	reader, err := pdf.NewReader(bytes.NewReader(payload), int64(len(payload)))
-	if err != nil {
-		return "", fmt.Errorf("the PDF could not be opened (text-layer PDFs only; scanned pages need OCR, which this node does not run): %w", err)
-	}
-	var builder strings.Builder
-	for page := 1; page <= reader.NumPage(); page++ {
-		p := reader.Page(page)
-		if p.V.IsNull() {
-			continue
-		}
-		text, err := p.GetPlainText(nil)
+// pdfMaxMemory is what reading a PDF may take at the most, about. It holds 100 MB of text.
+const pdfMaxMemory = 8 * extractMaxFileBytes
+
+// extractPDFText is the text layer of a PDF, which says itself how far it unpacks. then is
+// what so much text takes afterwards. That is asked for with it, and is what the step
+// still has in the end, so that a run that has the text can go on.
+func extractPDFText(ctx context.Context, payload []byte, then func(letters int64) int64) (text string, asked int64, err error) {
+	memory := &stepMemory{ctx: ctx, unknown: true}
+	err = memory.holding(func() (err error) {
+		text, err = pdf.Text(payload, pdf.Limits{GoOn: ctx.Err, Grow: func(bytes int64) error {
+			if memory.held+bytes > pdfMaxMemory {
+				return fmt.Errorf("the PDF unpacks to more text than can be read from one file; split it into smaller files")
+			}
+			return memory.take(bytes)
+		}})
 		if err != nil {
-			return "", fmt.Errorf("page %d has no readable text layer: %w", page, err)
+			return err
 		}
-		if builder.Len() > 0 {
-			builder.WriteByte('\n')
+		asked = then(int64(len(text)))
+		err = memory.take(max(0, asked-memory.held))
+		if tooMuch := (*runmemory.TooMuch)(nil); errors.As(err, &tooMuch) {
+			// The text may fit all the same, and a later step may not need all of it.
+			asked = memory.held
+			return nil
 		}
-		builder.WriteString(text)
+		return err
+	})
+	if err != nil {
+		asked = 0
 	}
-	return strings.TrimSpace(builder.String()), nil
+	runmemory.Return(ctx, memory.asked-asked)
+	var unreadable *pdf.OpenError
+	if errors.As(err, &unreadable) {
+		return "", 0, fmt.Errorf("the PDF could not be opened (text-layer PDFs only; scanned pages need OCR, which this node does not run): %w", unreadable.Unwrap())
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	return text, asked, nil
 }
 
 // extractCSVRows reads a CSV file the way n8n's CSV operation does: the first
@@ -471,7 +493,8 @@ func extractPDFText(payload []byte) (string, error) {
 // failing the whole file, because a trailing separator on the header line is
 // common in exported data. A zero delimiter reads commas.
 func extractCSVRows(ctx context.Context, payload []byte, delimiter rune) (any, error) {
-	reader := csv.NewReader(bytes.NewReader(payload))
+	source := &csvSource{ctx: ctx, from: bytes.NewReader(payload), delimiter: string(cmp.Or(delimiter, ','))}
+	reader := csv.NewReader(source)
 	reader.FieldsPerRecord = -1
 	if delimiter != 0 {
 		reader.Comma = delimiter
@@ -488,16 +511,40 @@ func extractCSVRows(ctx context.Context, payload []byte, delimiter rune) (any, e
 		if err != nil {
 			return nil, fmt.Errorf("the file is not valid CSV: %w", err)
 		}
+		source.fields = 0
 		if err := gatherer.Add(spreadsheetRowBytes + int64(len(row))*(spreadsheetCellBytes+csvCellBytes)); err != nil {
 			return nil, err
 		}
 		rows = append(rows, row)
 	}
+	runmemory.Return(ctx, source.asked)
 	cells := textCells(rows)
 	if err := gatherRecords(ctx, cells); err != nil {
 		return nil, err
 	}
 	return spreadsheetRecords(cells, false), nil
+}
+
+// csvSource is a CSV file whose rows are read whole, which takes many times the length
+// of one with many fields. It asks for that as such a row is read.
+type csvSource struct {
+	ctx       context.Context
+	from      io.Reader
+	delimiter string
+	// fields are those of the row that is read, and asked is what the longest took.
+	fields, asked int64
+}
+
+func (source *csvSource) Read(into []byte) (int, error) {
+	count, err := source.from.Read(into)
+	source.fields += int64(bytes.Count(into[:count], []byte(source.delimiter)))
+	if more := source.fields*csvFieldBytes - source.asked; more > askedAtOnce {
+		if refused := runmemory.Gather(source.ctx, more); refused != nil {
+			return 0, refused
+		}
+		source.asked += more
+	}
+	return count, err
 }
 
 // extractXLSXRows reads the first worksheet of an .xlsx file into the same
@@ -509,7 +556,7 @@ func extractCSVRows(ctx context.Context, payload []byte, delimiter rune) (any, e
 // a percentage its fraction); with raw on, a number comes out as a number and
 // a boolean as true or false, which is what n8n's RAW Data option gives.
 func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error) {
-	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
+	archive, err := openZip(ctx, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid XLSX workbook: %w", err)
 	}
@@ -521,7 +568,7 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	decoder := xml.NewDecoder(bytes.NewReader(sheet))
+	decoder := newPartReader(ctx, sheet)
 	var rows [][]sheetCell
 	var current []sheetCell
 	var cellText strings.Builder
@@ -585,6 +632,7 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 				if cells++; cells > xlsxMaxCells {
 					return nil, errXLSXTooManyCells()
 				}
+				before := len(current)
 				switch {
 				case cellColumn < 0:
 					// A cell with no reference, or one past the last
@@ -605,13 +653,16 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 					}
 					current = append(current, cell)
 				}
+				if err := gatherer.Add(int64(len(current)-before) * spreadsheetCellBytes); err != nil {
+					return nil, err
+				}
 			case "row":
 				// Every row counts, even an empty one, since each becomes
 				// a record as wide as the header.
 				if cells++; cells > xlsxMaxCells {
 					return nil, errXLSXTooManyCells()
 				}
-				if err := gatherer.Add(spreadsheetRowBytes + int64(len(current))*spreadsheetCellBytes); err != nil {
+				if err := gatherer.Add(spreadsheetRowBytes); err != nil {
 					return nil, err
 				}
 				rows = append(rows, current)
@@ -725,7 +776,8 @@ func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, erro
 	if err != nil {
 		return nil, fmt.Errorf("the workbook's shared strings are not readable: %w", err)
 	}
-	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder := newPartReader(ctx, data)
+	gatherer := runmemory.Gatherer{Context: ctx}
 	var table []string
 	var builder strings.Builder
 	inside := false
@@ -751,6 +803,9 @@ func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, erro
 			switch element.Name.Local {
 			case "si":
 				inside = false
+				if err := gatherer.Add(sharedStringBytes); err != nil {
+					return nil, err
+				}
 				table = append(table, builder.String())
 			case "rPh":
 				readings--
@@ -778,6 +833,86 @@ func xlsxFirstSheet(ctx context.Context, archive *zip.Reader) ([]byte, error) {
 		}
 	}
 	return nil, fmt.Errorf("the workbook has no worksheet")
+}
+
+// openZip opens a workbook. The list of its parts has no limit, so it is asked for.
+func openZip(ctx context.Context, payload []byte) (*zip.Reader, error) {
+	directory := &zipDirectory{ReaderAt: bytes.NewReader(payload), take: func(bytes int64) error {
+		return runmemory.Gather(ctx, bytes)
+	}}
+	archive, err := zip.NewReader(directory, int64(len(payload)))
+	directory.read = true
+	return archive, err
+}
+
+// partReader reads the elements of a workbook's part. An element takes many times its
+// length when it has many attributes or is deep inside of others, and so does a long
+// text, so it asks for what such a one takes.
+type partReader struct {
+	ctx     context.Context
+	decoder *xml.Decoder
+	part    []byte
+	at      int
+	inTag   bool
+	// token is what the token that is read takes, open what the elements around it do,
+	// and asked the most that these were together.
+	token, open, asked int64
+}
+
+func newPartReader(ctx context.Context, part []byte) *partReader {
+	reader := &partReader{ctx: ctx, part: part}
+	reader.decoder = xml.NewDecoder(reader)
+	return reader
+}
+
+func (reader *partReader) Token() (xml.Token, error) {
+	reader.token = 0
+	token, err := reader.decoder.Token()
+	switch token.(type) {
+	case xml.StartElement:
+		reader.open += openElementBytes
+	case xml.EndElement:
+		reader.open -= openElementBytes
+	}
+	return token, err
+}
+
+// ReadByte is what the decoder calls.
+func (reader *partReader) ReadByte() (byte, error) {
+	if reader.at == len(reader.part) {
+		return 0, io.EOF
+	}
+	next := reader.part[reader.at]
+	reader.at++
+	switch next {
+	case '<':
+		reader.inTag = true
+	case '>':
+		reader.inTag = false
+	}
+	if reader.inTag {
+		reader.token += tagBytes
+	} else {
+		reader.token += textBytes
+	}
+	if more := reader.token + reader.open - reader.asked; more > askedAtOnce {
+		if err := runmemory.Gather(reader.ctx, more); err != nil {
+			return 0, err
+		}
+		reader.asked += more
+	}
+	return next, nil
+}
+
+func (reader *partReader) Read(into []byte) (int, error) {
+	for count := range into {
+		next, err := reader.ReadByte()
+		if err != nil {
+			return count, err
+		}
+		into[count] = next
+	}
+	return len(into), nil
 }
 
 func findZipFile(archive *zip.Reader, name string) (*zip.File, bool) {

@@ -35,6 +35,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -667,7 +668,11 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 	}
 	out := make([]workflow.Item, 0, len(jobs))
 	calls := chainCallLog(request)
+	var asked int64 // for the text of the item's file, when that is a PDF
+	defer func() { runmemory.Return(ctx, asked) }()
 	for index, job := range jobs {
+		runmemory.Return(ctx, asked)
+		asked = 0
 		calls.BeginItem(index)
 		scope := expressionContext(job.item, input, request, index)
 		resolved, err := expression.Resolve(parameters, scope)
@@ -684,7 +689,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 		chunks := job.texts
 		if job.binary {
-			text, readErr := summaryFileText(request, resolved, job.item)
+			text, readErr := summaryFileText(ctx, request, resolved, job.item, &asked)
 			if readErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, readErr)
 			}
@@ -733,8 +738,8 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 // input: the binary property Options > Binary Property names, or the item's
 // only file. A PDF's text layer, and text files (plain, CSV, Markdown, HTML,
 // XML, JSON) as they are; any other kind is refused by name, rather than
-// summarized as bytes.
-func summaryFileText(request engine.Request, resolved map[string]any, item workflow.Item) (string, error) {
+// summarized as bytes. asked is the memory that the text of a PDF has from the step.
+func summaryFileText(ctx context.Context, request engine.Request, resolved map[string]any, item workflow.Item, asked *int64) (string, error) {
 	if request.Binaries == nil {
 		return "", fmt.Errorf("binary storage is not configured on this install")
 	}
@@ -778,7 +783,9 @@ func summaryFileText(request engine.Request, resolved map[string]any, item workf
 	untyped := mediaType == "" || mediaType == "application/octet-stream"
 	switch {
 	case mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-"))):
-		return extractPDFText(payload)
+		text, taken, err := extractPDFText(ctx, payload, summaryTextTakes)
+		*asked = taken
+		return text, err
 	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
 		if !utf8.Valid(payload) {
 			return "", fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
@@ -791,6 +798,10 @@ func summaryFileText(request engine.Request, resolved map[string]any, item workf
 
 // maxSummaryFileBytes bounds the file binary input reads into memory.
 const maxSummaryFileBytes = 64 << 20
+
+// summaryTextTakes is what a text takes while the model answers. It is there a second
+// time in the parts, or in what is sent.
+func summaryTextTakes(letters int64) int64 { return 2 * letters }
 
 // summaryTextTypes are the non-text/* media types binary input reads as text.
 var summaryTextTypes = map[string]bool{
