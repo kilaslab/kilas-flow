@@ -422,3 +422,10 @@ func (store *hangingStore) RecordFinished(ctx context.Context, runs []repository
 	<-store.until
 	return store.GORMExecutionStore.RecordFinished(ctx, runs)
 }
+
+// UpdateRuntime is how a worker stores the end of a run it took from the queue.
+// The database is stuck for that one too.
+func (store *hangingStore) UpdateRuntime(ctx context.Context, tenant repository.TenantScope, record execution.Record) (execution.Record, error) {
+	<-store.until
+	return store.GORMExecutionStore.UpdateRuntime(ctx, tenant, record)
+}
