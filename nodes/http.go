@@ -1243,6 +1243,16 @@ func numberIn(value any) (float64, bool) {
 	}
 }
 
+// notANumber says that a setting holds what is no number, and why when it looks like one:
+// "1.500" is how a numeric column and toFixed(3) write one and a half.
+func notANumber(label, wanted string, value any) error {
+	if text, isText := value.(string); isText && thousandsOrNot.MatchString(strings.TrimSpace(text)) {
+		return fmt.Errorf("%q is %s, which can be %s or %s: write {{ Number(…) }} around it for the first", label, shownValue(value),
+			strings.TrimRight(strings.TrimRight(strings.TrimSpace(text), "0"), "."), strings.Replace(strings.TrimSpace(text), ".", "", 1))
+	}
+	return fmt.Errorf("%q must be %s, not %s", label, wanted, shownValue(value))
+}
+
 // thousandsOrNot matches a point that separates thousands to some and decimals to others.
 var thousandsOrNot = regexp.MustCompile(`^[+-]?[1-9][0-9]{0,2}\.[0-9]{3}$`)
 

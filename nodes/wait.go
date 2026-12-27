@@ -420,7 +420,7 @@ func waitAmount(value any, label string) (float64, error) {
 		return 0, fmt.Errorf("%q holds %s as plain text: switch it to Expression", label, shownValue(value))
 	}
 	if !ok {
-		return 0, fmt.Errorf("%q must be a number, not %s", label, shownValue(value))
+		return 0, notANumber(label, "a number", value)
 	}
 	return amount, nil
 }

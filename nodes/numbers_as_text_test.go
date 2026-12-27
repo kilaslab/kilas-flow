@@ -49,7 +49,7 @@ func TestWaitTakesItsAmountAsText(t *testing.T) {
 		"left empty":   {"", 0, `must be a number, not ""`},
 		"a word":       {marked("{{ $json.word }}"), 0, `must be a number, not "abc"`},
 		"a comma":      {marked("{{ $json.comma }}"), 0, `must be a number, not "1,5"`},
-		"two readings": {marked("{{ $json.dot }}"), 0, `must be a number, not "1.500"`},
+		"two readings": {marked("{{ $json.dot }}"), 0, `is "1.500", which can be 1.5 or 1500: write {{ Number(…) }}`},
 		"braces":       {"{{ $json.text }}", 0, "as plain text: switch it to Expression"},
 		"too long":     {marked("{{ $json.huge }}"), 0, "longer than this server's limit"},
 	} {
@@ -86,8 +86,8 @@ func TestOtherSettingsTakeANumberAsText(t *testing.T) {
 			t.Errorf("add %#v days = %v, %v, want %s", duration, got, err, want)
 		}
 	}
-	if got, err := applyDateOperation(map[string]any{"operation": dateOperationSubtract, "date": "2026-01-31", "duration": "1.000", "unit": "days"}, time.Time{}); err == nil {
-		t.Errorf("subtract 1.000 days = %v, want it refused", got)
+	if got, err := applyDateOperation(map[string]any{"operation": dateOperationSubtract, "date": "2026-01-31", "duration": "1.000", "unit": "days"}, time.Time{}); err == nil || !strings.Contains(err.Error(), "can be 1 or 1000") {
+		t.Errorf("subtract 1.000 days = %v, %v, want it refused, and why", got, err)
 	}
 	for value, want := range map[any]float64{"-6.200": -6.2, " 106.816 ": 106.816, 3.0: 3, "0": 0} {
 		if got, err := whatsAppDegrees(value, "Latitude"); err != nil || got != want {

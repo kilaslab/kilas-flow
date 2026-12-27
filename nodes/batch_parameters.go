@@ -122,7 +122,7 @@ func countParameter(authored, resolved map[string]any, key, label string, least,
 		if datastoreBraced(authored[key]) {
 			return 0, fmt.Errorf("%q holds %s as plain text: switch it to Expression", label, datastoreShown(authored[key]))
 		}
-		return 0, fmt.Errorf("%q must be a number of %d or more, not %s", label, least, shownValue(resolved[key]))
+		return 0, notANumber(label, fmt.Sprintf("a number of %d or more", least), resolved[key])
 	}
 	return int(min(number, math.MaxInt32)), nil
 }

@@ -276,7 +276,7 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 	case dateOperationAdd, dateOperationSubtract:
 		duration, isNumber := numberIn(parameters["duration"])
 		if text, isText := parameters["duration"].(string); isText && !isNumber && strings.TrimSpace(text) != "" {
-			return nil, fmt.Errorf("\"Duration\" must be a number, not %q", text)
+			return nil, notANumber("Duration", "a number", text)
 		}
 		if operation == dateOperationSubtract {
 			duration = -duration
