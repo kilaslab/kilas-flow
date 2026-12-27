@@ -30,7 +30,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Delete<br />`toDelete` | options, default `rows`<br />One of `rows` or `columns`. |
 | Clear<br />`clear` | options, default `wholeSheet`<br />One of `wholeSheet`, `specificRows`, `specificColumns` or `specificRange`. |
 | Keep first row<br />`keepFirstRow` | boolean, default `false`<br />Leave the header row in place when clearing the whole sheet. |
-| Start<br />`startIndex` | string<br />For rows, the 1-based row number to start from (2 for Delete, 1 for Clear when empty). For columns, the column letter (A when empty). |
+| Start<br />`startIndex` | string<br />For rows, the 1-based row number to start from (2 for Delete, 1 for Clear when empty). For columns, the column letter (A when empty). Several items delete one after another and the rest moves up, so send the last row first. |
 | Number to delete<br />`numberToDelete` | number, default `1` |
 | Number of rows to clear<br />`rowsToDelete` | number, default `1` |
 | Number of columns to clear<br />`columnsToDelete` | number, default `1` |
