@@ -231,6 +231,37 @@ func TestRegexOperators(t *testing.T) {
 	}
 }
 
+// A pattern that is short to write can be a million parts long.
+func TestAPatternHasASize(t *testing.T) {
+	t.Parallel()
+	match := func(pattern string) error {
+		_, err := conditions.Match(conditions.Condition{
+			LeftValue: "x", Operator: op(conditions.TypeString, "regex"), RightValue: pattern,
+		}, conditions.Options{})
+		return err
+	}
+	for name, pattern := range map[string]string{
+		"counts":               strings.Repeat("(?:x?"+strings.Repeat("a", 100)+"){1000}", 2),
+		"ranges":               strings.Repeat("[B-\U0001E900]", 200),
+		"groups of characters": strings.Repeat(`\pL`, 5000),
+		"text":                 strings.Repeat("x", 200_000),
+	} {
+		err := match(pattern)
+		if err == nil || (!strings.Contains(err.Error(), "repeats too much") && !strings.Contains(err.Error(), "longer than")) {
+			t.Errorf("%s: error = %.200v, want the limit", name, err)
+		}
+		if err != nil && len(err.Error()) > 400 {
+			t.Errorf("%s: the message has %d bytes", name, len(err.Error()))
+		}
+	}
+	// A long list of words, and classes that ignore case, are ordinary.
+	for _, pattern := range []string{strings.Repeat("keyword|", 10_000), strings.Repeat("[^@]", 200), `^\p{L}{1,200}$`} {
+		if err := match(pattern); err != nil {
+			t.Errorf("%.40s: error = %.200v", pattern, err)
+		}
+	}
+}
+
 // The loose conversion table, row by row against live n8n 2.x (IF 2.2 with
 // "Convert types where required" on).
 //

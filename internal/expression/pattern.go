@@ -1,6 +1,7 @@
 package expression
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"regexp/syntax"
@@ -16,6 +17,12 @@ const (
 	// it looks.
 	maxPatternBytes = 64 << 10
 	maxPatternParts = 100_000
+	// maxFolded is for a hundred classes such as `[^@]` in a pattern that ignores
+	// case, at two milliseconds each.
+	maxFolded = 100 * foldedBelow
+	// classWeight is the parts that one `\pL` counts as. It is six hundred ranges
+	// of characters.
+	classWeight = 50
 )
 
 // matchPattern is a compiled pattern. A function that matches every entry of a
@@ -49,7 +56,14 @@ func (e *evaluator) find(pattern matchPattern, text string) ([]string, error) {
 	if err := e.charge(start/searchRate + length/patternRate + times(length, parts)/100); err != nil {
 		return nil, err
 	}
-	return pattern.expression.FindStringSubmatch(text), nil
+	// Kept for this byte and for the next one.
+	room := times(pattern.parts, 16*(1+pattern.expression.NumSubexp()))
+	if err := e.hold(room); err != nil {
+		return nil, err
+	}
+	found := pattern.expression.FindStringSubmatch(text)
+	e.live -= room
+	return found, nil
 }
 
 func (e *evaluator) compile(text string) (matchPattern, error) {
@@ -73,9 +87,7 @@ func (e *evaluator) compile(text string) (matchPattern, error) {
 			return matchPattern{}, fmt.Errorf("match() pattern repeats too much")
 		}
 	}
-	// `\pL` is six hundred ranges of characters.
-	classes := strings.Count(text, `\p`) + strings.Count(text, `\P`)
-	if err := e.charge(20 + parts + 50*classes); err != nil {
+	if err := e.charge(20 + parts + classWeight*namedClasses(text)); err != nil {
 		return matchPattern{}, err
 	}
 	compiled, err := regexp.Compile(text)
@@ -87,6 +99,32 @@ func (e *evaluator) compile(text string) (matchPattern, error) {
 		e.keep().pattern = pattern
 	}
 	return pattern, nil
+}
+
+// namedClasses is how many classes such as `\pL` a pattern has.
+func namedClasses(text string) int {
+	return strings.Count(text, `\p`) + strings.Count(text, `\P`)
+}
+
+// CompilePattern compiles a regular expression that a workflow brings outside an
+// expression. One that is short to write can take hundreds of MB and seconds, so
+// it has the limits of match().
+func CompilePattern(text string) (*regexp.Regexp, error) {
+	if len(text)+classWeight*namedClasses(text) > maxPatternParts {
+		return nil, fmt.Errorf("the pattern is longer than %d characters, where each \\p counts as %d", maxPatternParts, classWeight)
+	}
+	repeats := errors.New("the pattern repeats too much: use fewer or smaller counts such as {1000}")
+	if foldedCharacters(text) > maxFolded {
+		return nil, repeats
+	}
+	tree, err := syntax.Parse(text, syntax.Perl)
+	if err != nil {
+		return nil, err
+	}
+	if sizeOfPattern(tree) > maxPatternParts {
+		return nil, repeats
+	}
+	return regexp.Compile(text)
 }
 
 // foldedCharacters is how many characters Go looks up the other case of while it

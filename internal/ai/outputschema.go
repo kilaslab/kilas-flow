@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/kilaslab/kilas-flow/internal/expression"
 )
 
 // FormatFinalJSONResponse is the synthetic tool a structured output parser
@@ -384,7 +386,7 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 	if cached, found := patterns.Load(pattern); found {
 		return cached.(*regexp.Regexp), nil
 	}
-	compiled, err := regexp.Compile(pattern)
+	compiled, err := expression.CompilePattern(pattern)
 	if err != nil {
 		return nil, err
 	}
