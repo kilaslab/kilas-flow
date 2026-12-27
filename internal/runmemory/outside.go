@@ -173,6 +173,13 @@ func (shortage *shortage) take(by int64) {
 	}
 }
 
+// copies reports whether somebody told of bytes that no meter shows: they are for a while.
+func (outside *outside) copies() bool {
+	outside.mu.Lock()
+	defer outside.mu.Unlock()
+	return outside.bytes > outside.metered()
+}
+
 // Elsewhere says that something outside of Go takes bytes until done is called.
 func Elsewhere(bytes int64) (done func()) {
 	elsewhere.change(bytes)

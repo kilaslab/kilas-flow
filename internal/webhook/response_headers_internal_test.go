@@ -66,10 +66,16 @@ func TestAStoredAnswerIsReadInEveryShape(t *testing.T) {
 			http.Header{"Set-Cookie": {"a=1", "b=2"}, "Entries": {"x", "y"}},
 		},
 		"without headers": {`{"statusCode":200,"body":""}`, http.Header{}},
+		"with nothing":    {`null`, http.Header{}},
 	} {
 		response, ok := parseResponse(json.RawMessage(test.stored))
 		if !ok || !reflect.DeepEqual(response.headers, test.want) {
 			t.Errorf("%s: headers = %v, want %v", name, response.headers, test.want)
+		}
+	}
+	for _, stored := range []string{`[]`, `"a"`, `{"statusCode":200`, ``} {
+		if response, ok := parseResponse(json.RawMessage(stored)); ok {
+			t.Errorf("read %q as the answer %v", stored, response)
 		}
 	}
 }

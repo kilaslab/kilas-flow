@@ -1,8 +1,6 @@
 package nodes
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
@@ -38,7 +36,7 @@ const odsMaxCells = 5_000_000
 // boolean as true or false, a date as its spreadsheet serial number and a
 // time as a fraction of a day, which is what n8n's RAW Data option gives.
 func extractODSRows(ctx context.Context, payload []byte, raw bool) (any, error) {
-	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
+	archive, err := openZip(ctx, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: %w", err)
 	}
@@ -75,7 +73,7 @@ func extractODSRows(ctx context.Context, payload []byte, raw bool) (any, error) 
 // odsFirstTable reads the rows of the document's first table:table, with
 // each row's trailing empty cells dropped and empty rows left out.
 func odsFirstTable(ctx context.Context, data []byte) ([][]sheetCell, error) {
-	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder := newPartReader(ctx, data)
 	reader := odsReader{gatherer: runmemory.Gatherer{Context: ctx}}
 	for {
 		token, err := decoder.Token()
@@ -167,7 +165,11 @@ func (reader *odsReader) read(token xml.Token) (bool, error) {
 		case "s":
 			if reader.inParagraph > 0 && reader.inNote == 0 && element.Name.Space == odsTextNS {
 				count := odsRepeat(element, "c")
-				reader.paragraph.WriteString(strings.Repeat(" ", min(count, 1024)))
+				count = min(count, 1024)
+				if err := reader.gatherer.Add(int64(count) * textBytes); err != nil {
+					return false, err
+				}
+				reader.paragraph.WriteString(strings.Repeat(" ", count))
 			}
 		case "tab":
 			if reader.inParagraph > 0 && reader.inNote == 0 && element.Name.Space == odsTextNS {
@@ -198,6 +200,11 @@ func (reader *odsReader) read(token xml.Token) (bool, error) {
 			if reader.inCell && reader.inNote == 0 && reader.inParagraph > 0 && element.Name.Space == odsTextNS {
 				reader.inParagraph--
 				if reader.inParagraph == 0 {
+					if len(reader.paragraphs) > 0 {
+						if err := reader.gatherer.Add(sharedStringBytes); err != nil {
+							return false, err
+						}
+					}
 					reader.paragraphs = append(reader.paragraphs, reader.paragraph.String())
 				}
 			}
@@ -520,6 +527,18 @@ const (
 	spreadsheetCellBytes = int64(unsafe.Sizeof(sheetCell{}))
 	spreadsheetRowBytes  = 48
 	csvCellBytes         = 16
+	// csvFieldBytes is for a field of the row that is read, with its place in the row.
+	csvFieldBytes = 48
+	// sharedStringBytes is for an entry of a list of texts, with room to grow.
+	sharedStringBytes = 40
+
+	// What reading an element takes for each byte of its tag and of its text, and as
+	// long as it is open.
+	tagBytes         = 16
+	textBytes        = 4
+	openElementBytes = 160
+	// askedAtOnce is how much is asked for at a time. Less is not asked for.
+	askedAtOnce = 256 << 10
 )
 
 // gatherRecords asks for what spreadsheetRecords makes of rows.
