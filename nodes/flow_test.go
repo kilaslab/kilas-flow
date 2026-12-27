@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -340,6 +341,67 @@ func TestMergeCombinesStreamsEveryWayItAdvertises(t *testing.T) {
 			t.Fatalf("joined %d items, want the match plus both unmatched", len(output[0]))
 		}
 	})
+
+	// Enriching keeps every item of the input it names and adds the other
+	// input's fields where they match.
+	for joinMode, want := range map[string][]map[string]any{
+		"enrichInput1": {
+			{"id": float64(1), "name": "Ada", "role": "engineer"},
+			{"id": float64(2), "name": "Grace"},
+		},
+		"enrichInput2": {
+			{"id": float64(1), "name": "Ada", "role": "engineer"},
+			{"id": float64(3), "role": "admiral"},
+		},
+	} {
+		t.Run("by fields with "+joinMode, func(t *testing.T) {
+			output, err := executor.Execute(context.Background(),
+				mergeIR(t, map[string]any{"mode": "combineByFields", "fieldsToMatch": "id", "joinMode": joinMode}),
+				input, engine.Request{})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			got := make([]map[string]any, 0, len(output[0]))
+			for _, item := range output[0] {
+				got = append(got, item.JSON)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("joined = %v, want %v", got, want)
+			}
+		})
+	}
+
+	// The input a setting names is that one with three inputs too.
+	three := workflow.NodeInput{
+		"input1": {{JSON: map[string]any{"id": 1.0, "a": 1.0}}, {JSON: map[string]any{"id": 2.0, "a": 2.0}}},
+		"input2": {{JSON: map[string]any{"id": 2.0, "b": 2.0}}, {JSON: map[string]any{"id": 3.0, "b": 3.0}}},
+		"input3": {{JSON: map[string]any{"id": 2.0, "c": 2.0}}, {JSON: map[string]any{"id": 4.0, "c": 4.0}}},
+	}
+	for name, test := range map[string]struct {
+		joinMode, from string
+		want           []map[string]any
+	}{
+		"matches of input 2": {"keepMatches", "input2", []map[string]any{{"id": 2.0, "b": 2.0}}},
+		"only in input 2":    {"keepNonMatches", "input2", []map[string]any{{"id": 3.0, "b": 3.0}}},
+		"only in input 1":    {"keepNonMatches", "input1", []map[string]any{{"id": 1.0, "a": 1.0}}},
+		"enriched input 2":   {"enrichInput2", "both", []map[string]any{{"id": 2.0, "a": 2.0, "b": 2.0, "c": 2.0}, {"id": 3.0, "b": 3.0}}},
+	} {
+		t.Run("three inputs, "+name, func(t *testing.T) {
+			output, err := executor.Execute(context.Background(), mergeIR(t, map[string]any{
+				"mode": "combineByFields", "numberInputs": 3.0, "fieldsToMatch": "id", "joinMode": test.joinMode, "outputDataFrom": test.from,
+			}), three, engine.Request{})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			got := make([]map[string]any, 0, len(output[0]))
+			for _, item := range output[0] {
+				got = append(got, item.JSON)
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("joined = %v, want %v", got, test.want)
+			}
+		})
+	}
 
 	t.Run("combine all is a cross join", func(t *testing.T) {
 		output, err := executor.Execute(context.Background(), mergeIR(t, map[string]any{"mode": "combineAll"}), input, engine.Request{})

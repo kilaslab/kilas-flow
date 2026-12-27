@@ -156,6 +156,12 @@ func appendSessionMemory(ctx context.Context, request AgentRequest, turns []Mess
 		if turn.Role == RoleAssistant && len(turn.ToolCalls) > 0 {
 			continue
 		}
+		if turn.Role == RoleUser && strings.TrimSpace(turn.Content) == "" && len(turn.Images) > 0 {
+			// Without its pictures nothing would be left of the turn, and an
+			// API refuses a message with no content, so the conversation
+			// would fail from then on.
+			turn.Content = fmt.Sprintf("[%d picture(s)]", len(turn.Images))
+		}
 		turn.Images = nil
 		turn.Reasoning, turn.ReasoningField, turn.ReasoningBlocks = "", "", nil
 		remembered = append(remembered, turn)

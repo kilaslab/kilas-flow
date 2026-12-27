@@ -146,7 +146,7 @@ func splitOutNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "fieldToSplitOut", Label: "Fields to split out", Kind: node.PropertyString, Required: true,
-				Description: "The list field to split. Dot notation reaches into nested objects.",
+				Description: "The list field to split, or several with commas between them, which are split side by side. Dot notation reaches into nested objects.",
 			},
 			{
 				Key: "include", Label: "Include", Kind: node.PropertyOptions, Default: "noOtherFields",
@@ -163,7 +163,7 @@ func splitOutNode() node.Definition {
 			},
 			{
 				Key: "destinationFieldName", Label: "Destination field name", Kind: node.PropertyString,
-				Description: "Where a non-object element lands on the output item. Empty uses the source field's own name.",
+				Description: "Where a non-object element lands on the output item: one name for each field to split. Empty uses the source field's own name.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -188,28 +188,38 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}
 	destination := textOf(ir.Parameters["destinationFieldName"])
+	names := splitOutNames(fields, destination)
 
 	// One long list is many items, each with a map of its own.
 	gatherer := runmemory.Gatherer{Context: ctx}
 	items := []workflow.Item{}
 	for index, item := range input["main"] {
 		carried := splitOutCarried(ir.Parameters, item, fields)
-		// n8n splits on the first field and carries the rest as context; a
-		// second listed field is read from the same item rather than crossed
-		// with the first, which is what "fields to split out" means there.
-		primary := fields[0]
-		elements := splitOutElements(item.JSON, primary)
-		for _, element := range elements {
+		// Several fields are split side by side: the first item has the first
+		// element of each, and a list that ends sooner is not in the rest.
+		lists, rows := make([][]any, len(fields)), 0
+		for position, field := range fields {
+			lists[position] = splitOutElements(item.JSON, field)
+			rows = max(rows, len(lists[position]))
+		}
+		for row := range rows {
 			built := workflow.Item{JSON: map[string]any{}}
 			for key, value := range carried {
 				built.JSON[key] = value
 			}
-			if object, ok := element.(map[string]any); ok && destination == "" {
-				for key, value := range object {
-					built.JSON[key] = value
+			for position, elements := range lists {
+				if row >= len(elements) {
+					continue
 				}
-			} else {
-				built.JSON[defaultString(destination, lastSegment(primary))] = element
+				// Only a single field's objects become the item itself: those
+				// of two would write over each other.
+				if object, ok := elements[row].(map[string]any); ok && destination == "" && len(fields) == 1 {
+					for key, value := range object {
+						built.JSON[key] = value
+					}
+					continue
+				}
+				built.JSON[names[position]] = elements[row]
 			}
 			// Every split item descends from the item that carried the list,
 			// which the runner cannot infer because the count changed.
@@ -229,6 +239,25 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		}
 	}
 	return workflow.NodeOutput{items}, nil
+}
+
+// splitOutNames is the field each split field's elements land in: the ones the
+// node names, in the order of the fields, or else the field's own.
+func splitOutNames(fields []string, destination string) []string {
+	names := make([]string, len(fields))
+	for position, field := range fields {
+		names[position] = lastSegment(field)
+	}
+	if len(fields) == 1 {
+		names[0] = defaultString(destination, names[0])
+		return names
+	}
+	for position, name := range splitFieldList(destination) {
+		if position < len(names) {
+			names[position] = name
+		}
+	}
+	return names
 }
 
 // splitOutElements reads the list a field holds.
@@ -254,7 +283,8 @@ func splitOutCarried(parameters map[string]any, item workflow.Item, splitting []
 		carried := make(map[string]any, len(item.JSON))
 		dropped := map[string]bool{}
 		for _, field := range splitting {
-			dropped[lastSegment(field)] = true
+			// The list at a path is inside another field, which stays.
+			dropped[field] = true
 		}
 		for key, value := range item.JSON {
 			if !dropped[key] {

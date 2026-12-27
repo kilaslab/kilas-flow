@@ -422,6 +422,12 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 			return nil, err
 		}
 		return value, e.holdView(value)
+	case float64:
+		if call, isCall := expression.object.(callNode); isCall && durationUnit(expression.name) != "" {
+			if callee, isMethod := call.callee.(memberNode); isMethod && callee.name == "diff" {
+				return e.differenceMember(call, typed, expression.name)
+			}
+		}
 	}
 	return readMember(receiver, expression.name)
 }

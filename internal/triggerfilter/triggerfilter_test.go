@@ -70,6 +70,19 @@ func TestCheckResolvesExpressionsAgainstTheTriggerItem(t *testing.T) {
 	}
 }
 
+// An event without the field a filter compares does not pass as a small number.
+func TestCheckKeepsAMissingFieldApartFromANullOne(t *testing.T) {
+	parameters := map[string]any{ParameterKey: map[string]any{"conditions": []any{map[string]any{
+		"leftValue": expr("{{ $json.stock }}"), "rightValue": 5.0, "operator": map[string]any{"type": "number", "operation": "lt"},
+	}}}}
+	if result := checked(t, parameters, map[string]any{"id": 1.0}); result.Matched || !strings.Contains(result.Reason, "did not match") {
+		t.Errorf("Check(no stock) = %+v, want an event that did not match", result)
+	}
+	if result := checked(t, parameters, map[string]any{"stock": nil}); !result.Matched {
+		t.Errorf("Check(null stock) = %+v, want a match", result)
+	}
+}
+
 func TestCheckCombinesConditionsWithOr(t *testing.T) {
 	filter := map[string]any{
 		"combinator": "or",

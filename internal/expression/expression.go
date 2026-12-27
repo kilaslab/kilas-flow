@@ -95,6 +95,11 @@ type Context struct {
 	// a workflow written against n8n fails on a missing *key* rather than on a
 	// missing root.
 	Vars map[string]any
+	// KeepUndefined hands back Undefined for a lone expression whose value does
+	// not exist, in place of the null a JSON parameter holds. A comparison asks
+	// for it: `$json.stock < 5` is false for an item without a stock, and true
+	// for one whose stock is null.
+	KeepUndefined bool
 	// Now fixes the clock for `$now` and `$today`, so one evaluation of a
 	// parameter tree sees a single instant and a test can pin it.
 	Now time.Time
@@ -357,6 +362,9 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 		case undefinedValue:
 			// A lone expression that resolved to nothing is null, which is what
 			// a JSON parameter can actually carry.
+			if all.ctx.KeepUndefined {
+				return Undefined, nil
+			}
 			return nil, nil
 		case dateValue:
 			// A date never escapes as the evaluator's own struct: the Set node

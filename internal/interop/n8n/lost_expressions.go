@@ -47,13 +47,9 @@ var readsAsWritten = nodeTypeSet(
 	nodes.LimitNodeType, nodes.LoopNodeType, nodes.AggregateNodeType, nodes.SortNodeType, nodes.SplitOutNodeType,
 	nodes.SummarizeNodeType, nodes.RenameKeysNodeType, nodes.CompareDatasetsNodeType, "kilasflow.merge",
 	nodes.WebhookNodeType, nodes.FormTriggerNodeType,
-	nodes.ChatModelNodeType, nodes.OpenAIChatModelNodeType, nodes.OpenRouterChatModelNodeType,
-	nodes.AnthropicChatModelNodeType, nodes.AzureOpenAIChatModelNodeType, nodes.HuggingFaceInferenceModelNodeType,
 	nodes.EmbeddingsNodeType, nodes.AzureOpenAIEmbeddingsNodeType, nodes.CohereEmbeddingsNodeType,
 	nodes.HuggingFaceEmbeddingsNodeType, nodes.MistralCloudEmbeddingsNodeType, nodes.AWSBedrockEmbeddingsNodeType,
 	nodes.GoogleVertexEmbeddingsNodeType,
-	nodes.VectorStoreNodeType, nodes.VectorStorePGVectorNodeType, nodes.VectorStoreQdrantNodeType,
-	nodes.VectorStoreSupabaseNodeType,
 	nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType, nodes.TokenTextSplitterNodeType,
 	nodes.OutputParserNodeType,
 	// A polling trigger looks between runs, where nothing can be evaluated.
@@ -323,6 +319,52 @@ func lostExpressionIssues(definition *node.Definition, source Node, converted wo
 		issues = append(issues, ImportIssue{Severity: SeverityLossy, Field: "parameters", Reason: fmt.Sprintf(
 			"this node holds more expressions than an import looks up one by one: %d of them were not looked for, so compare the node "+
 				"with the original before activating", unchecked)})
+	}
+	return issues
+}
+
+// unreadableExpressionIssues reports each expression that arrived and that this
+// server cannot run: n8n runs any JavaScript in one, and here a pattern
+// (/a/g), `new Date()` or a function this server does not have fails the node
+// on its first item. `POST /workflows/validate` says the same of a saved
+// workflow; whoever imports one should not need the first run to find out.
+func unreadableExpressionIssues(converted workflow.Node, reported []ImportIssue) []ImportIssue {
+	var issues []ImportIssue
+	said := newSaidFields(reported)
+	for _, site := range textSites(converted.Parameters) {
+		template := site.text
+		if !site.marked {
+			if !readsMarkedText[converted.Type] || !isMarkedExpression(site.text) {
+				continue
+			}
+			template = strings.TrimPrefix(site.text, "=")
+		}
+		if keptAsWritten(converted, site.top) || said.cover(site.field) {
+			continue
+		}
+		severity, reason := SeverityBlocking, ""
+		read, err := expression.Inspect(template)
+		if err != nil {
+			reason = err.Error()
+		}
+		for _, name := range read.Unresolved {
+			if reason == "" || severity == SeverityLossy && name.Always {
+				reason = name.Reason
+				if severity = SeverityLossy; name.Always {
+					severity = SeverityBlocking
+				}
+			}
+		}
+		if reason == "" {
+			continue
+		}
+		fails := "so the node fails when it runs"
+		if severity == SeverityLossy {
+			fails = "so the node fails for an item that gets to that part of it"
+		}
+		issues = append(issues, ImportIssue{Severity: severity, Field: site.field, Reason: fmt.Sprintf(
+			"the expression %s cannot be evaluated here, %s: %s. Write it another way, or work the value out in a Code node before this one",
+			shownText("="+template), fails, reason)})
 	}
 	return issues
 }
