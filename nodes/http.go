@@ -617,7 +617,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	responseType := response.Header.Get("Content-Type")
 	failed := !boolValue(parameters["neverError"]) && response.StatusCode >= 400
 	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
-		return executor.storeFile(ir, request, parameters, target, response)
+		return executor.storeFile(ctx, ir, request, parameters, target, response)
 	}
 
 	contents, truncated, err := executor.policy.ReadResponse(response)
@@ -643,7 +643,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 }
 
 // storeFile stores the answer as it arrives, so a large file is never in memory.
-func (executor *HTTPExecutor) storeFile(ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response) ([]workflow.Item, error) {
+func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response) ([]workflow.Item, error) {
 	if request.Binaries == nil {
 		// The shared error names the setting and its environment variable,
 		// because the node that needed storage is rarely where the mistake was
@@ -660,7 +660,7 @@ func (executor *HTTPExecutor) storeFile(ir workflow.IRNode, request engine.Reque
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
 	}
-	awaiting.Got(ctx, -int64(len(contents)))
+	awaiting.Got(ctx, -reference.Size)
 	// The payload itself never enters the item, the execution record or a log
 	// line — only the reference does.
 	stored := workflow.Item{
