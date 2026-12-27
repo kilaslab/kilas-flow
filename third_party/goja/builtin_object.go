@@ -427,8 +427,9 @@ func (r *Runtime) objectproto_hasOwnProperty(call FunctionCall) Value {
 func (r *Runtime) objectproto_isPrototypeOf(call FunctionCall) Value {
 	if v, ok := call.Argument(0).(*Object); ok {
 		o := call.This.ToObject(r)
+		var walk prototypes
 		for {
-			v = v.self.proto()
+			v = walk.after(v)
 			if v == nil {
 				break
 			}

@@ -1113,7 +1113,8 @@ type objectPropIter struct {
 }
 
 type recursivePropIter struct {
-	o    objectImpl
+	o    *Object
+	walk prototypes
 	cur  iterNextFunc
 	seen map[unistring.String]struct{}
 }
@@ -1158,9 +1159,9 @@ func (i *recursivePropIter) next() (propIterItem, iterNextFunc) {
 		var item propIterItem
 		item, i.cur = i.cur()
 		if i.cur == nil {
-			if proto := i.o.proto(); proto != nil {
+			if proto := i.walk.after(i.o); proto != nil {
 				i.cur = proto.self.iterateStringKeys()
-				i.o = proto.self
+				i.o = proto
 				continue
 			}
 			return propIterItem{}, nil
@@ -1177,7 +1178,7 @@ func enumerateRecursive(o *Object) iterNextFunc {
 	return (&enumerableIter{
 		o: o,
 		wrapped: (&recursivePropIter{
-			o:    o.self,
+			o:    o,
 			cur:  o.self.iterateStringKeys(),
 			seen: make(map[unistring.String]struct{}),
 		}).next,
