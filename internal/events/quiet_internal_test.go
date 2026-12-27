@@ -26,6 +26,9 @@ func sizes(broker *Broker, id string, after uint64) []int {
 	subscription.Close()
 	var found []int
 	for event := range subscription.Events() {
+		if event.DataOmitted != (event.Type == NodeCompleted && len(event.Data) == 0) {
+			panic("an event says that its data was left out when it was not, or the other way round")
+		}
 		found = append(found, len(event.Data))
 	}
 	return found

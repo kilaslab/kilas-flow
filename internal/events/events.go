@@ -75,6 +75,8 @@ type Event struct {
 	// More than largestData is left out, and more than smallData can be missing
 	// from a replay: the durable record has it.
 	Data json.RawMessage `json:"data,omitempty"`
+	// DataOmitted says that the event had data which was left out here.
+	DataOmitted bool `json:"dataOmitted,omitempty"`
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
 	Redacted execution.Redacted `json:"-"`
@@ -258,7 +260,7 @@ func (broker *Broker) Publish(event Event) {
 	}
 	if event.Type != WebhookResponse {
 		if len(event.Data) > largestData {
-			event.Data = nil
+			event.Data, event.DataOmitted = nil, true
 		}
 		event.Data = execution.RedactOnce(event.Data, event.Redacted)
 		event.Redacted = execution.Redacted{}
@@ -349,7 +351,7 @@ func (broker *Broker) joinQuiet(current *stream) {
 		for index := range longest.history {
 			event := &longest.history[index]
 			if spared := spareData(*event); spared > 0 {
-				event.Data = nil
+				event.Data, event.DataOmitted = nil, true
 				longest.spare -= spared
 				longest.bytes -= spared
 				if broker.quietBytes+longest.spare <= broker.options.QuietBytes {
