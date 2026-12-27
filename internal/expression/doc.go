@@ -3,15 +3,15 @@
 //
 // The bodies are JavaScript expressions, which is what n8n evaluates them as.
 // The grammar covers the expression subset those workflows actually use:
-// literals, array and object literals, template literals, member and index
-// access, optional chaining, calls, arrow functions, unary and binary
-// operators, the ternary, `??`, `&&` and `||`. A parameter can read the data it
-// is given and transform it with the functions on this package's list, and can
-// do nothing else.
+// literals, regular expressions, array and object literals with `...`, template
+// literals, member and index access, optional chaining, calls, `new Date()`,
+// functions, unary and binary operators, `typeof`, the ternary, `??`, `&&` and
+// `||`. A parameter can read the data it is given and transform it with the
+// functions on this package's list, and can do nothing else.
 //
-// What is deliberately absent is anything statement-level: there is no
-// assignment, no `;`, no comma operator, no declaration, and no access to the
-// host. `require('fs')` is not blocked by a denylist — it cannot be written,
+// A function may have a body of `const`, `if` and `return`. There is no loop, no
+// assignment, no comma operator, no statement outside a function, and no access
+// to the host. `require('fs')` is not blocked by a denylist — it cannot be written,
 // because a body that does not begin with a supported root never parses, and
 // every callable name is checked against the allowlist when the expression is
 // parsed. Widening the syntax from the root-and-accessors grammar this package
@@ -130,6 +130,18 @@
 // time.Time — what the Set, DateTime and IF nodes accept — and a date inside an
 // object or a list marshals as ISO 8601 with milliseconds and an offset, which
 // is the string n8n writes.
+//
+// `new Date()` is JavaScript's own Date, which its setters change. Its hours and
+// days are those of the workflow's zone, as those of `$now`; it is handed back as
+// JavaScript writes it into JSON, in UTC.
+//
+// # Regular expressions
+//
+// `/…/flags` and `new RegExp()` are read as JavaScript reads them and matched by
+// Go's engine, whose time follows the length of the text whatever the pattern.
+// What that engine lacks is refused where the pattern is written: looking ahead
+// and behind, matching a group again, and the flag `y`. node_parity_test.go holds
+// the answers to Node's.
 //
 // # Lineage
 //

@@ -216,13 +216,19 @@ func (walk *heldWalk) add(value any, depth int) {
 	case string:
 		walk.size += textHeader + len(typed)
 		return
-	case dateValue, inputSource, envSource:
+	case dateValue, inputSource, envSource, *jsDate:
 		walk.size += collectionSize
+		return
+	case *pattern:
+		walk.size += collectionSize + 8*len(typed.source)
 		return
 	case []any:
 		// Nested this deep it is no ordinary value, and walking it takes stack.
 		if depth < 1000 {
 			walk.size += collectionSize + len(typed)*entrySize
+			if made := matchOf(typed); made != nil {
+				walk.size += collectionSize + textHeader + len(made.text)
+			}
 			for index := 0; index < len(typed) && walk.size < walk.limit; index++ {
 				walk.add(typed[index], depth+1)
 			}

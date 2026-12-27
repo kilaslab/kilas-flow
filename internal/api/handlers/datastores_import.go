@@ -519,6 +519,9 @@ func takeImportMemory(bytes, most int64) (free func(), ok bool) {
 	}), true
 }
 
+// smallImport is the size of a file that needs no room of its own.
+const smallImport = 1 << 20
+
 type importRoomKey struct{}
 
 // importRoom is the memory that a request's file has.
@@ -532,6 +535,12 @@ func (handler *Datastores) holdImport(ctx huma.Context, next func(huma.Context))
 	bytes := int64(importAsyncMaxBodyBytes)
 	if length, err := strconv.ParseInt(ctx.Header("Content-Length"), 10, 64); err == nil {
 		bytes = min(bytes, max(length, 0))
+		// One this small is no more than any other request may bring, and does not
+		// wait behind a large one that comes slowly.
+		if bytes <= smallImport {
+			next(ctx)
+			return
+		}
 	}
 	free, ok := takeImportMemory(bytes, handler.importMemory)
 	if !ok {
