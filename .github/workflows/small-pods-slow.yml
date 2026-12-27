@@ -1,0 +1,35 @@
+# Test branch only: one scenario many times on Kubernetes.
+name: Small pods slow
+on:
+  push:
+    branches: [test/small-pods-k8s]
+    paths: [.github/workflows/small-pods-slow.yml]
+permissions:
+  contents: read
+jobs:
+  slow:
+    name: kind 128 ${{ matrix.tree }} rows ${{ matrix.rows }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        rows: ['5600', '14500']
+        tree: [without, with]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 22a54332a68bae521890a62acc62653f9c8d2272, path: code, fetch-depth: 0 }
+      - if: matrix.tree == 'with'
+        run: git -C code -c user.name=test -c user.email=test@example.com merge --no-edit 85ce7158f63f280133fa1d582ae35d590f64bdc0
+      - run: docker build -t kilasflow:test code
+      - run: |
+          kind create cluster --wait 120s
+          kind load docker-image kilasflow:test
+      - run: |
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            python3 -u smallpods/day.py kilasflow:test 128 0.5 sqlite slow_many || true
+            sudo dmesg -c | grep -vE "veth|cni|docker0|br-" | cut -c1-900 | tail -90
+          done
+        env: { BACKEND: kind, ROWS5: '${{ matrix.rows }}' }

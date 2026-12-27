@@ -38,7 +38,7 @@ class Docker:
     def start(self, env=(), run=(), data=None, mb=None, image=None):
         mb = mb or MB
         sh("docker", "rm", "-fv", self.name)
-        self.id = sh("docker", "run", "-d", "--name", self.name, "--network", "host", "--restart", "on-failure:50", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        self.env = env; self.id = sh("docker", "run", "-d", "--name", self.name, "--network", "host", "--restart", "on-failure:50", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                      "-m", f"{mb}m", "--memory-swap", f"{mb}m", "--cpus", CPUS, "--read-only", "-v", "/tmp", "-v", data or "/app/data",
                      "-e", "KILASFLOW_SERVER_HOST=127.0.0.1", *[y for x in env for y in ("-e", x)], *run, image or IMAGE, check=True)[:64]
         threading.Thread(target=self.watch, daemon=True).start()
@@ -187,12 +187,15 @@ def heard(name):
 
 class Load:
     """callers that send one request after another (rate: that many a second together), and what came back"""
+    ports = [None]
+
     def __init__(self): self.status, self.took, self.accepted, self.example, self.lock, self.last_ok, self.gap, self.at = collections.Counter(), [], set(), {}, threading.Lock(), None, 0, {}
 
     def go(self, path, callers=10, seconds=10, total=None, body=None, rate=None, timeout=60, prefix="k", method="POST", check=None):
         end, count = time.time() + seconds, iter(range(10 ** 9))
+        ports = iter(self.ports * callers)
         def one():
-            c = Client(timeout=timeout)
+            c = Client(next(ports), timeout=timeout)
             while time.time() < end:
                 with self.lock:
                     i = next(count)
@@ -632,6 +635,54 @@ def agent_pictures(pod):
         for t in T: t.start()
         for t in T: t.join()
         ready(); settle(120); out[f"x{many}"] = {**{k: v for k, v in l.line().items() if k in ("answers", "p50", "max", "example")}, "peak": pod.top, "ended": pod.restarts() - had, "why": failed()[1][:200]}
+    return out
+
+
+@scenario
+def two_pods(pod):
+    """two pods on one PostgreSQL with a shop's traffic to both, 300 runs that wait, and each pod killed once meanwhile"""
+    other = Docker(pod.name + "-b"); other.start([e for e in pod.env if "SERVER_PORT" not in e] + [f"KILASFLOW_SERVER_PORT={PORT + 5}"])
+    for _ in range(100):
+        try:
+            if Client(PORT + 5, 2)("GET", "/api/v1/ready")[0] == 200: break
+        except Exception: pass
+        time.sleep(.2)
+    try:
+        _, w = save(doc("later", [hook("later", "immediate"), wait(30), tell("later")])); go = mixed(60, "m"); time.sleep(3)  # the other pod hears of new workflows
+        Load.ports = [PORT, PORT + 5]; waiting = Load().go(w, 10, 30, total=300, prefix="w").join(); loads = go()
+        time.sleep(12); pod.kill(); time.sleep(18); other.kill()
+        for l in loads.values(): l.join()
+        ready(); left = settle(300); out = {k: {**l.line(), "runs": ledger(k, l.accepted, True)} for k, l in {**loads, "later": waiting}.items()}; f = failed()
+        return {**out, "drained_s": left, "failed": f, "other_ended": other.restarts(), "other_kills": other.kills, "other_peak": other.top, "bad": left is None or bool(f[0]) or other.restarts() > 0}
+    finally: Load.ports = [None]; other.end()
+
+
+@scenario
+def joined(pod):
+    """two lists of 5,000 rows (2,000 below 256 MB) from a service joined by their id, sorted and put into one item, for one caller and four, beside small webhooks"""
+    rows = 2000 if MB < 256 else 5000; get = lambda i: n(i, "httpRequest", {"method": "GET", "url": f"{STUBURL}/rows?n={rows}"})
+    _, p = save(doc("join", [hook("join"), get("a"), get("b"), n("sa", "splitOut", {"fieldToSplitOut": "rows"}), n("sb", "splitOut", {"fieldToSplitOut": "rows"}), n("m", "merge", {"mode": "combineByFields", "fieldsToMatch": "id"}),
+                              n("g", "aggregate", {"aggregate": "aggregateAllItemData", "destinationFieldName": "all"}), js("c", "return [{json: {n: items[0].json.all.length}}]")],
+                      [link("in", "main", "a"), link("in", "main", "b"), link("a", "main", "sa"), link("b", "main", "sb"), link("sa", "main", "m", "input1"), link("sb", "main", "m", "input2"), link("m", "main", "g"), link("g", "main", "c")]))
+    _, small = save(doc("small", [hook("small"), sets("a", x=1)])); out = {}
+    for many in (1, 4):
+        pod.top = 0; had = pod.restarts(); s = Load().go(small, 2, 25, rate=5, timeout=60); l = Load().go(p, many, 25, timeout=60, check=lambda t, k: str(rows) in t).join(); s.join()
+        out[f"x{many}"] = {**l.line(), "peak": pod.top, "ended": pod.restarts() - had, "why": failed()[1][:200]}; out[f"small beside x{many}"] = s.line()
+    return out
+
+
+@scenario
+def sql_rows(pod):
+    """20,000 rows (6,000 below 256 MB) read from a customer's PostgreSQL, changed and counted, for one caller and three, beside single rows written"""
+    key = {"postgres": api("POST", "/credentials", {"name": "db", "type": "postgres", "fields": {"host": HOST, "port": str(PG), "database": "postgres", "user": "bench", "password": "x", "sslMode": "disable"}, "allowedDomains": [HOST]})["id"]}
+    rows = 6000 if MB < 256 else 20000; query = lambda i, q: n(i, "postgres", {"operation": "executeQuery", "query": q, "maxRows": rows}, credentials=key) | {"typeVersion": 2}
+    _, make = save(doc("make", [hook("make"), query("q", "CREATE TABLE IF NOT EXISTS notes (id serial primary key, body text)")])); st, x = Client()("POST", make, {"key": "a"})
+    if st != 200: return {"bad": True, "make": [st, x[:300]], "why": failed()}
+    _, p = save(doc("read", [hook("read"), query("q", f"SELECT g AS id, 'customer ' || g AS name, repeat('x', 100) AS note FROM generate_series(1, {rows}) g"), sets("s", y=ex("$json.id * 2")), js("c", "return [{json: {n: items.length}}]")]))
+    _, w = save(doc("write", [hook("write"), query("q", "INSERT INTO notes (body) VALUES ('hello') RETURNING id")])); out = {}
+    for many in (1, 3):
+        pod.top = 0; had = pod.restarts(); s = Load().go(w, 2, 25, rate=5, timeout=60); l = Load().go(p, many, 25, timeout=60, check=lambda t, k: str(rows) in t).join(); s.join()
+        out[f"x{many}"] = {**l.line(), "peak": pod.top, "ended": pod.restarts() - had, "why": failed()[1][:200]}; out[f"writes beside x{many}"] = s.line()
     return out
 
 
@@ -1151,7 +1202,7 @@ class Postgres:
 def main():
     names = WANTED or [k for k in S if k not in ("light_use", "upgrade", *os.environ.get("SKIP", "").split(","))]
     for name in names:
-        if name in ("database_away", "far_database", "few_connections") and DB != "pg" or name == "upgrade" and KIND or name == "long_away" and KIND or name in ("full_disk", "slow_disk") and (DB != "sqlite" or KIND): continue
+        if name in ("database_away", "far_database", "few_connections", "two_pods", "sql_rows") and DB != "pg" or name == "two_pods" and KIND or name == "upgrade" and KIND or name == "long_away" and KIND or name in ("full_disk", "slow_disk") and (DB != "sqlite" or KIND): continue
         stub = subprocess.Popen([sys.executable, HERE + "/stub.py", str(STUB)]); pod = (Kube if KIND else Docker)(f"day-{PORT}"); out = {}; far = None
         t = time.time()
         try:
@@ -1173,6 +1224,7 @@ def main():
             if name == "files": env += ["KILASFLOW_OUTBOUND_MAX_RESPONSE_BYTES=33554432", "KILASFLOW_BINARY_MAX_BYTES=33554432"]
             if name == "files_out": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PORT + 7}", "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_FILES_ROOT=/app/data/files", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name in ("commits", "summaries"): env = [*env, "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
+            if name == "sql_rows": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PG}", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name in ("bodies", "slow_many"): env += ["KILASFLOW_WEBHOOK_MAX_BODY_BYTES=16777216"]
             if name == "cleaning_up": env += ["KILASFLOW_EXECUTION_RETENTION=1m"]
             if name == "upgrade":
