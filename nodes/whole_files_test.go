@@ -2,12 +2,16 @@ package nodes_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -181,7 +185,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				Parameters: map[string]any{"promptType": "define", "text": "hi"}, Definition: definition}, chainModelInput(model.URL, items...), engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
 		}},
-		"Transcribe audio": {2, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Transcribe audio": {1, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"}, items, store)
 		}},
 		"Analyze a picture": {4, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
@@ -219,9 +223,58 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				t.Errorf("%v, and %d bytes are not given back", err, left)
 			}
 			t.Logf("%.1f times the file at the most, %.1f asked for", float64(most)/size, test.times)
-			if float64(most) > 1.25*test.times*size+2<<20 {
+			if float64(most) > 1.25*test.times*size+4<<20 { // The step itself takes some too.
 				t.Errorf("%.1f times the file is in memory, and %.1f asked for", float64(most)/size, test.times)
 			}
 		})
+	}
+}
+
+// Read/Write Files copies between the tenant's folder and the store, so a file of any
+// size takes next to no memory, and the step asks for none.
+func TestReadWriteFileHoldsNoFile(t *testing.T) {
+	const size = 24 << 20
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "tenant-a"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	contents := bytes.Repeat([]byte("0123456789abcde\n"), size/16)
+	if err := os.WriteFile(filepath.Join(root, "tenant-a", "large"), contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(contents)
+	contents = nil
+	files, err := binary.NewFileStore(t.TempDir(), 32<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), nil, nil, nil, nodes.WithFilesRoot(root, 32<<20)); err != nil {
+		t.Fatal(err)
+	}
+	executor, _ := executors.Lookup(nodes.ReadWriteFileExecutorID)
+	account := runmemory.New(1<<20, false).Account()
+	defer account.Close()
+	ctx, _ := runmemory.Begin(t.Context(), account)
+	request := engine.Request{Binaries: binary.For(files, "tenant-a", "exec-1"), Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "tenant-a"}}
+	var read [][]workflow.Item
+	most := mostHeap(func() {
+		if read, err = executor.Execute(ctx, flowNode(t, nodes.ReadWriteFileNodeType, readParameters("/large")), workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = executor.Execute(ctx, flowNode(t, nodes.ReadWriteFileNodeType, map[string]any{"operation": "write", "fileName": "/copy", "dataPropertyName": "data"}),
+			workflow.NodeInput{"main": read[0]}, request); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if file := read[0][0]; file.JSON["mimeType"] != "text/plain; charset=utf-8" || file.JSON["fileSize"] != float64(size) || file.Binary["data"].Size != size {
+		t.Errorf("read %#v", file)
+	}
+	copied, err := os.ReadFile(filepath.Join(root, "tenant-a", "copy"))
+	if err != nil || sha256.Sum256(copied) != sum {
+		t.Errorf("the copy differs: %d bytes, %v", len(copied), err)
+	}
+	if most > 6<<20 {
+		t.Errorf("%d bytes were in memory for a file of %d", most, size)
 	}
 }
