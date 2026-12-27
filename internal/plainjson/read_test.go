@@ -218,7 +218,7 @@ func TestReadTakesNoMoreMemoryThanEncodingJSON(t *testing.T) {
 	uneven := strings.Repeat(`{"a":1,"b":1,"c":1,"d":1,"e":1,"f":1,"g":1,"h":1,"i":1,"j":1},{},`, 10_000)
 	for name, text := range map[string]string{
 		"names": "{" + names.String() + `"x":1}`, "texts": "[" + texts.String() + "1]", "rows": "[" + rows.String() + "1]", "uneven": "[" + uneven + "1]",
-		"numbers": "[" + strings.Repeat("1,", 100_000) + "1]", "empty lists": "[" + strings.Repeat("[],", 100_000) + "1]", "empty objects": "[" + strings.Repeat("{},", 100_000) + "1]",
+		"long text": `["\n` + strings.Repeat("x", 1_000_000) + `"]`, "numbers": "[" + strings.Repeat("1,", 100_000) + "1]", "empty lists": "[" + strings.Repeat("[],", 100_000) + "1]", "empty objects": "[" + strings.Repeat("{},", 100_000) + "1]",
 	} {
 		took := allocated(func() {
 			if _, ok := Read([]byte(text), deep); !ok {
@@ -245,4 +245,35 @@ func allocated(work func()) uint64 {
 	work()
 	runtime.ReadMemStats(&after)
 	return after.TotalAlloc - before.TotalAlloc
+}
+
+// A row is not to keep the room of a wider one before it, which nobody counts.
+func TestReadKeepsNoMoreMemoryThanEncodingJSON(t *testing.T) {
+	keeps := func(read func() any) uint64 {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		value := read()
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		runtime.KeepAlive(value)
+		return after.HeapAlloc - before.HeapAlloc
+	}
+	for _, fields := range []int{10, 15, 114, 1000} {
+		var wide strings.Builder
+		for index := range fields {
+			fmt.Fprintf(&wide, `"%d":0,`, index)
+		}
+		for _, next := range []string{`"a":1`, strings.TrimSuffix(wide.String()[:wide.Len()/2], ",")} {
+			if next = next[:strings.LastIndex(next, ":")] + ":0"; !json.Valid([]byte("{" + next + "}")) {
+				t.Fatal(next)
+			}
+			text := []byte("[" + strings.Repeat("{"+wide.String()+`"x":0},{`+next+"},", 200_000/fields) + "0]")
+			got := keeps(func() any { value, _ := Read(text, deep); return value })
+			want := keeps(func() any { var value any; _ = json.Unmarshal(text, &value); return value })
+			if got > want*21/20+100<<10 {
+				t.Errorf("rows of %d fields and {%.20s…}: %d KB are kept, encoding/json %d KB", fields, next, got/1024, want/1024)
+			}
+		}
+	}
 }

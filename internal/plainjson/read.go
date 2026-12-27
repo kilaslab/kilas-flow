@@ -6,7 +6,10 @@ package plainjson
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
+	"math/bits"
+	"slices"
 	"strconv"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -119,7 +122,15 @@ func (reader *reader) array(depth int) (any, bool) {
 		if reader.next() == '{' && depth > 0 {
 			// The rows of a table have as many fields as the one before.
 			var row map[string]any
-			row, ok = reader.fields(depth-1, fields)
+			// A field takes five bytes at least.
+			row, ok = reader.fields(depth-1, min(fields, (len(reader.text)-reader.at)/5))
+			if places(len(row)) < places(fields) {
+				// One with fewer is not to keep the room of the one before: the memory
+				// that is counted for a text is that of the fields it has.
+				small := make(map[string]any, len(row))
+				maps.Copy(small, row)
+				row = small
+			}
 			value, fields = row, len(row)
 		} else {
 			value, ok = reader.value(depth)
@@ -140,6 +151,15 @@ func (reader *reader) array(depth int) (any, bool) {
 			return nil, false
 		}
 	}
+}
+
+// places is how many fields a map made for so many has room for: 8, 16, 32 and so on,
+// of which seven in eight are used.
+func places(fields int) int {
+	if fields <= 8 {
+		return 8
+	}
+	return 1 << bits.Len(uint((fields*8+6)/7-1))
 }
 
 func (reader *reader) object(depth int) (any, bool) {
@@ -229,7 +249,18 @@ func (reader *reader) string(name bool) (any, bool) {
 // escaped reads on where a text has its first escape.
 func (reader *reader) escaped(start, at int) (any, bool) {
 	text := reader.text
-	made := append(reader.room[:0], text[start:at]...)
+	// The text is no longer than what stands for it, up to the next quote that is one.
+	end := at
+	for end < len(text) && text[end] != '"' {
+		if text[end] == '\\' {
+			end++
+		}
+		end++
+	}
+	if end >= len(text) {
+		return nil, false
+	}
+	made := append(slices.Grow(reader.room[:0], end-start), text[start:at]...)
 	for at < len(text) {
 		switch letter := text[at]; {
 		case letter == '"':
@@ -353,13 +384,13 @@ func (reader *reader) number() (any, bool) {
 	}
 	reader.at = at
 	if !exponent && whole+fraction <= exactDigits {
-		number := 0
+		number := int64(0)
 		for _, letter := range text[first : first+whole] {
-			number = number*10 + int(letter-'0')
+			number = number*10 + int64(letter-'0')
 		}
 		if fraction > 0 {
 			for _, letter := range text[first+whole+1 : at] {
-				number = number*10 + int(letter-'0')
+				number = number*10 + int64(letter-'0')
 			}
 		}
 		value := float64(number) / tens[fraction]
