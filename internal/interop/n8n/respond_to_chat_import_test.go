@@ -258,7 +258,7 @@ func TestRespondToChatImportReportsALimitAtATimeItCannotKeep(t *testing.T) {
 		"within reach":              {date: at(now.Add(time.Hour))},
 		"with an offset":            {date: `"2026-12-23T09:00:00+07:00"`},
 		"7 days away":               {date: at(now.Add(7 * 24 * time.Hour))},
-		"an offset with no seconds": {date: `"2026-12-23T09:00+07:00"`, want: []said{{blocking, "cannot be read as a date"}}, refused: true},
+		"an offset with no seconds": {date: `"2026-12-23T09:00+07:00"`},
 		"now":                       {date: at(now), want: []said{{blocking, "already passed"}}},
 		"past":                      {date: `"2020-01-01T00:00:00Z"`, want: []said{{blocking, "every run fails at this node before it asks"}}},
 		"past in UTC only":          {date: `"2026-12-22T15:30:00+07:00"`, want: []said{{blocking, "already passed"}}},

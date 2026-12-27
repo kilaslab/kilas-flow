@@ -116,6 +116,10 @@ func TestADateIsComparedWithATextInTheWorkflowsZone(t *testing.T) {
 		// A date is text after a Code node, a Wait or another service.
 		"two texts, the same day": {dateCondition(dateExpression("{{ $json.midnight }}"), "dateTime", "equals", text), true},
 		"two texts":               {dateCondition(dateExpression("{{ $json.sent }}"), "dateTime", "before", text), false},
+		// How a web page's date field, Jira and PostgreSQL's text write it.
+		"without seconds":           {dateCondition("2026-02-01T00:00", "dateTime", "equals", day), true},
+		"an offset without a colon": {dateCondition("2026-01-31T17:00:00.000+0000", "dateTime", "equals", day), true},
+		"a short offset":            {dateCondition("2026-02-01 00:00:00+07", "dateTime", "equals", day), true},
 		// What a DATE column or a day in a data table arrives as.
 		"a stored day is that day":     {dateCondition(dateExpression("{{ $json.stored }}"), "dateTime", "equals", text), true},
 		"a stored day is not after it": {dateCondition(dateExpression("{{ $json.stored }}"), "dateTime", "after", text), false},
