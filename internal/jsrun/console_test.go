@@ -115,3 +115,8 @@ func TestConsoleJSONPlaceholderMarksCyclesAndTextTooLargeToBuild(t *testing.T) {
 		"console.log('%j', { a: [1, { b: undefined }] })",
 	}, "\n"), "[Circular]", "[JSON too large to show] done", `{"a":[1,{}]}`)
 }
+
+// Code brought from elsewhere may time or group what it prints.
+func TestTheRestOfConsoleDoesNothing(t *testing.T) {
+	expectPrinted(t, "console.time('a'); console.group('b'); console.log('c'); console.assert(false, 'd'); console.count(); console.groupEnd(); console.timeEnd('a')", "c")
+}
