@@ -331,21 +331,21 @@ Parse:
 			text := raw[:n]
 			raw = raw[n:]
 			if repl, ok := m.found.bfchar[text]; ok { // check for matching bfchar
-				m.meter.does(len(repl))
-				r = append(r, []rune(utf16Decode(repl))...)
+				r = m.replace(r, repl)
 				continue Parse
 			}
 			if i := m.found.bfrange[n-1].first(code); i >= 0 { // check for matching bfrange
 				bfrange := m.bfrange[i]
 				if bfrange.dst.Kind() == String {
 					s := bfrange.dst.RawString()
-					m.meter.does(len(s))
 					if bfrange.lo != text { // value isn't at the beginning of the range so scale result
+						m.meter.does(len(s))
+						m.meter.takes(int64(2 * len(s)))
 						b := []byte(s)
 						b[len(b)-1] += text[len(text)-1] - bfrange.lo[len(bfrange.lo)-1] // increment last byte by difference
 						s = string(b)
 					}
-					r = append(r, []rune(utf16Decode(s))...)
+					r = m.replace(r, s)
 					continue Parse
 				}
 				if bfrange.dst.Kind() == Array {
@@ -353,8 +353,7 @@ Parse:
 					v := bfrange.dst.Index(int(n))
 					if v.Kind() == String {
 						s := v.RawString()
-						m.meter.does(len(s))
-						r = append(r, []rune(utf16Decode(s))...)
+						r = m.replace(r, s)
 						continue Parse
 					}
 					if DebugOn {
@@ -376,6 +375,15 @@ Parse:
 		raw = raw[1:]
 	}
 	return string(r)
+}
+
+// replace adds repl to text, in UTF-16. It may be long, so what that takes is asked for
+// before.
+func (m *cmap) replace(text []rune, repl string) []rune {
+	m.meter.does(len(repl))
+	defer m.meter.since(m.meter.now())
+	m.meter.takes(int64(12 * len(repl)))
+	return append(text, []rune(utf16Decode(repl))...)
 }
 
 func readCmap(toUnicode Value) *cmap {
