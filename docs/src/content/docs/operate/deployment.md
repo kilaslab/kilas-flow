@@ -237,6 +237,10 @@ volumeMounts:
 - **Pictures.** Edit Image needs memory for every pixel, whatever the size of the file. At 128 MiB
   it can make a photo of 12 megapixels smaller. It refuses lossless WebP files above about 90 KB
   there, and above 350 KB at 256 MiB. Use PNG, JPEG or lossy WebP.
+- **Files that a step sends** are in memory while it does. Gmail needs five times their size, AI
+  models four and a half times for a picture, Send Email two and a half times, uploads and audio
+  once. At 128 MiB a run has 32 MB for that, so Gmail takes attachments up to 6 MB. A step that
+  needs more fails and says so.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.

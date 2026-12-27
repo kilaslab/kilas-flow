@@ -238,6 +238,9 @@ func TestDecodingAPictureAsksForWhatItTakes(t *testing.T) {
 		if strings.HasPrefix(name, "TIFF") || strings.HasPrefix(name, "WebP") {
 			letGo = 2
 		}
+		if BuffersTakeTwice() {
+			letGo = 3
+		}
 		if float64(taken) > letGo*float64(asked)+1<<20 || float64(asked) > test.most*float64(taken)+1<<20 {
 			t.Errorf("%s: %d KB were asked for, and %d taken", name, asked>>10, taken>>10)
 		}
@@ -635,4 +638,10 @@ func manyTablesWebP() []byte {
 	_ = binaryorder.Write(&b, binaryorder.LittleEndian, uint32(len(w.out)))
 	b.Write(w.out)
 	return b.Bytes()
+}
+
+// BuffersTakeTwice tells whether a buffer that grows allocates its memory twice, which
+// it does in a test with -race.
+func BuffersTakeTwice() bool {
+	return allocated(func() { new(bytes.Buffer).Grow(4 << 20) }) > 6<<20
 }

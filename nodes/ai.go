@@ -1717,7 +1717,7 @@ func inputImages(request engine.Request, item workflow.Item) ([]string, error) {
 
 // pictureCopies is how often a picture is in memory at once: as text, which is a third
 // longer, and as that text in the request and in the parts it is put together from.
-const pictureCopies = 4
+const pictureCopies = 4.5
 
 // itemPictures are the pictures that a step may send to a model with an item.
 func itemPictures(item workflow.Item) []workflow.BinaryRef {
