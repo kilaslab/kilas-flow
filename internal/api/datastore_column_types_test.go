@@ -112,7 +112,7 @@ func TestTypedColumnsCSVRoundTrip(t *testing.T) {
 	text, _ := exportCSV(t, handler, created.ID, "")
 	want := "title,qty,price,due,stage,meta\n" +
 		"a,3,1.5,2026-12-15,todo,\"{\"\"k\"\":[1,2]}\"\n" +
-		"b,'-4,0,2026-01-01,done,\"\"\"text\"\"\"\n"
+		"b,-4,0,2026-01-01,done,\"\"\"text\"\"\"\n"
 	if text != want {
 		t.Errorf("export =\n%s\nwant\n%s", text, want)
 	}

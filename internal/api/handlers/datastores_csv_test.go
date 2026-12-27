@@ -55,7 +55,7 @@ func TestCSVExportNeutralisesFormulaCells(t *testing.T) {
 		{"leading at", "@SUM(1+1)", "'@SUM(1+1)"},
 		{"leading tab", "\t=1+1", "'\t=1+1"},
 		{"leading carriage return", "\r=1+1", "'\r=1+1"},
-		{"negative number", float64(-5), "'-5"},
+		{"negative number in a text", "-5", "'-5"},
 		// Untouched: ordinary text, a formula character that is not first, and a
 		// value that merely wears a quote.
 		{"ordinary text", "hello", "hello"},
@@ -63,6 +63,9 @@ func TestCSVExportNeutralisesFormulaCells(t *testing.T) {
 		{"quoted text", "'quoted", "'quoted"},
 		{"empty", "", ""},
 		{"true", true, "true"},
+		// A spreadsheet adds up a negative number only without a quote before it.
+		{"negative number", float64(-5), "-5"},
+		{"negative integer", int64(-9007199254740991), "-9007199254740991"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

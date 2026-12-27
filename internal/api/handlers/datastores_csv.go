@@ -544,7 +544,10 @@ func csvExportRecord(header []string, jsonColumns map[string]bool, row datastore
 		value := row[name]
 		if jsonColumns[name] && value != nil {
 			if text, err := datastore.CanonicalJSON(name, value); err == nil {
-				record = append(record, csvNeutraliseCell(text))
+				if !csvIsNumber(value) {
+					text = csvNeutraliseCell(text)
+				}
+				record = append(record, text)
 				continue
 			}
 		}
@@ -612,11 +615,10 @@ func csvFormulaLeads(text string) bool {
 // spreadsheet would otherwise evaluate.
 //
 // It runs on the final rendered text rather than inside the string branch, so
-// there is exactly one place the rule lives and no branch can forget it: a
-// negative number renders as "-5" and is escaped the same way a string is. The
-// quote is an Excel text marker, not data — csvUnneutraliseCell removes it
-// again on import — and what the row stores is never touched, because this runs
-// on export only.
+// there is exactly one place the rule lives and no branch can forget it. Only a
+// number goes around it (csvIsNumber). The quote is not data —
+// csvUnneutraliseCell removes it again on import — and what the row stores is
+// never touched, because this runs on export only.
 func csvNeutraliseCell(text string) string {
 	if csvFormulaLeads(text) {
 		return "'" + text
@@ -639,7 +641,22 @@ func csvUnneutraliseCell(cell string) string {
 }
 
 func csvExportCell(name string, value any) string {
+	if csvIsNumber(value) {
+		return csvRenderCell(value)
+	}
 	return csvNeutraliseCell(csvRenderCell(value))
+}
+
+// csvIsNumber reports whether the value itself is a number, whose text can only
+// ever be read as that number. With a quote before it a spreadsheet reads -5 as a
+// text, and leaves it out of a sum. The text "-5" of a string column still gets one.
+func csvIsNumber(value any) bool {
+	switch value.(type) {
+	case float64, float32, int, int32, int64, json.Number:
+		return true
+	default:
+		return false
+	}
 }
 
 // csvRenderCell is one value in its column's own spelling: the text of a
