@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -33,7 +34,8 @@ func (connection bufferedConn) SetReadBuffer(bytes int) error {
 	return nil
 }
 
-// The server's connections get the buffer that it was given, and the system's without one.
+// The server's connections get the buffer that it was given, and the system's without one
+// and once an operation reads a large body.
 func TestTheServerBoundsWhatItsConnectionsReceive(t *testing.T) {
 	for _, bytes := range []int{0, 64 << 10} {
 		inner, err := net.Listen("tcp", "127.0.0.1:0")
@@ -52,8 +54,17 @@ func TestTheServerBoundsWhatItsConnectionsReceive(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = response.Body.Close()
-		if response.StatusCode != http.StatusOK || given.Load() != int64(bytes) {
-			t.Errorf("%s, and a buffer of %d bytes, want %d", response.Status, given.Load(), bytes)
+		first := given.Load()
+		large, err := http.Post("http://"+inner.Addr().String()+"/api/v1/workflows", "application/json", strings.NewReader(`"`+strings.Repeat("x", 200_000)+`"`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = large.Body.Close()
+		if large.Close != (bytes > 0) {
+			t.Errorf("a large request with a buffer of %d bytes: its connection ends = %t", bytes, large.Close)
+		}
+		if response.StatusCode != http.StatusOK || first != int64(bytes) {
+			t.Errorf("%s, and a buffer of %d bytes, want %d", response.Status, first, bytes)
 		}
 		stop()
 		if err := <-served; err != nil {

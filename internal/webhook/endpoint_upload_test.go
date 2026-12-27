@@ -676,24 +676,24 @@ func (site endpointSite) overTheWire(t *testing.T) (address string, stop func())
 	return server.URL + site.base, func() { cancel(shutdown.Cause(time.Now(), 5*time.Second)) }
 }
 
-// Where connections receive only a little (see inbound), one with a file gets more and ends
-// with its answer. One with other data stays as it is.
-func TestTheConnectionOfAnUploadEndsWithIt(t *testing.T) {
+// Where connections receive only a little (see inbound), one that brings a large file gets
+// more and ends with its answer. One that brings a small file stays.
+func TestTheConnectionOfALargeUploadEndsWithIt(t *testing.T) {
 	site := newUploadSite(t, webhook.Limits{}, 1<<20)
 	site.takes(t, "/files", map[string]any{"responseMode": "immediate"})
 	server := httptest.NewUnstartedServer(site.router)
 	inbound.Bound(server.Config, 64<<10)
 	server.Start()
 	t.Cleanup(server.Close)
-	for contentType, ends := range map[string]bool{"application/octet-stream": true, "application/json": false} {
-		response, err := http.Post(server.URL+site.base+"/files", contentType, strings.NewReader(`{"a": 1}`))
+	for size, ends := range map[int]bool{200_000: true, 1: false} {
+		response, err := http.Post(server.URL+site.base+"/files", "application/octet-stream", strings.NewReader(strings.Repeat("x", size)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, _ = io.Copy(io.Discard, response.Body)
 		_ = response.Body.Close()
 		if response.StatusCode != http.StatusOK || response.Close != ends {
-			t.Errorf("%s: %s, and the connection ends = %t, want %t", contentType, response.Status, response.Close, ends)
+			t.Errorf("%d bytes: %s, and the connection ends = %t, want %t", size, response.Status, response.Close, ends)
 		}
 	}
 }

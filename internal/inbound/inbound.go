@@ -3,10 +3,11 @@
 // Requests with large bodies take turns, but the system receives them all the same: up
 // to several megabytes for each connection, which it counts as the container's memory. In
 // a small container a connection receives only a little that way, and its sender waits.
-// While it uploads files the system decides again: they can be large, and a long way would
-// make them slow. Such a connection ends with its request: with less again, the system would drop
-// what is under way already, and wait before it asks for it once more. That is also why
-// other bodies get no more when they have their turn.
+//
+// Once somebody reads a body the system decides again: with little, a large one would be
+// slow over a long way. Such a connection ends with its request, because with less again
+// the system would drop what is under way already, and wait before it asks for it once
+// more.
 //
 // What is to be sent is not bounded: the server would have to keep it instead.
 package inbound
@@ -17,9 +18,9 @@ import (
 	"net/http"
 )
 
-// uploadShare is how many times as much a connection may receive while it uploads, where
-// the system can't decide.
-const uploadShare = 4
+// readShare is how many times as much a connection may receive while it is read, where the
+// system can't decide.
+const readShare = 4
 
 type key struct{}
 
@@ -27,7 +28,9 @@ type key struct{}
 type connection struct {
 	buffered interface{ SetReadBuffer(bytes int) error }
 	bytes    int
-	// answer has the headers of the answer to its request.
+	// length is how large the body of its request is, or -1 when nobody said, and answer
+	// has the headers of the answer.
+	length int64
 	answer http.Header
 }
 
@@ -45,19 +48,22 @@ func Bound(server *http.Server, bytes int) {
 	handler := server.Handler
 	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if used, _ := r.Context().Value(key{}).(*connection); used != nil {
-			used.answer = w.Header()
+			used.length, used.answer = r.ContentLength, w.Header()
 		}
 		handler.ServeHTTP(w, r)
 	})
 }
 
-// Uploads is called when the request with ctx begins to be read as an upload, by whoever
-// answers it. Its connection may receive more from then on, and ends with the answer.
-func Uploads(ctx context.Context) {
-	if used, _ := ctx.Value(key{}).(*connection); used != nil {
-		if !tuned(used.buffered) {
-			_ = used.buffered.SetReadBuffer(uploadShare * used.bytes)
-		}
-		used.answer.Set("Connection", "close")
+// Reads is called when the body of the request with ctx is read from now on, by whoever
+// answers it. A body that waits for its turn has it by then. Its connection may receive
+// more, and ends with the answer, unless the body fits anyway.
+func Reads(ctx context.Context) {
+	used, _ := ctx.Value(key{}).(*connection)
+	if used == nil || used.length >= 0 && used.length <= int64(used.bytes) {
+		return
 	}
+	if !tuned(used.buffered) {
+		_ = used.buffered.SetReadBuffer(readShare * used.bytes)
+	}
+	used.answer.Set("Connection", "close")
 }

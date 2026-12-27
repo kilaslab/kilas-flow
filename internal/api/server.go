@@ -345,6 +345,11 @@ func NewServer(deps Deps) *Server {
 		router.Use(requireSignInInDocument(deps.SignIn))
 	}
 	api := humachi.New(router, openAPIConfig(deps, documentsSignIn))
+	// The operations read their bodies at once, and the sign-in was checked by then.
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		inbound.Reads(ctx.Context())
+		next(ctx)
+	})
 
 	registerRoutes(router, api, deps)
 
