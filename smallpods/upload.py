@@ -15,7 +15,10 @@ def delay(ms):
     dev = "br-" + sh("docker", "network", "inspect", "-f", "{{.Id}}", NET).stdout[:12]; sh("sudo", "tc", "qdisc", "del", "dev", dev, "root")
     if ms: r = sh("sudo", "tc", "qdisc", "add", "dev", dev, "root", "netem", "delay", f"{ms}ms", "limit", "20000"); assert not r.returncode, r.stderr
 def timed(port, path, host, kind="application/octet-stream", blob=None):
-    blob = blob or os.urandom(20 << 20); how, _, path = path.rpartition(" "); t = time.time(); s, x = ask(port, how or "POST", path, blob, kind, host); return f"{time.time() - t:.2f}" + ("" if s // 100 == 2 else f" ({s} {x[:80]})")
+    blob = blob or os.urandom(20 << 20); how, _, path = path.rpartition(" "); t = time.time()
+    try: s, x = ask(port, how or "POST", path, blob, kind, host)
+    except Exception as e: s, x = 0, repr(e)
+    return f"{time.time() - t:.2f}" + ("" if s // 100 == 2 else f" ({s} {x[:80]})")
 def table():
     """a table with a column for files, and one row"""
     d = api("POST", "/datastores", {"name": "stock", "columns": [{"name": "sku", "type": "string"}, {"name": "photo", "type": "file"}]})["id"]

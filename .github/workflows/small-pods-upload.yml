@@ -1,4 +1,4 @@
-# Test branch only: uploads over a slow line.
+# Test branch only: uploads over a slow line, before and after.
 name: Small pods upload
 on:
   push:
