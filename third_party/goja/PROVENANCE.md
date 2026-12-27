@@ -15,11 +15,14 @@ The module as published is the commit before the first change here: `git log -- 
 ## Changes
 
 - **Hot loops run on registers.** `fast.go` says how and why it gives the same results; `fast_translate.go` and `fast_run.go` do it. Hooks: `compileAST` in `runtime.go`, `throw` and `run` in `vm.go`, and `fastMethodProp` on the built-ins a loop calls directly.
+- **The parser stops at 1,500 levels** (`deeper` in `parser/parser.go`), before a deep source takes the process's stack, and when arrow functions in the parameters of others make it read the same text again and again (`readAgain`).
 - **Small objects keep their properties in a list,** not a map (`object_props.go`), and a function holds room for its usual ones (`func.go`).
 - **JSON is read straight into values,** not token by token through encoding/json (`json_read.go`), which still gets what is malformed or very deep, and says what is wrong with it. Plain arrays and objects are written without a list of keys or a text per index (`builtin_json.go`), into a buffer that takes less room (`json_buffer.go`).
 - **`MarkElements` and `Marked`** (`mark.go`) tell a script's input items apart without a WeakMap entry each.
 - **Fixed: `JSON.stringify` with indentation** lost count after an empty array or object, and cut an indentation that isn't ASCII in the middle of a character.
 - **Fixed: `break` and `continue` in code that never runs,** such as `if (false) { break; }` in a loop, overwrote other instructions (`enterDummyMode` in `compiler.go`).
+- **Fixed: `"\u{10FFFF}"`** made the parser panic (`scanEscape` in `parser/lexer.go`).
+- **Fixed: a label that is there already** is one error, not one for every statement around that has it (`parseStatement` in `parser/statement.go`).
 - **Fixed: `arguments` first named in an arrow function** made the engine fail (`lookupName` in `compiler.go`).
 - **Fixed: what `finally` throws** no longer reaches the `catch` of the same statement (`enterFinally` in `vm.go`).
 - **Fixed: bit operations and integer arrays** given numbers of 2^63 and more (`wrapFloat` in `runtime.go`).
@@ -31,6 +34,7 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: `includes(0)` finds `-0`,** and in arrays of floats `indexOf` and `lastIndexOf` do too (`arrayproto_includes`, `rawForms`).
 - **Fixed: `x++` on `-0`** gave a 1 that `includes`, `Map` and `Set` did not find (`_inc` and `_dec` in `vm.go`).
 - **Fixed: `Math.sign`** of something that is no number, such as `false` or `"x"`, gave it back as it was (`math_sign` in `builtin_math.go`).
+- **Fixed: a proxy among the prototypes of its own target** let a read, a write or a walk along the prototypes go on without an end. After 10,000 proxies it now ends like a recursion that is too deep (`enter` and `prototypes` in `proxy.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests

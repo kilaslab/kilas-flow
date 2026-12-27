@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -248,7 +247,7 @@ func chooseModel(parameters map[string]any, count int, scope expression.Context)
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}
-		matched, err := conditions.Evaluate(filter)
+		matched, err := filterPasses(filter, &scope)
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}

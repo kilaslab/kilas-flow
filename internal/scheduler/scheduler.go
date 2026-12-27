@@ -116,6 +116,10 @@ func New(options Options) (*Service, error) {
 // to an hour — every five minutes, every thirty seconds — is left alone,
 // because there the repeated hour is simply an extra hour of running and
 // skipping an occurrence would be the bug.
+//
+// The night the clocks go forward it fires once too, at the moment they do:
+// 02:30 is then a time no clock shows, and a daily job whose night was left out
+// would be one its owner never hears about.
 func Next(expression string, after time.Time) (time.Time, error) {
 	schedule, err := parser.Parse(expression)
 	if err != nil {
@@ -134,6 +138,9 @@ func Next(expression string, after time.Time) (time.Time, error) {
 		// cannot spin.
 		for attempt := 0; attempt < 4 && sameWallClock(after, candidate, zone); attempt++ {
 			candidate = schedule.Next(candidate)
+		}
+		if skipped, found := skippedByTheClock(expression, after, zone); found && (candidate.IsZero() || skipped.Before(candidate)) {
+			candidate = skipped
 		}
 	}
 	// robfig/cron searches five years ahead before giving up, and answers
@@ -155,6 +162,35 @@ func sameWallClock(left, right time.Time, zone *time.Location) bool {
 	}
 	const wallClock = "2006-01-02 15:04:05"
 	return left.In(zone).Format(wallClock) == right.In(zone).Format(wallClock)
+}
+
+// skippedByTheClock is when to run an occurrence the clocks jump over: the
+// moment they go forward. It reports false when the first occurrence after
+// `after` is a time the zone's clock does show, which is every night but one.
+func skippedByTheClock(expression string, after time.Time, zone *time.Location) (time.Time, bool) {
+	fields, err := parser.Parse(stripZonePrefix(expression))
+	if err != nil {
+		return time.Time{}, false
+	}
+	// Both are what a clock reads, written as if they were UTC, where every
+	// time of day exists.
+	from := after.In(zone)
+	wanted := fields.Next(time.Date(from.Year(), from.Month(), from.Day(), from.Hour(), from.Minute(), from.Second(), from.Nanosecond(), time.UTC))
+	if wanted.IsZero() {
+		return time.Time{}, false
+	}
+	nearest := time.Date(wanted.Year(), wanted.Month(), wanted.Day(), wanted.Hour(), wanted.Minute(), wanted.Second(), 0, zone)
+	shown := time.Date(nearest.Year(), nearest.Month(), nearest.Day(), nearest.Hour(), nearest.Minute(), nearest.Second(), 0, time.UTC)
+	if shown.Equal(wanted) {
+		return time.Time{}, false
+	}
+	// time.Date read the missing time with the offset from before the jump,
+	// which lands after it, or the other way round.
+	jump, end := nearest.ZoneBounds()
+	if shown.Before(wanted) {
+		jump = end
+	}
+	return jump, jump.After(after)
 }
 
 // zoneOf reads the zone a spec's TZ= prefix names, defaulting to UTC.

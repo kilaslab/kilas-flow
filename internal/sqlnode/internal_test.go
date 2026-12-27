@@ -250,3 +250,23 @@ func TestSQLiteGuardStandsBesideTheNetworkGuard(t *testing.T) {
 	_, err := sqlnode.OpenForTest(sqlnode.DriverSQLite, map[string]string{"path": internal}, guard)
 	assertForbidden(t, err, "KilasFlow's own database")
 }
+
+// Bytes that are no text come as hex, and lost what a JSON string cannot hold
+// before. Those that are text stay text.
+func TestSQLiteBytesThatAreNoTextComeAsHex(t *testing.T) {
+	t.Parallel()
+
+	connection, err := sqlnode.OpenForTest(sqlnode.DriverSQLite, map[string]string{"path": filepath.Join(t.TempDir(), "bytes.db")},
+		sqlnode.Guard{SQLite: sqlnode.SQLiteFiles{Unconfined: true}})
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer connection.Close()
+	result, err := connection.Query(context.Background(), `SELECT x'89504e47ff' AS bytes, CAST('café' AS BLOB) AS text`, nil, sqlnode.Limits{})
+	if err != nil || len(result.Rows) != 1 {
+		t.Fatalf("Query() = %v, %v", result, err)
+	}
+	if row := result.Rows[0]; row["bytes"] != "0x89504e47ff" || row["text"] != "café" {
+		t.Errorf("row = %q, want the bytes as hex and the text as text", row)
+	}
+}

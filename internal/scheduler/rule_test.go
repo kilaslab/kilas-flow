@@ -1,6 +1,7 @@
 package scheduler_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -192,6 +193,53 @@ func TestASchedulePinnedToAnHourFiresOnceAcrossTheFallBack(t *testing.T) {
 	}
 	if gap := second.Sub(first); gap < 23*time.Hour {
 		t.Errorf("the two runs are %s apart, so the repeated wall-clock hour fired twice", gap)
+	}
+}
+
+// A time the clocks jump over still has its run, at the moment they do. It was
+// left out: a nightly 02:30 had no run at all on that night.
+func TestASchedulePinnedToAnHourFiresTheNightTheClocksGoForward(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		spec, after string
+		want        []string
+	}{
+		"inside the missing hour": {"TZ=America/New_York 30 2 * * *", "2026-03-07T12:00:00Z",
+			[]string{"2026-03-08 03:00 EDT", "2026-03-09 02:30 EDT"}},
+		"midnight, where the clocks change at midnight": {"TZ=Africa/Cairo 0 0 * * *", "2026-04-23T12:00:00Z",
+			[]string{"2026-04-24 01:00 EEST", "2026-04-25 00:00 EEST"}},
+		"once a month": {"TZ=Africa/Cairo 0 0 24 * *", "2026-04-01T12:00:00Z",
+			[]string{"2026-04-24 01:00 EEST", "2026-05-24 00:00 EEST"}},
+		"several times in the missing hour are one run": {"TZ=America/New_York */15 2 * * *", "2026-03-08T06:00:00Z",
+			[]string{"2026-03-08 03:00 EDT", "2026-03-09 02:00 EDT"}},
+		"the hour after it is not run twice": {"TZ=America/New_York 0 2-4 * * *", "2026-03-08T06:00:00Z",
+			[]string{"2026-03-08 03:00 EDT", "2026-03-08 04:00 EDT", "2026-03-09 02:00 EDT"}},
+		"half an hour of change": {"TZ=Australia/Lord_Howe 15 2 * * *", "2026-10-03T06:00:00Z",
+			[]string{"2026-10-04 02:30 +11", "2026-10-05 02:15 +11"}},
+		"another day": {"TZ=America/New_York 30 2 * * 1", "2026-03-07T12:00:00Z",
+			[]string{"2026-03-09 02:30 EDT"}},
+		"a schedule that runs through the hours": {"TZ=America/New_York */30 * * * *", "2026-03-08T06:30:00Z",
+			[]string{"2026-03-08 03:00 EDT", "2026-03-08 03:30 EDT"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			at, err := time.Parse(time.RFC3339, test.after)
+			if err != nil {
+				t.Fatal(err)
+			}
+			zoneName, _, _ := strings.Cut(strings.TrimPrefix(test.spec, "TZ="), " ")
+			zone, err := time.LoadLocation(zoneName)
+			if err != nil {
+				t.Skipf("the zone database is not available: %v", err)
+			}
+			for _, want := range test.want {
+				if at, err = scheduler.Next(test.spec, at); err != nil {
+					t.Fatalf("Next() error = %v", err)
+				}
+				if got := at.In(zone).Format("2006-01-02 15:04 MST"); got != want {
+					t.Fatalf("run = %s, want %s", got, want)
+				}
+			}
+		})
 	}
 }
 

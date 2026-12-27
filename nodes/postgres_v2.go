@@ -647,6 +647,15 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 		// (newColumns), and the database itself refuses a column that no
 		// longer exists.
 		values, _ := property.MappedColumns(mapping.Schema, mapping, item.JSON)
+		if len(mapping.Schema) == 0 {
+			// Only the editor stores the copy. A workflow written over the API,
+			// with the CLI or by an agent has the mapping alone, and every
+			// column it named was left out.
+			values = maps.Clone(mapping.Values)
+			if mapping.Mode == property.MappingAuto {
+				values = maps.Clone(item.JSON)
+			}
+		}
 		if len(values) == 0 {
 			return sqlnode.Statement{}, fmt.Errorf("%s has no columns to write", operation)
 		}
