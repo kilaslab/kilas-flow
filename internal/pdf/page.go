@@ -26,7 +26,10 @@ func (r *Reader) Page(num int) Page {
 	}
 	page := r.top
 Search:
-	for level := 0; level < maxChain && page.isPages; level++ {
+	for level := 0; page.isPages; level++ {
+		if level == maxLevels {
+			panic(fmt.Errorf("malformed PDF: more than %d levels of pages", maxLevels))
+		}
 		if page.count < num {
 			return Page{}
 		}
@@ -110,7 +113,7 @@ func (r *Reader) NumPage() int {
 }
 
 func (p Page) findInherited(key string) Value {
-	for level, v := 0, p.V; level < maxChain && !v.IsNull(); level, v = level+1, v.Key("Parent") {
+	for level, v := 0, p.V; level < maxLevels && !v.IsNull(); level, v = level+1, v.Key("Parent") {
 		if r := v.Key(key); !r.IsNull() {
 			return r
 		}
@@ -138,6 +141,9 @@ func (p Page) Font(name string) Font {
 func (p Page) fontCache() map[string]*Font {
 	fonts := make(map[string]*Font)
 	list := p.Resources().Key("Font")
+	if entries, ok := list.data.(dict); ok {
+		p.V.meter().takes(int64(fontSize * len(entries)))
+	}
 	for _, name := range list.Keys() {
 		fonts[name] = &Font{list.Key(name), nil}
 	}

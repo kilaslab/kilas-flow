@@ -55,8 +55,10 @@ func newDict() Value {
 // There is no support for executable blocks, among other limitations.
 func Interpret(strm Value, do func(stk *Stack, op string)) {
 	meter := strm.meter()
-	before := meter.now()
-	defer func() { meter.since(before) }()
+	start := meter.now()
+	defer func() { meter.since(start) }()
+	// before is what the operands on the stack come on top of.
+	before := start
 	var stk Stack
 	var dicts []dict
 	var rd io.Reader
@@ -84,6 +86,7 @@ Reading:
 			case "null", "[", "]", "<<", ">>":
 				break
 			default:
+				meter.does(8 * len(dicts))
 				for i := len(dicts) - 1; i >= 0; i-- {
 					if v, ok := dicts[i][name(kw)]; ok {
 						stk.Push(Value{nil, objptr{}, v})
@@ -112,6 +115,8 @@ Reading:
 					panic("cannot begin non-dict")
 				}
 				dicts = append(dicts, d.data.(dict))
+				// It stays when the operands are gone.
+				before = meter.now()
 				continue
 			case "end":
 				if len(dicts) <= 0 {
@@ -141,10 +146,7 @@ Reading:
 					continue
 				}
 				dicts[len(dicts)-1][key] = val.data
-				if stk.Len() == 0 {
-					meter.keeps(meter.now() - before)
-					meter.since(before)
-				}
+				before = meter.now()
 				continue
 			case "pop":
 				stk.Pop()
