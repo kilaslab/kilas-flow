@@ -392,6 +392,9 @@ func (e *Engine) upsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName
 	var count KeyedUpsertCount
 	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		count = KeyedUpsertCount{}
+		if err := oneBatchAtATime(tx, table); err != nil {
+			return err
+		}
 		if err := batch.each(func(values map[string]any) error {
 			statement, args := upsertOnUniqueStatement(dialect, table, cols, *key, values, limits.MaxRowsPerDatastore)
 			e.emit(statement)
@@ -425,6 +428,27 @@ func (e *Engine) upsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName
 		return KeyedUpsertCount{}, err
 	}
 	return count, nil
+}
+
+// batchUpsertLock is the first key of the PostgreSQL advisory lock that lets one
+// batch at a time update the rows of a table (see lockTenantQuota in
+// internal/repository for the other classes in the same space).
+const batchUpsertLock int32 = 0x4b460007
+
+// oneBatchAtATime makes a batch of upserts wait for another one on the same table,
+// in whichever process it runs, until tx ends.
+//
+// A batch holds each row it updated until its end. Two that name the same rows in
+// another order waited for each other, and PostgreSQL ended one of them, so that
+// import failed. SQLite has one writer anyway.
+func oneBatchAtATime(tx *gorm.DB, table string) error {
+	if tx.Dialector.Name() == "sqlite" {
+		return nil
+	}
+	if err := tx.Exec("SELECT pg_advisory_xact_lock(?::integer, hashtext(?))", batchUpsertLock, table).Error; err != nil {
+		return fmt.Errorf("datastore: wait for another import: %w", err)
+	}
+	return nil
 }
 
 // wasInserted reads whether an upsert's returned row is new: a fresh row

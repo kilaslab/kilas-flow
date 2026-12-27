@@ -196,6 +196,36 @@ func TestConcurrentUpsertOnAUniqueColumnInsertsOnce(t *testing.T) {
 	}
 }
 
+// Two imports that update the same rows in another order both land.
+func TestBatchesOfUpsertsOnTheSameRowsAllLand(t *testing.T) {
+	for _, drv := range concurrencyDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			eng, ds := mustCreateRowStore(t, drv, "uqbatch", uniqueTestColumns())
+			const keys, batches = 60, 8
+			var group sync.WaitGroup
+			for batch := range batches {
+				rows := make([]map[string]any, keys)
+				for at := range rows {
+					key := at
+					if batch%2 == 1 {
+						key = keys - 1 - at
+					}
+					rows[at] = map[string]any{"email": fmt.Sprintf("user-%d@x", key), "score": float64(batch)}
+				}
+				group.Go(func() {
+					if count, err := eng.UpsertAllOnUnique(context.Background(), "tenant-1", ds.ID, "email", rows); err != nil || count.Inserted+count.Updated != keys {
+						t.Errorf("batch %d: %+v, %v", batch, count, err)
+					}
+				})
+			}
+			group.Wait()
+			if count, err := eng.countRows(context.Background(), ds.Table); err != nil || count != keys {
+				t.Errorf("rows = %d, %v; want %d", count, err, keys)
+			}
+		})
+	}
+}
+
 func TestSetColumnUnique(t *testing.T) {
 	for _, drv := range testDrivers() {
 		t.Run(drv.name, func(t *testing.T) {
