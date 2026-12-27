@@ -299,6 +299,36 @@ func (p *proxyObject) checkHandler() proxyHandler {
 	panic(r.NewTypeError("Proxy already revoked"))
 }
 
+// maxProxies is how many proxies a read, a write or a walk along the prototypes may
+// pass. A proxy can be the prototype of its own target, and then there is no end.
+const maxProxies = 10_000
+
+// enter counts a proxy that asks its target, until leaveProxy.
+func (p *proxyObject) enter() *vm {
+	vm := p.val.runtime.vm
+	if vm.proxies >= maxProxies {
+		panic(vm.stackOverflow())
+	}
+	vm.proxies++
+	return vm
+}
+
+func (vm *vm) leaveProxy() { vm.proxies-- }
+
+// prototypes walks from an object to its prototypes.
+type prototypes struct {
+	proxies int
+}
+
+func (walk *prototypes) after(o *Object) *Object {
+	if _, ok := o.self.(*proxyObject); ok {
+		if walk.proxies++; walk.proxies > maxProxies {
+			panic(o.runtime.vm.stackOverflow())
+		}
+	}
+	return o.self.proto()
+}
+
 func (p *proxyObject) proto() *Object {
 	target := p.target
 	if v, ok := p.checkHandler().getPrototypeOf(target); ok {
@@ -467,6 +497,7 @@ func (p *proxyObject) hasPropertyStr(name unistring.String) bool {
 		return b
 	}
 
+	defer p.enter().leaveProxy()
 	return target.self.hasPropertyStr(name)
 }
 
@@ -479,6 +510,7 @@ func (p *proxyObject) hasPropertyIdx(idx valueInt) bool {
 		return b
 	}
 
+	defer p.enter().leaveProxy()
 	return target.self.hasPropertyIdx(idx)
 }
 
@@ -491,6 +523,7 @@ func (p *proxyObject) hasPropertySym(s *Symbol) bool {
 		return b
 	}
 
+	defer p.enter().leaveProxy()
 	return target.self.hasPropertySym(s)
 }
 
@@ -607,6 +640,7 @@ func (p *proxyObject) getStr(name unistring.String, receiver Value) Value {
 		p.proxyGetChecks(target.self.getOwnPropStr(name), v, name)
 		return v
 	}
+	defer p.enter().leaveProxy()
 	return target.self.getStr(name, receiver)
 }
 
@@ -619,6 +653,7 @@ func (p *proxyObject) getIdx(idx valueInt, receiver Value) Value {
 		p.proxyGetChecks(target.self.getOwnPropIdx(idx), v, idx)
 		return v
 	}
+	defer p.enter().leaveProxy()
 	return target.self.getIdx(idx, receiver)
 }
 
@@ -632,6 +667,7 @@ func (p *proxyObject) getSym(s *Symbol, receiver Value) Value {
 		return v
 	}
 
+	defer p.enter().leaveProxy()
 	return target.self.getSym(s, receiver)
 }
 
@@ -663,6 +699,7 @@ func (p *proxyObject) proxySetStr(name unistring.String, value, receiver Value, 
 		}
 		return false
 	}
+	defer p.enter().leaveProxy()
 	return target.setStr(name, value, receiver, throw)
 }
 
@@ -675,6 +712,7 @@ func (p *proxyObject) proxySetIdx(idx valueInt, value, receiver Value, throw boo
 		}
 		return false
 	}
+	defer p.enter().leaveProxy()
 	return target.setIdx(idx, value, receiver, throw)
 }
 
@@ -687,6 +725,7 @@ func (p *proxyObject) proxySetSym(s *Symbol, value, receiver Value, throw bool) 
 		}
 		return false
 	}
+	defer p.enter().leaveProxy()
 	return target.setSym(s, value, receiver, throw)
 }
 
