@@ -61,7 +61,9 @@ func (columns *newColumns) addTo(ctx context.Context, parameters map[string]any,
 		return parameters
 	}
 	mapping, ok := property.ReadMapping(parameters["columns"])
-	if !ok || columns.kept == nil {
+	if !ok || len(columns.kept) == 0 {
+		// Without a list of its own, as a workflow written over the API has none, the
+		// step writes every field it names, and the database refuses one it does not have.
 		return parameters
 	}
 	fields := mapping.Values

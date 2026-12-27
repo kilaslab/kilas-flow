@@ -163,6 +163,37 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 				t.Errorf("a JSON column: %v %q", row, words)
 			}
 
+			// A step without a list, as one made over the API, writes what it names, an id
+			// that the database would have counted up as well.
+			serial := "id SERIAL PRIMARY KEY"
+			if name == "mysql" {
+				serial = "id INT AUTO_INCREMENT PRIMARY KEY"
+			}
+			for _, mode := range []string{"autoMapInputData", "defineBelow"} {
+				query("DROP TABLE IF EXISTS kf_later_counted")
+				t.Cleanup(func() { query("DROP TABLE IF EXISTS kf_later_counted") })
+				query("CREATE TABLE kf_later_counted (" + serial + ", tier " + live.text + ")")
+				for index, operation := range []string{"insert", "upsert", "update"} {
+					row := map[string]any{"id": 77.0, "tier": operation}
+					if operation == "upsert" {
+						row["id"] = 78.0
+					}
+					parameters := map[string]any{"operation": operation, "table": "kf_later_counted",
+						"columns": map[string]any{"mappingMode": mode, "value": row, "matchingColumns": []any{"id"}}}
+					if _, err := run(parameters, row); err != nil {
+						t.Fatalf("%s without a list, %s: %v", operation, mode, err)
+					}
+					warned("")
+					got := ""
+					for _, row := range query("SELECT id, tier FROM kf_later_counted ORDER BY id") {
+						got += fmt.Sprint(row.JSON["id"], " ", row.JSON["tier"], "; ")
+					}
+					if want := []string{"77 insert; ", "77 insert; 78 upsert; ", "77 update; 78 upsert; "}[index]; got != want {
+						t.Errorf("%s without a list, %s: the table holds %q, want %q", operation, mode, got, want)
+					}
+				}
+			}
+
 			// What a transaction sees of a table is for nobody else to know.
 			if name != "postgres" {
 				return
