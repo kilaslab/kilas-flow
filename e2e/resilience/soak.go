@@ -661,11 +661,12 @@ func (load *soakLoad) progress(rows []map[string]float64) string {
 func (load *soakLoad) followStreams(ctx context.Context, tenants []*soakTenant) {
 	for turn := 0; ctx.Err() == nil; turn++ {
 		tenant := tenants[turn%len(tenants)]
-		// Not the load's context, as in run: hanging up on the server as the time
-		// is up would put an error in the log this soak is judged by.
+		// Not the load's context, as in run, for the stream below as well: hanging
+		// up on the server as the time is up would put an error in the log this
+		// soak is judged by.
 		page, err := tenant.Client.call(context.WithoutCancel(ctx), http.MethodGet, "/executions?limit=1", nil)
 		if runs := list(page, "items"); err == nil && len(runs) == 1 {
-			streamCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			streamCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 			request, _ := http.NewRequestWithContext(streamCtx, http.MethodGet, tenant.Client.base+"/api/v1/executions/"+text(runs[0], "id")+"/events", nil)
 			request.Header.Set("Authorization", "Bearer "+tenant.Client.token)
 			if response, err := http.DefaultClient.Do(request); err == nil {
