@@ -47,7 +47,8 @@ type traceBody struct {
 // invalid, and unrecognised payloads: the projector never destroys what it
 // does not understand. A datastore output is walked structurally — item
 // streams wrap rows under "json", lists hold them flat, a single get holds
-// one object — and every object there with a numeric "id" counts as one row.
+// one object, an agent's tool has them under "rows" — and every object there
+// with a numeric "id" counts as one row.
 // The system id is reserved and can never be a user column, and what a row
 // has in its columns is not walked, since a json column can hold objects with
 // an id of their own. So no cell can be mistaken for an identifier and no
@@ -111,7 +112,16 @@ func collectRowIDs(value any, ids *[]int64, count *int64) {
 			}
 			return
 		}
-		collectRowIDs(typed["json"], ids, count)
+		if item, ok := typed["json"].(map[string]any); ok {
+			// An item that is no row, such as the one If Row Exists passes on.
+			if _, isRow := rowIDOf(item); isRow {
+				collectRowIDs(item, ids, count)
+			}
+			return
+		}
+		for _, element := range typed {
+			collectRowIDs(element, ids, count)
+		}
 	}
 }
 

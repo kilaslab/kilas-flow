@@ -92,6 +92,10 @@ func TestProjectTraceCountsNoCellAsARow(t *testing.T) {
 	if want := `{"datastore":{"ids":[1,2],"rows":2}}`; string(row) != want {
 		t.Errorf("summary = %s, want %s", row, want)
 	}
+	tool := ProjectTrace(NodeType, json.RawMessage(`{"rows":[{"id":4,"lines":[{"id":501}]}],"truncated":false}`))
+	if want := `{"datastore":{"ids":[4],"rows":1}}`; string(tool) != want {
+		t.Errorf("summary of a tool's answer = %s, want %s", tool, want)
+	}
 	// If Row Exists passes on the item it was given, which is not a row.
 	passed := json.RawMessage(`[[{"json":{"buyer":{"id":9}}}]]`)
 	if got := ProjectTrace(NodeType, passed); string(got) != string(passed) {
