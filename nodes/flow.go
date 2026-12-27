@@ -480,6 +480,11 @@ func validateMergeMode(n workflow.Node) error {
 			return fmt.Errorf("numberInputs must not exceed %d", MaxMergeInputs)
 		}
 	}
+	if textOf(n.Parameters["mode"]) == MergeByFields {
+		if err := refuseMarker("Fields to match", n.Parameters["fieldsToMatch"]); err != nil {
+			return err
+		}
+	}
 	if textOf(n.Parameters["mode"]) == MergeByFields && strings.TrimSpace(textOf(n.Parameters["fieldsToMatch"])) == "" {
 		return fmt.Errorf("combining by fields needs at least one field to match on")
 	}

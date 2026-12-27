@@ -1,8 +1,12 @@
 package nodes
 
 import (
+	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -159,4 +163,58 @@ func anyHas(name string, streams [][]workflow.Item) bool {
 		}
 	}
 	return false
+}
+
+// namedInExpression is a field as dragging it into a box writes it.
+var namedInExpression = regexp.MustCompile(`\{\{\s*\$json(?:\.([\pL_$][\pL\pN_$]*(?:\.[\pL_$][\pL\pN_$]*)*)|\["([^"\\]+)"\]|\['([^'\\]+)'\])\s*\}\}`)
+
+// refuseExpression refuses an expression where the names of fields are written, and
+// says what to write in its place. Such a parameter is read once for all of the items,
+// so an expression in it names no field, and the step would go on without one.
+func refuseExpression(label string, value any) error {
+	text, plain := value.(string)
+	todo := "write "
+	if expression.IsExpression(value) {
+		text = textOf(value.(map[string]any)["value"])
+		todo = "switch it to Fixed and write "
+	} else if !plain || !bracedExpression.MatchString(text) {
+		return nil
+	}
+
+	var names []string
+	rest := namedInExpression.ReplaceAllStringFunc(text, func(found string) string {
+		groups := namedInExpression.FindStringSubmatch(found)
+		names = append(names, groups[1]+groups[2]+groups[3])
+		return ""
+	})
+	switch {
+	case strings.Trim(rest, ", \n") == "" && len(names) > 0:
+		todo += strings.Join(names, ", ")
+	case !strings.Contains(text, "{{") && strings.TrimSpace(text) != "":
+		todo += strings.TrimSpace(text)
+	default:
+		todo += "the name itself, such as id"
+	}
+	return fmt.Errorf("%q takes the names of fields, not an expression: %s", label, todo)
+}
+
+// refuseMarker is refuseExpression for only what no step has ever read, so a Validate
+// may use it: a text with {{ }} in it names a field that is not there, and a workflow
+// already active goes on with that.
+func refuseMarker(label string, value any) error {
+	if !expression.IsExpression(value) {
+		return nil
+	}
+	return refuseExpression(label, value)
+}
+
+// takesNames is a ValidateNew for a parameter that takes the names of fields, and is
+// used while selector, when there is one, has one of the values.
+func takesNames(label, key, selector string, values ...string) workflow.ConfigValidator {
+	return func(n workflow.Node) error {
+		if selector != "" && !slices.Contains(values, textOf(n.Parameters[selector])) {
+			return nil
+		}
+		return refuseExpression(label, n.Parameters[key])
+	}
 }
