@@ -513,7 +513,7 @@ func includedFields(resolved map[string]any, item workflow.Item) map[string]any 
 	case "none":
 		return map[string]any{}
 	case "selected":
-		wanted := splitFieldList(textOf(resolved["includeFields"]))
+		wanted := fieldNames(textOf(resolved["includeFields"]), []workflow.Item{item})
 		kept := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value, present := item.JSON[name]; present {
@@ -523,7 +523,7 @@ func includedFields(resolved map[string]any, item workflow.Item) map[string]any 
 		return kept
 	case "except":
 		dropped := map[string]bool{}
-		for _, name := range splitFieldList(textOf(resolved["excludeFields"])) {
+		for _, name := range fieldNames(textOf(resolved["excludeFields"]), []workflow.Item{item}) {
 			dropped[name] = true
 		}
 		kept := make(map[string]any, len(item.JSON))
@@ -673,7 +673,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{combined}, nil
 
 	case MergeByFields:
-		fields := splitFieldList(textOf(ir.Parameters["fieldsToMatch"]))
+		fields := fieldNames(textOf(ir.Parameters["fieldsToMatch"]), streams...)
 		if len(fields) == 0 {
 			return nil, fmt.Errorf("node %q: combining by fields needs at least one field to match on", ir.Name)
 		}
