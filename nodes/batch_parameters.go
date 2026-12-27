@@ -5,7 +5,6 @@ import (
 	"maps"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -118,16 +117,12 @@ func countParameter(authored, resolved map[string]any, key, label string, least,
 	if value := authored[key]; value == nil || value == "" {
 		return otherwise, nil
 	}
-	number, ok := numericParameter(resolved, key)
-	if text, isText := resolved[key].(string); isText {
-		parsed, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-		number, ok = parsed, err == nil
-	}
+	number, ok := numberIn(resolved[key])
 	if !ok || math.IsNaN(number) || number < float64(least) {
 		if datastoreBraced(authored[key]) {
 			return 0, fmt.Errorf("%q holds %s as plain text: switch it to Expression", label, datastoreShown(authored[key]))
 		}
-		return 0, fmt.Errorf("%q must be a number of %d or more, not %s", label, least, shownValue(resolved[key]))
+		return 0, notANumber(label, fmt.Sprintf("a number of %d or more", least), resolved[key])
 	}
 	return int(min(number, math.MaxInt32)), nil
 }

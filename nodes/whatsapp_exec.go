@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -188,10 +189,15 @@ func (run whatsAppRun) whatsAppContent(sender string, message map[string]any) er
 		}
 		message[messageType] = media
 	case messageType == "location":
-		location := map[string]any{
-			"latitude":  numberValue(ir.Parameters["latitude"]),
-			"longitude": numberValue(ir.Parameters["longitude"]),
+		latitude, err := whatsAppDegrees(ir.Parameters["latitude"], "Latitude")
+		if err != nil {
+			return fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		longitude, err := whatsAppDegrees(ir.Parameters["longitude"], "Longitude")
+		if err != nil {
+			return fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		location := map[string]any{"latitude": latitude, "longitude": longitude}
 		place := mapValue(additional["nameAndAddress"])
 		for _, key := range []string{"name", "address"} {
 			if value := strings.TrimSpace(textValue(place[key], "")); value != "" {
@@ -550,4 +556,17 @@ func closeQuietly(closer io.Closer) {
 	if closer != nil {
 		_ = closer.Close()
 	}
+}
+
+// whatsAppDegrees is one coordinate of a place. A point is always one of decimals here,
+// and what is no number is refused: read as zero it sent a place in the ocean.
+func whatsAppDegrees(value any, label string) (float64, error) {
+	if text, isText := value.(string); isText {
+		value = json.Number(strings.TrimSpace(text))
+	}
+	degrees, ok := numberIn(value)
+	if !ok || math.IsNaN(degrees) || math.IsInf(degrees, 0) {
+		return 0, fmt.Errorf("%q must be a number, not %s", label, shownValue(value))
+	}
+	return degrees, nil
 }

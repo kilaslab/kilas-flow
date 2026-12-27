@@ -273,10 +273,15 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 	}
 
 	switch operation {
-	case dateOperationAdd:
-		return shift(instant, textValue(parameters["unit"], "days"), numberValue(parameters["duration"])).In(location).Format(time.RFC3339), nil
-	case dateOperationSubtract:
-		return shift(instant, textValue(parameters["unit"], "days"), -numberValue(parameters["duration"])).In(location).Format(time.RFC3339), nil
+	case dateOperationAdd, dateOperationSubtract:
+		duration, isNumber := numberIn(parameters["duration"])
+		if text, isText := parameters["duration"].(string); isText && !isNumber && strings.TrimSpace(text) != "" {
+			return nil, notANumber("Duration", "a number", text)
+		}
+		if operation == dateOperationSubtract {
+			duration = -duration
+		}
+		return shift(instant, textValue(parameters["unit"], "days"), duration).In(location).Format(time.RFC3339), nil
 	case dateOperationFormat:
 		return datetime.Format(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ")), nil
 	case dateOperationRound:

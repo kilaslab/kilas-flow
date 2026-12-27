@@ -79,6 +79,18 @@ Other mistakes also fail the node, with a message that names them. Examples are 
 function that does not exist, a node that has not run, and an `$env` name that is not
 set. The editor marks many of them, but you can still save and run the workflow.
 
+## Numbers written as text
+
+A form, a query and a CSV file give numbers as text. A setting for a number, such as the
+amount of a Wait, takes `"3"`, `"1.5"` and `"1e3"` as those numbers. `"3,5"` and `"1.500"`
+are not taken, as people read them in two ways. Say which you mean:
+
+```
+{{ $json.amount.replace(',', '.') }}   3,5 is three and a half
+{{ Number($json.amount) }}             1.500 is one and a half
+{{ $json.amount.replace('.', '') }}    1.500 is fifteen hundred
+```
+
 ## Dates
 
 `$now` and `$today` use the time zone in the workflow's settings, or the server's

@@ -163,7 +163,7 @@ func (executor transactionExecutor) Execute(ctx context.Context, ir workflow.IRN
 	}
 
 	limit := float64(defaultTransactionSeconds)
-	if seconds, ok := numericParameter(ir.Parameters, "timeLimitSeconds"); ok && seconds >= 1 {
+	if seconds := numberValue(ir.Parameters["timeLimitSeconds"]); seconds >= 1 {
 		limit = min(seconds, maxTransactionSeconds)
 	}
 	opening, cancel := context.WithTimeout(ctx, transactionConnectTimeout)
