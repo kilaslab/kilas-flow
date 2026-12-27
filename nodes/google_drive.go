@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -565,13 +565,18 @@ func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRN
 	if request.Binaries == nil {
 		return nil, fmt.Errorf("node %q: binary storage is not configured", ir.Name)
 	}
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	if err := files.Hold(ctx, request.Binaries, 1, math.MaxInt64, item.Binary[property]); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	contents, readErr := func() ([]byte, error) {
-		body, _, err := request.Binaries.Get(item.Binary[property].ID)
+		body, stored, err := request.Binaries.Get(item.Binary[property].ID)
 		if err != nil {
 			return nil, err
 		}
 		defer body.Close()
-		return io.ReadAll(body)
+		return readWhole(body, stored.Size, math.MaxInt64-1)
 	}()
 	if readErr != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, readErr)

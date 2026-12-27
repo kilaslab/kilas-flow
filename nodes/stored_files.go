@@ -93,6 +93,25 @@ func putWritten(store engine.BinaryStore, name, mediaType string, write func(io.
 	return reference, nil
 }
 
+// readWhole reads a stored file into memory, up to one byte more than most, in a buffer
+// that fits it.
+func readWhole(body io.Reader, size, most int64) ([]byte, error) {
+	contents := bytes.NewBuffer(make([]byte, 0, max(0, min(size, most))+bytes.MinRead))
+	_, err := contents.ReadFrom(io.LimitReader(body, most+1))
+	return contents.Bytes(), err
+}
+
+// attachedFiles are the files in an item's binary fields of these names.
+func attachedFiles(item workflow.Item, names ...string) []workflow.BinaryRef {
+	files := make([]workflow.BinaryRef, 0, len(names))
+	for _, name := range names {
+		if file, found := item.Binary[name]; found {
+			files = append(files, file)
+		}
+	}
+	return files
+}
+
 // storedFile is a stored file that can be read from any place in it.
 type storedFile interface {
 	io.ReaderAt

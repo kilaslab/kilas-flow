@@ -1,7 +1,6 @@
 package nodes
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -387,24 +386,27 @@ func (executor ReadWriteFileExecutor) read(ctx context.Context, folder *os.Root,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		contents, err := readBounded(folder, match, executor.maxBytes)
+		file, size, err := openBounded(folder, match, executor.maxBytes)
 		if err != nil {
 			return nil, err
 		}
-		total += int64(len(contents))
-		if total > readWriteFileMaxTotal {
+		if total += size; total > readWriteFileMaxTotal {
+			_ = file.Close()
 			return nil, fmt.Errorf("the files %q matches hold more than %d bytes together; narrow the selector", selector, readWriteFileMaxTotal)
 		}
 		fileName := textValue(options["fileName"], path.Base(match))
 		mediaType := strings.TrimSpace(textOf(options["mimeType"]))
 		if mediaType == "" {
 			mediaType = mediaTypeByName(fileName)
-			if mediaType == "application/octet-stream" && len(contents) > 0 {
-				mediaType = http.DetectContentType(contents)
+			if mediaType == "application/octet-stream" && size > 0 {
+				start := make([]byte, 512)
+				read, _ := io.ReadFull(io.NewSectionReader(file, 0, size), start)
+				mediaType = http.DetectContentType(start[:read])
 			}
 		}
 		extension := textValue(options["fileExtension"], strings.TrimPrefix(path.Ext(fileName), "."))
-		reference, err := store.Put(fileName, mediaType, bytes.NewReader(contents))
+		reference, err := store.Put(fileName, mediaType, file)
+		_ = file.Close()
 		if err != nil {
 			return nil, fmt.Errorf("store /%s: %w", match, err)
 		}
@@ -415,7 +417,7 @@ func (executor ReadWriteFileExecutor) read(ctx context.Context, folder *os.Root,
 			"directory":     "/" + strings.TrimPrefix(path.Dir("/"+match), "/"),
 			"fileExtension": extension,
 			"mimeType":      mediaType,
-			"fileSize":      float64(len(contents)),
+			"fileSize":      float64(reference.Size),
 		}
 		if kind := fileTypeOf(mediaType); kind != "" {
 			fields["fileType"] = kind
@@ -641,32 +643,30 @@ func skipStars(pattern []string, reached []bool) {
 	}
 }
 
-// readBounded reads one file through the tenant's root, refusing it when it
-// is larger than the bound rather than cutting it short.
-func readBounded(folder *os.Root, name string, maxBytes int64) ([]byte, error) {
+// openBounded opens one file through the tenant's root, refusing it when it
+// is larger than the bound. The binary store holds one that grows after that to
+// the same bound.
+func openBounded(folder *os.Root, name string, maxBytes int64) (opened *os.File, size int64, err error) {
 	file, err := folder.Open(name)
 	if err != nil {
-		return nil, fmt.Errorf("/%s could not be opened: %w", name, err)
+		return nil, 0, fmt.Errorf("/%s could not be opened: %w", name, err)
 	}
-	defer file.Close()
+	defer func() {
+		if err != nil {
+			_ = file.Close()
+		}
+	}()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("/%s could not be read: %w", name, err)
+		return nil, 0, fmt.Errorf("/%s could not be read: %w", name, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("/%s is not a regular file", name)
+		return nil, 0, fmt.Errorf("/%s is not a regular file", name)
 	}
 	if info.Size() > maxBytes {
-		return nil, fmt.Errorf("/%s is %d bytes, more than the %d this server reads (binary.max_bytes)", name, info.Size(), maxBytes)
+		return nil, 0, fmt.Errorf("/%s is %d bytes, more than the %d this server reads (binary.max_bytes)", name, info.Size(), maxBytes)
 	}
-	contents, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("/%s could not be read: %w", name, err)
-	}
-	if int64(len(contents)) > maxBytes {
-		return nil, fmt.Errorf("/%s grew past the %d bytes this server reads (binary.max_bytes)", name, maxBytes)
-	}
-	return contents, nil
+	return file, info.Size(), nil
 }
 
 // --- Write ---------------------------------------------------------------------
@@ -685,16 +685,12 @@ func (executor ReadWriteFileExecutor) write(folder *os.Root, tenantID string, pa
 	if !found || reference.ID == "" {
 		return nil, fmt.Errorf("the item has no binary field %q to write", property)
 	}
-	body, _, err := store.Get(reference.ID)
+	body, stored, err := store.Get(reference.ID)
 	if err != nil {
 		return nil, fmt.Errorf("binary field %q could not be read: %w", property, err)
 	}
-	contents, readErr := io.ReadAll(io.LimitReader(body, executor.maxBytes+1))
-	_ = body.Close()
-	if readErr != nil {
-		return nil, fmt.Errorf("binary field %q could not be read: %w", property, readErr)
-	}
-	if int64(len(contents)) > executor.maxBytes {
+	defer body.Close()
+	if stored.Size > executor.maxBytes {
 		return nil, fmt.Errorf("binary field %q is larger than the %d bytes this server writes (binary.max_bytes)", property, executor.maxBytes)
 	}
 	options, _ := parameters["options"].(map[string]any)
@@ -733,12 +729,12 @@ func (executor ReadWriteFileExecutor) write(folder *os.Root, tenantID string, pa
 			_ = file.Close()
 			return nil, fmt.Errorf("%q could not be read: %w", rawName, statErr)
 		}
-		if info.Size()+int64(len(contents)) > executor.maxBytes {
+		if info.Size()+stored.Size > executor.maxBytes {
 			_ = file.Close()
 			return nil, fmt.Errorf("appending to %q would make it larger than %d bytes (binary.max_bytes)", rawName, executor.maxBytes)
 		}
 	}
-	_, writeErr := file.Write(contents)
+	_, writeErr := io.Copy(file, io.LimitReader(body, executor.maxBytes))
 	closeErr := file.Close()
 	if writeErr != nil {
 		return nil, fmt.Errorf("%q could not be written: %w", rawName, writeErr)

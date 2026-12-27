@@ -1,0 +1,227 @@
+package nodes_test
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// mostHeap is how much more memory is in use at any time of work than before it.
+func mostHeap(work func()) int64 {
+	defer debug.SetGCPercent(debug.SetGCPercent(5))
+	heap := func() int64 {
+		sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+		metrics.Read(sample)
+		return int64(sample[0].Value.Uint64())
+	}
+	runtime.GC()
+	before, most := heap(), int64(0)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Microsecond):
+				most = max(most, heap()-before)
+			}
+		}
+	}()
+	work()
+	close(stop)
+	<-stopped
+	return most
+}
+
+// drain is a service that keeps nothing it is sent.
+func drain(t *testing.T, answer string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, answer)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func runOpenAIApp(t *testing.T, ctx context.Context, address string, parameters map[string]any, items []workflow.Item, store engine.BinaryStore) error {
+	t.Helper()
+	parameters["modelId"], parameters["baseUrl"] = modelLocator("whisper-1"), address
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	definition, _ := aiRegistry(t).Lookup(nodes.OpenAIAppNodeType, workflow.V(1))
+	executor, found := executors.Lookup(definition.ExecutorID)
+	if !found {
+		t.Fatal("the node has no executor")
+	}
+	_, err := executor.Execute(ctx, appNodeIR(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, parameters),
+		workflow.NodeInput{"main": items}, engine.Request{Credentials: openAICredentialWithURL(address), Binaries: store})
+	return err
+}
+
+// drainMail is a mail server that keeps no mail.
+func drainMail(t *testing.T) (host, port string) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer connection.Close()
+				lines := bufio.NewReader(connection)
+				say := func(line string) { _, _ = io.WriteString(connection, line+"\r\n") }
+				say("220 mail")
+				for text := false; ; {
+					line, err := lines.ReadSlice('\n')
+					if err != nil {
+						return
+					}
+					switch command := strings.ToUpper(string(line[:min(4, len(line))])); {
+					case text && string(line) == ".\r\n":
+						text = false
+						say("250 kept nowhere")
+					case text:
+					case command == "DATA":
+						text = true
+						say("354 go on")
+					case command == "QUIT":
+						say("221 bye")
+						return
+					default:
+						say("250 ok")
+					}
+				}
+			}()
+		}
+	}()
+	host, port, _ = net.SplitHostPort(listener.Addr().String())
+	return host, port
+}
+
+// A step that sends a stored file asks for the memory of it, and of the copies that it
+// makes, before it reads it. times is how often it has the file, and the largest file
+// that a server with some memory for runs can send follows from it.
+func TestStepsAskForTheFilesTheySend(t *testing.T) {
+	const size = 6 << 20
+	contents, random := make([]byte, size), rand.New(rand.NewPCG(1, 2))
+	for index := range contents {
+		contents[index] = byte(random.Uint32())
+	}
+	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"text":"ok"}`)
+	google := drain(t, `{"id":"1"}`)
+	t.Cleanup(nodes.SetGoogleAPIRootsForTest(google.URL+"/drive/v3", google.URL+"/gmail"))
+	host, port := drainMail(t)
+	attached := map[string]any{"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{"property": "data"}}}}
+	for name, test := range map[string]struct {
+		times     float64
+		mediaType string
+		run       func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error
+	}{
+		"Send Email": {2.5, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			_, err := nodes.NewEmailSendExecutor(localPolicy()).Execute(ctx, workflow.IRNode{Name: "Mail", Credentials: map[string]string{nodes.SMTPCredentialType: "cred"}, Parameters: map[string]any{
+				"fromEmail": "a@example.test", "toEmail": "b@example.test", "subject": "s", "text": "t",
+				"options": map[string]any{"fileAttachments": "data"},
+			}}, workflow.NodeInput{"main": items}, engine.Request{Binaries: store, Credentials: smtpCredential(map[string]string{"host": host, "port": port, "secure": "false"})})
+			return err
+		}},
+		"Gmail": {5, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			request := secretRequest(google, nodes.GmailCredentialType)
+			request.Binaries = store
+			_, err := nodes.NewGmailExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Gmail", Type: nodes.GmailNodeType, Credentials: map[string]string{nodes.GmailCredentialType: "cred"},
+				Parameters: map[string]any{"operation": "send", "to": "a@example.test", "subject": "s", "message": "t", "options": attached}},
+				workflow.NodeInput{"main": items}, request)
+			return err
+		}},
+		"Google Drive": {1, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			request := secretRequest(google, nodes.GoogleDriveCredentialType)
+			request.Binaries = store
+			_, err := nodes.NewGoogleDriveExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Drive", Type: nodes.GoogleDriveNodeType, Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
+				Parameters: map[string]any{"operation": "upload", "name": "a.pdf"}}, workflow.NodeInput{"main": items}, request)
+			return err
+		}},
+		"AI Agent": {4, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			definition, _ := aiRegistry(t).Lookup(nodes.AgentNodeType, workflow.V(1))
+			input := agentModelInput(model.URL)
+			input["main"] = items
+			_, err := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil).Execute(ctx, workflow.IRNode{ID: "agent", Name: "Agent", Type: nodes.AgentNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"prompt": "hi"}, Definition: definition}, input, engine.Request{Credentials: bearerResolver(), Binaries: store})
+			return err
+		}},
+		"Basic LLM Chain": {4, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			definition, _ := aiRegistry(t).Lookup(nodes.ChainNodeType, workflow.V(1))
+			_, err := nodes.NewChainExecutor(localPolicy(), 0).Execute(ctx, workflow.IRNode{ID: "chain", Name: "Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"promptType": "define", "text": "hi"}, Definition: definition}, chainModelInput(model.URL, items...), engine.Request{Credentials: bearerResolver(), Binaries: store})
+			return err
+		}},
+		"Transcribe audio": {2, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"}, items, store)
+		}},
+		"Analyze a picture": {4, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"}, items, store)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files, err := binary.NewFileStore(t.TempDir(), 2*size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := binary.For(files, "tenant-1", "exec-1")
+			reference, err := store.Put("file.bin", test.mediaType, strings.NewReader(string(contents)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+			asked := int64(test.times * size)
+			run := func(room int64, items ...workflow.Item) (err error, left int64) {
+				account := runmemory.New(room, false).Account()
+				defer account.Close()
+				ctx, _ := runmemory.Begin(t.Context(), account)
+				return test.run(ctx, items, store), account.Data()
+			}
+			if err, _ := run(asked*9/10, item); !runmemory.Refused(err) {
+				t.Errorf("%v, want a refusal where there is less room", err)
+			}
+			// The files of one item are let go before those of the next.
+			if err, _ := run(asked+4<<20, item, item, item); err != nil {
+				t.Error(err)
+			}
+			var left int64
+			most := mostHeap(func() { err, left = run(asked+4<<20, item) })
+			if err != nil || left != 0 {
+				t.Errorf("%v, and %d bytes are not given back", err, left)
+			}
+			t.Logf("%.1f times the file at the most, %.1f asked for", float64(most)/size, test.times)
+			if float64(most) > 1.25*test.times*size+2<<20 {
+				t.Errorf("%.1f times the file is in memory, and %.1f asked for", float64(most)/size, test.times)
+			}
+		})
+	}
+}

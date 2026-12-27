@@ -1482,6 +1482,8 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if paused != nil {
 		out = append(out, paused.Done...)
 	}
+	var pictures engine.HeldFiles
+	defer pictures.Release(ctx)
 	for index, item := range items {
 		if paused != nil && index < paused.Item {
 			continue
@@ -1489,6 +1491,11 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if boolOr(parameters, "passthroughBinaryImages", true) {
+			if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, itemPictures(item)...); err != nil {
+				return nil, fmt.Errorf("node %q: read the pictures: %w", ir.Name, err)
+			}
 		}
 
 		agentRequest, err := executor.agentRequest(ir, parts, parameters, item, input, request, index)
@@ -1708,6 +1715,21 @@ func inputImages(request engine.Request, item workflow.Item) ([]string, error) {
 	return images, nil
 }
 
+// pictureCopies is how often a picture is in memory at once: as text, which is a third
+// longer, and as that text in the request and in the parts it is put together from.
+const pictureCopies = 4
+
+// itemPictures are the pictures that a step may send to a model with an item.
+func itemPictures(item workflow.Item) []workflow.BinaryRef {
+	var pictures []workflow.BinaryRef
+	for _, file := range item.Binary {
+		if strings.HasPrefix(file.MediaType, "image/") {
+			pictures = append(pictures, file)
+		}
+	}
+	return pictures
+}
+
 // imageDataURI reads one stored image into a data URI. An image over the
 // vision bound reports fits=false rather than an error, so each caller decides
 // whether that skips the picture or fails the item.
@@ -1716,19 +1738,24 @@ func imageDataURI(request engine.Request, name string, reference workflow.Binary
 	if err != nil {
 		return "", false, fmt.Errorf("read image %q: %w", name, err)
 	}
-	contents, readErr := io.ReadAll(io.LimitReader(body, maxVisionBytes+1))
-	body.Close()
-	if readErr != nil {
-		return "", false, fmt.Errorf("read image %q: %w", name, readErr)
-	}
-	if len(contents) > maxVisionBytes {
+	defer body.Close()
+	if resolved.Size > maxVisionBytes {
 		return "", false, nil
 	}
 	mediaType := resolved.MediaType
 	if mediaType == "" {
 		mediaType = reference.MediaType
 	}
-	return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(contents), true, nil
+	var address strings.Builder
+	address.Grow(len("data:;base64,") + len(mediaType) + base64.StdEncoding.EncodedLen(int(max(resolved.Size, 0))))
+	address.WriteString("data:" + mediaType + ";base64,")
+	encoder := base64.NewEncoder(base64.StdEncoding, &address)
+	size, err := io.Copy(encoder, io.LimitReader(body, maxVisionBytes+1))
+	if err != nil {
+		return "", false, fmt.Errorf("read image %q: %w", name, err)
+	}
+	_ = encoder.Close()
+	return address.String(), size <= maxVisionBytes, nil
 }
 
 // agentStep is one intermediate step in n8n's shape: the tool the model asked
@@ -1824,6 +1851,8 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	out := make([]workflow.Item, 0, len(items))
 	// The node run's call log, as the agent keeps one.
 	calls := ai.NewCallRecorder(request.Scrub)
+	var pictures engine.HeldFiles
+	defer pictures.Release(ctx)
 	for index, item := range items {
 		calls.BeginItem(index)
 		scope := expressionContext(item, input, request, index)
@@ -1834,6 +1863,9 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		answering, err := model.forItem(scope)
 		if err != nil {
 			return nil, err
+		}
+		if err := pictures.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, itemPictures(item)...); err != nil {
+			return nil, fmt.Errorf("node %q: read the pictures: %w", ir.Name, err)
 		}
 		messages, err := chainMessagesForItem(ir.Name, parameters, item, request)
 		if err != nil {
