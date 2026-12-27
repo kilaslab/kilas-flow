@@ -43,6 +43,30 @@ func (memory *stepMemory) take(bytes int64) error {
 
 func (memory *stepMemory) letGo(bytes int64) { memory.held -= bytes }
 
+// inPieces asks for memory for work that finds out as it goes how much it takes, such as
+// reading source.
+type inPieces struct {
+	memory  *stepMemory
+	pending int64
+	source  io.Reader
+}
+
+func (pieces *inPieces) Read(into []byte) (int, error) {
+	count, err := pieces.source.Read(into)
+	if refused := pieces.take(int64(count)); refused != nil {
+		return count, refused
+	}
+	return count, err
+}
+
+func (pieces *inPieces) take(bytes int64) error {
+	if pieces.pending += bytes; pieces.pending < 1<<20 {
+		return nil
+	}
+	bytes, pieces.pending = pieces.pending, 0
+	return pieces.memory.take(bytes)
+}
+
 // needsMore ends work that would have to wait for memory while it holds some, which
 // runs that do so could do for good.
 type needsMore struct {
