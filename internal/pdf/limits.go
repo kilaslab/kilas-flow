@@ -50,7 +50,7 @@ const (
 	elementSize = 56  // an element of an array
 	fieldSize   = 120 // an entry of a dictionary
 	operandSize = 160 // an operand that waits for its operator
-	mappingSize = 160 // what a font says of a letter
+	mappingSize = 320 // what a font says of a letter, and what finds it
 	unpackSize  = 44 << 10
 )
 

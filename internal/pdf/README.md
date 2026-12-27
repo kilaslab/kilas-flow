@@ -14,6 +14,7 @@ The package as published is the commit before the first change here: `git log --
 
 - **Reading asks for memory and can be stopped** (`limits.go`): `Text` counts what a file unpacks to and lets its caller refuse more. Lists that a file only gives the length of are counted before they are made.
 - **A page is found from the one before** (`Page` in `page.go`), not from the first page. A file of 3,000 pages takes 0.5 seconds instead of 19.
+- **A letter is found in its font directly** (`codes.go`), not by looking through all of the font's entries. The first of several entries for a letter still counts.
 - **A page's streams are opened one after the other** (`streams` in `ps.go`), not all at once.
 - **What leads back to itself ends**: tables of objects, streams of objects, pages, and objects that need each other to be read.
 - **Damaged files are an error,** not a panic, wherever the damage is (`Text`).
