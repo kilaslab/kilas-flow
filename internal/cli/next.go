@@ -25,6 +25,7 @@ var nextActions = map[string]string{
 	"not_found":           "check the id; `kilasflow context` lists what this instance holds",
 	"conflict":            "read the resource again, then decide whether to retry against its current state",
 	"rate_limited":        "wait, then run it again; the server is throttling this caller",
+	monthlyLimitCode:      "do not retry: `kilasflow usage` says under monthlyLimit when runs start again; only the operator can raise the limit",
 	"not_ready":           "wait, then run it again; `kilasflow ready` exits 0 once the instance can serve",
 	"server_error":        "report it with the server's log, and do not retry blindly; `kilasflow ready` says whether the instance still serves",
 	"http_error":          "check that the URL is a KilasFlow server with `kilasflow health`, then report the status",

@@ -13,11 +13,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -679,4 +681,44 @@ func (handler *slowHandler) Poll(ctx context.Context, claim poller.Claim) ([]wor
 		<-ctx.Done()
 	}
 	return nil, strconv.Itoa(len(handler.polls)), ctx.Err()
+}
+
+// A workspace without runs left for the month does not poll, so what is new stays
+// with the service and the cursor stays where it was. The first poll is made all the
+// same: it starts nothing and notes where to begin.
+func TestATriggerWithoutRunsLeftKeepsItsPlace(t *testing.T) {
+	fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 30, 10, 0, 0, 0, time.UTC))
+	fixture.publish(map[string]any{}, everyDay(9, 0))
+	var left atomic.Bool
+	queued := 0
+	fixture.handler.answer = func(claim poller.Claim) ([]workflow.Item, error) {
+		if claim.Cursor.Cursor == "" {
+			return nil, nil
+		}
+		return []workflow.Item{{JSON: map[string]any{"id": claim.Cursor.Cursor}}}, nil
+	}
+	service := fixture.service("a", func(options *poller.Options) {
+		options.Admit = func(_ context.Context, tenantID string) error {
+			if tenantID != fixture.tenant.ID {
+				t.Errorf("asked about %q", tenantID)
+			}
+			if left.Load() {
+				return nil
+			}
+			return &execution.MonthlyLimitError{}
+		}
+		options.Queue = func(context.Context, string, string, string, string, json.RawMessage) error { queued++; return nil }
+	})
+	fixture.runUntil(time.Date(2030, 1, 31, 23, 0, 0, 0, time.UTC), service)
+	fixture.wantPolls(time.UTC, "01-30 10:00")
+	statuses, err := repository.NewPollCursorStore(fixture.db.DB).TriggerStatuses(t.Context(), fixture.tenant, "wf_poll_times")
+	if err != nil || len(statuses) != 1 || statuses[0].Problem != "" {
+		t.Errorf("statuses = %+v, %v; want nothing wrong with the service", statuses, err)
+	}
+	left.Store(true)
+	fixture.runUntil(time.Date(2030, 2, 1, 10, 0, 0, 0, time.UTC), service)
+	fixture.wantPolls(time.UTC, "01-30 10:00", "02-01 09:00")
+	if queued != 1 {
+		t.Errorf("%d runs were queued, want the new item's", queued)
+	}
 }

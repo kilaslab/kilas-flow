@@ -972,6 +972,7 @@ func run(args []string) error {
 		// How deep one tenant's queue may grow from webhook deliveries before
 		// the next is refused with 429 (execution.max_queued_per_tenant).
 		MaxQueuedPerTenant: cfg.Execution.MaxQueuedPerTenant,
+		RunsPerMonth:       tenantlimits.PerMonth(tenantSettings, log),
 		WaitingRuns:        cfg.WaitingRuns(),
 		// Named so a called workflow starts from its sub-workflow trigger and
 		// not from a webhook or schedule it also happens to carry.
@@ -1233,6 +1234,7 @@ func run(args []string) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
 				return err
 			},
+			Admit:           runtime.AdmitMonth,
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
 			Places:          pollPlaces(memory, outboundPolicy(cfg.Outbound).MaxResponseBytes),
@@ -1415,6 +1417,8 @@ func run(args []string) error {
 		Version:         version,
 		OAuthSigningKey: oauthSigningKey,
 		OAuthHTTP:       oauthHTTP,
+
+		ReceiveBuffer: receiveBuffer(memory),
 	})
 
 	// The HTTP surface and the workers drain side by side, both from the

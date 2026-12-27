@@ -67,8 +67,9 @@ type letGo struct{}
 
 type largeKey struct{}
 
-// largeParameter is one that is worth dropping.
-const largeParameter = 1 << 20
+// largeParameter is one that is worth dropping. Every connection of a pool may keep one
+// that is a little smaller.
+const largeParameter = 64 << 10
 
 func (letGo) TraceQueryStart(ctx context.Context, _ *pgx.Conn, query pgx.TraceQueryStartData) context.Context {
 	for _, argument := range query.Args {

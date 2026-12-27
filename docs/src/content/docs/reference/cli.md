@@ -242,13 +242,14 @@ The mapping from an HTTP status to the exit code and `error.code` is part of the
 | any other `5xx` | 1 | `server_error` |
 | any other status | 1 | `http_error` |
 
-Code 3 is the important one, because it is not one condition. Three different refusals share it and are told apart by `error.code`:
+Code 3 is the important one, because it is not one condition. Four different refusals share it and are told apart by `error.code`:
 
 | `error.code` | Means |
 | --- | --- |
 | `scope_denied` | a `403`, or a guarded verb called with a scoped agent token: this credential may not do this, whatever the flags |
 | `unauthenticated` | a `401`: no usable credential was presented |
 | `confirmation_required` | a guarded verb was called without `--yes` |
+| `monthly_execution_limit_reached` | a `429` with this code from the server, the one that waiting does not help: the workspace has used its [runs for the month](/operate/tenants/#runs-per-month) |
 <!-- /generated:exit-codes -->
 
 `error.code` can also be one of these:

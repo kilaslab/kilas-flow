@@ -130,7 +130,7 @@ func FuzzCSVImport(f *testing.F) {
 			t.Fatalf("write header: %v", err)
 		}
 		for _, row := range rows {
-			if err := csvWriteRecord(writer, &buffer, csvExportRecord(exportHeader, nil, datastore.Row(row.values))); err != nil {
+			if err := csvWriteRecord(writer, &buffer, csvExportRecord(exportHeader, nil, nil, datastore.Row(row.values))); err != nil {
 				t.Fatalf("write row: %v", err)
 			}
 		}

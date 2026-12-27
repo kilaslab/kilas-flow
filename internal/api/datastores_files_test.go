@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -96,6 +97,28 @@ func upload(handler http.Handler, path, name, contentType string, body []byte, h
 		}
 	}
 	return rawRequest(handler, http.MethodPut, path+"?name="+url.QueryEscape(name), body, all)
+}
+
+// timedRecorder notes how long the body of its request may take.
+type timedRecorder struct {
+	*httptest.ResponseRecorder
+	longest time.Duration
+}
+
+func (recorder *timedRecorder) SetReadDeadline(at time.Time) error {
+	recorder.longest = max(recorder.longest, time.Until(at))
+	return nil
+}
+
+// A file may be as large as an import's, and gets as long to arrive over a slow line.
+func TestAFileOfATableHasTimeToArrive(t *testing.T) {
+	server := newFileAPI(t, "default", nil, 1<<20)
+	table := fileTable(t, server.handler)
+	recorder := &timedRecorder{ResponseRecorder: httptest.NewRecorder()}
+	server.handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPut, filePath(table, fileRow(t, server.handler, table, "a"), "doc"), bytes.NewReader(filePDF)))
+	if recorder.Code != http.StatusOK || recorder.longest < time.Minute {
+		t.Errorf("%d %s, and the file had %s to arrive", recorder.Code, recorder.Body, recorder.longest)
+	}
 }
 
 func decodeRow(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {

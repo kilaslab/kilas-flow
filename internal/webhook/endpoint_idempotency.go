@@ -301,7 +301,7 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r, released *htt
 		}
 		// Before anything is claimed, and not asked of a repeat, which queues
 		// nothing.
-		if !handler.admitQueue(w, r, binding) {
+		if !handler.admitNewRun(w, r, binding) {
 			return execution.Record{}, false
 		}
 		if executionID == "" {

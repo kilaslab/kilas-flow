@@ -513,7 +513,7 @@ func includedFields(resolved map[string]any, item workflow.Item) map[string]any 
 	case "none":
 		return map[string]any{}
 	case "selected":
-		wanted := splitFieldList(textOf(resolved["includeFields"]))
+		wanted := fieldNames(textOf(resolved["includeFields"]), []workflow.Item{item})
 		kept := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value, present := item.JSON[name]; present {
@@ -523,7 +523,7 @@ func includedFields(resolved map[string]any, item workflow.Item) map[string]any 
 		return kept
 	case "except":
 		dropped := map[string]bool{}
-		for _, name := range splitFieldList(textOf(resolved["excludeFields"])) {
+		for _, name := range fieldNames(textOf(resolved["excludeFields"]), []workflow.Item{item}) {
 			dropped[name] = true
 		}
 		kept := make(map[string]any, len(item.JSON))
@@ -626,19 +626,22 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 // It deliberately does not resolve expressions: its parameters are a mode, a
 // count and a field list, and an expression there would name a mode that
 // depends on the data, which is not something this node offers.
-func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if textOf(ir.Parameters["mode"]) == MergeCombine {
+		// n8n's `combine` names a family; `combineBy` says which one.
+		ir.Parameters = maps.Clone(ir.Parameters)
+		ir.Parameters["mode"] = defaultString(textOf(ir.Parameters["combineBy"]), MergeByFields)
+	}
+	authored := ir.Parameters
+	ir, err := batchParameters(ir, input, request, mergeNode, "mode", "joinMode", "outputDataFrom", "chooseBranch")
+	if err != nil {
 		return nil, err
 	}
 	streams := mergeStreams(ir, input)
 	mode := textOf(ir.Parameters["mode"])
-	if mode == MergeCombine {
-		// n8n's `combine` names a family; `combineBy` says which one.
-		mode = textOf(ir.Parameters["combineBy"])
-		if mode == "" {
-			mode = MergeByFields
-		}
-	}
 
 	switch mode {
 	case "", MergeAppend:
@@ -654,7 +657,12 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 
 	case MergeChooseBranch:
 		branch := 1
-		if declared, ok := numericParameter(ir.Parameters, "chooseBranch"); ok {
+		if holdsExpression(authored["chooseBranch"]) {
+			branch, err = countParameter(authored, ir.Parameters, "chooseBranch", "Branch to keep", 1, 1)
+			if err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else if declared, ok := numericParameter(ir.Parameters, "chooseBranch"); ok {
 			branch = int(declared)
 		}
 		if branch < 1 || branch > len(streams) {
@@ -673,7 +681,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{combined}, nil
 
 	case MergeByFields:
-		fields := splitFieldList(textOf(ir.Parameters["fieldsToMatch"]))
+		fields := fieldNames(textOf(ir.Parameters["fieldsToMatch"]), streams...)
 		if len(fields) == 0 {
 			return nil, fmt.Errorf("node %q: combining by fields needs at least one field to match on", ir.Name)
 		}

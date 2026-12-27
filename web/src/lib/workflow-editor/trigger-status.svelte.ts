@@ -39,6 +39,7 @@ const PROBLEMS: Record<Problem, () => string> = {
 	queue_full: m.trigger_problem_queue_full,
 	partition_offline: m.trigger_problem_partition_offline,
 	over_limit: m.trigger_problem_over_limit,
+	monthly_limit: m.trigger_problem_monthly_limit,
 	other: m.trigger_problem_other
 };
 
@@ -65,6 +66,7 @@ function problemText(problem: Problem): string {
 }
 
 function nextTry(trigger: WorkflowTriggerResource, now: Date): string {
+	if (trigger.problem === Problem.monthly_limit) return trigger.nextCheckAt ? m.trigger_starts_again({ time: clockTime(trigger.nextCheckAt, now) }) : '';
 	if (trigger.kind === 'connection') return m.trigger_tries_again();
 	return trigger.nextCheckAt && Date.parse(trigger.nextCheckAt) > now.getTime()
 		? m.trigger_next_try({ time: clockTime(trigger.nextCheckAt, now) })
@@ -96,11 +98,12 @@ export function triggerNotes(triggers: readonly WorkflowTriggerResource[], nodes
 
 /**
  * When to ask the server again, in milliseconds: soon while a trigger is only
- * starting. A workflow whose triggers all wait to be called has none to ask
- * about.
+ * starting. A workflow whose triggers all wait to be called has none listed until
+ * the workspace has used its runs for the month, so it asks now and then.
  */
 export function triggerRefetchInterval(triggers: readonly WorkflowTriggerResource[] | undefined): number | false {
-	if (!triggers || triggers.length === 0) return false;
+	if (!triggers) return false;
+	if (triggers.length === 0) return 60_000;
 	return triggers.some((trigger) => trigger.state === 'starting') ? 2_000 : 10_000;
 }
 

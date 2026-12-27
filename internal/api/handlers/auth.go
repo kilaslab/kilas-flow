@@ -44,6 +44,10 @@ const (
 	// try, and short enough that a flood is shed rather than absorbed. A caller
 	// refused this way is told to retry, which costs the process nothing.
 	passwordCheckBudget = 500 * time.Millisecond
+
+	// maxSignInBody bounds what somebody without a sign-in sends to get one. The longest
+	// name, address and password that are taken fit it, however they are written.
+	maxSignInBody = 32 << 10
 )
 
 // PrincipalResource is what the dashboard needs to render "who am I".
@@ -268,9 +272,10 @@ func (handler *Auth) Register(api huma.API) {
 		Summary: "Sign in",
 		Description: "Exchanges an email and password for a session cookie. " +
 			"The cookie is HttpOnly, so the browser can never read it back.",
-		Tags:        []string{"Auth"},
-		Middlewares: withRequest,
-		Metadata:    sensitiveBody(),
+		Tags:         []string{"Auth"},
+		MaxBodyBytes: maxSignInBody,
+		Middlewares:  withRequest,
+		Metadata:     sensitiveBody(),
 	}, handler.Login)
 
 	huma.Register(api, huma.Operation{

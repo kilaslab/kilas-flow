@@ -269,6 +269,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	service.unwritten.add(run, record.TenantID)
+	service.months.started(record.TenantID)
 	if limit <= 0 {
 		// Of a tenant that may have so many runs at once each counts, waiting or not.
 		run.place = place

@@ -514,7 +514,7 @@ func (handler *Handler) discardUpload(binding repository.WebhookBinding, upload 
 // queueUpload is queueDelivery for a request with files, which are stored
 // already under the ID its run will have.
 func (handler *Handler) queueUpload(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage, upload *chatfiles.Upload) (execution.Record, bool) {
-	if !handler.admitDelivery(w, r, released, binding) {
+	if !handler.admitDelivery(w, r, released, binding) || !handler.admitMonth(w, r, binding) {
 		return execution.Record{}, false
 	}
 	queue := func(ctx context.Context, claim repository.QueuedClaim) (record execution.Record, err error) {

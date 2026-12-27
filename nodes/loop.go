@@ -102,15 +102,6 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	batchSize := 1
-	if size, ok := numericParameter(ir.Parameters, "batchSize"); ok && size >= 1 {
-		batchSize = int(size)
-	}
-	maxIterations := DefaultLoopMaxIterations
-	if max, ok := numericParameter(ir.Parameters, "maxIterations"); ok && max >= 1 {
-		maxIterations = int(max)
-	}
-
 	fields := request.NodeState[ir.ID]
 	if fields == nil {
 		return nil, fmt.Errorf("node %q: loop state is not available in this runtime", ir.Name)
@@ -124,6 +115,14 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		// The body came back: everything it produced is this iteration's
 		// result.
 		state.Collected = append(state.Collected, incoming...)
+	}
+
+	batchSize, maxIterations := 1, DefaultLoopMaxIterations
+	if len(state.Pending) > 0 {
+		var err error
+		if batchSize, maxIterations, err = loopLimits(ir, input, request, fields, returning); err != nil {
+			return nil, err
+		}
 	}
 
 	if len(state.Pending) == 0 {
@@ -157,6 +156,36 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	state.Cursor += size
 	encodeLoopState(fields, state)
 	return workflow.NodeOutput{[]workflow.Item{}, passItems(batch)}, nil
+}
+
+// loopLimits is how many items a batch has, and how many batches there may be. An
+// expression for either is worked out as the loop starts, on the first item of its
+// work, and kept: the items that come back from the body are others.
+func loopLimits(ir workflow.IRNode, input workflow.NodeInput, request engine.Request, fields map[string]any, returning bool) (batchSize, maxIterations int, err error) {
+	authored := ir.Parameters
+	if holdsExpression(authored["batchSize"]) || holdsExpression(authored["maxIterations"]) {
+		if !returning {
+			if ir, err = batchParameters(ir, input, request, loopNode, "batchSize", "maxIterations"); err != nil {
+				return 0, 0, err
+			}
+			fields["batchSize"], fields["maxIterations"] = ir.Parameters["batchSize"], ir.Parameters["maxIterations"]
+		} else if _, kept := fields["batchSize"]; kept {
+			ir.Parameters = map[string]any{"batchSize": fields["batchSize"], "maxIterations": fields["maxIterations"]}
+		} else {
+			// A loop that was waiting when the server was upgraded goes on as it began.
+			return 1, DefaultLoopMaxIterations, nil
+		}
+	}
+	if batchSize, err = countParameter(authored, ir.Parameters, "batchSize", "Batch size", 1, 1); err == nil {
+		maxIterations, err = countParameter(authored, ir.Parameters, "maxIterations", "Maximum iterations", 1, DefaultLoopMaxIterations)
+	}
+	if err == nil {
+		err = validateLoopConfiguration(workflow.Node{Parameters: map[string]any{"maxIterations": float64(maxIterations)}})
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return batchSize, maxIterations, nil
 }
 
 // decodeLoopState reads the state the runner kept for this node. It reports

@@ -62,6 +62,14 @@ describe('localizeServerMessage', () => {
 		expect(localizeServerMessage(failed)).toMatch(/^"Simpan": Item 2: .*nama, telepon/);
 	});
 
+	it('says what to write where a step takes the names of fields', () => {
+		const refused = (todo: string) => localizeServerMessage(`node "Unik" configuration is invalid: "Fields to compare" takes the names of fields, not an expression: ${todo}`);
+		setLocale('id');
+		expect(refused('switch it to Fixed and write No. HP')).toBe('"Unik": Isi dengan nama field, bukan expression: ubah ke Fixed lalu tulis No. HP');
+		expect(refused('write the name itself, such as id')).toBe('"Unik": Isi dengan nama field, bukan expression: tulis nama field-nya, misalnya id');
+		expect(localizeServerMessage('node "Unik": no item has a field called telepon, so there is nothing to compare')).toMatch(/^"Unik": .*telepon/);
+	});
+
 	it('leaves a sentence it does not know whole, the step in front of it included', () => {
 		setLocale('id');
 		for (const text of ['', 'dial tcp: connection refused', 'node "HTTP": item 1: dial tcp: connection refused', 'node "A" configuration is invalid: url must be absolute']) {

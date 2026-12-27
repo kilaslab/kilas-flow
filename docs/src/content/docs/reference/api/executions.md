@@ -347,7 +347,7 @@ Can be missing: `destinationMode`, `destinationNodeId`, `draft`, `input`, `reuse
 
 Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one.
 
-The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
+The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself. A retry that counts towards the month is refused like any such run: Refused with 429 and `monthly_execution_limit_reached` (with `limit`, `used` and `resetsAt` beside the code, and without a Retry-After) when the tenant has used its limits.maxExecutionsPerMonth; nothing is started then.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/retry" \

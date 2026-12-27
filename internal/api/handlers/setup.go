@@ -86,9 +86,10 @@ func (handler *Auth) registerSetup(api huma.API) {
 			"once: afterwards, and for the second of two requests that arrive together, the answer is 409. " +
 			"Except in the first hour of a new server that only this computer can reach, it takes the one-time code that " +
 			"the server prints in its log.",
-		Tags:        []string{"Auth"},
-		Middlewares: withRequest,
-		Metadata:    sensitiveBody(),
+		Tags:         []string{"Auth"},
+		MaxBodyBytes: maxSignInBody,
+		Middlewares:  withRequest,
+		Metadata:     sensitiveBody(),
 	}, handler.CreateOwner)
 }
 

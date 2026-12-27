@@ -44,9 +44,7 @@ var readsMarkedText = nodeTypeSet(
 // be typed there. Most are read once for the whole batch or for no item at
 // all, so there is no item an expression could be about.
 var readsAsWritten = nodeTypeSet(
-	nodes.LimitNodeType, nodes.LoopNodeType, nodes.AggregateNodeType, nodes.SortNodeType, nodes.SplitOutNodeType,
-	nodes.SummarizeNodeType, nodes.RenameKeysNodeType, nodes.CompareDatasetsNodeType, "kilasflow.merge",
-	nodes.WebhookNodeType, nodes.FormTriggerNodeType,
+	nodes.RenameKeysNodeType, nodes.WebhookNodeType, nodes.FormTriggerNodeType,
 	nodes.EmbeddingsNodeType, nodes.AzureOpenAIEmbeddingsNodeType, nodes.CohereEmbeddingsNodeType,
 	nodes.HuggingFaceEmbeddingsNodeType, nodes.MistralCloudEmbeddingsNodeType, nodes.AWSBedrockEmbeddingsNodeType,
 	nodes.GoogleVertexEmbeddingsNodeType,
@@ -56,6 +54,21 @@ var readsAsWritten = nodeTypeSet(
 	nodes.GmailTriggerNodeType, nodes.GoogleDriveTriggerNodeType, nodes.GoogleSheetsTriggerNodeType,
 	nodes.GoogleCalendarTriggerNodeType, nodes.EmailReadImapNodeType, nodes.RssFeedReadTriggerNodeType,
 )
+
+// evaluatedOnce are the parameters, by their top-level key, that a step of the whole
+// batch works out on its first item. What else such a step has, it reads as written:
+// the names of fields, the comparator of a sort.
+var evaluatedOnce = map[string][]string{
+	nodes.LimitNodeType:            {"maxItems", "keep"},
+	nodes.LoopNodeType:             {"batchSize", "maxIterations"},
+	nodes.AggregateNodeType:        {"aggregate", "destinationFieldName"},
+	nodes.SplitOutNodeType:         {"include", "destinationFieldName"},
+	nodes.SortNodeType:             {"type"},
+	nodes.SummarizeNodeType:        {"separator"},
+	nodes.CompareDatasetsNodeType:  {"resolve"},
+	nodes.RemoveDuplicatesNodeType: {"operation", "compare", "logic", "scope", "historySize", "dedupeValue", "incrementalDedupeValue", "dateDedupeValue"},
+	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch"},
+}
 
 func nodeTypeSet(types ...string) map[string]bool {
 	set := make(map[string]bool, len(types))
@@ -68,6 +81,9 @@ func nodeTypeSet(types ...string) map[string]bool {
 // keptAsWritten reports a parameter, by its top-level key, that the node reads
 // without evaluating it.
 func keptAsWritten(converted workflow.Node, key string) bool {
+	if evaluated, known := evaluatedOnce[converted.Type]; known {
+		return !slices.Contains(evaluated, key)
+	}
 	switch {
 	case readsAsWritten[converted.Type]:
 		return true
@@ -77,8 +93,6 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 		return true
 	case converted.Type == nodes.DocumentLoaderNodeType:
 		return key != "text" && key != "metadata"
-	case converted.Type == nodes.RemoveDuplicatesNodeType:
-		return key == "fieldsToCompare" || key == "fieldsToExclude"
 	case converted.Type == nodes.TextClassifierNodeType:
 		// The categories are the node's outputs, so they are read once, before
 		// any item.

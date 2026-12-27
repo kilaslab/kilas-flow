@@ -122,6 +122,9 @@ func readRenameRows(value any) ([]renameRow, error) {
 		if !ok {
 			return nil, fmt.Errorf("keys.key must be a list of rename rows")
 		}
+		if err := refuseMarker("A key to rename", fields["currentKey"]); err != nil {
+			return nil, err
+		}
 		rows = append(rows, renameRow{
 			current: strings.TrimSpace(textOf(fields["currentKey"])),
 			renamed: strings.TrimSpace(textOf(fields["newKey"])),
@@ -162,6 +165,9 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 		return nil, fmt.Errorf("node %q: a rename needs at least one key to rename", ir.Name)
 	}
 
+	for index := range rows {
+		rows[index].current = fieldName(rows[index].current, input["main"])
+	}
 	renamed := make([]workflow.Item, 0, len(input["main"]))
 	for _, item := range input["main"] {
 		// cloneItem keeps the binary attachments and the provenance: a renamed
@@ -188,7 +194,13 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 
 // lookupPath reads a dotted path and says whether it was there, which a nil
 // result cannot: a field holding null exists and is renamed like any other.
+//
+// A field whose own name has the dot comes first, as in n8n: the column "No. HP"
+// of a spreadsheet is that field, not " HP" inside an object "No".
 func lookupPath(object map[string]any, path string) (any, bool) {
+	if value, found := object[path]; found || !strings.Contains(path, ".") {
+		return value, found
+	}
 	current := any(object)
 	for _, segment := range strings.Split(path, ".") {
 		next, ok := current.(map[string]any)
@@ -206,8 +218,14 @@ func lookupPath(object map[string]any, path string) (any, bool) {
 
 // setPath writes a value at a dotted path, creating the objects on the way. An
 // intermediate that is not an object is replaced by one: the caller asked for
-// a value at that path, and a path through a string has no other reading.
+// a value at that path, and a path through a string has no other reading. A field
+// that has the whole path as its name is the one that is written, as lookupPath
+// reads it.
 func setPath(object map[string]any, path string, value any) error {
+	if _, found := object[path]; found {
+		object[path] = value
+		return nil
+	}
 	if strings.Count(path, ".") >= maxPathDepth {
 		return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
 	}
@@ -233,6 +251,10 @@ const maxPathDepth = 1000
 // unsetPath removes the value at a dotted path and leaves the objects that held
 // it, empty or not, where they are.
 func unsetPath(object map[string]any, path string) {
+	if _, found := object[path]; found {
+		delete(object, path)
+		return
+	}
 	segments := strings.Split(path, ".")
 	current := object
 	for _, segment := range segments[:len(segments)-1] {
@@ -310,6 +332,7 @@ func compareDatasetsNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     CompareDatasetsExecutorID,
 		Validate:       validateCompareDatasetsConfiguration,
+		ValidateNew:    validateCompareDatasetsNames,
 		// Each side is compared with the whole of the other: handed one item
 		// at a time, nothing would ever have a partner.
 		WholeBatch: true,
@@ -326,6 +349,11 @@ func readComparePairs(value any) ([]comparePair, error) {
 	}
 	pairs := make([]comparePair, 0, len(rows))
 	for index, row := range rows {
+		for _, side := range []string{"field1", "field2"} {
+			if err := refuseMarker("A field to match", row[side]); err != nil {
+				return nil, err
+			}
+		}
 		pair := comparePair{a: strings.TrimSpace(textOf(row["field1"])), b: strings.TrimSpace(textOf(row["field2"]))}
 		if pair.a == "" || pair.b == "" {
 			return nil, fmt.Errorf("fields to match %d needs a field name on both inputs", index+1)
@@ -337,10 +365,10 @@ func readComparePairs(value any) ([]comparePair, error) {
 
 // compareOptions reads the options collection. A missing or malformed one is
 // the defaults.
-func compareOptions(parameters map[string]any) (skip []string, dotNotation bool) {
+func compareOptions(parameters map[string]any, streams ...[]workflow.Item) (skip []string, dotNotation bool) {
 	options, _ := parameters["options"].(map[string]any)
 	if text, ok := options["skipFields"].(string); ok {
-		skip = splitFieldList(text)
+		skip = fieldNames(text, streams...)
 	}
 	disabled, _ := options["disableDotNotation"].(bool)
 	return skip, !disabled
@@ -368,6 +396,25 @@ func validateCompareDatasetsConfiguration(n workflow.Node) error {
 		return fmt.Errorf("resolve %q is not supported", resolve)
 	}
 	return nil
+}
+
+func validateCompareDatasetsNames(n workflow.Node) error {
+	if expression.IsExpression(n.Parameters["mergeByFields"]) {
+		return nil
+	}
+	pairs, err := readComparePairs(n.Parameters["mergeByFields"])
+	if err != nil {
+		return err
+	}
+	for _, pair := range pairs {
+		for _, name := range []string{pair.a, pair.b} {
+			if err := refuseExpression("A field to match", name); err != nil {
+				return err
+			}
+		}
+	}
+	options, _ := n.Parameters["options"].(map[string]any)
+	return refuseExpression("Fields to skip comparing", options["skipFields"])
 }
 
 // compareKey renders the values of the fields an item is matched on, or false
@@ -413,8 +460,12 @@ func removeCompareField(object map[string]any, field string, dotNotation bool) {
 // is "in A only"; what is left of B is "in B only". Ordering is A's order for
 // the first three outputs and B's for the last, so the result never depends on
 // map iteration.
-func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ir, err := batchParameters(ir, input, request, compareDatasetsNode, "resolve")
+	if err != nil {
 		return nil, err
 	}
 	if err := validateCompareDatasetsConfiguration(workflow.Node{Parameters: ir.Parameters}); err != nil {
@@ -424,13 +475,14 @@ func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workf
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	skip, dotNotation := compareOptions(ir.Parameters)
+	skip, dotNotation := compareOptions(ir.Parameters, input[CompareInputA], input[CompareInputB])
 	resolve := defaultString(textOf(ir.Parameters["resolve"]), CompareResolveBoth)
 
 	fieldsA := make([]string, len(pairs))
 	fieldsB := make([]string, len(pairs))
 	for index, pair := range pairs {
-		fieldsA[index], fieldsB[index] = pair.a, pair.b
+		pairs[index] = comparePair{fieldName(pair.a, input[CompareInputA]), fieldName(pair.b, input[CompareInputB])}
+		fieldsA[index], fieldsB[index] = pairs[index].a, pairs[index].b
 	}
 
 	itemsA, itemsB := input[CompareInputA], input[CompareInputB]

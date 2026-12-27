@@ -9,6 +9,7 @@
 import * as m from '#lib/paraglide/messages.js';
 
 import { expressionFunctions, expressionRoots } from './expression-grammar';
+import { childPath } from './run-data';
 
 export interface CompletionCandidate {
 	/** What the editor inserts. */
@@ -43,7 +44,9 @@ export function expressionCompletions(
 	const roots = expressionRoots();
 	const functions = expressionFunctions();
 	const needle = prefix.trim().toLowerCase();
-	const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
+	// `$json.no` finds `$json["No. HP"]` too: whoever types the dot does not know yet
+	// that this name needs the brackets.
+	const matches = (text: string) => [text, text.replaceAll('["', '.')].some((form) => form.toLowerCase().includes(needle));
 	const take = (candidates: CompletionCandidate[]) =>
 		needle ? candidates.filter((candidate) => matches(candidate.insert)) : candidates.slice(0, 8);
 
@@ -55,7 +58,7 @@ export function expressionCompletions(
 		detail: m.properties_suggest_node()
 	}));
 	const fieldCandidates = (options.fieldPaths ?? []).map((path) => ({
-		insert: ` $json.${path} `,
+		insert: path.startsWith('[') ? ` $json${path} ` : ` $json.${path} `,
 		detail: m.properties_suggest_field()
 	}));
 	const functionCandidates = functions.map((name) => ({ insert: CONSTRUCTORS.has(name) ? `new ${name}()` : `${name}()`, detail: m.properties_suggest_function() }));
@@ -99,8 +102,8 @@ export function acceptCompletion(template: string, caret: number, prefix: string
 }
 
 /**
- * Pulls dotted `$json` paths out of a JSON value for completions, one level
- * plus one nested level deep. Deeper shapes stay explorable through the
+ * Pulls `$json` paths out of a JSON value for completions, one level plus one
+ * nested level deep, with a name such as "No. HP" in brackets. Deeper shapes stay explorable through the
  * input pane; the completion list is a shortcut, not a schema browser.
  */
 export function fieldPathsFromValue(value: unknown): string[] {
@@ -108,10 +111,11 @@ export function fieldPathsFromValue(value: unknown): string[] {
 	const paths: string[] = [];
 	for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
 		if (!key) continue;
-		paths.push(key);
+		const path = childPath('', key);
+		paths.push(path);
 		if (nested !== null && typeof nested === 'object' && !Array.isArray(nested)) {
 			for (const inner of Object.keys(nested as Record<string, unknown>)) {
-				if (inner) paths.push(`${key}.${inner}`);
+				if (inner) paths.push(childPath(path, inner));
 			}
 		}
 	}

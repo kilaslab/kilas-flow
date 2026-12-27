@@ -35,6 +35,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -673,6 +674,28 @@ func (site endpointSite) overTheWire(t *testing.T) (address string, stop func())
 	server := httptest.NewServer(shutdown.Release(stopping, site.router))
 	t.Cleanup(server.Close)
 	return server.URL + site.base, func() { cancel(shutdown.Cause(time.Now(), 5*time.Second)) }
+}
+
+// Where connections receive only a little (see inbound), one that brings a large file gets
+// more and ends with its answer. One that brings a small file stays.
+func TestTheConnectionOfALargeUploadEndsWithIt(t *testing.T) {
+	site := newUploadSite(t, webhook.Limits{}, 1<<20)
+	site.takes(t, "/files", map[string]any{"responseMode": "immediate"})
+	server := httptest.NewUnstartedServer(site.router)
+	inbound.Bound(server.Config, 64<<10)
+	server.Start()
+	t.Cleanup(server.Close)
+	for size, ends := range map[int]bool{200_000: true, 1: false} {
+		response, err := http.Post(server.URL+site.base+"/files", "application/octet-stream", strings.NewReader(strings.Repeat("x", size)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusOK || response.Close != ends {
+			t.Errorf("%d bytes: %s, and the connection ends = %t, want %t", size, response.Status, response.Close, ends)
+		}
+	}
 }
 
 // The files are on the disk before the request has ended, so no large one is
