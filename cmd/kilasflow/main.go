@@ -829,7 +829,7 @@ func run(args []string) error {
 		log.Debug("the heap may take more memory than it needs", "mebibytes", roomy>>20)
 	}
 	history := liveHistory(memory)
-	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: history, QuietBytes: history})
+	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: history, QuietBytes: 1})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
 	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)

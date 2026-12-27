@@ -80,6 +80,8 @@ type Event struct {
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
 	Redacted execution.Redacted `json:"-"`
+	// taken says that somebody read the event, live or in a replay.
+	taken bool
 }
 
 // BrokerOptions tunes fan-out and retention.
@@ -121,7 +123,7 @@ const (
 	defaultBufferBytes        = 16 << 20
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20
-	defaultQuietBytes         = 64 << 20
+	defaultQuietBytes         = 1
 	defaultIdleRetention      = time.Hour
 	// largestData is the most data an event has. The history of a run keeps its
 	// latest event whatever its size, and each subscriber its queue, so a run
@@ -276,6 +278,7 @@ func (broker *Broker) Publish(event Event) {
 	}
 	current.lastID++
 	event.ID = current.lastID
+	event.taken = len(current.subscribers) > 0
 	current.history = append(current.history, event)
 	broker.leaveQuiet(current)
 	current.spare += spareData(event)
@@ -328,10 +331,10 @@ func (broker *Broker) open(key streamKey) *stream {
 
 // spareData is how much of an event's data its history can do without: all of
 // it, unless it is small. The run's record has it, and an event of another
-// process never had it. The answer to a webhook's caller is kept, because the
-// caller may start to read only after it was given.
+// process never had it. The answer to a webhook's caller is kept until somebody
+// took it, because the caller may start to read only after it was given.
 func spareData(event Event) int {
-	if len(event.Data) <= smallData || event.Type == WebhookResponse {
+	if len(event.Data) <= smallData || event.Type == WebhookResponse && !event.taken {
 		return 0
 	}
 	return len(event.Data)
@@ -481,10 +484,17 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 	if afterID > current.lastID {
 		afterID = 0
 	}
+	broker.leaveQuiet(current)
 	replay := make([]Event, 0, len(current.history))
-	for _, event := range current.history {
+	for index := range current.history {
+		event := &current.history[index]
 		if event.ID > afterID {
-			replay = append(replay, event)
+			replay = append(replay, *event)
+			if !event.taken {
+				current.spare -= spareData(*event)
+				event.taken = true
+				current.spare += spareData(*event)
+			}
 		}
 	}
 	// Retained IDs are consecutive, so a replay whose first event is not the
@@ -503,7 +513,6 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 		subscription.events <- event
 	}
 	current.subscribers[subscription] = struct{}{}
-	broker.leaveQuiet(current)
 	return subscription
 }
 

@@ -26,7 +26,7 @@ func sizes(broker *Broker, id string, after uint64) []int {
 	subscription.Close()
 	var found []int
 	for event := range subscription.Events() {
-		if event.DataOmitted != (event.Type == NodeCompleted && len(event.Data) == 0) {
+		if event.DataOmitted != ((event.Type == NodeCompleted || event.Type == WebhookResponse) && len(event.Data) == 0) {
 			panic("an event says that its data was left out when it was not, or the other way round")
 		}
 		found = append(found, len(event.Data))
@@ -163,6 +163,31 @@ func TestAnAnswerKeepsItsData(t *testing.T) {
 	broker.check(t)
 	if got := sizes(broker, "run", 0); got[0] != 5000 {
 		t.Errorf("the answer replays %d bytes, want 5000", got[0])
+	}
+}
+
+// Once a caller has read the answer it counts as the rest does: a run that answers
+// and then waits for days must not keep it.
+func TestAnAnswerSomebodyReadIsLetGo(t *testing.T) {
+	t.Parallel()
+	broker := NewBroker(BrokerOptions{QuietBytes: 2000})
+	answer := func(id string) {
+		broker.Publish(Event{TenantID: "t", ExecutionID: id, Type: WebhookResponse, Data: dataOf(5000)})
+	}
+	// One caller reads before the answer, the other after it.
+	early := broker.Subscribe("t", "early", 0)
+	answer("early")
+	answer("late")
+	late := broker.Subscribe("t", "late", 0)
+	for name, caller := range map[string]*Subscription{"early": early, "late": late} {
+		if event := <-caller.Events(); len(event.Data) != 5000 {
+			t.Errorf("the %s caller got %d bytes, want 5000", name, len(event.Data))
+		}
+		caller.Close()
+		broker.check(t)
+		if got := sizes(broker, name, 0); fmt.Sprint(got) != fmt.Sprint([]int{0}) {
+			t.Errorf("after its caller left %s replays %v, want the event without its data", name, got)
+		}
 	}
 }
 
