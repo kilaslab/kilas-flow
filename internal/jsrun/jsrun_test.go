@@ -325,6 +325,9 @@ func TestInvalidReturnsAreNamedErrors(t *testing.T) {
 		"return [1]":                "item 0 is a number",
 		"return [{ json: [1, 2] }]": "json that is a list",
 		"return [{ json: 'text' }]": "json that is a string",
+		"return new Date()":         "the returned value becomes a string as JSON, as a date does",
+		"return [{ a: 1 }, { json: DateTime.now() }]": "item 1 becomes a string as JSON",
+		"return [{ toJSON() { return [1] } }]":        "item 0 becomes a list as JSON",
 	}
 	for source, want := range cases {
 		_, err := runAll(t, newRunner(), source, nil)
@@ -332,6 +335,10 @@ func TestInvalidReturnsAreNamedErrors(t *testing.T) {
 			t.Errorf("%q: error = %v, want ErrInvalidReturn saying %q", source, err, want)
 		}
 	}
+}
+
+func TestAnObjectThatWritesItselfAsAnotherIsAnItem(t *testing.T) {
+	expectJSON(t, "return [{ toJSON() { return { a: 1 } } }]", map[string]any{"a": float64(1)})
 }
 
 func TestErrorsReportTheUsersOwnLine(t *testing.T) {
@@ -361,6 +368,23 @@ func TestAThrownNonErrorIsReportedAsItsString(t *testing.T) {
 	var script *jsrun.ScriptError
 	if !errors.As(err, &script) || script.Message != "boom" || script.Name != "" {
 		t.Fatalf("Run() error = %#v, want the thrown string", err)
+	}
+}
+
+func TestAThrownObjectIsReportedByItsMessage(t *testing.T) {
+	for source, want := range map[string]string{
+		"throw { message: 'no stock', code: 7 }":               "no stock",
+		"await Promise.reject({ message: 'no stock' })":        "no stock",
+		"throw { code: 7 }":                                    "[object Object]",
+		"throw { message: 5 }":                                 "[object Object]",
+		"throw { get message() { throw 1 } }":                  "the code threw a value that cannot be shown as text",
+		"throw { message: '', toString() { return 'other' } }": "other",
+	} {
+		_, err := runAll(t, newRunner(), source, nil)
+		var script *jsrun.ScriptError
+		if !errors.As(err, &script) || script.Message != want {
+			t.Errorf("%s: error = %v, want %q", source, err, want)
+		}
 	}
 }
 
