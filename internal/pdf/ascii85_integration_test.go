@@ -33,7 +33,7 @@ func TestReadASCII85FlateChainedStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, _, err := Text(file, Limits{})
+	text, err := Text(file, Limits{})
 	if err != nil {
 		t.Fatalf("Text: %v", err)
 	}

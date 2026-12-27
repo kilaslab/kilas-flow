@@ -114,7 +114,7 @@ func (meter *meter) check() {
 	if more <= 0 || meter.Grow == nil {
 		return
 	}
-	more = max(more, growAtOnce)
+	more = max(more, growAtOnce, meter.asked/8)
 	if err := meter.Grow(more); err != nil {
 		meter.over = err
 		panic(stopped{err})
@@ -151,12 +151,10 @@ func (meter *meter) since(before int64) {
 	}
 }
 
-// Text is the text of all pages of a file, one below the other. asked is how much Grow
-// was asked for, the text included. An error of the limits comes back as it is.
-func Text(file []byte, limits Limits) (text string, asked int64, err error) {
+// Text is the text of all pages of a file, one below the other. An error of the limits comes back as it is.
+func Text(file []byte, limits Limits) (text string, err error) {
 	meter := newMeter(limits)
 	defer func() {
-		asked = meter.asked - growAtOnce
 		if meter.over != nil {
 			err = meter.over
 		}
@@ -164,7 +162,7 @@ func Text(file []byte, limits Limits) (text string, asked int64, err error) {
 	defer recoverTo(&err, func() { text = "" })
 	reader, err := newReader(bytes.NewReader(file), int64(len(file)), nil, meter)
 	if err != nil {
-		return "", 0, &OpenError{err}
+		return "", &OpenError{err}
 	}
 	var all strings.Builder
 	missing := 0
@@ -181,10 +179,10 @@ func Text(file []byte, limits Limits) (text string, asked int64, err error) {
 			all.WriteByte('\n')
 		}
 		if err := page.text(&all); err != nil {
-			return "", 0, fmt.Errorf("page %d has no readable text layer: %w", number, err)
+			return "", fmt.Errorf("page %d has no readable text layer: %w", number, err)
 		}
 	}
-	return strings.TrimSpace(all.String()), 0, nil
+	return strings.TrimSpace(all.String()), nil
 }
 
 // OpenError is that a file is no PDF that can be read.

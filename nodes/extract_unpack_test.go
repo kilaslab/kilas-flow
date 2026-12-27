@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -160,4 +161,24 @@ func TestExtractNamesAPDFThatUnpacksToTooMuch(t *testing.T) {
 	if _, _, err := extractPDFText(ctx, PackedPDF("BT /F 1 Tf "+strings.Repeat(line, 500))); !errors.Is(err, context.Canceled) {
 		t.Errorf("ended with %v", err)
 	}
+}
+
+// Runs that read a PDF at the same time wait for each other, and none is refused.
+func TestExtractWaitsForOthersThatReadAPDF(t *testing.T) {
+	const letters = 27 * 200_000
+	file := PackedPDF("BT /F 1 Tf " + strings.Repeat("(this is a line of much text) Tj ", letters/27))
+	pool := runmemory.New(20<<20, false) // Room for one, and not for two.
+	var runs sync.WaitGroup
+	for range 6 {
+		runs.Go(func() {
+			account := pool.Account()
+			defer account.Close()
+			ctx, step := runmemory.Begin(t.Context(), account)
+			defer step.End()
+			if text, _, err := extractPDFText(ctx, file); err != nil || len(text) != letters {
+				t.Errorf("read %d letters: %v", len(text), err)
+			}
+		})
+	}
+	runs.Wait()
 }

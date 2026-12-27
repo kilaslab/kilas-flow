@@ -69,7 +69,7 @@ func xrefStream(entries, content string) []byte {
 var errFull = errors.New("the memory is full")
 
 // read reads file with room bytes, and fails when it takes much more than that.
-func read(t *testing.T, file []byte, room int64) (string, int64, error) {
+func read(t *testing.T, file []byte, room int64) (string, error) {
 	t.Helper()
 	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
 	defer stop()
@@ -94,7 +94,7 @@ func read(t *testing.T, file []byte, room int64) (string, int64, error) {
 	}()
 	left := room
 	started := time.Now()
-	text, asked, err := Text(file, Limits{GoOn: ctx.Err, Grow: func(bytes int64) error {
+	text, err := Text(file, Limits{GoOn: ctx.Err, Grow: func(bytes int64) error {
 		if left < bytes {
 			return errFull
 		}
@@ -111,10 +111,7 @@ func read(t *testing.T, file []byte, room int64) (string, int64, error) {
 	if grew := int64(highest) - int64(before.HeapAlloc); grew > 3*room+24<<20 {
 		t.Errorf("took %d MB with room for %d MB", grew>>20, room>>20)
 	}
-	if asked != room-left {
-		t.Errorf("says it asked for %d, asked for %d", asked, room-left)
-	}
-	return text, asked, err
+	return text, err
 }
 
 func TestTextTakesNoMoreThanItMay(t *testing.T) {
@@ -169,7 +166,7 @@ func TestTextTakesNoMoreThanItMay(t *testing.T) {
 		"a far object in a table":  {bytes.Replace(file("", catalog, onePage), []byte("xref\n0 3\n"), []byte("xref\n8000000 3\n"), 1), true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := read(t, tried.file, room)
+			_, err := read(t, tried.file, room)
 			if tried.full && !errors.Is(err, errFull) {
 				t.Errorf("ended with %v, not with the memory", err)
 			}
@@ -224,7 +221,7 @@ func TestTextStopsWhenItIsTold(t *testing.T) {
 		"text":           flate("BT /F 1 Tf " + strings.Repeat("(a) Tj ", 1<<20)),
 		"packed nothing": nested(hollow, 3),
 	} {
-		_, _, err := Text(file("", catalog, onePage, page, content, font), Limits{GoOn: ctx.Err})
+		_, err := Text(file("", catalog, onePage, page, content, font), Limits{GoOn: ctx.Err})
 		if err != context.Canceled {
 			t.Errorf("%s ended with %v", name, err)
 		}
@@ -251,7 +248,7 @@ func TestTextOfPages(t *testing.T) {
 		}
 	}
 	objects[1] = fmt.Sprintf("<< /Type /Pages /Count %d /Kids [%s] >>", pages, strings.Join(kids, " "))
-	text, _, err := read(t, file("", objects...), 16<<20)
+	text, err := read(t, file("", objects...), 16<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +268,8 @@ func TestTextOfManyPagesIsRead(t *testing.T) {
 	}
 	objects[1] += kids.String() + "] >>"
 	started := time.Now()
-	text, asked, err := Text(file("", objects...), Limits{Grow: func(int64) error { return nil }})
+	asked := int64(0)
+	text, err := Text(file("", objects...), Limits{Grow: func(bytes int64) error { asked += bytes; return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -453,20 +453,18 @@ const pdfMaxMemory = 8 * extractMaxFileBytes
 // extractPDFText is the text layer of a PDF, which says itself how far it unpacks. asked
 // is the memory that the text has from the step.
 func extractPDFText(ctx context.Context, payload []byte) (text string, asked int64, err error) {
-	text, taken, err := pdf.Text(payload, pdf.Limits{
-		GoOn: ctx.Err,
-		Grow: func() func(int64) error {
-			room := int64(pdfMaxMemory)
-			return func(bytes int64) error {
-				if room -= bytes; room < 0 {
-					return fmt.Errorf("the PDF unpacks to more text than can be read from one file; split it into smaller files")
-				}
-				return runmemory.Gather(ctx, bytes)
+	memory := &stepMemory{ctx: ctx}
+	err = memory.holding(func() (err error) {
+		text, err = pdf.Text(payload, pdf.Limits{GoOn: ctx.Err, Grow: func(bytes int64) error {
+			if memory.held+bytes > pdfMaxMemory {
+				return fmt.Errorf("the PDF unpacks to more text than can be read from one file; split it into smaller files")
 			}
-		}(),
+			return memory.take(bytes)
+		}})
+		return err
 	})
-	asked = min(taken, int64(len(text))*5/4)
-	runmemory.Return(ctx, taken-asked)
+	asked = min(memory.asked, int64(len(text))*5/4)
+	runmemory.Return(ctx, memory.asked-asked)
 	var unreadable *pdf.OpenError
 	if errors.As(err, &unreadable) {
 		return "", 0, fmt.Errorf("the PDF could not be opened (text-layer PDFs only; scanned pages need OCR, which this node does not run): %w", unreadable.Unwrap())

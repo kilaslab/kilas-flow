@@ -52,7 +52,7 @@ func TestUnterminatedArrayTerminates(t *testing.T) {
 	go func() {
 		defer close(done)
 		// The extracted text is irrelevant; the call just has to return.
-		_, _, _ = Text(data, Limits{})
+		_, _ = Text(data, Limits{})
 	}()
 
 	select {
