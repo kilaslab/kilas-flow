@@ -200,6 +200,10 @@ func TestResumeTokenIsSingleUseWithDistinctRefusals(t *testing.T) {
 	if _, _, err := store.ResumeWait(ctx, "", hash, json.RawMessage(`{}`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) {
 		t.Errorf("second ResumeWait() = %v, want ErrWaitConsumed", err)
 	}
+	// Whoever has the link may ask again and again, and an answer can be large.
+	if again, err := store.FindWaitByToken(ctx, hash); err != nil || again.ConsumedAt == nil || len(again.ResumeOutput) != 0 {
+		t.Errorf("FindWaitByToken() after the answer = %+v, %v; want it consumed, and its answer left in the database", again, err)
+	}
 
 	if _, err := store.FindWaitByToken(ctx, repository.HashWaitToken("no-such-token")); !errors.Is(err, repository.ErrWaitNotFound) {
 		t.Errorf("unknown token = %v, want ErrWaitNotFound", err)

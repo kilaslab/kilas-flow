@@ -291,13 +291,14 @@ func keepDeliveries(tx *gorm.DB, tenantID, executionID string, until time.Time) 
 
 // FindWaitByToken loads a wait by its token hash for the info surface. The
 // caller strips the checkpoint before responding: it is run data, and the
-// info call is answered to whoever holds the token link.
+// info call is answered to whoever holds the token link. The answer it was given
+// stays in the database, since it can be large and nobody here looks at it.
 func (store *GORMExecutionStore) FindWaitByToken(ctx context.Context, tokenHash string) (Wait, error) {
 	if tokenHash == "" {
 		return Wait{}, ErrWaitNotFound
 	}
 	var model executionWaitModel
-	if err := store.db.WithContext(ctx).Omit("checkpoint").Where("token_hash = ?", tokenHash).First(&model).Error; err != nil {
+	if err := store.db.WithContext(ctx).Omit("checkpoint", "resume_output").Where("token_hash = ?", tokenHash).First(&model).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return Wait{}, ErrWaitNotFound
 		}
@@ -384,7 +385,7 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 	var wait executionWaitModel
 	var queued executionModel
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit("checkpoint").Where("token_hash = ?", tokenHash).First(&wait).Error; err != nil {
+		if err := tx.Omit("checkpoint", "resume_output").Where("token_hash = ?", tokenHash).First(&wait).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrWaitNotFound
 			}
