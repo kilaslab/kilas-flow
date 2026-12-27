@@ -422,6 +422,108 @@ def uploads(pod):
     return {"upload": l.line(), "failed": failed(), "bad": set(l.status) != {200}}
 
 
+def sent_in(pod, files, nodes, callers, seconds=25):
+    """a file sent to an endpoint again and again by so many callers, and worked on by the nodes"""
+    _, up = save(doc("in", [n("in", "apiEndpoint", {"method": "POST", "version": "v1", "path": "/in" + str(time.time_ns()), "authentication": "none", "responseMode": "lastNode", "options": {}}), *nodes, sets("a", got=True)]))
+    out = {}
+    for name, blob in files.items():
+        for many in callers:
+            l, top = Load(), None; end = time.time() + seconds; pod.top = 0; had = pod.restarts()
+            def send():
+                c = Client(timeout=120)
+                while time.time() < end:
+                    t = time.time()
+                    try: st, x = c("POST", up, blob, {"content-type": "application/octet-stream"})
+                    except Exception as e: st, x = type(e).__name__, str(e); time.sleep(0.3)
+                    with l.lock:
+                        l.status[st] += 1; l.took.append(time.time() - t)
+                        if st != 200: l.example.setdefault(str(st), x[:300])
+            T = [threading.Thread(target=send) for _ in range(many)]
+            for t in T: t.start()
+            for t in T: t.join()
+            ready(); out[f"{name} x{many}"] = {**{k: v for k, v in l.line().items() if k in ("answers", "p50", "max", "example")}, "peak": pod.top, "ended": pod.restarts() - had, "why": failed()[1][:200]}
+    return out
+
+
+class Mail(__import__("socketserver").StreamRequestHandler):
+    """a mail server that keeps nothing"""
+    def handle(self):
+        say = lambda x: self.wfile.write(x.encode() + b"\r\n"); say("220 mail")
+        while line := self.rfile.readline():
+            c = line[:4].upper()
+            if c == b"DATA":
+                say("354 go on")
+                while self.rfile.readline() not in (b".\r\n", b""): pass
+                say("250 ok")
+            elif c == b"QUIT": say("221 bye"); return
+            else: say("250 ok")
+
+
+@scenario
+def files_out(pod):
+    """files of 10 and 24 MB written, mailed, transcribed, and pictures for a model, one after another and four at once"""
+    import socketserver
+    class Mails(socketserver.ThreadingTCPServer): allow_reuse_address = daemon_threads = True
+    mail = Mails(("0.0.0.0", PORT + 7), Mail); threading.Thread(target=mail.serve_forever, daemon=True).start()
+    def cred(kind, fields): return {kind: api("POST", "/credentials", {"name": kind, "type": kind, "fields": fields, "allowedDomains": [HOST]})["id"]}
+    key = cred("openAiApi", {"apiKey": "none"}); out = {}
+    steps = {"write": ("application/octet-stream", (10, 24, 40), n("w", "readWriteFile", {"operation": "write", "fileName": "/f.bin", "dataPropertyName": "data"})),
+             "email": ("application/pdf", (5, 10), n("m", "emailSend", {"fromEmail": "a@x.test", "toEmail": "b@x.test", "subject": "s", "text": "t", "options": {"fileAttachments": "data"}}, credentials=cred("smtp", {"host": HOST, "port": str(PORT + 7), "secure": "false"}))),
+             "audio": ("audio/mpeg", (10, 24), n("t", "openAi", {"resource": "audio", "operation": "transcribe", "modelId": "whisper-1", "baseUrl": f"{STUBURL}/x"}, credentials=key)),
+             "picture": ("image/jpeg", (5,), n("p", "openAi", {"resource": "image", "operation": "analyze", "text": "x", "modelId": "m", "baseUrl": f"{STUBURL}/model"}, credentials=key))}
+    for name, (kind, sizes, step) in steps.items():
+        _, up = save(doc("in", [n("in", "apiEndpoint", {"method": "POST", "version": "v1", "path": "/in" + str(time.time_ns()), "authentication": "none", "responseMode": "lastNode", "options": {}}), step, sets("got", got=True)]))
+        for mb in sizes:
+            blob = os.urandom((mb << 20) - 1000)
+            for many, each in ((1, 3), (4, 3)):
+                l = Load(); pod.top = 0; had = pod.restarts()
+                def send():
+                    c = Client(timeout=60)
+                    for _ in range(each):
+                        t = time.time()
+                        try: st, x = c("POST", up, blob, {"content-type": kind})
+                        except Exception as e: st, x = type(e).__name__, str(e); time.sleep(0.3)
+                        with l.lock:
+                            l.status[st] += 1; l.took.append(time.time() - t)
+                            if st != 200: l.example.setdefault(str(st), x[:300])
+                T = [threading.Thread(target=send) for _ in range(many)]
+                for t in T: t.start()
+                for t in T: t.join()
+                ready(); out[f"{name} {mb} MB x{many}"] = {**{k: v for k, v in l.line().items() if k in ("answers", "p50", "max", "example")}, "peak": pod.top, "ended": pod.restarts() - had, "why": failed()[1][:200]}
+    mail.shutdown(); mail.server_close()
+    return out
+
+
+@scenario
+def pictures(pod):
+    """photos of a phone and a screenshot made smaller, one after another and four at once"""
+    import io; from PIL import Image
+    def photo(w, h, f):
+        small = Image.effect_noise((w // 16, h // 16), 60).convert("RGB").resize((w, h)); b = io.BytesIO(); small.save(b, f, quality=85); return b.getvalue()
+    files = {"2 megapixels": photo(1600, 1200, "JPEG"), "12 megapixels": photo(4032, 3024, "JPEG")}
+    return sent_in(pod, files, [n("e", "editImage", {"operation": "resize", "width": 800, "height": 800})], (1, 4), 15)
+
+
+@scenario
+def archives(pod):
+    """a ZIP archive with three files of 15 MB, unpacked, one after another and four at once"""
+    import io, zipfile
+    b = io.BytesIO(); z = zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED)
+    for i in range(3): z.writestr(f"f{i}.csv", (f"{i},name,some text\n" * 850000)[:15 << 20])
+    z.close(); return sent_in(pod, {"zip": b.getvalue()}, [n("e", "compression", {"operation": "decompress"})], (1, 4), 15)
+
+
+@scenario
+def spreadsheets(pod):
+    """an Excel file with 5,000 and one with 30,000 rows, read, one after another and four at once"""
+    import io, openpyxl
+    def book(rows):
+        w = openpyxl.Workbook(write_only=True); s = w.create_sheet("a"); s.append(["sku", "qty", "name", "note"])
+        for i in range(rows): s.append([f"sku-{i}", i, f"product {i}", "x" * 40])
+        b = io.BytesIO(); w.save(b); return b.getvalue()
+    return sent_in(pod, {"5,000 rows": book(5000), "30,000 rows": book(30000)}, [n("e", "extractFromFile", {"operation": "xlsx"}), n("l", "limit", {"maxItems": 1})], (1, 4), 15)
+
+
 @scenario
 def csvs(pod):
     """a CSV of 5,000 rows made by a script, written and read again, four at once"""
@@ -717,6 +819,145 @@ def children(pod):
 
 
 @scenario
+def dense_bodies(pod):
+    """webhooks of just under 1 MB made of very many small values, ten at once, at the default limits"""
+    _, p = save(doc("dense", [hook("d"), sets("a", key=ex("$json.body.key")), js("n", "return [{json: {n: items[0].json.body.v.length}}]")])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    b = Load().go(s, 2, 30, rate=10); out = {}
+    for name, v, k in (("numbers", [1] * 330000, 330000), ("objects", [{"a": i % 10} for i in range(95000)], 95000)):
+        rows = json.dumps({"key": "k", "v": v}, separators=(",", ":")).encode(); pod.top = 0
+        out[name] = {"mb": round(len(rows) / 1e6, 2), **Load().go(p, 10, 14, body=lambda _: rows, check=lambda t, _: str(k) in t, timeout=120).join().line(), "peak": pod.top}
+    b.join(); return {**out, "small": b.line(), "failed": failed(), "bad": set(b.status) != {200}}
+
+
+@scenario
+def big_answers(pod):
+    """a service that answers with 5 MB of JSON, 20,000 rows, read by three runs at once, at the default limits"""
+    _, p = save(doc("get", [hook("g"), n("call", "httpRequest", {"method": "GET", "url": f"{STUBURL}/rows?n=20000", "requestTimeoutSeconds": 100}), js("n", "return [{json: {n: items.length, r: (items[0].json.rows || []).length}}]")])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    b = Load().go(s, 2, 35, rate=10); a = Load().go(p, 3, 25, check=lambda t, k: "20000" in t, timeout=120).join(); b.join()
+    return {"big": a.line(), "small": b.line(), "failed": failed(), "bad": set(b.status) != {200}}
+
+
+@scenario
+def connections(pod):
+    """1,500 open connections that send nothing, 200 that send one byte a second, and ordinary webhooks beside them"""
+    import socket
+    _, p = save(doc("small", [hook("s"), sets("a", x=1)])); idle, slow, refused, before = [], [], 0, pod.top
+    for i in range(1700):
+        try:
+            c = socket.create_connection((SERVER, PORT), 10)
+            if i < 1500: c.sendall(b"GET /api/v1/health HTTP/1.1\r\nHost: x\r\n\r\n"); idle.append(c)
+            else: c.sendall(f"POST {p} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 500000\r\n\r\n{{".encode()); slow.append(c)
+        except OSError: refused += 1
+    l = Load().go(p, 5, 45, rate=50); end = time.time() + 45; shut = 0
+    while time.time() < end:
+        for c in list(slow):
+            try: c.sendall(b" ")
+            except OSError: slow.remove(c); shut += 1
+        time.sleep(1)
+    l.join()
+    for c in idle + slow: c.close()
+    return {**l.line(), "peak_before": before, "peak_after": pod.top, "refused": refused, "slow_ones_shut": shut, "bad": set(l.status) != {200}}
+
+
+@scenario
+def backlog(pod):
+    """4,000 runs are queued when the server is killed: does it start with them, and are they all done?"""
+    _, p = save(doc("q", [hook("q", "immediate"), js("a", "return [{json: {t: 'x'.repeat(3000)}}]"), tell("backlog", ms=300)]))
+    l = Load().go(p, 40, 60, total=4000).join(); q = statuses(); t = time.time(); pod.kill(); up = ready(); s = Load().go("/api/v1/health", 1, 10, method="GET").join(); left = settle(600)
+    return {**l.line(), "queued_at_kill": q, "up_after_s": up, "health": s.line(), "all_done_s": round(time.time() - t) if left is not None else None, "runs": ledger("backlog", l.accepted, True), "failed": failed(), "bad": left is None}
+
+
+@scenario
+def health(pod):
+    """how long the health and ready checks take while the server is as busy as it can be (Kubernetes gives up after 1 s by default)"""
+    _, c = save(doc("code", [hook("c"), js("rows", ROWS % 1000), js("work", "return [{json: {n: items.map(i => i.json.name.toUpperCase()).sort().length}}]")])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    _, h = save(doc("heavy", [hook("h"), js("p", "let c = 0; for (let n = 2; n < 60000; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break } if (p) c++ } return [{json: {c}}]")]))
+    a, b, z = Load().go(c, 20, 40, timeout=120), Load().go(s, 20, 40), Load().go(h, 3, 40, timeout=120); out = {}
+    probes = {k: Load().go("/api/v1/" + k, 1, 40, rate=2, method="GET", timeout=30) for k in ("health", "ready")}
+    for x in (a, b, z, *probes.values()): x.join()
+    for k, x in probes.items(): out[k] = {**x.line(), "over_1_s": len([v for v in x.took if v > 1])}
+    return {**out, "code": a.line(), "small": b.line(), "heavy": z.line(), "bad": any(set(x.status) != {200} for x in probes.values()) or any(v["over_1_s"] for v in out.values())}
+
+
+@scenario
+def cleaning_up(pod):
+    """16 minutes of runs of 20 KB with old runs deleted after a minute: the server deletes 20,000 of them at once, a quarter of an hour after its start"""
+    _, p = save(doc("p", [hook("p", "immediate"), sets("a", t="y" * 20000), tell("cleaning_up")])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    first = (Load().go(p, 5, 780, rate=25, prefix="a"), Load().go(s, 2, 780, rate=10))
+    for x in first: x.join()
+    before, pod.top = pod.top, 0; then = (Load().go(p, 5, 190, rate=25, prefix="b"), Load().go(s, 2, 190, rate=10))
+    for x in then: x.join()
+    left = settle(120); n, cursor = 0, ""
+    while n < 40000:
+        page = api("GET", f"/executions?limit=100{'&cursor=' + cursor if cursor else ''}"); n += len(page["items"]); cursor = page.get("nextCursor")
+        if not cursor: break
+    accepted = first[0].accepted | then[0].accepted
+    return {"before": first[0].line(), "small_before": first[1].line(), "peak_before": before, "while_deleting": then[0].line(), "small_while_deleting": then[1].line(), "runs": ledger("cleaning_up", accepted), "left_after": n, "failed": failed(), "bad": left is None or n > 8000 or any(set(x.status) != {200} for x in first + then)}
+
+
+@scenario
+def far_database(pod):
+    """PostgreSQL 10 ms away, as in another data center: a shop's traffic"""
+    loads = mixed(45, "r")()
+    for l in loads.values(): l.join()
+    _, p = save(doc("small", [hook("s"), sets("a", x=1)])); l = Load().go(p, 10, 10).join()
+    return {"webhooks_10_callers": l.line(), **judge(loads, False)}
+
+
+@scenario
+def few_connections(pod):
+    """a PostgreSQL that allows 15 connections, fewer than the server's 19: a shop's traffic"""
+    loads = mixed(45, "c")()
+    for l in loads.values(): l.join()
+    return judge(loads, False)
+
+
+@scenario
+def tiny_cpu(pod):
+    """a shop's traffic at a quarter of it, for a pod with very little CPU"""
+    loads = mixed(60, "t", .25)()
+    probe = Load().go("/api/v1/health", 1, 60, rate=1, method="GET").join()
+    for l in loads.values(): l.join()
+    return {"health": probe.line(), **judge(loads, False)}
+
+
+@scenario
+def tables(pod):
+    """three CSV files of 15 MB (95,000 rows; FILES, FILE_MB) put into data tables at once, then the tables' own API, whole tables read by workflows, and exports"""
+    text = "sku,qty,note\n" + "".join(f"sku-{i},{i % 100},{'x' * 145}\n" for i in range(95000)); blob = text.encode()[:int(os.environ.get("FILE_MB", "15")) << 20]; F = int(os.environ.get("FILES", "3")); blob = blob[:blob.rindex(b"\n") + 1]; rows = blob.count(b"\n") - 1
+    ids = [api("POST", "/datastores", {"name": f"stock {i}", "columns": [{"name": "sku", "type": "string"}, {"name": "qty", "type": "number"}, {"name": "note", "type": "string"}]})["id"] for i in range(3)]
+    _, s = save(doc("small", [hook("s"), sets("a", x=1)])); b = Load().go(s, 2, 60, rate=20); said = {}; t = time.time()
+    def bring(i):
+        try:
+            for again in range(40):
+                code, x = Client(timeout=200)("POST", f"/api/v1/datastores/{ids[i]}/rows/import?async=true", blob, {"content-type": "text/csv"})
+                if code not in (429, 503): break
+                time.sleep(3)
+            if code != 202: said[i] = f"{code} {x[:200]}"; return
+            job = json.loads(x)["id"]
+            while time.time() - t < 280:
+                j = api("GET", f"/datastores/{ids[i]}/rows/import/{job}")
+                if j["state"] in ("succeeded", "failed"): said[i] = [j["state"], round(time.time() - t), again] + ([json.dumps(j)[:300]] if j["state"] == "failed" else []); return
+                time.sleep(1)
+            said[i] = "never done"
+        except Exception as e: said[i] = f"{type(e).__name__} {e}"[:200]
+    T = [threading.Thread(target=bring, args=(i,)) for i in range(F)]
+    for x in T: x.start()
+    for x in T: x.join()
+    b.join(); top, pod.top = pod.top, 0; out = {"rows": rows, "imports": said, "small": b.line(), "peak_import": top}
+    for i in ids[:F]: said[i[-4:]] = api("GET", f"/datastores/{i}/rows/count")["count"]
+    d = api("GET", f"/datastores/{ids[0]}/endpoint-workflow?resource=stock&version=v1&authentication=none")["document"]; w = api("POST", "/workflows", d); w = w.get("id") or w["workflow"]["id"]; api("POST", f"/workflows/{w}/activate", {})
+    base = re.search(r'/(?:endpoints|webhook|api)[^"\\]*?/v1/stock', json.dumps(api("GET", f"/workflows/{w}/webhooks")))[0]
+    l, m = Load().go(base + "?limit=50", 8, 20, method="GET"), Load().go(base, 2, 20, body=lambda k: {"sku": k, "qty": 1, "note": "new"}); l.join(); m.join()
+    out.update(lists=l.line(), inserts=m.line(), peak_api=pod.top); pod.top = 0
+    _, a = save(doc("all", [hook("all"), n("get", "datastore", {"resource": "row", "operation": "get", "dataTableId": {"__rl": True, "mode": "id", "value": ids[0]}, "returnAll": True}), js("n", "return [{json: {n: items.length}}]")]))
+    e = Load().go(f"/api/v1/datastores/{ids[min(1, F - 1)]}/rows/export", 2, 20, method="GET", check=lambda t, k: t.count("\n") > 1000, timeout=120); g = Load().go(a, 3, 20, timeout=120); s2 = Load().go(s, 2, 20, rate=20)
+    for x in (e, g, s2): x.join()
+    out.update(exports=e.line(), whole_table=g.line(), small_then=s2.line(), peak_whole=pod.top, failed=failed()); pod.top = max(top, pod.top, out["peak_api"])
+    return {**out, "bad": set(b.status) != {200} or set(l.status) != {200} or set(e.status) != {200} or any(str(v).startswith("never") for v in said.values())}
+
+
+@scenario
 def light_use(pod):
     """hours of light use (LIGHT minutes): does it grow?"""
     minutes = float(os.environ.get("LIGHT", "30")); loads = mixed(minutes * 60, "u", .25)(); seen = []
@@ -753,9 +994,10 @@ def ready(limit=90):
 class Postgres:
     name = f"day-pg-{PORT}"
 
+    most = 200
     def start(self):
         sh("docker", "rm", "-fv", self.name)
-        sh("docker", "run", "-d", "--name", self.name, "--network", "host", "-e", "POSTGRES_USER=bench", "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "postgres:17-alpine", "-c", f"port={PG}", "-c", "max_connections=200", "-c", "listen_addresses=*", check=True)
+        sh("docker", "run", "-d", "--name", self.name, "--network", "host", "-e", "POSTGRES_USER=bench", "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "postgres:17-alpine", "-c", f"port={PG}", "-c", f"max_connections={self.most}", "-c", "listen_addresses=*", check=True)
         for _ in range(100):
             if "1 row" in sh("docker", "exec", self.name, "psql", "-h", "127.0.0.1", "-p", PG, "-U", "bench", "-c", "select 1"): return
             time.sleep(.3)
@@ -767,13 +1009,14 @@ class Postgres:
 def main():
     names = WANTED or [k for k in S if k not in ("light_use", "upgrade", *os.environ.get("SKIP", "").split(","))]
     for name in names:
-        if name == "database_away" and DB != "pg" or name == "upgrade" and KIND or name == "long_away" and KIND or name in ("full_disk", "slow_disk") and (DB != "sqlite" or KIND): continue
-        stub = subprocess.Popen([sys.executable, HERE + "/stub.py", str(STUB)]); pod = (Kube if KIND else Docker)(f"day-{PORT}"); out = {}
+        if name in ("database_away", "far_database", "few_connections") and DB != "pg" or name == "upgrade" and KIND or name == "long_away" and KIND or name in ("full_disk", "slow_disk") and (DB != "sqlite" or KIND): continue
+        stub = subprocess.Popen([sys.executable, HERE + "/stub.py", str(STUB)]); pod = (Kube if KIND else Docker)(f"day-{PORT}"); out = {}; far = None
         t = time.time()
         try:
             env = ["KILASFLOW_AUTH_ENABLED=false", f"KILASFLOW_SERVER_PORT={PORT}", "KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE=1000000", f"KILASFLOW_OUTBOUND_ALLOWED_HOSTS={HOST}", f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB}", *os.environ.get("PODENV", "").split()]
             run, data = [], None
-            if DB == "pg": pg.start(); env += ["KILASFLOW_DATABASE_DRIVER=postgres", f"KILASFLOW_DATABASE_DSN=postgres://bench@{HOST}:{PG}/bench?sslmode=disable"]
+            pg.most = 18 if name == "few_connections" else 200; far = subprocess.Popen([sys.executable, HERE + "/far.py", str(PORT + 3), str(PG), "5"]) if name == "far_database" else None
+            if DB == "pg": pg.start(); env += ["KILASFLOW_DATABASE_DRIVER=postgres", f"KILASFLOW_DATABASE_DSN=postgres://bench@{HOST}:{PORT + 3 if far else PG}/bench?sslmode=disable"]
             if name == "full_disk" or name == "long_away" and DB == "sqlite":
                 pod.disk = f"/tmp/day-disk-{PORT}"; sh("sudo", "umount", pod.disk); os.makedirs(pod.disk, exist_ok=True)
                 if name == "long_away":  # room for all its runs, and not in the container's memory
@@ -783,9 +1026,12 @@ def main():
                 data = pod.disk + ":/app/data"
             if name == "slow_disk":
                 src = sh("findmnt", "-no", "SOURCE", "-T", "/var/lib/docker").split("[")[0]; dev = (sh("lsblk", "-no", "PKNAME", src).split() or [os.path.basename(src)])[0]
+                if not os.path.exists("/dev/" + dev): dev = "mapper/" + os.path.basename(src)
                 run = ["--device-write-iops", f"/dev/{dev}:100", "--device-read-iops", f"/dev/{dev}:200"]
             if name == "files": env += ["KILASFLOW_OUTBOUND_MAX_RESPONSE_BYTES=33554432", "KILASFLOW_BINARY_MAX_BYTES=33554432"]
+            if name == "files_out": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PORT + 7}", "KILASFLOW_BINARY_MAX_BYTES=67108864", "KILASFLOW_WEBHOOK_MAX_BODY_BYTES=67108864", "KILASFLOW_FILES_ROOT=/app/data/files", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name in ("bodies", "slow_many"): env += ["KILASFLOW_WEBHOOK_MAX_BODY_BYTES=16777216"]
+            if name == "cleaning_up": env += ["KILASFLOW_EXECUTION_RETENTION=1m"]
             if name == "upgrade":
                 pod.env, pod.data = env, f"/var/tmp/day-data-{PORT}"; sh("sudo", "rm", "-rf", pod.data); os.makedirs(pod.data); os.chmod(pod.data, 0o777)
                 pod.start(env, (), pod.data + ":/app/data", 2048, OLD)
@@ -798,7 +1044,7 @@ def main():
         bad = '"bad": true' in json.dumps(out) or r or pod.kills
         print(json.dumps({"scenario": name, "where": "kubernetes" if KIND else "docker", "mb": MB, "cpus": CPUS, "db": DB, "finding": bool(bad), "server_ended": r, "kernel_kills": pod.kills, "peak_mb": pod.top, "took_s": round(time.time() - t), **out}), flush=True)
         if bad: open(f"/tmp/day-{PORT}-{name}-{MB}-{CPUS}-{DB}.log", "w").write(pod.logs())
-        pod.end(); stub.kill()
+        pod.end(); stub.kill(); far and far.kill()
         if DB == "pg": pg.end()
         if name == "full_disk" or name == "long_away" and DB == "sqlite": sh("sudo", "umount", pod.disk)
 

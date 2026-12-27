@@ -1,0 +1,32 @@
+# Test branch only: files and memory on Kubernetes, with all open changes together.
+name: Small pods joint
+on:
+  push:
+    branches: [test/small-pods-k8s]
+    paths: [.github/workflows/small-pods-joint.yml]
+permissions:
+  contents: read
+jobs:
+  joint:
+    name: kind ${{ matrix.size }} ${{ matrix.db }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        size: [128 0.5, 256 0.5]
+        db: [sqlite, pg]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 6d6435b2e62c088ead99bd69784021af72746d5b, path: code }
+      - run: docker build -t kilasflow:test code
+      - run: |
+          kind create cluster --wait 120s
+          kind load docker-image kilasflow:test
+      - run: python3 -m pip install --quiet pillow || true
+      - run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }} files_default,files_default,files_default,fetches,fetches,files,files,files_out,pictures,archives,tables,spreadsheets,scripts,burst,slow_service,slow_many
+        env: { BACKEND: kind }
+      - if: always()
+        run: for f in /tmp/day-*.log; do echo "== $f"; grep -v '"level":"INFO"' "$f" | tail -40 | cut -c1-600; done
