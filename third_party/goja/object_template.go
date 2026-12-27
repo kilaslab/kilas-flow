@@ -176,7 +176,18 @@ func (o *templatedObject) setProto(proto *Object, throw bool) bool {
 	return ret
 }
 
+// hasIndex reports whether a property of the object is called by an index. No template has
+// one among its names.
+func (o *templatedObject) hasIndex() bool {
+	o.ensurePropOrder()
+	return o.idxPropCount > 0
+}
+
 func (o *templatedObject) setForeignIdx(name valueInt, val, receiver Value, throw bool) (bool, bool) {
+	if toIdx(name) != math.MaxUint32 && !o.hasIndex() {
+		o.materialiseProto()
+		return o._setForeignIdx(name, nil, val, receiver, throw)
+	}
 	return o.setForeignStr(name.string(), val, receiver, throw)
 }
 
