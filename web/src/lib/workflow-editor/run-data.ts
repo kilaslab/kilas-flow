@@ -271,7 +271,7 @@ const SCHEMA_DEPTH = 6;
 /** Fields past this many under one parent are not listed. */
 const SCHEMA_WIDTH = 100;
 
-function childPath(parent: string, key: string): string {
+export function childPath(parent: string, key: string): string {
 	if (/^[A-Za-z_$][\w$]*$/.test(key)) return parent ? `${parent}.${key}` : key;
 	return `${parent}[${JSON.stringify(key)}]`;
 }

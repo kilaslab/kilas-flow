@@ -120,7 +120,7 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 				gathered = append(gathered, value)
 			}
 		}
-		built.JSON[lastSegment(field)] = gathered
+		built.JSON[producedName(field, items)] = gathered
 	}
 	// One item out of many: the correspondence is genuinely gone, and the
 	// runner's own rule says so when the counts differ.
@@ -188,7 +188,7 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}
 	destination := textOf(ir.Parameters["destinationFieldName"])
-	names := splitOutNames(fields, destination)
+	names := splitOutNames(fields, destination, input["main"])
 
 	// One long list is many items, each with a map of its own.
 	gatherer := runmemory.Gatherer{Context: ctx}
@@ -243,10 +243,10 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 
 // splitOutNames is the field each split field's elements land in: the ones the
 // node names, in the order of the fields, or else the field's own.
-func splitOutNames(fields []string, destination string) []string {
+func splitOutNames(fields []string, destination string, items []workflow.Item) []string {
 	names := make([]string, len(fields))
 	for position, field := range fields {
-		names[position] = lastSegment(field)
+		names[position] = producedName(field, items)
 	}
 	if len(fields) == 1 {
 		names[0] = defaultString(destination, names[0])
@@ -297,7 +297,7 @@ func splitOutCarried(parameters map[string]any, item workflow.Item, splitting []
 		carried := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value := itemPath(item.JSON, name); value != nil {
-				carried[lastSegment(name)] = value
+				carried[producedName(name, []workflow.Item{item})] = value
 			}
 		}
 		return carried
@@ -604,8 +604,7 @@ type summarizeColumn struct {
 
 // summarizeOutputName is n8n's output key for one aggregation: count_ and
 // sum_ are bare, unique counts and concatenations carry n8n's own prefixes.
-func summarizeOutputName(aggregation, field string) string {
-	suffix := lastSegment(field)
+func summarizeOutputName(aggregation, suffix string) string {
 	switch aggregation {
 	case "countUnique":
 		return "unique_count_" + suffix
@@ -677,6 +676,14 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	splitBy := splitFieldList(textOf(ir.Parameters["fieldsToSplitBy"]))
+	names := make([]string, len(splitBy))
+	for position, field := range splitBy {
+		names[position] = producedName(field, input["main"])
+	}
+	produced := make([]string, len(columns))
+	for position, column := range columns {
+		produced[position] = summarizeOutputName(column.aggregation, producedName(column.field, input["main"]))
+	}
 
 	// Groups are kept in first-seen order rather than sorted, so the output is
 	// deterministic and reads the way the input did.
@@ -684,7 +691,7 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 	groups := map[string][]workflow.Item{}
 	keys := map[string]map[string]any{}
 	for _, item := range input["main"] {
-		key, values := summarizeKey(item, splitBy)
+		key, values := summarizeKey(item, splitBy, names)
 		if _, seen := groups[key]; !seen {
 			order = append(order, key)
 			keys[key] = values
@@ -698,23 +705,23 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 		for field, value := range keys[key] {
 			built.JSON[field] = cloneValue(value)
 		}
-		for _, column := range columns {
-			built.JSON[summarizeOutputName(column.aggregation, column.field)] = summarize(ir.Parameters, column, groups[key])
+		for position, column := range columns {
+			built.JSON[produced[position]] = summarize(ir.Parameters, column, groups[key])
 		}
 		items = append(items, built)
 	}
 	return workflow.NodeOutput{items}, nil
 }
 
-func summarizeKey(item workflow.Item, splitBy []string) (string, map[string]any) {
+func summarizeKey(item workflow.Item, splitBy, names []string) (string, map[string]any) {
 	if len(splitBy) == 0 {
 		return "", map[string]any{}
 	}
 	values := make(map[string]any, len(splitBy))
 	parts := make([]string, 0, len(splitBy))
-	for _, field := range splitBy {
+	for position, field := range splitBy {
 		value := itemPath(item.JSON, field)
-		values[lastSegment(field)] = value
+		values[names[position]] = value
 		encoded, _ := json.Marshal(value)
 		parts = append(parts, string(encoded))
 	}
@@ -963,6 +970,20 @@ func duplicateKey(parameters map[string]any, item workflow.Item) (string, error)
 		return "", fmt.Errorf("an item could not be compared: %w", err)
 	}
 	return string(encoded), nil
+}
+
+// producedName is what a field read from the items is called in the output: the
+// name a path ends in, or the whole of it for a column that is called that, such
+// as "No. HP".
+func producedName(path string, items []workflow.Item) string {
+	if strings.Contains(path, ".") {
+		for _, item := range items {
+			if _, found := item.JSON[path]; found {
+				return path
+			}
+		}
+	}
+	return lastSegment(path)
 }
 
 // lastSegment is the name a dotted path ends in, which is what a produced field

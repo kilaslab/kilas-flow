@@ -188,7 +188,13 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 
 // lookupPath reads a dotted path and says whether it was there, which a nil
 // result cannot: a field holding null exists and is renamed like any other.
+//
+// A field whose own name has the dot comes first, as in n8n: the column "No. HP"
+// of a spreadsheet is that field, not " HP" inside an object "No".
 func lookupPath(object map[string]any, path string) (any, bool) {
+	if value, found := object[path]; found || !strings.Contains(path, ".") {
+		return value, found
+	}
 	current := any(object)
 	for _, segment := range strings.Split(path, ".") {
 		next, ok := current.(map[string]any)
@@ -206,8 +212,14 @@ func lookupPath(object map[string]any, path string) (any, bool) {
 
 // setPath writes a value at a dotted path, creating the objects on the way. An
 // intermediate that is not an object is replaced by one: the caller asked for
-// a value at that path, and a path through a string has no other reading.
+// a value at that path, and a path through a string has no other reading. A field
+// that has the whole path as its name is the one that is written, as lookupPath
+// reads it.
 func setPath(object map[string]any, path string, value any) error {
+	if _, found := object[path]; found {
+		object[path] = value
+		return nil
+	}
 	if strings.Count(path, ".") >= maxPathDepth {
 		return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
 	}
@@ -233,6 +245,10 @@ const maxPathDepth = 1000
 // unsetPath removes the value at a dotted path and leaves the objects that held
 // it, empty or not, where they are.
 func unsetPath(object map[string]any, path string) {
+	if _, found := object[path]; found {
+		delete(object, path)
+		return
+	}
 	segments := strings.Split(path, ".")
 	current := object
 	for _, segment := range segments[:len(segments)-1] {
