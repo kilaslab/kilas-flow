@@ -339,6 +339,15 @@ describe('formatDay', () => {
 });
 
 describe('describeError', () => {
+	it('says a sentence of ours in the reader\'s language', () => {
+		setLocale('id');
+		try {
+			expect(describeError({ code: 'node.failed', message: 'node "Unik": no item has a field called telepon, so there is nothing to compare' })).toEqual({ node: 'Unik', sentence: 'Tidak ada item yang punya field telepon, jadi tidak ada yang bisa dibandingkan' });
+		} finally {
+			setLocale('en');
+		}
+	});
+
 	// The texts internal/routing/refusal_test.go holds the server to.
 	it.each([
 		['node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.', 'Send', 'This is a trial: nothing is sent.'],

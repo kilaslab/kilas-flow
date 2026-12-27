@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Definition, Document, Node as WorkflowNode, PropertyDefinition } from '#lib/api/generated/models/index.js';
 
 import fixture from '../../../../internal/property/testdata/required.json';
+import { setLocale } from '#lib/i18n/locale.svelte.js';
 import { createWorkflowNode } from './document';
 import {
 	REQUIRED_PARAMETER_CODE,
@@ -268,6 +269,17 @@ describe('mergeRequiredIssues', () => {
 		const missing = { ...other[4], message: 'url is required' };
 		expect(list).toEqual([{ ...reason, message: `Call API: ${reason.message}` }, ...other.slice(1, 4), { ...missing, message: 'Unknown: url is required' }]);
 		expect(canvas).toEqual([...live, reason, ...other.slice(1, 4), missing]);
+	});
+
+	it('says a refusal of ours in the reader\'s language, after the name of the node', () => {
+		const doc = document([node({ method: 'GET', url: 'x' })]);
+		const refused = { code: 'config.invalid', nodeID: 'n1', message: 'node "Call API" configuration is invalid: "Fields to compare" takes the names of fields, not an expression: switch it to Fixed and write No. HP' };
+		setLocale('id');
+		try {
+			expect(mergeRequiredIssues([refused], [], doc, [http]).list.map((issue) => issue.message)).toEqual(['Call API: Isi dengan nama field, bukan expression: ubah ke Fixed lalu tulis No. HP']);
+		} finally {
+			setLocale('en');
+		}
 	});
 
 	it('says a missing credential, an empty slot and an unconnected node once each, in words', () => {

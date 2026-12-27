@@ -42,6 +42,8 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 		'none of the incoming fields can be saved in this data table, because it has no column with this name: {*}. Rename the fields to match the columns, or map each column instead',
 		(fields) => m.server_no_field_matches({ fields })
 	],
+	['{q} takes the names of fields, not an expression: {*}', (label, todo) => m.server_names_not_expression({ label, todo: namesTodo(todo) })],
+	['no item has a field called {*}, so there is nothing to compare', (fields) => m.server_no_item_has_field({ fields })],
 	['the data table this step uses no longer exists: choose another one, or this step fails each time it runs', () => m.server_table_gone()],
 	['the data table has no column {q}: open this step and choose its columns again, or it fails each time it runs', (column) => m.server_column_gone({ column })],
 	['the column {q} cannot be filled in by this step: remove it, or this step fails each time it runs', (column) => m.server_column_not_writable({ column })],
@@ -66,6 +68,14 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 	['this server already has an account with that address: use its password, or another address', () => m.server_setup_email_taken()],
 	["this workspace has {n} connected apps and can't have more: disconnect one in Settings first", (count) => m.server_apps_full({ count })]
 ];
+
+/** What to write in place of an expression where a step takes the names of fields. */
+function namesTodo(todo: string): string {
+	const [, fixed, written] = /^(switch it to Fixed and )?write ([^]*)$/.exec(todo) ?? [];
+	if (written === undefined) return todo;
+	const name = written === 'the name itself, such as id' ? m.server_names_itself() : written;
+	return fixed ? m.server_names_switch({ name }) : m.server_names_write({ name });
+}
 
 /** What a data table column of each type takes, by the server's words for it. */
 const COLUMN_TAKES: Record<string, () => string> = {

@@ -122,6 +122,9 @@ func readRenameRows(value any) ([]renameRow, error) {
 		if !ok {
 			return nil, fmt.Errorf("keys.key must be a list of rename rows")
 		}
+		if err := refuseMarker("A key to rename", fields["currentKey"]); err != nil {
+			return nil, err
+		}
 		rows = append(rows, renameRow{
 			current: strings.TrimSpace(textOf(fields["currentKey"])),
 			renamed: strings.TrimSpace(textOf(fields["newKey"])),
@@ -329,6 +332,7 @@ func compareDatasetsNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     CompareDatasetsExecutorID,
 		Validate:       validateCompareDatasetsConfiguration,
+		ValidateNew:    validateCompareDatasetsNames,
 		// Each side is compared with the whole of the other: handed one item
 		// at a time, nothing would ever have a partner.
 		WholeBatch: true,
@@ -345,6 +349,11 @@ func readComparePairs(value any) ([]comparePair, error) {
 	}
 	pairs := make([]comparePair, 0, len(rows))
 	for index, row := range rows {
+		for _, side := range []string{"field1", "field2"} {
+			if err := refuseMarker("A field to match", row[side]); err != nil {
+				return nil, err
+			}
+		}
 		pair := comparePair{a: strings.TrimSpace(textOf(row["field1"])), b: strings.TrimSpace(textOf(row["field2"]))}
 		if pair.a == "" || pair.b == "" {
 			return nil, fmt.Errorf("fields to match %d needs a field name on both inputs", index+1)
@@ -387,6 +396,25 @@ func validateCompareDatasetsConfiguration(n workflow.Node) error {
 		return fmt.Errorf("resolve %q is not supported", resolve)
 	}
 	return nil
+}
+
+func validateCompareDatasetsNames(n workflow.Node) error {
+	if expression.IsExpression(n.Parameters["mergeByFields"]) {
+		return nil
+	}
+	pairs, err := readComparePairs(n.Parameters["mergeByFields"])
+	if err != nil {
+		return err
+	}
+	for _, pair := range pairs {
+		for _, name := range []string{pair.a, pair.b} {
+			if err := refuseExpression("A field to match", name); err != nil {
+				return err
+			}
+		}
+	}
+	options, _ := n.Parameters["options"].(map[string]any)
+	return refuseExpression("Fields to skip comparing", options["skipFields"])
 }
 
 // compareKey renders the values of the fields an item is matched on, or false
