@@ -716,9 +716,10 @@ func stringOf(value any) string {
 		return strconv.Itoa(typed)
 	case json.Number:
 		return typed.String()
-	case time.Time:
-		return expression.DateText(typed)
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return fmt.Sprintf("%v", typed)

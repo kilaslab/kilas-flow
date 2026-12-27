@@ -1162,11 +1162,12 @@ func textValue(value any, fallback string) string {
 		return strconv.FormatBool(typed)
 	case float64:
 		return strconv.FormatFloat(typed, 'f', -1, 64)
-	case time.Time:
-		// A field that is only a date, such as {{ $now }}. As JSON it would
-		// carry quotes into the text.
-		return expression.DateText(typed)
 	default:
+		// A date, such as {{ $now }}. As JSON it would carry quotes into the
+		// text.
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return fallback

@@ -557,7 +557,7 @@ func BuildSQLStatementForTest(dialect sqlbuild.Dialect, parameters map[string]an
 func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, whereTemplate any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
 	operation := textValue(parameters["operation"], PostgresOperationExecuteQuery)
 	if operation == PostgresOperationExecuteQuery {
-		bound, err := boundParameters(parameters["queryParameters"])
+		bound, err := boundParameters(parameters["queryParameters"], sqlnode.DriverPostgres)
 		if err != nil {
 			return sqlnode.Statement{}, err
 		}
@@ -644,6 +644,7 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 		if len(values) == 0 {
 			return sqlnode.Statement{}, fmt.Errorf("%s has no columns to write", operation)
 		}
+		values = asTimes(values)
 		if options.ReplaceEmptyStrings {
 			// After the mapping rather than inside it: the mapping decides
 			// which columns are written, and this decides what an empty one
