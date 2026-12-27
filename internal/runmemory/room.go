@@ -93,7 +93,7 @@ func (pool *Pool) hasRoom(most int64, all taken) bool {
 	if all.runs == 0 && all.bodies <= pool.limit/alwaysShare {
 		return true
 	}
-	return all.runs+all.bodies+most+max(pool.saving, pool.largestSave(), pool.batch()) <= pool.limit
+	return all.runs+all.bodies+pool.aside+most+max(pool.saving, pool.largestSave(), pool.batch()) <= pool.limit
 }
 
 // room is a run that waits for it.

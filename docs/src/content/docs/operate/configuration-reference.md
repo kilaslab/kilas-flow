@@ -667,7 +667,9 @@ This section bounds workflow runs.
 
 `KILASFLOW_EXECUTION_MAX_CONCURRENT` (integer). Default: `10`.
 
-Bounds how many workflow runs execute at once. The
+Bounds how many workflow runs work at once. Runs with
+little data that wait for an HTTP Request step or an AI model do not
+count, unless this is set: then it bounds all runs under way. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
 raises the pool with it; SQLite always writes on one connection. In a
 container with less than 128 MiB of memory it is 4 unless it is set.
@@ -779,7 +781,8 @@ memory where that is less.
 
 How many requests to fast API endpoints (Execution
 set to Fast in the node's Options) this process runs at once, beside the
-`max_concurrent` runs of its workers. A request past it waits up to a
+`max_concurrent` runs of its workers, and runs that only wait for another
+service count as they do there. A request past it waits up to a
 second for a place, tenants taking turns and none holding more than three
 quarters of them, and is then refused with 503 and a Retry-After. Zero
 turns fast execution off: those endpoints are queued like any other. So

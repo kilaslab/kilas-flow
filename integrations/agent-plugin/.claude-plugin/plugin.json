@@ -7,6 +7,7 @@
   "homepage": "https://kilaslab.github.io/kilas-flow/guides/connect-an-ai-agent/",
   "repository": "https://github.com/kilaslab/kilas-flow",
   "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://kilaslab.github.io/kilas-flow/privacy/",
   "keywords": ["workflow", "automation", "schedule", "mcp", "self-hosted"],
   "userConfig": {
     "address": {
