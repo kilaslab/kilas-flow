@@ -150,3 +150,49 @@ func TestAnIdleConnectionHoldsNoLargeParameter(t *testing.T) {
 		}
 	}
 }
+
+// Neither do many connections together, that sent parameters each of which is not much.
+func TestIdleConnectionsHoldLittleTogether(t *testing.T) {
+	dsn := os.Getenv("KILASFLOW_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("set KILASFLOW_TEST_POSTGRES_DSN to run against a server")
+	}
+	config, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := stdlib.OpenDB(*config, Options()...)
+	defer db.Close()
+	const connections, size = 8, 900 << 10
+	db.SetMaxIdleConns(connections)
+	heap := func() uint64 {
+		runtime.GC()
+		runtime.GC()
+		var stats runtime.MemStats
+		runtime.ReadMemStats(&stats)
+		return stats.HeapAlloc
+	}
+	use := func(query string, arguments ...any) {
+		t.Helper()
+		var held []*sql.Conn
+		for range connections {
+			connection, err := db.Conn(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			held = append(held, connection)
+			if _, err := connection.ExecContext(t.Context(), query, arguments...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, connection := range held {
+			_ = connection.Close()
+		}
+	}
+	use("SELECT length($1::bytea)", []byte("x"))
+	before := heap()
+	use("SELECT length($1::bytea)", bytes.Repeat([]byte("x"), size))
+	if after := heap(); after > before+size {
+		t.Errorf("%d idle connections hold %d KB", connections, (after-before)>>10)
+	}
+}
