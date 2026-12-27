@@ -482,3 +482,23 @@ func rootRequiresSignIn(t *testing.T, extension, document string) bool {
 	}
 	return len(root.Security) > 0
 }
+
+// What comes before a sign-in is read only as far as one goes: the longest name, address,
+// password and code fit, written in the longest way, and a larger body is refused unread.
+func TestASignInIsReadOnlyAsFarAsOneGoes(t *testing.T) {
+	server := newOwnerlessServer(t, repository.SignInSetup, config.AuthAuto, nil)
+	visitor := server.visit(t, fromElsewhere)
+	long := func(characters int) string { return strings.Repeat(`\ud83d\ude00`, characters) }
+	address := long(253) + "@a"
+	for path, longest := range map[string]string{
+		"/api/v1/auth/login":  `{"email":"` + address + `","password":"` + long(1024) + `"}`,
+		"/api/v1/setup/owner": `{"name":"` + long(255) + `","email":"` + address + `","password":"` + long(1024) + `","code":"` + long(64) + `"}`,
+	} {
+		if status, _, answer := visitor.send(t, http.MethodPost, path, json.RawMessage(longest)); status != http.StatusUnauthorized && status != http.StatusForbidden {
+			t.Errorf("%s with the longest input: %d %v", path, status, answer)
+		}
+		if status, _, answer := visitor.send(t, http.MethodPost, path, strings.Repeat("x", 100_000)); status != http.StatusRequestEntityTooLarge {
+			t.Errorf("%s with 100 kB: %d %v, want 413", path, status, answer)
+		}
+	}
+}
