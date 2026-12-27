@@ -47,9 +47,11 @@ type traceBody struct {
 // invalid, and unrecognised payloads: the projector never destroys what it
 // does not understand. A datastore output is walked structurally — item
 // streams wrap rows under "json", lists hold them flat, a single get holds
-// one object — and every object carrying a numeric "id" counts as one row.
-// The system id is reserved and can never be a user column, so no cell can
-// be mistaken for an identifier and no identifier carries cell content.
+// one object — and every object there with a numeric "id" counts as one row.
+// The system id is reserved and can never be a user column, and what a row
+// has in its columns is not walked, since a json column can hold objects with
+// an id of their own. So no cell can be mistaken for an identifier and no
+// identifier carries cell content.
 //
 // When no row-like object is found the output passes through unchanged: an
 // operation summary the projector was not taught must stay readable, not
@@ -92,9 +94,8 @@ func IsTraceSummary(output json.RawMessage) bool {
 	return json.Unmarshal(output, &summary) == nil && summary.Datastore != nil
 }
 
-// collectRowIDs counts every object with a numeric "id" and keeps the first
-// maxTraceIDs identifiers in walk order. Walk order is document order for
-// arrays and unspecified for objects, which is fine: the list is evidence
+// collectRowIDs counts the rows in lists and items by their numeric "id", and
+// keeps the first maxTraceIDs identifiers in document order. The list is evidence
 // for reconciliation, not a query result, and the count beside it is exact.
 func collectRowIDs(value any, ids *[]int64, count *int64) {
 	switch typed := value.(type) {
@@ -108,10 +109,9 @@ func collectRowIDs(value any, ids *[]int64, count *int64) {
 			if len(*ids) < maxTraceIDs {
 				*ids = append(*ids, id)
 			}
+			return
 		}
-		for _, element := range typed {
-			collectRowIDs(element, ids, count)
-		}
+		collectRowIDs(typed["json"], ids, count)
 	}
 }
 
