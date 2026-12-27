@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -709,6 +710,7 @@ func newSampler(deployment *Deployment, path string) (*sampler, error) {
 	if err != nil {
 		return nil, err
 	}
+	_ = os.Remove(failedRunsPath(path)) // of an earlier soak
 	return &sampler{deployment: deployment, file: file, writer: csv.NewWriter(file), ticks: map[int]float64{}, logOffset: map[string]int64{}, heap: map[string]float64{}, failed: map[string]failedRun{}}, nil
 }
 
@@ -820,35 +822,43 @@ func (sampler *sampler) database(ctx context.Context, row map[string]float64) er
 
 // keepFailed writes the runs that should have succeeded beside the samples,
 // each with its steps: the server clears its old runs, and the database is
-// dropped at the end.
+// dropped at the end. It keeps the first hundred, twenty at a time.
 func (sampler *sampler) keepFailed(ctx context.Context, db *sql.DB, unexpected string) error {
+	if len(sampler.failed) >= 100 {
+		return nil
+	}
+	var kept []string
+	for id := range sampler.failed {
+		kept = append(kept, quote(id, '\''))
+	}
+	if len(kept) > 0 {
+		unexpected += ` AND id NOT IN (` + strings.Join(kept, ", ") + `)`
+	}
 	runs, err := readRows(ctx, db, `SELECT * FROM executions`+unexpected+` ORDER BY started_at LIMIT 20`, []string{"id"}, plain)
 	if err != nil {
 		return fmt.Errorf("read the failed runs: %w", err)
 	}
-	fresh := false
-	for id, run := range runs {
-		if _, kept := sampler.failed[id]; kept || len(sampler.failed) >= 100 {
-			continue
-		}
-		steps, err := readRows(ctx, db, `SELECT * FROM execution_node_runs WHERE execution_id = '`+id+`'`, []string{"sequence"}, plain)
-		if err != nil {
-			return fmt.Errorf("read the steps of a failed run: %w", err)
-		}
-		sampler.failed[id] = failedRun{Run: run, Steps: steps}
-		if sampler.firstError == "" {
-			sampler.firstError = run["error"]
-		}
-		fresh = true
-	}
-	if !fresh {
+	if len(runs) == 0 {
 		return nil
 	}
-	encoded, err := json.MarshalIndent(sampler.failed, "", "  ")
-	if err != nil {
-		return err
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(runs)) { // ids begin with their time
+		steps, err := readRows(ctx, db, `SELECT * FROM execution_node_runs WHERE execution_id = `+quote(id, '\''), []string{"sequence"}, plain)
+		errs = append(errs, err)
+		sampler.failed[id] = failedRun{Run: runs[id], Steps: steps}
+		if sampler.firstError == "" {
+			sampler.firstError = fmt.Sprintf("%s: %.500s", id, runs[id]["error"])
+		}
 	}
-	return os.WriteFile(strings.TrimSuffix(sampler.file.Name(), ".csv")+"-failed-runs.json", encoded, 0o644)
+	encoded, err := json.MarshalIndent(sampler.failed, "", "  ")
+	if err == nil {
+		err = os.WriteFile(failedRunsPath(sampler.file.Name()), encoded, 0o600)
+	}
+	return errors.Join(append(errs, err)...)
+}
+
+func failedRunsPath(samples string) string {
+	return strings.TrimSuffix(samples, ".csv") + "-failed-runs.json"
 }
 
 type failedRun struct {
@@ -1015,7 +1025,7 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	err = nil
 	for _, row := range sampler.rows {
 		if count := row["runs.unexpected"]; count > 0 {
-			err = fmt.Errorf("%.0f runs that should have succeeded had not, %.0f minutes in; the first: %s; see %s", count, row["minutes"], sampler.firstError, deployment.Dir)
+			err = fmt.Errorf("%.0f runs that should have succeeded had not, %.0f minutes in; the first is %s; see %s", count, row["minutes"], sampler.firstError, failedRunsPath(sampler.file.Name()))
 			break
 		}
 	}
