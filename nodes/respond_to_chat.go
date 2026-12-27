@@ -269,7 +269,9 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	message, isText := parameters["message"].(string)
-	if !isText {
+	if at, isDate := expression.DateOf(parameters["message"]); isDate {
+		message = expression.DateText(at)
+	} else if !isText {
 		encoded, _ := json.Marshal(parameters["message"])
 		message = string(encoded)
 	}

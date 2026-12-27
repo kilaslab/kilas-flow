@@ -82,6 +82,13 @@ func TestStopAndErrorFailsWithTheMessageTheAuthorGave(t *testing.T) {
 		}
 	}
 
+	// A date alone is a message too, as it is among other words.
+	_, err = executor.Execute(context.Background(),
+		flowNode(t, nodes.StopAndErrorNodeType, map[string]any{"errorMessage": `{{ DateTime.fromMillis(0, {zone: "utc"}) }}`}), input, engine.Request{})
+	if err == nil || !strings.Contains(err.Error(), "1970-01-01T00:00:00.000+00:00") {
+		t.Errorf("Stop and Error error = %v, want the date", err)
+	}
+
 	// Neither set: a failure with a message, never a silent success. A node
 	// that stops a workflow and reports nothing is worse than one that fails.
 	_, err = executor.Execute(context.Background(), flowNode(t, nodes.StopAndErrorNodeType, map[string]any{}), input, engine.Request{})

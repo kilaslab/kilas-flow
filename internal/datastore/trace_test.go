@@ -85,6 +85,24 @@ func TestProjectTraceHandlesFlatShapes(t *testing.T) {
 	}
 }
 
+// What a json column holds is a cell, whatever is in it: an order with two lines
+// that have an id is one row.
+func TestProjectTraceCountsNoCellAsARow(t *testing.T) {
+	row := ProjectTrace(NodeType, json.RawMessage(`[[{"json":{"id":1,"lines":[{"id":501},{"id":777}],"buyer":{"id":9}}},{"json":{"id":2,"lines":null}}]]`))
+	if want := `{"datastore":{"ids":[1,2],"rows":2}}`; string(row) != want {
+		t.Errorf("summary = %s, want %s", row, want)
+	}
+	tool := ProjectTrace(NodeType, json.RawMessage(`{"rows":[{"id":4,"lines":[{"id":501}]}],"truncated":false}`))
+	if want := `{"datastore":{"ids":[4],"rows":1}}`; string(tool) != want {
+		t.Errorf("summary of a tool's answer = %s, want %s", tool, want)
+	}
+	// If Row Exists passes on the item it was given, which is not a row.
+	passed := json.RawMessage(`[[{"json":{"buyer":{"id":9}}}]]`)
+	if got := ProjectTrace(NodeType, passed); string(got) != string(passed) {
+		t.Errorf("summary = %s, want passthrough %s", got, passed)
+	}
+}
+
 // A reader of a stored run has to tell the summary from items it can use.
 func TestIsTraceSummaryKnowsTheSummaryFromPorts(t *testing.T) {
 	for output, want := range map[string]bool{

@@ -312,6 +312,46 @@ func TestSendEmailBuildsAlternativesAndAttachments(t *testing.T) {
 	}
 }
 
+// An attachment keeps its name, which a customer chose, with the ending that says how
+// to open it.
+func TestSendEmailKeepsTheNameOfAnAttachment(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{`Invoice "final" v2.pdf`, `a\b.pdf`, "tab\there.pdf", "Rechnung März 日本.pdf", `März "neu".pdf`} {
+		server, store := startFakeMailSMTP(t), binaryStore(t)
+		file, err := store.Put(name, "application/pdf", strings.NewReader("%PDF"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := runEmailSend(t, map[string]any{
+			"fromEmail": "ops@example.test", "toEmail": "alice@example.test", "text": "hi",
+			"options": map[string]any{"fileAttachments": "data"},
+		}, smtpCredential(appendMap(server.hostPort(), "secure", "false")), workflow.NodeInput{"main": {
+			{Binary: map[string]workflow.BinaryRef{"data": file}},
+		}}, engine.Request{Binaries: store}); err != nil {
+			t.Fatal(err)
+		}
+		sent, err := mail.ReadMessage(strings.NewReader(server.delivered()[0]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, whole, _ := mime.ParseMediaType(sent.Header.Get("Content-Type"))
+		parts := multipart.NewReader(sent.Body, whole["boundary"])
+		if _, err := parts.NextPart(); err != nil {
+			t.Fatal(err)
+		}
+		part, err := parts.NextPart()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, disposition, _ := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+		_, kind, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		if disposition["filename"] != name || kind["name"] != name {
+			t.Errorf("%q arrived as %q and %q", name, disposition["filename"], kind["name"])
+		}
+	}
+}
+
 func TestSendEmailRefusesAHeaderInjectionAtRunTime(t *testing.T) {
 	t.Parallel()
 

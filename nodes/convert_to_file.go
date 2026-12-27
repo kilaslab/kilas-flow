@@ -300,6 +300,9 @@ func sourceString(parameters map[string]any, item workflow.Item) (string, error)
 	if !found {
 		return "", fmt.Errorf("the item has no field %q", property)
 	}
+	if at, isDate := expression.DateOf(value); isDate {
+		return expression.DateText(at), nil
+	}
 	text, isText := value.(string)
 	if !isText {
 		return "", fmt.Errorf("field %q is not text", property)

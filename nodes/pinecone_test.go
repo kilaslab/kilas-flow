@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -701,15 +702,17 @@ func TestPineconeMetadataKeepsWhatPineconeAccepts(t *testing.T) {
 	got := nodes.PineconeMetadataForTest("body", map[string]any{
 		"title": "Guide", "pages": float64(3), "draft": false, "tags": []any{"a", "b"}, "ids": []any{float64(1), nil},
 		"nested": map[string]any{"deep": map[string]any{"value": "x"}}, "missing": nil, "text": "overwritten",
+		"loadedAt": time.UnixMilli(0).UTC(), "seen": []any{time.UnixMilli(0).UTC()},
 	})
-	want := map[string]any{"title": "Guide", "pages": float64(3), "draft": false, "nested.deep.value": "x", "text": "body"}
+	const day = "1970-01-01T00:00:00.000+00:00"
+	want := map[string]any{"title": "Guide", "pages": float64(3), "draft": false, "nested.deep.value": "x", "text": "body", "loadedAt": day}
 	for key, value := range want {
 		if got[key] != value {
 			t.Errorf("metadata[%q] = %#v, want %#v", key, got[key], value)
 		}
 	}
-	if fmt.Sprint(got["tags"]) != "[a b]" || fmt.Sprint(got["ids"]) != "[1]" {
-		t.Errorf("lists = %#v / %#v, want lists of text", got["tags"], got["ids"])
+	if fmt.Sprint(got["tags"]) != "[a b]" || fmt.Sprint(got["ids"]) != "[1]" || fmt.Sprint(got["seen"]) != "["+day+"]" {
+		t.Errorf("lists = %#v / %#v / %#v, want lists of text", got["tags"], got["ids"], got["seen"])
 	}
 	if _, present := got["missing"]; present {
 		t.Error("a null was kept; Pinecone refuses one")

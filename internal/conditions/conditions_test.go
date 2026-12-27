@@ -3,6 +3,7 @@ package conditions_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -127,6 +128,25 @@ func TestLooseValidationConvertsAndStrictRefuses(t *testing.T) {
 				t.Errorf("strict error = %q, want it to name the side", err)
 			}
 		})
+	}
+}
+
+// A date in an item is the text it becomes once the item is stored, waits or goes
+// through a Code step, in both validations. It was that text in quotation marks,
+// so "starts with 2026" was false before and true after.
+func TestADateBesideATextIsItsText(t *testing.T) {
+	t.Parallel()
+	date := time.Date(2026, 2, 1, 0, 30, 0, 0, time.FixedZone("", 7*3600))
+	for operation, right := range map[string]string{
+		"equals": "2026-02-01T00:30:00+07:00", "startsWith": "2026-02-01T", "endsWith": "+07:00",
+		"contains": "T00:30", "notContains": `"`, "regex": "^2026-02-01T.*:00$", "notStartsWith": `"`, "notEmpty": "",
+	} {
+		for _, validation := range []conditions.Validation{conditions.ValidationLoose, conditions.ValidationStrict} {
+			condition := conditions.Condition{LeftValue: date, Operator: op(conditions.TypeString, operation), RightValue: right}
+			if got, err := conditions.Match(condition, conditions.Options{CaseSensitive: true, TypeValidation: validation}); err != nil || !got {
+				t.Errorf("%s %q (%s) = %t, %v, want true", operation, right, validation, got, err)
+			}
+		}
 	}
 }
 
