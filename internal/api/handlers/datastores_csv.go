@@ -238,13 +238,14 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 		return nil, handler.problem(ctx, err)
 	}
 	header := csvExportHeader(input.IncludeSystemColumns, definition.Columns)
-	jsonColumns := map[string]bool{}
+	jsonColumns, decimals := map[string]bool{}, map[string]bool{}
 	for _, col := range definition.Columns {
 		// A file cell exports its metadata as a JSON object, never its
 		// bytes; an import refuses it back (see decodeCSVImport).
 		if col.Type == datastore.ColumnJSON || col.Type == datastore.ColumnFile {
 			jsonColumns[col.Name] = true
 		}
+		decimals[col.Name] = col.Type == datastore.ColumnDecimal
 	}
 	first, err := handler.store.List(ctx, tenant, input.ID, datastore.RowQuery{Limit: csvExportPageSize})
 	if err != nil {
@@ -263,7 +264,7 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 			page := first
 			for {
 				for _, row := range page.Rows {
-					if err := csvWriteRecord(writer, body, csvExportRecord(header, jsonColumns, row)); err != nil {
+					if err := csvWriteRecord(writer, body, csvExportRecord(header, jsonColumns, decimals, row)); err != nil {
 						return
 					}
 				}
@@ -538,13 +539,23 @@ func csvExportHeader(includeSystem bool, cols []datastore.ColumnDef) []string {
 //
 // A json column's cell is the document's canonical text, so a document that
 // is itself a string ("abc") exports quoted and re-imports as that string.
-func csvExportRecord(header []string, jsonColumns map[string]bool, row datastore.Row) []string {
+func csvExportRecord(header []string, jsonColumns, decimals map[string]bool, row datastore.Row) []string {
 	record := make([]string, 0, len(header))
 	for _, name := range header {
 		value := row[name]
 		if jsonColumns[name] && value != nil {
 			if text, err := datastore.CanonicalJSON(name, value); err == nil {
-				record = append(record, csvNeutraliseCell(text))
+				if !csvIsNumber(value) {
+					text = csvNeutraliseCell(text)
+				}
+				record = append(record, text)
+				continue
+			}
+		}
+		if text, ok := value.(string); ok && decimals[name] {
+			// A decimal is carried as its digits, which are a number too.
+			if canonical, ok := datastore.CanonicalDecimal(text); ok {
+				record = append(record, canonical)
 				continue
 			}
 		}
@@ -612,11 +623,10 @@ func csvFormulaLeads(text string) bool {
 // spreadsheet would otherwise evaluate.
 //
 // It runs on the final rendered text rather than inside the string branch, so
-// there is exactly one place the rule lives and no branch can forget it: a
-// negative number renders as "-5" and is escaped the same way a string is. The
-// quote is an Excel text marker, not data — csvUnneutraliseCell removes it
-// again on import — and what the row stores is never touched, because this runs
-// on export only.
+// there is exactly one place the rule lives and no branch can forget it. Only a
+// number goes around it (csvIsNumber). The quote is not data —
+// csvUnneutraliseCell removes it again on import — and what the row stores is
+// never touched, because this runs on export only.
 func csvNeutraliseCell(text string) string {
 	if csvFormulaLeads(text) {
 		return "'" + text
@@ -639,7 +649,25 @@ func csvUnneutraliseCell(cell string) string {
 }
 
 func csvExportCell(name string, value any) string {
+	if csvIsNumber(value) {
+		return csvRenderCell(value)
+	}
 	return csvNeutraliseCell(csvRenderCell(value))
+}
+
+// csvIsNumber reports whether the value itself is a number, whose text can only
+// ever be read as that number. With a quote before it a spreadsheet reads -5 as a
+// text, and leaves it out of a sum. The text "-5" of a string column still gets one.
+func csvIsNumber(value any) bool {
+	switch typed := value.(type) {
+	case float64:
+		// PostgreSQL and SQLite can hold an infinity that a host wrote with SQL.
+		return !math.IsInf(typed, 0) && !math.IsNaN(typed)
+	case int, int64:
+		return true
+	default:
+		return false
+	}
 }
 
 // csvRenderCell is one value in its column's own spelling: the text of a

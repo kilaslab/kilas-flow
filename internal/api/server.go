@@ -30,6 +30,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -259,6 +260,9 @@ type Deps struct {
 	SupabaseIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
+	// ReceiveBuffer is how many bytes a connection may have received that nobody has read
+	// (see inbound.Bound). Zero leaves that to the system.
+	ReceiveBuffer int
 }
 
 // Server owns the HTTP listener and the route tree.
@@ -341,6 +345,11 @@ func NewServer(deps Deps) *Server {
 		router.Use(requireSignInInDocument(deps.SignIn))
 	}
 	api := humachi.New(router, openAPIConfig(deps, documentsSignIn))
+	// The operations read their bodies at once, and the sign-in was checked by then.
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		inbound.Reads(ctx.Context())
+		next(ctx)
+	})
 
 	registerRoutes(router, api, deps)
 
@@ -358,6 +367,9 @@ func NewServer(deps Deps) *Server {
 		// ones a router middleware answers itself.
 		Handler:           shutdown.Release(stopping, router),
 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
+	}
+	if deps.ReceiveBuffer > 0 {
+		inbound.Bound(srv.http, deps.ReceiveBuffer)
 	}
 
 	return srv

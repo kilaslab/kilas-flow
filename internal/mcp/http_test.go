@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 )
 
 const httpTestToken = "a-test-token-that-is-long-enough-to-mean-it"
@@ -194,6 +196,24 @@ func TestHTTPAnswersConcurrentRequestsSeparately(t *testing.T) {
 		}(index)
 	}
 	group.Wait()
+}
+
+// The connection that brought a large message receives more while it is read, and ends.
+func TestTheConnectionOfALargeMessageEndsWithIt(t *testing.T) {
+	handler, err := NewServer(Info{Name: "fixture", Version: "1"}, fixture{}).HTTPHandler(httpTestToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(handler)
+	inbound.Bound(server.Config, 64<<10)
+	server.Start()
+	defer server.Close()
+	for size, ends := range map[int]bool{1: false, 200_000: true} {
+		response, answer := post(t, server, HTTPPath, httpTestToken, `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"`+strings.Repeat("x", size)+`"}}`, nil)
+		if response.StatusCode != http.StatusOK || response.Close != ends {
+			t.Errorf("%d bytes: %s %s, and the connection ends = %t, want %t", size, response.Status, answer, response.Close, ends)
+		}
+	}
 }
 
 func TestAMessageMustArriveInTime(t *testing.T) {

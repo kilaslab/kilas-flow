@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 )
@@ -147,6 +148,7 @@ func (upload *arrival) take(ctx context.Context, refusal string, places ...uploa
 		return &bodyRefusal{status: http.StatusServiceUnavailable, detail: refusal}
 	}
 	upload.releases = append(upload.releases, release)
+	inbound.Reads(ctx)
 	// The wait was the server's and not the caller's.
 	upload.began = upload.began.Add(time.Since(asked))
 	return nil
