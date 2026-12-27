@@ -362,6 +362,13 @@ var embeddedIPv4Prefixes = []struct {
 	{netip.MustParsePrefix("::ffff:0:0:0/96"), "IPv4-translated"}, // SIIT, RFC 2765
 }
 
+// keptFor is how long a connection waits for the next request. A service that
+// closes one just as a request goes out on it never gets that request, and
+// net/http repeats only those that are safe to repeat: a POST fails, and
+// nothing here can tell whether it was carried out. Many services close after
+// 5 seconds, the default of Apache and of Node.js, so this side does it first.
+const keptFor = 4 * time.Second
+
 // NewClient builds an HTTP client that enforces the policy on every
 // connection, including each redirect hop.
 //
@@ -409,7 +416,7 @@ func NewClient(policy Policy) *http.Client {
 		},
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          20,
-		IdleConnTimeout:       60 * time.Second,
+		IdleConnTimeout:       keptFor,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
 	}
