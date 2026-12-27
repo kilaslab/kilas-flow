@@ -174,6 +174,24 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 ### What changed
 
+**Look at these first**, in active workflows that send, pay or delete something
+
+- [ ] **Steps after a Merge that 0.1.0 skipped now run.** It skipped a Merge after an IF or a Switch, and all
+  that follows, when the branch that was not taken had two or more steps. In a Loop Over Items a Merge ran
+  for the first batch only. Look for such a Merge in active workflows that send, pay or delete
+  something after it.
+- [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
+  `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
+  `id`. It also fails when no row has the field.
+- [ ] **A number comparison with a missing field is false**, as in n8n. If, Filter, Switch, the Model
+  Selector and a trigger's *Only run when* counted the field as 0, so `missing < 5` was true. A counter
+  that is not there on the first round needs `{{ $json.count ?? 0 }}` now. A field that is `null`
+  still counts as 0.
+- [ ] **Settings with an expression are worked out** in Limit, Loop Over Items, Merge, Summarize,
+  Aggregate, Remove Duplicates, Compare Datasets, Split Out and Sort. They were ignored: a Limit with
+  `{{ $json.max }}` in *Max items* kept one item, and more can reach the next steps now. Most of these
+  steps use the first item's value.
+
 **Running the server**
 
 - [ ] **Sign-in.** An open server [stays open](#a-server-that-ran-without-a-sign-in) until it has
@@ -278,21 +296,6 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Steps**
 
-- [ ] **A number comparison with a missing field is false**, as in n8n. If, Filter, Switch, the Model
-  Selector and a trigger's *Only run when* counted the field as 0, so `missing < 5` was true. A counter
-  that is not there on the first round needs `{{ $json.count ?? 0 }}` now. A field that is `null`
-  still counts as 0.
-- [ ] **Settings with an expression are worked out** in Limit, Loop Over Items, Merge, Summarize,
-  Aggregate, Remove Duplicates, Compare Datasets, Split Out and Sort. They were ignored: a Limit with
-  `{{ $json.max }}` in *Max items* kept one item, and more can reach the next steps now. Most of these
-  steps use the first item's value.
-- [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
-  `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
-  `id`. It also fails when no row has the field.
-- [ ] **Steps after a Merge that 0.1.0 skipped now run.** It skipped a Merge after an IF or a Switch, and all
-  that follows, when the branch that was not taken had two or more steps. In a Loop Over Items a Merge ran
-  for the first batch only. Look for such a Merge in active workflows that send, pay or delete
-  something after it.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that

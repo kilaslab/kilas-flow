@@ -40,15 +40,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
+
+Look at these first, in active workflows that send, pay or delete something:
+
+- Steps after a Merge that 0.1.0 skipped now run: look at those that send, pay or delete.
+- Remove Duplicates and Summarize fail on an expression in place of a field's name. They dropped rows.
+- A number comparison with a field the item does not have is false: write `{{ $json.count ?? 0 }}` to count it as 0.
+- Limit, Loop Over Items, Merge and six other steps work out an expression in their settings, no longer ignoring it.
+
+Then:
+
 - A server that ran without a sign-in still does, and now invites you to create its owner account.
 - A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
 - A new server answers nobody until its first visitor created the owner account.
 - A first account made from the environment needs an email address and a password of 8 characters.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
-- **Look at these three first.** A number comparison with a field the item does not have is false: write `{{ $json.count ?? 0 }}` to count it as 0.
-- Limit, Loop Over Items, Merge and six other steps work out an expression in their settings, no longer ignoring it.
-- Remove Duplicates and Summarize fail on an expression in place of a field's name, no longer dropping rows.
-- Steps after a Merge that 0.1.0 skipped now run: look at active workflows that send, pay or delete there.
 - A Merge that is switched off passes its first input on; it ended its branch.
 - Merge's *Enrich Input 2* keeps every item of input 2, and Split Out splits every field you name.
 - *Execute Once* on a step with several inputs takes the first item of each.
