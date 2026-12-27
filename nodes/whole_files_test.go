@@ -278,3 +278,50 @@ func TestReadWriteFileHoldsNoFile(t *testing.T) {
 		t.Errorf("%d bytes were in memory for a file of %d", most, size)
 	}
 }
+
+// The limits hold though no file is read into memory: that of one file, also for one
+// that only the store may have, and that of all files one step reads.
+func TestReadWriteFileKeepsItsLimitsWithoutReadingFiles(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "tenant-a"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"} {
+		path := filepath.Join(root, "tenant-a", name+".many")
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(path, 30<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), nil, nil, nil, nodes.WithFilesRoot(root, 32<<20)); err != nil {
+		t.Fatal(err)
+	}
+	executor, _ := executors.Lookup(nodes.ReadWriteFileExecutorID)
+	files, err := binary.NewFileStore(t.TempDir(), 40<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := binary.For(files, "tenant-a", "exec-1")
+	request := engine.Request{Binaries: store, Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "tenant-a"}}
+	if _, err := executor.Execute(t.Context(), flowNode(t, nodes.ReadWriteFileNodeType, readParameters("/*.many")), workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request); err == nil || !strings.Contains(err.Error(), "together") {
+		t.Errorf("nine files of 30 MB: %v", err)
+	}
+	large, err := store.Put("large", "text/plain", io.LimitReader(endless{}, 33<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := executor.Execute(t.Context(), flowNode(t, nodes.ReadWriteFileNodeType, map[string]any{"operation": "write", "fileName": "/large", "dataPropertyName": "data"}),
+		workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": large}}}}, request); err == nil || !strings.Contains(err.Error(), "is larger than") {
+		t.Errorf("a file of 33 MB: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "tenant-a", "large")); !os.IsNotExist(err) {
+		t.Errorf("a file that is too large was written, %v", err)
+	}
+}
+
+type endless struct{}
+
+func (endless) Read(into []byte) (int, error) { return len(into), nil }
