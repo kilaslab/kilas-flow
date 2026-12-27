@@ -40,8 +40,9 @@ var fromAITypes = map[string]bool{
 }
 
 // ExtractFromAI walks a parameter tree and collects every $fromAI call, the
-// same way each time: maps in the order of their names, lists as written. A repeated key keeps its last occurrence, so redefining a
-// key refines rather than duplicates its schema property.
+// same way each time: maps in the order of their names, lists as written. A
+// repeated key keeps its last occurrence, so redefining a key refines rather than
+// duplicates its schema property.
 func ExtractFromAI(parameters map[string]any) ([]FromAIArgument, error) {
 	var collected []FromAIArgument
 	if err := collectFromAI(parameters, &collected); err != nil {
