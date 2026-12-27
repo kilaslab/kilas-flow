@@ -133,11 +133,12 @@ Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-w
 in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
 that mode is not tried again when its own code failed.
 
-A step that sends a `POST` can fail with `EOF` or `connection reset by peer` when the service closes
-the connection just then. KilasFlow keeps an unused connection for 4 seconds, which is shorter than
-most services do. It does not send such a request again by itself, because the service may have
-carried it out. If the service closes sooner and can take the same request twice, turn on **Retry on
-fail**.
+A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
+peer` when the service closes the connection just then. KilasFlow closes an unused connection after
+4 seconds, before most services do. It does not send such a request again by itself, because the
+service may have carried it out. If the service closes sooner and can take the same request twice,
+turn on **Retry on fail**. KilasFlow does send a request again when it has an `Idempotency-Key`
+header.
 
 A run that fails has a code: `execution.failed`, `execution.timeout` or
 `execution.cancelled`.
