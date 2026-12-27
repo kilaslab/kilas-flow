@@ -22,6 +22,16 @@ describe('expression completions', () => {
 		expect(completions.map((candidate) => candidate.insert)).not.toContain(" $('Billing') ");
 	});
 
+	// `$json.No. HP` reads `No.HP`, which is nothing, and says so nowhere.
+	it('writes a field whose name is no plain word in brackets', () => {
+		setExpressionGrammar({ roots: ['$json'], functions: [] });
+		const fieldPaths = fieldPathsFromValue({ 'No. HP': '0812', 'Say "hi"': 1, order: { 'Jml.': 2, id: 3 } });
+		const inserts = (prefix: string) => expressionCompletions(prefix, { fieldPaths }).map((candidate) => candidate.insert.trim());
+		expect(inserts('$json.')).toEqual(['$json["No. HP"]', '$json["Say \\"hi\\""]', '$json.order', '$json.order["Jml."]', '$json.order.id']);
+		expect(inserts('$json.no')).toEqual(['$json["No. HP"]']);
+		expect(inserts('$json.order.jm')).toEqual(['$json.order["Jml."]']);
+	});
+
 	it('offers what is made with new as it is written', () => {
 		setExpressionGrammar({ roots: ['$json'], functions: ['Date', 'toISODate'] });
 		expect(expressionCompletions('date').map((candidate) => candidate.insert)).toEqual(['new Date()', 'toISODate()']);

@@ -86,3 +86,36 @@ test('an expression previews its result for each item of the last run', async ({
 	await markdown.fill('{{ $json.');
 	await expect(panel.getByRole('listbox', { name: /suggestions/i }).getByRole('option', { name: /\$json\.label/ })).toBeVisible();
 });
+
+// "No. HP" and "First name" are ordinary names of a spreadsheet's columns: what
+// the suggestions write for them has to read them.
+test('a suggestion reads the field it names, whatever its name is', async ({ page, server }) => {
+	const row = { 'No. HP': '0812', 'First name': 'Ani', 'Say "hi" [1]': 'quoted', order: { 'Qty.': 3, id: 7 } };
+	const nodes = DOCUMENT.nodes.map((entry) =>
+		entry.id === 'prepare' ? { ...entry, parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: ${JSON.stringify(row)} }]` } } : entry
+	);
+	const workflow = await createWorkflow(server.baseURL, { ...DOCUMENT, name: 'Suggested names', nodes });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.getByTestId('toolbar-run').click();
+	await expect(node(page, 'render').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await node(page, 'render').click();
+
+	const panel = page.getByRole('region', { name: 'Render properties' });
+	const markdown = panel.getByRole('combobox', { name: 'Markdown', exact: true });
+	const suggestions = panel.getByRole('listbox', { name: /suggestions/i }).getByRole('option');
+	const result = panel.getByTestId('expression-result').locator('output');
+	for (const [typed, picked, value] of [
+		['$json.', '$json["No. HP"]', '0812'],
+		['$json.no', '$json["No. HP"]', '0812'],
+		['$json.first', '$json["First name"]', 'Ani'],
+		['$json.say', '$json["Say \\"hi\\" [1]"]', 'quoted'],
+		['$json.order.q', '$json.order["Qty."]', '3'],
+		['$json.order.id', '$json.order.id', '7']
+	]) {
+		await markdown.fill('');
+		await markdown.pressSequentially(`{{ ${typed}`);
+		await suggestions.filter({ hasText: picked }).first().click();
+		await expect(markdown).toHaveValue(`{{ ${picked} }}`);
+		await expect(result).toHaveText(value);
+	}
+});
