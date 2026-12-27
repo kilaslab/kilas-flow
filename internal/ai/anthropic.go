@@ -319,11 +319,7 @@ func (model *Anthropic) post(ctx context.Context, request ModelRequest, stream b
 	if err != nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("encode model request: %w", err)
-	}
-	return sendModelRequest(ctx, model.client, model.scope, request, stream, model.messagesURL(), encoded, model.apiKey, func(httpRequest *http.Request) {
+	return sendModelRequest(ctx, model.client, model.scope, request, stream, model.messagesURL(), payload, model.apiKey, func(httpRequest *http.Request) {
 		httpRequest.Header.Set("anthropic-version", AnthropicAPIVersion)
 		if model.apiKey != "" {
 			httpRequest.Header.Set("x-api-key", model.apiKey)

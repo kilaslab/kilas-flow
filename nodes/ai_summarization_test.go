@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -798,29 +799,44 @@ func TestSummarizationV2SummarizesEachItemsFile(t *testing.T) {
 	}
 }
 
-// A file is only read once there is memory for it, and that is given back.
+// A file is only read once there is memory for it. While the model answers, which may
+// take long, only its text is there and counted, and that is given back as well.
 func TestSummarizationV2AsksForTheFilesItReads(t *testing.T) {
-	t.Parallel()
-
-	const size = 1 << 20
+	const size = 1 << 19
 	store := binaryStore(t)
-	reference, err := store.Put("notes.txt", "text/plain", strings.NewReader(strings.Repeat("some text ", size/10+1)[:size]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
 	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
-	for room, refused := range map[int64]bool{3*size - 1: true, 5 * size: false} {
-		account := runmemory.New(room, false).Account()
-		ctx, _ := runmemory.Begin(t.Context(), account)
-		_, err := runSummaryV2In(t, ctx, map[string]any{
-			"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
-			"chunkSize": float64(100_000), "chunkOverlap": float64(0),
-		}, model.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {item, item, item}})
-		if runmemory.Refused(err) != refused || !refused && err != nil || account.Data() != 0 {
-			t.Errorf("with room for %d: %v, and %d bytes are not given back", room, err, account.Data())
+	words := strings.Repeat("some text ", size/10+1)[:size]
+	for name, test := range map[string]struct {
+		contents, mediaType string
+		waiting             int64
+	}{
+		"text": {words, "text/plain", 2 * size},
+		"pdf":  {string(paddedPDF(words[:1000], size)), "application/pdf", 2 * 1000},
+	} {
+		reference, err := store.Put("file", test.mediaType, strings.NewReader(test.contents))
+		if err != nil {
+			t.Fatal(err)
 		}
-		account.Close()
+		item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+		for room, refused := range map[int64]bool{3*reference.Size - 1: true, 5 * reference.Size: false} {
+			account := runmemory.New(room, false).Account()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			var waiting []int64
+			look := func() { waiting = append(waiting, account.Data()) }
+			whileWaiting.Store(&look)
+			_, err := runSummaryV2In(t, ctx, map[string]any{
+				"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
+				"chunkSize": float64(100_000), "chunkOverlap": float64(0),
+			}, model.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {item, item, item}})
+			whileWaiting.Store(nil)
+			if runmemory.Refused(err) != refused || !refused && err != nil || account.Data() != 0 {
+				t.Errorf("%s, with room for %d: %v, and %d bytes are not given back", name, room, err, account.Data())
+			}
+			if !refused && (len(waiting) != 3 || slices.Max(waiting) > test.waiting+100 || slices.Min(waiting) < test.waiting-100) {
+				t.Errorf("%s: %d bytes are held while the model answers, want %d for each of three files", name, waiting, test.waiting)
+			}
+			account.Close()
+		}
 	}
 }
 

@@ -699,6 +699,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			// The file's text is what the chunking reads, in place of the
 			// item's JSON.
 			resolved["textToSummarize"] = text
+			// The file is not needed any more, and a model takes its time. The text is
+			// there a second time in the parts, or in what is sent.
+			files.Keep(ctx, 2*int64(len(text)))
 		}
 		if job.split {
 			chunks, err = summaryItemChunks(resolved, job.item, splitter)

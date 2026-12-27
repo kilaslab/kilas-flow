@@ -140,7 +140,10 @@ func TestExtractFromFileRefusesWithoutBinaries(t *testing.T) {
 	}
 }
 
-func minimalPDF(text string) []byte {
+func minimalPDF(text string) []byte { return paddedPDF(text, 0) }
+
+// paddedPDF has an object of that many bytes besides, which nothing refers to.
+func paddedPDF(text string, padding int) []byte {
 	stream := "BT /F1 12 Tf 72 720 Td (" + text + ") Tj ET"
 	objects := []string{
 		"1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
@@ -148,6 +151,9 @@ func minimalPDF(text string) []byte {
 		"3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>endobj\n",
 		"4 0 obj<< /Length " + itoa(len(stream)) + " >>stream\n" + stream + "\nendstream\nendobj\n",
 		"5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n",
+	}
+	if padding > 0 {
+		objects = append(objects, "6 0 obj<< /Length "+itoa(padding)+" >>stream\n"+strings.Repeat("x", padding)+"\nendstream\nendobj\n")
 	}
 	header := "%PDF-1.4\n"
 	offsets := make([]int, len(objects))
@@ -159,12 +165,12 @@ func minimalPDF(text string) []byte {
 		cursor += len(object)
 	}
 	xrefPos := cursor
-	xref := "xref\n0 6\n0000000000 65535 f \n"
+	xref := "xref\n0 " + itoa(len(objects)+1) + "\n0000000000 65535 f \n"
 	for _, offset := range offsets {
 		padded := fmt.Sprintf("%010d 00000 n \n", offset)
 		xref += padded
 	}
-	xref += "trailer<< /Size 6 /Root 1 0 R >>\nstartxref\n" + itoa(xrefPos) + "\n%%EOF\n"
+	xref += "trailer<< /Size " + itoa(len(objects)+1) + " /Root 1 0 R >>\nstartxref\n" + itoa(xrefPos) + "\n%%EOF\n"
 	return []byte(body + xref)
 }
 
