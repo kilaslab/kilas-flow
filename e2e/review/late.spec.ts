@@ -52,7 +52,7 @@ test('the page of a run, opened late', async ({ page, server }) => {
 	await page.goto(`${server.baseURL}/executions/${id}`);
 	await expect(page.locator('.svelte-flow__node')).toHaveCount(7);
 	await look(page, '1-run-page-waiting', page);
-	await fetch((await get(server.baseURL, id)).resumeUrl, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+	await fetch(new URL((await get(server.baseURL, id)).resumeUrl, server.baseURL), { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
 	await page.waitForTimeout(2500);
 	await look(page, '2-run-page-goes-on', page);
 	await waitForExecution(server.baseURL, id);
@@ -73,7 +73,7 @@ test('the editor, run there, left and opened again', async ({ page, server }) =>
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await expect(canvas.locator('.svelte-flow__node')).toHaveCount(7);
 	await look(page, '5-editor-opened-again', canvas);
-	await fetch((await get(server.baseURL, id)).resumeUrl, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+	await fetch(new URL((await get(server.baseURL, id)).resumeUrl, server.baseURL), { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
 	await waitForExecution(server.baseURL, id);
 	await look(page, '6-editor-after', canvas);
 });
@@ -88,7 +88,7 @@ test('the connection drops while steps finish, and comes back', async ({ page, s
 	const id = started.id ?? started.executionId;
 	await status(server.baseURL, id).toBe('waiting');
 	await context.setOffline(true);
-	await fetch((await get(server.baseURL, id)).resumeUrl, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+	await fetch(new URL((await get(server.baseURL, id)).resumeUrl, server.baseURL), { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
 	await waitForExecution(server.baseURL, id);
 	await context.setOffline(false);
 	await page.waitForTimeout(6000);
@@ -105,7 +105,7 @@ test('the embedded editor and the embedded run, opened late', async ({ page, ser
 	const frame = page.frameLocator('#e2e-frame');
 	await expect(frame.locator('.svelte-flow__node')).toHaveCount(7, { timeout: 30_000 });
 	await look(page, '8-embed-run-waiting', frame);
-	await fetch((await get(server.baseURL, id)).resumeUrl, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+	await fetch(new URL((await get(server.baseURL, id)).resumeUrl, server.baseURL), { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
 	await page.waitForTimeout(2500);
 	await look(page, '9-embed-run-goes-on', frame);
 	await waitForExecution(server.baseURL, id);
