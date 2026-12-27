@@ -18,8 +18,8 @@ The editor shows a field when it applies, and a field is required only then.
 | --- | --- |
 | Operation<br />`operation` | options, default `removeDuplicateInputItems`<br />One of `removeDuplicateInputItems`, `removeItemsSeenInPreviousExecutions` or `clearDeduplicationHistory`. |
 | Compare<br />`compare` | options, default `allFields`<br />One of `allFields`, `allFieldsExcept` or `selectedFields`. |
-| Fields to exclude<br />`fieldsToExclude` | string |
-| Fields to compare<br />`fieldsToCompare` | string |
+| Fields to exclude<br />`fieldsToExclude` | string<br />Comma-separated field names left out of the comparison. |
+| Fields to compare<br />`fieldsToCompare` | string<br />Comma-separated field names. Items without the field count as the same one, so two customers with no phone become one. |
 | Keep items where<br />`logic` | options, default `removeItemsWithAlreadySeenKeys`<br />One of `removeItemsWithAlreadySeenKeys`, `removeItemsUpToStoredIncrementalKey` or `removeItemsUpToStoredDate`. |
 | Value to dedupe on<br />`dedupeValue` | string, required<br />What makes two items the same, such as an order number: use an expression to take it from the item. An item whose value an earlier run let through is dropped. |
 | Value to dedupe on<br />`incrementalDedupeValue` | number, required<br />The number to compare: use an expression to take it from the item. Only items with a number higher than any an earlier run let through are kept. |

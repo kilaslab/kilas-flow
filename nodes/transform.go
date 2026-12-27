@@ -76,6 +76,7 @@ func aggregateNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AggregateExecutorID,
 		Validate:       validateAggregateConfiguration,
+		ValidateNew:    takesNames("Fields to aggregate", "fieldsToAggregate", "aggregate", "", "aggregateIndividualFields"),
 		// Aggregate folds its batch into one item: split into one-item calls
 		// to tolerate failures item by item, it would fold each item alone.
 		WholeBatch: true,
@@ -85,6 +86,9 @@ func aggregateNode() node.Definition {
 func validateAggregateConfiguration(n workflow.Node) error {
 	switch mode := textOf(n.Parameters["aggregate"]); mode {
 	case "", "aggregateIndividualFields":
+		if err := refuseMarker("Fields to aggregate", n.Parameters["fieldsToAggregate"]); err != nil {
+			return err
+		}
 		if len(splitFieldList(textOf(n.Parameters["fieldsToAggregate"]))) == 0 {
 			return fmt.Errorf("aggregating individual fields needs at least one field name")
 		}
@@ -95,8 +99,12 @@ func validateAggregateConfiguration(n workflow.Node) error {
 	return nil
 }
 
-func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ir, err := batchParameters(ir, input, request, aggregateNode, "aggregate", "destinationFieldName")
+	if err != nil {
 		return nil, err
 	}
 	items := input["main"]
@@ -170,17 +178,30 @@ func splitOutNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     SplitOutExecutorID,
 		Validate:       validateSplitOutConfiguration,
+		ValidateNew:    validateSplitOutNames,
 	}
 }
 
+// validateSplitOutNames refuses an expression in place of a field's name. In "Fields
+// to include" it left those fields out of every item.
+func validateSplitOutNames(n workflow.Node) error {
+	if err := refuseExpression("Fields to split out", n.Parameters["fieldToSplitOut"]); err != nil {
+		return err
+	}
+	return takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(n)
+}
+
 func validateSplitOutConfiguration(n workflow.Node) error {
+	if err := refuseMarker("Fields to split out", n.Parameters["fieldToSplitOut"]); err != nil {
+		return err
+	}
 	if len(splitFieldList(textOf(n.Parameters["fieldToSplitOut"]))) == 0 {
 		return fmt.Errorf("a split needs at least one field name")
 	}
 	return nil
 }
 
-func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -188,13 +209,27 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}
+	own := make([]string, len(fields))
+	for position, field := range fields {
+		own[position] = producedName(field, input["main"])
+	}
+	// Each item is split by itself, so an expression is about that item.
+	authored, perItem := ir, holdsExpression(ir.Parameters["include"]) || holdsExpression(ir.Parameters["destinationFieldName"])
 	destination := textOf(ir.Parameters["destinationFieldName"])
-	names := splitOutNames(fields, destination, input["main"])
+	names := splitOutNames(own, destination)
 
 	// One long list is many items, each with a map of its own.
 	gatherer := runmemory.Gatherer{Context: ctx}
 	items := []workflow.Item{}
 	for index, item := range input["main"] {
+		if perItem {
+			var err error
+			if ir, err = parametersOn(expressionContext(item, input, request, index), authored, splitOutNode, "include", "destinationFieldName"); err != nil {
+				return nil, err
+			}
+			destination = textOf(ir.Parameters["destinationFieldName"])
+			names = splitOutNames(own, destination)
+		}
 		carried := splitOutCarried(ir.Parameters, item, fields)
 		// Several fields are split side by side: the first item has the first
 		// element of each, and a list that ends sooner is not in the rest.
@@ -244,12 +279,9 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 
 // splitOutNames is the field each split field's elements land in: the ones the
 // node names, in the order of the fields, or else the field's own.
-func splitOutNames(fields []string, destination string, items []workflow.Item) []string {
-	names := make([]string, len(fields))
-	for position, field := range fields {
-		names[position] = producedName(field, items)
-	}
-	if len(fields) == 1 {
+func splitOutNames(own []string, destination string) []string {
+	names := slices.Clone(own)
+	if len(names) == 1 {
 		names[0] = defaultString(destination, names[0])
 		return names
 	}
@@ -375,6 +407,7 @@ func sortNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     SortExecutorID,
 		Validate:       validateSortConfiguration,
+		ValidateNew:    takesNames("Fields to sort by", "sortFieldsUI", "type", "", "simple"),
 		// A sort orders its whole batch: split into one-item calls to
 		// tolerate failures item by item, it would order nothing.
 		WholeBatch: true,
@@ -384,6 +417,9 @@ func sortNode() node.Definition {
 func validateSortConfiguration(n workflow.Node) error {
 	switch mode := textOf(n.Parameters["type"]); mode {
 	case "", "simple":
+		if err := refuseMarker("Fields to sort by", n.Parameters["sortFieldsUI"]); err != nil {
+			return err
+		}
 		if len(splitFieldList(textOf(n.Parameters["sortFieldsUI"]))) == 0 {
 			return fmt.Errorf("a simple sort needs at least one field name")
 		}
@@ -423,6 +459,10 @@ type sortExecutor struct {
 }
 
 func (executor sortExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	ir, err := batchParameters(ir, input, request, sortNode, "type")
+	if err != nil {
+		return nil, err
+	}
 	if textOf(ir.Parameters["type"]) == "code" {
 		return executor.sortWithComparator(ctx, ir, input, request)
 	}
@@ -583,6 +623,7 @@ func summarizeNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     SummarizeExecutorID,
 		Validate:       validateSummarizeConfiguration,
+		ValidateNew:    validateSummarizeNames,
 		// A summary groups and counts across the batch: one item at a time,
 		// every group would count one.
 		WholeBatch: true,
@@ -635,6 +676,9 @@ func summarizeColumns(parameters map[string]any) ([]summarizeColumn, error) {
 		if !knownAggregation(column.aggregation) {
 			return nil, fmt.Errorf("aggregation %q is not supported", column.aggregation)
 		}
+		if err := refuseMarker("The field of a summary", declared["field"]); err != nil {
+			return nil, err
+		}
 		if column.field == "" {
 			return nil, fmt.Errorf("summary column %d names no field", index)
 		}
@@ -660,12 +704,34 @@ func validateSummarizeConfiguration(n workflow.Node) error {
 	return err
 }
 
-func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+// validateSummarizeNames refuses an expression in place of a field's name, which put
+// every item into one group.
+func validateSummarizeNames(n workflow.Node) error {
+	columns, err := summarizeColumns(n.Parameters)
+	if err != nil {
+		return err
+	}
+	for _, column := range columns {
+		if err := refuseExpression("The field of a summary", column.field); err != nil {
+			return err
+		}
+	}
+	return refuseExpression("Fields to split by", n.Parameters["fieldsToSplitBy"])
+}
+
+func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ir, err := batchParameters(ir, input, request, summarizeNode, "fieldsToSummarize", "separator")
+	if err != nil {
 		return nil, err
 	}
 	columns, err := summarizeColumns(ir.Parameters)
 	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if err := refuseExpression("Fields to split by", ir.Parameters["fieldsToSplitBy"]); err != nil && !alike(input["main"]) {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	splitBy := fieldNames(textOf(ir.Parameters["fieldsToSplitBy"]), input["main"])
@@ -835,10 +901,12 @@ func removeDuplicatesNode() node.Definition {
 			},
 			{
 				Key: "fieldsToExclude", Label: "Fields to exclude", Kind: node.PropertyString,
+				Description: "Comma-separated field names left out of the comparison.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "allFieldsExcept"}},
 			},
 			{
 				Key: "fieldsToCompare", Label: "Fields to compare", Kind: node.PropertyString,
+				Description: "Comma-separated field names. Items without the field count as the same one, so two customers with no phone become one.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "selectedFields"}},
 			},
 			{
@@ -883,6 +951,7 @@ func removeDuplicatesNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RemoveDuplicatesExecutorID,
 		Validate:       validateRemoveDuplicatesConfiguration,
+		ValidateNew:    validateRemoveDuplicatesNames,
 		// A duplicate is an item compared with the others in its batch: one
 		// item at a time, nothing is ever a duplicate.
 		WholeBatch: true,
@@ -905,6 +974,26 @@ func validateRemoveDuplicatesConfiguration(n workflow.Node) error {
 	}
 }
 
+// validateRemoveDuplicatesNames refuses a comparison with no name to read, which took
+// all of the items for the same one.
+func validateRemoveDuplicatesNames(n workflow.Node) error {
+	if operation := textOf(n.Parameters["operation"]); operation != "" && operation != "removeDuplicateInputItems" {
+		return nil
+	}
+	switch textOf(n.Parameters["compare"]) {
+	case "allFieldsExcept":
+		return refuseExpression("Fields to exclude", n.Parameters["fieldsToExclude"])
+	case "selectedFields":
+		if err := refuseExpression("Fields to compare", n.Parameters["fieldsToCompare"]); err != nil {
+			return err
+		}
+		if len(splitFieldList(textOf(n.Parameters["fieldsToCompare"]))) == 0 {
+			return fmt.Errorf("comparing selected fields needs at least one field name")
+		}
+	}
+	return nil
+}
+
 func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -919,6 +1008,19 @@ func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input work
 		return executeClearDedupeHistory(ctx, ir, input, request)
 	}
 
+	ir, err := batchParameters(ir, input, request, removeDuplicatesNode, "compare")
+	if err != nil {
+		return nil, err
+	}
+	// One item is never a duplicate, however it is compared, and of items that are all
+	// the same one is kept. So a workflow that was active before these were refused
+	// stops only where it would lose items.
+	differ := !alike(input["main"])
+	if differ {
+		if err := validateRemoveDuplicatesNames(workflow.Node{Parameters: ir.Parameters}); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+	}
 	compare := textOf(ir.Parameters["compare"])
 	var names []string
 	switch compare {
@@ -926,6 +1028,11 @@ func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input work
 		names = fieldNames(textOf(ir.Parameters["fieldsToExclude"]), input["main"])
 	case "selectedFields":
 		names = fieldNames(textOf(ir.Parameters["fieldsToCompare"]), input["main"])
+		if differ && !slices.ContainsFunc(names, func(name string) bool {
+			return anyHas(name, [][]workflow.Item{input["main"]})
+		}) {
+			return nil, fmt.Errorf("node %q: no item has a field called %s, so there is nothing to compare", ir.Name, strings.Join(names, " or "))
+		}
 	}
 	seen := map[string]bool{}
 	kept := []workflow.Item{}
