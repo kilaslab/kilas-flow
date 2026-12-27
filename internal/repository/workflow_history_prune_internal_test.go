@@ -9,11 +9,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // onHistoryDatabases runs a test on SQLite, on SQLite with a table prefix and, where the
@@ -184,6 +188,164 @@ func TestAVersionTakenUpWhileASweepLooksStays(t *testing.T) {
 			t.Errorf("left %v", stored)
 		}
 	})
+}
+
+// A publish pins its version in a transaction that nobody else sees yet. A sweep that
+// comes to the same version just then has to wait for it: the row of the workflow would
+// name a version that is gone.
+func TestAVersionThatIsBeingPublishedStays(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		old := 72 * time.Hour
+		seed := historySeed{tenant: TenantScope{ID: "prune-publish"}, workflow: "wf_prune_publish", ages: []time.Duration{old, old, old, 0}, active: 4}
+		seed.save(t, db)
+		if err := db.Model(&workflowVersionModel{}).Where("id = ?", seed.id(2)).Update("definition", []byte(`{
+			"schemaVersion": 1, "id": "wf_prune_publish", "name": "History",
+			"nodes": [{"id": "start", "name": "Start", "type": "test.start", "typeVersion": 1, "position": {"x": 0, "y": 0}}],
+			"connections": [], "settings": {}}`)).Error; err != nil {
+			t.Fatalf("write the document: %v", err)
+		}
+		policy := RetentionPolicy{MaxAge: time.Hour}
+		var once sync.Once
+		var sweepErr error
+		swept := make(chan struct{})
+		// It is asked for the webhooks once the version is pinned, before the commit.
+		store := NewWorkflowStore(db.DB).WithRetention(policy).WithWebhooks(func(workflow.Document) []WebhookTrigger {
+			once.Do(func() {
+				go func() {
+					defer close(swept)
+					_, sweepErr = NewWorkflowStore(db.DB).WithRetention(policy).PruneAllVersions(context.Background())
+				}()
+				select {
+				case <-swept:
+				case <-time.After(time.Second):
+				}
+			})
+			return nil
+		})
+		if _, err := store.PublishVersion(context.Background(), seed.tenant, seed.workflow, seed.id(2), startCatalog{}, ""); err != nil {
+			t.Fatalf("PublishVersion() error = %v", err)
+		}
+		if <-swept; sweepErr != nil {
+			t.Errorf("PruneAllVersions() error = %v", sweepErr)
+		}
+		if stored := seed.stored(t, db); !slices.Equal(stored, []int{2, 4}) {
+			t.Errorf("left %v, want the published version and the latest", stored)
+		}
+	})
+}
+
+// Deleting a tenant takes its versions first and its workflows last. A sweep that waited for
+// a version while it held the workflow made that a deadlock, and PostgreSQL ends one of the
+// two.
+func TestASweepIsNoDeadlockForATenantBeingDeleted(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		if db.Dialector.Name() == "sqlite" {
+			t.Skip("SQLite has one writer")
+		}
+		seed := historySeed{tenant: TenantScope{ID: "prune-purge"}, workflow: "wf_prune_purge", ages: []time.Duration{72 * time.Hour, 72 * time.Hour}}
+		seed.save(t, db)
+		deleting := db.Begin()
+		defer deleting.Rollback()
+		if err := deleting.Where("tenant_id = ?", seed.tenant.ID).Delete(&workflowVersionModel{}).Error; err != nil {
+			t.Fatalf("delete the versions: %v", err)
+		}
+		swept := make(chan error, 1)
+		go func() {
+			_, err := NewWorkflowStore(db.DB).WithRetention(RetentionPolicy{MaxAge: time.Hour}).pruneVersions(context.Background(), seed.tenant, seed.workflow)
+			swept <- err
+		}()
+		time.Sleep(300 * time.Millisecond)
+		if err := deleting.Unscoped().Where("tenant_id = ?", seed.tenant.ID).Delete(&workflowModel{}).Error; err != nil {
+			t.Errorf("delete the workflows: %v", err)
+		}
+		if err := deleting.Commit().Error; err != nil {
+			t.Errorf("commit: %v", err)
+		}
+		if err := <-swept; err != nil {
+			t.Errorf("pruneVersions() error = %v", err)
+		}
+	})
+}
+
+// A run starts while a sweep deletes other versions of its workflow: it doesn't wait. Nor
+// does the sweep wait for a run that is being stored, and it leaves that run's version.
+func TestARunStartsBesideASweep(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		if db.Dialector.Name() == "sqlite" {
+			t.Skip("SQLite has one writer")
+		}
+		old, now := 72*time.Hour, time.Now().UTC()
+		seed := historySeed{tenant: TenantScope{ID: "prune-beside"}, workflow: "wf_prune_beside", ages: []time.Duration{old, old, old, old}, active: 3}
+		seed.save(t, db)
+		run := func(tx *gorm.DB, id string, revision int) error {
+			return tx.Create(&executionModel{ID: "prune-beside-" + id, TenantID: seed.tenant.ID, WorkflowID: seed.workflow, WorkflowVersionID: seed.id(revision),
+				Status: "queued", Trigger: "manual", Input: []byte(`{}`), Output: []byte(`{}`), Error: []byte(`{}`), StartedAt: now}).Error
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		storing := db.Begin()
+		defer storing.Rollback()
+		if err := run(storing, "stored", 1); err != nil {
+			t.Fatalf("store a run: %v", err)
+		}
+		sweeping := db.WithContext(ctx).Begin()
+		defer sweeping.Rollback()
+		if pruned, err := deleteVersionsAlone(sweeping, seed.tenant, seed.workflow, []string{seed.id(1), seed.id(2)}); pruned != 1 || err != nil {
+			t.Fatalf("deleteVersionsAlone() = (%d, %v), want the one version that no run is being stored for", pruned, err)
+		}
+		if err := run(db.WithContext(ctx), "started", 3); err != nil {
+			t.Errorf("start a run while a sweep deletes: %v", err)
+		}
+		if err := sweeping.Commit().Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := storing.Commit().Error; err != nil {
+			t.Fatal(err)
+		}
+		if stored := seed.stored(t, db); !slices.Equal(stored, []int{1, 3, 4}) {
+			t.Errorf("left %v", stored)
+		}
+	})
+}
+
+// One statement takes 32,766 values on SQLite and 65,535 on PostgreSQL.
+func TestAPruneOfMoreVersionsThanAStatementTakes(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		seed := historySeed{tenant: TenantScope{ID: "prune-many"}, workflow: "wf_prune_many", ages: []time.Duration{0}}
+		seed.save(t, db)
+		count, table := 33_000, db.NamingStrategy.TableName
+		if db.Dialector.Name() == "postgres" {
+			count = 66_000
+		}
+		for _, statement := range []string{
+			"INSERT INTO " + table("workflow_versions") + " (id, tenant_id, workflow_id, revision, schema_version, definition, created_at) " +
+				"WITH RECURSIVE number(revision) AS (SELECT 2 UNION ALL SELECT revision + 1 FROM number WHERE revision < " + fmt.Sprint(count) + ") " +
+				"SELECT first.id || '_' || number.revision, first.tenant_id, first.workflow_id, number.revision, 1, first.definition, first.created_at " +
+				"FROM number, " + table("workflow_versions") + " AS first WHERE first.workflow_id = 'wf_prune_many'",
+			"UPDATE " + table("workflows") + " SET latest_revision = " + fmt.Sprint(count) + " WHERE id = 'wf_prune_many'",
+		} {
+			if err := db.Exec(statement).Error; err != nil {
+				t.Fatalf("seed the versions: %v", err)
+			}
+		}
+		if db.Dialector.Name() == "postgres" {
+			// As autovacuum does: until then PostgreSQL takes the table for the small one it was.
+			if err := db.Exec("ANALYZE " + table("workflow_versions")).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if pruned, err := prunePolicy(db.DB, seed.tenant, seed.workflow, RetentionPolicy{MaxVersions: 5}); err != nil || pruned != count-5 {
+			t.Errorf("prunePolicy() = (%d, %v), want %d", pruned, err, count-5)
+		}
+	})
+}
+
+// startCatalog knows one node type, a trigger.
+type startCatalog struct{}
+
+func (startCatalog) Lookup(string, workflow.TypeVersion) (workflow.NodeDefinition, bool) {
+	return workflow.NodeDefinition{Type: "test.start", Version: workflow.V(1), Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}}}, true
 }
 
 // On SQLite one connection writes. A sweep that has nothing to delete doesn't ask for it,

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,7 +137,8 @@ func TestASweepEndsWhereItsRowsAreGoneOrItIsStopped(t *testing.T) {
 }
 
 // A sweep reads what has expired and deletes it with a second statement. A row that was
-// given more time in between stays.
+// given more time in between stays. The first goes by the index on the time: every batch
+// asks again, and would read all the rows that stay.
 func TestASweepLeavesARowThatWasGivenMoreTimeSinceItLooked(t *testing.T) {
 	ctx, now := context.Background(), time.Now().UTC()
 	old, later := now.Add(-time.Hour), now.Add(time.Hour)
@@ -185,12 +187,12 @@ func TestASweepLeavesARowThatWasGivenMoreTimeSinceItLooked(t *testing.T) {
 				if err := db.Table(name).Where("tenant_id = 'sweep-late'").Select("MIN(id)").Scan(&kept).Error; err != nil || kept == 0 {
 					t.Fatalf("read the row to keep: %d, %v", kept, err)
 				}
-				looked := false
+				looked, asked := false, ""
 				if err := db.Callback().Query().After("gorm:query").Register("test:more_time", func(tx *gorm.DB) {
 					if looked {
 						return
 					}
-					looked = true
+					looked, asked = true, tx.Dialector.Explain(tx.Statement.SQL.String(), tx.Statement.Vars...)
 					if err := db.Session(&gorm.Session{NewDB: true}).Exec("UPDATE "+name+" SET expires_at = ? WHERE id = ?", later, kept).Error; err != nil {
 						t.Errorf("give it more time: %v", err)
 					}
@@ -203,6 +205,12 @@ func TestASweepLeavesARowThatWasGivenMoreTimeSinceItLooked(t *testing.T) {
 				var left []uint
 				if err := db.Table(name).Where("tenant_id = 'sweep-late'").Pluck("id", &left).Error; err != nil || len(left) != 1 || left[0] != kept {
 					t.Errorf("left %v, %v, want only %d", left, err, kept)
+				}
+				if db.Dialector.Name() == "sqlite" {
+					var steps []struct{ Detail string }
+					if err := db.Raw("EXPLAIN QUERY PLAN " + asked).Scan(&steps).Error; err != nil || len(steps) != 1 || !strings.Contains(steps[0].Detail, "expires") {
+						t.Errorf("%s: %v, %v, want the index on the time", asked, steps, err)
+					}
 				}
 			})
 		})

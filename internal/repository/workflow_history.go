@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -468,10 +469,6 @@ const versionPruneBatch = 200
 // between is no danger, because the delete asks again.
 func (store *GORMWorkflowStore) pruneVersions(ctx context.Context, tenant TenantScope, workflowID string) (int, error) {
 	doomed, err := doomedVersionIDs(store.db.WithContext(ctx), tenant, workflowID, store.retention)
-	if errors.Is(err, ErrNotFound) {
-		// Deleted since the sweep listed it.
-		return 0, nil
-	}
 	// A pace of its own for every workflow: how long a version takes is a matter of
 	// how large the documents are.
 	pace, total := newSweepPace(store.db, versionPruneBatch), 0
@@ -480,13 +477,17 @@ func (store *GORMWorkflowStore) pruneVersions(ctx context.Context, tenant Tenant
 		doomed = doomed[len(batch):]
 		var held time.Duration
 		held, err = timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
-			pruned, err := deleteVersions(tx, tenant, workflowID, batch)
+			pruned, err := deleteVersionsAlone(tx, tenant, workflowID, batch)
 			total += pruned
 			return err
 		})
 		if err == nil {
 			err = rest(ctx, pace.took(held))
 		}
+	}
+	if errors.Is(err, ErrNotFound) {
+		// The workflow was deleted since the sweep listed it.
+		return total, nil
 	}
 	return total, err
 }
@@ -555,20 +556,61 @@ func doomedVersionIDs(tx *gorm.DB, tenant TenantScope, workflowID string, policy
 	}
 
 	var doomed []string
-	if err := unheldVersions(tx.Model(&workflowVersionModel{}), tenant, workflowID, candidates).
-		Order("revision DESC").Pluck("id", &doomed).Error; err != nil {
-		return nil, fmt.Errorf("read the versions nothing holds: %w", err)
+	for named := range slices.Chunk(candidates, versionsPerStatement) {
+		var unheld []string
+		if err := unheldVersions(tx.Model(&workflowVersionModel{}), tenant, workflowID, named).
+			Order("revision DESC").Pluck("id", &unheld).Error; err != nil {
+			return nil, fmt.Errorf("read the versions nothing holds: %w", err)
+		}
+		doomed = append(doomed, unheld...)
 	}
 	return doomed, nil
 }
 
-// deleteVersions deletes those of the versions that nothing holds.
+// versionsPerStatement is how many versions one statement names. SQLite takes 32,766
+// values in one and PostgreSQL 65,535, and a workflow that a program saves over and over
+// can have more versions than that.
+const versionsPerStatement = 1000
+
+// deleteVersionsAlone is deleteVersions for a caller that doesn't hold the workflow's row.
+//
+// It takes that row first, as a publish, a save and a restore do, so it sees what they
+// pinned. Without it PostgreSQL judged by what was committed when the delete began, and a
+// version published in that moment was gone. A run that starts only refers to the row and
+// goes on beside this lock.
+//
+// Versions that someone else has are left to the next sweep: a run is being stored that
+// points at them, or their tenant is being deleted. Waiting for the latter would be a
+// deadlock, since it goes on to the workflow's row.
+func deleteVersionsAlone(db *gorm.DB, tenant TenantScope, workflowID string, ids []string) (pruned int, err error) {
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Select("id").
+			Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&workflowModel{}).Error; err != nil {
+			return mapNotFound(err, "workflow")
+		}
+		var free []string
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).Model(&workflowVersionModel{}).
+			Where("id IN ?", ids).Pluck("id", &free).Error; err != nil {
+			return fmt.Errorf("lock the versions to prune: %w", err)
+		}
+		pruned, err = deleteVersions(tx, tenant, workflowID, free)
+		return err
+	})
+	return pruned, err
+}
+
+// deleteVersions deletes those of the versions that nothing holds. The caller has the
+// workflow's row.
 func deleteVersions(tx *gorm.DB, tenant TenantScope, workflowID string, ids []string) (int, error) {
-	result := unheldVersions(tx, tenant, workflowID, ids).Delete(&workflowVersionModel{})
-	if result.Error != nil {
-		return 0, fmt.Errorf("prune workflow versions: %w", result.Error)
+	total := 0
+	for named := range slices.Chunk(ids, versionsPerStatement) {
+		result := unheldVersions(tx, tenant, workflowID, named).Delete(&workflowVersionModel{})
+		if result.Error != nil {
+			return total, fmt.Errorf("prune workflow versions: %w", result.Error)
+		}
+		total += int(result.RowsAffected)
 	}
-	return int(result.RowsAffected), nil
+	return total, nil
 }
 
 // unheldVersions narrows a query to those of the versions a prune may touch: not

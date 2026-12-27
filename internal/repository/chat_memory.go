@@ -403,8 +403,10 @@ func (store *GORMChatMemoryStore) PruneExpired(ctx context.Context, batch int) (
 	cutoff := store.now().UTC()
 	return sweepRows(ctx, store.db, batch, "expired agent memory",
 		func(tx *gorm.DB, limit int) (ids []uint, err error) {
+			// By the index on the time: in the order of their numbers every batch would
+			// read the turns that stay to get to those that go.
 			err = tx.Model(&chatMemoryMessageModel{}).
-				Where("expires_at <= ?", cutoff).Order("id").Limit(limit).Pluck("id", &ids).Error
+				Where("expires_at <= ?", cutoff).Order("expires_at ASC, id ASC").Limit(limit).Pluck("id", &ids).Error
 			return ids, err
 		},
 		func(tx *gorm.DB, ids []uint) *gorm.DB {
