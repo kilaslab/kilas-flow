@@ -143,6 +143,13 @@
     } else {
       item = { json: entry };
     }
+    // An object may be something else as JSON: a date is text there.
+    if (typeof item.json.toJSON === 'function') {
+      var written = item.json.toJSON('');
+      if (!isObject(written)) {
+        throw new InvalidReturn(where + ' becomes ' + kindOf(written) + ' as JSON, as a date does; return an object that holds it, such as { value: … }');
+      }
+    }
     var paired;
     if (entry.pairedItem !== undefined && entry.pairedItem !== null && item.json !== entry) {
       paired = explicitPair(entry.pairedItem, count, where);
@@ -240,6 +247,8 @@
         if (thrown instanceof ReferenceErrorType) message = withAdvice(thrown, message);
         return { kind: 'error', name: String(thrown.name), message: message, stack: String(thrown.stack) };
       }
+      // Code may throw a plain object with a message, as some clients do.
+      if (isObject(thrown) && typeof thrown.message === 'string' && thrown.message !== '') thrown = thrown.message;
       return { kind: 'value', message: String(thrown) };
     } catch (_) {
       return { kind: 'value', message: 'the code threw a value that cannot be shown as text' };
@@ -1620,6 +1629,11 @@
     console.trace = console.debug;
     console.dir = function (value) { console.log(value); };
     console.table = function (value) { console.log(value); };
+    // The rest of console prints nothing, so that code which times or groups
+    // what it prints runs.
+    ['assert', 'clear', 'count', 'countReset', 'dirxml', 'group', 'groupCollapsed', 'groupEnd', 'time', 'timeEnd', 'timeLog'].forEach(function (name) {
+      console[name] = function () {};
+    });
     define('console', console);
 
     // this.helpers is n8n's host API for code. The helpers module fills in

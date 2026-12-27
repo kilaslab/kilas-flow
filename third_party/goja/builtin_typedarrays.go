@@ -5,7 +5,6 @@ import (
 	stdhex "encoding/hex"
 	"errors"
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -15,63 +14,38 @@ import (
 )
 
 type typedArraySortCtx struct {
-	ta           *typedArrayObject
-	compare      func(FunctionCall) Value
-	needValidate bool
-	detached     bool
+	ta *typedArrayObject
 }
 
 func (ctx *typedArraySortCtx) Len() int {
 	return ctx.ta.length
 }
 
-func (ctx *typedArraySortCtx) checkDetached() {
-	if !ctx.detached && ctx.needValidate {
-		ctx.detached = !ctx.ta.viewedArrayBuf.ensureNotDetached(false)
-		ctx.needValidate = false
-	}
-}
-
 func (ctx *typedArraySortCtx) Less(i, j int) bool {
-	ctx.checkDetached()
-	if ctx.detached {
-		return false
-	}
-	offset := ctx.ta.offset
-	if ctx.compare != nil {
-		x := ctx.ta.typedArray.get(offset + i)
-		y := ctx.ta.typedArray.get(offset + j)
-		res := ctx.compare(FunctionCall{
-			This:      _undefined,
-			Arguments: []Value{x, y},
-		}).ToNumber()
-		ctx.needValidate = true
-		if i, ok := res.(valueInt); ok {
-			return i < 0
-		}
-		f := res.ToFloat()
-		if f < 0 {
-			return true
-		}
-		if f > 0 {
-			return false
-		}
-		if math.Signbit(f) {
-			return true
-		}
-		return false
-	}
-
-	return ctx.ta.typedArray.less(offset+i, offset+j)
+	return ctx.ta.typedArray.less(ctx.ta.offset+i, ctx.ta.offset+j)
 }
 
 func (ctx *typedArraySortCtx) Swap(i, j int) {
-	ctx.checkDetached()
-	if ctx.detached {
+	ctx.ta.typedArray.swap(ctx.ta.offset+i, ctx.ta.offset+j)
+}
+
+func sortTypedArray(ta *typedArrayObject, compareFn func(FunctionCall) Value) {
+	if compareFn == nil {
+		sort.Stable(&typedArraySortCtx{ta: ta})
 		return
 	}
-	offset := ctx.ta.offset
-	ctx.ta.typedArray.swap(offset+i, offset+j)
+	// As in arrayproto_sort: the comparator may change the array, detach its
+	// buffer or throw.
+	values := make([]Value, ta.length)
+	for i := range values {
+		values[i] = ta.typedArray.get(ta.offset + i)
+	}
+	sortValues(values, compareFn)
+	if ta.viewedArrayBuf.ensureNotDetached(false) {
+		for i, value := range values {
+			ta.typedArray.set(ta.offset+i, value)
+		}
+	}
 }
 
 func allocByteSlice(size int) (b []byte) {
@@ -700,6 +674,16 @@ func (r *Runtime) typedArrayProto_forEach(call FunctionCall) Value {
 	panic(r.NewTypeError("Method TypedArray.prototype.forEach called on incompatible receiver %s", r.objectproto_toString(FunctionCall{This: call.This})))
 }
 
+// rawForms returns the two forms in which an element equal to v can be stored:
+// 0 and -0 differ in an array of floats. For any other number both are the same.
+func (a *typedArrayObject) rawForms(v Value) (uint64, uint64) {
+	raw := a.typedArray.toRaw(v)
+	if v == _positiveZero {
+		return raw, a.typedArray.toRaw(_negativeZero)
+	}
+	return raw, raw
+}
+
 func (r *Runtime) typedArrayProto_includes(call FunctionCall) Value {
 	if ta, ok := r.toObject(call.This).self.(*typedArrayObject); ok {
 		ta.viewedArrayBuf.ensureNotDetached(true)
@@ -729,9 +713,9 @@ func (r *Runtime) typedArrayProto_includes(call FunctionCall) Value {
 			return valueFalse
 		}
 		if ta.typedArray.typeMatch(searchElement) {
-			se := ta.typedArray.toRaw(searchElement)
+			se, other := ta.rawForms(searchElement)
 			for k := startIdx; k < ta.length; k++ {
-				if ta.typedArray.getRaw(ta.offset+k) == se {
+				if raw := ta.typedArray.getRaw(ta.offset + k); raw == se || raw == other {
 					return valueTrue
 				}
 			}
@@ -783,9 +767,9 @@ func (r *Runtime) typedArrayProto_indexOf(call FunctionCall) Value {
 				searchElement = _positiveZero
 			}
 			if !IsNaN(searchElement) && ta.typedArray.typeMatch(searchElement) {
-				se := ta.typedArray.toRaw(searchElement)
+				se, other := ta.rawForms(searchElement)
 				for k := toIntStrict(n); k < ta.length; k++ {
-					if ta.typedArray.getRaw(ta.offset+k) == se {
+					if raw := ta.typedArray.getRaw(ta.offset + k); raw == se || raw == other {
 						return intToValue(int64(k))
 					}
 				}
@@ -874,9 +858,9 @@ func (r *Runtime) typedArrayProto_lastIndexOf(call FunctionCall) Value {
 				searchElement = _positiveZero
 			}
 			if !IsNaN(searchElement) && ta.typedArray.typeMatch(searchElement) {
-				se := ta.typedArray.toRaw(searchElement)
+				se, other := ta.rawForms(searchElement)
 				for k := toIntStrict(fromIndex); k >= 0; k-- {
-					if ta.typedArray.getRaw(ta.offset+k) == se {
+					if raw := ta.typedArray.getRaw(ta.offset + k); raw == se || raw == other {
 						return intToValue(int64(k))
 					}
 				}
@@ -1154,12 +1138,7 @@ func (r *Runtime) typedArrayProto_sort(call FunctionCall) Value {
 			compareFn = r.toCallable(arg)
 		}
 
-		ctx := typedArraySortCtx{
-			ta:      ta,
-			compare: compareFn,
-		}
-
-		sort.Stable(&ctx)
+		sortTypedArray(ta, compareFn)
 		return call.This
 	}
 	panic(r.NewTypeError("Method TypedArray.prototype.sort called on incompatible receiver %s", r.objectproto_toString(FunctionCall{This: call.This})))
@@ -1299,12 +1278,7 @@ func (r *Runtime) typedArrayProto_toSorted(call FunctionCall) Value {
 	a := r.typedArrayCreate(ta.defaultCtor, intToValue(int64(length)))
 	copy(a.viewedArrayBuf.data, ta.viewedArrayBuf.data[ta.offset*ta.elemSize:])
 
-	ctx := typedArraySortCtx{
-		ta:      a,
-		compare: compareFn,
-	}
-
-	sort.Stable(&ctx)
+	sortTypedArray(a, compareFn)
 
 	return a.val
 }

@@ -265,9 +265,8 @@ func newVM(limits Limits) (*vm, error) {
 // goja exposes a Go value handed to a VM through reflection, exported fields
 // and methods included. The runtime never hands one over, but goja_nodejs
 // does: its Buffer keeps its own *Buffer under a symbol on the constructor,
-// and every URL and URLSearchParams is one of its structs, which its
-// functions find again by exporting the object. Export does not go through
-// this mapper, so those keep working, and a script sees only an opaque
+// which its functions find again by exporting the object. Export does not go
+// through this mapper, so those keep working, and a script sees only an opaque
 // handle. ExportTo into a struct does: goja maps each struct field through
 // the mapper, and a name mapped to "" is read as the property "", so an
 // ExportTo into a struct here would leave every field zero. The runtime
@@ -654,6 +653,12 @@ func (v *vm) toJS(result any) (goja.Value, error) {
 		return v.rt.ToValue(result), nil
 	case []byte:
 		return v.rt.ToValue(v.rt.NewArrayBuffer(result)), nil
+	case []string:
+		list := make([]any, len(result))
+		for index, text := range result {
+			list[index] = text
+		}
+		return v.rt.NewArray(list...), nil
 	}
 	encoded, err := json.Marshal(result)
 	if err != nil {

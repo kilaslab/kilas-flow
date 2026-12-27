@@ -388,42 +388,44 @@ func (r *Runtime) arrayproto_sort(call FunctionCall) Value {
 		}
 	}
 
-	var s sortable
-	if r.checkStdArrayObj(o) != nil {
-		s = o.self
-	} else if _, ok := o.self.(reflectValueWrapper); ok {
-		s = o.self
+	if _, ok := o.self.(reflectValueWrapper); ok {
+		sort.Stable(&arraySortCtx{
+			obj:     o.self,
+			compare: compareFn,
+		})
+		return o
 	}
 
-	if s != nil {
-		ctx := arraySortCtx{
-			obj:     s,
-			compare: compareFn,
-		}
-
-		sort.Stable(&ctx)
+	// Comparing runs code, which may change the array or throw. So a copy is
+	// sorted, and written back when that is done.
+	var a []Value
+	var length int64
+	ar := r.checkStdArrayObj(o)
+	if ar != nil {
+		length = int64(ar.length)
+		a = append(a, ar.values...)
 	} else {
-		length := toLength(o.self.getStr("length", nil))
-		a := make([]Value, 0, length)
+		length = toLength(o.self.getStr("length", nil))
+		a = make([]Value, 0, length)
 		for i := int64(0); i < length; i++ {
 			idx := valueInt(i)
 			if o.self.hasPropertyIdx(idx) {
 				a = append(a, nilSafe(o.self.getIdx(idx, nil)))
 			}
 		}
-		ar := r.newArrayValues(a)
-		ctx := arraySortCtx{
-			obj:     ar.self,
-			compare: compareFn,
-		}
+	}
 
-		sort.Stable(&ctx)
-		for i := 0; i < len(a); i++ {
-			o.self.setOwnIdx(valueInt(i), a[i], true)
-		}
-		for i := int64(len(a)); i < length; i++ {
-			o.self.deleteIdx(valueInt(i), true)
-		}
+	sortValues(a, compareFn)
+
+	if ar != nil && r.checkStdArrayObj(o) == ar && len(ar.values) == len(a) {
+		copy(ar.values, a)
+		return o
+	}
+	for i := 0; i < len(a); i++ {
+		o.self.setOwnIdx(valueInt(i), a[i], true)
+	}
+	for i := int64(len(a)); i < length; i++ {
+		o.self.deleteIdx(valueInt(i), true)
 	}
 	return o
 }
@@ -645,14 +647,13 @@ func (r *Runtime) arrayproto_includes(call FunctionCall) Value {
 		n = max(length+n, 0)
 	}
 
+	// Equal as === has it, by which 0 is -0, but NaN is found too.
 	searchElement := call.Argument(0)
-	if searchElement == _negativeZero {
-		searchElement = _positiveZero
-	}
+	nan := IsNaN(searchElement)
 
 	if arr := r.checkStdArrayObj(o); arr != nil {
 		for _, val := range arr.values[n:] {
-			if searchElement.SameAs(val) {
+			if searchElement.StrictEquals(val) || nan && IsNaN(val) {
 				return valueTrue
 			}
 		}
@@ -662,7 +663,7 @@ func (r *Runtime) arrayproto_includes(call FunctionCall) Value {
 	for ; n < length; n++ {
 		idx := valueInt(n)
 		val := nilSafe(o.self.getIdx(idx, nil))
-		if searchElement.SameAs(val) {
+		if searchElement.StrictEquals(val) || nan && IsNaN(val) {
 			return valueTrue
 		}
 	}
@@ -1348,14 +1349,8 @@ func (r *Runtime) arrayproto_toSorted(call FunctionCall) Value {
 		}
 	}
 
-	ar := r.newArrayValues(a)
-	ctx := arraySortCtx{
-		obj:     ar.self,
-		compare: compareFn,
-	}
-
-	sort.Stable(&ctx)
-	return ar
+	sortValues(a, compareFn)
+	return r.newArrayValues(a)
 }
 
 func (r *Runtime) arrayproto_toSpliced(call FunctionCall) Value {
@@ -1796,13 +1791,25 @@ func (a *arraySortCtx) sortCompare(x, y Value) int {
 		if f < 0 {
 			return -1
 		}
-		if math.Signbit(f) {
-			return -1
-		}
+		// -0 is 0 as well: "(a - b) * -1" gives it for two that are equal.
 		return 0
 	}
 	return x.toString().CompareTo(y.toString())
 }
+
+// sortValues sorts a the way Array.prototype.sort does.
+func sortValues(a []Value, compare func(FunctionCall) Value) {
+	sort.Stable(&arraySortCtx{
+		obj:     valueList(a),
+		compare: compare,
+	})
+}
+
+type valueList []Value
+
+func (l valueList) sortLen() int        { return len(l) }
+func (l valueList) sortGet(i int) Value { return l[i] }
+func (l valueList) swap(i, j int)       { l[i], l[j] = l[j], l[i] }
 
 // sort.Interface
 

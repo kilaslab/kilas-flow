@@ -48,9 +48,11 @@ func TestAComparatorSortsNumbersAndKeepsTiesInTheirOrder(t *testing.T) {
 	if want := []int{1, 3, 2, 0, 4}; !slices.Equal(order, want) {
 		t.Fatalf("order = %v, want %v", order, want)
 	}
-	descending := mustSort(t, "return b.json.n - a.json.n;", fruit())
-	if want := []int{4, 0, 2, 1, 3}; !slices.Equal(descending, want) {
-		t.Fatalf("descending order = %v, want %v", descending, want)
+	for _, source := range []string{"return b.json.n - a.json.n;", "return (a.json.n - b.json.n) * -1;", "return -(a.json.n - b.json.n);"} {
+		descending := mustSort(t, source, fruit())
+		if want := []int{4, 0, 2, 1, 3}; !slices.Equal(descending, want) {
+			t.Fatalf("%s: descending order = %v, want %v", source, descending, want)
+		}
 	}
 }
 
