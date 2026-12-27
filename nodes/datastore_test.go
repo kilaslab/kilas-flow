@@ -135,6 +135,51 @@ func TestDatastoreNodeResolvesWithItsExecutorBound(t *testing.T) {
 	}
 }
 
+// A limit of 0, such as what is left of a quota, read the 50 rows of the default.
+func TestDatastoreGetTakesTheLimitItsExpressionGives(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Customers")
+	for index := range 60 {
+		if _, err := store.Insert(context.Background(), "tenant-a", id, map[string]any{"score": float64(index)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marker := func(template string) any { return map[string]any{"mode": "expression", "value": template} }
+	for name, test := range map[string]struct {
+		limit any
+		all   bool
+		rows  int
+		err   string
+	}{
+		"nothing left":  {marker("{{ $json.quota - $json.sent }}"), false, 0, ""},
+		"some left":     {marker("{{ $json.quota - $json.sent + 7 }}"), false, 7, ""},
+		"a text":        {marker("{{ '7' }}"), false, 7, ""},
+		"below 0":       {marker("{{ $json.sent - 101 }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not "-1"`},
+		"not there":     {marker("{{ $json.gone }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not empty`},
+		"a word":        {marker("{{ 'ten' }}"), false, 0, `"Limit per input row" must be a number of 0 or more, not "ten"`},
+		"return all":    {marker("{{ $json.gone }}"), true, 60, ""},
+		"more than all": {marker("{{ 1e19 }}"), false, 60, ""},
+		"typed 0":       {0.0, false, 50, ""},
+		"typed -1":      {-1.0, false, 50, ""},
+		"an empty box":  {"", false, 50, ""},
+		"no such value": {nil, false, 50, ""},
+	} {
+		output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationGet,
+			map[string]any{"limitPerInputRow": test.limit, "returnAll": test.all}), nil),
+			workflow.NodeInput{"main": {{JSON: map[string]any{"quota": 100.0, "sent": 100.0}}}}, datastoreRequest())
+		if test.err != "" {
+			if err == nil || !strings.Contains(err.Error(), test.err) {
+				t.Errorf("%s: error = %v, want %s", name, err, test.err)
+			}
+			continue
+		}
+		if err != nil || len(output[0]) != test.rows {
+			t.Errorf("%s: %d rows, %v, want %d", name, len(output[0]), err, test.rows)
+		}
+	}
+}
+
 // Get with Order By returns rows in the panel's order, ties by id, and the
 // per-row limit takes the first rows of that order.
 func TestDatastoreGetOrderBy(t *testing.T) {
@@ -866,6 +911,52 @@ func compileDatastoreDocument(t *testing.T, parameters map[string]any) error {
 	}
 	_, err := workflow.Compile(document, registry)
 	return err
+}
+
+// An amount of an expression that comes to nothing used to add 1: a customer without points
+// got one, and a sale without a quantity took one piece of the stock.
+func TestDatastoreIncrementAddsNothingForAnExpressionOfNothing(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Points")
+	if _, err := store.Insert(context.Background(), "tenant-a", id, map[string]any{"title": "counter", "score": 10.0}); err != nil {
+		t.Fatal(err)
+	}
+	score := 10.0
+	for _, test := range []struct {
+		name   string
+		amount any
+		adds   float64
+		err    string
+	}{
+		{"not there", "{{ $json.gone }}", 0, `"Amount" must be a number, not empty`},
+		{"an empty text", "{{ $json.empty }}", 0, `"Amount" must be a number, not " "`},
+		{"a word", "{{ 'two' }}", 0, `increment amount "two" is not a number`},
+		{"a number", "{{ $json.points }}", 5, ""},
+		{"a number as text", "{{ '5' }}", 5, ""},
+		{"0", "{{ $json.points - 5 }}", 0, ""},
+		{"below 0", "{{ -$json.points }}", -5, ""},
+		{"with a default", "{{ $json.gone ?? 1 }}", 1, ""},
+		{"an empty box", nil, 1, ""},
+	} {
+		amount := test.amount
+		if amount != nil {
+			amount = map[string]any{"mode": "expression", "value": amount}
+		}
+		output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(),
+			datastoreNode(t, datastoreIncrementParams(id, map[string]any{"amount": amount}), nil),
+			workflow.NodeInput{"main": {{JSON: map[string]any{"points": 5.0, "empty": " "}}}}, datastoreRequest())
+		if test.err != "" {
+			if err == nil || !strings.Contains(err.Error(), test.err) {
+				t.Errorf("%s: error = %v, want %s", test.name, err, test.err)
+			}
+			continue
+		}
+		score += test.adds
+		if err != nil || len(output[0]) != 1 || output[0][0].JSON["score"] != score {
+			t.Errorf("%s: %+v, %v, want a score of %v", test.name, output, err, score)
+		}
+	}
 }
 
 func TestDatastoreIncrementNodeAddsAndReturnsTheNewValue(t *testing.T) {

@@ -37,4 +37,4 @@ The editor shows a field when it applies, and a field is required only then.
 | Condition groups<br />`filterGroups` | fixedCollection<br />Groups of conditions, each joined to the conditions beside it by that level's Must match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
 | Order by<br />`orderBy` | fixedCollection<br />The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | Return all<br />`returnAll` | boolean, default `false` |
-| Limit per input row<br />`limitPerInputRow` | number, default `50`<br />How many rows one input item reads at most. |
+| Limit per input row<br />`limitPerInputRow` | number, default `50`<br />How many rows one input item reads at most. An expression that gives 0 reads none. |

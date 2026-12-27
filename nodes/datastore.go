@@ -203,7 +203,7 @@ func datastoreNode() node.Definition {
 			},
 			{
 				Key: "limitPerInputRow", Label: "Limit per input row", Kind: node.PropertyNumber, Default: 50,
-				Description: "How many rows one input item reads at most.",
+				Description: "How many rows one input item reads at most. An expression that gives 0 reads none.",
 				DisplayOptions: node.Visibility{
 					Show: []node.Condition{{Key: "operation", Values: []any{DatastoreOperationGet}}},
 					Hide: []node.Condition{{Key: "returnAll", Values: []any{true}}},
@@ -754,7 +754,7 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 				}
 			}
 		}
-		produced, err := executor.runRow(ctx, tenant, operation, parameters, item, emit, unsaved)
+		produced, err := executor.runRow(ctx, tenant, operation, ir.Parameters, parameters, item, emit, unsaved)
 		return produced, nil, false, err
 	default:
 		return nil, nil, false, fmt.Errorf("resource %q is not supported", resource)
@@ -834,7 +834,7 @@ func (executor *DatastoreExecutor) runTable(ctx context.Context, tenant, operati
 
 // runRow runs the row operations that produce one port: insert, get, update,
 // upsert and delete.
-func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
+func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, authored, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
 	id, err := executor.datastoreID(ctx, tenant, parameters)
 	if err != nil {
 		return nil, err
@@ -864,6 +864,17 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 			query.ReturnAll = true
 		} else {
 			query.Limit = int(numberValue(parameters["limitPerInputRow"]))
+			if holdsExpression(authored["limitPerInputRow"]) {
+				count, err := countParameter(authored, parameters, "limitPerInputRow", "Limit per input row", 0, 0)
+				if err != nil {
+					return nil, err
+				}
+				if count == 0 {
+					// Such as what is left of a quota.
+					return emit(nil), nil
+				}
+				query.Limit = count
+			}
 			if query.Limit <= 0 {
 				query.Limit = 50
 			}
@@ -919,7 +930,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		if column == "" {
 			return nil, fmt.Errorf("increment needs a column to add to")
 		}
-		amount, err := datastoreIncrementAmount(parameters)
+		amount, err := datastoreIncrementAmount(authored, parameters)
 		if err != nil {
 			return nil, err
 		}

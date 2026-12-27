@@ -168,6 +168,7 @@ func postgresV2Node() node.Definition {
 			},
 			{
 				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: 50,
+				Description: "The most rows to read. An expression that gives 0 reads none.",
 				DisplayOptions: node.Visibility{
 					Show: []node.Condition{{Key: "operation", Values: []any{PostgresOperationSelect}}},
 					Hide: []node.Condition{{Key: "returnAll", Values: []any{true}}},
@@ -372,7 +373,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		parameters = columns.addTo(ctx, parameters, item)
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
-		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters["where"], item, options)
+		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
 		if err == nil && request.FromAIArguments != nil {
 			// Run as an agent's tool form: the item is the agent's input,
 			// which is not a row anybody asked to write.
@@ -570,7 +571,8 @@ func BuildSQLStatementForTest(dialect sqlbuild.Dialect, parameters map[string]an
 }
 
 // buildSQLStatement turns one item's resolved parameters into SQL.
-func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, whereTemplate any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
+func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
+	whereTemplate := authored["where"]
 	operation := textValue(parameters["operation"], PostgresOperationExecuteQuery)
 	if operation == PostgresOperationExecuteQuery {
 		bound, err := boundParameters(parameters["queryParameters"], sqlnode.DriverPostgres)
@@ -603,9 +605,20 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 
 	switch operation {
 	case PostgresOperationSelect:
-		limit := int(numberValue(parameters["limit"]))
+		// A typed limit below 0 is none, as 0 is: it must not read as sqlbuild.NoRows.
+		limit := max(int(numberValue(parameters["limit"])), 0)
 		if truthy(parameters["returnAll"]) {
 			limit = 0
+		} else if holdsExpression(authored["limit"]) {
+			// What an expression gives is what it says: 0, such as what is left of a
+			// quota, is no rows, and nothing is not every row.
+			count, err := countParameter(authored, parameters, "limit", "Limit", 0, 0)
+			if err != nil {
+				return sqlnode.Statement{}, err
+			}
+			if limit = count; count == 0 {
+				limit = sqlbuild.NoRows
+			}
 		}
 		where, filterCombine, err := postgresConditions(whereTemplate, parameters["where"])
 		if err != nil {
