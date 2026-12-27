@@ -138,6 +138,7 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: 50,
+				Description: "The most rows to read. An expression that gives 0 reads none.",
 				DisplayOptions: node.Visibility{
 					Show: []node.Condition{{Key: "operation", Values: []any{PostgresOperationSelect}}},
 					Hide: []node.Condition{{Key: "returnAll", Values: []any{true}}},
