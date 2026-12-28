@@ -33,7 +33,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-26
+## [0.2.0] - 2026-12-29
 
 ### Upgrading from 0.1.0
 
