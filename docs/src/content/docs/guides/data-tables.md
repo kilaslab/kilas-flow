@@ -110,7 +110,7 @@ changes and deletes the rows at `/v1/<path>`. Nothing is live until you activate
 | `string` | Text. | A JSON string. |
 | `number` | A floating-point number. | A JSON number. |
 | `boolean` | `true` or `false`. | A JSON boolean. |
-| `date` | An instant in time. `datetime` is an alias. | An RFC 3339 string, read back in UTC. |
+| `date` | An instant in time. `datetime` is an alias. | An RFC 3339 string, read back in UTC. Without an offset it is UTC. |
 | `integer` | A whole number within ±(2^53 − 1). | A JSON number. `3.0` is accepted, `3.5` is refused. |
 | `decimal` | An exact decimal with at most 38 digits. | Send `"12.50"` or a number, and read back `"12.5"`. |
 | `dateOnly` | A calendar day, such as a birthday, with no time zone. | `"YYYY-MM-DD"`. |

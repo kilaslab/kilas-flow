@@ -9,6 +9,15 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## 0.2.0
 
+- **Fix**: `editor.run()` waits until the run has ended, as documented. It rejected after 15
+  seconds unless the host set `commandTimeoutMs`.
+- **Fix**: the editor's frame gets `allow="clipboard-read; clipboard-write"`, so copying and
+  pasting steps works in Chromium.
+- **Fix**: `save()` resolves with `saved: false` when there was nothing to save.
+- **Fix**: `unauthorized` may come more than once, at most every 10 seconds, while the session
+  is not renewed.
+- **Additive**: `error` can carry the code `session-refused`: the session given to
+  `setSession` cannot be used.
 - **Additive**: `updateTenant` accepts `limits.maxExecutionsPerMonth`, the runs a plan
   includes. `getUsage` and `getTenantUsage` answer `monthlyLimit` for such a tenant. Once it
   is used, `publishEvent`, `callTool` and `retryExecution` reject with a `429` whose
