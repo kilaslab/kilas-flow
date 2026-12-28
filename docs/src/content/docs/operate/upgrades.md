@@ -409,8 +409,8 @@ components](/guides/embedding/) at 0.2.0. Each names the SDK versions it works w
 ### Migrations
 
 0.2.0 runs these when it first starts, on SQLite and on PostgreSQL. They add tables, columns and
-indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `000058` and
-`000060` take longer with many runs.
+indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `000058`,
+`000060` and `000070` take longer with many runs.
 
 | Migration | What it does |
 | --- | --- |
@@ -442,6 +442,7 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
+| `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 
