@@ -113,7 +113,7 @@ full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 69 but this build of kilasflow knows
+`database is at schema version 70 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -174,6 +174,24 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 ### What changed
 
+**Look at these first**, in active workflows that send, pay or delete something
+
+- [ ] **Steps after a Merge that 0.1.0 skipped now run.** It skipped a Merge after an IF or a Switch, and all
+  that follows, when the branch that was not taken had two or more steps. In a Loop Over Items a Merge ran
+  for the first batch only. Look for such a Merge in active workflows that send, pay or delete
+  something after it.
+- [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
+  `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
+  `id`. It also fails when no row has the field.
+- [ ] **A number comparison with a missing field is false**, as in n8n. If, Filter, Switch, the Model
+  Selector and a trigger's *Only run when* counted the field as 0, so `missing < 5` was true. A counter
+  that is not there on the first round needs `{{ $json.count ?? 0 }}` now. A field that is `null`
+  still counts as 0.
+- [ ] **Settings with an expression are worked out** in Limit, Loop Over Items, Merge, Summarize,
+  Aggregate, Remove Duplicates, Compare Datasets, Split Out and Sort. They were ignored: a Limit with
+  `{{ $json.max }}` in *Max items* kept one item, and more can reach the next steps now. Most of these
+  steps use the first item's value.
+
 **Running the server**
 
 - [ ] **Sign-in.** An open server [stays open](#a-server-that-ran-without-a-sign-in) until it has
@@ -181,6 +199,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   signing key and `auth.cookie_insecure` are no longer needed.
 - [ ] **New servers ask for an owner.** A script that starts one and calls its API without a key
   needs `KILASFLOW_AUTH_ENABLED=false`, or `KILASFLOW_AUTH_ENABLED=true` with an operator key.
+- [ ] **A first account made from the environment needs an email address and a password of 8
+  characters.** With less in `KILASFLOW_AUTH_BOOTSTRAP_EMAIL` and `KILASFLOW_BOOTSTRAP_PASSWORD`,
+  such as the name `admin`, a new server starts without an owner and says why in its log. Servers
+  that have accounts are not affected.
 - [ ] **Stopping takes longer.** Runs may finish for up to `server.shutdown_timeout` (15 s).
   Outside the new `compose.yaml`, set your [grace period](/operate/deployment/#stopping-a-process)
   at least 5 seconds above that. Runs that are not done by then are cancelled, and several hundred
@@ -218,6 +240,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
   another number. We recommend 256 MiB for everyday work, and 512 MiB for many large runs at once on
   SQLite: see [Small pods](/operate/deployment/#small-pods).
+- [ ] **From 1 GiB up, the server uses spare memory to work faster**, up to a quarter of the container.
+  Under load it can take twice what it took before. `GOGC=100` turns that off.
+- [ ] **Denying Code (JavaScript) denies JavaScript everywhere.** If `nodes.deny` has
+  `kilasflow.jsCode`, or `nodes.allow` lacks it, the Code Tool, imported Code nodes and a Sort by code
+  are refused too. They ran in 0.1.0.
+- [ ] **An address and its headers have room for 64 KiB**, no longer 1 MiB. A larger request gets `431`.
+  Send long data in the body.
 - [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
   256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
   [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
@@ -249,7 +278,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
   *Message status updates*.
 - [ ] **The Gmail Trigger's filters apply to every poll.** They only applied to the first, so expect
-  fewer runs.
+  fewer runs. Spam and trash start one only with the option for them on.
 - [ ] **The Gmail Trigger returns the whole message.** With Simplify off, that is Gmail's own format
   and not n8n's `text`, `html` and `from.value`.
 - [ ] **The Google Drive Trigger's File events ignore folders.** Choose Folder created or Folder
@@ -267,12 +296,18 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Steps**
 
-- [ ] **Steps after a Merge that 0.1.0 skipped now run.** It skipped a Merge after an IF or a Switch, and all
-  that follows, when the branch that was not taken had two or more steps. In a Loop Over Items a Merge ran
-  for the first batch only. Look for such a Merge in active workflows that send, pay or delete
-  something after it.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
+- [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
+  match. It kept the items of input 1.
+- [ ] **Split Out splits every field you name**, not only the first. With several, an object stays under
+  the name of its field.
+- [ ] **Execute Once takes the first item of each input**, on a step with several, such as Merge. It took
+  all of them.
+- [ ] **Columns with a dot in their name are found**, such as `No. HP`. If you worked around that in Sort,
+  Summarize, Aggregate and the like, read the whole name now, such as `sum_Qty.` where it was `sum_`.
+- [ ] **A sub-workflow ends at its own *Execution timeout*** when its caller waits for it, and the caller's
+  step fails. The setting was ignored.
 - [ ] **A trigger now fills the Vector Store that its data loader feeds.** Such a run calls the
   embeddings API, writes to the collection, and clears it first with **Clear store** on. Look
   at these workflows before you upgrade.
@@ -290,10 +325,14 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `full_name`, and is refused if the value does not fit. To prevent that, set Mapping column mode to manual or remove the field.
 - [ ] **Gmail uses Search and Filters together.** It ignored the filters beside a Search. Clear those
   you don't want.
-- [ ] **Gmail dates without an offset are in the workflow's time zone**, no longer in UTC. Add an
-  offset or `Z` where you mean UTC.
+- [ ] **Gmail, Slack and Outlook read a date without an offset in the workflow's time zone**, no longer
+  in UTC. Add an offset or `Z` where you mean UTC.
+- [ ] **WAHA's Get Messages filters work.** Those for "from me" and for the time were ignored, so every
+  message came back.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
+- [ ] **Google Drive uploads have the type of their file**, no longer always
+  `application/octet-stream`.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
   Asia/Jakarta:
 
@@ -311,8 +350,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   still needs none, as in `yyyy-MM-ddTHH:mm` and `yyyy-MM-ddThh:mm`. Any other `T` does.
 - [ ] **A Date & Time step counts in its Timezone.** Extracting a part, adding, subtracting and
   comparing used the offset written in the date. In Asia/Jakarta, the day of
-  `2026-03-01T20:00:00Z` is now 2 and was 1. Remove a correction you made for it. A step in UTC
-  does as before.
+  `2026-03-01T20:00:00Z` is now 2 and was 1. Remove a correction you made for it.
+- [ ] **A Date & Time step in UTC, its default, treats a date from an expression as it treats text.** It
+  extracts, adds and compares in the date's own offset: at 00:30 on March 1 in Jakarta, the day of
+  `{{ $now }}` is 1, not 28. Format and Round stay in UTC, so `{{ $today }}` can read as the day
+  before. Set the step's Timezone to the workflow's.
+- [ ] **Date & Time adds fractions and compares by the calendar.** 1.5 hours is an hour and a half, no
+  longer one hour. January 31 to February 28 is 1 month, no longer 0.
 - [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
   `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
   February 29 is February 28.
@@ -322,6 +366,15 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Answer Chain, Information Extractor, Text Classifier, Sentiment Analysis and Summarization Chain.
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
+- [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
+  item to the fallback.
+- [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,
+  *Index* or *Table*, 0.1.0 loaded your documents into a collection named after the expression's text.
+  Load them again. If the items of a run name different collections, put a Loop Over Items with a batch size of 1 before
+  the store. Pinecone keeps dates in metadata without quotation marks now: write old records again
+  if you filter by date.
+- [ ] **Documents and summaries are cut into other chunks**, which keep to their size. Stored documents
+  stay as they are.
 - [ ] **A streamed AI answer that stops without `[DONE]` or a `finish_reason` fails the step.** Check
   a model gateway of your own.
 - [ ] **Embeddings Cohere needs a v3 model.** An n8n step with a v2 model, such as
@@ -331,12 +384,27 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   An AI Agent or Basic LLM Chain now also sends such a photo to its model.
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
-  `__EMPTY_1` and so on.
+  `__EMPTY_1` and so on. The spaces around a cell's text stay.
+- [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
+  that field, the step fails and lists them. It read one of the others.
+- [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
+  without saying so.
+- [ ] **PostgreSQL stores a date in a text column as ISO 8601**: `2026-02-01T00:30:00.000+07:00`. It was
+  `2026-02-01 00:30:00 +0700 WIB`, so a query for such a text finds only new rows. A `time with time
+  zone` column needs the time alone: `{{ $now.toFormat('HH:mm:ssZZ') }}`.
+- [ ] **A Code step compares and reads addresses as Node.js does.** `0 < 50 < 10` is true. `URL` keeps
+  its base path, port, query and `+`: remove code that made up for one of these.
 
 **Expressions and checks**
 
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
+- [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
+  "after `2026-02-01`" begins at midnight there. A stored time without a zone, such as a `timestamp`
+  column, is still UTC.
+- [ ] **A date in a text has no quotation marks around it**, in a text condition, an Edit Fields string,
+  a query parameter and a CSV cell. "doesn't start with 2026" was always true. Remove a
+  `.replace(/"/g, '')` made for that.
 - [ ] **Text is read as a number the way JavaScript does it.** `'0x10' == 16` is true now. Text such
   as `1_000`, `inf` and `0x1p4` is no number any more: `'1_000' * 1` was 1000.
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
@@ -347,11 +415,15 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   workflow's time zone.** So are those from `.toDateTime()` on a number, on a day without a time or with
   a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a
   correction such as `.plus({hours: 7})`. Check dates you write to a column without an offset, such as
-  PostgreSQL's `timestamp`. The [grammar](/reference/expression-grammar/#dates) says how to keep an offset.
+  PostgreSQL's `timestamp`, and to a data table: a day is midnight of the workflow's zone there now, so
+  write it as text with `.toISODate()`. The [grammar](/reference/expression-grammar/#dates) says how to keep an offset.
 - [ ] **A trigger's *Only run when* reads `$now` and `$today` in the workflow's time zone.** It read
   UTC. Remove a `.plus({hours: 7})` you added there to make up for that.
 - [ ] **Whole numbers from a database are numbers.** They were text or nothing, so `{{ $json.id > 0 }}`
   was false and `{{ $json.qty + 1 }}` gave text. This also covers a data table's `id`.
+- [ ] **`'false'.toBoolean()` is false**, and so are `'0'` and `'no'`. They were true.
+- [ ] **`diff()` in days, weeks, months and years counts by the calendar**: January 15 to February 15 is 1
+  month, no longer 1.03. `plus()` and `minus()` add parts of a day, a week, a month or a year.
 - [ ] **An object leaves out members that are not there.** They were sent as `null`. Write
   `{{ { reason: $json.reason ?? null } }}` if the receiver needs it.
 - [ ] **`$('X').item` fails for an item that did not come through X**, such as one from the other
@@ -393,6 +465,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
 - [ ] **A run's input must be a JSON object.** Text, a number or a list answers `422`.
+- [ ] **A schedule's `cron` can begin with its time zone**: `TZ=Asia/Jakarta 0 9 * * *`. You can send it back
+  as it is. Take the zone off before you split it.
+- [ ] **One of several saves of the same version wins.** The others answer `409`. Two could be accepted,
+  and only the last one stayed.
+- [ ] **A resume link, an approval or a form answers `410` after its time limit**, no longer `409` or `404`.
 - [ ] **Data table filters repeat.** `GET /datastores/{id}/rows` no longer splits at commas: send
   `columnName`, `condition` and `value` once for each filter.
 - [ ] **Data tables are stricter.** A number column refuses `NaN` and infinity. A CSV import writes
@@ -409,8 +486,10 @@ components](/guides/embedding/) at 0.2.0. Each names the SDK versions it works w
 ### Migrations
 
 0.2.0 runs these when it first starts, on SQLite and on PostgreSQL. They add tables, columns and
-indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `000058` and
-`000060` take longer with many runs.
+indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `000058`,
+`000060` and `000070` take longer with many runs. The server answers no request until they are done,
+which can be minutes on a slow disk. If something restarts a server that does not answer, such as a
+Kubernetes [startup probe](/operate/deployment/), give it more time for the first start.
 
 | Migration | What it does |
 | --- | --- |
@@ -442,6 +521,7 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
+| `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

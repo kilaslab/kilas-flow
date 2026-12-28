@@ -156,6 +156,9 @@ a Code node. Your code may notice these:
 - **The Function and Function Item nodes are not imported.** Move their code into a Code
   node that runs once for all items (Function) or once for each item (Function Item). In a
   Function Item, `item` was the item's fields, so begin that code with `const item = $json;`.
+- **JavaScript's own `Date` is on the server's clock**, UTC in our image. `getHours()` and
+  `new Date(2026, 1, 1)` don't follow the workflow's time zone. Use `DateTime`, or set `TZ` on the
+  container.
 - **`moment` is not there.** Use Luxon. `NODE_FUNCTION_ALLOW_BUILTIN` and
   `NODE_FUNCTION_ALLOW_EXTERNAL` have no counterpart.
 - **Luxon's `toRelative()` answers in English**, and `Intl.RelativeTimeFormat` is

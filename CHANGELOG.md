@@ -40,16 +40,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
+
+Look at these first, in active workflows that send, pay or delete something:
+
+- Steps after a Merge that 0.1.0 skipped now run: look at those that send, pay or delete.
+- Remove Duplicates and Summarize fail on an expression in place of a field's name. They dropped rows.
+- A number comparison with a field the item does not have is false: write `{{ $json.count ?? 0 }}` to count it as 0.
+- Limit, Loop Over Items, Merge and six other steps work out an expression in their settings, no longer ignoring it.
+
+Then:
+
 - A server that ran without a sign-in still does, and now invites you to create its owner account.
 - A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
 - A new server answers nobody until its first visitor created the owner account.
+- A first account made from the environment needs an email address and a password of 8 characters.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
-- Steps after a Merge that 0.1.0 skipped now run: look at active workflows that send, pay or delete there.
 - A Merge that is switched off passes its first input on; it ended its branch.
+- Merge's *Enrich Input 2* keeps every item of input 2, and Split Out splits every field you name.
+- *Execute Once* on a step with several inputs takes the first item of each.
+- A sub-workflow ends at its own execution timeout when its caller waits for it.
+- Several hundred runs can wait for a slow service at once, no longer 10; `execution.max_concurrent` limits them.
 - `/mcp` answers AI agents that bring a scoped key; limit it like `/api`, or set `mcp.enabled: false`.
 - An expression that holds over 128 MiB fails its node; `execution.expression_memory_mb` raises it.
 - A run whose data does not fit the server's memory fails at that step; `execution.run_memory_mb` raises it.
 - In a container below 128 MiB, 4 workflows run at once, no longer 10, unless `execution.max_concurrent` is set.
+- A container of 1 GiB or more uses up to a quarter of it to work faster; `GOGC=100` turns that off.
+- Denying `kilasflow.jsCode` also denies the Code Tool, imported Code nodes and a Sort by code.
+- A request's address and headers have room for 64 KiB, no longer 1 MiB.
 - A Code node gets half the memory of a container under 2 GiB; `code.javascript_heap_ceiling_mb` raises it.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
 - A SQLite path with a `#` in it is refused; the message says which file to move.
@@ -73,25 +90,40 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - The Slack Trigger ignores what its own app posts; an option brings it back.
 - The WhatsApp Trigger starts on sent, delivered and read only for the statuses you pick.
 - Gmail's Search and Filters both apply; Filters were ignored beside a Search.
-- Gmail dates without an offset use the workflow's time zone, no longer UTC.
+- Gmail, Slack and Outlook dates without an offset use the workflow's time zone, no longer UTC.
+- WAHA's Get Messages filters work, and the Gmail Trigger leaves out spam and trash.
 - An HTTP Request's Raw body wins over Body fields, also when it is empty.
 - Data table automatic mapping also matches names that differ in case, spaces, `_` and `-`.
 - Google Drive's Share and Delete permanently read Folder ID for a folder, not File ID.
 - Polling triggers follow their Poll times; daily, weekly, monthly and cron ones polled every minute.
 - Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
+- Conditions read a date without an offset in the workflow's time zone, no longer in UTC.
+- A date in a text condition, an Edit Fields string or a CSV cell has no quotation marks around it.
+- PostgreSQL stores a date in a text column as ISO 8601.
 - Dates an expression makes are in the workflow's time zone: take out a hand-made `.plus({hours: 7})`.
 - Date patterns follow Luxon: `toFormat('ZZ')` gives `+07:00`, no longer `+0700`.
 - A Date & Time node's formats follow Luxon too: `Z` is `+7` and `ZZZ` is `+0700`.
 - A Date & Time node counts in its Timezone, no longer in the offset written in the date.
+- One in UTC, the default, takes a date from an expression in that date's own offset.
+- It adds fractions, and compares by the calendar: January 31 to February 28 is 1 month.
 - A month after January 31 is the last day of February, no longer a day in March.
 - A trigger's *Only run when* reads `$now` and `$today` in the workflow's time zone, no longer in UTC.
 - Text is read as a number as in JavaScript: `'0x10' == 16` is true, and `'1_000'` is no number.
+- `'false'.toBoolean()`, `'0'` and `'no'` are false, and `diff()` in days to years follows the calendar.
+- In a Code step, `0 < 50 < 10` is true and `URL` works as in Node.js.
 - A file that comes without a type gets one: look at conditions on `mimeType` or `mediaType`.
 - A Webhook's *Response headers* go with every answer, no longer only with an immediate one.
 - A run's input must be a JSON object, or the API answers `422`.
+- A `cron` read from `GET /api/v1/schedules` can begin with `TZ=`.
+- One of several saves of the same version wins; the others answer `409`.
+- A resume link, an approval or a form answers `410` after its time limit.
 - An answer that sets a cookie whose name begins with `kilasflow_` goes out without it.
 - A list under a header name in Respond to Webhook is sent as one header for each text, not as JSON.
 - An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
+- A Text Classifier with a Fallback fails when its model can't be reached, no longer using the fallback.
+- Vector stores work out an expression in *Collection*: load documents again that were stored under its text.
+- Extract From File and HTML fail when the named field has no file, no longer reading another one.
+- PostgreSQL and MySQL steps write columns that were added to the table later.
 - A Wait that continues on an error pauses once for all its items, not for each.
 - A Send Email node with an operation it does not have is refused at activation.
 - `--skills-used` is accepted only by verbs that write to the server.
@@ -119,6 +151,17 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   (`execution.run_memory_mb`) and take turns, and a run that needs more fails at that step
   with a message that says so, while the others go on. Runs with little data never wait. See
   [Runs with much data](docs/src/content/docs/operate/limits.md#runs-with-much-data).
+- **A tenant can have a number of runs per month** (`limits.maxExecutionsPerMonth`), for plans that
+  include one. Once it is used, calls answer `429` and no trigger starts a run until the next
+  month. Runs in progress, manual runs and sub-workflows go on. See
+  [Runs per month](docs/src/content/docs/operate/tenants.md#runs-per-month).
+- **Expressions read more JavaScript**: regular expressions, `new Date()`, `{ ...$json, a: 1 }`,
+  `typeof`, and functions with `const`, `if` and `return`. New are `$if`, `$ifEmpty`, `$max`,
+  `$min`, `toLocaleString()` and over 30 other
+  [functions](docs/src/content/docs/reference/expression-grammar.md#functions).
+- Dates in expressions have `quarter`, `weekNumber`, `daysInMonth`, `ts` and others, and
+  `diff(other, 'days').days` gives a number. They gave nothing.
+- Merge has *Output data from* (both inputs, the first or the second) and *Include unpaired items*.
 - The editor shows how large a step's data is when it is too much to show, and downloads the
   whole run. `GET /executions/{id}?maxDataBytes=` leaves out the largest data, and `omitted`
   says what is missing.
@@ -2139,6 +2182,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **A run whose server died starts again within about a minute.** It took four. Runs that were
   cut off twice make their last attempt one after another, so one that brings the server down
   no longer takes the others with it. Migration `000069_execution_reclaimed_at`.
+- **A run that waits for an HTTP Request or an AI model no longer holds up other workflows.** It
+  leaves its place until the answer has come. If you set `execution.max_concurrent`, waiting runs
+  still count.
+- **Code steps are several times faster** at loops, large arrays and JSON. So are runs with many
+  items, and large JSON bodies.
+- In a container of 1 GiB or more, the server uses spare memory, up to a quarter of the container,
+  to answer faster. Scripts and large runs get it back first.
 - **KilasFlow fits small containers better.** It uses no more CPUs and script processes than
   their memory allows, large runs take turns, and opening a large run or going on after a Wait
   takes much less memory. We recommend 256 MiB for everyday work, and 512 MiB for many large
@@ -2153,7 +2203,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   `Retry-After`, and nothing ran. A caller who takes nothing of a large answer is cut off.
 - A run that waits with much data is saved in less space. An older version cannot go on with it.
 - A live event with more than 1 MB of data comes without it. Read the run for the data.
+- **Files, pictures and data tables fit small servers.** Downloads and imports are read and written
+  as they arrive. Edit Image, Compression, Merge, PDFs, spreadsheets, large table reads and steps
+  that send files ask for their memory first. They wait for each other, or fail and say why.
 - An idle server uses less CPU, and starts new work as fast as before.
+- Many workflows in use at the same time take less memory, and start faster.
+- Steps you copy or paste together read each other. `$('Name')` in a copy still read the
+  original; set that name again if you want it to.
 - On SQLite, a long queue no longer slows down taking the next run.
 - **Large lists take less time in expressions**, in `map`, `filter`, `sort`, `unique()` and a text
   that `reduce` builds row by row.
@@ -2162,6 +2218,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Without `code.javascript_heap_ceiling_mb`, a script may use half the container's memory
   limit, and 1 GiB at most. It was 1 GiB in every container.
 - **Execute step** starts with the data of the last run after a reload of the page too.
+- `nodes.deny` with `kilasflow.jsCode` takes JavaScript away in every built-in node.
+- A CSV for a data table may have semicolons or tabs. One that is not UTF-8 is refused with a hint
+  on how to save it. It has two minutes to arrive, no longer five seconds.
+- PostgreSQL and MySQL steps warn on the run when they stop at their row limit.
+- The n8n import names every expression that cannot run here, and why.
 - A form that is refused, for its size for example, answers a browser with a page.
 - The node panel leaves out a setting whose only choice is already chosen.
 - An export to n8n puts a step with more than two inputs or outputs where the canvas shows it.
@@ -2853,6 +2914,37 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   runs for every batch now. 0.1.0 has this fault.
 - **A Loop Over Items with two ways back**, such as both arms of an IF, put items through its
   steps twice, or never ended. It now waits for everything that leads back to it.
+- **Runs that append to one Google sheet or Excel worksheet at the same time keep each other's
+  rows.** One could write over the other's, and both read succeeded. Excel also appends below
+  a sheet's only heading. Separate server processes can still choose the same row.
+- **A finished run is not repeated when the database was away or the disk full.** It is stored as
+  soon as that works again. It started over a minute later, and sent its requests twice.
+- **Execute Sub-workflow hands over the files on the items**, and returns those of the sub-workflow.
+- **Columns with a dot, a comma, a colon or a space at the end are found**, such as `No. HP`, in Sort,
+  Summarize, Aggregate, Remove Duplicates, Merge, Compare Datasets, Split Out and Edit Fields.
+  They found nothing and did not say so.
+- **Dates keep their day and their form on the way through a workflow.** In Jakarta `{{ $today }}`
+  did not equal today's date in a condition, and a date inside an object got quotation marks or was
+  refused by HTTP Request, data tables, SQLite and MySQL. Conditions also read `2026-02-01T05:30`.
+- **Loop Over Items works through more than 100 batches.** It failed at the 101st. A loop the old
+  editor made keeps its *Maximum iterations* of 100: raise it.
+- **Schedules keep to their time zone.** The Schedules page showed 09:00 in Jakarta as 09:00 UTC,
+  and pausing the schedule there moved it. A time that the clocks jump over runs when they do,
+  7 is Sunday, and a schedule fires once after a long outage.
+- **One polling trigger whose service does not answer no longer delays the others.**
+- **AI steps work with more models and servers**: tools with Gemini's thinking models, *Maximum
+  tokens* with OpenAI's reasoning models, errors sent with status 200, answers in a code fence,
+  and documents of several hundred chunks. The MCP Client lists every page of a server's tools.
+- **A rate limit in the middle of several items is waited out**, in Telegram, WAHA, Slack, Discord,
+  Outlook, Excel and Google. The step failed, and running it again sent the first messages twice.
+- **Many waits that end together go on in time.** With 1,000 on a small server, the last run
+  went on more than a minute late. A wait that ended while the server was down goes on as soon
+  as it starts.
+- **The editor keeps what you type.** Emptying an expression field moved the focus to the page,
+  where Backspace deleted the step. `1.05` in a query parameter or header was saved as `15`,
+  and *Save mine anyway* saved the version that had been refused.
+- **A short network drop no longer shows "Run failed"** while the run goes on. The editor says
+  that the server does not answer, and shows the real end when it comes.
 - **A file that comes without a type gets one**, from its name or its first bytes. *Transcribe
   audio* and the steps that look at a picture refused voice notes and photos from Telegram.
 - **A trigger's *Only run when* uses the workflow's day.** In Jakarta, a condition on today
@@ -2887,6 +2979,48 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   expression. Clearing a number or a date leaves the column out instead of writing 0.
 - A step's badge and the Logs column count its runs, not its tries, and the page of a run says
   how many attempts failed.
+- **Files keep their names and their letters.** Extract From File reads CSV and JSON saved by Excel or
+  Notepad, the Email and RSS triggers read other character sets, and names with quotes, accents or
+  repeats survive Send Email, HTTP Request and Compression.
+- Data tables: an update of more than 32,000 rows no longer ends in an error, filters on
+  `createdAt` miss no row, `like` works on every column of PostgreSQL, an export that breaks off
+  shows as failed, and a negative number is exported as a number.
+- PostgreSQL steps take a number for a text parameter, and give bytes that are no text as hex.
+  Insert and Update work in a workflow made over the API, by the CLI or by an agent.
+- *Run to this node* with another input runs every step that the input can reach.
+- A Wait for an approval with a time limit takes the answer, and its page says until when it waits.
+- When a server dies while a workflow waits for a sub-workflow, the sub-workflow runs again once,
+  not twice.
+- A step that sends a `POST` no longer fails now and then with `EOF` because the service closed an
+  unused connection.
+- The JavaScript of Code steps: `sort` keeps equal items in order, `-0` counts as in Node.js,
+  `break` in code that never runs leaves the loop alone, and `throw { message }` shows its message.
+- A Code Tool gets a query that the model sends as a number. It got an empty text.
+- WAHA, Telegram and other packs send a JSON field built by an expression as an object, no longer
+  as text.
+- An expired Google sign-in names the credential in the run's error and says to connect again.
+- An n8n import keeps the settings of older If, Filter, Set, Merge, Markdown and HTML nodes, and an
+  export writes number conditions and Merge by fields as n8n reads them.
+- **An agent connected over MCP sees the rows of a Data table step**, and the whole answer of a
+  workflow it calls as a tool. Clients that speak revision 2024-11-05 can connect.
+- The CLI says where a JSON file is broken, and that an address needs `http://`. `kilasflow api
+  --query` warns about a parameter the operation does not have.
+- A server started with another encryption key than its credentials were saved with says so.
+- Values that PostgreSQL cannot store, blank emails and blank event types answer `422`, no longer
+  `500`. A schedule for a workflow that does not exist answers `404`.
+- **An embedded editor stays with its run and its unsaved work when the session is renewed.** It
+  showed "Run failed". Copying and pasting steps works in Chromium, and `unauthorized` is sent
+  again until the session is renewed.
+- In the editor, steps moved with the arrow keys are saved, *Delete* on a panel's switch or
+  button leaves the step alone, and a double click on a button leaves its dialog open.
+- More than 100 rows of a data table can be deleted at once, and a value that does not fit its
+  column stays in the cell with the reason.
+- On SQLite, a request waits up to 5 seconds while another program, such as a backup, writes to
+  the database. It failed at once. A full disk answers `503` with `Retry-After`.
+- On a small server, a large run that finds no memory at a Wait starts again, and a Code step's wait for
+  memory no longer counts toward its time limit.
+- In a small container, Code steps that wait for memory begin in the order they came.
+- A calculation or a dotted field name past 1,000 levels fails its step with an error.
 - When a service refuses a node pack's call, the run shows the service's own sentence first.
 - Undoing **Tidy up** on 300 steps no longer stops the page, and an imported Switch with six or
   more outputs no longer covers the step above it.
