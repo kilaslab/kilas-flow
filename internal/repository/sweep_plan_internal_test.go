@@ -34,13 +34,14 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 		ids[index] = fmt.Sprintf("exec_%d", index)
 	}
 	due := dueUnsaved(time.Now().UTC())
-	for _, statement := range []struct {
+	type statement struct {
 		name  string
 		index string
 		build func(tx *gorm.DB) *gorm.DB
-	}{
+	}
+	statements := []statement{
 		{"the runs that are due", "idx_executions_discard_due", func(tx *gorm.DB) *gorm.DB {
-			return unsavedQuery(tx, due, 200).Find(&[]expiredExecution{})
+			return sweptExecutions(tx, due, unsavedOrder, 200).Find(&[]sweptExecution{})
 		}},
 		{"what is left of a small batch", "", func(tx *gorm.DB) *gorm.DB {
 			return due(tx.Model(&executionModel{}).Where("id IN ?", ids[:5])).Pluck("id", &[]string{})
@@ -72,7 +73,20 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 		{"deleting them", "idx_executions_workflow_version_id", func(tx *gorm.DB) *gorm.DB {
 			return unheldVersions(tx, TenantScope{ID: "tenant"}, "workflow", ids[:5]).Delete(&workflowVersionModel{})
 		}},
-	} {
+		{"the runs that are old", "idx_executions_finished_at", func(tx *gorm.DB) *gorm.DB {
+			return sweptExecutions(tx, expiredBefore(time.Now()), expiredOrder, 200).Find(&[]sweptExecution{})
+		}},
+	}
+	for _, data := range executionData {
+		statements = append(statements,
+			statement{fmt.Sprintf("the size of a run in %T", data.model), "", func(tx *gorm.DB) *gorm.DB {
+				return data.sizes(tx, ids).Find(&[]map[string]any{})
+			}},
+			statement{fmt.Sprintf("a run's rows in %T", data.model), "", func(tx *gorm.DB) *gorm.DB {
+				return data.of(tx, ids).Find(&[]map[string]any{})
+			}})
+	}
+	for _, statement := range statements {
 		t.Run(statement.name, func(t *testing.T) {
 			sql := db.DB.ToSQL(statement.build)
 			var steps []struct{ Detail string }
@@ -81,7 +95,7 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 			}
 			for _, step := range steps {
 				t.Log(step.Detail)
-				if strings.Contains(step.Detail, "SCAN endpoint_requests") || strings.Contains(step.Detail, "SCAN executions") || strings.Contains(step.Detail, "SCAN execution_waits") || strings.Contains(step.Detail, "SCAN execution_node_runs") || strings.Contains(step.Detail, "idx_executions_status_started") {
+				if strings.Contains(step.Detail, "SCAN endpoint_requests") || strings.Contains(step.Detail, "SCAN executions") || strings.Contains(step.Detail, "SCAN execution_waits") || strings.Contains(step.Detail, "SCAN execution_node_runs") || strings.Contains(step.Detail, "SCAN execution_plans") || strings.Contains(step.Detail, "idx_executions_status_started") {
 					t.Errorf("the plan reads the whole history: %s", step.Detail)
 				}
 			}

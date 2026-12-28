@@ -240,6 +240,9 @@ func (store *GORMEndpointAnswerStore) PruneExpired(ctx context.Context, now time
 				return total, err
 			}
 		}
+		if err := readAhead(store.db.WithContext(ctx).Model(&endpointAnswerModel{}).Where("key_hash IN ?", keys), "created_at"); err != nil {
+			return total, fmt.Errorf("read expired endpoint answers: %w", err)
+		}
 		// The expiry is asked again: a key may have been taken anew.
 		held, err := timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
 			result := tx.Where("key_hash IN ? AND expires_at <= ?", keys, cutoff).Delete(&endpointAnswerModel{})
