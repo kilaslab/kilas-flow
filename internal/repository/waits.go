@@ -194,6 +194,9 @@ type SuspendWaitParams struct {
 	// its next message through such a claim, so the claim has to outlast the
 	// wait whether or not anybody was connected when the run paused.
 	KeepDeliveriesUntil time.Time
+	// EmptyWait is the answered wait this part of the run went on from, if its
+	// checkpoint has no reader left once the new wait is stored; zero for none.
+	EmptyWait uint
 }
 
 // SuspendExecution parks a running execution as waiting: the wait row is
@@ -219,6 +222,7 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 	if params.ExpiresAt.IsZero() {
 		return Wait{}, execution.Record{}, fmt.Errorf("wait deadline is required")
 	}
+	store.readWaitAhead(ctx, params.EmptyWait)
 	var wait executionWaitModel
 	var suspended executionModel
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -245,7 +249,7 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 		if err := tx.Create(&wait).Error; err != nil {
 			return fmt.Errorf("persist suspended wait: %w", err)
 		}
-		if err := tx.Model(&executionModel{}).
+		park := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
 				tenant.ID, params.ExecutionID, params.LeaseOwner, string(execution.StatusRunning)).
 			Updates(map[string]any{
@@ -255,8 +259,18 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 				// What came before is stored now and is not done again, so the
 				// crashes it went through say nothing about what follows.
 				"reclaim_count": 0,
-			}).Error; err != nil {
-			return fmt.Errorf("park execution as waiting: %w", err)
+			})
+		if park.Error != nil {
+			return fmt.Errorf("park execution as waiting: %w", park.Error)
+		}
+		if park.RowsAffected != 1 {
+			// On PostgreSQL another worker can take the run over between the read
+			// above and this write. The run is that worker's now, with the wait it
+			// goes on from.
+			return fmt.Errorf("cannot suspend execution %q without its lease", params.ExecutionID)
+		}
+		if err := emptyWait(tx, tenant.ID, params.ExecutionID, params.EmptyWait); err != nil {
+			return err
 		}
 		if err := keepDeliveries(tx, tenant.ID, params.ExecutionID, params.KeepDeliveriesUntil); err != nil {
 			return err
@@ -271,6 +285,32 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 		return Wait{}, execution.Record{}, err
 	}
 	return waitFromModel(wait), executionFromModel(suspended), nil
+}
+
+// emptyWait takes the run's data out of an answered wait whose run waits again. Every
+// checkpoint holds all of its run, so a loop that waits once a round would leave as
+// many copies of it as it has rounds. Until the next wait is stored the run goes on
+// from this one, so it belongs in that transaction, after the lease was found to hold.
+func emptyWait(tx *gorm.DB, tenantID, executionID string, waitID uint) error {
+	if waitID == 0 {
+		return nil
+	}
+	if err := tx.Model(&executionWaitModel{}).
+		Where("id = ? AND tenant_id = ? AND execution_id = ? AND consumed_at IS NOT NULL", waitID, tenantID, executionID).
+		UpdateColumns(map[string]any{"checkpoint": []byte{}, "resume_output": nil}).Error; err != nil {
+		return fmt.Errorf("empty the wait before: %w", err)
+	}
+	return nil
+}
+
+// readWaitAhead reads what emptyWait will read, before SQLite's one writer is held.
+// It only saves time, so nothing depends on it.
+func (store *GORMExecutionStore) readWaitAhead(ctx context.Context, waitID uint) {
+	if waitID == 0 || store.db.Name() != "sqlite" {
+		return
+	}
+	_ = readAhead(store.db.WithContext(ctx).Model(&executionWaitModel{}).
+		Where("id = ? AND LENGTH(checkpoint) > ?", waitID, sqlitePage), "created_at")
 }
 
 // keepDeliveries lengthens the delivery claims naming an execution to until,

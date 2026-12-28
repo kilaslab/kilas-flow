@@ -652,6 +652,9 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 		// the trace write moves a run that collides to the next free index.
 		return failedResume(Checkpoint{SuspendNode: wait.NodeID}, err)
 	}
+	if emptiedWhenOver(*wait, checkpoint) {
+		trace.over = wait.ID
+	}
 	ir, err := service.compile(record, document)
 	if err != nil {
 		return failedResume(checkpoint, err)
@@ -673,6 +676,15 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	request.Input, request.inputCounted = item, admitted.input > 0
 	request.TriggerNodeID = record.TriggerNodeID
 	return service.runner.Resume(ctx, ir, request, checkpoint, output)
+}
+
+// emptiedWhenOver reports whether the checkpoint of an answered wait can go once its
+// run waits again. Only that of a pause that serves no page: a form shows its next
+// page, and a question that it was answered, at the link of the wait before, from what
+// its checkpoint says. Its mode does not tell, as a form with a time limit is held as
+// a timer too.
+func emptiedWhenOver(wait repository.Wait, checkpoint Checkpoint) bool {
+	return (wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil) && len(checkpoint.Page) == 0
 }
 
 // adaptStoredResumeOutput fits one stored resume output to its node's port
@@ -928,6 +940,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 			Checkpoint: suspended.Checkpoint,
 			RunCount:   seqBase + len(result.NodeRuns),
 			ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
+			EmptyWait: trace.over,
 		})
 		return err
 	})
