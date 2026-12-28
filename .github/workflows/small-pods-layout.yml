@@ -1,0 +1,18 @@
+# Test branch only: how a page with dummy text looks.
+name: Small pods layout
+on:
+  push:
+    branches: [test/small-pods-k8s]
+    paths: [smallpods/layout.html, smallpods/layout.mjs, .github/workflows/small-pods-layout.yml]
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/js-toolchain
+      - working-directory: e2e
+        run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+      - run: node smallpods/layout.mjs
