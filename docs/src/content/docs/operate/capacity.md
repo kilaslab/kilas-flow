@@ -180,11 +180,11 @@ python3 e2e/compare/summarise.py load.jsonl
   ratios.
 - Callers wait for their answer before they ask again, so the latency at 32 callers is that of
   a full queue.
-- The two save a run at different moments. n8n saves it once, when it ends. The KilasFlow measured
-  here stored each step as it finished. Since 0.2.0, a webhook that waits for its workflow
-  runs at once: if the workflow only computes or reads, KilasFlow saves the run after its answer, usually within 0.2
-  seconds. If it calls another service, KilasFlow saves the run before that call.
-  See [When a run is saved](/concepts/execution-model/#when-a-run-is-saved).
+- The two save a run at different moments. n8n writes a row when it starts, and its data when
+  it ends. The KilasFlow measured here stored each step as it finished. Since 0.2.0, KilasFlow
+  answers such a webhook first and saves its run just after, or saves it before the first
+  call to another service. See [When a run is
+  saved](/concepts/execution-model/#when-a-run-is-saved).
 - KilasFlow's built-in engine interprets JavaScript, while n8n's V8 compiles it. A Code node
   that mostly computes is several times faster on n8n, unless KilasFlow uses Node.js too.
   Since this measurement, the built-in engine has become several times faster at loops, arrays and
