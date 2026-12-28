@@ -45,7 +45,9 @@ deletion, and the SQL migrations it ships for each driver.
 `kilasflow ready` (`get-ready`, `GET /api/v1/ready`) is the probe a load
 balancer should use, and `kilasflow health` (`get-health`, `GET /api/v1/health`)
 is the one it must not: liveness touches no dependency, so it stays `200`
-through a database outage and through a migration still running.
+through a database outage. Neither probe answers before the listener opens, so
+give a container that upgrades a large database time for its first start: a
+restart in the middle begins the running migration again.
 
 Readiness answers `503` — exit code 6 in the CLI — in three states: the database
 is unreachable, the fleet status cannot be read, or a datastore is **behind**.
