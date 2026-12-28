@@ -185,6 +185,8 @@ python3 e2e/compare/summarise.py load.jsonl
   steps.
 - KilasFlow's built-in engine interprets JavaScript, while n8n's V8 compiles it. A Code node
   that mostly computes is several times faster on n8n, unless KilasFlow uses Node.js too.
+  Since this measurement, the built-in engine has become several times faster at loops, arrays and
+  JSON.
 - KilasFlow was improved just before this measurement, partly on what earlier rounds of this
   comparison showed. n8n got no such work, only the larger connection pool.
 - Not measured: the number of integrations, the editor, AI agents, and days of continuous use.
