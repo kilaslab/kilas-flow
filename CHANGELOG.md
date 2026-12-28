@@ -3031,7 +3031,9 @@ Then:
   column stays in the cell with the reason.
 - On SQLite, a request waits up to 5 seconds while another program, such as a backup, writes to
   the database. It failed at once. A full disk answers `503` with `Retry-After`.
-- On SQLite with a slow disk, the hourly clearing of old records no longer holds up webhooks.
+- On SQLite with a slow disk, clearing old records and old runs holds up webhooks far less. With large
+  runs and little memory a webhook can still get a `503`. More memory or PostgreSQL avoids that.
+- A server with many finished Waits finds the ones whose time is over without reading the others.
 - Webhooks that are answered at once take less memory when many come and the database is slow.
 - On a small server, a large run that finds no memory at a Wait starts again, and a Code step's wait for
   memory no longer counts toward its time limit.
@@ -3385,7 +3387,7 @@ Then:
   imports with None and a note), and client certificates only from version 3.
   The same holds for both HTTP Request Tools, and the template scoreboard
   counts the credentials a node uses, the way the import asks for them.
-- **Clearing old runs no longer holds up a busy SQLite server.** With
+- **Clearing old runs holds up a busy SQLite server far less.** With
   `execution.retention` set, the sweep that runs every fifteen minutes deleted
   its batches back to back, and SQLite has one connection to share: in a load
   test, clearing 8,500 runs kept webhook callers waiting for up to 23 seconds.

@@ -112,7 +112,8 @@ Go through [what changed](#what-changed) before you start, above all "Running th
 full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
-builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
+builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
+meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
 `database is at schema version 70 but this build of kilasflow knows
 migrations only up to 38`.
 

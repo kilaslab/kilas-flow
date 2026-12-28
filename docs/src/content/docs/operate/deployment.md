@@ -269,9 +269,9 @@ Runs and old workflow versions are kept forever until you set a limit:
 
 - [`execution.retention`](/operate/configuration-reference/#executionretention), such as
   `720h`, deletes a run with its files that long after it finished.
-  With SQLite on a slow disk, clearing runs with large data can make webhooks wait for
-  some seconds, when a run is larger than the memory left for the disk cache or the
-  server's memory is busy with other work. More memory or PostgreSQL avoids that.
+  With SQLite on a slow disk and little memory, clearing runs with large data can make
+  webhooks wait for some seconds, and a few get a `503`. More memory or PostgreSQL avoids
+  that.
 - [`history.retention`](/operate/configuration-reference/#historyretention) and
   [`history.max_versions`](/operate/configuration-reference/#historymax_versions) limit
   the versions of each workflow. The active one, the newest one and those a stored run
