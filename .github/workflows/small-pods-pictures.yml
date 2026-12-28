@@ -12,11 +12,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: a7786679e905bfd58e541d593c920364490ab9ea, path: code }
       - uses: ./.github/actions/js-toolchain
-      - run: docker build -t kilasflow:test .
-      - working-directory: e2e
+      - run: docker build -t kilasflow:test code && mkdir code/smallpods && cp smallpods/pictures.mjs code/smallpods/
+      - working-directory: code/e2e
         run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
       - run: |
           docker run -d --name pod --network host --cpus 1 -m 256m --memory-swap 256m --read-only -v /tmp -v /app/data -e KILASFLOW_AUTH_ENABLED=false -e KILASFLOW_SERVER_PORT=8790 kilasflow:test
-          node smallpods/pictures.mjs
+          node code/smallpods/pictures.mjs
           docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' pod
