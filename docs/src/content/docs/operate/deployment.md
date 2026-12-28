@@ -121,7 +121,7 @@ writes the [request log](/concepts/api-endpoints/#monitoring) for up to 4 second
 is too short, so `compose.yaml` sets `stop_grace_period: 20s`. Kubernetes waits 30
 seconds.
 
-If a process is killed, another worker starts its runs again from the first step, or
+If a process is killed, another worker starts its [saved](/concepts/execution-model/#when-a-run-is-saved) runs again from the first step, or
 from the wait they had come through, within about a minute. That is how long a lease
 lasts: a worker renews it every 20 seconds while its run goes on.
 

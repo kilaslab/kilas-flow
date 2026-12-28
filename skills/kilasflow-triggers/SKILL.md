@@ -69,7 +69,7 @@ kilasflow_not_shipped: []
 ## Strong defaults
 
 - Start from the validated example: `kilasflow skills show kilasflow-triggers --reference EXAMPLE.md` is a Schedule trigger feeding an HTTP Request node, with the interval rows and the timezone setting spelled out.
-- Kinds that start a run all write the same queued execution row through the same durable queue (docs: concepts/execution-model):
+- Kinds that start a run all leave the same execution record. Most are stored in the durable queue before they start. A webhook or API endpoint whose caller waits for the answer runs at once: its run is stored before the first node that may write, send or call something, and just after the answer, usually within 0.2 seconds, if none does (docs: concepts/execution-model):
   - `kilasflow.manual` — the editor or a manual run; the root a bare `kilasflow run` starts from.
   - `kilasflow.chatTrigger` — a message from the editor Chat panel (`action`, `sessionId`, `chatInput`). Execute never fires it with an empty item; on a chat-only graph it opens the panel instead. Made public (`public: true`) and active, it also answers visitors at the workflow's own `/webhook/<route>/chat`, as a hosted page or for a chat widget.
   - `kilasflow.webhook` — an inbound HTTP request on one of the methods the node declares (`httpMethod`, or `multipleMethods` with `httpMethods`).

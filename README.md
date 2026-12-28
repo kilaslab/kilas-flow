@@ -54,15 +54,18 @@ afterwards.
 - **One binary, nothing else to run.** The API, the workers and the editor are
   one Go binary. SQLite by default, PostgreSQL when you need it; the queue is a
   database table, so there is no Redis or message broker to operate.
-- **Fast, and light to run.** In a [comparison with n8n 3.7.6](https://kilaslab.github.io/kilas-flow/operate/capacity/)
-  on two Xeon cores and 4 GiB, one process each, KilasFlow was faster in all 14
-  workflows: 38 times for the smallest webhook, 3 times with 10,000 items, 1.2 times
-  for a Code node with heavy arithmetic. It was ready in 0.5 s against 12 s and
-  used 29 MiB idle against 363 MiB. It runs in 256 MiB, where n8n does not
-  start. Scripts made of many small functions or objects are 5 to 15 times
-  faster on Node.js, which KilasFlow can use too, as an opt-in, and with 500 KB
-  payloads its peak memory was higher than n8n's. The page has every figure and
-  the method (measured on 28 December 2026).
+- **Fast, and light to run.** In a [comparison with n8n
+  3.7.6](https://kilaslab.github.io/kilas-flow/operate/capacity/) on two Xeon
+  cores and 4 GiB, one process each, KilasFlow was faster in all 14 workflows: 38
+  times for the smallest webhook, 3 times with 10,000 items, 1.2 times for a Code
+  node with heavy arithmetic. It was ready in 0.5 s against 12 s and used 29 MiB
+  idle against 363 MiB. It runs in 256 MiB, where n8n does not start. It answers
+  runs that only compute before it saves them, so a server that is killed can lose
+  the history of the last 0.2 seconds; n8n writes a row first. Scripts made of
+  many small functions or objects are 5 to 15 times faster on Node.js, which
+  KilasFlow can use too, as an opt-in, and with 500 KB payloads its peak memory
+  was higher than n8n's. The page has every figure and the method (measured on 28
+  December 2026).
 - **API-first and agent-friendly.** Everything the editor does is an `/api/v1`
   operation described by OpenAPI 3.1, and the same binary is a CLI and an MCP
   server, so coding agents can drive it.

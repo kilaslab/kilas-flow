@@ -10,6 +10,8 @@ Both products ran the same workflows on the same machine, each as one process:
 - **Memory.** KilasFlow used less at rest, and with small data under load. With 500 KB payloads
   its peak was higher, 1,095 MiB against 811, and so it was in 7 of the 12 runs with a lot of data.
 - **Small servers.** KilasFlow ran in 256 MiB. n8n did not start with less than 512.
+- **Saving.** Small runs gain most from the way KilasFlow [saves them](#small-and-everyday-workflows),
+  just after the answer.
 - **Where Node.js is ahead.** Scripts made of many small functions or objects run 5 to 15 times
   faster on Node.js, which n8n uses, than on KilasFlow's built-in engine.
 
@@ -33,7 +35,15 @@ Both products ran the same workflows on the same machine, each as one process:
 
 One round.
 
-## One caller
+## Small and everyday workflows
+
+**The two save runs differently, and that is part of these speeds.** KilasFlow answers a run that
+only computes first, and saves it just after, together with others. If the server is killed
+within about 0.2 seconds of the answer, [the history of that run is
+lost](/concepts/execution-model/#when-a-run-is-saved). n8n writes a row for each run before it starts.
+In the call to a service, both have a row before the call.
+
+One caller:
 
 | Workflow | KilasFlow, runs/s | n8n, runs/s | KilasFlow p50, ms | n8n p50, ms | KilasFlow CPU per run, ms | n8n CPU per run, ms | KilasFlow peak, MiB | n8n peak, MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -46,7 +56,7 @@ One round.
 | 500 KB in and out | 53.0 | 30.7 | 17.4 | 31.6 | 29.8 | 27.1 | 968 | 824 |
 | Code node, heavy arithmetic | 97.3 | 75.6 | 10.1 | 12.5 | 10.9 | 12.7 | 142 | 965 |
 
-## 32 callers at once
+32 callers at once:
 
 | Workflow | KilasFlow, runs/s | n8n, runs/s | KilasFlow p50, ms | n8n p50, ms | KilasFlow CPU per run, ms | n8n CPU per run, ms | KilasFlow peak, MiB | n8n peak, MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -105,10 +115,12 @@ One core and 256 or 512 MiB of memory. Runs per second, one round:
 | Code node, heavy arithmetic | 90.1 | 91.7 | 54.5 | 91.1 | 45.9 |
 
 With 256, 320 and 384 MiB n8n did not start. At 512 MiB it needed a smaller Node.js heap, set by
-hand (`--max-old-space-size=320`). KilasFlow ran with its defaults.
+hand (`--max-old-space-size=320`). KilasFlow ran with its defaults. On SQLite n8n waits for the disk
+after every write (`synchronous` FULL), and KilasFlow does not (NORMAL).
 
 With 100 different workflows called in turn, on one core and 512 MiB with 8 callers, KilasFlow
-answered 1,976 small webhooks a second and n8n 68.5.
+answered 1,976 small webhooks a second and n8n 68.5, on PostgreSQL. Whether all these runs were
+saved was not checked.
 
 ## Queue mode
 
@@ -141,12 +153,13 @@ python3 e2e/compare/summarise.py load.jsonl
   the same document.
 - Every answer is compared with the expected one. On PostgreSQL, each product's database must hold
   as many succeeded runs as requests were answered.
-- Each round starts both products on an empty database. Every workflow is warmed up before it is
+- Each round starts both products on an empty database, KilasFlow first. Every workflow is warmed up before it is
   timed.
 - Both save the full data of every run.
 - On the large server both may hold 40 PostgreSQL connections, and KilasFlow ran 32 executions at once
   (its default is 10). n8n sets no limit. KilasFlow's webhook allowance was raised out of the way,
-  because n8n has none.
+  because n8n has none. The small servers used each product's own pool, 15 connections for KilasFlow and
+  2 for n8n.
 
 ## What to keep in mind
 
@@ -154,9 +167,8 @@ python3 e2e/compare/summarise.py load.jsonl
   ratios.
 - Callers wait for their answer before they ask again, so the latency at 32 callers is that of
   a full queue.
-- By default KilasFlow saves a run that only reads after it has answered. A crash can lose such runs
-  of the last moment. [Durable](/concepts/api-endpoints/#durable-or-fast) saves each run before it
-  starts, and is slower.
+- An API Endpoint set to [Durable](/concepts/api-endpoints/#durable-or-fast) saves each run before it
+  starts, and is slower than the webhooks measured here.
 - KilasFlow's built-in engine does not compile JavaScript to machine code, as n8n's V8 does. Loops
   and arithmetic come close, and many small functions or objects do not. For such scripts you can
   run Code nodes [on Node.js](/guides/code-javascript/#the-nodejs-engine) in KilasFlow too.
