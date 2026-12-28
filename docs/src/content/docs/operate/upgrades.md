@@ -410,7 +410,9 @@ components](/guides/embedding/) at 0.2.0. Each names the SDK versions it works w
 
 0.2.0 runs these when it first starts, on SQLite and on PostgreSQL. They add tables, columns and
 indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `000058`,
-`000060` and `000070` take longer with many runs.
+`000060` and `000070` take longer with many runs. The server answers no request until they are done,
+which can be minutes on a slow disk. If something restarts a server that does not answer, such as a
+Kubernetes [startup probe](/operate/deployment/), give it more time for the first start.
 
 | Migration | What it does |
 | --- | --- |
