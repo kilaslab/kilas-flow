@@ -176,10 +176,27 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Look at these first**, in active workflows that send, pay or delete something
 
+- [ ] **MySQL and MariaDB steps take a date's own day for a `DATE` column.** In Asia/Jakarta, `{{ $today }}`
+  was stored as yesterday. Stop any correction, such as `.plus({ days: 1 })`, and check dates that a
+  workflow wrote before. Conditions pick other rows now: a clean-up with `due < {{ $now }}` that runs at
+  night deletes today's rows too. Write `due < {{ $today }}` to keep them.
 - [ ] **Steps after a Merge that 0.1.0 skipped now run.** It skipped a Merge after an IF or a Switch, and all
   that follows, when the branch that was not taken had two or more steps. In a Loop Over Items a Merge ran
   for the first batch only. Look for such a Merge in active workflows that send, pay or delete
   something after it.
+- [ ] **Google Sheets' Delete and Clear fail when an expression comes to nothing.** With
+  `{{ $json.row_number }}` in *Start* and no row found, 0.1.0 deleted row 2, and an empty range cleared
+  A:F. The run showed success. Compare such a sheet with an older version of it: **File > Version history**.
+- [ ] **A delete or update refuses a pattern that an expression left empty.** Without a name,
+  `%{{ $json.name }}%` was `%%`, and every row with a value was deleted or changed. This covers data
+  tables, PostgreSQL, MySQL and Supabase.
+- [ ] **A Wait counts an amount that comes as text**, such as `"3"` from a form or a CSV file. It did not
+  wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
+  is no number.
+- [ ] **A row limit of 0 from an expression reads nothing**, in PostgreSQL, MySQL and Get of a data table.
+  It read every row, or 50. After a Select without a row the next step still runs once: put an IF before
+  a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
+  may be missing.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
   `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
   `id`. It also fails when no row has the field.
@@ -306,6 +323,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   all of them.
 - [ ] **Columns with a dot in their name are found**, such as `No. HP`. If you worked around that in Sort,
   Summarize, Aggregate and the like, read the whole name now, such as `sum_Qty.` where it was `sum_`.
+- [ ] **Other settings take a number written as text too**: limits, timeouts, model settings and how much a
+  memory keeps. `"5"` was read as 0 or left out. `"3,5"` and `"1.500"` are not taken, because they can
+  mean two things.
+- [ ] **Increment in a data table fails when its amount comes to nothing.** It added 1.
 - [ ] **A sub-workflow ends at its own *Execution timeout*** when its caller waits for it, and the caller's
   step fails. The setting was ignored.
 - [ ] **A trigger now fills the Vector Store that its data loader feeds.** Such a run calls the
@@ -366,6 +387,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Answer Chain, Information Extractor, Text Classifier, Sentiment Analysis and Summarization Chain.
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
+- [ ] **Look at session keys with a text in front**, such as `wa-{{ $json.phone }}`. Everyone without a phone
+  shares one conversation there. `{{ $json.phone && 'wa-' + $json.phone }}` fails instead.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,
