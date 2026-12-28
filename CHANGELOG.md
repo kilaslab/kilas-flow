@@ -2927,6 +2927,10 @@ Then:
 - **A finished run is not repeated when the database was away or the disk full.** It is stored as
   soon as that works again. It started over a minute later, and sent its requests twice.
 - **Execute Sub-workflow hands over the files on the items**, and returns those of the sub-workflow.
+- **A loop that pauses in every round no longer fills the disk.** It kept a full copy of its run for each
+  Wait after an interval or until a time. 0.1.0 has this fault. A loop that waits for an approval, a
+  form, a webhook or a chat answer still does, until the run is deleted, and runs from before the
+  upgrade keep their copies: `execution.retention` clears both.
 - **No step deletes or changes rows because an expression came to nothing**: Google Sheets' Delete and
   Clear, patterns in data tables, PostgreSQL, MySQL and Supabase, row limits, and Increment. The
   step fails instead. 0.1.0 has these faults.

@@ -272,6 +272,8 @@ Runs and old workflow versions are kept forever until you set a limit:
   With SQLite on a slow disk and little memory, clearing runs with large data can make
   webhooks wait for some seconds, and a few get a `503`. More memory or PostgreSQL avoids
   that.
+  Set it if you have loops that wait for an approval, a form, a webhook or a chat answer in
+  every round. They keep a copy of the run for each round until the run is deleted.
 - [`history.retention`](/operate/configuration-reference/#historyretention) and
   [`history.max_versions`](/operate/configuration-reference/#historymax_versions) limit
   the versions of each workflow. The active one, the newest one and those a stored run
