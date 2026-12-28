@@ -21,7 +21,8 @@ If the server dies during a run, another worker repeats the whole run [within ab
 minute](/operate/deployment/#stopping-a-process). A node that sent
 a mail or charged a card can do it twice. Where the service takes an idempotency key,
 build one from `{{ $execution.id }}`, which stays the same. After two such restarts the run
-fails with `execution.crashed`.
+fails with `execution.crashed`. A webhook run that had only computed or read may be [lost
+instead](#when-a-run-is-saved).
 :::
 
 A run that was `waiting` during a crash is not repeated. It goes on where it stopped. If the
@@ -254,6 +255,26 @@ SQLite file does not shrink by itself: stop the server and run `VACUUM`.
 
 Versions are kept for good too, unless you set `history.retention` or `history.max_versions`.
 The published version, the newest one and any version a stored run used always stay.
+
+### When a run is saved
+
+Runs from a schedule, the editor or the run API are saved before they start. So is a webhook
+that answers **Immediately**. A webhook that waits for its workflow's answer, and an API Endpoint left on
+*Automatic*, start at once and are saved later:
+
+| The workflow | The run is saved |
+| --- | --- |
+| Only computes or reads, for example with Edit Fields, IF or a plain `SELECT` | After the answer, usually within 0.2 seconds |
+| Calls another service, sends or writes something | Before the first node that does, and before an answer that leaves such a node to run |
+| Takes longer than a second | After its first second, if it was not saved before |
+
+If the server is killed before a run is saved, the history does not show it. A normal stop saves
+everything first.
+
+To save every run before it is answered, use an [API
+Endpoint](/concepts/api-endpoints/#durable-or-fast) and set *Execution* to **Durable**. The
+Webhook node has no such option. A delivery with a signature or an ID of its own is always saved
+before it starts.
 
 ### Which runs are kept
 

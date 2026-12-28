@@ -112,6 +112,9 @@ and a filter can answer before any of them.
 *Options*, *Response code* sets the status (100 to 599). *Response data* sends your own text as `text/html`, and *No response body*
 sends only the status.
 
+The other two run the workflow at once. If it only computes or reads, its run is [saved just after the
+answer](/concepts/execution-model/#when-a-run-is-saved).
+
 **When the last node finishes** shapes its answer by *Response data*: the first item
 as an object, all entries as an array, or the status with an empty body. If no node
 after the trigger put out an item, the first choice answers

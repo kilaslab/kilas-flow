@@ -180,9 +180,11 @@ python3 e2e/compare/summarise.py load.jsonl
   ratios.
 - Callers wait for their answer before they ask again, so the latency at 32 callers is that of
   a full queue.
-- On PostgreSQL, KilasFlow stores the steps while the run goes on, and n8n stores the run once,
-  at the end. KilasFlow does more work for it, and a run that dies halfway still shows its
-  steps.
+- The two save a run at different moments. n8n writes a row when it starts, and its data when
+  it ends. The KilasFlow measured here stored each step as it finished. Since 0.2.0, KilasFlow
+  answers such a webhook first and saves its run just after, or saves it before the first
+  call to another service. See [When a run is
+  saved](/concepts/execution-model/#when-a-run-is-saved).
 - KilasFlow's built-in engine interprets JavaScript, while n8n's V8 compiles it. A Code node
   that mostly computes is several times faster on n8n, unless KilasFlow uses Node.js too.
   Since this measurement, the built-in engine has become several times faster at loops, arrays and
