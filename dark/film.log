@@ -1,40 +1,46 @@
 
-Running 6 tests using 1 worker
+Running 7 tests using 1 worker
 
-[1/6] film/embed.spec.ts:173:1 › two customers of one SaaS, each in its own brand
+[1/7] film/embed.spec.ts:173:1 › two customers of one SaaS, each in its own brand
 film/embed.spec.ts:173:1 › two customers of one SaaS, each in its own brand
 FILM embed-run-acme: 2400 px wide (density 2, clip scale 2)
 
-FILM embed-run-acme: 189 frames over 3.29 film seconds (rate 5)
+FILM embed-run-acme: 193 frames over 3.27 film seconds (rate 5)
 
 FILM embed-run-birch: 2400 px wide (density 2, clip scale 2)
 
-FILM embed-run-birch: 193 frames over 3.27 film seconds (rate 5)
+FILM embed-run-birch: 197 frames over 3.26 film seconds (rate 5)
 
-[2/6] film/film.spec.ts:169:2 › macro › node view, items paired
+[2/7] film/film.spec.ts:169:2 › macro › node view, items paired
 film/film.spec.ts:169:2 › macro › node view, items paired
 FILM node-view: 2400 px wide (density 2, clip scale 2)
 
-FILM node-view: 615 frames over 5.30 film seconds (rate 34)
+FILM node-view: 647 frames over 5.30 film seconds (rate 34)
 
-[3/6] film/film.spec.ts:194:2 › macro › api monitoring
+[3/7] film/film.spec.ts:194:2 › macro › api monitoring
 film/film.spec.ts:194:2 › macro › api monitoring
 FILM api statuses {"200":343,"201":46,"400":3,"401":1}
 
-[4/6] film/film.spec.ts:387:2 › chat still chat-run-done
+[4/7] film/film.spec.ts:387:2 › chat still chat-run-done
 film/film.spec.ts:387:2 › chat still chat-run-done
 FILM closers ["Dismiss"]
 
-[5/6] film/film.spec.ts:387:2 › chat still chat-run-done-wide
+[5/7] film/film.spec.ts:387:2 › chat still chat-run-done-wide
 film/film.spec.ts:387:2 › chat still chat-run-done-wide
 FILM closers ["Dismiss"]
 
-[6/6] film/film.spec.ts:404:1 › orders run, wide
+[6/7] film/film.spec.ts:404:1 › orders run, wide
 film/film.spec.ts:404:1 › orders run, wide
 FILM orders-run: 2400 px wide (density 2, clip scale 2)
 
-FILM orders-run: 288 frames over 5.51 film seconds (rate 5)
+FILM orders-run: 301 frames over 5.60 film seconds (rate 5)
 
 FILM orders 200
 
-  6 passed (5.3m)
+[7/7] film/film.spec.ts:447:1 › approval page
+film/film.spec.ts:447:1 › approval page
+FILM approval waiting true
+
+FILM approval after {"after":[[{"json":{"approved":true,"decidedBy":"","note":"","respondedAt":"2026-12-28T03:40:35Z"},"pairedItem":{"sourceNodeId":"start","runIndex":0,"itemIndex":0,"from":[{"nodeId":"ask","port":"main","output":0,"run":0,"index":0}]}}]]}
+
+  7 passed (6.1m)
