@@ -49,6 +49,9 @@ type fastRecorder struct {
 	mu      sync.Mutex
 	room    sync.Cond
 	pending []pendingRun
+	// writing is how many of the first in pending are being written. Each may have
+	// its row already.
+	writing int
 	// prompt is how many of them were stored while they ran. They are written
 	// at once, with whatever waits beside them: until then a crash would have
 	// them run again.
@@ -100,12 +103,14 @@ func newFastRecorder(store finishedRunStore, healthy func(context.Context) bool,
 // ends when a shutdown may wait no longer: the run is in the backlog then, and
 // close writes it or counts it as lost.
 func (recorder *fastRecorder) add(ctx context.Context, run repository.FinishedRun, now bool) {
-	recorder.addThen(ctx, run, now, nil)
+	recorder.addThen(ctx, run, now, nil, nil)
 }
 
 // addThen is add with something to do once the run is stored, or given up on,
 // and reports whether that is so by now. It is not known without now set.
-func (recorder *fastRecorder) addThen(ctx context.Context, run repository.FinishedRun, now bool, done func()) bool {
+// taken, if set, is called once the run is in the backlog: until then its
+// caller holds a place, which bounds how many wait for room.
+func (recorder *fastRecorder) addThen(ctx context.Context, run repository.FinishedRun, now bool, taken, done func()) bool {
 	entry := pendingRun{run: run, size: sizeOf(run), done: done}
 	if now {
 		entry.written = make(chan struct{})
@@ -130,6 +135,9 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	recorder.mu.Unlock()
 	if full || now {
 		recorder.wake()
+	}
+	if taken != nil {
+		taken()
 	}
 	if now {
 		select {
@@ -198,11 +206,13 @@ func (recorder *fastRecorder) flush() bool {
 	recorder.mu.Lock()
 	batch := recorder.nextBatch()
 	closed := recorder.closed
-	recorder.mu.Unlock()
 	limit := recorder.limit
 	if len(batch) == 0 || limit.Err() != nil {
+		recorder.mu.Unlock()
 		return false
 	}
+	recorder.writing = len(batch)
+	recorder.mu.Unlock()
 	settled, reached := recorder.write(limit, batch)
 	recorder.mu.Lock()
 	for _, entry := range batch[:settled] {
@@ -219,6 +229,7 @@ func (recorder *fastRecorder) flush() bool {
 	// array behind it.
 	recorder.pending = append(make([]pendingRun, 0, rest), recorder.pending[settled:]...)
 	recorder.settled += uint64(settled)
+	recorder.writing = 0
 	prompt = prompt || recorder.settled < recorder.wanted
 	recorder.room.Broadcast()
 	recorder.mu.Unlock()

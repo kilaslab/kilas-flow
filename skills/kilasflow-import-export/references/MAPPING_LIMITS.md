@@ -149,12 +149,12 @@ n8n marks an expression by prefixing a string with `=`. KilasFlow marks one with
 `{"mode":"expression","value":"…"}`, and the `{{ … }}` interpolation inside is
 the same, so `{{ $json.email.trim() }}` and `$node["Fetch user"].json.name`
 survive. Three differences decide what
-imports: an n8n expression that assigns, declares a variable or spans several
-statements does not parse here — a parameter is an expression, not a program —
-so it must become a node or a Code node; `$('Name').item` fails loudly
+imports: an n8n expression that assigns, loops, matches with a pattern that looks
+ahead or behind, or calls a function this server does not serve fails here, so it
+must become a node or a Code node, and the report names it as **blocking**; `$('Name').item` fails loudly
 rather than guessing when the paired-item lineage cannot be established; and some
-fields are read as written, such as a chat model's name, a Limit or a loop's
-batch size, so an expression there needs a fixed value instead
+fields are read as written, such as a chat model's name or the field names of a
+Sort, so an expression there needs a fixed value instead
 (docs: guides/n8n-migration).
 
 The report names that last kind, and an expression the import had no field for,

@@ -86,7 +86,9 @@ type Pool struct {
 	// data is what the large runs hold, and saving what the saves under way do.
 	// read is the part of data that readers hold.
 	data, saving, read int64
-	large              map[*Account]struct{}
+	// aside is what the runs may take that stand aside (see Aside).
+	aside int64
+	large map[*Account]struct{}
 	// known is what the shortage knows of the two.
 	known int64
 	// garbage is what was given back since the collection that began after
@@ -284,6 +286,78 @@ func (account *Account) Data() int64 {
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
 	return account.data
+}
+
+const (
+	// asideShare is the part of the pool that the runs may take which stand aside.
+	asideShare = 4
+	// asideRun is what a run takes beside its data while it waits.
+	asideRun = 128 << 10
+)
+
+// Aside is what a run takes that waits for another service without a place, or nil where
+// nothing bounds that.
+type Aside struct {
+	pool  *Pool
+	bytes int64
+}
+
+// Aside is asked before a run gives its place up to any other, because it only waits
+// for another service. A run with little data is not counted, since only a few work at
+// once. How many wait is not bounded like that, so here their sum is. holds is what the
+// run has beside the data of its steps, and got what a step has received and not put out.
+//
+// It reports false for a run that is counted, and where the others leave no room. Then
+// bytes is what the run takes.
+func (account *Account) Aside(holds, got int64) (aside *Aside, bytes int64, ok bool) {
+	if account == nil {
+		return nil, 0, true
+	}
+	pool := account.pool
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	// Its steps are kept as text as well, to be saved when it ends.
+	bytes = 2*(account.data+got) + holds + asideRun
+	if account.counted() || !pool.setAside(bytes) {
+		return nil, bytes, false
+	}
+	return &Aside{pool, bytes}, bytes, true
+}
+
+func (pool *Pool) setAside(bytes int64) bool {
+	aside := pool.aside + bytes
+	if aside > pool.limit/asideShare || aside+pool.data+pool.saving > pool.limit {
+		return false
+	}
+	pool.aside = aside
+	return true
+}
+
+// Got counts so many bytes more that have come, and reports false where there is no
+// room for them.
+func (aside *Aside) Got(bytes int64) bool {
+	if aside == nil {
+		return true
+	}
+	aside.pool.mu.Lock()
+	defer aside.pool.mu.Unlock()
+	if !aside.pool.setAside(2 * bytes) {
+		return false
+	}
+	aside.bytes += 2 * bytes
+	return true
+}
+
+// End is called when the run goes on.
+func (aside *Aside) End() {
+	if aside == nil {
+		return
+	}
+	aside.pool.mu.Lock()
+	defer aside.pool.mu.Unlock()
+	aside.pool.aside -= aside.bytes
+	aside.bytes = 0
+	aside.pool.settle()
 }
 
 // Take asks for data. It waits while other large runs hold it, for as long as
@@ -1050,6 +1124,46 @@ func Gather(ctx context.Context, bytes int64) error {
 	return nil
 }
 
+// TryGather is Gather for a step that holds something others need, such as a
+// database connection, and can let go of it. It answers ErrBusy where Gather would
+// have waited, and the step is not refused by that: it gives back what it gathered
+// (Return) and asks for all of it at once.
+func TryGather(ctx context.Context, bytes int64) error {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return nil
+	}
+	if err := step.account.TryTake(Ask{Data: bytes}); err != nil {
+		return err
+	}
+	step.add(bytes)
+	return nil
+}
+
+// Saving is what the engine will ask for beside data to save so many items with so
+// much text, once the step returns them. A step that asks for it as well can go on
+// once it has its data. It is 0 for a run that is not counted with that data.
+func Saving(ctx context.Context, data, items, text int64) int64 {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil || !step.account.Would(data) {
+		return 0
+	}
+	return step.account.Saving(0, text+items*itemRoom)
+}
+
+// Return gives back some of what the step gathered.
+func Return(ctx context.Context, bytes int64) {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return
+	}
+	step.mu.Lock()
+	bytes = min(bytes, step.taken)
+	step.taken -= bytes
+	step.mu.Unlock()
+	step.account.Give(bytes)
+}
+
 // Borrow is Gather for an estimate of what the step needs for a while, such as
 // the memory of a script. back gives it back; the end of the step does so too.
 // It waits for other runs, and can be refused because of them. A run that is
@@ -1134,4 +1248,30 @@ func InPlace(ctx context.Context, leave func() (back func())) context.Context {
 func IsLarge(ctx context.Context) bool {
 	step, _ := ctx.Value(stepKey{}).(*Step)
 	return step != nil && step.account.Large()
+}
+
+// OthersHold reports whether anybody but the run whose step has ctx has memory that may
+// be given back: another run, a save, or SQLite with its copies. Sub-workflows are part
+// of the run. Without a step nobody knows, and it is so.
+func OthersHold(ctx context.Context) bool {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return true
+	}
+	return step.account.othersHold() || elsewhere.copies()
+}
+
+func (account *Account) othersHold() bool {
+	pool := account.pool
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	if pool.saving > 0 {
+		return true
+	}
+	for other := range pool.large {
+		if other != account && !other.empty() {
+			return true
+		}
+	}
+	return false
 }

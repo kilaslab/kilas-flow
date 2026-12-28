@@ -6,18 +6,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"golang.org/x/text/encoding/charmap"
+
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/plainjson"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -604,7 +611,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, err
 	}
 
-	response, err := executor.redirectClient(parameters).Do(httpRequest)
+	response, err := awaiting.Do(executor.redirectClient(parameters), httpRequest)
 	if err != nil {
 		// The transport error prints the URL, and an httpQueryAuth credential
 		// was just written into its query: only the scheme and host go on.
@@ -612,11 +619,18 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	}
 	defer response.Body.Close()
 
+	format := textValue(parameters["responseFormat"], "autodetect")
+	responseType := response.Header.Get("Content-Type")
+	failed := !boolValue(parameters["neverError"]) && response.StatusCode >= 400
+	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
+		return executor.storeFile(ctx, ir, request, parameters, target, response)
+	}
+
 	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
 	}
-	if !boolValue(parameters["neverError"]) && response.StatusCode >= 400 {
+	if failed {
 		// The body read above is what the service said went wrong, so the
 		// error carries it, with the request it answered.
 		return nil, newHTTPStatusError(ir.Name, method, target, response, contents, truncated)
@@ -628,16 +642,14 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.policy.TooLarge("the response"))
 	}
 
-	format := textValue(parameters["responseFormat"], "autodetect")
-	responseType := response.Header.Get("Content-Type")
-
-	if !storesAFile(format, responseType, request.Binaries != nil) {
-		if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-		}
-		return decodeItems(response, contents, format, responseType, parameters), nil
+	if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	return decodeItems(response, contents, format, responseType, parameters), nil
+}
 
+// storeFile stores the answer as it arrives, so a large file is never in memory.
+func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response) ([]workflow.Item, error) {
 	if request.Binaries == nil {
 		// The shared error names the setting and its environment variable,
 		// because the node that needed storage is rarely where the mistake was
@@ -645,10 +657,16 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, fmt.Errorf("node %q: %w", ir.Name, binary.ErrNotConfigured)
 	}
 	fileName := responseFileName(response, target)
-	reference, err := request.Binaries.Put(fileName, binary.MediaType(mediaType(responseType), fileName, contents), bytes.NewReader(contents))
+	file := executor.policy.File(response.Body, "the response")
+	media, body := binary.Identify(mediaType(response.Header.Get("Content-Type")), fileName, file)
+	reference, err := request.Binaries.Put(fileName, media, body)
+	if file.Err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, file.Err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
 	}
+	awaiting.Got(ctx, -reference.Size)
 	// The payload itself never enters the item, the execution record or a log
 	// line — only the reference does.
 	stored := workflow.Item{
@@ -933,10 +951,8 @@ func mediaType(contentType string) string {
 // server does not get to put a path in it.
 func responseFileName(response *http.Response, target *url.URL) string {
 	if disposition := response.Header.Get("Content-Disposition"); disposition != "" {
-		if _, parameters, err := mime.ParseMediaType(disposition); err == nil {
-			if name := plainFileName(parameters["filename"]); name != "" {
-				return name
-			}
+		if name := plainFileName(dispositionFileName(disposition)); name != "" {
+			return name
 		}
 	}
 	if target != nil {
@@ -945,6 +961,28 @@ func responseFileName(response *http.Response, target *url.URL) string {
 		}
 	}
 	return "data"
+}
+
+// dispositionFileName is the file name in a Content-Disposition header. Many servers
+// write one with spaces or accents without the quotes it needs, or in Latin-1: a browser
+// reads the first up to the next semicolon, and so does this.
+func dispositionFileName(disposition string) string {
+	_, parameters, err := mime.ParseMediaType(disposition)
+	name := parameters["filename"]
+	if err != nil {
+		for _, parameter := range strings.Split(disposition, ";") {
+			if key, value, _ := strings.Cut(parameter, "="); strings.EqualFold(strings.TrimSpace(key), "filename") {
+				name = strings.Trim(strings.TrimSpace(value), `"'`)
+				break
+			}
+		}
+	}
+	if !utf8.ValidString(name) {
+		if decoded, err := charmap.Windows1252.NewDecoder().String(name); err == nil {
+			name = decoded
+		}
+	}
+	return name
 }
 
 // plainFileName reduces a candidate to a single path-free segment, or nothing.
@@ -1127,8 +1165,7 @@ func decodeBody(contents []byte, format, contentType string) any {
 		if len(bytes.TrimSpace(contents)) == 0 {
 			return map[string]any{}
 		}
-		var decoded any
-		if err := json.Unmarshal(bytes.TrimSpace(contents), &decoded); err == nil {
+		if decoded, err := plainjson.Unmarshal(bytes.TrimSpace(contents)); err == nil {
 			return decoded
 		}
 		// An upstream that mislabels its content type should not fail the node;
@@ -1150,11 +1187,12 @@ func textValue(value any, fallback string) string {
 		return strconv.FormatBool(typed)
 	case float64:
 		return strconv.FormatFloat(typed, 'f', -1, 64)
-	case time.Time:
-		// A field that is only a date, such as {{ $now }}. As JSON it would
-		// carry quotes into the text.
-		return expression.DateText(typed)
 	default:
+		// A date, such as {{ $now }}. As JSON it would carry quotes into the
+		// text.
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return fallback
@@ -1168,22 +1206,55 @@ func boolValue(value any) bool {
 	return typed
 }
 
+// numberValue is value as a number, and 0 for what is none.
 func numberValue(value any) float64 {
+	number, _ := numberIn(value)
+	return number
+}
+
+// numberIn is value as a number, and whether it is one. A number written as text, as one
+// out of a form, a query or a CSV file is, counts as that number: read as none, "3" made
+// a pause of three minutes one of zero.
+//
+// Text two people would read as two numbers is none. "1.500" is one and a half here and
+// fifteen hundred there, and "3,5" is no number to a computer. Nor is what only Go
+// writes, such as "1_000".
+func numberIn(value any) (float64, bool) {
 	switch typed := value.(type) {
 	case float64:
-		return typed
+		return typed, true
 	case int:
-		return float64(typed)
+		return float64(typed), true
 	case json.Number:
 		parsed, err := typed.Float64()
 		if err != nil {
-			return 0
+			return 0, false
 		}
-		return parsed
+		return parsed, true
+	case string:
+		text := strings.TrimSpace(typed)
+		parsed, err := strconv.ParseFloat(text, 64)
+		if err != nil || strings.ContainsAny(text, "_xX") || math.IsNaN(parsed) || math.IsInf(parsed, 0) || thousandsOrNot.MatchString(text) {
+			return 0, false
+		}
+		return parsed, true
 	default:
-		return 0
+		return 0, false
 	}
 }
+
+// notANumber says that a setting holds what is no number, and why when it looks like one:
+// "1.500" is how a numeric column and toFixed(3) write one and a half.
+func notANumber(label, wanted string, value any) error {
+	if text, isText := value.(string); isText && thousandsOrNot.MatchString(strings.TrimSpace(text)) {
+		return fmt.Errorf("%q is %s, which can be %s or %s: write {{ Number(…) }} around it for the first", label, shownValue(value),
+			strings.TrimRight(strings.TrimRight(strings.TrimSpace(text), "0"), "."), strings.Replace(strings.TrimSpace(text), ".", "", 1))
+	}
+	return fmt.Errorf("%q must be %s, not %s", label, wanted, shownValue(value))
+}
+
+// thousandsOrNot matches a point that separates thousands to some and decimals to others.
+var thousandsOrNot = regexp.MustCompile(`^[+-]?[1-9][0-9]{0,2}\.[0-9]{3}$`)
 
 func mapValue(value any) map[string]any {
 	typed, _ := value.(map[string]any)

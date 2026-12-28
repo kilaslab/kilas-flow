@@ -599,8 +599,12 @@ func (executor *SlackExecutor) conversation(ctx context.Context, ir workflow.IRN
 	if boolValue(filters["inclusive"]) {
 		base.Set("inclusive", "true")
 	}
+	location, _, err := workflowLocation("", request.Workflow.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	for _, bound := range []string{"latest", "oldest"} {
-		moment, err := slackMoment(filters[bound])
+		moment, err := slackMoment(filters[bound], location)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: the %s filter %w", ir.Name, bound, err)
 		}
@@ -683,6 +687,12 @@ func (executor *SlackExecutor) search(ctx context.Context, ir workflow.IRNode, i
 		return nil, fmt.Errorf("node %q: sort %q is not one Slack's search takes: desc, asc or relevance", ir.Name, sort)
 	}
 	limit := slackLimit(ir)
+	// The size stays the same for every page: Slack counts pages in it, so a
+	// smaller last page would be a page of the results read already.
+	size := slackSearchPage
+	if limit > 0 {
+		size = min(size, limit)
+	}
 	matches := make([]workflow.Item, 0)
 	for page := 1; ; page++ {
 		if page > slackSearchMaxPages {
@@ -692,10 +702,6 @@ func (executor *SlackExecutor) search(ctx context.Context, ir workflow.IRNode, i
 		params := url.Values{}
 		for name, values := range base {
 			params[name] = values
-		}
-		size := slackSearchPage
-		if limit > 0 && limit-len(matches) < size {
-			size = limit - len(matches)
 		}
 		params.Set("count", strconv.Itoa(size))
 		params.Set("page", strconv.Itoa(page))
@@ -876,8 +882,9 @@ func slackTimestamp(raw any) string {
 }
 
 // slackMoment reads a history bound: a Slack timestamp as it is, or a date
-// and time as the seconds Slack compares.
-func slackMoment(raw any) (string, error) {
+// and time as the seconds Slack compares. One without an offset is a time in
+// the workflow's zone.
+func slackMoment(raw any, location *time.Location) (string, error) {
 	text := strings.TrimSpace(textValue(raw, ""))
 	if text == "" {
 		return "", nil
@@ -886,7 +893,7 @@ func slackMoment(raw any) (string, error) {
 		return text, nil
 	}
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"} {
-		if moment, err := time.Parse(layout, text); err == nil {
+		if moment, err := time.ParseInLocation(layout, text, location); err == nil {
 			return strconv.FormatFloat(float64(moment.UnixMicro())/1e6, 'f', 6, 64), nil
 		}
 	}

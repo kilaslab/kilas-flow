@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -68,7 +69,8 @@ func runUpgrade(ctx context.Context, options upgradeOptions) (*Report, error) {
 	reach(deployment, stub)
 	// A run whose worker is killed waits out its lease, which in the old
 	// release is twice the longest a run may take.
-	deployment.Settings["execution"] = object{"default_timeout": "30s"}
+	// The example file of 0.1.0 sets how many runs there may be at once, too.
+	deployment.Settings["execution"] = object{"default_timeout": "30s", "max_concurrent": 4}
 
 	// --- The old release, in use.
 	if err := deployment.Start(ctx, options.Old); err != nil {
@@ -231,14 +233,41 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 		if reply.Status/100 != 2 {
 			errs = append(errs, fmt.Errorf("%s: resume: %d %s", tenant.ID, reply.Status, reply.text()))
 		}
+		// The page a person opens reads the mode, and a decision counts once.
+		for _, step := range []struct {
+			method string
+			want   int
+		}{{http.MethodGet, http.StatusOK}, {http.MethodPost, http.StatusOK}, {http.MethodPost, http.StatusConflict}} {
+			var body any
+			if step.method == http.MethodPost {
+				body = object{"approved": true}
+			}
+			reply, err := newAPI("", "").send(ctx, step.method, tenant.DecisionURL, body, "Accept", "application/json")
+			if err != nil {
+				return err
+			}
+			if reply.Status != step.want || step.method == http.MethodGet && text(reply.JSON(), "mode") != "approval" {
+				errs = append(errs, fmt.Errorf("%s: %s of an approval from before: %d %s, want %d", tenant.ID, step.method, reply.Status, reply.text(), step.want))
+			}
+		}
 	}
 	// A 0.1.0 worker process that is told to stop leaves the runs it held as
-	// running, just as a killed one does; a 0.1.0 process that is API and
-	// worker in one writes them down as cancelled.
-	abandoned := false
+	// running, just as a killed one does, but may get to write some of them
+	// down as cancelled; a 0.1.0 process that is API and worker in one writes
+	// all of them down.
+	abandoned, waiting := false, 0
+	cancelled := map[string]int{}
 	for id, row := range before["executions"] {
+		for _, tenant := range seeded.Tenants {
+			if row["status"] == "cancelled" && row["workflow_id"] == tenant.Workflows["slow"] {
+				cancelled[tenant.ID]++
+			}
+		}
 		if terminal(row["status"]) {
 			continue
+		}
+		if row["status"] == "waiting" {
+			waiting++
 		}
 		abandoned = abandoned || row["status"] == "running"
 		tenant := seeded.Tenants[0]
@@ -253,44 +282,62 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 			errs = append(errs, err)
 		}
 	}
-	if elapsed := time.Since(since); elapsed < reminderWait*time.Second {
-		errs = append(errs, fmt.Errorf("the timer of %ds had fired after %s", reminderWait, elapsed))
+	if want := 4 * len(seeded.Tenants); waiting != want {
+		errs = append(errs, fmt.Errorf("%d runs were waiting when the old release ended, want %d: this machine took longer than the %ds they wait", waiting, want, reminderWait))
 	}
-	expected := map[string]int{"reminder": 2, "approval": 2}
-	for name, want := range expected {
-		calls := seeded.Stub.Calls(name)
-		if len(calls) != want {
-			errs = append(errs, fmt.Errorf("%s ran for %v, want every tenant", name, calls))
-		}
-		for key, count := range calls {
-			if count != 1 {
-				errs = append(errs, fmt.Errorf("%s %s happened %d times", name, key, count))
-			}
-		}
-	}
-	// Every slow job reaches its second call once. A cancelled one never does;
-	// an abandoned one runs again from its start when its lease has run out,
-	// so its first call may have happened twice, and the second as well when
-	// the kill came between that call and the write that records it.
-	started, done := seeded.Stub.Calls("slow"), seeded.Stub.Calls("slow-done")
-	interrupted := 0
-	for index := range queuedRuns {
+	for _, name := range []string{"reminder", "limited"} {
 		for _, tenant := range seeded.Tenants {
-			key := fmt.Sprintf("%s-%d", tenant.ID, index)
-			switch {
-			case started[key] == 1 && done[key] == 1:
-			case abandoned && started[key] == 2 && (done[key] == 1 || done[key] == 2), !abandoned && started[key] == 1 && done[key] == 0:
-				interrupted++
-			default:
-				errs = append(errs, fmt.Errorf("slow job %s: started %d times, finished %d times", key, started[key], done[key]))
+			if after := seeded.Stub.Arrived(name, tenant.ID).Sub(since); after < reminderWait*time.Second {
+				errs = append(errs, fmt.Errorf("%s: %s went on after %s, want %ds", tenant.ID, name, after, reminderWait))
 			}
 		}
+	}
+	// The decision reaches the workflow as a yes. Nobody answered the one with a
+	// limit, which goes on with what its node was given.
+	for name, suffix := range map[string]string{"reminder": "", "approval": "", "decision": ":true", "limited": ""} {
+		want := map[string]int{seeded.Tenants[0].ID + suffix: 1, seeded.Tenants[1].ID + suffix: 1}
+		if calls := seeded.Stub.Calls(name); !maps.Equal(calls, want) {
+			errs = append(errs, fmt.Errorf("%s ran for %v, want %v", name, calls, want))
+		}
+	}
+	interrupted := 0
+	started, done := seeded.Stub.Calls("slow"), seeded.Stub.Calls("slow-done")
+	for _, tenant := range seeded.Tenants {
+		count, err := slowJobs(tenant.ID, started, done, cancelled[tenant.ID], abandoned)
+		interrupted += count
+		errs = append(errs, err)
 	}
 	if interrupted > 8 {
 		errs = append(errs, fmt.Errorf("%d slow jobs were interrupted, more than the workers could hold", interrupted))
 	}
 	fmt.Printf("  %d runs were in a worker's hands when the old release ended\n", interrupted)
 	return errors.Join(errs...)
+}
+
+// slowJobs holds the calls of a tenant's slow jobs against what the old
+// release left behind, and counts the jobs it was working on when it ended.
+//
+// Every slow job reaches its second call once. A cancelled one never does; an
+// abandoned one runs again from its start when its lease has run out, so its
+// first call may have happened twice, and the second as well when the kill
+// came between that call and the write that records it.
+func slowJobs(tenant string, started, done map[string]int, cancelled int, abandoned bool) (int, error) {
+	var errs []error
+	interrupted, unfinished := 0, 0
+	for index := range queuedRuns {
+		key := fmt.Sprintf("%s-%d", tenant, index)
+		switch {
+		case started[key] == 1 && done[key] == 1:
+		case abandoned && started[key] == 2 && (done[key] == 1 || done[key] == 2):
+			interrupted++
+		case started[key] == 1 && done[key] == 0 && unfinished < cancelled:
+			interrupted++
+			unfinished++
+		default:
+			errs = append(errs, fmt.Errorf("slow job %s: started %d times, finished %d times", key, started[key], done[key]))
+		}
+	}
+	return interrupted, errors.Join(errs...)
 }
 
 func placeOrder(ctx context.Context, tenant *Tenant) (object, error) {
@@ -407,9 +454,10 @@ func checkBehaviour(ctx context.Context, report *Report, seeded *installation, t
 		_, err := deliver(ctx, tenant, "failing", object{"sku": "B-2"})
 		return err
 	}))
-	// A schedule fires on the minute, so at most one minute from now.
+	// A schedule fires on the minute, so at most one minute from now. The run itself may
+	// take a while on a slow machine.
 	scheduled := len(stub.Calls("schedule-" + tenant.ID))
-	report.check(tenant.ID+": the schedule fires", eventually(ctx, 70*time.Second, func() error {
+	report.check(tenant.ID+": the schedule fires", eventually(ctx, 100*time.Second, func() error {
 		if now := len(stub.Calls("schedule-" + tenant.ID)); now <= scheduled {
 			return fmt.Errorf("%d runs, as before", now)
 		}
@@ -526,8 +574,9 @@ func checkNotifications(ctx context.Context, before Tables, stub *Stub) error {
 	if len(stored) == 0 {
 		return errors.New("the old release stored no event")
 	}
-	// A failed attempt is retried after 30 seconds doubled per failure.
-	return eventually(ctx, 5*time.Minute, func() error {
+	// A failed attempt is retried after 30 seconds doubled per failure. The slower the
+	// machine, the longer the receiver was down, and the next one may be 8 minutes off.
+	return eventually(ctx, 9*time.Minute, func() error {
 		accepted := stub.Notified()
 		missing := 0
 		for id := range stored {

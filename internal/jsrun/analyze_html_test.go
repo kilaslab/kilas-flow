@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The lexer blanks exactly the comments, byte for byte, and records the
@@ -59,5 +60,15 @@ func TestOnlyABodyThatCouldHoldAnHTMLCommentIsLexed(t *testing.T) {
 		if got := mayHoldHTMLComment(source); got != want {
 			t.Errorf("mayHoldHTMLComment(%q) = %v, want %v", source, got, want)
 		}
+	}
+}
+
+func TestLookingForHTMLCommentsReadsALineOnce(t *testing.T) {
+	began := time.Now()
+	if mayHoldHTMLComment(strings.Repeat("x -->", 40_000)) {
+		t.Error("none of them starts its line")
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("took %s", took)
 	}
 }

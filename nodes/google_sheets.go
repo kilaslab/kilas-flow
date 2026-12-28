@@ -326,7 +326,8 @@ func googleSheetsNode() node.Definition {
 			{
 				Key: "startIndex", Label: "Start", Kind: node.PropertyString,
 				Description: "For rows, the 1-based row number to start from (2 for Delete, 1 for Clear when empty). " +
-					"For columns, the column letter (A when empty).",
+					"For columns, the column letter (A when empty). Several items delete one after another and the rest " +
+					"moves up, so send the last row first.",
 				VisibleWhen: shownFor(SheetsOperationDelete, SheetsOperationClear),
 			},
 			{
@@ -349,7 +350,9 @@ func googleSheetsNode() node.Definition {
 			},
 			{
 				Key: "range", Label: "Range", Kind: node.PropertyString, Default: "A:F",
-				Description: "The range to clear, in A1 notation. A sheet name before ! is ignored: the tab chosen above is used.",
+				Description: "The range to clear, in A1 notation. A sheet name before ! is ignored: the tab chosen above is used. " +
+					"If a part written as {{ … }} comes to nothing, nothing is cleared. For an end that may stay open, " +
+					"write one expression: {{ 'A3:F' + ($json.last || '') }}.",
 				DisplayOptions: node.Visibility{Show: []node.Condition{
 					{Key: "operation", Values: []any{SheetsOperationClear}},
 					{Key: "clear", Values: []any{"specificRange"}},

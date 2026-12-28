@@ -2,6 +2,7 @@ package jsworker
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,8 +38,9 @@ func borrowInput(ctx context.Context, task jsrun.Task) (handBack func(), err err
 	return runmemory.Borrow(ctx, large(memory))
 }
 
-// borrowView is borrowInput for the items of another node. The script's own time
-// runs on while it asks, so the wait is short.
+// borrowView is borrowInput for the items of another node. The wait is short, since the
+// script keeps its process meanwhile. The code is not charged for it (see
+// message.Waited), except in a Node.js worker, which cannot stop its time.
 func borrowView(ctx context.Context, host jsrun.Host, name string, timeout time.Duration, deadline *deadline) (handBack func(), err error) {
 	if host.Weigh == nil || !runmemory.IsLarge(ctx) {
 		return func() {}, nil
@@ -77,8 +79,11 @@ type place struct {
 type running struct {
 	mu     sync.Mutex
 	places map[*place]time.Time
-	// ended has a value once one of them has ended since somebody looked.
-	ended chan struct{}
+	// line has those that wait for memory to begin, in the order they came.
+	line []*place
+	// moved is closed when one has ended, or has given up its place in line, if
+	// anybody waits for that.
+	moved chan struct{}
 	// largest is the most that one held with its process, and at when. It counts for
 	// rememberedFor.
 	largest int64
@@ -109,14 +114,16 @@ const (
 	settled = time.Second
 	// rememberedFor is for how long others are expected to take what a large one took.
 	rememberedFor = time.Minute
-	// firstWaits is for how long the only script waits while large runs have the memory.
-	// Then it begins without: they may be waiting for this one.
+	// firstWaits is for how long the only script waits while other large runs have the
+	// memory. Then it begins without: they may be waiting for this one.
 	firstWaits = 3 * time.Second
 )
 
 // begin adds a place that has waited this long. There has to be memory for it, unless
-// it was among them before, or is the only one and has waited long enough.
-func (running *running) begin(place *place, waited time.Duration) bool {
+// it was among them before, or is the only one and has waited long enough. Where it
+// has to wait it is in line, and those that come later begin after it: next is
+// closed then once it is worth looking again.
+func (running *running) begin(place *place, waited time.Duration) (next <-chan struct{}) {
 	running.mu.Lock()
 	defer running.mu.Unlock()
 	now, each := time.Now(), int64(scriptMemory)
@@ -133,21 +140,49 @@ func (running *running) begin(place *place, waited time.Duration) bool {
 	if !place.pool.hasIdle() {
 		need += workerMemory
 	}
-	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits
-	if !place.begun && waits && !runmemory.Fits(need) {
-		return false
+	first := len(running.line) == 0 || running.line[0] == place
+	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits && runmemory.OthersHold(place.ctx)
+	if !place.begun && (!first || waits && !runmemory.Fits(need)) {
+		if !slices.Contains(running.line, place) {
+			running.line = append(running.line, place)
+		}
+		if running.moved == nil {
+			running.moved = make(chan struct{})
+		}
+		return running.moved
 	}
 	running.places[place] = now
-	return true
+	running.leaveLine(place)
+	return nil
 }
 
 func (running *running) end(place *place) {
 	running.mu.Lock()
+	defer running.mu.Unlock()
 	delete(running.places, place)
-	running.mu.Unlock()
-	select {
-	case running.ended <- struct{}{}:
-	default:
+	running.moves()
+}
+
+// giveUp takes a place that waits no longer out of the line.
+func (running *running) giveUp(place *place) {
+	running.mu.Lock()
+	defer running.mu.Unlock()
+	running.leaveLine(place)
+	running.moves()
+}
+
+// leaveLine wakes nobody. When a place begins, the next one looks again only after
+// roomEvery: the memory that the first one's process takes shows by then.
+func (running *running) leaveLine(place *place) {
+	if at := slices.Index(running.line, place); at >= 0 {
+		running.line = slices.Delete(running.line, at, at+1)
+	}
+}
+
+func (running *running) moves() {
+	if running.moved != nil {
+		close(running.moved)
+		running.moved = nil
 	}
 }
 
@@ -169,11 +204,14 @@ func (place *place) take() bool {
 	case <-place.ctx.Done():
 		return false
 	}
-	for came := time.Now(); !place.pool.running.begin(place, time.Since(came)); {
+	running := &place.pool.running
+	came := time.Now()
+	for next := running.begin(place, 0); next != nil; next = running.begin(place, time.Since(came)) {
 		select {
-		case <-place.pool.running.ended:
+		case <-next:
 		case <-time.After(roomEvery):
 		case <-place.ctx.Done():
+			running.giveUp(place)
 			<-place.pool.slots
 			return false
 		}

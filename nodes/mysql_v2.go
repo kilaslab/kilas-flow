@@ -96,6 +96,7 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "columns", Label: "Columns", Kind: node.PropertyResourceMapper,
+				Description: "Dates and times are read and written in UTC. A DATE column takes the day that the date itself says, so today in Jakarta stays today.",
 				Mapper: &node.ResourceMapperDeclaration{
 					Schema: &node.OptionsLoader{
 						Source: property.LoaderInternal, Name: loadoptions.SQLMappingColumnsLoader,
@@ -121,7 +122,8 @@ func mysqlV2Node() node.Definition {
 				Key: "where", Label: "Conditions", Kind: node.PropertyConditions,
 				TypeOptions: &node.TypeOptions{Operations: sqlWhereOperations},
 				Description: "Which rows this acts on. Deleting rows needs at least one; " +
-					"use the truncate command to empty the whole table.",
+					"use the truncate command to empty the whole table. " +
+					"On a DATE column, before {{ $now }} includes today's rows and before {{ $today }} does not.",
 				VisibleWhen: shownFor(PostgresOperationSelect, PostgresOperationDeleteTable),
 			},
 			{
@@ -138,6 +140,7 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: 50,
+				Description: "The most rows to read. An expression that gives 0 reads none.",
 				DisplayOptions: node.Visibility{
 					Show: []node.Condition{{Key: "operation", Values: []any{PostgresOperationSelect}}},
 					Hide: []node.Condition{{Key: "returnAll", Values: []any{true}}},

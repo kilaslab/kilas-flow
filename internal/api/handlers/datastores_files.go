@@ -60,8 +60,9 @@ func (handler *Datastores) registerDatastoreFiles(api huma.API) {
 			"The file's type is read from its bytes; the Content-Type header only refines what the bytes cannot tell (text/csv over text/plain, a .docx over a zip). " +
 			"A column with an accept list refuses any other type with 415. A file past the server's per-file bound (datastore.max_file_bytes, 10 MiB by default) is refused with 413. " +
 			"The row answers the cell as metadata: id, name, size, mimeType and sha256.",
-		Tags:         tags,
-		MaxBodyBytes: limit,
+		Tags:            tags,
+		MaxBodyBytes:    limit,
+		BodyReadTimeout: importBodyReadTimeout,
 		RequestBody: &huma.RequestBody{
 			Required: true,
 			// Any Content-Type is taken as the client's claim; the document

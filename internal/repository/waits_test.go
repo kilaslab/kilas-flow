@@ -200,6 +200,10 @@ func TestResumeTokenIsSingleUseWithDistinctRefusals(t *testing.T) {
 	if _, _, err := store.ResumeWait(ctx, "", hash, json.RawMessage(`{}`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) {
 		t.Errorf("second ResumeWait() = %v, want ErrWaitConsumed", err)
 	}
+	// Whoever has the link may ask again and again, and an answer can be large.
+	if again, err := store.FindWaitByToken(ctx, hash); err != nil || again.ConsumedAt == nil || len(again.ResumeOutput) != 0 {
+		t.Errorf("FindWaitByToken() after the answer = %+v, %v; want it consumed, and its answer left in the database", again, err)
+	}
 
 	if _, err := store.FindWaitByToken(ctx, repository.HashWaitToken("no-such-token")); !errors.Is(err, repository.ErrWaitNotFound) {
 		t.Errorf("unknown token = %v, want ErrWaitNotFound", err)
@@ -242,7 +246,7 @@ func TestSettleExpiredWaitFailsByName(t *testing.T) {
 	db := openWaitsSQLite(t)
 	tenant, store, record := queueAndClaimWaitFixture(t, db, "wait-tenant-d", "wait_wf_d")
 	deadline := time.Now().UTC().Add(time.Hour)
-	_, wait := suspendWaitFixture(t, store, tenant, record, deadline)
+	token, wait := suspendWaitFixture(t, store, tenant, record, deadline)
 	ctx := context.Background()
 
 	settled, failed, err := store.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{}, deadline.Add(time.Minute))
@@ -268,16 +272,17 @@ func TestSettleExpiredWaitFailsByName(t *testing.T) {
 	if _, _, err := store.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{}, deadline.Add(2*time.Minute)); !errors.Is(err, repository.ErrWaitConsumed) {
 		t.Errorf("second settle = %v, want ErrWaitConsumed", err)
 	}
+	refusedAsExpired(t, store, token, deadline.Add(2*time.Minute))
 }
 
 func TestSettleExpiredWaitRequeuesTimers(t *testing.T) {
 	db := openWaitsSQLite(t)
 	tenant, store, record := queueAndClaimWaitFixture(t, db, "wait-tenant-e", "wait_wf_e")
 	deadline := time.Now().UTC().Add(time.Hour)
-	_, wait := suspendWaitFixture(t, store, tenant, record, deadline)
+	token, wait := suspendWaitFixture(t, store, tenant, record, deadline)
 	ctx := context.Background()
 
-	expired, err := store.ListExpiredWaits(ctx, deadline.Add(time.Minute), 10)
+	expired, err := store.ListExpiredWaits(ctx, deadline.Add(time.Minute), repository.Wait{}, 10)
 	if err != nil {
 		t.Fatalf("ListExpiredWaits() error = %v", err)
 	}
@@ -300,6 +305,19 @@ func TestSettleExpiredWaitRequeuesTimers(t *testing.T) {
 	}
 	if string(resume.ResumeOutput) != `{"timer":"fired"}` {
 		t.Errorf("resume output = %s, want the timer payload", resume.ResumeOutput)
+	}
+	refusedAsExpired(t, store, token, deadline.Add(2*time.Minute))
+}
+
+// refusedAsExpired answers a wait that was over at its limit. Nobody had answered it,
+// so whoever comes late hears of the limit.
+func refusedAsExpired(t *testing.T, store *repository.GORMExecutionStore, token string, now time.Time) {
+	t.Helper()
+	if _, _, err := store.ResumeWait(t.Context(), "", repository.HashWaitToken(token), json.RawMessage(`{}`), now); !errors.Is(err, repository.ErrWaitExpired) {
+		t.Errorf("ResumeWait() after the limit was settled = %v, want ErrWaitExpired", err)
+	}
+	if wait, err := store.FindWaitByToken(t.Context(), repository.HashWaitToken(token)); err != nil || !wait.TimedOut() {
+		t.Errorf("TimedOut() = %v, %v, want true", wait.TimedOut(), err)
 	}
 }
 
@@ -362,7 +380,7 @@ func TestCancelWaitingRecordsTheSuspendedNodeAsCancelled(t *testing.T) {
 	if _, _, err := store.ResumeWait(ctx, "", repository.HashWaitToken(token), json.RawMessage(`{}`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) {
 		t.Errorf("ResumeWait() after cancel = %v, want ErrWaitConsumed", err)
 	}
-	expired, err := store.ListExpiredWaits(ctx, time.Now().UTC().Add(2*time.Hour), 0)
+	expired, err := store.ListExpiredWaits(ctx, time.Now().UTC().Add(2*time.Hour), repository.Wait{}, 0)
 	if err != nil {
 		t.Fatalf("ListExpiredWaits() error = %v", err)
 	}

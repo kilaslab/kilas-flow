@@ -134,7 +134,11 @@ export type EditorEvent =
 	 * the id here.
 	 */
 	| { type: 'execution-selected'; workflowId: string; executionId: string }
-	/** Something the editor tried failed; `code` names the family. */
+	/**
+	 * Something the editor tried failed; `code` names the family.
+	 * `session-refused` says that the frame could not use the session given to
+	 * `setSession`, and goes on with the one it has.
+	 */
 	| { type: 'error'; workflowId: string; code: string; message?: string };
 
 /** A command the host sent was refused; `code` names the refusal. */
@@ -212,7 +216,8 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor {
 		run() {
 			// No default timeout: a run resolves at its terminal state, which
 			// is however long the workflow takes. The frame always replies.
-			return frame.sendCommand<RunResult>('run', {}, options.commandTimeoutMs);
+			// Zero says so: undefined would mean the default of the others.
+			return frame.sendCommand<RunResult>('run', {}, options.commandTimeoutMs ?? 0);
 		},
 		focusNode(nodeId: string) {
 			return frame.sendCommand<FocusResult>('focusNode', { nodeId });
@@ -315,9 +320,11 @@ export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported
  * - `unauthorized`: the server refused the token outright; mint a new session
  *   and `setSession` it, or unmount.
  * - `error`: something the grid tried failed. `code` is `not-found` (the table
- *   is gone), `load-failed` (the definition or the rows could not be read) or
+ *   is gone), `load-failed` (the definition or the rows could not be read),
  *   `write-failed` (a cell edit, a new row, a delete or an import was
- *   refused). The grid shows the failure itself; this is for the host's logs.
+ *   refused) or `session-refused` (the frame could not use the session given
+ *   to `setSession`). The grid shows the first three itself; this is for the
+ *   host's logs.
  */
 export type DatastoreEvent =
 	| { type: 'ready'; datastoreId: string; protocol: number }
@@ -542,6 +549,10 @@ function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameS
 	// denied top-level navigation and popups, so a compromised frame cannot
 	// navigate the host page away.
 	iframe.setAttribute('sandbox', surface.sandbox ?? EDITOR_SANDBOX);
+	// A frame of another origin has no clipboard unless its page hands it on:
+	// steps could be neither copied nor pasted, nor a webhook address copied.
+	// The browser still asks the reader before it lets the editor read.
+	iframe.setAttribute('allow', 'clipboard-read; clipboard-write');
 	iframe.setAttribute('referrerpolicy', 'origin');
 
 	let settled = false;
@@ -734,6 +745,8 @@ export interface ExecutionEvent {
 	runIndex?: number;
 	at: string;
 	data?: unknown;
+	/** The event had data that is not sent here. The run itself has it. */
+	dataOmitted?: boolean;
 }
 
 export interface ExecutionEventOptions {

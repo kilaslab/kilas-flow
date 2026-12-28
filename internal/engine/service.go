@@ -55,6 +55,8 @@ type ExecutionStore interface {
 	// giving a row whose run index the runner left unset the next free one
 	// instead of failing the write.
 	CreateNodeRuns(context.Context, repository.TenantScope, []execution.NodeRun) ([]execution.NodeRun, error)
+	// LoadData reads one text of a run, as the input that a claim left out.
+	LoadData(ctx context.Context, tenant repository.TenantScope, executionID, nodeRunID string, text repository.RunData, size int64) ([]byte, error)
 	// ExtendLease renews the fenced lease of a running execution. False means
 	// this worker no longer holds it.
 	ExtendLease(context.Context, repository.TenantScope, string, string, time.Time) (bool, error)
@@ -88,9 +90,9 @@ type ExecutionStore interface {
 	// LoadResumeState returns the wait a re-queued run resumes from, without
 	// its checkpoint.
 	LoadResumeState(context.Context, repository.TenantScope, string) (repository.Wait, error)
-	// ListExpiredWaits returns unconsumed waits past their deadline, without
-	// their checkpoints.
-	ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error)
+	// ListExpiredWaits returns unconsumed waits past their deadline that come
+	// after another, without their checkpoints.
+	ListExpiredWaits(context.Context, time.Time, repository.Wait, int) ([]repository.Wait, error)
 	// WaitCheckpointBytes is how long one wait's checkpoint is, and
 	// WaitCheckpoint reads it.
 	WaitCheckpointBytes(context.Context, uint) (int64, error)
@@ -160,6 +162,9 @@ type ServiceDeps struct {
 	DefaultTimeout time.Duration
 	// Memory is what the data of large runs may take. Nil sets no limit.
 	Memory *runmemory.Pool
+	// CompiledMemory is what the compiled workflows that are kept between runs
+	// may take, in bytes. Zero sets no limit.
+	CompiledMemory int64
 	// MaxTimeout caps the timeout a workflow asks for in its own settings
 	// (settings.executionTimeout, n8n's own EXECUTIONS_TIMEOUT_MAX). Zero
 	// applies no ceiling of its own: a workflow that names a timeout gets it,
@@ -240,6 +245,12 @@ type ServiceDeps struct {
 	// It needs an ExecutionStore that can count one tenant's queue; one that
 	// cannot is never refused.
 	MaxQueuedPerTenant int
+	// RunsPerMonth is how many runs a month a tenant may have, 0 for any number
+	// (limits.maxExecutionsPerMonth). Nil gives no tenant a limit. See AdmitMonth.
+	RunsPerMonth func(ctx context.Context, tenantID string) int
+	// WaitingRuns is how many runs with little data may wait for another service beside
+	// those that work. With 0 each keeps its place while it waits.
+	WaitingRuns int
 }
 
 // tenantQueueCounter counts one tenant's queued executions, for the webhook
@@ -254,6 +265,8 @@ type tenantQueueCounter interface {
 type Service struct {
 	// timezones is the zone of each workflow version a trigger asked about.
 	timezones *freshcache.Cache[string]
+	// versions are the workflows that ran a moment ago, compiled.
+	versions *freshcache.Cache[fastVersion]
 
 	executions             ExecutionStore
 	binaries               binary.Store
@@ -308,6 +321,8 @@ type Service struct {
 	shortage shortage
 	// turnedAway has the runs that found no memory once they had begun.
 	turnedAway turnedAway
+	// settling has a place for each timer that settles its wait right now.
+	settling chan struct{}
 	// largeWait is set while a wait takes its turn (see settleInTurn).
 	largeWait atomic.Bool
 	// claimFailures says which failed looks for work are logged as errors.
@@ -320,8 +335,14 @@ type Service struct {
 	// queued. See EnableFast.
 	fast *fastRuns
 	// inline is set by EnableInline.
-	inline    *inlineRuns
-	unwritten unwrittenRuns
+	inline *inlineRuns
+	// places are those of the runs that work at once, or nil where only the number of
+	// workers bounds them.
+	places *fastSlots
+	// waitingRuns is ServiceDeps.WaitingRuns.
+	waitingRuns int
+	standIns    standIns
+	unwritten   unwrittenRuns
 	// executionLogLevel is the normalized ServiceDeps.ExecutionLogLevel.
 	executionLogLevel string
 	// capacity is the worker pool size Start was given, for the metrics
@@ -331,6 +352,10 @@ type Service struct {
 	unsavedGrace time.Duration
 	// maxQueuedPerTenant bounds one tenant's queue for webhook deliveries.
 	maxQueuedPerTenant int64
+	// runsPerMonth is each tenant's limit, and months what is known of those that
+	// have one.
+	runsPerMonth func(ctx context.Context, tenantID string) int
+	months       monthlyRuns
 }
 
 func NewService(deps ServiceDeps) (*Service, error) {
@@ -364,31 +389,33 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		unsavedGrace = DefaultUnsavedGrace
 	}
 	service := &Service{
-		metrics:                deps.Metrics,
-		log:                    logger,
-		executionLogLevel:      normalizeExecutionLogLevel(deps.ExecutionLogLevel),
-		executions:             deps.Executions,
-		binaries:               deps.Binaries,
-		catalog:                deps.Catalog,
-		runner:                 deps.Runner,
-		credentials:            deps.Credentials,
-		staticData:             deps.StaticData,
-		dedupe:                 deps.Dedupe,
-		eventStreams:           deps.EventStreams,
-		customData:             deps.CustomData,
-		workflowManager:        deps.WorkflowManager,
-		events:                 deps.Events,
-		environment:            environment,
-		variables:              deps.Variables,
-		workerID:               deps.WorkerID,
-		defaultTimeout:         deps.DefaultTimeout,
-		memory:                 deps.Memory,
-		leaseDuration:          deps.LeaseDuration,
-		pollInterval:           pollInterval,
-		sweepInterval:          sweepInterval,
-		maxTimeout:             deps.MaxTimeout,
-		defaultTimezone:        strings.TrimSpace(deps.DefaultTimezone),
-		timezones:              freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		metrics:           deps.Metrics,
+		log:               logger,
+		executionLogLevel: normalizeExecutionLogLevel(deps.ExecutionLogLevel),
+		executions:        deps.Executions,
+		binaries:          deps.Binaries,
+		catalog:           deps.Catalog,
+		runner:            deps.Runner,
+		credentials:       deps.Credentials,
+		staticData:        deps.StaticData,
+		dedupe:            deps.Dedupe,
+		eventStreams:      deps.EventStreams,
+		customData:        deps.CustomData,
+		workflowManager:   deps.WorkflowManager,
+		events:            deps.Events,
+		environment:       environment,
+		variables:         deps.Variables,
+		workerID:          deps.WorkerID,
+		defaultTimeout:    deps.DefaultTimeout,
+		memory:            deps.Memory,
+		leaseDuration:     deps.LeaseDuration,
+		pollInterval:      pollInterval,
+		sweepInterval:     sweepInterval,
+		maxTimeout:        deps.MaxTimeout,
+		defaultTimezone:   strings.TrimSpace(deps.DefaultTimezone),
+		timezones:         freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		versions: freshcache.New[fastVersion](fastCacheTime, fastCacheEntries).
+			Holding(deps.CompiledMemory, func(version fastVersion) int64 { return version.bytes }),
 		relayPrefix:            deps.RelayPrefix,
 		relaySend:              deps.RelaySend,
 		publicBaseURL:          strings.TrimSuffix(deps.PublicBaseURL, "/"),
@@ -397,8 +424,11 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		active:                 make(map[string]context.CancelFunc),
 		wake:                   make(chan struct{}, 1),
 		hurry:                  make(chan struct{}, 1),
+		settling:               make(chan struct{}, settledAtOnce),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
+		runsPerMonth:           deps.RunsPerMonth,
+		waitingRuns:            deps.WaitingRuns,
 	}
 	if service.eventStreams != nil && service.relaySend != nil {
 		service.eventStreams.RelayThrough(func(payloads []string) error {
@@ -512,17 +542,17 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // what is what its place is for (see acquireWorkers), and of which runs it claims.
 func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what string, of repository.ClaimOf) (worked bool, err error) {
 	var place *runPlace
-	if service.inline != nil {
+	if service.places != nil {
 		// A worker's run and an inline one share the process's places. The wait for
 		// one can be long, so it comes before the leases are looked at.
-		if err := service.inline.places.acquireWorkers(claimCtx, what); err != nil {
+		if err := service.places.acquireWorkers(claimCtx, what); err != nil {
 			return false, err
 		}
 		if what == smallRuns {
 			// Which those are may have changed while it waited.
 			of = service.smallRuns()
 		}
-		place = service.inline.places.placeOf(workersPlace, "")
+		place = service.places.placeOf(workersPlace, "")
 		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which
@@ -548,7 +578,8 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return claimed, err
 	}
 	if place != nil {
-		place.workflow = record.WorkflowID
+		place.workflow, place.text, place.document = record.WorkflowID, len(record.Input)+int(record.InputLeftOut), &document
+		place.standIn = service.standIn
 	}
 	defer func() {
 		if value := recover(); value != nil {
@@ -575,8 +606,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	claimedCtx := context.WithoutCancel(ctx)
 	account := service.memory.Account()
 	defer account.Close()
-	defer account.Input(record.Input)()
-	ctx = runmemory.With(ctx, account)
+	giveInput := account.Input(record.Input)
+	defer func() { giveInput() }()
+	ctx = place.with(storesUntil(runmemory.With(ctx, account), nil))
 	cancelled := func() (bool, error) {
 		now := time.Now().UTC()
 		record.Status = execution.StatusCancelled
@@ -633,6 +665,10 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return true, err
 	}
 	service.shortage.done(record.ID)
+	if admitted.text != nil {
+		record.Input, record.InputLeftOut, admitted.text = admitted.text, 0, nil
+		giveInput = account.Input(record.Input)
+	}
 	// The claim is the one moment queue latency is knowable: StartedAt is the
 	// queue time, and this is the first instant a worker began it.
 	if service.metrics != nil {
@@ -704,12 +740,16 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	place.ran(account.Large())
 	if runErr == nil || errorWorkflowID(document) == "" {
 		place.over(account.Large())
+		ctx = storesUntil(ctx, place.goAway)
 	}
 	trace.drain()
 	service.activeMu.Lock()
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
+	if hasNotBegun(record, runErr) {
+		return true, runErr
+	}
 	if service.startsAgain(ctx, record, runErr, trace.acted) {
 		heartbeat.Stop()
 		became, err := service.putBack(claimedCtx, record, service.turnedAway.of(record.ID).need, account)
@@ -804,7 +844,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 		record.Status = status
 		record.Error = structuredError(code, runErr)
 		record.FinishedAt = &finishedAt
-		updated, updateErr := service.executions.UpdateRuntime(persistCtx, tenant, record)
+		updated, updateErr := service.storeEnd(persistCtx, tenant, record)
 		if updateErr != nil {
 			return true, updateErr
 		}
@@ -845,7 +885,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	record.SetRedactedOutput(output)
 	record.Error = json.RawMessage("null")
 	record.FinishedAt = &finishedAt
-	updated, err := service.executions.UpdateRuntime(persistCtx, tenant, record)
+	updated, err := service.storeEnd(persistCtx, tenant, record)
 	saved()
 	if err != nil {
 		return true, err
@@ -1188,8 +1228,11 @@ func (service *Service) flushSome(ctx context.Context, tenant repository.TenantS
 		stored = append(stored, row.run)
 		announce[row.run.Sequence] = row.event
 	}
-	created, err := service.executions.CreateNodeRuns(ctx, tenant, stored)
-	if err != nil {
+	var created []execution.NodeRun
+	if err := service.untilStored(ctx, record, func() (err error) {
+		created, err = service.executions.CreateNodeRuns(ctx, tenant, stored)
+		return err
+	}); err != nil {
 		return 0, fmt.Errorf("persist execution trace: %w", err)
 	}
 	// Only the rows this write added are announced: a row the live writer
@@ -1606,7 +1649,7 @@ func (service *Service) failPersist(ctx context.Context, tenant repository.Tenan
 	record.Output = json.RawMessage("null")
 	record.Error = structuredError("execution.persist_failed", cause)
 	record.FinishedAt = &now
-	updated, err := service.executions.UpdateRuntime(ctx, tenant, record)
+	updated, err := service.storeEnd(ctx, tenant, record)
 	if err != nil {
 		// The fence is gone as well — the row was reclaimed or settled
 		// elsewhere — so there is nothing left to mark, and the original cause
@@ -1640,6 +1683,10 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 	}
 	service.startOnce.Do(func() {
 		service.capacity = maxConcurrent
+		if service.places == nil && service.waitingRuns > 0 {
+			service.places = newFastSlots(maxConcurrent)
+			service.places.maxOut = service.waitingRuns
+		}
 		claimCtx, runCtx := service.lifecycle.start(ctx)
 		if store, ok := service.executions.(interface{ ServeWorkers(time.Duration) }); ok {
 			store.ServeWorkers(service.leaseDurationOrDefault())
@@ -1649,11 +1696,11 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 			service.workers.Add(1)
 			go func() {
 				defer service.workers.Done()
-				service.worker(claimCtx, runCtx, workerID)
+				service.worker(claimCtx, runCtx, workerID, nil)
 			}()
 		}
 		go service.pollQueue(claimCtx, maxConcurrent)
-		if service.inline != nil {
+		if service.places != nil {
 			service.workers.Add(1)
 			go func() {
 				defer service.workers.Done()
@@ -1791,6 +1838,7 @@ type drainLifecycle struct {
 	stopped  bool
 	claim    context.CancelFunc
 	run      context.CancelFunc
+	claimCtx context.Context
 	runCtx   context.Context
 	draining chan struct{}
 }
@@ -1805,7 +1853,7 @@ func (lifecycle *drainLifecycle) start(ctx context.Context) (context.Context, co
 	runCtx, cancelRuns := context.WithCancel(ctx)
 	lifecycle.claim = stopClaiming
 	lifecycle.run = cancelRuns
-	lifecycle.runCtx = runCtx
+	lifecycle.claimCtx, lifecycle.runCtx = claimCtx, runCtx
 	if lifecycle.stopped {
 		stopClaiming()
 	}
@@ -1864,10 +1912,16 @@ func (lifecycle *drainLifecycle) drainBegun() <-chan struct{} {
 
 // worker claims and runs executions until claimCtx ends. The claim is gated on
 // claimCtx and the run executes under runCtx, so a drain that ends claimCtx
-// lets the run this worker is in finish before the worker returns.
-func (service *Service) worker(claimCtx, runCtx context.Context, workerID string) {
+// lets the run this worker is in finish before the worker returns. It returns before it
+// looks for another run as well, once leaves says so.
+func (service *Service) worker(claimCtx, runCtx context.Context, workerID string, leaves func() bool) {
 	for {
 		if claimCtx.Err() != nil {
+			return
+		}
+		if leaves != nil && leaves() {
+			// It may have been woken for a run.
+			service.wakeOne()
 			return
 		}
 		worked, err := service.runOnce(claimCtx, runCtx, workerID, anyRun, service.shortage.claimOf())
@@ -1934,7 +1988,7 @@ func (service *Service) smallWorker(claimCtx, runCtx context.Context) {
 // workflow had no large run lately, and they were not put back.
 func (service *Service) smallRuns() repository.ClaimOf {
 	of := service.shortage.claimOf()
-	of.Text, of.NotOf = lightRun, service.inline.places.large()
+	of.Text, of.NotOf = lightRun, service.places.large()
 	return of
 }
 
@@ -2003,16 +2057,17 @@ func (service *Service) pollIntervalOrDefault() time.Duration {
 // second, for an answer that is one small column — which is the largest,
 // dumbest reader of the biggest rows in the database.
 func (service *Service) pollCancellation(runCtx context.Context, cancel context.CancelFunc, tenant repository.TenantScope, executionID string, stop <-chan struct{}) {
-	ticker := time.NewTicker(service.pollIntervalOrDefault())
-	defer ticker.Stop()
+	pause := time.NewTimer(service.cancellationPause())
+	defer pause.Stop()
 	for {
 		select {
 		case <-runCtx.Done():
 			return
 		case <-stop:
 			return
-		case <-ticker.C:
+		case <-pause.C:
 		}
+		pause.Reset(service.cancellationPause())
 		pollCtx, stopPoll := context.WithTimeout(context.Background(), 5*time.Second)
 		_, cancelling, err := service.executions.ExecutionState(pollCtx, tenant, executionID)
 		stopPoll()
@@ -2025,6 +2080,18 @@ func (service *Service) pollCancellation(runCtx context.Context, cancel context.
 		}
 	}
 }
+
+// cancellationPause is the time between two looks of a run for its cancellation. Hundreds
+// may wait for other services at once, and together they look no more often than
+// cancellationLooks do.
+func (service *Service) cancellationPause() time.Duration {
+	service.activeMu.Lock()
+	runs := len(service.active)
+	service.activeMu.Unlock()
+	return service.pollIntervalOrDefault() * time.Duration(max(runs, cancellationLooks)) / cancellationLooks
+}
+
+const cancellationLooks = 32
 
 // publish delivers a standardized event when a broker is configured, and
 // relays its identifiers to listening processes when a relay is configured.
@@ -2132,15 +2199,25 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 		return Result{}, err
 	}
 	request := service.newRequest(record, document, stack, resume, trace)
-	if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+	if err := service.readFor(ctx, record, document, &request); err != nil {
 		return Result{}, err
 	}
 	request.Input, request.inputCounted = item, counted
 	request.TriggerNodeID = record.TriggerNodeID
-	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
-		return Result{}, err
-	}
 	return service.runner.Run(ctx, ir, request)
+}
+
+// readFor has the request carry what is read of the database before the first step.
+func (service *Service) readFor(ctx context.Context, record execution.Record, document workflow.Document, request *Request) error {
+	return service.beforeSteps(ctx, record, func() (err error) {
+		if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+			return err
+		}
+		// A partial run that suspended resumes as the same partial run: the graph
+		// its checkpoint was taken in is the narrowed one.
+		request.Partial, err = service.partialFor(ctx, record, document)
+		return err
+	})
 }
 
 // tenantCredentials binds credential resolution to the tenant that owns the
@@ -2312,8 +2389,13 @@ func (service *Service) AdmitWebhook(ctx context.Context, tenantID string) error
 	return nil
 }
 
-// QueueScheduled persists a queued execution for a due schedule.
+// QueueScheduled persists a queued execution for a due schedule. It answers with
+// an *execution.MonthlyLimitError for a tenant that has used its runs for the
+// month: this time is passed over, and nothing is made up for later.
 func (service *Service) QueueScheduled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
+	if err := service.AdmitMonth(ctx, tenantID); err != nil {
+		return execution.Record{}, err
+	}
 	record, err := service.queueTriggered(ctx,
 		repository.TenantScope{ID: tenantID}, workflowID, versionID,
 		execution.TriggerSchedule, triggerNodeID, payload)
@@ -2504,6 +2586,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 		})
 		return
 	}
+	placeAgain(ctx)
 	item := errorWorkflowItem(record, document, result, code, runErr, service.publicBaseURL)
 	if service.errorTriggerType == "" {
 		service.log.Warn("no error trigger type is configured; the error workflow starts from every root",
@@ -2682,17 +2765,27 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	input, _, err := callInput(call.Items)
 	if err != nil {
 		handed()
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		handed()
+		return WorkflowCallResult{}, err
+	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
-	record, document, err := service.executions.StartChild(ctx, tenant, repository.ChildExecution{
-		WorkflowID: target, ParentExecutionID: parent.ID,
-		Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
-		LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
-		Test: parent.Test,
+	var record execution.Record
+	var document workflow.Document
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, false, call.Items, func() (err error) {
+		record, document, err = service.executions.StartChild(ctx, tenant, repository.ChildExecution{
+			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
+			Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
+			LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
+			Test: parent.Test,
+		})
+		return err
 	})
 	handed()
 	if err != nil {
@@ -2720,6 +2813,13 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
 	result, runErr := service.guarded(record, func() (Result, error) {
+		ctx := ctx
+		if seconds, set := settingNumber(document.Settings[ExecutionTimeoutSetting]); set && seconds != 0 {
+			// Within the caller's budget, which is all that bounds one that sets none.
+			budget, cancel := service.runBudget(ctx, document)
+			defer cancel()
+			ctx = budget
+		}
 		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil)
 	})
 	// What the caller is handed counts as the output of the node that called.
@@ -2749,7 +2849,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if !call.Wait {
 		return WorkflowCallResult{ExecutionID: record.ID}, nil
 	}
-	return WorkflowCallResult{ExecutionID: record.ID, Items: terminalItems(result.Output)}, nil
+	items := terminalItems(result.Output)
+	if err := service.shareFiles(parent.TenantID, record.ID, parent.ID, items); err != nil {
+		return WorkflowCallResult{ExecutionID: record.ID}, err
+	}
+	return WorkflowCallResult{ExecutionID: record.ID, Items: items}, nil
 }
 
 // queueWorkflow queues another workflow of the same tenant as a run of its own.
@@ -2778,25 +2882,28 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 		return WorkflowCallResult{}, err
 	}
 	defer handed()
-	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	input, named, err := callInput(call.Items)
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
-	executionID, err := detachedExecutionID(parent.ID, target, call.Key, input)
+	executionID, err := detachedExecutionID(parent.ID, target, call.Key, named)
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	record, err := service.queueOwn(executionID, func() (execution.Record, error) {
-		record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
-			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
-			Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, true, call.Items, func() error {
+		_, err := service.queueOwn(executionID, func() (execution.Record, error) {
+			record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
+				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
+				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+			})
+			return record, err
 		})
-		return record, err
+		return err
 	})
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	return WorkflowCallResult{ExecutionID: record.ID}, nil
+	return WorkflowCallResult{ExecutionID: executionID}, nil
 }
 
 // detachedExecutionID names a background run after the call that asks for it, so
@@ -2846,7 +2953,10 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 	bytes, end, saved := 0, 0, func() {}
 	defer func() { saved() }()
 	store := func() error {
-		_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
+		err := service.untilStored(ctx, record, func() error {
+			_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
+			return err
+		})
 		saved()
 		rows, bytes = rows[:0:0], 0
 		if err != nil {
@@ -2916,7 +3026,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		record.SetRedactedOutput(output)
 		record.Error = json.RawMessage("null")
 	}
-	updated, err := service.executions.UpdateRuntime(ctx, tenant, record)
+	updated, err := service.storeEnd(ctx, tenant, record)
 	if err != nil {
 		return err
 	}
@@ -3042,7 +3152,7 @@ const ExecutionTimeoutSetting = "executionTimeout"
 func (service *Service) runBudget(ctx context.Context, document workflow.Document) (context.Context, context.CancelFunc) {
 	seconds, found := settingNumber(document.Settings[ExecutionTimeoutSetting])
 	if !found || seconds == 0 {
-		return context.WithTimeout(ctx, service.defaultTimeout)
+		return withBudget(ctx, service.defaultTimeout)
 	}
 	if seconds < 0 {
 		// No timeout at all, which is what n8n's default install runs with.
@@ -3054,7 +3164,7 @@ func (service *Service) runBudget(ctx context.Context, document workflow.Documen
 	if service.maxTimeout > 0 && budget > service.maxTimeout {
 		budget = service.maxTimeout
 	}
-	return context.WithTimeout(ctx, budget)
+	return withBudget(ctx, budget)
 }
 
 // staticDataFor is an execution's handle on its workflow's static data,

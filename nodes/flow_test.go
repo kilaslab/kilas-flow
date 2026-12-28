@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -341,6 +342,67 @@ func TestMergeCombinesStreamsEveryWayItAdvertises(t *testing.T) {
 		}
 	})
 
+	// Enriching keeps every item of the input it names and adds the other
+	// input's fields where they match.
+	for joinMode, want := range map[string][]map[string]any{
+		"enrichInput1": {
+			{"id": float64(1), "name": "Ada", "role": "engineer"},
+			{"id": float64(2), "name": "Grace"},
+		},
+		"enrichInput2": {
+			{"id": float64(1), "name": "Ada", "role": "engineer"},
+			{"id": float64(3), "role": "admiral"},
+		},
+	} {
+		t.Run("by fields with "+joinMode, func(t *testing.T) {
+			output, err := executor.Execute(context.Background(),
+				mergeIR(t, map[string]any{"mode": "combineByFields", "fieldsToMatch": "id", "joinMode": joinMode}),
+				input, engine.Request{})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			got := make([]map[string]any, 0, len(output[0]))
+			for _, item := range output[0] {
+				got = append(got, item.JSON)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("joined = %v, want %v", got, want)
+			}
+		})
+	}
+
+	// The input a setting names is that one with three inputs too.
+	three := workflow.NodeInput{
+		"input1": {{JSON: map[string]any{"id": 1.0, "a": 1.0}}, {JSON: map[string]any{"id": 2.0, "a": 2.0}}},
+		"input2": {{JSON: map[string]any{"id": 2.0, "b": 2.0}}, {JSON: map[string]any{"id": 3.0, "b": 3.0}}},
+		"input3": {{JSON: map[string]any{"id": 2.0, "c": 2.0}}, {JSON: map[string]any{"id": 4.0, "c": 4.0}}},
+	}
+	for name, test := range map[string]struct {
+		joinMode, from string
+		want           []map[string]any
+	}{
+		"matches of input 2": {"keepMatches", "input2", []map[string]any{{"id": 2.0, "b": 2.0}}},
+		"only in input 2":    {"keepNonMatches", "input2", []map[string]any{{"id": 3.0, "b": 3.0}}},
+		"only in input 1":    {"keepNonMatches", "input1", []map[string]any{{"id": 1.0, "a": 1.0}}},
+		"enriched input 2":   {"enrichInput2", "both", []map[string]any{{"id": 2.0, "a": 2.0, "b": 2.0, "c": 2.0}, {"id": 3.0, "b": 3.0}}},
+	} {
+		t.Run("three inputs, "+name, func(t *testing.T) {
+			output, err := executor.Execute(context.Background(), mergeIR(t, map[string]any{
+				"mode": "combineByFields", "numberInputs": 3.0, "fieldsToMatch": "id", "joinMode": test.joinMode, "outputDataFrom": test.from,
+			}), three, engine.Request{})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			got := make([]map[string]any, 0, len(output[0]))
+			for _, item := range output[0] {
+				got = append(got, item.JSON)
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("joined = %v, want %v", got, test.want)
+			}
+		})
+	}
+
 	t.Run("combine all is a cross join", func(t *testing.T) {
 		output, err := executor.Execute(context.Background(), mergeIR(t, map[string]any{"mode": "combineAll"}), input, engine.Request{})
 		if err != nil {
@@ -348,6 +410,27 @@ func TestMergeCombinesStreamsEveryWayItAdvertises(t *testing.T) {
 		}
 		if len(output[0]) != 4 {
 			t.Fatalf("crossed %d items, want two by two", len(output[0]))
+		}
+	})
+
+	t.Run("pairs share the files of the only one that has some", func(t *testing.T) {
+		file := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"a": {ID: "1"}, "b": {ID: "2"}}}
+		newer := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"a": {ID: "3"}}}
+		for _, inputs := range []workflow.NodeInput{{"input1": {file}, "input2": input["input2"]}, {"input1": input["input1"], "input2": {file}}, {"input1": {newer}, "input2": {file}}} {
+			output, err := executor.Execute(t.Context(), mergeIR(t, map[string]any{"mode": "combineAll"}), inputs, engine.Request{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range output[0] {
+				if reflect.ValueOf(item.Binary).Pointer() != reflect.ValueOf(file.Binary).Pointer() {
+					t.Errorf("a pair has a list of files of its own: %v", item.Binary)
+				}
+			}
+		}
+		output, err := executor.Execute(t.Context(), mergeIR(t, map[string]any{"mode": "combineAll"}), workflow.NodeInput{"input1": {file}, "input2": {newer}}, engine.Request{})
+		want := map[string]workflow.BinaryRef{"a": {ID: "3"}, "b": {ID: "2"}}
+		if err != nil || !reflect.DeepEqual(output[0][0].Binary, want) || file.Binary["a"].ID != "1" || len(newer.Binary) != 1 {
+			t.Errorf("files %v, %v, want %v and the items' own unchanged", output, err, want)
 		}
 	})
 

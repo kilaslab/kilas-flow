@@ -2,10 +2,13 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -370,12 +373,13 @@ func projectSubworkflowInput(parameters map[string]any, items []workflow.Item) [
 		return items
 	}
 	out := make([]workflow.Item, 0, len(items))
-	for range items {
+	for _, item := range items {
 		projected := make(map[string]any, len(fields))
 		for name, value := range fields {
 			projected[name] = value
 		}
-		out = append(out, workflow.Item{JSON: projected})
+		// The mapping is about fields; a file has no other way in.
+		out = append(out, workflow.Item{JSON: projected, Binary: item.Binary})
 	}
 	return out
 }
@@ -481,10 +485,26 @@ func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Req
 		Wait: mode != subworkflowFireAndForget && mode != subworkflowDetached,
 		Key:  fmt.Sprintf("%s/%d/%d", ir.ID, request.RunIndex, index),
 	})
-	if err != nil {
+	var failed *engine.SubworkflowError
+	switch {
+	case err == nil:
+		return result.Items, nil
+	case !errors.As(err, &failed) && errors.Is(err, repository.ErrNotFound):
+		// The lookup's own words are about a record, which tells the author
+		// nothing. A sub-workflow that ran and could not find something keeps
+		// its own error.
+		return nil, fmt.Errorf("node %q: the sub-workflow %q is not active, or it no longer exists. Activate it, or choose another one", ir.Name, target)
+	default:
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return result.Items, nil
+}
+
+// NamesCallFiles reports whether the input of a run of a called workflow can name the
+// files on the caller's items: a call's does, and so does a retry of one, which counts
+// as a run started by hand. In the input of any other run by hand the same key is
+// whatever the person put there.
+func NamesCallFiles(mode, retryOf string) bool {
+	return mode == string(execution.TriggerSubworkflow) || mode == string(execution.TriggerManual) && retryOf != ""
 }
 
 // executeExecuteWorkflowTrigger emits the items the caller sent.
@@ -514,6 +534,18 @@ func executeExecuteWorkflowTrigger(ctx context.Context, _ workflow.IRNode, _ wor
 		}
 		if len(items) == 0 {
 			items = []workflow.Item{{JSON: map[string]any{}}}
+		}
+		var files []any
+		if NamesCallFiles(request.Execution.Mode, request.Execution.RetryOf) {
+			files, _ = request.Input.JSON[chatfiles.RequestKey].([]any)
+		}
+		for _, entry := range files {
+			file, ok := chatfiles.Read(entry)
+			if !ok || file.ID == "" || file.Property == "" || file.Item < 0 || file.Item >= len(items) {
+				return nil, fmt.Errorf("the files the caller sent arrived in a shape this trigger cannot read")
+			}
+			item := &items[file.Item]
+			item.Binary = workflow.WithFile(item.Binary, file.Property, workflow.BinaryRef{ID: file.ID, FileName: file.Name, MediaType: file.MimeType, Size: file.Size})
 		}
 		return workflow.NodeOutput{items}, nil
 	}

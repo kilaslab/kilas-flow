@@ -140,6 +140,15 @@ func reportFatal(err error) {
 	fmt.Fprintf(os.Stderr, "kilasflow: %v\n", err)
 }
 
+// serverUsage is what -help prints. The flags belong to the server; the
+// commands of the same binary have a help of their own, which nobody finds who
+// is not told of it.
+func serverUsage(flags *flag.FlagSet) {
+	_, _ = fmt.Fprint(flags.Output(), "kilasflow [flags] starts the server.\n"+
+		"kilasflow help lists the commands that work with a running one.\n\nFlags of the server:\n")
+	flags.PrintDefaults()
+}
+
 // run wires the application from constructors, so every dependency is explicit
 // and there is no global service locator to unpick later.
 //
@@ -157,6 +166,7 @@ func run(args []string) error {
 		"create the owner account with this email address, for a server without a browser, then exit; the password is read from standard input")
 	resetPassword := flag.String("reset-password", "",
 		"give the account with this email address a new password, read from standard input, then exit; it signs that account out everywhere")
+	flag.Usage = func() { serverUsage(flag.CommandLine) }
 	_ = flag.CommandLine.Parse(args)
 
 	// A leftover argument is a mistake, and answering it by starting a server is
@@ -210,6 +220,9 @@ func run(args []string) error {
 		return err
 	}
 	if err := validateRoleForDriver(role, cfg.Database.Driver); err != nil {
+		return err
+	}
+	if err := validateRuns(role, cfg.Execution.MaxConcurrent); err != nil {
 		return err
 	}
 
@@ -630,6 +643,7 @@ func run(args []string) error {
 		oauthSigningKey, derivedSessionKey = keys.oauthState, keys.sessions
 		credentialStore = repository.NewCredentialStore(db.DB, keys.cipher)
 		credentialCipher = keys.cipher
+		warnOtherKey(ctx, cfg, credentialStore, log)
 	}
 	oauthHTTP := safehttp.NewClient(outboundPolicy(cfg.Outbound))
 	credentialsRepo := repository.NewRefreshingCredentialStore(
@@ -811,7 +825,11 @@ func run(args []string) error {
 	variables := repository.NewVariableStore(db.DB)
 	memory := containerMemory(os.DirFS("/sys/fs/cgroup"))
 	runmemory.Container(memory)
-	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: finishedHistory(memory)})
+	if roomy := runmemory.CollectLess(machineMemory(os.DirFS("/proc"))); roomy > 0 {
+		log.Debug("the heap may take more memory than it needs", "mebibytes", roomy>>20)
+	}
+	history := liveHistory(memory)
+	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: history, QuietBytes: history})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
 	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)
@@ -823,6 +841,9 @@ func run(args []string) error {
 		fileStore, err := binary.NewFileStore(cfg.Binary.Root, cfg.Binary.MaxBytes)
 		if err != nil {
 			return fmt.Errorf("configure binary storage: %w", err)
+		}
+		if memory > 0 && memory < settledBelow {
+			fileStore.Settle()
 		}
 		binaries = fileStore
 		// Data table file columns keep their bytes in the same store, under
@@ -924,15 +945,16 @@ func run(args []string) error {
 		triggerCoordinator.WithState(workflows)
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
-		Logger:      log,
-		Memory:      runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
-		Executions:  executions,
-		Binaries:    binaries,
-		Events:      eventBroker,
-		Metrics:     metricsObserver(metricsRegistry),
-		Catalog:     nodeRegistry,
-		Runner:      engine.NewRunner(executorRegistry),
-		Credentials: credentialsRepo,
+		Logger:         log,
+		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
+		CompiledMemory: memory / compiledShare,
+		Executions:     executions,
+		Binaries:       binaries,
+		Events:         eventBroker,
+		Metrics:        metricsObserver(metricsRegistry),
+		Catalog:        nodeRegistry,
+		Runner:         engine.NewRunner(executorRegistry),
+		Credentials:    credentialsRepo,
 		// What a workflow's Code nodes keep between runs with
 		// $getWorkflowStaticData, saved after its successful production runs.
 		StaticData: repository.NewStaticDataStore(db.DB),
@@ -950,6 +972,8 @@ func run(args []string) error {
 		// How deep one tenant's queue may grow from webhook deliveries before
 		// the next is refused with 429 (execution.max_queued_per_tenant).
 		MaxQueuedPerTenant: cfg.Execution.MaxQueuedPerTenant,
+		RunsPerMonth:       tenantlimits.PerMonth(tenantSettings, log),
+		WaitingRuns:        cfg.WaitingRuns(),
 		// Named so a called workflow starts from its sub-workflow trigger and
 		// not from a webhook or schedule it also happens to carry.
 		SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
@@ -1210,8 +1234,10 @@ func run(args []string) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
 				return err
 			},
+			Admit:           runtime.AdmitMonth,
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
+			Places:          pollPlaces(memory, outboundPolicy(cfg.Outbound).MaxResponseBytes),
 			Logger:          log,
 			DefaultTimezone: cfg.Execution.DefaultTimezone,
 		})
@@ -1219,6 +1245,8 @@ func run(args []string) error {
 			return fmt.Errorf("configure poller: %w", pollErr)
 		}
 		pollService.Start(ctx)
+		// Before the database closes, like the consumers below.
+		defer pollService.Close()
 		// Triggers that hold a subscription at a message broker open. Close,
 		// deferred here, waits for the messages being stored and gives the
 		// leases back before the database closes; it begins at the signal.
@@ -1334,6 +1362,7 @@ func run(args []string) error {
 		Executions:        executions,
 		Binaries:          binaries,
 		Datastores:        datastoreEngine,
+		ImportMemory:      memory / importShare,
 		Schedules:         schedules,
 		TriggerStatus:     repository.NewPollCursorStore(db.DB),
 		CredentialRepairs: repository.NewPollCursorStore(db.DB),
@@ -1388,6 +1417,8 @@ func run(args []string) error {
 		Version:         version,
 		OAuthSigningKey: oauthSigningKey,
 		OAuthHTTP:       oauthHTTP,
+
+		ReceiveBuffer: receiveBuffer(memory),
 	})
 
 	// The HTTP surface and the workers drain side by side, both from the
@@ -1626,6 +1657,17 @@ func validateRoleForDriver(role processRole, driver string) error {
 	return nil
 }
 
+// validateRuns refuses a server that has no place for a run, by the setting's
+// name: the engine would, in words an operator cannot look up. An api process
+// runs none, so there 0 is as good as any number.
+func validateRuns(role processRole, most int) error {
+	if role.runsWorkers() && most < 1 {
+		return fmt.Errorf("execution.max_concurrent is %d; it must be at least 1, or remove it for the default of %d",
+			most, config.Default().Execution.MaxConcurrent)
+	}
+	return nil
+}
+
 // resolveWorkerID returns the explicit --worker-id when set, otherwise a
 // host-qualified unique default. Two processes must never share an identity:
 // the pid alone repeats across hosts (every container starts at 1), so the
@@ -1690,7 +1732,7 @@ func startHistorySweeper(ctx context.Context, cfg config.History, store *reposit
 				return
 			case <-ticker.C:
 				pruned, err := store.PruneAllVersions(ctx)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal: failing to prune costs disk,
 					// while stopping the server over it costs the customer their
 					// automation.
@@ -1885,7 +1927,7 @@ func startOutboxPruner(ctx context.Context, cfg config.Notifications, store *rep
 				return
 			case <-ticker.C:
 				pruned, err := store.PruneOutbound(ctx, time.Now().Add(-cfg.Retention))
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					log.Error("pruning the notification delivery log", "error", err)
 				}
 				if pruned > 0 {
@@ -2397,6 +2439,21 @@ func unopenableHint(cfg config.Config) string {
 	return hint
 }
 
+// warnOtherKey says at boot that the server runs with another key than the
+// credentials were saved with. Otherwise the first sign of it is a run that
+// fails, hours later. The server starts all the same: a person who lost the key
+// for good has to be able to make the credentials again.
+func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORMCredentialStore, log *slog.Logger) {
+	other, err := store.OpensNone(ctx)
+	if err != nil {
+		log.Warn("the encryption key was not checked against the stored credentials", "error", err)
+	}
+	if other {
+		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or delete each credential and make it again",
+			"variable", cfg.Security.EncryptionKeyEnv, "security.legacy_seals", cfg.Security.LegacySeals)
+	}
+}
+
 // resealCredentials is the -reseal-credentials pass: every credential and
 // every captured webhook lifecycle value that is not sealed as v1 under the
 // primary key is sealed again. It is safe to run while servers are serving —
@@ -2520,7 +2577,8 @@ func workflowEnvironment() map[string]string {
 // default they would land on stderr in a different shape from every other line,
 // which is exactly the line an operator would then fail to find.
 func newLogger(cfg config.Log) *slog.Logger {
-	opts := &slog.HandlerOptions{Level: parseLevel(cfg.Level)}
+	level, _ := parseLevel(cfg.Level)
+	opts := &slog.HandlerOptions{Level: level}
 
 	var handler slog.Handler
 	if cfg.Format == "json" {
@@ -2531,6 +2589,10 @@ func newLogger(cfg config.Log) *slog.Logger {
 
 	logger := slog.New(handler)
 	slog.SetDefault(logger)
+	if _, known := parseLevel(cfg.Level); !known {
+		logger.Warn("log.level is not a level, so the server logs from info up",
+			"level", cfg.Level, "use", "debug, info, warn or error")
+	}
 	return logger
 }
 
@@ -2547,13 +2609,18 @@ func installBootLogger(out io.Writer) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(out, nil)))
 }
 
-func parseLevel(level string) slog.Level {
+// parseLevel reads log.level, and says whether it is one. Anything else is info:
+// a misspelled level must not keep a server from starting.
+func parseLevel(level string) (slog.Level, bool) {
+	if level == "" {
+		return slog.LevelInfo, true
+	}
 	var parsed slog.Level
 	if err := parsed.UnmarshalText([]byte(level)); err != nil {
-		return slog.LevelInfo
+		return slog.LevelInfo, false
 	}
 
-	return parsed
+	return parsed, true
 }
 
 // credentialLookup resolves a credential under one tenant, for edit-time option

@@ -61,6 +61,32 @@ func (c *clock) stop() (exhausted bool) {
 	return fired || c.used >= c.budget
 }
 
+// node is the host's Node without charging the code for as long as the server waits.
+func (c *clock) node(answers Host) func(name string) (string, bool) {
+	if answers.Waited == nil {
+		return answers.Node
+	}
+	return func(name string) (view string, found bool) {
+		c.ask(func() time.Duration {
+			view, found = answers.Node(name)
+			return answers.Waited()
+		})
+		return view, found
+	}
+}
+
+// ask runs what running code asks the server, for which the code stands still, and does
+// not charge it for as long as that says the server waited.
+func (c *clock) ask(question func() (waited time.Duration)) {
+	c.stop()
+	began := time.Now()
+	waited := question()
+	c.mu.Lock()
+	c.used += max(0, time.Since(began)-waited)
+	c.mu.Unlock()
+	c.start()
+}
+
 func (c *clock) spent() time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -42,6 +42,18 @@ func TestASmallContainerGetsTheCPUsThatFitItsMemory(t *testing.T) {
 	}
 }
 
+func TestASmallContainerBoundsWhatAConnectionReceives(t *testing.T) {
+	const mib = 1 << 20
+	for container, want := range map[int64]int{
+		0: 0, 32 * mib: 32 << 10, 128 * mib: 64 << 10, 256 * mib: 128 << 10, 512 * mib: 256 << 10,
+		1024*mib - 1: 512<<10 - 1, 1024 * mib: 0, 8192 * mib: 0,
+	} {
+		if got := receiveBuffer(container); got != want {
+			t.Errorf("%d MiB give %d bytes, want %d", container/mib, got, want)
+		}
+	}
+}
+
 func TestWhatIsSetIsLeftAsItIs(t *testing.T) {
 	before := runtime.GOMAXPROCS(8)
 	defer runtime.GOMAXPROCS(before)

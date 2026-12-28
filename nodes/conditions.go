@@ -2,11 +2,28 @@ package nodes
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
+
+// comparisonContext is what the parameters of a node that compares are read
+// with: a field an item does not have stays apart from one that is null, since
+// they compare differently.
+func comparisonContext(item workflow.Item, input workflow.NodeInput, request engine.Request, index int) expression.Context {
+	scope := expressionContext(item, input, request, index)
+	scope.KeepUndefined = true
+	return scope
+}
+
+// filterPasses evaluates a filter whose values were resolved in scope, reading
+// its dates in the same time zone as the expressions did.
+func filterPasses(filter conditions.Filter, scope *expression.Context) (bool, error) {
+	filter.Options.Zone = scope.Location()
+	return conditions.Evaluate(filter)
+}
 
 // readFilter reads a node's condition parameter in either shape.
 //
@@ -86,19 +103,8 @@ func flatFilter(list []any, item workflow.Item) (conditions.Filter, error) {
 
 // itemPath reads a dotted path out of an item, or nil.
 func itemPath(item map[string]any, path string) any {
-	current := any(item)
-	for _, segment := range strings.Split(path, ".") {
-		object, ok := current.(map[string]any)
-		if !ok {
-			return nil
-		}
-		value, found := object[segment]
-		if !found {
-			return nil
-		}
-		current = value
-	}
-	return current
+	value, _ := lookupPath(item, path)
+	return value
 }
 
 func textOf(value any) string {

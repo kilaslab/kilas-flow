@@ -29,8 +29,9 @@ type ScheduleResource struct {
 
 // Schedules is the REST surface over cron schedules.
 type Schedules struct {
-	store   repository.ScheduleRepository
-	tenants TenantResolver
+	store     repository.ScheduleRepository
+	tenants   TenantResolver
+	workflows repository.WorkflowRepository
 }
 
 // NewSchedules constructs the schedule handler.
@@ -39,6 +40,28 @@ func NewSchedules(store repository.ScheduleRepository, tenants TenantResolver) *
 		tenants = defaultTenantResolver{}
 	}
 	return &Schedules{store: store, tenants: tenants}
+}
+
+// WithWorkflows lets Create check that the schedule's workflow is one of the
+// caller's tenant.
+func (handler *Schedules) WithWorkflows(workflows repository.WorkflowRepository) *Schedules {
+	handler.workflows = workflows
+	return handler
+}
+
+// ownWorkflow answers 404 for a workflow the caller's tenant does not have. An
+// empty id is left to the store, which says that one is needed.
+func (handler *Schedules) ownWorkflow(ctx context.Context, workflowID string) error {
+	if handler.workflows == nil || workflowID == "" {
+		return nil
+	}
+	if _, err := handler.workflows.Get(ctx, handler.tenants.Resolve(ctx), workflowID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return huma.Error404NotFound("workflow not found")
+		}
+		return handler.problem(ctx, err)
+	}
+	return nil
 }
 
 type scheduleBody struct {
@@ -189,6 +212,9 @@ func (handler *Schedules) Create(ctx context.Context, input *createScheduleInput
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("schedules unavailable")
 	}
+	if err := handler.ownWorkflow(ctx, input.Body.WorkflowID); err != nil {
+		return nil, err
+	}
 	next, err := handler.nextRun(input.Body.Cron, input.Body.Active)
 	if err != nil {
 		return nil, err
@@ -301,10 +327,14 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 	return invalidProblem(err, err.Error())
 }
 
+// scheduleResource is a schedule as the API shows it. A Schedule node's row
+// keeps its zone beside the expression, so the expression goes out with the zone
+// in front of it, which is how a caller writes one. Without it, 09:00 in Jakarta
+// read as 09:00 UTC, and became that when the caller sent the schedule back.
 func scheduleResource(schedule repository.Schedule) ScheduleResource {
 	return ScheduleResource{
 		ID: schedule.ID, WorkflowID: schedule.WorkflowID, NodeID: schedule.NodeID,
-		Cron: schedule.Cron, Active: schedule.Active,
+		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Active: schedule.Active,
 		LastRunAt: schedule.LastRunAt, NextRunAt: schedule.NextRunAt,
 		CreatedAt: schedule.CreatedAt, UpdatedAt: schedule.UpdatedAt,
 	}

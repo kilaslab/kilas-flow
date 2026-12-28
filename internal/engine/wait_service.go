@@ -201,6 +201,8 @@ func (service *Service) sweepLoop(ctx context.Context) {
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	// What ended while no server ran goes on at once.
+	service.sweepWaits(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -318,29 +320,69 @@ func (service *Service) clock() time.Time {
 	return time.Now()
 }
 
+// settledAtOnce is how many timers may settle their waits side by side. Many waits
+// can end in the same second, and the runs that go on need the database too.
+const settledAtOnce = 4
+
 // armWaitTimer arms the exact wake-up for one suspension. The delay is taken
 // from the deadline the wait row was written with, so the wake-up and the row
 // can never disagree about when the wait ends.
-func (service *Service) armWaitTimer(expiresAt time.Time) {
-	delay := expiresAt.Sub(service.clock())
-	if delay < 0 {
-		delay = 0
-	}
-	service.waitTimers.arm(delay, service.settleDueWaits)
+func (service *Service) armWaitTimer(wait repository.Wait) {
+	// Kept until the wait ends, so without what the run holds.
+	wait.Checkpoint, wait.ResumeOutput = nil, nil
+	delay := max(wait.ExpiresAt.Sub(service.clock()), 0)
+	service.waitTimers.arm(delay, func() { service.settleDueWait(wait) })
 }
 
-// settleDueWaits runs the sweep for one armed timer. It uses the sweep loop's
-// lifetime when there is one, so the work a process still owes is cancelled by
-// the shutdown that stops the loop; without a loop the timer carries its own
-// bounded context, which is what a single RunOnce in a test needs.
-func (service *Service) settleDueWaits() {
+// settleDueWait settles the wait of one timer, and no other: with a sweep for each,
+// a thousand waits that end together would be gone through a thousand times. It uses
+// the sweep loop's lifetime when there is one, so the work a process still owes is
+// cancelled by the shutdown that stops the loop; without a loop the timer carries its
+// own bounded context, which is what a single RunOnce in a test needs.
+func (service *Service) settleDueWait(wait repository.Wait) {
 	ctx := service.waitTimers.context()
 	if ctx == nil {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 	}
-	service.sweepWaits(ctx)
+	select {
+	case service.settling <- struct{}{}:
+		defer func() { <-service.settling }()
+	case <-ctx.Done():
+		return
+	}
+	err := panics.Catch(service.log, "settling a due wait", func() error {
+		now := service.clock().UTC()
+		if now.Before(wait.ExpiresAt) {
+			// The clock was set back meanwhile.
+			service.armWaitTimer(wait)
+			return nil
+		}
+		_, goesOn, err := service.settleOne(ctx, wait, now)
+		if goesOn {
+			service.Wake()
+		}
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		// The sweep tries it again.
+		service.log.Error("settling a due wait", "execution", wait.ExecutionID, "error", err)
+	}
+}
+
+// settleOne settles a wait past its deadline, unless it was settled meanwhile or is
+// so large that it takes its turn.
+func (service *Service) settleOne(ctx context.Context, wait repository.Wait, now time.Time) (settled, goesOn bool, err error) {
+	goesOn, err = service.settleExpired(ctx, wait, now, (*runmemory.Account).TryTake)
+	switch {
+	case errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, repository.ErrWaitNotFound):
+		return false, false, nil
+	case errors.Is(err, runmemory.ErrBusy):
+		service.settleInTurn(wait)
+		return false, false, nil
+	}
+	return err == nil, goesOn, err
 }
 
 // sweepWaits is SweepWaits on a goroutine of the service's own, where nobody
@@ -363,41 +405,59 @@ func (service *Service) sweepWaits(ctx context.Context) {
 // moves on rather than failing an execution twice.
 func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	now := service.clock().UTC()
-	waits, err := service.executions.ListExpiredWaits(ctx, now, 0)
-	if err != nil {
-		return 0, fmt.Errorf("list expired waits: %w", err)
-	}
 	settled := 0
 	requeued := false
 	// One wait the database cannot read must not keep the others, of other
 	// tenants too, from going on. A database that answers nothing ends it.
 	var failed error
-	failing := func(err error) bool {
-		failed = errors.Join(failed, err)
-		_, down := service.executions.ListExpiredWaits(ctx, now, 1)
-		return down != nil
-	}
+	unsettled := 0
+	var last repository.Wait
 sweep:
-	for _, wait := range waits {
-		goesOn, err := service.settleExpired(ctx, wait, now, (*runmemory.Account).TryTake)
-		switch {
-		case errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, repository.ErrWaitNotFound):
-		case errors.Is(err, runmemory.ErrBusy):
-			service.settleInTurn(wait)
-		case err != nil:
-			if failing(err) {
-				break sweep
+	for {
+		waits, err := service.executions.ListExpiredWaits(ctx, now, last, sweptAtOnce)
+		if err != nil {
+			failed = errors.Join(failed, fmt.Errorf("list expired waits: %w", err))
+			break
+		}
+		for _, wait := range waits {
+			last = wait
+			ended, goesOn, err := service.settleOne(ctx, wait, now)
+			if err != nil {
+				if unsettled++; unsettled <= sweptErrors {
+					failed = errors.Join(failed, err)
+				}
+				if _, down := service.executions.ListExpiredWaits(ctx, now, repository.Wait{}, 1); down != nil {
+					break sweep
+				}
 			}
-		default:
-			settled++
+			if ended {
+				settled++
+			}
 			requeued = requeued || goesOn
+		}
+		if len(waits) < sweptAtOnce {
+			break
+		}
+		if requeued {
+			// They need not wait for the rest.
+			service.Wake()
 		}
 	}
 	if requeued {
 		service.Wake()
 	}
+	if unsettled > sweptErrors {
+		failed = errors.Join(failed, fmt.Errorf("and %d more waits", unsettled-sweptErrors))
+	}
 	return settled, failed
 }
+
+const (
+	// sweptAtOnce is how many waits a sweep lists at a time.
+	sweptAtOnce = 100
+	// sweptErrors is for how many of those it cannot settle it says why.
+	sweptErrors = 3
+)
 
 // settleInTurn settles a wait so large that its checkpoint cannot be read beside the
 // large runs of now: it takes its turn with them. The other waits do not wait for it,
@@ -478,7 +538,7 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 		// The node decides what no answer means; an agent tells its model.
 		return ExpiredResolution{Requeue: true, ResumeOutput: json.RawMessage(`[[{"json":{"` + expiredAnswerKey + `":true}}]]`)}, nil
 	}
-	if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
+	if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || continuesAtLimit(wait) {
 		output, err := timerResumeOutput(wait.Checkpoint)
 		if err == nil {
 			return ExpiredResolution{Requeue: true, ResumeOutput: output}, nil
@@ -601,7 +661,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 		return failedResume(checkpoint, err)
 	}
 	request := service.newRequest(record, document, stack, resume, trace)
-	if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+	if err := service.readFor(ctx, record, document, &request); err != nil {
 		return failedResume(checkpoint, err)
 	}
 	// The resumed run starts from the same trigger with the same input: the
@@ -612,11 +672,6 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	}
 	request.Input, request.inputCounted = item, admitted.input > 0
 	request.TriggerNodeID = record.TriggerNodeID
-	// A partial run that suspended resumes as the same partial run: the graph
-	// the checkpoint was taken in is the narrowed one.
-	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
-		return failedResume(checkpoint, err)
-	}
 	return service.runner.Resume(ctx, ir, request, checkpoint, output)
 }
 
@@ -863,13 +918,18 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 		keepDeliveriesUntil = expiresAt.Add(ChatSessionMargin)
 	}
 	saved := saveCheckpoint(ctx, int64(len(suspended.Checkpoint)))
-	wait, suspendedRecord, err := service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
-		ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
-		WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
-		TokenHash: repository.HashWaitToken(token), ResumeToken: token,
-		Checkpoint: suspended.Checkpoint,
-		RunCount:   seqBase + len(result.NodeRuns),
-		ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
+	var wait repository.Wait
+	var suspendedRecord execution.Record
+	err = service.untilStored(ctx, record, func() (err error) {
+		wait, suspendedRecord, err = service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
+			ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
+			WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
+			TokenHash: repository.HashWaitToken(token), ResumeToken: token,
+			Checkpoint: suspended.Checkpoint,
+			RunCount:   seqBase + len(result.NodeRuns),
+			ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
+		})
+		return err
 	})
 	saved()
 	if err != nil {
@@ -884,12 +944,16 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	// for it: waiting for the periodic sweep instead made a two-second pause
 	// cost up to a minute and made every webhook whose workflow waits answer
 	// 504 before the wait ever ended.
-	service.armWaitTimer(wait.ExpiresAt)
-	data, _ := json.Marshal(map[string]any{
+	service.armWaitTimer(wait)
+	waiting := map[string]any{
 		"nodeId":    wait.NodeID,
 		"mode":      wait.Mode,
 		"expiresAt": wait.ExpiresAt.UTC().Format(time.RFC3339),
-	})
+	}
+	if suspended.ContinueAtLimit {
+		waiting["continuesAtLimit"] = true
+	}
+	data, _ := json.Marshal(waiting)
 	// The waiting event carries the node and the deadline — never the token
 	// and never the payload, both of which would put run data on a live feed.
 	service.publish(events.Event{
@@ -937,9 +1001,13 @@ func (service *Service) persistTraceRow(ctx context.Context, tenant repository.T
 		errorPayload = structuredError(run.ErrorCode, run.Error)
 	}
 	startedAt, finishedAt := service.runTimes(run)
-	if _, err := service.executions.CreateNodeRun(ctx, tenant, execution.NodeRun{
+	row := execution.NodeRun{
 		TenantID: record.TenantID, ExecutionID: record.ID, NodeID: run.NodeID, Attempt: attemptOf(run), RunIndex: run.RunIndex, Sequence: sequence,
 		Status: status, Input: input, Output: output, Error: errorPayload, Response: run.Response, Console: run.Console, AILog: run.AILog, StartedAt: startedAt, FinishedAt: finishedAt, LeaseOwner: record.LeaseOwner,
+	}
+	if err := service.untilStored(ctx, record, func() error {
+		_, err := service.executions.CreateNodeRun(ctx, tenant, row)
+		return err
 	}); err != nil {
 		return fmt.Errorf("persist node %q run: %w", run.NodeID, err)
 	}
@@ -1193,19 +1261,21 @@ func chatWaitHeaderOf(wait repository.Wait) (chatWaitHeader, bool) {
 	return header, true
 }
 
-// chatContinuesAtLimit reports whether a wait is a chat wait whose deadline
-// is a limit its author set, which continues the run when it passes.
-func chatContinuesAtLimit(wait repository.Wait) bool {
-	header, ok := chatWaitHeaderOf(wait)
-	return ok && header.ContinueAtLimit
+// continuesAtLimit reports whether a wait for a person, in the chat or on the
+// approval page, has a deadline its author set as a limit, which continues the
+// run when it passes.
+func continuesAtLimit(wait repository.Wait) bool {
+	if wait.Mode != WaitModeChat && wait.Mode != WaitModeApproval {
+		return false
+	}
+	var header chatWaitHeader
+	return json.Unmarshal(wait.Checkpoint, &header) == nil && header.ContinueAtLimit
 }
 
 // ChatWaitTimedOut reports whether the last question an execution asked the
 // chat went unanswered until its limit, after which the run goes on by
 // itself: no message of the visitor's is being answered by it, so the chat's
-// next message need not wait for it. An answer is refused from the deadline
-// on and the sweep settles only from it on, so when the wait was consumed
-// says which of the two consumed it.
+// next message need not wait for it.
 func (service *Service) ChatWaitTimedOut(ctx context.Context, tenant repository.TenantScope, executionID string) (bool, error) {
 	wait, err := service.executions.FindLastWaitOfMode(ctx, tenant, executionID, WaitModeChat)
 	if err != nil {
@@ -1214,7 +1284,7 @@ func (service *Service) ChatWaitTimedOut(ctx context.Context, tenant repository.
 		}
 		return false, fmt.Errorf("look up the last chat wait: %w", err)
 	}
-	return wait.ConsumedAt != nil && !wait.ConsumedAt.Before(wait.ExpiresAt), nil
+	return wait.TimedOut(), nil
 }
 
 // refuseSuspendInChild turns a wait inside a called sub-workflow into a clear
@@ -1328,6 +1398,10 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 	// An unnamed mode is an approval, as the resume handler reads it.
 	case WaitModeApproval, "":
 		links.ApprovalURL = service.ApprovalURL(wait.ResumeToken)
+		if continuesAtLimit(wait) {
+			resumeAt := wait.ExpiresAt.UTC()
+			links.ResumeAt = &resumeAt
+		}
 	case WaitModeInterval, WaitModeUntil:
 		resumeAt := wait.ExpiresAt.UTC()
 		links.ResumeAt = &resumeAt

@@ -83,6 +83,11 @@ const managerReadCeiling = 10000
 // at the manager's own ceiling.
 const maxChatMemoryWindow = managerReadCeiling / 2
 
+// sessionKeyDescription is the Session key's text in every memory node.
+const sessionKeyDescription = "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. " +
+	"For a text in front, write one expression: {{ $json.phone && 'wa-' + $json.phone }}. It fails when the phone is missing. " +
+	"With the text outside the expression, everyone without a phone would share one conversation."
+
 // memorySessionParameters are the session-key fields every memory shares, in
 // n8n's names, so a key travels across an import unchanged.
 func memorySessionParameters() []node.PropertyDefinition {
@@ -97,7 +102,7 @@ func memorySessionParameters() []node.PropertyDefinition {
 		},
 		{
 			Key: "sessionKey", Label: "Session key", Kind: node.PropertyString,
-			Description: "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}.",
+			Description: sessionKeyDescription,
 			Default:     map[string]any{"mode": "expression", "value": "{{ $json.sessionId }}"},
 		},
 	}
@@ -141,7 +146,8 @@ func memoryRedisChatNode() node.Definition {
 	session := memorySessionParameters()
 	// The key is the Redis key itself, as n8n and LangChain write it, so the
 	// only place a namespace can go is the key's own expression.
-	session[1].Description = "Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, for example myapp:chat:{{ $json.sessionId }}."
+	session[1].Description = "Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, inside the expression: {{ $json.sessionId && 'myapp:chat:' + $json.sessionId }}. " +
+		"Outside it, everyone without a session ID would share one conversation."
 	parameters := append(session,
 		node.PropertyDefinition{
 			Key: "sessionTTL", Label: "Session time to live (seconds)", Kind: node.PropertyNumber, Default: float64(0),
@@ -466,7 +472,8 @@ type storedChatMessage struct {
 // mapChatMessagesToStoredMessages does, so n8n reads it back as its own.
 func toStoredChatMessage(message ai.Message) (string, bool) {
 	data := map[string]any{
-		"content":           message.Content,
+		// PostgreSQL keeps no NUL character in jsonb and refuses the row.
+		"content":           strings.ReplaceAll(message.Content, "\x00", ""),
 		"additional_kwargs": map[string]any{},
 		"response_metadata": map[string]any{},
 	}

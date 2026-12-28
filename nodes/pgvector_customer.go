@@ -180,6 +180,13 @@ func NewVectorStorePGVectorExecutor(embedder *EmbeddingsExecutor, guard sqlnode.
 }
 
 func (executor *VectorStorePGVectorExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+		return executor.run(ctx, ir, input, request)
+	})
+}
+
+// run is Execute with every parameter a value.
+func (executor *VectorStorePGVectorExecutor) run(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

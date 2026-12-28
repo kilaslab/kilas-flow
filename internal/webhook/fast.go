@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
@@ -69,7 +70,7 @@ func (handler *Handler) inlineRunner(r *http.Request, binding repository.Webhook
 // serveInline starts the run and answers, from the run or as soon as it is
 // taken, and reports false, with nothing done, when the run has to be queued.
 func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload engine.Payload, runner InlineRunner) bool {
-	if handler.refuseEnded(w, released, binding.TenantID) {
+	if handler.refuseEnded(w, released, binding.TenantID) || !handler.admitMonth(w, r, binding) {
 		return true
 	}
 	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
@@ -106,7 +107,7 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 // gate; the claim of its delivery identifier is taken as for a queued run, so
 // a repeated delivery does not run twice.
 func (handler *Handler) serveFast(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload engine.Payload, runner FastRunner) {
-	if handler.refuseEnded(w, released, binding.TenantID) {
+	if handler.refuseEnded(w, released, binding.TenantID) || !handler.admitMonth(w, r, binding) {
 		return
 	}
 	var run *engine.FastRun
@@ -200,12 +201,12 @@ func (handler *Handler) answerFast(w http.ResponseWriter, r *http.Request, bindi
 // server's state and not a fault of the workflow.
 func notStarted(err error) bool {
 	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping) || errors.Is(err, repository.ErrUnavailable) ||
-		errors.Is(err, errRouteChanged) || errors.Is(err, engine.ErrNotStored) || errors.Is(err, context.DeadlineExceeded)
+		errors.Is(err, errRouteChanged) || errors.Is(err, engine.ErrNotStored) || errors.Is(err, context.DeadlineExceeded) || database.Refused(err)
 }
 
 // unexpected reports a refusal that whoever runs the server should hear of.
 func unexpected(err error) bool {
-	return !notStarted(err) || errors.Is(err, repository.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded)
+	return !notStarted(err) || errors.Is(err, repository.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded) || database.Refused(err)
 }
 
 // errRouteChanged is a request that found its endpoint by a route another
@@ -223,10 +224,10 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 	}
 	if errors.Is(err, repository.ErrUnavailable) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
-		problem(w, http.StatusServiceUnavailable, "The workflow could not be read. Nothing was run. Try again.")
+		problem(w, http.StatusServiceUnavailable, "The database did not answer. Nothing was run. Try again.")
 		return
 	}
-	if errors.Is(err, engine.ErrNotStored) {
+	if errors.Is(err, engine.ErrNotStored) || database.Refused(err) {
 		w.Header().Set("Retry-After", "1")
 		problem(w, http.StatusServiceUnavailable, "The run could not be stored. Nothing was changed. Try again.")
 		return

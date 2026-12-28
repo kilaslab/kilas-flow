@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -243,6 +244,15 @@ func TestConvertToTextWritesTheNamedFieldPerItem(t *testing.T) {
 	}
 	if got := readFile(t, store, file); !bytes.Equal(got, append([]byte{0xEF, 0xBB, 0xBF}, "héllo"...)) {
 		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestConvertToTextWritesADate(t *testing.T) {
+	t.Parallel()
+	store := binaryStore(t)
+	out := runConvert(t, store, map[string]any{"operation": "toText", "sourceProperty": "at"}, workflow.Item{JSON: map[string]any{"at": time.UnixMilli(0).UTC()}})
+	if got := string(readFile(t, store, out[0].Binary["data"])); got != "1970-01-01T00:00:00.000+00:00" {
+		t.Errorf("text = %q, want the date", got)
 	}
 }
 

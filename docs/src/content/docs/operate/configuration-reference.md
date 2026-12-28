@@ -347,7 +347,8 @@ remove.
 `KILASFLOW_AUTH_BOOTSTRAP_PASSWORD_ENV` (string). Default: `KILASFLOW_BOOTSTRAP_PASSWORD`.
 
 Names the variable holding the first account's
-password. The password never comes from the file, and it is used once.
+password, which needs at least 8 characters. The password never comes
+from the file, and it is used once.
 
 ### auth.operator_key_env
 
@@ -429,7 +430,11 @@ This section bounds one inbound trigger request.
 `KILASFLOW_WEBHOOK_MAX_BODY_BYTES` (integer (bytes)). Default: `1048576`.
 
 The largest inbound delivery accepted, in bytes. It is
-also the largest message a trigger takes from a message broker.
+also the largest message a trigger takes from a message broker. A run
+holds what it starts with several times over: raise this to no more than
+a sixteenth of execution.run_memory_mb, which is 2 MB on a server with
+128 MB, 6 with 256 and 16 with 512. A larger one is accepted, and its
+run may fail for want of memory.
 
 ### webhook.max_upload_bytes
 
@@ -662,7 +667,9 @@ This section bounds workflow runs.
 
 `KILASFLOW_EXECUTION_MAX_CONCURRENT` (integer). Default: `10`.
 
-Bounds how many workflow runs execute at once. The
+Bounds how many workflow runs work at once. Runs with
+little data that wait for an HTTP Request step or an AI model do not
+count, unless this is set: then it bounds all runs under way. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
 raises the pool with it; SQLite always writes on one connection. In a
 container with less than 128 MiB of memory it is 4 unless it is set.
@@ -694,11 +701,9 @@ until this key existed it had no way to do at all.
 
 `KILASFLOW_EXECUTION_WAIT_SWEEP_INTERVAL` (duration). Default: `10s`.
 
-How often expired durable waits are settled when no
-exact timer is armed for them. The wait suspender arms an exact timer
-in-process for a wait it is holding, so this is the restart-recovery
-floor: a wait whose process died is settled within one interval of the
-next boot.
+How often the server looks for waits that are over and
+whose own timer is lost: a wait goes on at its exact time, unless the server that
+held the timer has gone. The server looks once when it starts, too.
 
 ### execution.max_timeout
 
@@ -776,7 +781,8 @@ memory where that is less.
 
 How many requests to fast API endpoints (Execution
 set to Fast in the node's Options) this process runs at once, beside the
-`max_concurrent` runs of its workers. A request past it waits up to a
+`max_concurrent` runs of its workers, and runs that only wait for another
+service count as they do there. A request past it waits up to a
 second for a place, tenants taking turns and none holding more than three
 quarters of them, and is then refused with 503 and a Retry-After. Zero
 turns fast execution off: those endpoints are queued like any other. So
@@ -1383,10 +1389,10 @@ server's PATH. It is checked at boot, and not read by the goja engine.
 `KILASFLOW_CODE_JAVASCRIPT_TIMEOUT` (duration). Default: `10s`.
 
 Bounds the user's own program in one JavaScript Code
-node run. Setting up the engine, loading a library and handling the
-input and output are not counted. A node's own time limit may lower it,
-never raise it. At most 5m, because a backtracking regular expression
-can overrun its limit by up to this long.
+node run. Setting up the engine, loading a library, handling the input
+and output and, with goja, waiting for memory are not counted. A node's
+own time limit may lower it, never raise it. At most 5m, because a
+backtracking regular expression can overrun its limit by up to this long.
 
 ### code.javascript_max_concurrent
 

@@ -19,6 +19,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -706,10 +707,12 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, answering,
 			chainModelRequest(answering, messages), schema, ai.DefaultOutputMaxRetries, true)
 		if err != nil {
-			if fallback >= 0 {
-				// The author named a branch for exactly this: a model that
-				// could not answer within the schema routes there rather
-				// than failing the run.
+			var unfit *answerFormatError
+			if fallback >= 0 && (errors.As(err, &unfit) || errors.Is(err, ai.ErrDeclined)) {
+				// The author named a branch for exactly this: a text the
+				// model could not classify goes there rather than failing
+				// the run. A model that could not be asked said nothing
+				// about the text, so that still fails.
 				output[fallback] = append(output[fallback], routedItem(ir, item, index))
 				continue
 			}

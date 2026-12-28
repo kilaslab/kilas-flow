@@ -2,6 +2,7 @@ package ai_test
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -60,6 +61,34 @@ func TestExtractFromAICaseInsensitiveAndTyped(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0].Key != "key" || calls[0].Type != "number" {
 		t.Fatalf("ExtractFromAI() = %#v, want one number call", calls)
+	}
+}
+
+// A provider caches a prompt from its start, where the tools are, so a tool has
+// to read the same on every call.
+// İ is a byte longer than its small letter, and Ⱥ a byte shorter.
+func TestExtractFromAIFindsACallAfterLettersOfAnotherSize(t *testing.T) {
+	for _, city := range []string{"İstanbul", "ȺȺȺ"} {
+		calls, err := ai.ExtractFromAI(map[string]any{"query": map[string]any{"mode": "expression", "value": "{{ '" + city + " ' + $fromAI('street') }}"}})
+		if err != nil || len(calls) != 1 || calls[0].Key != "street" {
+			t.Errorf("ExtractFromAI() after %q = %v, %v; want the street", city, calls, err)
+		}
+	}
+}
+
+func TestExtractFromAIReadsTheSameEveryTime(t *testing.T) {
+	parameters := map[string]any{"bodyFields": map[string]any{
+		"zip": "$fromAI('zip')", "city": "$fromAI('city')", "name": "$fromAI('name')", "age": "$fromAI('age')",
+	}, "query": []any{map[string]any{"value": "$fromAI('second')", "name": "$fromAI('first')"}}}
+	want := []string{"age", "city", "name", "zip", "first", "second"}
+	for range 50 {
+		calls, err := ai.ExtractFromAI(parameters)
+		if err != nil {
+			t.Fatalf("ExtractFromAI() error = %v", err)
+		}
+		if got, _ := ai.FromAISchema(calls)["required"].([]string); !slices.Equal(got, want) {
+			t.Fatalf("required = %v, want %v every time", got, want)
+		}
 	}
 }
 

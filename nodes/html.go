@@ -317,9 +317,9 @@ func htmlSource(ctx context.Context, parameters map[string]any, item workflow.It
 		if request.Binaries == nil {
 			return "", fmt.Errorf("binary storage is not configured on this install")
 		}
-		reference, found := firstBinary(item, property)
-		if !found {
-			return "", fmt.Errorf("the item has no binary field %q", property)
+		reference, err := firstBinary(item, property)
+		if err != nil {
+			return "", fmt.Errorf("the item %w", err)
 		}
 		body, _, err := request.Binaries.Get(reference.ID)
 		if err != nil {

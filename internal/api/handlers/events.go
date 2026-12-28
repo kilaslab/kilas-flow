@@ -6,10 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
@@ -75,7 +77,7 @@ func (handler *Events) Register(api huma.API) {
 			"one request reaches every listening workflow, where a webhook route is per workflow and POST /workflows/{id}/run " +
 			"runs the latest revision and ignores activation. The response names what ran. An event nobody listens for is " +
 			"accepted and matches nothing. Send Idempotency-Key to make a retry safe; without one, an eventId in the body is " +
-			"the idempotency key, and deduplicates per workflow either way. " + idempotencyKeyDoc,
+			"the idempotency key, and deduplicates per workflow either way. " + monthlyLimitDoc + " " + idempotencyKeyDoc,
 		Tags: []string{"Events"},
 	}, handler.Publish)
 	huma.Register(api, huma.Operation{
@@ -184,6 +186,11 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 		}
 	}
 	body := input.Body
+	// The publisher refuses a blank type too, but with an error that reads as a
+	// fault of the server.
+	if strings.TrimSpace(body.Type) == "" {
+		return nil, fieldProblem(http.StatusUnprocessableEntity, "type", "An event needs a type.")
+	}
 	if problem := startCustomDataProblem(body.CustomData); problem != nil {
 		return nil, problem
 	}
@@ -295,9 +302,20 @@ func publishEventResult(result hostevents.Result) PublishEventResult {
 // and says when, as a webhook does. The workflows before it may have their run
 // already, so the answer does not say that nothing ran.
 func (handler *Events) problem(ctx context.Context, err error) error {
+	if problem := monthlyLimitProblem(err); problem != nil {
+		return problem
+	}
 	if errors.Is(err, repository.ErrUnavailable) {
 		return huma.ErrorWithHeaders(
 			unavailableProblem(ctx, "A workflow that listens for this event could not be read. Send the event again with the same eventId or Idempotency-Key.", err),
+			http.Header{"Retry-After": {strconv.Itoa(int(shutdown.RetryAfter / time.Second))}},
+		)
+	}
+	if database.Refused(err) {
+		// Workflows before this one may have started. Only the same key keeps them
+		// from starting again.
+		return huma.ErrorWithHeaders(
+			unavailableProblem(ctx, "The server could not store a run for every workflow that listens for this event. Send the event again with the same eventId or Idempotency-Key.", err),
 			http.Header{"Retry-After": {strconv.Itoa(int(shutdown.RetryAfter / time.Second))}},
 		)
 	}

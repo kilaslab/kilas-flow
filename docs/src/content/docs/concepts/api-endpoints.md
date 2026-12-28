@@ -402,8 +402,8 @@ Attach an **HMAC Signature** credential (`hmacAuth`):
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
 | Signed content | Body | **Body**, or **Method, path, query and body**. |
 
-The dashboard fills in those defaults. `POST /api/v1/credentials` does not: send
-`signatureHeader`, `algorithm` and `timestampHeader` yourself.
+`POST /api/v1/credentials` fills in the same defaults, so `secret` is the only field you must
+send.
 
 The caller signs the timestamp, a dot and the exact bytes of the body. It sends the hex
 digest, alone or as `sha256=<hex>` (`sha512=` for SHA-512):

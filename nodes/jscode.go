@@ -117,6 +117,26 @@ type JSCodeExecutor struct {
 	disabled string
 }
 
+// tenantScripts refuses the script of a tenant that may not use Code
+// (JavaScript), whichever node it comes from.
+//
+// The compiler refuses such a node before a run starts (internal/node/scripts.go).
+// This stands in front of the engine itself, so a node that runs a script and
+// that the compiler could not tell does is refused too, and so is a script that
+// reached an agent some other way than from a Code Tool's own settings.
+type tenantScripts struct {
+	engine  jsrun.Engine
+	catalog workflow.Catalog
+}
+
+func (scripts tenantScripts) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error) {
+	catalog, narrowed := workflow.CatalogFor(scripts.catalog, task.Tenant).(workflow.RestrictedCatalog)
+	if narrowed && catalog.Restricted(JSCodeNodeType) {
+		return jsrun.Result{}, errors.New("JavaScript is not available to this workspace")
+	}
+	return scripts.engine.Run(ctx, task)
+}
+
 // defaultJSRunner is the runtime a caller that configures none gets, with
 // the shipped limits, in this process. One per process, since a runner
 // bounds concurrency across everything it runs. The server configures a
@@ -371,13 +391,17 @@ func foreignSource(parameters map[string]any) string {
 // JavaScript, but it runs against an API this server's Code node does not
 // provide — $items, $node, getWorkflowStaticData and its other helpers exist
 // only inside that node — so running the source as a Code node would execute
-// code the author never wrote. Exported so the importer produces the same
-// sentence the node's own validator does, the arrangement FEAT-8qyfh1 set
-// for every JavaScript escape hatch.
-func FunctionNodeRefusal(source string) string {
+// code the author never wrote. What it takes to move it is little, so that is
+// what the sentence says: in a Function Item, `item` was the item's fields and
+// not the item. Exported so the importer produces the same sentence the node's
+// own validator does, the arrangement FEAT-8qyfh1 set for every JavaScript
+// escape hatch.
+func FunctionNodeRefusal(_ string) string {
 	return jsrun.Refusal(
 		"can only run inside the legacy n8n Function node's sandbox ($items, $node, getWorkflowStaticData)",
-		SuggestReplacement(source))
+		"Copy it into a Code (JavaScript) node. For a Function node, let that run once for all items. "+
+			"For a Function Item node, let it run once for each item, and put const item = $json; at its start. "+
+			"In both, write $getWorkflowStaticData in place of getWorkflowStaticData.")
 }
 
 // foreignCodeExecutor runs a placeholder's JavaScript and refuses its Python,

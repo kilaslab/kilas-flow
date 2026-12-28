@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -27,6 +28,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -51,6 +53,11 @@ type Executor struct {
 	// exact node type, version, resource and operation they serve.
 	natives map[nativeKey]engine.Executor
 }
+
+// rateLimitWaits bound how often a call the service refused as one too many is
+// sent again. Only a wait the service names is waited: a pack says nothing of
+// the limits of the API it describes.
+var rateLimitWaits = make([]time.Duration, 3)
 
 type nativeKey struct {
 	nodeType            string
@@ -413,6 +420,11 @@ func (executor *Executor) exchange(
 	contentType := ""
 	switch {
 	case len(files) > 0:
+		var held engine.HeldFiles
+		defer held.Release(ctx)
+		if err := held.Hold(ctx, request.Binaries, 1, math.MaxInt64, slices.Collect(maps.Values(files))...); err != nil {
+			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+		}
 		// An upload turns the whole request into multipart: the scalar fields
 		// travel beside the file rather than as a JSON body, because that is
 		// the only shape an API accepting a file part understands.
@@ -453,7 +465,8 @@ func (executor *Executor) exchange(
 		return nil, err
 	}
 
-	response, err := client.Do(httpRequest)
+	// Telegram takes about twenty messages a minute for one group.
+	response, err := toomany.Do(client, httpRequest, rateLimitWaits)
 	if err != nil {
 		// The credential was just placed on this request, in its query or —
 		// for the Telegram Bot API — in its path, and the transport error
@@ -703,9 +716,10 @@ func stringOf(value any) string {
 		return strconv.Itoa(typed)
 	case json.Number:
 		return typed.String()
-	case time.Time:
-		return expression.DateText(typed)
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return fmt.Sprintf("%v", typed)
@@ -724,6 +738,15 @@ func multipartBody(fields map[string]any, files map[string]workflow.BinaryRef, r
 		return nil, "", fmt.Errorf("binary storage is not configured on this server")
 	}
 	buffer := &bytes.Buffer{}
+	room := int64(4096)
+	for _, file := range files {
+		// The store knows the size.
+		if payload, stored, err := request.Binaries.Get(file.ID); err == nil {
+			payload.Close()
+			room += max(stored.Size, 0) + 1024
+		}
+	}
+	buffer.Grow(int(room))
 	writer := multipart.NewWriter(buffer)
 
 	// Sorted, so the same request encodes the same way twice — a body that
@@ -848,10 +871,7 @@ func (executor *Executor) download(
 	if err != nil {
 		return fmt.Errorf("node %q: store the download: %w", ir.Name, err)
 	}
-	if item.Binary == nil {
-		item.Binary = map[string]workflow.BinaryRef{}
-	}
-	item.Binary[property] = reference
+	item.Binary = workflow.WithFile(item.Binary, property, reference)
 	return nil
 }
 

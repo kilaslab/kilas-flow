@@ -11,6 +11,7 @@
 package events
 
 import (
+	"container/list"
 	"encoding/json"
 	"sync"
 	"time"
@@ -71,11 +72,16 @@ type Event struct {
 	At       time.Time `json:"at"`
 	// Data carries type-specific detail. It is redacted on publish, so a
 	// subscriber can never see credential material even if a node returned it.
-	// More than largestData is left out: the durable record has it.
+	// More than largestData is left out, and more than smallData can be missing
+	// from a replay: the durable record has it.
 	Data json.RawMessage `json:"data,omitempty"`
+	// DataOmitted says that the event had data which was left out here.
+	DataOmitted bool `json:"dataOmitted,omitempty"`
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
 	Redacted execution.Redacted `json:"-"`
+	// taken says that somebody read the event, live or in a replay.
+	taken bool
 }
 
 // BrokerOptions tunes fan-out and retention.
@@ -95,6 +101,10 @@ type BrokerOptions struct {
 	// FinishedBytes bounds the event data finished executions hold together,
 	// whatever their age. The one that finished last is always kept.
 	FinishedBytes int
+	// QuietBytes bounds the event data that executions which have not ended hold
+	// together while nobody reads them, a run that waits above all. Over it the
+	// events stay and lose their data, those of the longest quiet run first.
+	QuietBytes int
 	// IdleRetention is how long the history of an execution that has not
 	// ended here is kept without a new event or a reader.
 	IdleRetention time.Duration
@@ -113,12 +123,16 @@ const (
 	defaultBufferBytes        = 16 << 20
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20
+	defaultQuietBytes         = 64 << 20
 	defaultIdleRetention      = time.Hour
 	// largestData is the most data an event has. The history of a run keeps its
 	// latest event whatever its size, and each subscriber its queue, so a run
 	// with a step of 100 MB kept that much once more until it was over, and a
 	// while longer. An event of another process has no data either.
 	largestData = 1 << 20
+	// smallData is what an event keeps in any case: until when a run waits, a
+	// piece of a model's answer, why a node failed.
+	smallData = 1 << 10
 )
 
 // Broker fans standardized events out to live subscribers and retains a
@@ -137,6 +151,11 @@ type Broker struct {
 	// and finishedBytes the event data they hold.
 	finished      []finishedStream
 	finishedBytes int
+	// quiet lists the streams that nobody reads, that have not ended and whose
+	// events have data to let go, the one without an event for longest first.
+	// quietBytes is that data.
+	quiet      list.List
+	quietBytes int
 	// sweeping is set while a timer waits to release what has expired.
 	sweeping bool
 	// base is the highest event ID among the idle streams released. A new
@@ -166,6 +185,10 @@ type stream struct {
 	// counts it in finishedBytes.
 	bytes    int
 	finished bool
+	// spare is the part of bytes that can be let go while the run goes on, and
+	// place where the stream stands in the broker's quiet list, if it does.
+	spare int
+	place *list.Element
 	// touched is when the stream last gained an event or lost a reader.
 	touched time.Time
 	// subscribers is keyed by subscription so Close is O(1) and idempotent.
@@ -214,6 +237,9 @@ func NewBroker(options BrokerOptions) *Broker {
 	if options.FinishedBytes <= 0 {
 		options.FinishedBytes = defaultFinishedBytes
 	}
+	if options.QuietBytes <= 0 {
+		options.QuietBytes = defaultQuietBytes
+	}
 	if options.IdleRetention <= 0 {
 		options.IdleRetention = defaultIdleRetention
 	}
@@ -236,7 +262,7 @@ func (broker *Broker) Publish(event Event) {
 	}
 	if event.Type != WebhookResponse {
 		if len(event.Data) > largestData {
-			event.Data = nil
+			event.Data, event.DataOmitted = nil, true
 		}
 		event.Data = execution.RedactOnce(event.Data, event.Redacted)
 		event.Redacted = execution.Redacted{}
@@ -252,11 +278,15 @@ func (broker *Broker) Publish(event Event) {
 	}
 	current.lastID++
 	event.ID = current.lastID
+	event.taken = len(current.subscribers) > 0
 	current.history = append(current.history, event)
+	broker.leaveQuiet(current)
+	current.spare += spareData(event)
 	grown, overflow := len(event.Data), 0
 	for overflow < len(current.history)-1 &&
 		(len(current.history)-overflow > broker.options.BufferPerExecution || current.bytes+grown > broker.options.BufferBytes) {
 		grown -= len(current.history[overflow].Data)
+		current.spare -= spareData(current.history[overflow])
 		overflow++
 	}
 	if overflow > 0 {
@@ -280,6 +310,7 @@ func (broker *Broker) Publish(event Event) {
 		broker.finishedBytes += current.bytes
 		released = broker.release(now)
 	}
+	broker.joinQuiet(current)
 	broker.arm(now)
 	broker.mu.Unlock()
 
@@ -296,6 +327,58 @@ func (broker *Broker) open(key streamKey) *stream {
 	current := &stream{base: broker.base, lastID: broker.base, subscribers: make(map[*Subscription]struct{})}
 	broker.streams[key] = current
 	return current
+}
+
+// spareData is how much of an event's data its history can do without: all of
+// it, unless it is small. The run's record has it, and an event of another
+// process never had it. The answer to a webhook's caller is kept until somebody
+// took it, because the caller may start to read only after it was given.
+func spareData(event Event) int {
+	if len(event.Data) <= smallData || event.Type == WebhookResponse && !event.taken {
+		return 0
+	}
+	return len(event.Data)
+}
+
+// joinQuiet puts a stream that nobody reads at the end of the quiet list, and
+// then lets go of data while the list holds too much. The caller holds the lock.
+func (broker *Broker) joinQuiet(current *stream) {
+	if current.place != nil || current.finished || len(current.subscribers) > 0 || current.spare == 0 {
+		return
+	}
+	current.place = broker.quiet.PushBack(current)
+	broker.quietBytes += current.spare
+	// Each round takes a stream out for good or ends within the bound.
+	for broker.quietBytes > broker.options.QuietBytes && broker.quiet.Len() > 0 {
+		longest := broker.quiet.Front().Value.(*stream)
+		broker.leaveQuiet(longest)
+		for index := range longest.history {
+			event := &longest.history[index]
+			if spared := spareData(*event); spared > 0 {
+				event.Data, event.DataOmitted = nil, true
+				longest.spare -= spared
+				longest.bytes -= spared
+				if broker.quietBytes+longest.spare <= broker.options.QuietBytes {
+					break
+				}
+			}
+		}
+		if longest.spare > 0 && broker.quietBytes+longest.spare <= broker.options.QuietBytes {
+			longest.place = broker.quiet.PushFront(longest)
+			broker.quietBytes += longest.spare
+		}
+	}
+}
+
+// leaveQuiet takes a stream out of the quiet list: it has a new event or a
+// reader, or it ended or is dropped. The caller holds the lock.
+func (broker *Broker) leaveQuiet(current *stream) {
+	if current.place == nil {
+		return
+	}
+	broker.quiet.Remove(current.place)
+	current.place = nil
+	broker.quietBytes -= current.spare
 }
 
 // release drops the histories of finished executions that are past their
@@ -362,6 +445,7 @@ func (broker *Broker) sweep() {
 	for key, current := range broker.streams {
 		if !current.finished && len(current.subscribers) == 0 && now.Sub(current.touched) >= broker.options.IdleRetention {
 			broker.base = max(broker.base, current.lastID)
+			broker.leaveQuiet(current)
 			delete(broker.streams, key)
 		}
 	}
@@ -401,10 +485,17 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 	if afterID > current.lastID {
 		afterID = 0
 	}
+	broker.leaveQuiet(current)
 	replay := make([]Event, 0, len(current.history))
-	for _, event := range current.history {
+	for index := range current.history {
+		event := &current.history[index]
 		if event.ID > afterID {
-			replay = append(replay, event)
+			replay = append(replay, *event)
+			if !event.taken {
+				current.spare -= spareData(*event)
+				event.taken = true
+				current.spare += spareData(*event)
+			}
 		}
 	}
 	// Retained IDs are consecutive, so a replay whose first event is not the
@@ -434,6 +525,7 @@ func (broker *Broker) Forget(tenantID, executionID string) {
 	broker.mu.Lock()
 	current, found := broker.streams[key]
 	if found {
+		broker.leaveQuiet(current)
 		delete(broker.streams, key)
 	}
 	broker.mu.Unlock()
@@ -496,6 +588,7 @@ func (subscription *Subscription) end(leaving bool) {
 		if _, reading := current.subscribers[subscription]; reading {
 			delete(current.subscribers, subscription)
 			current.touched = time.Now()
+			broker.joinQuiet(current)
 		}
 		// Subscribing to an execution with no events yet, or none left, made
 		// the stream; without a reader it holds nothing.

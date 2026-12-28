@@ -285,9 +285,13 @@ func (registry *Registry) ListFor(tenantID string) []Definition {
 		return definitions
 	}
 	rules := registry.availability.resolve(tenantID)
+	hidesScripts := rules.hidesScripts()
 	visible := definitions[:0]
 	for _, definition := range definitions {
 		if registry.scopeAllows(definition.Type, tenantID) && !registry.reserves(definition.Type, tenantID, rules) && !rules.hides(definition.Type) {
+			if hidesScripts && definition.Source == SourceBuiltin {
+				definition = rules.withoutWithheldScripts(definition)
+			}
 			visible = append(visible, definition)
 		}
 	}
@@ -345,12 +349,16 @@ func (view TenantView) visible(nodeType string) bool {
 }
 
 // Lookup implements workflow.Catalog. A type the tenant may not see is refused
-// before it is resolved, so the refusal costs no clone of the definition.
+// before it is resolved.
 func (view TenantView) Lookup(nodeType string, version workflow.TypeVersion) (workflow.NodeDefinition, bool) {
 	if !view.visible(nodeType) {
 		return workflow.NodeDefinition{}, false
 	}
-	return view.registry.Lookup(nodeType, version)
+	definition, found := view.registry.Lookup(nodeType, version)
+	if found {
+		definition.Withheld = view.withheld(nodeType, version)
+	}
+	return definition, found
 }
 
 // Resolve is the tenant-narrowed half of Registry.Resolve. The importer reads

@@ -132,7 +132,7 @@ func TestStatusExitsAreWhatExitForStatusAnswers(t *testing.T) {
 	}
 }
 
-// Code 3 is three refusals told apart by error.code, so each code in its table
+// Code 3 is four refusals told apart by error.code, so each code in its table
 // has to be one the CLI really uses with that exit.
 func TestRefusalTableNamesTheCodesCodeThreeCarries(t *testing.T) {
 	var codes []string
@@ -143,7 +143,7 @@ func TestRefusalTableNamesTheCodesCodeThreeCarries(t *testing.T) {
 		}
 	}
 	sort.Strings(codes)
-	want := []string{confirmationCode, scopeDeniedCode, "unauthenticated"}
+	want := []string{confirmationCode, monthlyLimitCode, scopeDeniedCode, "unauthenticated"}
 	sort.Strings(want)
 	if strings.Join(codes, ",") != strings.Join(want, ",") {
 		t.Fatalf("refusals() names %v, want %v", codes, want)
@@ -371,10 +371,12 @@ func TestEveryReportedFailureNamesTheNextAction(t *testing.T) {
 		apiPrefix + "/executions/exec_1/retry":          problem(http.StatusConflict, "execution is still running"),
 		apiPrefix + "/executions/exec_1/eval":           problem(http.StatusUnprocessableEntity, "the execution's trace has no such node: Prepare"),
 		apiPrefix + "/executions":                       problem(http.StatusTooManyRequests, "slow down"),
-		apiPrefix + "/ready":                            problem(http.StatusServiceUnavailable, "migrations outstanding"),
-		apiPrefix + "/health":                           problem(http.StatusInternalServerError, "boom"),
-		apiPrefix + "/credentials":                      jsonBody(http.StatusTeapot, `"short and stout"`),
-		apiPrefix + "/node-types":                       jsonBody(http.StatusOK, `"not a list"`),
+		apiPrefix + "/executions/exec_month/retry": problemBody(http.StatusTooManyRequests, `{"title":"x","status":429,"detail":"this workspace has used its 5 runs for this month",`+
+			`"errors":[{"message":"x","value":{"code":"monthly_execution_limit_reached","limit":5}}]}`),
+		apiPrefix + "/ready":       problem(http.StatusServiceUnavailable, "migrations outstanding"),
+		apiPrefix + "/health":      problem(http.StatusInternalServerError, "boom"),
+		apiPrefix + "/credentials": jsonBody(http.StatusTeapot, `"short and stout"`),
+		apiPrefix + "/node-types":  jsonBody(http.StatusOK, `"not a list"`),
 	})
 
 	cases := []struct {
@@ -396,6 +398,7 @@ func TestEveryReportedFailureNamesTheNextAction(t *testing.T) {
 		{name: "409", args: []string{"exec", "retry", "exec_1"}, code: "conflict", reason: "execution is still running", next: "read the resource again"},
 		{name: "422 on an unknown node", args: []string{"debug", "eval", "$json.a", "--execution", "exec_1", "--node", "Prepare"}, code: "bad_request", reason: "no such node: Prepare", next: "`kilasflow exec get <execution id>`"},
 		{name: "429", args: []string{"exec", "list"}, code: "rate_limited", reason: "slow down", next: "wait, then run it again"},
+		{name: "429 for the month", args: []string{"exec", "retry", "exec_month"}, code: "monthly_execution_limit_reached", reason: "has used its 5 runs", next: "do not retry: `kilasflow usage`"},
 		{name: "503", args: []string{"ready"}, code: "not_ready", reason: "migrations outstanding", next: "`kilasflow ready`"},
 		{name: "500", args: []string{"health"}, code: "server_error", reason: "boom", next: "report it"},
 		{name: "an unnamed status", args: []string{"credential", "list"}, code: "http_error", reason: "HTTP 418", next: "`kilasflow health`"},

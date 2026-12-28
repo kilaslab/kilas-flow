@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -376,6 +377,42 @@ func TestReadingTheHistoryDoesNotHangWithTheDatabase(t *testing.T) {
 	})
 }
 
+// A run whose sender was answered at once is over when its nodes are, but what
+// it did waits in memory for the database. Only so much waits: past that a run
+// keeps its place, and the next ones stay in the queue.
+func TestFewAcknowledgedRunsWaitForASlowDatabase(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		const places, all, large, most = 3, 40, 64 << 10, 1 << 20
+		hang := make(chan struct{})
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+			deps.Executions = &hangingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore), until: hang}
+			deps.Memory = runmemory.New(8*most, false)
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: places})
+		acts.do = func(context.Context, workflow.NodeInput) (workflow.NodeOutput, error) {
+			return workflow.NodeOutput{{{JSON: map[string]any{"text": strings.Repeat("x", large)}}}}, nil
+		}
+		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook", "responseMode": "immediate"}, acts.node("act")))
+		for delivery := range all {
+			if response := h.deliver(t, active); response.Code != http.StatusOK {
+				t.Fatalf("delivery %d was answered %d %s", delivery+1, response.Code, response.Body)
+			}
+		}
+		settled()
+		if ran := acts.calls.Load(); ran < places || ran > places+most/large {
+			t.Errorf("%d of %d runs were made while none could be written", ran, all)
+		}
+		close(hang)
+		for _, record := range h.stored(t, active.ID, all) {
+			if record.Status != "succeeded" || len(record.NodeRuns) != 2 {
+				t.Errorf("run %s ended as %s with %d steps", record.ID, record.Status, len(record.NodeRuns))
+			}
+		}
+		if ran := acts.calls.Load(); ran != all {
+			t.Errorf("the node ran %d times for %d deliveries", ran, all)
+		}
+	})
+}
+
 type hangingStore struct {
 	*repository.GORMExecutionStore
 	until chan struct{}
@@ -384,4 +421,11 @@ type hangingStore struct {
 func (store *hangingStore) RecordFinished(ctx context.Context, runs []repository.FinishedRun) error {
 	<-store.until
 	return store.GORMExecutionStore.RecordFinished(ctx, runs)
+}
+
+// UpdateRuntime is how a worker stores the end of a run it took from the queue.
+// The database is stuck for that one too.
+func (store *hangingStore) UpdateRuntime(ctx context.Context, tenant repository.TenantScope, record execution.Record) (execution.Record, error) {
+	<-store.until
+	return store.GORMExecutionStore.UpdateRuntime(ctx, tenant, record)
 }

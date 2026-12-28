@@ -3,14 +3,18 @@ package nodes
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -18,9 +22,12 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/pdf"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
-	"github.com/ledongthuc/pdf"
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/unicode"
 )
 
 const (
@@ -38,7 +45,7 @@ const (
 	ExtractOperationToBinary = "binaryToProperty"
 )
 
-// extractMaxFileBytes is how much of an input file the node reads.
+// extractMaxFileBytes is the largest input file the node reads.
 const extractMaxFileBytes = 32 << 20
 
 func extractFromFileNode() node.Definition {
@@ -199,21 +206,45 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	if raw && !extractReadsSpreadsheets(operation) {
 		return nil, fmt.Errorf("node %q: rawData needs the csv, xlsx, ods or auto operation: only a spreadsheet has cell values to read raw", ir.Name)
 	}
+	var output []workflow.Item
+	// What was read of the files is let go of where there is no room for the rest, so
+	// that runs with large files take turns, and none waits for another that waits for it.
+	memory := &stepMemory{ctx: ctx, unknown: true}
+	err := memory.holding(func() (err error) {
+		output, err = extractItems(memory, ir, input, request, extraction{
+			operation: operation, propertyName: propertyName, destination: destination, replace: replace, raw: raw,
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return workflow.NodeOutput{output}, nil
+}
+
+// extraction is what an Extract From File step does with each file.
+type extraction struct {
+	operation, propertyName, destination string
+	replace, raw                         bool
+}
+
+func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, wanted extraction) ([]workflow.Item, error) {
+	items := input["main"]
 	output := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
 		// Only a CSV read has a delimiter, so another operation never resolves
 		// one, and an expression left over from a CSV read cannot fail it.
 		var delimiter rune
-		if operation == ExtractOperationCSV || operation == ExtractOperationAuto {
+		if wanted.operation == ExtractOperationCSV || wanted.operation == ExtractOperationAuto {
 			var resolveErr error
 			delimiter, resolveErr = extractDelimiter(ir.Parameters["delimiter"], expressionContext(item, input, request, index))
 			if resolveErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, resolveErr)
 			}
 		}
-		ref, found := firstBinary(item, propertyName)
-		if !found {
-			return nil, fmt.Errorf("node %q: item %d has no binary property %q", ir.Name, index+1, propertyName)
+		ref, err := firstBinary(item, wanted.propertyName)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: item %d %w", ir.Name, index+1, err)
 		}
 		body, meta, err := request.Binaries.Get(ref.ID)
 		if err != nil {
@@ -221,8 +252,8 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 		}
 		// The automatic choice settles each item's reader before its bytes
 		// are read, so a file it cannot place costs nothing to refuse.
-		itemOperation := operation
-		if operation == ExtractOperationAuto {
+		itemOperation := wanted.operation
+		if wanted.operation == ExtractOperationAuto {
 			format, tabs, detectErr := detectSpreadsheetFormat(firstNonEmpty(meta.FileName, ref.FileName), firstNonEmpty(meta.MediaType, ref.MediaType))
 			if detectErr != nil {
 				_ = body.Close()
@@ -233,20 +264,27 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 				delimiter = '\t'
 			}
 		}
-		payload, readErr := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(body, extractMaxFileBytes)))
+		readErr := memory.take(min(meta.Size, extractMaxFileBytes))
+		var payload []byte
+		if readErr == nil {
+			payload, readErr = readWhole(body, meta.Size, extractMaxFileBytes)
+		}
 		_ = body.Close()
 		if readErr != nil {
 			return nil, fmt.Errorf("node %q: item %d could not be read: %w", ir.Name, index+1, readErr)
 		}
-		if replace {
+		if len(payload) > extractMaxFileBytes {
+			return nil, fmt.Errorf("node %q: item %d: the file is larger than %d MiB, the most Extract From File reads; split it into smaller files", ir.Name, index+1, extractMaxFileBytes>>20)
+		}
+		if wanted.replace {
 			// A byte order mark is not part of the document.
 			payload = bytes.TrimPrefix(payload, []byte{0xEF, 0xBB, 0xBF})
 		}
-		extracted, err := extractBytes(ctx, itemOperation, payload, meta.MediaType, delimiter, raw)
+		extracted, err := extractBytes(memory, itemOperation, payload, meta.MediaType, delimiter, wanted.raw)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
-		if replace {
+		if wanted.replace {
 			object, isObject := extracted.(map[string]any)
 			if !isObject {
 				return nil, fmt.Errorf("node %q: item %d: the file holds %s, not a JSON object, so it cannot become the item's data; turn replaceJson off to write it to a field", ir.Name, index+1, jsonKindName(extracted))
@@ -271,10 +309,20 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d is not JSON-serialisable: %w", ir.Name, index+1, err)
 		}
+		destination := wanted.destination
+		if authored := ir.Parameters["destinationKey"]; expression.IsExpression(authored) {
+			resolved, err := expression.Resolve(map[string]any{"destinationKey": authored}, expressionContext(item, input, request, index))
+			if err != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			}
+			if destination = strings.TrimSpace(textValue(resolved["destinationKey"], "")); destination == "" {
+				return nil, fmt.Errorf("node %q: item %d: the destination key came out empty", ir.Name, index+1)
+			}
+		}
 		fields[destination] = extracted
 		output = append(output, workflow.Item{JSON: fields, Binary: item.Binary, Paired: item.Paired})
 	}
-	return workflow.NodeOutput{output}, nil
+	return output, nil
 }
 
 func extractOperation(raw any) string {
@@ -323,36 +371,55 @@ func extractDelimiter(raw any, ctx expression.Context) (rune, error) {
 	return ParseCSVDelimiter(text)
 }
 
-func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, bool) {
-	if item.Binary == nil {
-		return workflow.BinaryRef{}, false
-	}
+// firstBinary is the item's file in the field of this name, or the only file it has.
+// Which of several others was meant is not for this to guess.
+func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, error) {
 	if ref, found := item.Binary[name]; found && ref.ID != "" {
-		return ref, true
+		return ref, nil
 	}
-	for _, ref := range item.Binary {
-		if ref.ID != "" {
-			return ref, true
+	fields := slices.Sorted(maps.Keys(item.Binary))
+	switch len(fields) {
+	case 0:
+		return workflow.BinaryRef{}, fmt.Errorf("has no binary property %q", name)
+	case 1:
+		if ref := item.Binary[fields[0]]; ref.ID != "" {
+			return ref, nil
 		}
 	}
-	return workflow.BinaryRef{}, false
+	return workflow.BinaryRef{}, fmt.Errorf("has no binary property %q; it has %s", name, strings.Join(fields, ", "))
 }
 
-func extractBytes(ctx context.Context, operation string, payload []byte, mediaType string, delimiter rune, raw bool) (any, error) {
+func extractBytes(memory *stepMemory, operation string, payload []byte, mediaType string, delimiter rune, raw bool) (any, error) {
 	switch operation {
 	case ExtractOperationCSV:
 		// A CSV file has no types: RAW Data reads its text as it is, which
 		// is how it is always read.
-		return extractCSVRows(ctx, payload, delimiter)
+		payload, err := fileText(memory, payload)
+		if err != nil {
+			return nil, err
+		}
+		if !utf8.Valid(payload) && !mostlyUTF8(payload) {
+			// Excel's plain "CSV" is saved in the computer's code page. It is
+			// Windows-1252 in most of the world; as UTF-8 every letter outside
+			// ASCII would be lost.
+			if payload, err = decodeFileText(memory, payload, charmap.Windows1252); err != nil {
+				return nil, err
+			}
+		}
+		return extractCSVRows(memory, payload, delimiter)
 	case ExtractOperationXLSX:
-		return extractXLSXRows(ctx, payload, raw)
+		return extractXLSXRows(memory, payload, raw)
 	case ExtractOperationODS:
-		return extractODSRows(ctx, payload, raw)
+		return extractODSRows(memory, payload, raw)
 	case ExtractOperationToBinary:
 		return map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(payload), "mimeType": mediaType}, nil
 	}
 	if operation == ExtractOperationJSON || strings.Contains(strings.ToLower(mediaType), "json") && operation != ExtractOperationPDF && operation != ExtractOperationText {
-		if err := runmemory.Gather(ctx, runmemory.Unpacked(payload)); err != nil {
+		if err := memory.take(runmemory.Unpacked(payload)); err != nil {
+			return nil, err
+		}
+		payload, err := fileText(memory, payload)
+		if err != nil {
 			return nil, err
 		}
 		var decoded any
@@ -362,11 +429,17 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 		return decoded, nil
 	}
 	if operation == ExtractOperationPDF || strings.Contains(strings.ToLower(mediaType), "pdf") {
-		text, err := extractPDFText(payload)
+		text, _, err := readPDFText(memory, payload, func(letters int64) int64 {
+			return letters + runmemory.Saving(memory.ctx, letters, 1, letters)
+		})
 		if err != nil {
 			return nil, err
 		}
 		return text, nil
+	}
+	payload, err := fileText(memory, payload)
+	if err != nil {
+		return nil, err
 	}
 	if !utf8.Valid(payload) {
 		return nil, fmt.Errorf("the file is not valid UTF-8 text")
@@ -374,27 +447,94 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 	return string(payload), nil
 }
 
-func extractPDFText(payload []byte) (string, error) {
-	reader, err := pdf.NewReader(bytes.NewReader(payload), int64(len(payload)))
+// fileText is a text file's content without the byte order mark some programs
+// put in front of it. The mark is no part of the text: left there it became
+// part of the first column's name in a CSV file, and made JSON unreadable. A
+// mark for UTF-16, as in Excel's "Unicode text", says how to read the rest.
+func fileText(memory *stepMemory, payload []byte) ([]byte, error) {
+	switch {
+	case bytes.HasPrefix(payload, []byte("\xef\xbb\xbf")):
+		return payload[3:], nil
+	case bytes.HasPrefix(payload, []byte("\xff\xfe")), bytes.HasPrefix(payload, []byte("\xfe\xff")):
+		return decodeFileText(memory, payload, unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM))
+	}
+	return payload, nil
+}
+
+// mostlyUTF8 tells UTF-8 with a broken letter or two, such as a file that was cut
+// off, from text in a code page, which hardly ever has a whole UTF-8 letter
+// outside ASCII. Read as Windows-1252, all of the first's letters would be wrong.
+func mostlyUTF8(payload []byte) bool {
+	whole, broken := 0, 0
+	for at := 0; at < len(payload); {
+		letter, size := utf8.DecodeRune(payload[at:])
+		switch {
+		case letter == utf8.RuneError && size == 1:
+			broken++
+		case size > 1:
+			whole++
+		}
+		at += size
+	}
+	return whole > broken
+}
+
+// decodeFileText turns a file in another encoding into UTF-8. A byte takes up
+// to three there.
+func decodeFileText(memory *stepMemory, payload []byte, from encoding.Encoding) ([]byte, error) {
+	if err := memory.take(3 * int64(len(payload))); err != nil {
+		return nil, err
+	}
+	text, err := from.NewDecoder().Bytes(payload)
 	if err != nil {
-		return "", fmt.Errorf("the PDF could not be opened (text-layer PDFs only; scanned pages need OCR, which this node does not run): %w", err)
+		return nil, fmt.Errorf("the file's text cannot be read: %w", err)
 	}
-	var builder strings.Builder
-	for page := 1; page <= reader.NumPage(); page++ {
-		p := reader.Page(page)
-		if p.V.IsNull() {
-			continue
+	return text, nil
+}
+
+// pdfMaxMemory is what reading a PDF may take at the most, about. It holds 100 MB of text.
+const pdfMaxMemory = 8 * extractMaxFileBytes
+
+// extractPDFText is the text layer of a PDF, which says itself how far it unpacks. then is
+// what so much text takes afterwards. That is asked for with it, and is what the step
+// still has in the end, so that a run that has the text can go on.
+func extractPDFText(ctx context.Context, payload []byte, then func(letters int64) int64) (text string, asked int64, err error) {
+	memory := &stepMemory{ctx: ctx, unknown: true}
+	err = memory.holding(func() (err error) {
+		text, asked, err = readPDFText(memory, payload, then)
+		return err
+	})
+	runmemory.Return(ctx, memory.asked-asked)
+	return text, asked, err
+}
+
+// readPDFText is extractPDFText for a step that holds more than the PDF.
+func readPDFText(memory *stepMemory, payload []byte, then func(letters int64) int64) (text string, asked int64, err error) {
+	before := memory.held
+	text, err = pdf.Text(payload, pdf.Limits{GoOn: memory.ctx.Err, Grow: func(bytes int64) error {
+		if memory.held-before+bytes > pdfMaxMemory {
+			return fmt.Errorf("the PDF unpacks to more text than can be read from one file; split it into smaller files")
 		}
-		text, err := p.GetPlainText(nil)
-		if err != nil {
-			return "", fmt.Errorf("page %d has no readable text layer: %w", page, err)
-		}
-		if builder.Len() > 0 {
-			builder.WriteByte('\n')
-		}
-		builder.WriteString(text)
+		return memory.take(bytes)
+	}})
+	var unreadable *pdf.OpenError
+	if errors.As(err, &unreadable) {
+		return "", 0, fmt.Errorf("the PDF could not be opened (text-layer PDFs only; scanned pages need OCR, which this node does not run): %w", unreadable.Unwrap())
 	}
-	return strings.TrimSpace(builder.String()), nil
+	if err != nil {
+		return "", 0, err
+	}
+	asked = then(int64(len(text)))
+	err = memory.take(max(0, before+asked-memory.held))
+	if tooMuch := (*runmemory.TooMuch)(nil); errors.As(err, &tooMuch) {
+		// The text may fit all the same, and a later step may not need all of it.
+		return text, memory.held - before, nil
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	memory.letGo(memory.held - before - asked)
+	return text, asked, nil
 }
 
 // extractCSVRows reads a CSV file the way n8n's CSV operation does: the first
@@ -402,15 +542,16 @@ func extractPDFText(payload []byte) (string, error) {
 // names as its fields. A ragged row pads with empty strings rather than
 // failing the whole file, because a trailing separator on the header line is
 // common in exported data. A zero delimiter reads commas.
-func extractCSVRows(ctx context.Context, payload []byte, delimiter rune) (any, error) {
-	reader := csv.NewReader(bytes.NewReader(payload))
+func extractCSVRows(memory *stepMemory, payload []byte, delimiter rune) (any, error) {
+	source := &csvSource{memory: memory, from: bytes.NewReader(payload), delimiter: string(cmp.Or(delimiter, ','))}
+	reader := csv.NewReader(source)
 	reader.FieldsPerRecord = -1
 	if delimiter != 0 {
 		reader.Comma = delimiter
 	}
 	// A short row takes many times its text, so the rows are counted as they
 	// are read and the records before they are made.
-	gatherer := runmemory.Gatherer{Context: ctx}
+	pieces := inPieces{memory: memory}
 	var rows [][]string
 	for {
 		row, err := reader.Read()
@@ -420,16 +561,40 @@ func extractCSVRows(ctx context.Context, payload []byte, delimiter rune) (any, e
 		if err != nil {
 			return nil, fmt.Errorf("the file is not valid CSV: %w", err)
 		}
-		if err := gatherer.Add(spreadsheetRowBytes + int64(len(row))*(spreadsheetCellBytes+csvCellBytes)); err != nil {
+		source.fields = 0
+		if err := pieces.take(spreadsheetRowBytes + int64(len(row))*(spreadsheetCellBytes+csvCellBytes)); err != nil {
 			return nil, err
 		}
 		rows = append(rows, row)
 	}
+	memory.letGo(source.asked)
 	cells := textCells(rows)
-	if err := gatherRecords(ctx, cells); err != nil {
+	if err := gatherRecords(memory, cells); err != nil {
 		return nil, err
 	}
 	return spreadsheetRecords(cells, false), nil
+}
+
+// csvSource is a CSV file whose rows are read whole, which takes many times the length
+// of one with many fields. It asks for that as such a row is read.
+type csvSource struct {
+	memory    *stepMemory
+	from      io.Reader
+	delimiter string
+	// fields are those of the row that is read, and asked is what the longest took.
+	fields, asked int64
+}
+
+func (source *csvSource) Read(into []byte) (int, error) {
+	count, err := source.from.Read(into)
+	source.fields += int64(bytes.Count(into[:count], []byte(source.delimiter)))
+	if more := source.fields*csvFieldBytes - source.asked; more > askedAtOnce {
+		if refused := source.memory.take(more); refused != nil {
+			return 0, refused
+		}
+		source.asked += more
+	}
+	return count, err
 }
 
 // extractXLSXRows reads the first worksheet of an .xlsx file into the same
@@ -440,28 +605,30 @@ func extractCSVRows(ctx context.Context, payload []byte, delimiter rune) (any, e
 // value it stores, not as the sheet formats it (a date is its serial number,
 // a percentage its fraction); with raw on, a number comes out as a number and
 // a boolean as true or false, which is what n8n's RAW Data option gives.
-func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error) {
-	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
+func extractXLSXRows(memory *stepMemory, payload []byte, raw bool) (any, error) {
+	archive, err := openZip(memory, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid XLSX workbook: %w", err)
 	}
-	shared, err := xlsxSharedStrings(ctx, archive)
+	shared, err := xlsxSharedStrings(memory, archive)
 	if err != nil {
 		return nil, err
 	}
-	sheet, err := xlsxFirstSheet(ctx, archive)
+	sheet, err := xlsxFirstSheet(memory, archive)
 	if err != nil {
 		return nil, err
 	}
-	decoder := xml.NewDecoder(bytes.NewReader(sheet))
+	decoder := newPartReader(memory, sheet)
 	var rows [][]sheetCell
 	var current []sheetCell
 	var cellText strings.Builder
 	inCell := false
+	inText := false // inside the value, or a run of the text kept in the cell
+	readings := 0   // depth inside rPh, as in the shared strings
 	cellType := ""
 	cellColumn := -1
 	cells := 0
-	gatherer := runmemory.Gatherer{Context: ctx}
+	pieces := inPieces{memory: memory}
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -489,15 +656,23 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 					}
 				}
 			case "v", "t":
-				if inCell {
-					cellText.Reset()
-				}
+				inText = inCell && readings == 0
+			case "rPh":
+				readings++
 			}
 		case xml.EndElement:
 			switch element.Name.Local {
+			case "v", "t":
+				inText = false
+			case "rPh":
+				readings--
 			case "c":
 				inCell = false
-				cell := xlsxReadCell(cellType, strings.TrimSpace(cellText.String()), shared)
+				text := cellText.String()
+				if cellType != "inlineStr" && cellType != "str" {
+					text = strings.TrimSpace(text)
+				}
+				cell := xlsxReadCell(cellType, text, shared)
 				if (cellType == "" || cellType == "n") && !cell.typed && cell.text == "" {
 					// A cell with no value, as Excel writes for a styled
 					// empty cell, holds nothing SheetJS reads: it reads
@@ -507,6 +682,7 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 				if cells++; cells > xlsxMaxCells {
 					return nil, errXLSXTooManyCells()
 				}
+				before := len(current)
 				switch {
 				case cellColumn < 0:
 					// A cell with no reference, or one past the last
@@ -527,19 +703,22 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 					}
 					current = append(current, cell)
 				}
+				if err := pieces.take(int64(len(current)-before) * spreadsheetCellBytes); err != nil {
+					return nil, err
+				}
 			case "row":
 				// Every row counts, even an empty one, since each becomes
 				// a record as wide as the header.
 				if cells++; cells > xlsxMaxCells {
 					return nil, errXLSXTooManyCells()
 				}
-				if err := gatherer.Add(spreadsheetRowBytes + int64(len(current))*spreadsheetCellBytes); err != nil {
+				if err := pieces.take(spreadsheetRowBytes); err != nil {
 					return nil, err
 				}
 				rows = append(rows, current)
 			}
 		case xml.CharData:
-			if inCell {
+			if inText {
 				cellText.Write(element)
 			}
 		}
@@ -551,7 +730,7 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 	if spreadsheetRecordCells(rows) > xlsxMaxCells {
 		return nil, errXLSXTooManyCells()
 	}
-	if err := gatherRecords(ctx, rows); err != nil {
+	if err := gatherRecords(memory, rows); err != nil {
 		return nil, err
 	}
 	return spreadsheetRecords(rows, raw), nil
@@ -638,19 +817,21 @@ func xlsxReadCell(cellType, text string, shared []string) sheetCell {
 
 // xlsxSharedStrings reads the workbook's shared string table, which is where
 // text cells are stored.
-func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, error) {
+func xlsxSharedStrings(memory *stepMemory, archive *zip.Reader) ([]string, error) {
 	file, found := findZipFile(archive, "xl/sharedStrings.xml")
 	if !found {
 		return nil, nil
 	}
-	data, err := readZipFile(ctx, file)
+	data, err := readZipFile(memory, file)
 	if err != nil {
 		return nil, fmt.Errorf("the workbook's shared strings are not readable: %w", err)
 	}
-	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder := newPartReader(memory, data)
+	pieces := inPieces{memory: memory}
 	var table []string
 	var builder strings.Builder
 	inside := false
+	readings := 0 // depth inside rPh, how a Japanese cell's text is pronounced
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -661,17 +842,26 @@ func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, erro
 		}
 		switch element := token.(type) {
 		case xml.StartElement:
-			if element.Name.Local == "si" {
+			switch element.Name.Local {
+			case "si":
 				inside = true
 				builder.Reset()
+			case "rPh":
+				readings++
 			}
 		case xml.EndElement:
-			if element.Name.Local == "si" {
+			switch element.Name.Local {
+			case "si":
 				inside = false
+				if err := pieces.take(sharedStringBytes); err != nil {
+					return nil, err
+				}
 				table = append(table, builder.String())
+			case "rPh":
+				readings--
 			}
 		case xml.CharData:
-			if inside {
+			if inside && readings == 0 {
 				builder.Write(element)
 			}
 		}
@@ -683,16 +873,94 @@ func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, erro
 // maps sheet names to parts, and sheet1.xml is the first entry in every
 // producer this import has to read; falling back to any xl/worksheets part
 // covers the rest.
-func xlsxFirstSheet(ctx context.Context, archive *zip.Reader) ([]byte, error) {
+func xlsxFirstSheet(memory *stepMemory, archive *zip.Reader) ([]byte, error) {
 	if file, found := findZipFile(archive, "xl/worksheets/sheet1.xml"); found {
-		return readZipFile(ctx, file)
+		return readZipFile(memory, file)
 	}
 	for _, file := range archive.File {
 		if strings.HasPrefix(file.Name, "xl/worksheets/") && strings.HasSuffix(file.Name, ".xml") {
-			return readZipFile(ctx, file)
+			return readZipFile(memory, file)
 		}
 	}
 	return nil, fmt.Errorf("the workbook has no worksheet")
+}
+
+// openZip opens a workbook. The list of its parts has no limit, so it is asked for.
+func openZip(memory *stepMemory, payload []byte) (*zip.Reader, error) {
+	directory := &zipDirectory{ReaderAt: bytes.NewReader(payload), take: memory.take}
+	archive, err := zip.NewReader(directory, int64(len(payload)))
+	directory.read = true
+	return archive, err
+}
+
+// partReader reads the elements of a workbook's part. An element takes many times its
+// length when it has many attributes or is deep inside of others, and so does a long
+// text, so it asks for what such a one takes.
+type partReader struct {
+	memory  *stepMemory
+	decoder *xml.Decoder
+	part    []byte
+	at      int
+	inTag   bool
+	// token is what the token that is read takes, open what the elements around it do,
+	// and asked the most that these were together.
+	token, open, asked int64
+}
+
+func newPartReader(memory *stepMemory, part []byte) *partReader {
+	reader := &partReader{memory: memory, part: part}
+	reader.decoder = xml.NewDecoder(reader)
+	return reader
+}
+
+func (reader *partReader) Token() (xml.Token, error) {
+	reader.token = 0
+	token, err := reader.decoder.Token()
+	switch token.(type) {
+	case xml.StartElement:
+		reader.open += openElementBytes
+	case xml.EndElement:
+		reader.open -= openElementBytes
+	}
+	return token, err
+}
+
+// ReadByte is what the decoder calls.
+func (reader *partReader) ReadByte() (byte, error) {
+	if reader.at == len(reader.part) {
+		return 0, io.EOF
+	}
+	next := reader.part[reader.at]
+	reader.at++
+	switch next {
+	case '<':
+		reader.inTag = true
+	case '>':
+		reader.inTag = false
+	}
+	if reader.inTag {
+		reader.token += tagBytes
+	} else {
+		reader.token += textBytes
+	}
+	if more := reader.token + reader.open - reader.asked; more > askedAtOnce {
+		if err := reader.memory.take(more); err != nil {
+			return 0, err
+		}
+		reader.asked += more
+	}
+	return next, nil
+}
+
+func (reader *partReader) Read(into []byte) (int, error) {
+	for count := range into {
+		next, err := reader.ReadByte()
+		if err != nil {
+			return count, err
+		}
+		into[count] = next
+	}
+	return len(into), nil
 }
 
 func findZipFile(archive *zip.Reader, name string) (*zip.File, bool) {
@@ -721,7 +989,7 @@ func errZipPartTooLarge(name string) error {
 // readZipFile reads one part of a workbook, refusing one that says it unpacks
 // past xlsxMaxPartBytes before inflating it, and one that unpacks past it
 // while saying otherwise.
-func readZipFile(ctx context.Context, file *zip.File) ([]byte, error) {
+func readZipFile(memory *stepMemory, file *zip.File) ([]byte, error) {
 	if file.UncompressedSize64 > xlsxMaxPartBytes {
 		return nil, errZipPartTooLarge(file.Name)
 	}
@@ -730,7 +998,7 @@ func readZipFile(ctx context.Context, file *zip.File) ([]byte, error) {
 		return nil, err
 	}
 	defer handle.Close()
-	data, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(handle, xlsxMaxPartBytes+1)))
+	data, err := io.ReadAll(&inPieces{memory: memory, source: io.LimitReader(handle, xlsxMaxPartBytes+1)})
 	if err != nil {
 		return nil, err
 	}

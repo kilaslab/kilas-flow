@@ -532,7 +532,8 @@ type Auth struct {
 	// remove.
 	BootstrapEmail string `koanf:"bootstrap_email"`
 	// BootstrapPasswordEnv names the variable holding the first account's
-	// password. The password never comes from the file, and it is used once.
+	// password, which needs at least 8 characters. The password never comes
+	// from the file, and it is used once.
 	BootstrapPasswordEnv string `koanf:"bootstrap_password_env"`
 	// OperatorKeyEnv names the variable holding the operator's API key: the
 	// one credential that may provision customers. It is registered at boot
@@ -592,7 +593,11 @@ type OutboundHTTP struct {
 // Webhook bounds one inbound trigger request.
 type Webhook struct {
 	// MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
-	// also the largest message a trigger takes from a message broker.
+	// also the largest message a trigger takes from a message broker. A run
+	// holds what it starts with several times over: raise this to no more than
+	// a sixteenth of execution.run_memory_mb, which is 2 MB on a server with
+	// 128 MB, 6 with 256 and 16 with 512. A larger one is accepted, and its
+	// run may fail for want of memory.
 	// Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES. Default: 1048576 (1 MiB).
 	MaxBodyBytes int64 `koanf:"max_body_bytes"`
 	// MaxUploadBytes is the largest request that brings files to an API
@@ -804,7 +809,9 @@ type AI struct {
 
 // Execution bounds workflow runs.
 type Execution struct {
-	// MaxConcurrent bounds how many workflow runs execute at once. The
+	// MaxConcurrent bounds how many workflow runs work at once. Runs with
+	// little data that wait for an HTTP Request step or an AI model do not
+	// count, unless this is set: then it bounds all runs under way. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
 	// raises the pool with it; SQLite always writes on one connection. In a
 	// container with less than 128 MiB of memory it is 4 unless it is set.
@@ -827,11 +834,9 @@ type Execution struct {
 	// until this key existed it had no way to do at all.
 	// Env: KILASFLOW_EXECUTION_RETENTION. Default: 0 (keep everything).
 	Retention time.Duration `koanf:"retention"`
-	// WaitSweepInterval is how often expired durable waits are settled when no
-	// exact timer is armed for them. The wait suspender arms an exact timer
-	// in-process for a wait it is holding, so this is the restart-recovery
-	// floor: a wait whose process died is settled within one interval of the
-	// next boot.
+	// WaitSweepInterval is how often the server looks for waits that are over and
+	// whose own timer is lost: a wait goes on at its exact time, unless the server that
+	// held the timer has gone. The server looks once when it starts, too.
 	// Env: KILASFLOW_EXECUTION_WAIT_SWEEP_INTERVAL. Default: 10s.
 	WaitSweepInterval time.Duration `koanf:"wait_sweep_interval"`
 	// MaxTimeout is the ceiling a workflow's own settings.executionTimeout is
@@ -888,7 +893,8 @@ type Execution struct {
 	ExpressionMemoryMB int `koanf:"expression_memory_mb"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution
 	// set to Fast in the node's Options) this process runs at once, beside the
-	// MaxConcurrent runs of its workers. A request past it waits up to a
+	// MaxConcurrent runs of its workers, and runs that only wait for another
+	// service count as they do there. A request past it waits up to a
 	// second for a place, tenants taking turns and none holding more than three
 	// quarters of them, and is then refused with 503 and a Retry-After. Zero
 	// turns fast execution off: those endpoints are queued like any other. So
@@ -1377,10 +1383,10 @@ type Code struct {
 	JavaScriptNodePath string `koanf:"javascript_node_path"`
 
 	// JavaScriptTimeout bounds the user's own program in one JavaScript Code
-	// node run. Setting up the engine, loading a library and handling the
-	// input and output are not counted. A node's own time limit may lower it,
-	// never raise it. At most 5m, because a backtracking regular expression
-	// can overrun its limit by up to this long.
+	// node run. Setting up the engine, loading a library, handling the input
+	// and output and, with goja, waiting for memory are not counted. A node's
+	// own time limit may lower it, never raise it. At most 5m, because a
+	// backtracking regular expression can overrun its limit by up to this long.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_TIMEOUT. Default: 10s.
 	JavaScriptTimeout time.Duration `koanf:"javascript_timeout"`
 
@@ -2040,6 +2046,18 @@ func (c *Config) LowerRuns(most int) bool {
 	c.Execution.MaxConcurrent = most
 	c.Database.MaxOpenConns, c.Database.MaxIdleConns = c.poolSet.PoolSize(most)
 	return true
+}
+
+// waitingRuns is how many runs may wait for another service for each that works.
+const waitingRuns = 50
+
+// WaitingRuns is how many runs may wait for another service beside those that work, or
+// 0 where a number of runs was set, which they all count for.
+func (c *Config) WaitingRuns() int {
+	if c.runsSet {
+		return 0
+	}
+	return waitingRuns * c.Execution.MaxConcurrent
 }
 
 // envValue maps one environment variable to a koanf path and value.

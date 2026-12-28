@@ -157,7 +157,7 @@ func (deployment *Deployment) writeConfig(metricsPort int, dsn, name string) (st
 		// The tool's own calls must never meet a rate limit: what is under
 		// test is the data, not the limiter.
 		"ratelimit": {"run_per_minute": 1000000, "webhook_per_minute": 1000000, "events_per_minute": 1000000},
-		"execution": {"max_concurrent": 4, "wait_sweep_interval": "1s"},
+		"execution": {"wait_sweep_interval": "1s"},
 	}
 	for section, values := range deployment.Settings {
 		if config[section] == nil {

@@ -515,8 +515,8 @@ func TestLargeDataIsLeftToTheRecord(t *testing.T) {
 	defer later.Close()
 	for name, subscription := range map[string]*events.Subscription{"live": live, "replayed": later} {
 		for _, want := range []int{0, len(small), len(large)} {
-			if got := <-subscription.Events(); got.NodeID != "n" || len(got.Data) != want {
-				t.Errorf("%s: event %d has %d bytes of data, want %d", name, got.ID, len(got.Data), want)
+			if got := <-subscription.Events(); got.NodeID != "n" || len(got.Data) != want || got.DataOmitted != (want == 0) {
+				t.Errorf("%s: event %d has %d bytes of data, left out %v, want %d", name, got.ID, len(got.Data), got.DataOmitted, want)
 			}
 		}
 	}

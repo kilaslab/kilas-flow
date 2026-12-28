@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -97,7 +96,7 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 		}
 	}
 
-	run := &sheetsRun{executor: executor, ctx: ctx, request: request, ir: ir, cache: map[string][][]any{}, auth: auth}
+	run := &sheetsRun{executor: executor, ctx: ctx, request: request, ir: ir, input: input, cache: map[string][][]any{}, auth: auth}
 	if resource == SheetsResourceSpreadsheet || operation == SheetsOperationCreate || operation == SheetsOperationRemove {
 		// Whole spreadsheets and whole tabs: one request per item.
 		produced, err := run.structureOperation(resource, operation, items, resolved)
@@ -114,6 +113,21 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	ref, err := sheetsSheetRef(first["sheetName"])
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if operation == SheetsOperationDelete || operation == SheetsOperationClear {
+		if err := run.oneSheet(resolved, ref); err != nil {
+			return nil, err
+		}
+	}
+	// Google's own append call finds the last row itself, so nothing is held up
+	// for it.
+	appendsAtOnce := operation == SheetsOperationAppend && boolValue(sheetsMap(first["options"])["useAppend"])
+	if operation != SheetsOperationRead && !appendsAtOnce {
+		release, err := sheetsWriters.acquire(ctx, request.Execution.TenantID, docID)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: other runs are writing this spreadsheet: %w", ir.Name, err)
+		}
+		defer release()
 	}
 	tab, err := run.findTab(ref)
 	if err != nil {
@@ -147,6 +161,7 @@ type sheetsRun struct {
 	ctx      context.Context
 	request  engine.Request
 	ir       workflow.IRNode
+	input    workflow.NodeInput
 	docID    string
 	// auth is how the calls are signed: the node's OAuth credential, the
 	// trigger's own, or a service account with the scope the node needs.
@@ -409,9 +424,10 @@ func sheetsCellText(value any) string {
 		return strconv.FormatFloat(typed, 'f', -1, 64)
 	case bool:
 		return strconv.FormatBool(typed)
-	case time.Time:
-		return expression.DateText(typed)
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return ""

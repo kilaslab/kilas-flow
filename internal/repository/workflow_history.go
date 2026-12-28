@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -428,21 +429,6 @@ func appendPublishEvent(tx *gorm.DB, tenant TenantScope, workflowID, versionID s
 	return nil
 }
 
-// PruneVersions drops the history one workflow's retention policy no longer
-// covers, and reports how many rows went.
-func (store *GORMWorkflowStore) PruneVersions(ctx context.Context, tenant TenantScope, workflowID string) (int, error) {
-	if err := tenant.validate(); err != nil {
-		return 0, err
-	}
-	var pruned int
-	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var err error
-		pruned, err = prunePolicy(tx, tenant, workflowID, store.retention)
-		return err
-	})
-	return pruned, err
-}
-
 // PruneAllVersions applies the age bound across every workflow in the store.
 //
 // The age bound cannot ride on a write the way the count bound does, because it
@@ -463,34 +449,73 @@ func (store *GORMWorkflowStore) PruneAllVersions(ctx context.Context) (int, erro
 	}
 	total := 0
 	for _, each := range owners {
-		// One transaction per workflow rather than one for the sweep: a sweep
-		// over a large installation would otherwise hold a write transaction
-		// open across every workflow it touches, and on SQLite that is the
-		// whole database.
-		pruned, err := store.PruneVersions(ctx, TenantScope{ID: each.TenantID}, each.ID)
+		pruned, err := store.pruneVersions(ctx, TenantScope{ID: each.TenantID}, each.ID)
+		total += pruned
 		if err != nil {
 			return total, err
 		}
-		total += pruned
 	}
 	return total, nil
 }
 
+// versionPruneBatch is how many versions one statement of a sweep deletes at most.
+const versionPruneBatch = 200
+
+// pruneVersions drops the history one workflow's retention policy no longer
+// covers, and reports how many rows went.
+//
+// It looks for them outside a transaction. On SQLite that is on the connections
+// that only read, so nobody waits for a sweep that finds nothing. What changed in
+// between is no danger, because the delete asks again.
+func (store *GORMWorkflowStore) pruneVersions(ctx context.Context, tenant TenantScope, workflowID string) (int, error) {
+	doomed, err := doomedVersionIDs(store.db.WithContext(ctx), tenant, workflowID, store.retention)
+	// A pace of its own for every workflow: how long a version takes is a matter of
+	// how large the documents are.
+	pace, total := newSweepPace(store.db, versionPruneBatch), 0
+	for len(doomed) > 0 && err == nil {
+		batch := doomed[:min(pace.batch, len(doomed))]
+		doomed = doomed[len(batch):]
+		var held time.Duration
+		held, err = timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
+			pruned, err := deleteVersionsAlone(tx, tenant, workflowID, batch)
+			total += pruned
+			return err
+		})
+		if err == nil {
+			err = rest(ctx, pace.took(held))
+		}
+	}
+	if errors.Is(err, ErrNotFound) {
+		// The workflow was deleted since the sweep listed it.
+		return total, nil
+	}
+	return total, err
+}
+
 // prunePolicy deletes the versions a policy no longer covers, inside the
 // caller's transaction.
-//
-// Candidates are chosen in Go rather than in one DELETE with correlated
-// subqueries because the exclusions are the whole point of this function, and a
-// reader has to be able to see each of them. The scan is bounded by one
-// workflow's history and reads three columns.
 func prunePolicy(tx *gorm.DB, tenant TenantScope, workflowID string, policy RetentionPolicy) (int, error) {
+	doomed, err := doomedVersionIDs(tx, tenant, workflowID, policy)
+	if err != nil || len(doomed) == 0 {
+		return 0, err
+	}
+	return deleteVersions(tx, tenant, workflowID, doomed)
+}
+
+// doomedVersionIDs names the versions a policy no longer covers and nothing
+// holds, newest first.
+//
+// The age and the count are judged in Go because a reader has to be able to see
+// each of them. The scan is bounded by one workflow's history.
+func doomedVersionIDs(tx *gorm.DB, tenant TenantScope, workflowID string, policy RetentionPolicy) ([]string, error) {
 	if !policy.prunes() {
-		return 0, nil
+		return nil, nil
 	}
 
 	var model workflowModel
-	if err := tx.Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&model).Error; err != nil {
-		return 0, mapNotFound(err, "workflow")
+	if err := tx.Select("id", "latest_revision", "active_version_id").
+		Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&model).Error; err != nil {
+		return nil, mapNotFound(err, "workflow")
 	}
 
 	type candidate struct {
@@ -498,94 +523,117 @@ func prunePolicy(tx *gorm.DB, tenant TenantScope, workflowID string, policy Rete
 		Revision  int
 		CreatedAt time.Time
 	}
+	// The time is stored behind the document, so SQLite reads the whole document
+	// to get to it: only a policy that asks for the age pays that.
+	columns := []string{"id", "revision"}
+	if policy.MaxAge > 0 {
+		columns = append(columns, "created_at")
+	}
 	var versions []candidate
 	if err := tx.Model(&workflowVersionModel{}).
-		Select("id", "revision", "created_at").
+		Select(columns).
 		Where("tenant_id = ? AND workflow_id = ?", tenant.ID, workflowID).
 		Order("revision DESC").
 		Find(&versions).Error; err != nil {
-		return 0, fmt.Errorf("read workflow versions to prune: %w", err)
-	}
-
-	protected, err := protectedVersionIDs(tx, tenant, workflowID, model)
-	if err != nil {
-		return 0, err
+		return nil, fmt.Errorf("read workflow versions to prune: %w", err)
 	}
 
 	cutoff := time.Now().UTC().Add(-policy.MaxAge)
-	var doomed []string
+	var candidates []string
 	for index, version := range versions {
-		if _, keep := protected[version.ID]; keep {
+		if version.Revision == model.LatestRevision || model.ActiveVersionID != nil && version.ID == *model.ActiveVersionID {
 			continue
 		}
 		// versions is newest-first, so index is how many newer revisions exist.
 		overCount := policy.MaxVersions > 0 && index >= policy.MaxVersions
 		tooOld := policy.MaxAge > 0 && version.CreatedAt.Before(cutoff)
 		if overCount || tooOld {
-			doomed = append(doomed, version.ID)
+			candidates = append(candidates, version.ID)
 		}
 	}
-	if len(doomed) == 0 {
-		return 0, nil
+	if len(candidates) == 0 {
+		return nil, nil
 	}
 
-	result := tx.Where("tenant_id = ? AND workflow_id = ? AND id IN ?", tenant.ID, workflowID, doomed).
-		Delete(&workflowVersionModel{})
-	if result.Error != nil {
-		return 0, fmt.Errorf("prune workflow versions: %w", result.Error)
+	var doomed []string
+	for named := range slices.Chunk(candidates, versionsPerStatement) {
+		var unheld []string
+		if err := unheldVersions(tx.Model(&workflowVersionModel{}), tenant, workflowID, named).
+			Order("revision DESC").Pluck("id", &unheld).Error; err != nil {
+			return nil, fmt.Errorf("read the versions nothing holds: %w", err)
+		}
+		doomed = append(doomed, unheld...)
 	}
-	return int(result.RowsAffected), nil
+	return doomed, nil
 }
 
-// protectedVersionIDs names every version a prune must not touch.
+// versionsPerStatement is how many versions one statement names. SQLite takes 32,766
+// values in one and PostgreSQL 65,535, and a workflow that a program saves over and over
+// can have more versions than that.
+const versionsPerStatement = 1000
+
+// deleteVersionsAlone is deleteVersions for a caller that doesn't hold the workflow's row.
 //
-// The execution set is not merely a courtesy: executions.workflow_version_id is
+// It takes that row first, as a publish, a save and a restore do, so it sees what they
+// pinned. Without it PostgreSQL judged by what was committed when the delete began, and a
+// version published in that moment was gone. A run that starts only refers to the row and
+// goes on beside this lock.
+//
+// Versions that someone else has are left to the next sweep: a run is being stored that
+// points at them, or their tenant is being deleted. Waiting for the latter would be a
+// deadlock, since it goes on to the workflow's row.
+func deleteVersionsAlone(db *gorm.DB, tenant TenantScope, workflowID string, ids []string) (pruned int, err error) {
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Select("id").
+			Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&workflowModel{}).Error; err != nil {
+			return mapNotFound(err, "workflow")
+		}
+		var free []string
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).Model(&workflowVersionModel{}).
+			Where("id IN ?", ids).Pluck("id", &free).Error; err != nil {
+			return fmt.Errorf("lock the versions to prune: %w", err)
+		}
+		pruned, err = deleteVersions(tx, tenant, workflowID, free)
+		return err
+	})
+	return pruned, err
+}
+
+// deleteVersions deletes those of the versions that nothing holds. The caller has the
+// workflow's row.
+func deleteVersions(tx *gorm.DB, tenant TenantScope, workflowID string, ids []string) (int, error) {
+	total := 0
+	for named := range slices.Chunk(ids, versionsPerStatement) {
+		result := unheldVersions(tx, tenant, workflowID, named).Delete(&workflowVersionModel{})
+		if result.Error != nil {
+			return total, fmt.Errorf("prune workflow versions: %w", result.Error)
+		}
+		total += int(result.RowsAffected)
+	}
+	return total, nil
+}
+
+// unheldVersions narrows a query to those of the versions a prune may touch: not
+// the latest, not the published one, and none that a run or a webhook points at.
+//
+// The runs are not merely a courtesy: executions.workflow_version_id is
 // declared ON DELETE RESTRICT, so a delete that touched one would fail the whole
 // statement — and working around the constraint would be worse, because the
 // execution detail view fetches the pinned version by ID to draw the graph that
 // actually ran, and a missing row turns a finished execution into an error page.
 // webhook_bindings.workflow_version_id has no foreign key at all, so nothing but
 // this function protects it.
-func protectedVersionIDs(tx *gorm.DB, tenant TenantScope, workflowID string, model workflowModel) (map[string]struct{}, error) {
-	protected := map[string]struct{}{}
-
-	if model.ActiveVersionID != nil {
-		protected[*model.ActiveVersionID] = struct{}{}
-	}
-
-	var latest workflowVersionModel
-	err := tx.Select("id").
-		Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, workflowID, model.LatestRevision).
-		First(&latest).Error
-	if err == nil {
-		protected[latest.ID] = struct{}{}
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, fmt.Errorf("read the latest workflow version: %w", err)
-	}
-
-	// Both lookups are scoped to this workflow rather than scanning the whole
-	// table: an execution or a binding can only ever point at a version of the
-	// workflow it belongs to, so the scope costs nothing in safety and keeps a
-	// per-workflow prune from reading every execution in the installation.
-	var pinnedByExecutions []string
-	if err := tx.Model(&executionModel{}).
-		Where("tenant_id = ? AND workflow_id = ?", tenant.ID, workflowID).
-		Distinct().Pluck("workflow_version_id", &pinnedByExecutions).Error; err != nil {
-		return nil, fmt.Errorf("read versions pinned by executions: %w", err)
-	}
-	for _, id := range pinnedByExecutions {
-		protected[id] = struct{}{}
-	}
-
-	var pinnedByBindings []string
-	if err := tx.Model(&webhookBindingModel{}).
-		Where("tenant_id = ? AND workflow_id = ?", tenant.ID, workflowID).
-		Distinct().Pluck("workflow_version_id", &pinnedByBindings).Error; err != nil {
-		return nil, fmt.Errorf("read versions pinned by webhook bindings: %w", err)
-	}
-	for _, id := range pinnedByBindings {
-		protected[id] = struct{}{}
-	}
-
-	return protected, nil
+//
+// It asks for one run of each version, by the index on that column. Asking for the
+// versions of all the workflow's runs reads every one of them, a page from the disk
+// for each on SQLite.
+func unheldVersions(tx *gorm.DB, tenant TenantScope, workflowID string, ids []string) *gorm.DB {
+	table := func(name string) string { return tx.Statement.Quote(tx.NamingStrategy.TableName(name)) }
+	versions := table("workflow_versions")
+	return tx.Where("tenant_id = ? AND workflow_id = ? AND id IN ?", tenant.ID, workflowID, ids).
+		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS workflow WHERE workflow.id = %[2]s.workflow_id
+AND (workflow.latest_revision = %[2]s.revision OR workflow.active_version_id = %[2]s.id))`, table("workflows"), versions)).
+		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS run WHERE run.workflow_version_id = %[2]s.id)`, table("executions"), versions)).
+		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS binding WHERE binding.tenant_id = %[2]s.tenant_id
+AND binding.workflow_id = %[2]s.workflow_id AND binding.workflow_version_id = %[2]s.id)`, table("webhook_bindings"), versions))
 }

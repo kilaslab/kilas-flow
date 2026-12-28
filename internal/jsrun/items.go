@@ -3,6 +3,7 @@ package jsrun
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -95,6 +96,10 @@ func (d *decoder) decode(text string, eachItem bool) ([]workflow.Item, error) {
 		if err != nil {
 			d.pending = d.pending[:waiting]
 			return nil, err
+		}
+		if index > 0 && len(d.pending) == waiting && maps.Equal(binary, items[index-1].Binary) {
+			// Rows of one file that the code passed on.
+			binary = items[index-1].Binary
 		}
 		items[index].Binary = binary
 		items[index].Paired = d.paired(returned.Paired)

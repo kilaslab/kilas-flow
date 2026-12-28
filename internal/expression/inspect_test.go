@@ -134,7 +134,7 @@ func TestInspectListsTheNamesThatNeverHaveAValue(t *testing.T) {
 		{"an unknown root", `{{ $foo.x }}`, []string{`$foo: expression root "$foo" is not supported; an expression can read $json, $input, `}},
 		{"an unknown bare name", `{{ foo }}`, []string{"foo: foo is not defined" + field + "foo"}},
 		{"its member", `{{ body.email }}`, []string{"body: body is not defined" + field + "body"}},
-		{"a JavaScript global that is not here", `{{ Date }}`, []string{"Date: Date is not defined; an expression can read Array, Boolean, DateTime, "}},
+		{"a JavaScript global that is not here", `{{ Intl }}`, []string{"Intl: Intl is not defined; an expression can read Array, Boolean, Date, DateTime, "}},
 		{"a function that never answers", `{{ $jmespath($json, 'a') }}`, []string{"$jmespath: $jmespath is not available in this runtime; read the field directly"}},
 		{"a function that is not called", `{{ $items }}`, []string{"$items: $items is a function and has to be called"}},
 		{"a method called as a function", `{{ concat('a', 'b') }}`, []string{"concat: concat is not a function"}},
@@ -432,6 +432,30 @@ func TestANodeWithNoOutputIsToldApartFromANodeThatDoesNotExist(t *testing.T) {
 	// A node that ran still reads, whatever the list says.
 	if value, err := expression.Evaluate(`{{ $('Ran').first().json.v }}`, known); err != nil || value != "a" {
 		t.Errorf("$('Ran').first().json.v = %v, %v; want a", value, err)
+	}
+}
+
+// isExecuted is asked about a node on the branch that was not taken, so it
+// answers false there. Reading that node's items stays an error.
+func TestIsExecutedOfANodeThatDidNotRunIsFalse(t *testing.T) {
+	ran := expression.NodeItem{JSON: map[string]any{"v": "a"}, Items: []map[string]any{{"v": "a"}}}
+	known := expression.Context{
+		JSON:      map[string]any{},
+		NodeItems: map[string]expression.NodeItem{"Ran": ran},
+		Workflow:  expression.WorkflowContext{NodeNames: []string{"Ran", "Yes"}},
+	}
+	for template, want := range map[string]any{
+		`{{ $('Ran').isExecuted }}`: true,
+		`{{ $('Yes').isExecuted }}`: false,
+		`{{ $('Yes').isExecuted ? $('Yes').first().json.v : $('Ran').first().json.v }}`: "a",
+	} {
+		if got, err := expression.Evaluate(template, known); err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %v, %v; want %v", template, got, err, want)
+		}
+	}
+	want := `$('Nope'): no node named "Nope" in this workflow`
+	if _, err := expression.Evaluate(`{{ $('Nope').isExecuted }}`, known); err == nil || err.Error() != want {
+		t.Errorf("isExecuted of a node the workflow does not have: %v, want %q", err, want)
 	}
 }
 

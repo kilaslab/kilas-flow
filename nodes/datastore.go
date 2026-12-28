@@ -203,7 +203,7 @@ func datastoreNode() node.Definition {
 			},
 			{
 				Key: "limitPerInputRow", Label: "Limit per input row", Kind: node.PropertyNumber, Default: 50,
-				Description: "How many rows one input item reads at most.",
+				Description: "How many rows one input item reads at most. An expression that gives 0 reads none.",
 				DisplayOptions: node.Visibility{
 					Show: []node.Condition{{Key: "operation", Values: []any{DatastoreOperationGet}}},
 					Hide: []node.Condition{{Key: "returnAll", Values: []any{true}}},
@@ -622,6 +622,9 @@ type DatastoreExecutor struct {
 	// this executor: the agent's arguments, which the parameters' expressions
 	// read through $fromAI as values. Nil for the step node.
 	fromAIArguments map[string]any
+	// authored is the parameters as the tool's author wrote them: a plain text's $fromAI
+	// is filled in before they get here. Nil for the step node, whose own are.
+	authored map[string]any
 }
 
 // NewDatastoreExecutor builds the data-table executor. A nil store refuses
@@ -740,7 +743,18 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 		if operation == DatastoreOperationIfExists || operation == DatastoreOperationIfNotExists {
 			return executor.runBranch(ctx, tenant, operation, parameters, item, lineage, emit)
 		}
-		produced, err := executor.runRow(ctx, tenant, operation, parameters, item, emit, unsaved)
+		if operation != DatastoreOperationGet {
+			authored := ir.Parameters
+			if executor.authored != nil {
+				authored = executor.authored
+			}
+			for _, key := range []string{"filters", "filterGroups"} {
+				if err := refuseEmptyPattern(authored[key], parameters[key], "%"); err != nil {
+					return nil, nil, false, err
+				}
+			}
+		}
+		produced, err := executor.runRow(ctx, tenant, operation, ir.Parameters, parameters, item, emit, unsaved)
 		return produced, nil, false, err
 	default:
 		return nil, nil, false, fmt.Errorf("resource %q is not supported", resource)
@@ -820,7 +834,7 @@ func (executor *DatastoreExecutor) runTable(ctx context.Context, tenant, operati
 
 // runRow runs the row operations that produce one port: insert, get, update,
 // upsert and delete.
-func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
+func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, authored, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
 	id, err := executor.datastoreID(ctx, tenant, parameters)
 	if err != nil {
 		return nil, err
@@ -850,6 +864,17 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 			query.ReturnAll = true
 		} else {
 			query.Limit = int(numberValue(parameters["limitPerInputRow"]))
+			if holdsExpression(authored["limitPerInputRow"]) {
+				count, err := countParameter(authored, parameters, "limitPerInputRow", "Limit per input row", 0, 0)
+				if err != nil {
+					return nil, err
+				}
+				if count == 0 {
+					// Such as what is left of a quota.
+					return emit(nil), nil
+				}
+				query.Limit = count
+			}
 			if query.Limit <= 0 {
 				query.Limit = 50
 			}
@@ -905,7 +930,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		if column == "" {
 			return nil, fmt.Errorf("increment needs a column to add to")
 		}
-		amount, err := datastoreIncrementAmount(parameters)
+		amount, err := datastoreIncrementAmount(authored, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -1036,13 +1061,24 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 		// What the hosted form stamps on every answer is not an answer: naming it
 		// would put a warning on each lead that was saved whole.
 		unsaved.add(slices.DeleteFunc(dropped, func(name string) bool { return name == "submittedAt" || name == "formMode" }))
-		return values, nil
+		return asTimes(values), nil
 	}
 	values := make(map[string]any, len(mapping.Values))
 	for column, value := range mapping.Values {
 		values[column] = value
 	}
-	return values, nil
+	return asTimes(values), nil
+}
+
+// asTimes hands a date on as a time, the only form of one that the table knows.
+// In an item that an expression made it is still the expression's own.
+func asTimes(values map[string]any) map[string]any {
+	for name, value := range values {
+		if at, isDate := expression.DateOf(value); isDate {
+			values[name] = at
+		}
+	}
+	return values
 }
 
 // unsavedFields collects, over one run of the node, the incoming fields
@@ -1071,9 +1107,14 @@ func (unsaved *unsavedFields) warn(ir workflow.IRNode, request engine.Request) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	warnOnRun(ir, request, "Not saved, because the data table has no column with this name: "+fieldList(names))
+}
+
+// warnOnRun puts a warning on the node's run, for something to look at in a
+// run that succeeded.
+func warnOnRun(ir workflow.IRNode, request engine.Request, text string) {
 	encoded, err := json.Marshal(engine.ConsoleDetail{Lines: []engine.ConsoleLine{{
-		Level: "warn", At: time.Now().UTC(),
-		Text: "Not saved, because the data table has no column with this name: " + fieldList(names),
+		Level: "warn", At: time.Now().UTC(), Text: text,
 	}}})
 	if err != nil {
 		return
@@ -2316,7 +2357,7 @@ func (tool *datastoreTool) invokeWrite(ctx context.Context, arguments json.RawMe
 			Outputs: mainOutput(), ExecutorID: DatastoreExecutorID,
 		},
 	}
-	executor := &DatastoreExecutor{store: tool.store, fromAIArguments: fromAI}
+	executor := &DatastoreExecutor{store: tool.store, fromAIArguments: fromAI, authored: tool.parameters}
 	output, err := executor.Execute(ctx, node, workflow.NodeInput{"main": {{JSON: item}}}, tool.request)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)

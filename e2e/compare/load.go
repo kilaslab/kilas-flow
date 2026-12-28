@@ -13,8 +13,9 @@ import (
 	"time"
 )
 
-// LoadResult is one closed-loop measurement: a fixed number of callers, each
-// sending its next request as soon as the previous one was answered in full.
+// LoadResult is one measurement, by default closed-loop: a fixed number of
+// callers, each sending its next request as soon as the previous one was
+// answered in full. The latencies are those of the correct answers.
 type LoadResult struct {
 	Callers   int            `json:"callers"`
 	Seconds   float64        `json:"seconds"`
@@ -101,16 +102,23 @@ func (r LoadResult) failures() int {
 	return total
 }
 
-// Drive runs callers against url for the duration. Requests in flight at the
-// end are finished and counted, and the clock stops when the last one lands,
-// so a slow engine is not credited with work it had not done.
-func Drive(ctx context.Context, url string, payload []byte, check *checker, callers int, duration time.Duration) LoadResult {
+// target is a webhook with the request it gets and the answer it owes.
+type target struct {
+	url string
+	shot
+}
+
+// Drive runs callers against the targets, in turns, for the duration. Requests in
+// flight at the end are finished and counted, and the clock stops when the last one
+// lands, so a slow engine is not credited with work it had not done.
+func Drive(ctx context.Context, targets []target, callers int, duration time.Duration) LoadResult {
 	client := newClient(callers)
 	defer client.CloseIdleConnections()
 	samples := make([][]float64, callers)
 	failures := map[string]int{}
 	var mu sync.Mutex
 	var stop atomic.Bool
+	var turn atomic.Int64
 	var wg sync.WaitGroup
 	started := time.Now()
 	timer := time.AfterFunc(duration, func() { stop.Store(true) })
@@ -120,8 +128,9 @@ func Drive(ctx context.Context, url string, payload []byte, check *checker, call
 		go func() {
 			defer wg.Done()
 			for !stop.Load() && ctx.Err() == nil {
+				at := targets[int(turn.Add(1)-1)%len(targets)]
 				begin := time.Now()
-				err := deliver(ctx, client, url, payload, check)
+				err := deliver(ctx, client, at.url, at.payload, at.check)
 				if err != nil {
 					message := err.Error()
 					mu.Lock()
@@ -135,11 +144,14 @@ func Drive(ctx context.Context, url string, payload []byte, check *checker, call
 		}()
 	}
 	wg.Wait()
-	elapsed := time.Since(started).Seconds()
-	all := slices.Concat(samples...)
+	return summary(callers, time.Since(started), slices.Concat(samples...), failures)
+}
+
+// summary sorts all, the latencies of the correct answers.
+func summary(callers int, elapsed time.Duration, all []float64, failures map[string]int) LoadResult {
 	slices.Sort(all)
 	result := LoadResult{
-		Callers: callers, Seconds: elapsed, Completed: len(all), PerSecond: float64(len(all)) / elapsed,
+		Callers: callers, Seconds: elapsed.Seconds(), Completed: len(all), PerSecond: float64(len(all)) / elapsed.Seconds(),
 		P50: percentile(all, 0.50), P95: percentile(all, 0.95), P99: percentile(all, 0.99), Max: percentile(all, 1),
 	}
 	if len(failures) > 0 {

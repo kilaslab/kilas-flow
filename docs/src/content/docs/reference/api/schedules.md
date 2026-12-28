@@ -9,7 +9,7 @@ sidebar:
 
 A cron you send here is read in UTC. To use another zone, start it with `TZ=Area/City`, for example `TZ=Asia/Jakarta 0 9 * * *`. `CRON_TZ=` works too, and the cron may have a field for seconds in front.
 
-A **Schedule** node is different. Its cron is read in the workflow’s `timezone` setting, then in the server’s `execution.default_timezone`, and in UTC when neither is set. A schedule does not say which zone it uses.
+A **Schedule** node is different. Its cron is read in the workflow’s `timezone` setting, then in the server’s `execution.default_timezone`, and in UTC when neither is set. The `cron` you get back starts with `TZ=` and that zone, unless it is UTC.
 
 ## List schedules
 

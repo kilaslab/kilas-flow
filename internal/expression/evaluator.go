@@ -2,6 +2,7 @@ package expression
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -55,6 +56,12 @@ type keptWork struct {
 	allNodes any
 	// pattern is the last one match() was given, compiled.
 	pattern matchPattern
+	// made is the last regular expression that was made of texts, and madeOnce
+	// whether for one match only. matched is the last one that was matched, and
+	// compiled what became of it.
+	made, matched *pattern
+	madeOnce      bool
+	compiled      compiledPattern
 	// grown is the last long text that was added to (see grow).
 	grown []byte
 }
@@ -281,13 +288,11 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 		}
 		text, ok := name.(string)
 		if !ok {
-			return nil, fmt.Errorf("$(…) needs a node name as text")
+			return nil, errNodeName
 		}
 		return e.node(text)
-	case spreadNode:
-		return nil, fmt.Errorf("... is only meaningful inside a function call")
 	default:
-		return nil, fmt.Errorf("expression node %T is not supported", expression)
+		return e.evalPart(expression)
 	}
 }
 
@@ -336,6 +341,30 @@ func (e *evaluator) node(name string) (any, error) {
 	}
 	return view, e.holdView(view)
 }
+
+// isExecuted is `$('Name').isExecuted`. It is the one question about a node that
+// has an answer before the node ran, or when this run did not take its branch.
+// A name that no node has is still the error it is everywhere.
+func (e *evaluator) isExecuted(reference nodeRefNode) (any, error) {
+	name, err := e.eval(reference.name)
+	if err != nil {
+		return nil, err
+	}
+	text, ok := name.(string)
+	if !ok {
+		return nil, errNodeName
+	}
+	if _, ran := e.ctx.NodeItems[text]; ran {
+		return true, nil
+	}
+	if has, known := e.ctx.Workflow.hasNode(text); known && !has {
+		return nil, noOutputError(fmt.Sprintf("$('%s')", brief(text)), text, e.ctx)
+	}
+	return false, nil
+}
+
+// errNodeName refuses `$(…)` around anything but a name.
+var errNodeName = errors.New("$(…) needs a node name as text")
 
 // root is a `$` name that holds a value.
 func (e *evaluator) root(name string) (any, error) {
@@ -404,6 +433,9 @@ type unknownNameError string
 func (err unknownNameError) Error() string { return string(err) }
 
 func (e *evaluator) member(expression memberNode) (any, error) {
+	if reference, ok := expression.object.(nodeRefNode); ok && expression.name == "isExecuted" {
+		return e.isExecuted(reference)
+	}
 	receiver, err := e.eval(expression.object)
 	if err != nil {
 		return nil, err
@@ -422,6 +454,16 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 			return nil, err
 		}
 		return value, e.holdView(value)
+	case []any:
+		if value, found, err := e.matchField(typed, expression.name); found {
+			return value, err
+		}
+	case float64:
+		if call, isCall := expression.object.(callNode); isCall && durationUnit(expression.name) != "" {
+			if callee, isMethod := call.callee.(memberNode); isMethod && callee.name == "diff" {
+				return e.differenceMember(call, typed, expression.name)
+			}
+		}
 	}
 	return readMember(receiver, expression.name)
 }
@@ -510,6 +552,12 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 			return nil, err
 		}
 		return value, e.holdView(value)
+	case []any:
+		if name, ok := key.(string); ok {
+			if value, found, err := e.matchField(typed, name); found {
+				return value, err
+			}
+		}
 	case dateValue, time.Time:
 		if key, err = e.text(key); err != nil {
 			return nil, err
@@ -607,6 +655,9 @@ func (e *evaluator) call(expression callNode) (any, error) {
 		return e.method(target.name, receiver, values)
 	case identNode:
 		function, err := globalFunction(target.name)
+		if err == nil {
+			err = function.bounds.checkLeast(target.name, len(values))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -634,14 +685,8 @@ func (e *evaluator) arguments(call callNode) ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			list, ok := value.([]any)
-			if !ok {
-				return nil, fmt.Errorf("... needs a list to expand")
-			}
-			if err := e.charge(len(list) / entryRate); err != nil {
-				return nil, err
-			}
-			if err := e.holdList(len(list)); err != nil {
+			list, err := e.spread(value)
+			if err != nil {
 				return nil, err
 			}
 			values = append(values, list...)
@@ -757,6 +802,9 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	// of a namespace object rather than methods of a value.
 	if namespace, ok := receiver.(namespaceValue); ok {
 		function, err := namespace.function(name)
+		if err == nil {
+			err = function.bounds.checkLeast(name, len(args))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -765,6 +813,9 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	entry, found := methods[name]
 	if !found {
 		return nil, fmt.Errorf("%s is not a function", name)
+	}
+	if err := entry.bounds.checkLeast(name, len(args)); err != nil {
+		return nil, err
 	}
 	// A list method such as indexOf or includes walks its receiver in Go,
 	// where the step counter cannot see it. Charge one step per element so a
@@ -858,13 +909,13 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		if textLength(left) == textLength(right) {
 			err = e.scan(textLength(left), copyRate)
 		}
-		equal := strictlyEqual(left, right)
+		equal := strictlyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "==="), err
 	case "==", "!=":
 		if left, right, err = e.comparable(left, right); err != nil {
 			return nil, err
 		}
-		equal := looselyEqual(left, right)
+		equal := looselyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "=="), nil
 	case "-", "*", "/", "%":
 		if err := e.scanNumbers(left, right); err != nil {
@@ -875,6 +926,7 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		if err := e.scanComparison(left, right); err != nil {
 			return nil, err
 		}
+		left, right = storedBesideText(left, right)
 		return compare(expression.op, left, right), nil
 	}
 	return nil, fmt.Errorf("operator %q is not supported", expression.op)
@@ -917,9 +969,9 @@ func (e *evaluator) comparable(left, right any) (any, any, error) {
 	}
 	var err error
 	switch {
-	case isCollection(left) && !isObjectValue(right):
+	case isWrittenOut(left) && !isObjectValue(right):
 		left, err = e.text(left)
-	case isCollection(right) && !isObjectValue(left):
+	case isWrittenOut(right) && !isObjectValue(left):
 		right, err = e.text(right)
 	}
 	if err != nil {
@@ -928,11 +980,11 @@ func (e *evaluator) comparable(left, right any) (any, any, error) {
 	return left, right, e.scanComparison(left, right)
 }
 
-// isCollection reports a value that is written out entry by entry, unlike a
-// date, which is an object as well.
-func isCollection(value any) bool {
+// isWrittenOut reports an object that is compared as the text it is written as,
+// unlike a date of Luxon's.
+func isWrittenOut(value any) bool {
 	switch value.(type) {
-	case []any, map[string]any, inputSource, envSource:
+	case []any, map[string]any, inputSource, envSource, *jsDate:
 		return true
 	}
 	return false
@@ -1080,6 +1132,10 @@ func strictlyEqual(left, right any) bool {
 		// whether they are one object, which is false for any two dates an
 		// expression makes and never what the author of a condition meant.
 		return sameInstant(left, right)
+	case *jsDate:
+		// One made by new Date() is an object as in JavaScript, and is only
+		// itself.
+		return left == right
 	}
 	return false
 }
@@ -1160,7 +1216,7 @@ func numberValue(value any) (float64, bool) {
 // than a primitive, which is what decides whether `==` has to convert it.
 func isObjectValue(value any) bool {
 	switch value.(type) {
-	case []any, map[string]any, dateValue, time.Time, closure, inputSource, envSource, namespaceValue, FromAIRequest:
+	case []any, map[string]any, dateValue, time.Time, closure, inputSource, envSource, namespaceValue, FromAIRequest, *jsDate, *pattern:
 		return true
 	default:
 		return false
@@ -1216,6 +1272,8 @@ func toNumber(value any) (float64, bool) {
 		return float64(typed.at.UnixMilli()), true
 	case time.Time:
 		return float64(typed.UnixMilli()), true
+	case *jsDate:
+		return typed.time, true
 	default:
 		return math.NaN(), false
 	}
@@ -1225,7 +1283,7 @@ func toNumber(value any) (float64, bool) {
 // milliseconds are not one, so `$now.plusDays($today)` stays an error rather
 // than a year in the billions.
 func toCount(value any) (float64, bool) {
-	if isDate(value) {
+	if _, isObject := value.(*jsDate); isObject || isDate(value) {
 		return math.NaN(), false
 	}
 	return toNumber(value)
@@ -1260,6 +1318,10 @@ func jsString(value any) string {
 		return typed.String()
 	case time.Time:
 		return dateValue{at: typed}.String()
+	case *jsDate:
+		return typed.String()
+	case *pattern:
+		return typed.String()
 	case []any:
 		return joinList(typed, ",")
 	case map[string]any:
@@ -1395,6 +1457,10 @@ func brief(value any) string {
 		return "a list"
 	case nil, undefinedValue, bool, float64, int, int64, dateValue, time.Time, closure:
 		return jsString(value)
+	case *jsDate:
+		return "a Date"
+	case *pattern:
+		return "a regular expression"
 	default:
 		return "an object"
 	}
@@ -1425,6 +1491,11 @@ func encodeJSON(value any, special bool, indent string) (string, error) {
 
 func normalizeJSON(value any) any {
 	switch typed := value.(type) {
+	case *jsDate:
+		return typed.json()
+	case *pattern:
+		// Nothing of it is a field.
+		return map[string]any{}
 	case undefinedValue, lineageError, closure:
 		// Only an array slot keeps a placeholder for these. An object property
 		// whose value is undefined or a function is not written at all:

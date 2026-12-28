@@ -192,7 +192,8 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 	fallback := textOf(ir.Parameters["fallbackOutput"]) == "extra"
 	all := ir.Parameters["allMatchingOutputs"] == true
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := comparisonContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -203,7 +204,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 
 		matched := false
 		for ruleIndex, rule := range rules {
-			passed, err := conditions.Evaluate(rule.filter)
+			passed, err := filterPasses(rule.filter, &scope)
 			if err != nil {
 				return nil, fmt.Errorf("node %q rule %d: %w", ir.Name, ruleIndex, err)
 			}
@@ -275,7 +276,8 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 	}
 	kept := []workflow.Item{}
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := comparisonContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -283,7 +285,7 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		passed, err := conditions.Evaluate(filter)
+		passed, err := filterPasses(filter, &scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -342,17 +344,22 @@ func validateLimitConfiguration(n workflow.Node) error {
 	}
 }
 
-func executeLimit(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeLimit(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	items := passItems(input["main"])
-	maximum := 1
-	if declared, ok := numericParameter(ir.Parameters, "maxItems"); ok {
-		maximum = int(declared)
+	if len(items) == 0 {
+		return workflow.NodeOutput{items}, nil
 	}
-	if maximum < 0 {
-		maximum = 0
+	authored := ir.Parameters
+	ir, err := batchParameters(ir, input, request, limitNode, "maxItems", "keep")
+	if err != nil {
+		return nil, err
+	}
+	maximum, err := countParameter(authored, ir.Parameters, "maxItems", "Max items", 0, 1)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if len(items) > maximum {
 		if textOf(ir.Parameters["keep"]) == "lastItems" {
@@ -476,6 +483,11 @@ func validateMergeMode(n workflow.Node) error {
 		}
 		if count > MaxMergeInputs {
 			return fmt.Errorf("numberInputs must not exceed %d", MaxMergeInputs)
+		}
+	}
+	if textOf(n.Parameters["mode"]) == MergeByFields {
+		if err := refuseMarker("Fields to match", n.Parameters["fieldsToMatch"]); err != nil {
+			return err
 		}
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields && strings.TrimSpace(textOf(n.Parameters["fieldsToMatch"])) == "" {

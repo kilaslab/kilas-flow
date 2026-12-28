@@ -44,22 +44,31 @@ var readsMarkedText = nodeTypeSet(
 // be typed there. Most are read once for the whole batch or for no item at
 // all, so there is no item an expression could be about.
 var readsAsWritten = nodeTypeSet(
-	nodes.LimitNodeType, nodes.LoopNodeType, nodes.AggregateNodeType, nodes.SortNodeType, nodes.SplitOutNodeType,
-	nodes.SummarizeNodeType, nodes.RenameKeysNodeType, nodes.CompareDatasetsNodeType, "kilasflow.merge",
-	nodes.WebhookNodeType, nodes.FormTriggerNodeType,
-	nodes.ChatModelNodeType, nodes.OpenAIChatModelNodeType, nodes.OpenRouterChatModelNodeType,
-	nodes.AnthropicChatModelNodeType, nodes.AzureOpenAIChatModelNodeType, nodes.HuggingFaceInferenceModelNodeType,
+	nodes.RenameKeysNodeType, nodes.WebhookNodeType, nodes.FormTriggerNodeType,
 	nodes.EmbeddingsNodeType, nodes.AzureOpenAIEmbeddingsNodeType, nodes.CohereEmbeddingsNodeType,
 	nodes.HuggingFaceEmbeddingsNodeType, nodes.MistralCloudEmbeddingsNodeType, nodes.AWSBedrockEmbeddingsNodeType,
 	nodes.GoogleVertexEmbeddingsNodeType,
-	nodes.VectorStoreNodeType, nodes.VectorStorePGVectorNodeType, nodes.VectorStoreQdrantNodeType,
-	nodes.VectorStoreSupabaseNodeType,
 	nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType, nodes.TokenTextSplitterNodeType,
 	nodes.OutputParserNodeType,
 	// A polling trigger looks between runs, where nothing can be evaluated.
 	nodes.GmailTriggerNodeType, nodes.GoogleDriveTriggerNodeType, nodes.GoogleSheetsTriggerNodeType,
 	nodes.GoogleCalendarTriggerNodeType, nodes.EmailReadImapNodeType, nodes.RssFeedReadTriggerNodeType,
 )
+
+// evaluatedOnce are the parameters, by their top-level key, that a step of the whole
+// batch works out on its first item. What else such a step has, it reads as written:
+// the names of fields, the comparator of a sort.
+var evaluatedOnce = map[string][]string{
+	nodes.LimitNodeType:            {"maxItems", "keep"},
+	nodes.LoopNodeType:             {"batchSize", "maxIterations"},
+	nodes.AggregateNodeType:        {"aggregate", "destinationFieldName"},
+	nodes.SplitOutNodeType:         {"include", "destinationFieldName"},
+	nodes.SortNodeType:             {"type"},
+	nodes.SummarizeNodeType:        {"separator"},
+	nodes.CompareDatasetsNodeType:  {"resolve"},
+	nodes.RemoveDuplicatesNodeType: {"operation", "compare", "logic", "scope", "historySize", "dedupeValue", "incrementalDedupeValue", "dateDedupeValue"},
+	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch"},
+}
 
 func nodeTypeSet(types ...string) map[string]bool {
 	set := make(map[string]bool, len(types))
@@ -72,6 +81,9 @@ func nodeTypeSet(types ...string) map[string]bool {
 // keptAsWritten reports a parameter, by its top-level key, that the node reads
 // without evaluating it.
 func keptAsWritten(converted workflow.Node, key string) bool {
+	if evaluated, known := evaluatedOnce[converted.Type]; known {
+		return !slices.Contains(evaluated, key)
+	}
 	switch {
 	case readsAsWritten[converted.Type]:
 		return true
@@ -81,8 +93,6 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 		return true
 	case converted.Type == nodes.DocumentLoaderNodeType:
 		return key != "text" && key != "metadata"
-	case converted.Type == nodes.RemoveDuplicatesNodeType:
-		return key == "fieldsToCompare" || key == "fieldsToExclude"
 	case converted.Type == nodes.TextClassifierNodeType:
 		// The categories are the node's outputs, so they are read once, before
 		// any item.
@@ -323,6 +333,52 @@ func lostExpressionIssues(definition *node.Definition, source Node, converted wo
 		issues = append(issues, ImportIssue{Severity: SeverityLossy, Field: "parameters", Reason: fmt.Sprintf(
 			"this node holds more expressions than an import looks up one by one: %d of them were not looked for, so compare the node "+
 				"with the original before activating", unchecked)})
+	}
+	return issues
+}
+
+// unreadableExpressionIssues reports each expression that arrived and that this
+// server cannot run: n8n runs any JavaScript in one, and here a loop, a pattern
+// that looks ahead (/a(?=b)/) or a function this server does not have fails the
+// node on its first item. `POST /workflows/validate` says the same of a saved
+// workflow; whoever imports one should not need the first run to find out.
+func unreadableExpressionIssues(converted workflow.Node, reported []ImportIssue) []ImportIssue {
+	var issues []ImportIssue
+	said := newSaidFields(reported)
+	for _, site := range textSites(converted.Parameters) {
+		template := site.text
+		if !site.marked {
+			if !readsMarkedText[converted.Type] || !isMarkedExpression(site.text) {
+				continue
+			}
+			template = strings.TrimPrefix(site.text, "=")
+		}
+		if keptAsWritten(converted, site.top) || said.cover(site.field) {
+			continue
+		}
+		severity, reason := SeverityBlocking, ""
+		read, err := expression.Inspect(template)
+		if err != nil {
+			reason = err.Error()
+		}
+		for _, name := range read.Unresolved {
+			if reason == "" || severity == SeverityLossy && name.Always {
+				reason = name.Reason
+				if severity = SeverityLossy; name.Always {
+					severity = SeverityBlocking
+				}
+			}
+		}
+		if reason == "" {
+			continue
+		}
+		fails := "so the node fails when it runs"
+		if severity == SeverityLossy {
+			fails = "so the node fails for an item that gets to that part of it"
+		}
+		issues = append(issues, ImportIssue{Severity: severity, Field: site.field, Reason: fmt.Sprintf(
+			"the expression %s cannot be evaluated here, %s: %s. Write it another way, or work the value out in a Code node before this one",
+			shownText("="+template), fails, reason)})
 	}
 	return issues
 }
@@ -614,6 +670,9 @@ func (carried *carriedTexts) find(site textSite, works func(textSite) bool) (boo
 	}
 	best, bestScore := -1, 0
 	for index, candidate := range carried.sites {
+		if carried.budget <= 0 {
+			break // Nothing more is read, so no other place can hold it.
+		}
 		if slices.ContainsFunc(bodies, func(body string) bool { return !carried.holds(index, body) }) {
 			continue
 		}

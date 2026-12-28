@@ -743,7 +743,7 @@ export class ChatWidget {
 				if (status === 404) return t.errorNotFound;
 				if (status === 413) return t.errorTooLarge;
 				if (status === 415) return t.errorUnsupportedMedia;
-				if (status === 429) return t.errorRateLimited;
+				if (status === 429) return info.code === 'monthly_execution_limit_reached' ? t.errorUnavailable : t.errorRateLimited;
 				if (status >= 500) return t.errorServer;
 				return t.errorGeneric;
 			}
@@ -928,6 +928,7 @@ function errorInfo(error: unknown): ChatErrorInfo {
 		const info: ChatErrorInfo = { kind: error.kind };
 		if (error.status !== undefined) info.status = error.status;
 		if (error.detail !== undefined) info.detail = error.detail;
+		if (error.code !== undefined) info.code = error.code;
 		return info;
 	}
 	// Not a failure of the request itself, so a mistake in the configuration

@@ -242,13 +242,14 @@ The mapping from an HTTP status to the exit code and `error.code` is part of the
 | any other `5xx` | 1 | `server_error` |
 | any other status | 1 | `http_error` |
 
-Code 3 is the important one, because it is not one condition. Three different refusals share it and are told apart by `error.code`:
+Code 3 is the important one, because it is not one condition. Four different refusals share it and are told apart by `error.code`:
 
 | `error.code` | Means |
 | --- | --- |
 | `scope_denied` | a `403`, or a guarded verb called with a scoped agent token: this credential may not do this, whatever the flags |
 | `unauthenticated` | a `401`: no usable credential was presented |
 | `confirmation_required` | a guarded verb was called without `--yes` |
+| `monthly_execution_limit_reached` | a `429` with this code from the server, the one that waiting does not help: the workspace has used its [runs for the month](/operate/tenants/#runs-per-month) |
 <!-- /generated:exit-codes -->
 
 `error.code` can also be one of these:
@@ -572,7 +573,8 @@ kilasflow node icon kilasflow.openAi --theme dark --out icon.svg
   the credential types each can use. `--category Triggers` keeps to one category.
 - `describe` answers with the newest version. A short name that two node types share exits
   2 and names both.
-- `options` and `schema` need `--property`. A field with several modes needs `--mode list`.
+- `options` and `schema` need `--property`. For a field with
+  several modes, `--mode` picks the list; without it, you get the first one it has.
 - `--credential` is for a list from an outside service, such as the models of a chat model.
 - Some lists depend on other fields, such as `baseUrl`. Set each with
   `--param name=value`, which always sends a string, or all of them as JSON with
@@ -1021,8 +1023,8 @@ kilasflow mcp serve --tools agent   # only the tools an agent needs to build and
 - **`--tools agent`** offers 23 tools instead of all of them, for an agent that hands work
   over rather than runs the server. Their lists and texts from a run are cut short, and
   `meta.open` is the page of the editor that shows the workflow or the run.
-- It speaks protocol versions `2025-11-25`, `2025-06-18` and `2025-03-26`, with tools only:
-  no resources, prompts or sampling.
+- It speaks protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`, with
+  tools only: no resources, prompts or sampling.
 - `readOnlyHint` marks a tool that only reads, and `destructiveHint` one that destroys,
   publishes or overwrites. `api` always has the second.
 

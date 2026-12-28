@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"maps"
 	"math"
 	"testing"
 )
@@ -89,20 +91,26 @@ func TestAnInstallationsPortsAreItsOwn(t *testing.T) {
 
 // An export may leave out what 0.1.0 wrote wrongly, and nothing beside it.
 func TestCompareKnowsWhatAnExportCorrects(t *testing.T) {
-	stop := func(setting string) object {
-		return object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock", "errorObject": setting}}}}}
+	export := func(parameters object) object {
+		return object{"workflow": object{"nodes": []any{object{"parameters": parameters}}}}
 	}
-	after := object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock"}}}}}
+	stop := func(setting string) object { return export(object{"errorMessage": "no stock", "errorObject": setting}) }
+	stopped := export(object{"errorMessage": "no stock"})
+	limited := export(object{"resume": "form", "options": object{"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": 25.0, "limitUnit": "seconds"}})
+	moved := export(object{"resume": "form", "limitWaitTime": true, "limitType": "afterTimeInterval", "resumeAmount": 25.0, "resumeUnit": "seconds"})
 	for name, test := range map[string]struct {
-		where       string
-		before      object
-		differences int
+		where         string
+		before, after object
+		differences   int
 	}{
-		"our own setting": {"workflow Stop/export", stop("message"), 0},
-		"n8n's JSON":      {"workflow Stop/export", stop(`{"message":"no stock"}`), 1},
-		"not an export":   {"workflow Stop", stop("message"), 1},
+		"our own setting":       {"workflow Stop/export", stop("message"), stopped, 0},
+		"n8n's JSON":            {"workflow Stop/export", stop(`{"message":"no stock"}`), stopped, 1},
+		"not an export":         {"workflow Stop", stop("message"), stopped, 1},
+		"a limit moved":         {"workflow Wait/export", limited, moved, 0},
+		"a limit lost":          {"workflow Wait/export", limited, export(object{"resume": "form"}), 1},
+		"a limit, not exported": {"workflow Wait", limited, moved, 1},
 	} {
-		if found := compare(test.where, test.before, after); len(found) != test.differences {
+		if found := compare(test.where, test.before, test.after); len(found) != test.differences {
 			t.Errorf("%s: differences = %v, want %d", name, found, test.differences)
 		}
 	}
@@ -147,5 +155,49 @@ func TestPrunedSizesAreComparedOnceTheySettle(t *testing.T) {
 				t.Errorf("a soak of %d minutes whose runs are %s is level: %v", minutes, name, level)
 			}
 		}
+	}
+}
+
+// What took so long is from GitHub's machines, and 59 seconds for 30 runs from a slower
+// one. The fair ones are from runs without a fault, the others are from a server on which
+// small runs waited for all large ones, or show that patience ends.
+func TestASmallRunMayTakeLongerOnASlowMachine(t *testing.T) {
+	for _, small := range []struct {
+		largeRunsPerSecond, took float64
+		fair                     bool
+	}{
+		{8.3, 0.6, true}, {2.3, 6.33, true}, {2.2, 3.7, true}, {30 / 32.0, 10, true}, {30 / 59.0, 13.5, true},
+		{3.5, 16.9, false}, {1.5, 28.5, false}, {30 / 59.0, 28.5, false}, {0.1, 28.5, false}, {0, 24, true}, {0, 26, false},
+	} {
+		if fair := small.took <= patienceBeside(small.largeRunsPerSecond).Seconds(); fair != small.fair {
+			t.Errorf("%.1f s beside %.1f large runs a second pass: %v, want %v", small.took, small.largeRunsPerSecond, fair, small.fair)
+		}
+	}
+}
+
+// A 0.1.0 worker that is told to stop can write some of its runs down as
+// cancelled and leave the others as running, in the same stop.
+func TestSlowJobsAreHeldAgainstWhatTheOldReleaseWroteDown(t *testing.T) {
+	calls := func(changed map[string]int) map[string]int {
+		counts := map[string]int{}
+		for index := range queuedRuns {
+			counts[fmt.Sprintf("birch-%d", index)] = 1
+		}
+		maps.Copy(counts, changed)
+		return counts
+	}
+	started := calls(map[string]int{"birch-2": 2, "birch-3": 2})
+	done := calls(map[string]int{"birch-0": 0, "birch-1": 0, "birch-3": 2})
+	if count, err := slowJobs("birch", started, done, 2, true); count != 4 || err != nil {
+		t.Errorf("two cancelled and two abandoned jobs: %d interrupted, %v", count, err)
+	}
+	if _, err := slowJobs("birch", started, done, 1, true); err == nil {
+		t.Error("a job that never finished passes, though the old release did not cancel it")
+	}
+	if _, err := slowJobs("birch", started, done, 2, false); err == nil {
+		t.Error("a job that ran twice passes, though no run was abandoned")
+	}
+	if _, err := slowJobs("birch", calls(map[string]int{"birch-4": 0}), calls(map[string]int{"birch-4": 0}), 1, true); err == nil {
+		t.Error("a job that never started passes")
 	}
 }

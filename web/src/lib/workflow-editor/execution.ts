@@ -11,6 +11,7 @@ import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#li
 import { resolveDefinition } from './document';
 import { resolvedPorts } from './ports';
 import { formatTimestamp, statusLabel } from './run-words';
+import { localizeServerMessage } from './server-messages';
 
 export * from './run-words';
 
@@ -389,7 +390,7 @@ export function describeError(error: unknown): { sentence: string; node?: string
 		node = named[1].replace(/\\(["\\])/g, '$1');
 		sentence = sentence.slice(named[0].length);
 	}
-	return { sentence: sentence.replace(REFUSED_CALL_PREFIX, ''), ...(node ? { node } : {}) };
+	return { sentence: localizeServerMessage(sentence.replace(REFUSED_CALL_PREFIX, '')), ...(node ? { node } : {}) };
 }
 
 /** Why a finished run did not succeed, in the one line the editor has for it. */
@@ -419,11 +420,11 @@ function errorMessage(error: unknown, fallback: string = m.executions_run_failed
  * page; the API links one for no other mode. A timer wait says when it
  * resumes. Anything else waits on a call to its resume URL.
  */
-export type WaitingNotice = { kind: 'question'; question: string; url?: string } | { kind: 'approval'; approvalUrl: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
+export type WaitingNotice = { kind: 'question'; question: string; url?: string } | { kind: 'approval'; approvalUrl: string; resumeAt?: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
 
 export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string; waitingQuestion?: string }): WaitingNotice {
 	if (execution.waitingQuestion) return { kind: 'question', question: execution.waitingQuestion, url: execution.resumeUrl };
-	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl };
+	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl, ...(execution.resumeAt ? { resumeAt: execution.resumeAt } : {}) };
 	if (execution.resumeAt) return { kind: 'timer', resumeAt: execution.resumeAt };
 	return { kind: 'call' };
 }

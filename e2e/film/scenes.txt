@@ -1,1 +1,1 @@
-two customers|api monitoring|chat still|node view|orders run
+two customers|api monitoring|chat still|node view|orders run|approval page

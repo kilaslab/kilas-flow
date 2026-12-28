@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,6 +88,55 @@ func TestARunWithoutRoomHoldsUpNoOther(t *testing.T) {
 	if known := setup.service.PutBackForTest(); known != 0 {
 		t.Errorf("%d runs that are over are still known", known)
 	}
+}
+
+// A large input is read once there is memory for it. Every worker takes a run at once,
+// and what they read before they ask is counted nowhere.
+func TestALargeInputIsReadOnceThereIsRoom(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Input", "after test.count"))
+	other := setup.pool.Account()
+	other.Hold(50 * megabyte)
+	much := json.RawMessage(`{"text":"` + strings.Repeat("x", 3*megabyte) + `"}`)
+	var runs []string
+	for range 6 {
+		runs = append(runs, setup.queueWith(t, id, much))
+	}
+	setup.works(t, 4)
+	for began := time.Now(); setup.service.PutBackForTest() < len(runs); time.Sleep(time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatalf("%d of %d runs were put back", setup.service.PutBackForTest(), len(runs))
+		}
+	}
+	if read := setup.store.inputs.Load(); read != 0 {
+		t.Errorf("%d inputs were read without room for them", read)
+	}
+	other.Close()
+	for _, run := range runs {
+		setup.ends(t, run, 20*time.Second)
+		if record := setup.read(t, run); !strings.Contains(string(record.Output), fmt.Sprint(3*megabyte)) || len(record.Input) != len(much) {
+			t.Errorf("the run gave %.200s and is stored with %d bytes of input, want what its input is long", record.Output, len(record.Input))
+		}
+	}
+	// One goes back once more when others have grown while it read its input.
+	if read := setup.store.inputs.Load(); read < int64(len(runs)) || read > 3*int64(len(runs)) {
+		t.Errorf("%d inputs were read for %d runs, want each once and a few again", read, len(runs))
+	}
+	setup.idle(t)
+}
+
+// A read that the database does not answer is tried again, and not only once the lease
+// of the run is over.
+func TestALargeInputIsReadAgainAfterAnError(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.store.noInput.Store(2)
+	run := setup.queueWith(t, setup.save(t, chainOf("Input", "after test.count")), json.RawMessage(`{"text":"`+strings.Repeat("x", 3*megabyte)+`"}`))
+	setup.works(t, 1)
+	setup.ends(t, run, 10*time.Second)
+	if record := setup.read(t, run); record.Recovered || setup.store.inputs.Load() != 3 {
+		t.Errorf("the run was taken over = %t, its input read %d times, want 3 by one worker", record.Recovered, setup.store.inputs.Load())
+	}
+	setup.idle(t)
 }
 
 // Large runs that wait for memory keep every worker busy and leave their places. A small
@@ -312,32 +362,52 @@ func newSmallAndLarge(t *testing.T) (setup *limited, small, large string) {
 // Many runs that begin with little and then hold much could keep a large one waiting
 // for good. Once it has waited for a while they wait for it.
 func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
-	defer engine.RoomAfterForTest(time.Second)()
+	const roomAfter = time.Second
+	defer engine.RoomAfterForTest(roomAfter)()
 	setup := newLimited(t, 64*megabyte)
-	// At every moment one of these has its 3 MB.
-	setup.between = func(context.Context) error { time.Sleep(200 * time.Millisecond); return nil }
+	// Each of these keeps its 3 MB until the next one has its own, so that at every moment
+	// one has them, however slow the machine is. Once room may be made for the large run,
+	// the last of them ends too, in less time than is given to that at first.
+	var holding atomic.Int64
+	var over atomic.Bool
+	setup.between = func(ctx context.Context) error {
+		mine, began := holding.Add(1), time.Now()
+		for ctx.Err() == nil && !over.Load() && holding.Load() == mine && (setup.service.WaitedForRoomForTest() < roomAfter || time.Since(began) < roomAfter/4) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		return nil
+	}
 	grows, large := setup.save(t, chainOf("Grows", "some test.fill 3", "hold test.pause")), setup.save(t, chainOf("Large", "after test.little"))
 	setup.works(t, 4)
-	stop, stopped := make(chan struct{}), make(chan int)
+	stop, stopped, queued := make(chan struct{}), make(chan struct{}), 0
 	go func() {
-		queued := 0
+		defer close(stopped)
 		for ; ; queued++ {
 			select {
 			case <-stop:
-				stopped <- queued
 				return
 			case <-time.After(40 * time.Millisecond):
 				setup.queue(t, grows)
 			}
 		}
 	}()
-	time.Sleep(300 * time.Millisecond)
+	end := sync.OnceFunc(func() {
+		over.Store(true)
+		close(stop)
+		<-stopped
+	})
+	defer end()
+	for began := time.Now(); holding.Load() == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Since(began) > 15*time.Second {
+			t.Fatal("none of the others began")
+		}
+	}
 	_, much := largeInput(40_000)
 	run := setup.queueWith(t, large, much)
-	took := setup.ends(t, run, 15*time.Second)
-	close(stop)
-	t.Logf("it took %s, beside %d others", took, <-stopped)
-	if took < 500*time.Millisecond {
+	took := setup.ends(t, run, 30*time.Second)
+	end()
+	t.Logf("it took %s, beside %d others", took, queued)
+	if took < roomAfter {
 		t.Error("the run did not have to wait, so this test says little")
 	}
 	// All of them, or the next test on this database finds them in the queue.
@@ -465,7 +535,9 @@ func TestARunThatIsToldOfRoomGetsIt(t *testing.T) {
 // next, as at any other time.
 func TestARunWhoseWorkerEndsBeforePuttingItBackIsTakenOver(t *testing.T) {
 	setup := newLimited(t, 64*megabyte)
-	setup.lease = 200 * time.Millisecond
+	// An idle server looks four times a second, and takes over nothing after half a
+	// lease of silence.
+	setup.lease = time.Second
 	setup.serve(t, setup.pool, "ends")
 	var ran atomic.Int64
 	setup.between = func(context.Context) error { ran.Add(1); return nil }
@@ -527,10 +599,19 @@ func TestARunIsQueuedAfterItsTimeWasUp(t *testing.T) {
 	}
 	binding := repository.WebhookBinding{TenantID: setup.tenant.ID, WorkflowID: id, WorkflowVersionID: stored.ActiveVersion.ID, NodeID: "manual"}
 	for _, late := range []bool{false, true} {
-		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		// To store the run takes as long as it takes on this machine, so the sender of the
+		// late one goes when it is stored, not after a time.
+		limit := 100 * time.Millisecond
+		if late {
+			limit = time.Minute
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), limit)
 		setup.store.queued = func(stored bool) error {
 			if stored != late {
 				return nil
+			}
+			if late {
+				cancel()
 			}
 			<-ctx.Done()
 			return errors.New("interrupted")

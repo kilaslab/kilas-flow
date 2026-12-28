@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"time"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -213,13 +212,14 @@ func customDataText(value any) (string, error) {
 		return strconv.FormatInt(typed, 10), nil
 	case json.Number:
 		return typed.String(), nil
-	case time.Time:
-		return expression.DateText(typed), nil
 	case map[string]any:
 		return "", errors.New("is an object; save text, a number or a boolean")
 	case []any:
 		return "", errors.New("is a list; save text, a number or a boolean")
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at), nil
+		}
 		return "", fmt.Errorf("is a %T; save text, a number or a boolean", value)
 	}
 }

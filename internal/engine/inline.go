@@ -87,10 +87,8 @@ type InlineOptions struct {
 
 type inlineRuns struct {
 	options     InlineOptions
-	places      *fastSlots
 	recorder    *fastRecorder
 	leases      *inlineLeases
-	compiled    *freshcache.Cache[fastVersion]
 	variables   *freshcache.Cache[map[string]any]
 	credentials *freshcache.Cache[Credential]
 	// unstored counts the runs that are in memory only.
@@ -115,15 +113,15 @@ func (service *Service) EnableInline(options InlineOptions) error {
 		return err
 	}
 	inline := &inlineRuns{
-		options: options, places: newFastSlots(options.Concurrency),
+		options:     options,
 		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		leases:      newInlineLeases(store, service.workerID+"/"+owner, service.leaseDurationOrDefault(), service.pollIntervalOrDefault(), service.log.Debug),
-		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
 	inline.recorder.refused = service.failRefused
-	service.inline = inline
+	service.inline, service.places = inline, newFastSlots(options.Concurrency)
+	service.places.maxOut = service.waitingRuns
 	return nil
 }
 
@@ -177,11 +175,11 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
 		Input: payload.Text,
 	}
-	version, err := service.cachedVersion(ctx, inline.compiled, record)
+	version, err := service.cachedVersion(ctx, record)
 	if err != nil {
 		return nil, err
 	}
-	if version.pauses {
+	if version.mayPause(binding.NodeID) {
 		return nil, ErrNotInline
 	}
 	runCtx, finish, ok := service.lifecycle.enter(&service.workers)
@@ -192,14 +190,15 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if accepted {
 		wait = 0
 	}
-	if err := inline.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	if err := service.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
 		}
 		return nil, err
 	}
-	place := inline.places.placeOf(binding.TenantID, binding.WorkflowID)
+	place := service.places.placeOf(binding.TenantID, binding.WorkflowID)
+	place.text = len(record.Input)
 	release := func() {
 		place.free()
 		finish()
@@ -221,6 +220,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	run := &inlineRun{service: service, record: record, accepted: accepted,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
+	runCtx = storesUntil(runCtx, nil)
 	cancellable, cancel := context.WithCancel(runmemory.With(runCtx, account))
 	run.cancel = cancel
 	if accepted {
@@ -236,6 +236,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !run.stored {
 		service.unwritten.add(run.FastRun, record.TenantID)
 	}
+	service.months.started(record.TenantID)
 	go run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, func() {
 		account.Close()
 		release()
@@ -300,6 +301,20 @@ func (run *inlineRun) refusal() error {
 	return run.notStored
 }
 
+func (run *inlineRun) isStored() bool {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return run.stored
+}
+
+// leave has a worker begin the run once its lease has run out. A caller that still
+// waits is answered from the row.
+func (run *inlineRun) leave() {
+	run.letGo()
+	run.parked = true
+	close(run.done)
+}
+
 // letGo ends what store began.
 func (run *inlineRun) letGo() {
 	run.service.activeMu.Lock()
@@ -325,6 +340,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 // work executes the run and hands its outcome over to be written.
 func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, place *runPlace, release func()) {
 	defer release()
+	ctx = place.with(ctx)
 	service := run.service
 	defer service.unwritten.handedOver(run.FastRun)
 	defer func() {
@@ -351,7 +367,7 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 	defer service.rescue(run.FastRun, run.record, func(record execution.Record) {
 		run.count()
 		if !run.stored {
-			service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Keep: true}, false, nil)
+			service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Keep: true}, false, nil, nil)
 			return
 		}
 		defer run.letGo()
@@ -383,6 +399,15 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 	if refused := run.refusal(); refused != nil {
 		result, runErr = Result{}, refused
 	}
+	if record := run.current(); hasNotBegun(record, runErr) {
+		if run.isStored() {
+			run.trace.drain()
+			run.cancel()
+			run.leave()
+			return
+		}
+		runErr = fmt.Errorf("%w: %w", ErrNotStored, runErr)
+	}
 	var suspended *SuspendError
 	if !visible && errors.As(runErr, &suspended) {
 		// Nothing in the workflow said it would wait. It is parked like a
@@ -399,6 +424,7 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 	if visible {
 		if runErr == nil || errorWorkflowID(version.document) == "" {
 			place.over(result.memory.large())
+			ctx = storesUntil(ctx, place.goAway)
 		}
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)
@@ -415,12 +441,17 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 		return Result{}, version.refused
 	}
 	item, counted, err := run.payload.input(ctx)
+	// The request may hold the run for long after its memory was given back.
+	run.payload = Payload{}
 	if err != nil {
 		return Result{}, err
 	}
 	request := service.newRequest(record, version.document, []string{record.WorkflowID}, resume, run.trace)
-	if request.Vars, err = service.inline.variables.Get(ctx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
-		return service.variablesFor(ctx, record.TenantID)
+	if err := service.beforeSteps(ctx, record, func() (err error) {
+		request.Vars, err = service.inline.variables.Get(ctx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
+			return service.variablesFor(ctx, record.TenantID)
+		})
+		return err
 	}); err != nil {
 		return Result{}, err
 	}
@@ -471,7 +502,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		close(run.done)
 	}
 	// One with much data keeps its place and its memory until it is written.
-	service.inline.recorder.addThen(ctx, finished, outcome.reports || result.memory.large(), nil)
+	service.inline.recorder.addThen(ctx, finished, outcome.reports || result.memory.large(), nil, nil)
 	service.unwritten.handedOver(run.FastRun)
 	if outcome.reports {
 		// The caller hears of a failure that somebody is told about once it is
@@ -494,7 +525,7 @@ func (run *inlineRun) refuse(ctx context.Context, cause error) {
 		return
 	}
 	record.LeaseOwner, record.Input = service.inline.leases.owner, nil
-	service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Withdrawn: true}, false, nil)
+	service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Withdrawn: true}, false, nil, nil)
 }
 
 // settleStored writes the outcome of a run that has a row, and only then acts
@@ -503,12 +534,13 @@ func (run *inlineRun) refuse(ctx context.Context, cause error) {
 func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome, finished repository.FinishedRun, place *runPlace) {
 	var status execution.Status
 	finished.Settled = &status
+	var taken func()
 	if !outcome.reports {
 		// Nothing of the workflow runs any more, so the next run need not wait
-		// for the write.
-		place.free()
+		// for the write, only for this one to have room in the backlog.
+		taken = place.free
 	}
-	if !run.service.inline.recorder.addThen(ctx, finished, true, run.letGo) || status == "" {
+	if !run.service.inline.recorder.addThen(ctx, finished, true, taken, run.letGo) || status == "" {
 		// Not this process's to tell. A caller still waiting is answered from
 		// the row, by whoever ends it.
 		run.parked = true

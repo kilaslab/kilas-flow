@@ -349,3 +349,36 @@ func TestClaimDeliveryRecordAnswersTheExpiryAndExtendOnlyLengthens(t *testing.T)
 		}
 	})
 }
+
+// Asking after a claim takes none, and an expired one or another tenant's is none.
+func TestDeliveryClaimedOnlyLooks(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := repository.NewWorkflowStore(db.DB)
+		claimed := func(tenantID, deliveryID string) bool {
+			t.Helper()
+			found, err := store.DeliveryClaimed(ctx, tenantID, "drv-look-route", deliveryID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return found
+		}
+		for range 2 {
+			if claimed("drv-look-a", "d-1") {
+				t.Error("a delivery nobody claimed is claimed")
+			}
+		}
+		for id, window := range map[string]time.Duration{"d-1": time.Minute, "d-old": time.Nanosecond} {
+			if _, first, err := store.ClaimDelivery(ctx, "drv-look-a", "drv-look-route", id, "exec-1", window); err != nil || !first {
+				t.Fatalf("ClaimDelivery() = %v, %v", first, err)
+			}
+		}
+		time.Sleep(2 * time.Millisecond)
+		if !claimed("drv-look-a", "d-1") {
+			t.Error("the claimed delivery is not found")
+		}
+		if claimed("drv-look-a", "d-old") || claimed("drv-look-b", "d-1") {
+			t.Error("an expired claim, or another tenant's, is found")
+		}
+	})
+}

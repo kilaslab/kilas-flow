@@ -79,6 +79,18 @@ Other mistakes also fail the node, with a message that names them. Examples are 
 function that does not exist, a node that has not run, and an `$env` name that is not
 set. The editor marks many of them, but you can still save and run the workflow.
 
+## Numbers written as text
+
+A form, a query and a CSV file give numbers as text. A setting for a number, such as the
+amount of a Wait, takes `"3"`, `"1.5"` and `"1e3"` as those numbers. `"3,5"` and `"1.500"`
+are not taken, as people read them in two ways. Say which you mean:
+
+```
+{{ $json.amount.replace(',', '.') }}   3,5 is three and a half
+{{ Number($json.amount) }}             1.500 is one and a half
+{{ $json.amount.replace('.', '') }}    1.500 is fifteen hundred
+```
+
 ## Dates
 
 `$now` and `$today` use the time zone in the workflow's settings, or the server's
@@ -100,8 +112,9 @@ Every workflow in every tenant can read what you export with this prefix. Put se
 
 ## What an expression can't do
 
-It computes one value. It cannot assign, declare a variable, loop, load a module, open a
-file or reach the network. Use an **IF** or **Switch** for a branch, a **Set** node to
+It computes one value. It cannot loop, change a variable, load a module, open a file or
+reach the network. Regular expressions, `new Date()` and `const` inside a function work, with
+[a few limits](/reference/expression-grammar/#syntax). Use an **IF** or **Switch** for a branch, a **Set** node to
 shape data, and a [Code node](/guides/code-javascript/) for a longer computation.
 
 What an AI model writes into `$fromAI('id')` is only text. If it writes

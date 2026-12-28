@@ -30,6 +30,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 )
 
 // HTTPPath is where the transport answers. One fixed path, the one the
@@ -271,6 +273,7 @@ func BearerToken(r *http.Request) (string, bool) {
 func (t *httpTransport) readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	limited := http.MaxBytesReader(w, r.Body, t.maxBody)
 	controller := http.NewResponseController(w)
+	inbound.Reads(r.Context())
 	if t.bodyTimeout > 0 {
 		// A writer that can't keep time is one in a test: the server's own can.
 		_ = controller.SetReadDeadline(time.Now().Add(t.bodyTimeout))

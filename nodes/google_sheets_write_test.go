@@ -1,10 +1,14 @@
 package nodes_test
 
 import (
+	"errors"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -72,6 +76,28 @@ func TestSheetsAppendWritesMappedValuesInHeaderOrder(t *testing.T) {
 	put := setup.fake.callsMatching(`^PUT `)[0]
 	if !strings.HasSuffix(put.Path, "'Sheet1'!6:7") || put.Query.Get("valueInputOption") != "USER_ENTERED" {
 		t.Errorf("write = %s %v, want rows 6 to 7 as USER_ENTERED", put.Path, put.Query)
+	}
+}
+
+// TestSheetsAppendKeepsTheRowsOfRunsThatOverlap: two forms sent in one second
+// are two runs that add a row each, and neither may write over the other.
+func TestSheetsAppendKeepsTheRowsOfRunsThatOverlap(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 100, sheetsRow("name"))
+	const runs = 8
+	var group sync.WaitGroup
+	for index := range runs {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			setup.run(t, sheetsParams("append", map[string]any{
+				"columns": columnsParam("defineBelow", map[string]any{"name": "run " + strconv.Itoa(index)}),
+			}), nil)
+		}()
+	}
+	group.Wait()
+	if rows := setup.fake.snapshot("Sheet1"); len(rows) != 1+runs {
+		t.Errorf("the sheet holds %d rows, want the heading and %d: %v", len(rows), runs, rows)
 	}
 }
 
@@ -517,5 +543,87 @@ func TestSheetsWritesInvalidateWhatWasRead(t *testing.T) {
 		sheetItems(map[string]any{}, map[string]any{}))
 	if got := setup.fake.snapshot("Sheet1"); len(got) != 7 {
 		t.Fatalf("rows = %d, want 7: %v", len(got), got)
+	}
+}
+
+func TestGoogleSheetsTouchesNoCellsForASpanThatComesToNothing(t *testing.T) {
+	// Made anew each time: the fake deletes in place.
+	rows := func() [][]any {
+		return [][]any{sheetsRow("a", "b"), sheetsRow(1.0, 2.0), sheetsRow(3.0, 4.0), sheetsRow(5.0, 6.0)}
+	}
+	found := map[string]any{"row_number": 3.0, "text": "3", "column": "B", "range": "A3:B3"}
+	for name, test := range map[string]struct {
+		operation  string
+		parameters map[string]any
+		says       string
+	}{
+		"start row":            {"delete", map[string]any{"startIndex": sheetsExpr("{{ $json.row_number }}")}, `"Start" came to nothing`},
+		"start row, a word":    {"delete", map[string]any{"startIndex": sheetsExpr("{{ $json.word }}")}, `"Start" must be a whole number, not "none"`},
+		"start row, a part":    {"delete", map[string]any{"startIndex": 2.5}, `"Start" must be a whole number, not "2.5"`},
+		"start row, two ways":  {"delete", map[string]any{"startIndex": "1.500"}, `"Start" must be a whole number, not "1.500"`},
+		"start row 0":          {"delete", map[string]any{"startIndex": sheetsExpr("{{ $json.zero }}")}, "the start row must be at least 1"},
+		"start row below 0":    {"delete", map[string]any{"startIndex": sheetsExpr("{{ $json.zero < 1 ? -1 : 1 }}")}, "the start row must be at least 1"},
+		"how many, 0":          {"delete", map[string]any{"startIndex": 3.0, "numberToDelete": sheetsExpr("{{ $json.zero }}")}, "must be at least 1"},
+		"how many, below 0":    {"delete", map[string]any{"startIndex": 3.0, "numberToDelete": "-2"}, "must be at least 1"},
+		"clear, how many, 0":   {"clear", map[string]any{"clear": "specificRows", "rowsToDelete": sheetsExpr("{{ $json.zero }}")}, "must be at least 1"},
+		"how many":             {"delete", map[string]any{"startIndex": 3.0, "numberToDelete": sheetsExpr("{{ $json.many }}")}, `"Number to delete" came to nothing`},
+		"start column":         {"delete", map[string]any{"toDelete": "columns", "startIndex": sheetsExpr("{{ $json.column }}")}, `"Start" came to nothing`},
+		"rows or columns":      {"delete", map[string]any{"toDelete": sheetsExpr("{{ $json.kind }}")}, `"Delete" came to nothing`},
+		"clear, start row":     {"clear", map[string]any{"clear": "specificRows", "startIndex": sheetsExpr("{{ $json.row_number }}")}, `"Start" came to nothing`},
+		"clear, how many rows": {"clear", map[string]any{"clear": "specificRows", "rowsToDelete": "many"}, `must be a whole number, not "many"`},
+		"clear, start column":  {"clear", map[string]any{"clear": "specificColumns", "startIndex": sheetsExpr("{{ $json.column }}")}, `"Start" came to nothing`},
+		"clear, range":         {"clear", map[string]any{"clear": "specificRange", "range": sheetsExpr("{{ $json.range }}")}, `"Range" came to nothing`},
+		"clear, range's rows":  {"clear", map[string]any{"clear": "specificRange", "range": sheetsExpr("A{{ $json.row_number }}:B{{ $json.row_number }}")}, `a part of "Range" came to nothing`},
+		"clear, range's end":   {"clear", map[string]any{"clear": "specificRange", "range": "A3:B{{ $json.row_number }}"}, `a part of "Range" came to nothing`},
+		"start row, a digit":   {"delete", map[string]any{"startIndex": sheetsExpr("1{{ $json.row_number }}")}, `a part of "Start" came to nothing`},
+		"clear, the header":    {"clear", map[string]any{"keepFirstRow": sheetsExpr("{{ $json.keep }}")}, `"Keep first row" came to nothing`},
+		"clear, the header, ?": {"clear", map[string]any{"keepFirstRow": sheetsExpr("{{ $json.keep || $json.word }}")}, `"Keep first row" must be true or false, not "none"`},
+		"another sheet":        {"delete", map[string]any{"startIndex": 3.0, "sheetName": sheetsLocator("name", sheetsExpr("{{ $json.word ? 'Sheet' + ($json.zero ? 1 : 2) : '' }}"))}, "item 1 names another sheet than item 0"},
+		"no sheet":             {"clear", map[string]any{"sheetName": sheetsLocator("name", sheetsExpr("{{ $json.row_number ? 'Sheet1' : '' }}"))}, "item 1: sheetName is empty"},
+		"clear, what":          {"clear", map[string]any{"clear": sheetsExpr("{{ $json.kind }}")}, `"Clear" came to nothing`},
+	} {
+		setup := newSheetsSetup(t)
+		setup.fake.addTab(5, "Sheet1", 5, rows()...)
+		// The first item is in order and the second is not: neither is touched.
+		first := map[string]any{"keep": true, "word": 3.0, "many": 1.0, "zero": 1.0, "kind": "rows"}
+		for key, value := range found {
+			first[key] = value
+		}
+		if test.operation == "clear" {
+			first["kind"] = "specificRows"
+		}
+		_, err := setup.runErr(sheetsParams(test.operation, test.parameters), sheetItems(first, map[string]any{"word": "none", "zero": 0.0}))
+		if err == nil || !strings.Contains(err.Error(), test.says) {
+			t.Errorf("%s: %v, want %s", name, err, test.says)
+		}
+		// Going on after an error makes no difference to the sheet.
+		setup.request.TolerateItemFailures = true
+		_, err = setup.runErr(sheetsParams(test.operation, test.parameters), sheetItems(first, map[string]any{"word": "none", "zero": 0.0}))
+		var batch *engine.BatchFailure
+		if !errors.As(err, &batch) {
+			t.Errorf("%s, on error continue: %v, want one failure for the step", name, err)
+		}
+		expectGrid(t, setup, rows()...)
+		if calls := setup.fake.callsMatching(`^POST `); len(calls) != 0 {
+			t.Errorf("%s: %d writes were sent", name, len(calls))
+		}
+	}
+
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(5, "Sheet1", 5, rows()...)
+	setup.run(t, sheetsParams("delete", map[string]any{"startIndex": sheetsExpr("{{ $json.text }}")}), sheetItems(found))
+	expectGrid(t, setup, sheetsRow("a", "b"), sheetsRow(1.0, 2.0), sheetsRow(5.0, 6.0))
+}
+
+func TestGoogleSheetsClearsWhatTheExpressionsSay(t *testing.T) {
+	for _, parameters := range map[string]map[string]any{
+		"a range in parts":            {"clear": "specificRange", "range": sheetsExpr("A{{ $json.row }}:B{{ $json.row }}")},
+		"an open end, one expression": {"clear": "specificRange", "range": sheetsExpr("{{ 'A2:B' + ($json.last || '') }}")},
+		"the header, as a text":       {"keepFirstRow": sheetsExpr("{{ $json.keep }}")},
+	} {
+		setup := newSheetsSetup(t)
+		setup.fake.addTab(5, "Sheet1", 5, sheetsRow("a", "b"), sheetsRow(1.0, 2.0))
+		setup.run(t, sheetsParams("clear", parameters), sheetItems(map[string]any{"row": 2.0, "keep": "true"}, map[string]any{"row": 2.0, "keep": "true"}))
+		expectGrid(t, setup, sheetsRow("a", "b"))
 	}
 }

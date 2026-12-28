@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -389,7 +390,8 @@ func requestOAuth2Token(ctx context.Context, httpClient *http.Client, check func
 	decoded, parseErr := decodeOAuth2Token(response.Header.Get("Content-Type"), body)
 	if response.StatusCode >= 300 {
 		if code := strings.TrimSpace(decoded.Error); oAuth2ErrorCode.MatchString(code) {
-			return nil, "", busyTokenEndpoint(response.StatusCode, fmt.Errorf("the token endpoint answered %d (%s)", response.StatusCode, code))
+			refusal := &tokenRefusal{code: code, reason: fmt.Sprintf("the token endpoint answered %d (%s)", response.StatusCode, code)}
+			return nil, "", busyTokenEndpoint(response.StatusCode, refusal)
 		}
 		return nil, "", busyTokenEndpoint(response.StatusCode, fmt.Errorf("the token endpoint answered %d", response.StatusCode))
 	}
@@ -399,7 +401,7 @@ func requestOAuth2Token(ctx context.Context, httpClient *http.Client, check func
 	if code := strings.TrimSpace(decoded.Error); code != "" {
 		// GitHub, among others, answers a refused exchange with 200.
 		if oAuth2ErrorCode.MatchString(code) {
-			return nil, "", fmt.Errorf("the token endpoint refused the request (%s)", code)
+			return nil, "", &tokenRefusal{code: code, reason: fmt.Sprintf("the token endpoint refused the request (%s)", code)}
 		}
 		return nil, "", fmt.Errorf("the token endpoint refused the request")
 	}
@@ -570,6 +572,20 @@ func ForgetStaleOAuth2Tokens(typeID string, stored, merged map[string]string) {
 			return
 		}
 	}
+}
+
+// tokenRefusal is a token endpoint's refusal that names an RFC 6749 error code.
+type tokenRefusal struct{ code, reason string }
+
+func (refusal *tokenRefusal) Error() string { return refusal.reason }
+
+// SignInEnded reports whether a refresh was refused because the sign-in itself
+// is over: it ran out, or the person took it back. Google ends one after seven
+// days while the app's consent screen is in Testing. Only signing in again
+// helps then.
+func SignInEnded(err error) bool {
+	var refusal *tokenRefusal
+	return errors.As(err, &refusal) && refusal.code == "invalid_grant"
 }
 
 // busyTokenEndpoint names an answer that says nothing about the credential: the

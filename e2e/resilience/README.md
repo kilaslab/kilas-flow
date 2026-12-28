@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-one ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-four ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -38,12 +38,13 @@ logs are in the directory the first line names.
 ## What is checked
 
 **Upgrade.** An installation of two workspaces is filled through 0.1.0's own
-API: users, keys, credentials, variables, data tables, about eighteen workflows
+API: users, keys, credentials, variables, data tables, about twenty workflows
 with their history, finished runs with files, and work that is queued, waiting
 or executing at the moment 0.1.0 stops. Then the new binary starts on it.
 
 - Everything the API and the tables showed before reads the same after.
-- Queued and waiting runs finish, each once.
+- Queued and waiting runs finish, each once, also those that wait for a
+  person's approval, answered after the upgrade or left until their limit.
 - Old webhook addresses, forms, chats, embed tokens, sessions, API keys,
   idempotency keys and schedules still work, and so does `flow-sdk` 0.1.0.
 - `-reseal-credentials` and `security.legacy_seals: refuse` work.
@@ -77,9 +78,14 @@ memory or calls than there is. Their runs fail and the server goes on.
 The memory scenarios give the server little memory for runs with much data
 (`execution.run_memory_mb`), and then more of those at once than fit: callers
 who ask for a large answer and never read it, runs that all hand much data to a
-script, and callers who all send a large body. The server keeps to its memory, a
+script, callers who all send a large body, and 30 large runs that start at the
+same moment. The server keeps to its memory, a
 run that finds none says so, nobody is told that a run failed that did not, and
-small runs are answered all the while. They read what
+small runs are answered all the while. How long one may take depends on the
+machine: 5 seconds, and what the machine needs for as many large runs as the
+server takes at once, but never more than 25, or 15 beside scripts. For the 30 runs only the server is judged,
+without its scripts: it has the settings of a 512 MB container there, but doesn't
+know of one, and so holds back no script. They read what
 the processes take from `/proc`, so they need Linux, and `memory-bodies` alone
 writes about 4 GB under `-work-dir`, which stay there.
 
@@ -87,6 +93,11 @@ writes about 4 GB under `-work-dir`, which stay there.
 writes, for longer than a lease lasts, with workers full of long runs. Nobody
 may take a run from a worker that could not renew its lease because the database
 was gone, so none of their steps happens twice.
+
+The scenarios `kill-waiting-runs` and `kill-waiting-runs-on-workers` start 150
+runs that call a service which takes ten seconds, and kill a server while at
+least 75 of them wait at once, where ten may work. Each run that was cut off
+begins again and ends.
 
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.

@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
@@ -26,7 +28,7 @@ import (
 // Descriptors (@hourly and friends) stay off. They are a second vocabulary for
 // things the five fields already say, and one of them — @reboot — has no
 // meaning at all for a stored schedule.
-var parser = cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+var parser = expressionParser{cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)}
 
 // ErrNeverFires reports a cron expression with no future occurrence, such as
 // "0 0 31 2 *" (February 31st never exists). It is repository.ErrNeverFires
@@ -116,6 +118,10 @@ func New(options Options) (*Service, error) {
 // to an hour — every five minutes, every thirty seconds — is left alone,
 // because there the repeated hour is simply an extra hour of running and
 // skipping an occurrence would be the bug.
+//
+// The night the clocks go forward it fires once too, at the moment they do:
+// 02:30 is then a time no clock shows, and a daily job whose night was left out
+// would be one its owner never hears about.
 func Next(expression string, after time.Time) (time.Time, error) {
 	schedule, err := parser.Parse(expression)
 	if err != nil {
@@ -134,6 +140,9 @@ func Next(expression string, after time.Time) (time.Time, error) {
 		// cannot spin.
 		for attempt := 0; attempt < 4 && sameWallClock(after, candidate, zone); attempt++ {
 			candidate = schedule.Next(candidate)
+		}
+		if skipped, found := skippedByTheClock(expression, after, zone); found && (candidate.IsZero() || skipped.Before(candidate)) {
+			candidate = skipped
 		}
 	}
 	// robfig/cron searches five years ahead before giving up, and answers
@@ -157,22 +166,40 @@ func sameWallClock(left, right time.Time, zone *time.Location) bool {
 	return left.In(zone).Format(wallClock) == right.In(zone).Format(wallClock)
 }
 
+// skippedByTheClock is when to run an occurrence the clocks jump over: the
+// moment they go forward. It reports false when the first occurrence after
+// `after` is a time the zone's clock does show, which is every night but one.
+func skippedByTheClock(expression string, after time.Time, zone *time.Location) (time.Time, bool) {
+	fields, err := parser.Parse(stripZonePrefix(expression))
+	if err != nil {
+		return time.Time{}, false
+	}
+	// Both are what a clock reads, written as if they were UTC, where every
+	// time of day exists.
+	from := after.In(zone)
+	wanted := fields.Next(time.Date(from.Year(), from.Month(), from.Day(), from.Hour(), from.Minute(), from.Second(), from.Nanosecond(), time.UTC))
+	if wanted.IsZero() {
+		return time.Time{}, false
+	}
+	nearest := time.Date(wanted.Year(), wanted.Month(), wanted.Day(), wanted.Hour(), wanted.Minute(), wanted.Second(), 0, zone)
+	shown := time.Date(nearest.Year(), nearest.Month(), nearest.Day(), nearest.Hour(), nearest.Minute(), nearest.Second(), 0, time.UTC)
+	if shown.Equal(wanted) {
+		return time.Time{}, false
+	}
+	// time.Date read the missing time with the offset from before the jump,
+	// which lands after it, or the other way round.
+	jump, end := nearest.ZoneBounds()
+	if shown.Before(wanted) {
+		jump = end
+	}
+	return jump, jump.After(after)
+}
+
 // zoneOf reads the zone a spec's TZ= prefix names, defaulting to UTC.
 func zoneOf(expression string) *time.Location {
-	trimmed := strings.TrimSpace(expression)
-	for _, prefix := range []string{"CRON_TZ=", "TZ="} {
-		if !strings.HasPrefix(trimmed, prefix) {
-			continue
-		}
-		rest := trimmed[len(prefix):]
-		name := rest
-		if space := strings.IndexAny(rest, " \t"); space >= 0 {
-			name = rest[:space]
-		}
-		if location, err := time.LoadLocation(name); err == nil {
-			return location
-		}
-		return time.UTC
+	name, _ := splitZone(expression)
+	if location, err := time.LoadLocation(name); err == nil {
+		return location
 	}
 	return time.UTC
 }
@@ -203,17 +230,25 @@ func FieldCount(expression string) int {
 // stripZonePrefix removes the TZ= or CRON_TZ= prefix robfig understands, so the
 // remaining fields can be counted.
 func stripZonePrefix(expression string) string {
+	_, fields := splitZone(expression)
+	return fields
+}
+
+// splitZone separates the zone a TZ= or CRON_TZ= prefix names from the fields
+// after it. The zone is empty when there is no prefix.
+func splitZone(expression string) (zone, fields string) {
 	trimmed := strings.TrimSpace(expression)
 	for _, prefix := range []string{"TZ=", "CRON_TZ="} {
-		if !strings.HasPrefix(trimmed, prefix) {
+		rest, prefixed := strings.CutPrefix(trimmed, prefix)
+		if !prefixed {
 			continue
 		}
-		if space := strings.IndexAny(trimmed, " \t"); space >= 0 {
-			return strings.TrimSpace(trimmed[space+1:])
+		if space := strings.IndexAny(rest, " \t"); space >= 0 {
+			return rest[:space], strings.TrimSpace(rest[space+1:])
 		}
-		return ""
+		return rest, ""
 	}
-	return trimmed
+	return "", trimmed
 }
 
 // InZone renders a cron expression with an explicit zone, which is the form
@@ -261,7 +296,12 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 		if item.Schedule.LastRunAt != nil {
 			dueAt = *item.Schedule.LastRunAt
 		}
-		payload, err := json.Marshal(TriggerItem(item.Schedule.ID, dueAt, item.Schedule.Timezone))
+		zone := item.Schedule.Timezone
+		if zone == "" {
+			// One made over the API names its zone in the expression.
+			zone, _ = splitZone(item.Schedule.Cron)
+		}
+		payload, err := json.Marshal(TriggerItem(item.Schedule.ID, dueAt, zone))
 		if err != nil {
 			return queued, fmt.Errorf("encode schedule payload: %w", err)
 		}
@@ -270,7 +310,11 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 		}, "schedule", item.Schedule.ID); err != nil {
 			// The due time was already advanced, so a queue failure loses this
 			// occurrence rather than firing it repeatedly. Logging keeps that
-			// visible instead of silent.
+			// visible instead of silent. A workspace that has used its runs for the
+			// month was logged once, when that happened.
+			if _, limited := errors.AsType[*execution.MonthlyLimitError](err); limited {
+				continue
+			}
 			service.logger.Error("queue scheduled execution", "schedule", item.Schedule.ID, "error", err)
 			continue
 		}

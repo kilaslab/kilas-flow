@@ -64,7 +64,7 @@ const groups = [
 	{ slug: 'executions', title: 'Executions', blurb: 'List, read, follow, cancel, retry and delete executions, and download their files.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'get-execution-binary', 'cancel-execution', 'retry-execution', 'reply-to-execution-chat', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. No operation returns a secret.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
 	{ slug: 'auth', title: 'Authentication and keys', blurb: 'The first account, sign-in, API keys and stream tickets.', operations: ['get-setup', 'create-owner', 'login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'get-app-request', 'answer-app-request', 'list-connected-apps', 'disconnect-app', 'create-stream-ticket'] },
-	{ slug: 'schedules', title: 'Schedules', blurb: 'Schedules that start a workflow.', intro: ['A cron you send here is read in UTC. To use another zone, start it with `TZ=Area/City`, for example `TZ=Asia/Jakarta 0 9 * * *`. `CRON_TZ=` works too, and the cron may have a field for seconds in front.', 'A **Schedule** node is different. Its cron is read in the workflow\u2019s `timezone` setting, then in the server\u2019s `execution.default_timezone`, and in UTC when neither is set. A schedule does not say which zone it uses.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
+	{ slug: 'schedules', title: 'Schedules', blurb: 'Schedules that start a workflow.', intro: ['A cron you send here is read in UTC. To use another zone, start it with `TZ=Area/City`, for example `TZ=Asia/Jakarta 0 9 * * *`. `CRON_TZ=` works too, and the cron may have a field for seconds in front.', 'A **Schedule** node is different. Its cron is read in the workflow\u2019s `timezone` setting, then in the server\u2019s `execution.default_timezone`, and in UTC when neither is set. The `cron` you get back starts with `TZ=` and that zone, unless it is UTC.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
 	{ slug: 'overview', title: 'Overview', blurb: 'The counts of a tenant in one request: workflows, schedules, credentials and the last day of executions.', operations: ['get-overview'] },
 	{ slug: 'usage', title: 'Usage', blurb: 'Executions, run time, node runs and model tokens of a tenant, for billing and quotas.', operations: ['get-usage'] },
 	{ slug: 'endpoints', title: 'Endpoints', blurb: 'The API endpoints of a tenant, their public addresses and the keys of their callers.', operations: ['list-endpoints', 'get-endpoints-openapi', 'get-endpoint-stats', 'list-endpoint-requests', 'list-endpoint-keys', 'create-endpoint-key', 'delete-endpoint-key'] },
@@ -801,7 +801,8 @@ function renderErrors(schemas) {
 			[
 				['`idempotency_key_reused`', '`409`', 'The `Idempotency-Key` was used for a different request.', 'Send a new key.'],
 				['`idempotency_key_in_flight`', '`409`', 'The first request with this key is still running.', 'Wait for `Retry-After`, and send the same key again.'],
-				['`active_workflow_limit_reached`', '`409`', 'The tenant has `limits.maxActiveWorkflows` active workflows. `value.limit` and `value.active` have the numbers.', 'Deactivate a workflow, or ask the operator to raise the [limit](/operate/tenants/#tenant-settings).']
+				['`active_workflow_limit_reached`', '`409`', 'The tenant has `limits.maxActiveWorkflows` active workflows. `value.limit` and `value.active` have the numbers.', 'Deactivate a workflow, or ask the operator to raise the [limit](/operate/tenants/#tenant-settings).'],
+				['`monthly_execution_limit_reached`', '`429`', 'The tenant has used the runs of `limits.maxExecutionsPerMonth`. `value.limit` and `value.used` have the numbers. A webhook, form, chat or endpoint has only `code` and `resetsAt`, beside `detail` and not in `value`.', 'Wait until `resetsAt`, or ask the operator to raise the [limit](/operate/tenants/#runs-per-month). There is no `Retry-After`.']
 			]
 		),
 		'[Idempotent requests](/guides/idempotency/) explains the first two. Publishing a version of an active workflow is never refused for the third.',
@@ -867,7 +868,7 @@ function renderEvents(schemas) {
 		'',
 		'Send the last `id` you got as the `Last-Event-ID` header, or as `?from=` where you cannot set a header. The stream goes on from there with the events the server still has. A comment every 20 seconds keeps an idle connection open.',
 		'',
-		'Stop reconnecting after an event that closes the stream. Events can be missed, and one with more than 1 MB of data comes without it, so read the result from `GET /api/v1/executions/{id}`.',
+		'Stop reconnecting after an event that closes the stream. Events can be missed, and one with more than 1 KB of data can come without it, with `dataOmitted` set, so read the result from `GET /api/v1/executions/{id}`.',
 		''
 	].join('\n');
 }

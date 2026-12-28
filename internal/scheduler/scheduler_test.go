@@ -1,6 +1,7 @@
 package scheduler_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
@@ -560,6 +562,35 @@ func TestASchedulePastDueSkipsForwardRatherThanBuildingABacklog(t *testing.T) {
 	}
 }
 
+// However long the outage, a schedule that came due fires once. One of every
+// minute that was off for three days fired nine times, once a tick, because the
+// skipping gave up after 512 steps and left the next run in the past.
+func TestALongOutageFiresAFrequentScheduleOnce(t *testing.T) {
+	setup := newScheduleFixture(t)
+	start := time.Date(2026, 9, 5, 10, 0, 7, 0, time.UTC)
+	due := start.Add(-72 * time.Hour).Truncate(time.Minute)
+	if _, err := setup.schedules.Create(context.Background(), setup.tenant, repository.Schedule{
+		WorkflowID: setup.workflow.ID, NodeID: "n1", Cron: "* * * * *", Active: true, NextRunAt: &due,
+	}); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	clock := &fixedClock{now: start}
+	var runs []queuedRun
+	service := newService(t, setup.schedules, clock, &runs)
+	for range 4 {
+		if _, err := service.Tick(context.Background()); err != nil {
+			t.Fatalf("Tick() error = %v", err)
+		}
+	}
+	if len(runs) != 1 {
+		t.Errorf("fired %d times after the outage, want once", len(runs))
+	}
+	clock.now = start.Add(time.Minute)
+	if queued, err := service.Tick(context.Background()); err != nil || queued != 1 {
+		t.Errorf("a minute later Tick() = (%d, %v), want the usual run", queued, err)
+	}
+}
+
 // A workflow that names no zone runs in the instance's zone, not in UTC.
 //
 // n8n keeps the zone on the workflow and resolves the DEFAULT sentinel — what
@@ -807,5 +838,72 @@ func TestAPanicWhileQueueingLosesThatScheduleAlone(t *testing.T) {
 	}
 	if queued, err := service.Tick(context.Background()); err != nil || queued != 1 || calls != 2 {
 		t.Errorf("Tick() = (%d, %v) after %d calls, want the second one queued", queued, err, calls)
+	}
+}
+
+// A workspace without runs left for the month passes over its due times. The engine
+// said so once, so the scheduler does not log each of them.
+func TestATimeWithoutRunsLeftIsPassedOverQuietly(t *testing.T) {
+	setup := newScheduleFixture(t)
+	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	if _, err := setup.schedules.Create(t.Context(), setup.tenant, repository.Schedule{WorkflowID: setup.workflow.ID, Cron: "0 * * * *", Active: true, NextRunAt: &start}); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	var refusal error = &execution.MonthlyLimitError{}
+	clock, queued := &fixedClock{now: start}, 0
+	service, err := scheduler.New(scheduler.Options{
+		Schedules: setup.schedules, Clock: clock, Logger: slog.New(slog.NewTextHandler(&log, nil)),
+		Queue: func(context.Context, string, string, string, string, json.RawMessage) error {
+			if refusal == nil {
+				queued++
+			}
+			return refusal
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if count, err := service.Tick(t.Context()); err != nil || count != 0 {
+			t.Fatalf("Tick() = %d, %v", count, err)
+		}
+		clock.Advance(time.Hour)
+	}
+	if log.Len() != 0 {
+		t.Errorf("logged %s", log.String())
+	}
+	refusal = nil
+	if count, err := service.Tick(t.Context()); err != nil || count != 1 || queued != 1 {
+		t.Errorf("the first time with runs left queued %d, %v; want its own run and none of those before", count, err)
+	}
+}
+
+// Crontab and n8n write Sunday as 0 or as 7.
+func TestSundayMayBeSeven(t *testing.T) {
+	t.Parallel()
+	saturday := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	for expression, same := range map[string]string{
+		"0 9 * * 7": "0 9 * * 0", "TZ=Asia/Jakarta 0 9 * * 7": "TZ=Asia/Jakarta 0 9 * * 0", "30 0 9 * * 7": "30 0 9 * * 0",
+		"0 9 * * 6-7": "0 9 * * 6,0", "0 9 * * 0-7": "0 9 * * *", "0 9 * * 1-7/2": "0 9 * * 1,3,5,0", "0 9 * * 3,7 ": "0 9 * * 3,0", "0 9 * * */7": "0 9 * * 0",
+	} {
+		got, want := saturday, saturday
+		for range 10 {
+			var gotErr, wantErr error
+			got, gotErr = scheduler.Next(expression, got)
+			want, wantErr = scheduler.Next(same, want)
+			if gotErr != nil || wantErr != nil || !got.Equal(want) {
+				t.Errorf("%q runs at %v (%v), want %v (%v) as %q", expression, got, gotErr, want, wantErr, same)
+				break
+			}
+		}
+	}
+	for _, expression := range []string{"0 9 * * 8", "0 9 * * 5-8", "0 9 * 7", "7", "", "0 9 7 7 9"} {
+		if at, err := scheduler.Next(expression, saturday); err == nil {
+			t.Errorf("%q runs at %v, want an error", expression, at)
+		}
+	}
+	if words, err := scheduler.Describe("0 9 * * 7", "en"); err != nil || words != "At 09:00, Sunday" {
+		t.Errorf("Describe() = %q, %v", words, err)
 	}
 }

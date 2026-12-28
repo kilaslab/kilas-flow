@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
@@ -158,6 +159,7 @@ func (body *RequestBody) arrive() error {
 		body.discard()
 		return refusedBodyFor(err)
 	}
+	inbound.Reads(body.ctx)
 	body.turn, body.began = true, time.Now()
 	return nil
 }

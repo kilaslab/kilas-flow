@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
+	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -380,7 +382,7 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	query := driveParams(nil)
 	if strings.HasPrefix(mime, "application/vnd.google-apps.") {
 		downloadURL += "/export"
-		query.Set("mimeType", "application/pdf")
+		query.Set("mimeType", driveExportType(ir, mime))
 	} else {
 		query.Set("alt", "media")
 	}
@@ -406,18 +408,30 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	if property == "" {
 		property = "data"
 	}
+	// Copies: the incoming item is also what the node before put out, and what
+	// another branch reads.
 	out := item
-	if out.JSON == nil {
-		out.JSON = map[string]any{}
-	}
-	for key, value := range meta {
-		out.JSON[key] = value
-	}
-	if out.Binary == nil {
-		out.Binary = map[string]workflow.BinaryRef{}
-	}
-	out.Binary[property] = reference
+	out.JSON = make(map[string]any, len(item.JSON)+len(meta))
+	maps.Copy(out.JSON, item.JSON)
+	maps.Copy(out.JSON, meta)
+	out.Binary = workflow.WithFile(item.Binary, property, reference)
 	return []workflow.Item{out}, nil
+}
+
+// driveExportType is the format a Google document is downloaded in: the one the
+// step names for its kind, as an n8n workflow does, or a PDF.
+func driveExportType(ir workflow.IRNode, mimeType string) string {
+	conversion := mapValue(mapValue(mapValue(ir.Parameters["options"])["googleFileConversion"])["conversion"])
+	key := map[string]string{
+		"application/vnd.google-apps.document":     "docsToFormat",
+		"application/vnd.google-apps.spreadsheet":  "sheetsToFormat",
+		"application/vnd.google-apps.presentation": "slidesToFormat",
+		"application/vnd.google-apps.drawing":      "drawingsToFormat",
+	}[mimeType]
+	if format := strings.TrimSpace(textValue(conversion[key], "")); format != "" {
+		return format
+	}
+	return "application/pdf"
 }
 
 func (executor *GoogleDriveExecutor) move(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
@@ -435,7 +449,18 @@ func (executor *GoogleDriveExecutor) move(ctx context.Context, ir workflow.IRNod
 	if destination == "" {
 		return nil, fmt.Errorf("node %q: folderId is required to move", ir.Name)
 	}
+	// A file has one parent, and Drive refuses a second: the move has to name
+	// the one it leaves. The item tells it only when it is that very file.
 	parents := stringList(item.JSON["parents"])
+	if len(parents) == 0 || textValue(item.JSON["id"], fileID) != fileID {
+		var file map[string]any
+		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodGet, driveAPIRoot+"/files/"+url.PathEscape(fileID),
+			driveParams(url.Values{"fields": []string{"parents"}}), nil, &file); err != nil {
+			return nil, err
+		}
+		parents = stringList(file["parents"])
+	}
+	parents = slices.DeleteFunc(parents, func(parent string) bool { return parent == destination })
 	query := driveParams(url.Values{"addParents": []string{destination}, "fields": []string{"id,name,parents,driveId"}})
 	if len(parents) > 0 {
 		query.Set("removeParents", strings.Join(parents, ","))
@@ -540,7 +565,7 @@ func (executor *GoogleDriveExecutor) createFromText(ctx context.Context, ir work
 	}
 	fileID := textValue(created["id"], "")
 	if fileID != "" && content != "" {
-		if err := executor.uploadMedia(ctx, ir, request, fileID, []byte(content)); err != nil {
+		if err := executor.uploadMedia(ctx, ir, request, fileID, "text/plain; charset=utf-8", []byte(content)); err != nil {
 			return nil, err
 		}
 	}
@@ -548,39 +573,26 @@ func (executor *GoogleDriveExecutor) createFromText(ctx context.Context, ir work
 }
 
 // uploadMedia writes a file's bytes through Drive's upload endpoint.
-func (executor *GoogleDriveExecutor) uploadMedia(ctx context.Context, ir workflow.IRNode, request engine.Request, fileID string, contents []byte) error {
+func (executor *GoogleDriveExecutor) uploadMedia(ctx context.Context, ir workflow.IRNode, request engine.Request, fileID, mediaType string, contents []byte) error {
 	query := driveParams(url.Values{"uploadType": []string{"media"}})
-	_, _, err := executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveUploadAPIRoot+"/files/"+url.PathEscape(fileID), query, contents)
+	_, _, err := executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, driveUploadAPIRoot+"/files/"+url.PathEscape(fileID), query, googleMedia{mediaType: mediaType, contents: contents})
 	return err
 }
 
 func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	property := textValue(ir.Parameters["binaryPropertyName"], textValue(ir.Parameters["inputDataFieldName"], "data"))
-	if property == "" {
-		property = "data"
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	reference, contents, err := driveInputFile(ctx, &files, ir, item, request)
+	if err != nil {
+		return nil, err
 	}
-	if item.Binary == nil || item.Binary[property].ID == "" {
-		return nil, fmt.Errorf("node %q: incoming item has no binary property %q", ir.Name, property)
-	}
-	if request.Binaries == nil {
-		return nil, fmt.Errorf("node %q: binary storage is not configured", ir.Name)
-	}
-	contents, readErr := func() ([]byte, error) {
-		body, _, err := request.Binaries.Get(item.Binary[property].ID)
-		if err != nil {
-			return nil, err
-		}
-		defer body.Close()
-		return io.ReadAll(body)
-	}()
-	if readErr != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, readErr)
-	}
-	name := strings.TrimSpace(textValue(ir.Parameters["name"], item.Binary[property].FileName))
+	name := strings.TrimSpace(textValue(ir.Parameters["name"], reference.FileName))
 	if name == "" {
 		name = "upload.bin"
 	}
-	meta := map[string]any{"name": name}
+	// The type goes with the file, or Drive keeps a picture or a PDF as a file
+	// of no kind, which it neither shows nor searches.
+	meta := map[string]any{"name": name, "mimeType": driveFileType(reference)}
 	if folder := driveParentID(ir, item); folder != "" {
 		meta["parents"] = []string{folder}
 	}
@@ -589,11 +601,55 @@ func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRN
 		return nil, err
 	}
 	if fileID := textValue(created["id"], ""); fileID != "" {
-		if err := executor.uploadMedia(ctx, ir, request, fileID, contents); err != nil {
+		if err := executor.uploadMedia(ctx, ir, request, fileID, driveMediaType(reference), contents); err != nil {
 			return nil, err
 		}
 	}
 	return []workflow.Item{{JSON: created, Paired: item.Paired}}, nil
+}
+
+func driveMediaType(reference workflow.BinaryRef) string {
+	if reference.MediaType == "" {
+		return "application/octet-stream"
+	}
+	return reference.MediaType
+}
+
+// driveFileType is the type Drive files the upload under, which takes no
+// parameters such as a charset.
+func driveFileType(reference workflow.BinaryRef) string {
+	mediaType, _, _ := strings.Cut(driveMediaType(reference), ";")
+	return strings.TrimSpace(mediaType)
+}
+
+// driveInputFile reads the item's file that an upload or an update sends. The
+// caller releases files once the bytes are sent.
+func driveInputFile(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, item workflow.Item, request engine.Request) (workflow.BinaryRef, []byte, error) {
+	property := textValue(ir.Parameters["binaryPropertyName"], textValue(ir.Parameters["inputDataFieldName"], "data"))
+	if property == "" {
+		property = "data"
+	}
+	if item.Binary == nil || item.Binary[property].ID == "" {
+		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: incoming item has no binary property %q", ir.Name, property)
+	}
+	if request.Binaries == nil {
+		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: binary storage is not configured", ir.Name)
+	}
+	if err := files.Hold(ctx, request.Binaries, 1, math.MaxInt64, item.Binary[property]); err != nil {
+		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	contents, readErr := func() ([]byte, error) {
+		body, stored, err := request.Binaries.Get(item.Binary[property].ID)
+		if err != nil {
+			return nil, err
+		}
+		defer body.Close()
+		return readWhole(body, stored.Size, math.MaxInt64-1)
+	}()
+	if readErr != nil {
+		return workflow.BinaryRef{}, nil, fmt.Errorf("node %q: %w", ir.Name, readErr)
+	}
+	return item.Binary[property], contents, nil
 }
 
 func (executor *GoogleDriveExecutor) share(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
@@ -605,6 +661,9 @@ func (executor *GoogleDriveExecutor) share(ctx context.Context, ir workflow.IRNo
 		return nil, fmt.Errorf("node %q: name the file or folder to share", ir.Name)
 	}
 	permissions, _ := ir.Parameters["permissions"].(map[string]any)
+	if imported := mapValue(mapValue(ir.Parameters["permissionsUi"])["permissionsValues"]); len(permissions) == 0 && imported != nil {
+		permissions = imported
+	}
 	role := textValue(permissions["role"], textValue(ir.Parameters["role"], "reader"))
 	kind := textValue(permissions["type"], textValue(ir.Parameters["type"], "user"))
 	email := textValue(permissions["emailAddress"], textValue(ir.Parameters["emailAddress"], ""))
@@ -627,8 +686,22 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 	if fileID == "" {
 		return nil, fmt.Errorf("node %q: fileId is required to update", ir.Name)
 	}
+	if boolValue(ir.Parameters["changeFileContent"]) {
+		var files engine.HeldFiles
+		defer files.Release(ctx)
+		reference, contents, err := driveInputFile(ctx, &files, ir, item, request)
+		if err != nil {
+			return nil, err
+		}
+		if err := executor.uploadMedia(ctx, ir, request, fileID, driveMediaType(reference), contents); err != nil {
+			return nil, err
+		}
+		files.Release(ctx)
+	}
 	body := map[string]any{}
-	if name := strings.TrimSpace(textValue(ir.Parameters["name"], "")); name != "" {
+	// newUpdatedFileName and changeFileContent are how an imported workflow
+	// writes them.
+	if name := strings.TrimSpace(textValue(ir.Parameters["name"], textValue(ir.Parameters["newUpdatedFileName"], ""))); name != "" {
 		body["name"] = name
 	}
 	var payload map[string]any
@@ -829,7 +902,7 @@ type GoogleDrivePoller struct {
 
 // NewGoogleDrivePoller builds the Drive trigger poll handler.
 func NewGoogleDrivePoller(policy safehttp.Policy) *GoogleDrivePoller {
-	return &GoogleDrivePoller{google: NewGoogleClient(policy)}
+	return &GoogleDrivePoller{google: newGooglePollClient(policy)}
 }
 
 type drivePollCursor struct {

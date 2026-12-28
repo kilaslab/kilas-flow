@@ -30,6 +30,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
+	"github.com/kilaslab/kilas-flow/internal/inbound"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -112,6 +113,9 @@ type Deps struct {
 	NotificationLog handlers.DeliveryLog
 	// Datastores is the row store. A nil engine disables the endpoints.
 	Datastores *datastore.Engine
+	// ImportMemory is what the files being imported into data tables may take
+	// together, or 0 for no limit.
+	ImportMemory int64
 	// Webhook serves the reserved /webhook prefix. A nil handler keeps the
 	// prefix answering "not implemented" rather than falling through to the SPA.
 	Webhook http.Handler
@@ -256,7 +260,15 @@ type Deps struct {
 	SupabaseIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
+	// ReceiveBuffer is how many bytes a connection may have received that nobody has read
+	// (see inbound.Bound). Zero leaves that to the system.
+	ReceiveBuffer int
 }
+
+// maxRequestHead is how much a request's address and headers may be together. They are
+// read before anything is known of the caller, so a small server has to have room for
+// those of many.
+const maxRequestHead = 64 << 10
 
 // Server owns the HTTP listener and the route tree.
 type Server struct {
@@ -338,6 +350,11 @@ func NewServer(deps Deps) *Server {
 		router.Use(requireSignInInDocument(deps.SignIn))
 	}
 	api := humachi.New(router, openAPIConfig(deps, documentsSignIn))
+	// The operations read their bodies at once, and the sign-in was checked by then.
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		inbound.Reads(ctx.Context())
+		next(ctx)
+	})
 
 	registerRoutes(router, api, deps)
 
@@ -355,6 +372,10 @@ func NewServer(deps Deps) *Server {
 		// ones a router middleware answers itself.
 		Handler:           shutdown.Release(stopping, router),
 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
+		MaxHeaderBytes:    maxRequestHead,
+	}
+	if deps.ReceiveBuffer > 0 {
+		inbound.Bound(srv.http, deps.ReceiveBuffer)
 	}
 
 	return srv

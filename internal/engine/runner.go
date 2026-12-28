@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
@@ -1615,7 +1616,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 // still owes the items after the one that waited and holds what the items
 // before it produced; partial carries both, and without it they would vanish
 // from the run silently. Nil for a node that runs its items as one invocation.
-func suspendWithCheckpoint(suspended *SuspendError, node workflow.IRNode, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
+func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node workflow.IRNode, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
 	checkpoint := snapshotCheckpoint(node.ID, suspended.Mode, input, attempt, state, request)
 	checkpoint.StaticData = request.StaticData.carried()
 	checkpoint.Partial = partial
@@ -1631,6 +1632,10 @@ func suspendWithCheckpoint(suspended *SuspendError, node workflow.IRNode, input 
 	if err := state.memory.pause(&checkpoint); err != nil {
 		state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed"}, request)
 		return nil, nodeFailure(node, err)
+	}
+	// Turned away above, the run may start again. From here on it is kept as it is.
+	if err := request.Effects(ctx); err != nil {
+		return nil, err
 	}
 	raw, err := marshalCheckpoint(checkpoint)
 	if err != nil {
@@ -2039,7 +2044,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	input := invocation.input
 	if settingBool(node.Settings, "executeOnce") {
 		// Execute Once means the node sees the first item, not the batch.
-		input = firstItemOnly(input)
+		input = firstItemOnly(graph, node.ID, input)
 	}
 	if node.Definition.Transaction {
 		return nil, runner.runTransaction(ctx, graph, request, state, node, input, policy, started)
@@ -2057,7 +2062,7 @@ func (state *runState) otherEnds(graph preparedGraph, nodeID string) func() int6
 		size := int64(0)
 		for ended, output := range state.result.Output {
 			if ended != nodeID {
-				size += outputRoom(output)
+				size += state.memory.roomOf(output)
 			}
 		}
 		return size
@@ -2091,7 +2096,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 		return nil, err
 	}
 	if suspended != nil {
-		return suspendWithCheckpoint(suspended, node, input, attempt, state, request, nil, capture)
+		return suspendWithCheckpoint(ctx, suspended, node, input, attempt, state, request, nil, capture)
 	}
 	if cause != nil {
 		// A whole-batch node that ran its items one at a time and says which
@@ -2250,6 +2255,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 			}
 		}
 		step.End()
+		awaiting.Kept(ctx)
 		err = secrets.scrub(err)
 		if refused := state.memory.turnedAway(); refused != nil {
 			output, err = nil, refused
@@ -2401,7 +2407,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 					partial.Error = firstCause.Error()
 				}
 			}
-			return suspendWithCheckpoint(suspended, node, itemInput, attempt, state, request, partial, capture)
+			return suspendWithCheckpoint(ctx, suspended, node, itemInput, attempt, state, request, partial, capture)
 		}
 		// Every try but the last left a row of its own.
 		capture.retried += max(attempt, 1) - 1
@@ -2588,19 +2594,17 @@ func (state *runState) withEmptyItem(node workflow.IRNode, sources []workflow.IR
 	output[0] = []workflow.Item{{JSON: map[string]any{}, Paired: state.lineageOf(node, sources, 0, from)}}
 }
 
-// firstItemOnly is Execute Once: the node sees the first item of its main input
-// rather than the batch.
-func firstItemOnly(input workflow.NodeInput) workflow.NodeInput {
-	items := input[mainPortName]
-	if len(items) <= 1 {
-		return input
+// firstItemOnly is Execute Once: the node sees the first item of each main input
+// rather than the batch. What configures it, such as the tools of an agent, is no
+// batch and stays whole.
+func firstItemOnly(graph preparedGraph, nodeID string, input workflow.NodeInput) workflow.NodeInput {
+	first := maps.Clone(input)
+	for _, edge := range graph.incoming[nodeID] {
+		if items := input[edge.Target.Port]; edge.Kind == workflow.ConnectionMain && len(items) > 1 {
+			first[edge.Target.Port] = items[:1]
+		}
 	}
-	truncated := make(workflow.NodeInput, len(input))
-	for port, portItems := range input {
-		truncated[port] = portItems
-	}
-	truncated[mainPortName] = items[:1]
-	return truncated
+	return first
 }
 
 // The two ports a loop node declares, named as the node declares them.
@@ -2883,7 +2887,7 @@ func nodeContext(parent context.Context, node workflow.IRNode) (context.Context,
 		return parent, func() {}, 0, nil
 	}
 	timeout := time.Duration(seconds * float64(time.Second))
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := awaiting.Limit(parent, timeout)
 	return ctx, cancel, timeout, nil
 }
 
@@ -3166,13 +3170,7 @@ func cloneItems(items []workflow.Item) []workflow.Item {
 // the kind of failure that stays invisible until one specific graph shape hits
 // it.
 func cloneItem(item workflow.Item) workflow.Item {
-	cloned := workflow.Item{JSON: cloneMap(item.JSON)}
-	if item.Binary != nil {
-		cloned.Binary = make(map[string]workflow.BinaryRef, len(item.Binary))
-		for key, value := range item.Binary {
-			cloned.Binary[key] = value
-		}
-	}
+	cloned := workflow.Item{JSON: cloneMap(item.JSON), Binary: item.Binary}
 	if item.Paired != nil {
 		paired := *item.Paired
 		cloned.Paired = &paired
@@ -3340,17 +3338,7 @@ func retryPolicy(settings map[string]any) retry {
 // sleepBetweenAttempts waits, and reports false when the execution was
 // cancelled instead — a retry loop must not outlive the run it belongs to.
 func sleepBetweenAttempts(ctx context.Context, wait time.Duration) bool {
-	if wait <= 0 {
-		return ctx.Err() == nil
-	}
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+	return awaiting.Pause(ctx, wait) == nil
 }
 
 // ErrorItemKey is the field a tolerated failure writes on each item it emits.

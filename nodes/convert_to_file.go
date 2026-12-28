@@ -208,10 +208,7 @@ func executeConvertToFile(ctx context.Context, ir workflow.IRNode, input workflo
 		if built.JSON == nil {
 			built.JSON = map[string]any{}
 		}
-		if built.Binary == nil {
-			built.Binary = map[string]workflow.BinaryRef{}
-		}
-		built.Binary[property] = reference
+		built.Binary = workflow.WithFile(built.Binary, property, reference)
 		out = append(out, built)
 	}
 	return workflow.NodeOutput{out}, nil
@@ -295,13 +292,16 @@ func convertItemToFile(operation string, parameters map[string]any, item workflo
 }
 
 func sourceString(parameters map[string]any, item workflow.Item) (string, error) {
-	property := strings.TrimSpace(textValue(parameters["sourceProperty"], ""))
+	property := fieldName(textValue(parameters["sourceProperty"], ""), []workflow.Item{item})
 	if property == "" {
 		return "", fmt.Errorf("a source property is required")
 	}
 	value, found := lookupPath(item.JSON, property)
 	if !found {
 		return "", fmt.Errorf("the item has no field %q", property)
+	}
+	if at, isDate := expression.DateOf(value); isDate {
+		return expression.DateText(at), nil
 	}
 	text, isText := value.(string)
 	if !isText {

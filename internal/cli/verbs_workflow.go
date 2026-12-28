@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -1343,9 +1344,12 @@ func readDocument(files localFiles, path string, stdin io.Reader) ([]byte, error
 	if err != nil {
 		return nil, usageError("could not read the document from %s: %v", path, err)
 	}
+	// Windows editors and PowerShell begin a UTF-8 file with this mark, which
+	// the dashboard's import passes over as well.
+	raw = bytes.TrimPrefix(raw, []byte("\ufeff"))
 
 	if !json.Valid(raw) {
-		return nil, usageError("the document read from %s is not valid JSON", path)
+		return nil, usageError("the document read from %s is not valid JSON%s", path, notJSON(raw))
 	}
 
 	return raw, nil

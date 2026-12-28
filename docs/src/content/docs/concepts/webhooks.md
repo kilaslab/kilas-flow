@@ -242,6 +242,7 @@ The first two settings are on the node, the others under its *Options*.
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
+| Address and headers together | 64 KiB | fixed |
 | Request with files, with *Receive files* on, or to a form with a File field | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
@@ -253,8 +254,10 @@ The first two settings are on the node, the others under its *Options*.
 | `404` | The route is unknown, the workflow is not active, or the method is wrong. The answer is the same for all three. | Check the address, the method and that the workflow is active. |
 | `408` | A large body arrived too slowly. Nothing ran. | Send it again. |
 | `413` | The body is too large, or holds too many values for the server's memory. | Send less, or raise the limit. |
+| `431` | The address and the headers are too large. | Send the data in the body. |
 | `429` with `Retry-After` | The tenant is over its rate limit, or its queue is full. Nothing was stored. | Send it again later. |
-| `503` with `Retry-After` | The server was stopping, could not reach its database, or had too many [large requests](/operate/limits/#runs-with-much-data) to read. Nothing ran. | Send it again. |
+| `429` with `code` `monthly_execution_limit_reached` | The tenant has used its [runs for the month](/operate/tenants/#runs-per-month). Nothing was stored. | Stop until the month ends or the limit is raised. |
+| `503` with `Retry-After` | The server was stopping, could not reach its database, had no disk space left for it, or had too many [large requests](/operate/limits/#runs-with-much-data) to read. Nothing ran. | Send it again. |
 | `503` with `Retry-After`, too busy | The server was too busy to queue the run within 5 seconds. Very likely nothing ran. | Send it again, with a delivery id if a second run would do harm. |
 | `503` without `Retry-After` | The server stopped while the caller waited for the answer. | Check the run first. A second delivery can run the work twice, unless it carries a delivery id. |
 | `504` | The run took longer than the wait. It goes on. | Answer immediately, or earlier with a Respond to Webhook node. |
@@ -495,7 +498,7 @@ Point the client at the trigger's webhook address. *Authentication* is None, Bea
 auth (an `httpBearerAuth` credential) or Header auth (`httpHeaderAuth`). The [limits and
 refusals](#limits-and-refusals) of a webhook hold here too.
 
-The address speaks MCP's **Streamable HTTP**, revisions 2025-03-26 to 2025-11-25, and
+The address speaks MCP's **Streamable HTTP**, revisions 2024-11-05 to 2025-11-25, and
 keeps no session. The older HTTP+SSE transport is not supported, so a `GET` answers
 `405`.
 

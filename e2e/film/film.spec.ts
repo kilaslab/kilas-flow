@@ -442,3 +442,41 @@ test('api reference', async ({ page }) => {
 		await api.server.close();
 	}
 });
+
+// Not for the site: how a run that waits on an approval with a time limit looks.
+test('approval page', async ({ page, kf }) => {
+	const workflow = await createWorkflow(kf.baseURL, {
+		schemaVersion: 1,
+		name: 'Refund approval',
+		nodes: [
+			node('start', 'Manual Trigger', 'manual', 0, 0),
+			node('ask', 'Manager approves', 'wait', 280, 0, { resume: 'form', limitWaitTime: true, limitType: 'afterTimeInterval', limitAmount: 2, limitUnit: 'hours' }),
+			node('after', 'Refund', 'set', 560, 0, { mode: 'raw', jsonOutput: expr('{{ { approved: $json.approved } }}') })
+		],
+		connections: [wire('start', 'main', 'ask'), wire('ask', 'main', 'after')],
+		settings: {}
+	});
+	const api = async (method: string, path: string, body?: unknown) =>
+		(await fetch(`${kf.baseURL}/api/v1${path}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })).json();
+	const run = await api('POST', `/workflows/${workflow.id}/run`, {});
+	let state: any;
+	for (let i = 0; i < 40; i += 1) {
+		state = await api('GET', `/executions/${run.id}`);
+		if (state.status === 'waiting') break;
+		await sleep(250);
+	}
+	console.log(`FILM approval ${state.status} ${Boolean(state.approvalUrl)}`);
+	await page.goto(`${kf.baseURL}/executions/${run.id}`);
+	await settle(page, 1500);
+	await still(page, 'approval-run');
+	await page.goto(new URL(state.approvalUrl, kf.baseURL).toString());
+	await settle(page, 1500);
+	await still(page, 'approval-page');
+	await page.getByRole('button', { name: 'Approve' }).click();
+	await settle(page, 1200);
+	await still(page, 'approval-done');
+	await page.goto(`${kf.baseURL}/executions/${run.id}`);
+	await settle(page, 1500);
+	await still(page, 'approval-after');
+	console.log(`FILM approval after ${JSON.stringify((await api('GET', `/executions/${run.id}`)).output)}`);
+});

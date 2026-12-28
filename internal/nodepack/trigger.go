@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -696,16 +695,11 @@ func (executor *TriggerExecutor) attachMedia(
 	}
 	// The reference, never the bytes. The payload does not enter the item, the
 	// execution record or a log line.
-	// A map of its own: the run's input may be shared.
-	item.Binary = maps.Clone(item.Binary)
-	if item.Binary == nil {
-		item.Binary = map[string]workflow.BinaryRef{}
-	}
 	property := media.Property
 	if property == "" {
 		property = "data"
 	}
-	item.Binary[property] = reference
+	item.Binary = workflow.WithFile(item.Binary, property, reference)
 	return nil
 }
 

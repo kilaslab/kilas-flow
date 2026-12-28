@@ -107,6 +107,64 @@ func TestIdleWorkersGiveWayToLargeRuns(t *testing.T) {
 	}
 }
 
+// Scripts that wait for memory begin in the order they came. One that comes just as
+// there is room again used to go before those that had waited.
+func TestScriptsThatWaitForMemoryBeginInOrder(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 4})
+	runmemory.Container(100 * mb)
+	t.Cleanup(func() { runmemory.Container(0) })
+	places := map[string]*place{}
+	begins := func(name string) bool {
+		if places[name] == nil {
+			places[name] = &place{pool: pool.Pool}
+		}
+		return pool.running.begin(places[name], time.Minute) == nil
+	}
+	if !begins("a") {
+		t.Fatal("the only script does not begin")
+	}
+	next := pool.running.begin(&place{pool: pool.Pool}, 0)
+	pool.running.giveUp(pool.running.line[0]) // It was cancelled.
+	select {
+	case <-next:
+	default:
+		t.Error("nobody is told that one has left the line")
+	}
+	if begins("b") || begins("c") {
+		t.Fatal("two begin beside a script that takes all the memory")
+	}
+	pool.running.end(places["a"])
+	if begins("d") {
+		t.Error("one begins before the first in line")
+	}
+	next = pool.running.begin(places["c"], time.Minute)
+	if next == nil {
+		t.Fatal("the second in line begins before the first")
+	}
+	if !begins("b") {
+		t.Error("the first in line does not begin")
+	}
+	select {
+	case <-next:
+		t.Error("the next one looks again before the memory of the first one's process shows")
+	default:
+	}
+	// It comes back after it gave its place up for memory of its own.
+	pool.running.end(places["b"])
+	places["b"].begun = true
+	if !begins("b") {
+		t.Error("a script that has begun waits in line")
+	}
+	pool.running.end(places["b"])
+	pool.running.giveUp(places["c"])
+	if !begins("d") {
+		t.Error("the next one waits for one that gave up")
+	}
+	if left := len(pool.running.line); left != 0 {
+		t.Errorf("%d are still in line", left)
+	}
+}
+
 // A script that begins beside another needs room for what both may come to hold. One
 // that has run for a while without taking it no longer keeps others out.
 func TestAScriptBeginsOnceThereIsRoomForIt(t *testing.T) {
@@ -217,6 +275,47 @@ func TestTheOnlyScriptWaitsForLargeRunsForAWhile(t *testing.T) {
 				t.Errorf("it came back after %v", took)
 			}
 		})
+	}
+}
+
+// The only script of the only run that holds data does not wait: nobody gives anything
+// back. Once another run holds some it waits, also where that begins meanwhile.
+func TestTheOnlyScriptDoesNotWaitForItsOwnRun(t *testing.T) {
+	gojaOnly(t, "both begin alike")
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	runmemory.Container(400 * mb)
+	t.Cleanup(func() { runmemory.Container(0) })
+	memory := runmemory.New(400*mb, true)
+	mine, other := memory.Account(), memory.Account()
+	t.Cleanup(mine.Close)
+	t.Cleanup(other.Close)
+	ctx, step := runmemory.Begin(t.Context(), mine)
+	defer step.End()
+	if err := mine.Take(ctx, runmemory.Ask{Data: 300 * mb}); err != nil {
+		t.Fatal(err)
+	}
+	enter := func() time.Duration {
+		t.Helper()
+		began := time.Now()
+		_, place, err := pool.enter(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		place.done()
+		return time.Since(began)
+	}
+	if took := enter(); took > firstWaits/2 {
+		t.Errorf("alone it began after %v", took)
+	}
+	if err := other.Take(t.Context(), runmemory.Ask{Data: 50 * mb}); err != nil {
+		t.Fatal(err)
+	}
+	if took := enter(); took < firstWaits {
+		t.Errorf("beside another run it began after %v, want %v", took, firstWaits)
+	}
+	time.AfterFunc(time.Second, other.Close)
+	if took := enter(); took < time.Second || took > firstWaits*5/6 {
+		t.Errorf("it began after %v, want it as soon as the other run is over", took)
 	}
 }
 

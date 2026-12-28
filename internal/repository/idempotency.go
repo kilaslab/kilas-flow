@@ -307,41 +307,21 @@ func (store *GORMIdempotencyStore) Sweep(ctx context.Context, now time.Time, bat
 	}
 	cutoff := now.UTC()
 
-	var total int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return total, err
-		}
-
-		var ids []uint
-		if err := store.db.WithContext(ctx).Model(&idempotencyKeyModel{}).
-			Where("expires_at < ?", cutoff).
-			Order("expires_at ASC, id ASC").
-			Limit(batch).
-			Pluck("id", &ids).Error; err != nil {
-			return total, fmt.Errorf("read expired idempotency keys: %w", err)
-		}
-		if len(ids) == 0 {
-			return total, nil
-		}
-
+	return sweepRows(ctx, store.db, batch, "expired idempotency keys",
+		func(tx *gorm.DB, limit int) (ids []uint, err error) {
+			err = tx.Model(&idempotencyKeyModel{}).
+				Where("expires_at < ?", cutoff).
+				Order("expires_at ASC, id ASC").
+				Limit(limit).
+				Pluck("id", &ids).Error
+			return ids, err
+		},
 		// The age predicate is repeated rather than trusting the ids: a row
 		// may have been completed with a later expiry since the read, and this
 		// statement must not be able to delete one that is no longer expired.
-		result := store.db.WithContext(ctx).
-			Where("id IN ? AND expires_at < ?", ids, cutoff).
-			Delete(&idempotencyKeyModel{})
-		if result.Error != nil {
-			return total, fmt.Errorf("delete expired idempotency keys: %w", result.Error)
-		}
-		total += result.RowsAffected
-
-		// A batch that removed nothing means another process got there first,
-		// and looping would re-read the same rows for ever.
-		if result.RowsAffected == 0 || len(ids) < batch {
-			return total, nil
-		}
-	}
+		func(tx *gorm.DB, ids []uint) *gorm.DB {
+			return tx.Where("id IN ? AND expires_at < ?", ids, cutoff).Delete(&idempotencyKeyModel{})
+		})
 }
 
 // PurgeTenant deletes every key one tenant owns.

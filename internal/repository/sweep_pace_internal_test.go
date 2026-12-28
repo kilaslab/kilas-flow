@@ -3,12 +3,16 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+
+	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/database"
 )
 
 func TestASweepSizesItsBatchesByTheTimeTheyTake(t *testing.T) {
@@ -78,5 +82,137 @@ func TestAShutdownEndsASweepsRest(t *testing.T) {
 	cancel()
 	if err := rest(ctx, time.Hour); !errors.Is(err, context.Canceled) {
 		t.Errorf("rest() = %v, want it to end with the context", err)
+	}
+}
+
+// Every hourly sweep goes through sweepRows. On SQLite it leaves the database alone
+// between its batches, for three times as long as they took.
+func TestASweepRestsBetweenItsBatches(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		left, batches, busy := 100, 0, time.Duration(0)
+		began := time.Now()
+		removed, err := sweepRows(context.Background(), db.DB, 1000, "rows",
+			func(_ *gorm.DB, limit int) ([]int, error) { return make([]int, min(limit, left)), nil },
+			func(tx *gorm.DB, keys []int) *gorm.DB {
+				batches++
+				from := time.Now()
+				time.Sleep(time.Duration(len(keys)) * time.Millisecond)
+				busy += time.Since(from)
+				left -= len(keys)
+				return &gorm.DB{RowsAffected: int64(len(keys))}
+			})
+		if err != nil || removed != 100 || left != 0 {
+			t.Fatalf("sweepRows() = (%d, %v), %d rows left", removed, err, left)
+		}
+		took := time.Since(began)
+		if db.Dialector.Name() == "postgres" {
+			if batches != 1 {
+				t.Errorf("%d batches on PostgreSQL, want a full one", batches)
+			}
+			return
+		}
+		// The last batch is followed by no rest.
+		if batches < 3 || took < 2*busy {
+			t.Errorf("%d batches were busy for %s of %s", batches, busy, took)
+		}
+	})
+}
+
+func TestASweepEndsWhereItsRowsAreGoneOrItIsStopped(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		find := func(_ *gorm.DB, limit int) ([]int, error) { return make([]int, limit), nil }
+		calls := 0
+		removed, err := sweepRows(context.Background(), db.DB, 10, "rows", find,
+			func(*gorm.DB, []int) *gorm.DB { calls++; return &gorm.DB{} })
+		if removed != 0 || err != nil || calls != 1 {
+			t.Errorf("another process took the rows: (%d, %v) after %d statements, want it to end with the first", removed, err, calls)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		removed, err = sweepRows(ctx, db.DB, 10, "rows", find,
+			func(*gorm.DB, []int) *gorm.DB { cancel(); return &gorm.DB{RowsAffected: 10} })
+		if removed != 10 || !errors.Is(err, context.Canceled) {
+			t.Errorf("a shutdown in a sweep: (%d, %v), want the batch that went and the end", removed, err)
+		}
+	})
+}
+
+// A sweep reads what has expired and deletes it with a second statement. A row that was
+// given more time in between stays. The first goes by the index on the time: every batch
+// asks again, and would read all the rows that stay.
+func TestASweepLeavesARowThatWasGivenMoreTimeSinceItLooked(t *testing.T) {
+	ctx, now := context.Background(), time.Now().UTC()
+	old, later := now.Add(-time.Hour), now.Add(time.Hour)
+	for table, one := range map[string]struct {
+		rows  []any
+		sweep func(db *gorm.DB) (int64, error)
+	}{
+		"webhook_deliveries": {
+			[]any{
+				&webhookDeliveryModel{TenantID: "sweep-late", Route: "sweep-late", DeliveryID: "a", ExecutionID: "run", ExpiresAt: old, CreatedAt: old},
+				&webhookDeliveryModel{TenantID: "sweep-late", Route: "sweep-late", DeliveryID: "b", ExecutionID: "run", ExpiresAt: old, CreatedAt: old},
+			},
+			func(db *gorm.DB) (int64, error) { return NewWorkflowStore(db).PruneExpiredDeliveries(ctx, now, 0) },
+		},
+		"idempotency_keys": {
+			[]any{
+				&idempotencyKeyModel{TenantID: "sweep-late", IdempotencyKey: "a", ExpiresAt: old, CreatedAt: old},
+				&idempotencyKeyModel{TenantID: "sweep-late", IdempotencyKey: "b", ExpiresAt: old, CreatedAt: old},
+			},
+			func(db *gorm.DB) (int64, error) { return NewIdempotencyStore(db).Sweep(ctx, now, 0) },
+		},
+		"chat_memory_messages": {
+			[]any{
+				&chatMemoryMessageModel{TenantID: "sweep-late", WorkflowID: "wf", SessionID: "a", Message: "{}", ExpiresAt: old, CreatedAt: old},
+				&chatMemoryMessageModel{TenantID: "sweep-late", WorkflowID: "wf", SessionID: "b", Message: "{}", ExpiresAt: old, CreatedAt: old},
+			},
+			func(db *gorm.DB) (int64, error) {
+				store, err := NewChatMemoryStore(db, ai.Retention{}, nil)
+				if err != nil {
+					return 0, err
+				}
+				return store.PruneExpired(ctx, 0)
+			},
+		},
+	} {
+		t.Run(table, func(t *testing.T) {
+			onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+				name := db.NamingStrategy.TableName(table)
+				t.Cleanup(func() { db.Exec("DELETE FROM " + name + " WHERE tenant_id = 'sweep-late'") })
+				for _, row := range one.rows {
+					if err := db.Create(row).Error; err != nil {
+						t.Fatalf("create %T: %v", row, err)
+					}
+				}
+				var kept uint
+				if err := db.Table(name).Where("tenant_id = 'sweep-late'").Select("MIN(id)").Scan(&kept).Error; err != nil || kept == 0 {
+					t.Fatalf("read the row to keep: %d, %v", kept, err)
+				}
+				looked, asked := false, ""
+				if err := db.Callback().Query().After("gorm:query").Register("test:more_time", func(tx *gorm.DB) {
+					if looked {
+						return
+					}
+					looked, asked = true, tx.Dialector.Explain(tx.Statement.SQL.String(), tx.Statement.Vars...)
+					if err := db.Session(&gorm.Session{NewDB: true}).Exec("UPDATE "+name+" SET expires_at = ? WHERE id = ?", later, kept).Error; err != nil {
+						t.Errorf("give it more time: %v", err)
+					}
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if deleted, err := one.sweep(db.DB); err != nil || deleted < 1 {
+					t.Fatalf("the sweep = (%d, %v)", deleted, err)
+				}
+				var left []uint
+				if err := db.Table(name).Where("tenant_id = 'sweep-late'").Pluck("id", &left).Error; err != nil || len(left) != 1 || left[0] != kept {
+					t.Errorf("left %v, %v, want only %d", left, err, kept)
+				}
+				if db.Dialector.Name() == "sqlite" {
+					var steps []struct{ Detail string }
+					if err := db.Raw("EXPLAIN QUERY PLAN " + asked).Scan(&steps).Error; err != nil || len(steps) != 1 || !strings.Contains(steps[0].Detail, "expires") {
+						t.Errorf("%s: %v, %v, want the index on the time", asked, steps, err)
+					}
+				}
+			})
+		})
 	}
 }

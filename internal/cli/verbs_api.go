@@ -5,8 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -202,6 +204,7 @@ func runAPI(ctx *Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	ctx.Warnings = append(ctx.Warnings, unknownQueryWarnings(ctx.Client.document, operations[id], flags.query.asQuery())...)
 	// The envelope reports the operation that was actually called, so a log line
 	// from `api get-workflow` traces back to the API call and not to the verb.
 	ctx.Operation = id
@@ -237,6 +240,35 @@ func runAPI(ctx *Context, args []string) error {
 	ctx.Data = apiRaw{ContentType: resp.ContentType, Raw: resp.Body}
 
 	return nil
+}
+
+// unknownQueryWarnings names the query parameters the operation does not have.
+// The server passes over them, so a misspelled filter would read as a list of
+// everything that matched.
+func unknownQueryWarnings(document []byte, operation Operation, query url.Values) []string {
+	if len(query) == 0 {
+		return nil
+	}
+	schema, err := operationSchema(document, operation)
+	if err != nil {
+		// The call itself does not need the parameters' list.
+		return nil
+	}
+	known := map[string]bool{}
+	for _, parameter := range schema.Parameters {
+		if declared, ok := parameter.(map[string]any); ok && declared["in"] == "query" {
+			name, _ := declared["name"].(string)
+			known[name] = true
+		}
+	}
+	var warnings []string
+	for _, name := range slices.Sorted(maps.Keys(query)) {
+		if !known[name] {
+			warnings = append(warnings, fmt.Sprintf("%s has no query parameter %q, so the server ignored it; `kilasflow api %s --schema` lists the ones it has",
+				operation.ID, name, operation.ID))
+		}
+	}
+	return warnings
 }
 
 // writeAPIResponse puts the response body where --out asked for it.

@@ -95,6 +95,11 @@ type Context struct {
 	// a workflow written against n8n fails on a missing *key* rather than on a
 	// missing root.
 	Vars map[string]any
+	// KeepUndefined hands back Undefined for a lone expression whose value does
+	// not exist, in place of the null a JSON parameter holds. A comparison asks
+	// for it: `$json.stock < 5` is false for an item without a stock, and true
+	// for one whose stock is null.
+	KeepUndefined bool
 	// Now fixes the clock for `$now` and `$today`, so one evaluation of a
 	// parameter tree sees a single instant and a test can pin it.
 	Now time.Time
@@ -357,6 +362,9 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 		case undefinedValue:
 			// A lone expression that resolved to nothing is null, which is what
 			// a JSON parameter can actually carry.
+			if all.ctx.KeepUndefined {
+				return Undefined, nil
+			}
 			return nil, nil
 		case dateValue:
 			// A date never escapes as the evaluator's own struct: the Set node
@@ -364,6 +372,8 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 			// time.Time is what those nodes already accept, and it marshals as
 			// an ISO timestamp with an offset.
 			return typed.at, nil
+		case *jsDate:
+			return typed.json(), nil
 		}
 		return (&copying{all: all, whole: value}).plainValue(value)
 	}
@@ -453,6 +463,10 @@ func (copying *copying) plainValue(value any) (any, error) {
 		return map[string]any{}, nil
 	case closure:
 		return nil, fmt.Errorf("a function is not a parameter value")
+	case *pattern:
+		return nil, fmt.Errorf("a regular expression is not a parameter value")
+	case *jsDate:
+		return typed.json(), nil
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
 	case dateValue, time.Time, FromAIRequest:
@@ -577,10 +591,12 @@ func split(template string) ([]segment, error) {
 // expression rather than as a problem with the delimiter.
 //
 // The scan follows the quoting rules the parser does: a quoted or backticked
-// literal is skipped whole, a `${…}` inside a template ends at its own closing
-// brace, and an object brace has to close before the delimiter can.
+// literal is skipped whole, and so are a comment and a regular expression (see
+// slashes). A `${…}` inside a template ends at its own closing brace, and an
+// object brace has to close before the delimiter can.
 func closingBraces(text string) (int, bool) {
 	depth := 0
+	var seen slashes
 	for index := 0; index < len(text); index++ {
 		switch text[index] {
 		case '\'', '"', '`':
@@ -589,6 +605,10 @@ func closingBraces(text string) (int, bool) {
 				return 0, false
 			}
 			index = end
+		case '/':
+			if last, skipped := seen.skip(text, 0, index); skipped {
+				index = last
+			}
 		case '{':
 			depth++
 		case '}':
@@ -633,6 +653,7 @@ func skipLiteral(text string, start int) (int, bool) {
 // given index.
 func skipInterpolation(text string, open int) (int, bool) {
 	depth := 0
+	var seen slashes
 	for index := open; index < len(text); index++ {
 		switch text[index] {
 		case '\'', '"', '`':
@@ -641,6 +662,10 @@ func skipInterpolation(text string, open int) (int, bool) {
 				return 0, false
 			}
 			index = end
+		case '/':
+			if last, skipped := seen.skip(text, open+1, index); skipped {
+				index = last
+			}
 		case '{':
 			depth++
 		case '}':

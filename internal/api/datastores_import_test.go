@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -529,5 +531,82 @@ func TestEmbedSessionReferenceRefusalsLeaveOutTheReferencedTable(t *testing.T) {
 		map[string]any{"values": map[string]any{"account": 999}})
 	if dashboard.Code != http.StatusUnprocessableEntity || !leaks(dashboard.Body.String()) {
 		t.Errorf("dashboard row write = %d %s, want 422 naming the referenced table", dashboard.Code, dashboard.Body)
+	}
+}
+
+// While one file arrives, another that doesn't fit beside it is refused before
+// anything is done with it, and is taken once the first has ended.
+func TestAFileWithoutRoomIsRefusedAtTheUpload(t *testing.T) {
+	db, engine := sharedDatastoreDB(t)
+	handler := newTestServer(t, api.Deps{DB: db, Datastores: engine, Tenants: fixedTenant{id: "tenant-a"}, ImportMemory: 2 << 20})
+	table := createDatastoreWithColumns(t, handler, "Notes", [2]string{"note", "string"})
+	file := "note\n" + strings.Repeat(strings.Repeat("x", 9999)+"\n", 150)
+
+	body, send := io.Pipe()
+	first := httptest.NewRequest(http.MethodPost, "/api/v1/datastores/"+table.ID+"/rows/import?async=true", body)
+	first.Header.Set("Content-Type", "text/csv")
+	first.Header.Set("Content-Length", strconv.Itoa(len(file)))
+	answer, done := httptest.NewRecorder(), make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeHTTP(answer, first)
+	}()
+	if _, err := io.WriteString(send, file[:10]); err != nil {
+		t.Fatal(err)
+	}
+	refused := httptest.NewRequest(http.MethodPost, "/api/v1/datastores/"+table.ID+"/rows/import", strings.NewReader(file))
+	refused.Header.Set("Content-Length", strconv.Itoa(len(file)))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, refused)
+	if recorder.Code != http.StatusTooManyRequests || recorder.Header().Get("Retry-After") == "" || !strings.Contains(recorder.Body.String(), "no room for another file") {
+		t.Errorf("a second file = %d %s, want 429 with the reason", recorder.Code, recorder.Body)
+	}
+	small := httptest.NewRequest(http.MethodPost, "/api/v1/datastores/"+table.ID+"/rows/import", strings.NewReader("note\nsmall\n"))
+	small.Header.Set("Content-Length", "11")
+	recorder = httptest.NewRecorder()
+	if handler.ServeHTTP(recorder, small); recorder.Code != http.StatusOK {
+		t.Errorf("a small file meanwhile = %d %s, want it imported", recorder.Code, recorder.Body)
+	}
+	if _, err := io.WriteString(send, file[10:]); err != nil {
+		t.Fatal(err)
+	}
+	_ = send.Close()
+	<-done
+	var job importJob
+	if err := json.Unmarshal(answer.Body.Bytes(), &job); err != nil || answer.Code != http.StatusAccepted {
+		t.Fatalf("the first file = %d %s", answer.Code, answer.Body)
+	}
+	if ended := awaitImportJob(t, handler, table.ID, job.ID); ended.Inserted != 150 {
+		t.Errorf("the first file ended as %+v", ended)
+	}
+	// Its memory is given back a moment after the job is recorded.
+	for tries := 0; ; tries++ {
+		if recorder = importBody(t, handler, table.ID, "", "text/csv", file); recorder.Code == http.StatusOK {
+			break
+		}
+		if tries == 200 {
+			t.Fatalf("a file after the first ended = %d %s", recorder.Code, recorder.Body)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// An import in the background has its file to itself: the buffer the request read
+// it into serves the next requests.
+func TestAnImportInTheBackgroundKeepsItsFile(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	mine, others := createDatastoreWithColumns(t, handler, "Mine", [2]string{"note", "string"}), createDatastoreWithColumns(t, handler, "Others", [2]string{"note", "string"})
+	file := func(text string) string { return "note\n" + strings.Repeat(text+"\n", 2000) }
+	for range 3 {
+		job := startImportJob(t, handler, mine.ID, "", "text/csv", file("mine-mine-mine"))
+		for range 5 {
+			importReportOf(t, importBody(t, handler, others.ID, "", "text/csv", file("other")))
+		}
+		if ended := awaitImportJob(t, handler, mine.ID, job.ID); ended.State != "succeeded" || ended.Inserted != 2000 {
+			t.Fatalf("the import ended as %+v", ended)
+		}
+	}
+	if _, exported := exportCSV(t, handler, mine.ID, ""); strings.Count(string(exported), "mine-mine-mine\n") != 6000 {
+		t.Errorf("the table has %d of its 6000 rows", strings.Count(string(exported), "mine-mine-mine\n"))
 	}
 }

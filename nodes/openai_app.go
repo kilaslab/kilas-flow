@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -949,7 +950,7 @@ func (executor *AppModelExecutor) messageWithTools(ctx context.Context, ir workf
 	}
 	// One model request is bounded by the node's timeout; the whole loop by
 	// the deployment's ceiling, as the agent's is.
-	runCtx, cancel := context.WithTimeout(ctx, executor.models.runTimeout())
+	runCtx, cancel := awaiting.Limit(ctx, executor.models.runTimeout())
 	defer cancel()
 	result, err := ai.NewLoopRuntime().Run(runCtx, agentRequest, func(event ai.Event) {
 		request.Events.Emit(engine.NodeEvent{NodeID: ir.ID, Name: string(event.Kind), Detail: eventDetail(event)})
@@ -1000,6 +1001,11 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 	if request.Binaries == nil {
 		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, key)
 	}
+	var held engine.HeldFiles
+	defer held.Release(ctx)
+	if err := held.Hold(ctx, request.Binaries, pictureCopies, maxVisionBytes, reference); err != nil {
+		return workflow.Item{}, fmt.Errorf("node %q: read the picture: %w", ir.Name, err)
+	}
 	image, fits, err := imageDataURI(request, key, reference)
 	if err != nil {
 		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1008,7 +1014,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB a vision request carries",
 			ir.Name, key, maxVisionBytes>>20)
 	}
-	response, err := executor.complete(ctx, ir, request, calls, bound, ai.ModelRequest{
+	response, err := executor.complete(held.KeepOnceSent(ctx, waitingPictures), ir, request, calls, bound, ai.ModelRequest{
 		Model: bound.name,
 		Messages: []ai.Message{{
 			Role: ai.RoleUser, Content: prompt, Images: []string{image},
@@ -1028,7 +1034,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 // node's run reads on the execution feed and in its stored log exactly as a
 // chain's does. calls is the node run's call log; nil keeps none.
 func (executor *AppModelExecutor) complete(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, modelRequest ai.ModelRequest) (ai.ModelResponse, error) {
-	runCtx, cancel := context.WithTimeout(ctx, executor.models.runTimeout())
+	runCtx, cancel := awaiting.Limit(ctx, executor.models.runTimeout())
 	defer cancel()
 	call := calls.StartModelFor(ai.CallAnswer, 1, bound.name, modelRequest.Messages)
 	request.Events.Emit(engine.NodeEvent{

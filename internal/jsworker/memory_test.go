@@ -120,7 +120,7 @@ func TestAScriptLeavesItsPlaceWhileItsResultWaits(t *testing.T) {
 }
 
 // The items of another node come to a script when it asks for them, and count
-// until it is over. It cannot wait for long, because its own time runs on.
+// until it is over. It does not wait for long, because it keeps its process.
 func TestAScriptAsksForTheItemsOfAnotherNode(t *testing.T) {
 	pool := newTestPool(t, Options{MaxConcurrent: 1})
 	memory := runmemory.New(100*mb, true)
@@ -147,6 +147,51 @@ func TestAScriptAsksForTheItemsOfAnotherNode(t *testing.T) {
 	}
 	if left := taken(memory); left != 4 {
 		t.Errorf("%d MB are taken after the script, want the 4 of the run", left)
+	}
+}
+
+// While it waits for them its place is another script's, which may have it for longer
+// than the code may take. That is no time of the code's.
+func TestTheWaitForTheItemsOfAnotherNodeIsNotTheCodesTime(t *testing.T) {
+	gojaOnly(t, "V8 cannot stop the time of code that waits")
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	memory := runmemory.New(100*mb, true)
+	_, other := largeRun(t, memory, 70*mb)
+	ctx, _ := largeRun(t, memory, 4*mb)
+	const limit = time.Second
+	run := func(source string) error {
+		_, err := pool.Run(ctx, jsrun.Task{
+			Source: source,
+			Limits: jsrun.Limits{Timeout: limit},
+			Roots: jsrun.Roots{Node: func(string) (view jsrun.NodeView, found bool) {
+				for _, item := range texts(4) {
+					view.Items = append(view.Items, item.JSON)
+				}
+				return view, true
+			}},
+		})
+		return err
+	}
+	for source, want := range map[string]error{
+		`return [{ json: { count: $("big").all().length } }]`: nil,
+		`$("big").all(); for (;;) {}`:                         jsrun.ErrTimeLimit,
+	} {
+		over := make(chan error, 1)
+		go func() { over <- run(source) }()
+		until(t, "the wait", other.Wanted)
+		pool.slots <- struct{}{}
+		other.Hold(-70 * mb)
+		time.Sleep(limit + limit/5)
+		select {
+		case err := <-over:
+			t.Fatalf("%s: over without its place: %v", source, err)
+		default:
+		}
+		<-pool.slots
+		if err := <-over; !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", source, err, want)
+		}
+		other.Hold(70 * mb)
 	}
 }
 

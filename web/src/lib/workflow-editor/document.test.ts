@@ -523,6 +523,14 @@ describe('canvas authoring helpers', () => {
 		});
 	});
 
+	it("rewrites the node's reads of itself, as a running total in a loop has them", () => {
+		const total = (name: string) => `={{ $json.n + ($('${name}').isExecuted ? $('${name}').last().json.sum : 0) }}`;
+		const original = savedDocument();
+		original.nodes = (original.nodes ?? []).map((node) => (node.id === 'set-1' ? { ...node, parameters: { sum: total('Set') } } : node));
+		const renamed = renameNode(original, 'set-1', 'Sum').nodes?.find((node) => node.id === 'set-1');
+		expect(renamed).toMatchObject({ name: 'Sum', parameters: { sum: total('Sum') } });
+	});
+
 	it('refuses a rename that changes nothing, and one that would blank the name', () => {
 		const original = savedDocument();
 		expect(renameNode(original, 'set-1', 'Set')).toBe(original);
@@ -540,6 +548,33 @@ describe('canvas authoring helpers', () => {
 		// The copy is not wired to the node it was copied from.
 		expect(copy.connections).toEqual(original.connections);
 		expect(duplicateNodes(original, [], { x: 0, y: 0 }).document).toBe(original);
+	});
+
+	it('has the copies read each other where the originals did', () => {
+		const step = (id: string, name: string, reads: string) => ({ id, name, type: set.type, typeVersion: 1, position: { x: 0, y: 0 }, parameters: { assignments: { x: { mode: 'expression', value: reads } } } });
+		const original = {
+			id: 'wf', name: 'Copies', schemaVersion: 1, connections: [], settings: {},
+			nodes: [step('a', 'Set', "{{ $('Start').item.json.id }}"), step('b', 'Set1', "{{ $('Set').item.json.x }}"), step('c', 'Use', `{{ $node["Set1"].json.x + $('Set').item.json.x }}`)]
+		} as unknown as Document;
+		let next = 0;
+		const { document: copied } = duplicateNodes(original, ['a', 'b', 'c'], undefined, () => `copy-${next++}`);
+		const reads = (copied.nodes ?? []).map((node) => [node.name, ((node.parameters?.assignments as { x: { value: string } }).x).value]);
+
+		expect(reads.slice(0, 3)).toEqual([['Set', "{{ $('Start').item.json.id }}"], ['Set1', "{{ $('Set').item.json.x }}"], ['Use', `{{ $node["Set1"].json.x + $('Set').item.json.x }}`]]);
+		// "Set2" is the copy of "Set", "Set3" that of "Set1". What was not copied is still read by its name.
+		expect(reads.slice(3)).toEqual([['Set2', "{{ $('Start').item.json.id }}"], ['Set3', "{{ $('Set2').item.json.x }}"], ['Use1', `{{ $node["Set3"].json.x + $('Set2').item.json.x }}`]]);
+	});
+
+	it('copies a large workflow at once, names that hold quotes included', () => {
+		const names = Array.from({ length: 1000 }, (_, index) => `Bob's "step" ${index}`);
+		const nodes = names.map((name, index) => ({
+			id: `n${index}`, name, type: set.type, typeVersion: 1, position: { x: 0, y: 0 },
+			parameters: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((key) => [key, `{{ $(${JSON.stringify(names[Math.max(0, index - 1)])}).item.json.${key} }}`]))
+		}));
+		const large = { id: 'wf', name: 'Large', schemaVersion: 1, connections: [], settings: {}, nodes } as unknown as Document;
+		const copies = (duplicateNodes(large, nodes.map((node) => node.id)).document.nodes ?? []).slice(1000);
+
+		for (const index of [1, 500, 999]) expect(copies[index].parameters?.a).toBe(`{{ $(${JSON.stringify(copies[index - 1].name)}).item.json.a }}`);
 	});
 
 	it('shares the untouched nodes when one property changes', () => {

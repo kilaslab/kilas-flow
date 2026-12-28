@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -166,6 +168,7 @@ func postgresV2Node() node.Definition {
 			},
 			{
 				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: 50,
+				Description: "The most rows to read. An expression that gives 0 reads none.",
 				DisplayOptions: node.Visibility{
 					Show: []node.Condition{{Key: "operation", Values: []any{PostgresOperationSelect}}},
 					Hide: []node.Condition{{Key: "returnAll", Values: []any{true}}},
@@ -251,13 +254,15 @@ type SQLOperationExecutor struct {
 	dialect        sqlbuild.Dialect
 	guard          sqlnode.Guard
 	ceiling        sqlnode.Ceiling
+	// columns are those that tables had a moment ago (newColumns).
+	columns *freshcache.Cache[[]sqlnode.Column]
 }
 
 // NewSQLOperationExecutor builds the operation set's executor for one dialect.
 func NewSQLOperationExecutor(driver sqlnode.Driver, credentialType string, dialect sqlbuild.Dialect, guard sqlnode.Guard, ceiling sqlnode.Ceiling) *SQLOperationExecutor {
 	return &SQLOperationExecutor{
 		driver: driver, credentialType: credentialType, dialect: dialect,
-		guard: guard, ceiling: ceiling,
+		guard: guard, ceiling: ceiling, columns: freshcache.New[[]sqlnode.Column](columnsAge, 256),
 	}
 }
 
@@ -343,6 +348,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	// The first item's own resolved values replace these when it does resolve.
 	batching := readSQLOptions(ir.Parameters["options"])
 	mode := batching.QueryBatching
+	columns := executor.newColumns(ir, resolved, guard, batching, request)
+	defer columns.warn()
 	for index, item := range items {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
@@ -363,9 +370,15 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				MaxRows: int(numberValue(parameters["maxRows"])),
 			})
 		}
+		parameters = columns.addTo(ctx, parameters, item)
+		options.dates = columns.dates(ctx, parameters)
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
-		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters["where"], item, options)
+		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
+		if unopened := (*notOpened)(nil); errors.As(columns.undated, &unopened) {
+			// The statement would wait for the same server once more.
+			return nil, unopened.error
+		}
 		if err == nil && request.FromAIArguments != nil {
 			// Run as an agent's tool form: the item is the agent's input,
 			// which is not a row anybody asked to write.
@@ -385,16 +398,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	// at all. The cancel is called before the statements run rather than
 	// deferred to the end of Execute — a connect deadline that stayed live
 	// would cancel the queries too.
-	connectCtx, cancelConnect := context.WithTimeout(ctx, time.Duration(batching.ConnectionTimeout*float64(time.Second)))
-	connection, err := sqlnode.Open(connectCtx, executor.driver, resolved.Fields, guard)
-	cancelConnect()
+	connection, err := executor.open(ctx, ir, resolved, guard, batching)
 	if err != nil {
-		// A policy refusal never carries the DSN, so it passes through with
-		// its ErrForbiddenTarget chain intact; anything else is redacted.
-		if errors.Is(err, sqlnode.ErrForbiddenTarget) {
-			return nil, fmt.Errorf("node %q: %s connection failed: %w", ir.Name, executor.driver, err)
-		}
-		return nil, fmt.Errorf("node %q: %s connection failed: %w", ir.Name, executor.driver, sqlnode.Sanitize(err))
+		return nil, err
 	}
 	defer connection.Close()
 
@@ -429,6 +435,13 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	}
 
 	out := make([]workflow.Item, 0, len(statements))
+	cutAt := 0 // the rows read of a result that had more
+	answered := func(result sqlnode.Result) {
+		if result.Truncated {
+			cutAt = len(result.Rows)
+		}
+		out = appendResultItems(out, result, batching)
+	}
 	failed := func(index int, cause error) workflow.Item {
 		// The failure takes the failing item's place, so the output still
 		// lines up one-to-one with the input and a downstream node can tell
@@ -453,7 +466,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			return nil, fmt.Errorf("node %q: %w", ir.Name, sqlnode.Sanitize(err))
 		}
 		for _, result := range results {
-			out = appendResultItems(out, result, batching)
+			answered(result)
 		}
 
 	case BatchingIndependently:
@@ -478,7 +491,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				out = append(out, failed(index, err))
 				continue
 			}
-			out = appendResultItems(out, result, batching)
+			answered(result)
 		}
 
 	default:
@@ -493,10 +506,29 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				// Saying so is the point of naming the item that stopped it.
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, sqlnode.Sanitize(err))
 			}
-			out = appendResultItems(out, result, batching)
+			answered(result)
 		}
 	}
+	if cutAt > 0 {
+		warnOnRun(ir, request, fmt.Sprintf("The database had more rows. This step reads at most %d, and left the rest out: raise Maximum rows, or read them in parts.", cutAt))
+	}
 	return workflow.NodeOutput{appendClamped(out, clamped)}, nil
+}
+
+// open connects within the time that the step gives it.
+func (executor *SQLOperationExecutor) open(ctx context.Context, ir workflow.IRNode, credential engine.Credential, guard sqlnode.Guard, options sqlOptions) (*sqlnode.Connection, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(options.ConnectionTimeout*float64(time.Second)))
+	defer cancel()
+	connection, err := sqlnode.Open(ctx, executor.driver, credential.Fields, guard)
+	if err != nil {
+		// A policy refusal never carries the DSN, so it passes through with
+		// its ErrForbiddenTarget chain intact; anything else is redacted.
+		if errors.Is(err, sqlnode.ErrForbiddenTarget) {
+			return nil, fmt.Errorf("node %q: %s connection failed: %w", ir.Name, executor.driver, err)
+		}
+		return nil, fmt.Errorf("node %q: %s connection failed: %w", ir.Name, executor.driver, sqlnode.Sanitize(err))
+	}
+	return connection, nil
 }
 
 // runStatement runs one statement on its own, outside any transaction.
@@ -544,10 +576,11 @@ func BuildSQLStatementForTest(dialect sqlbuild.Dialect, parameters map[string]an
 }
 
 // buildSQLStatement turns one item's resolved parameters into SQL.
-func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, whereTemplate any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
+func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
+	whereTemplate := authored["where"]
 	operation := textValue(parameters["operation"], PostgresOperationExecuteQuery)
 	if operation == PostgresOperationExecuteQuery {
-		bound, err := boundParameters(parameters["queryParameters"])
+		bound, err := boundParameters(parameters["queryParameters"], sqlnode.DriverPostgres)
 		if err != nil {
 			return sqlnode.Statement{}, err
 		}
@@ -577,14 +610,26 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 
 	switch operation {
 	case PostgresOperationSelect:
-		limit := int(numberValue(parameters["limit"]))
+		// A typed limit below 0 is none, as 0 is: it must not read as sqlbuild.NoRows.
+		limit := max(int(numberValue(parameters["limit"])), 0)
 		if truthy(parameters["returnAll"]) {
 			limit = 0
+		} else if holdsExpression(authored["limit"]) {
+			// What an expression gives is what it says: 0, such as what is left of a
+			// quota, is no rows, and nothing is not every row.
+			count, err := countParameter(authored, parameters, "limit", "Limit", 0, 0)
+			if err != nil {
+				return sqlnode.Statement{}, err
+			}
+			if limit = count; count == 0 {
+				limit = sqlbuild.NoRows
+			}
 		}
 		where, filterCombine, err := postgresConditions(whereTemplate, parameters["where"])
 		if err != nil {
 			return sqlnode.Statement{}, err
 		}
+		options.compareDates(where)
 		if filterCombine != "" {
 			combine = filterCombine
 		}
@@ -601,7 +646,13 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 			if err != nil {
 				return sqlnode.Statement{}, err
 			}
+			if whereTemplate != nil {
+				if err := refuseEmptyPattern(whereTemplate, parameters["where"], "%"); err != nil {
+					return sqlnode.Statement{}, err
+				}
+			}
 			where = conditions
+			options.compareDates(where)
 			if filterCombine != "" {
 				combine = filterCombine
 			}
@@ -616,14 +667,28 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 		if !ok {
 			return sqlnode.Statement{}, fmt.Errorf("%s needs its columns mapped", operation)
 		}
-		// The live schema is not available here — this runs inside an
-		// execution, and re-reading the catalogue per item would be a
-		// round trip per row. The stored copy is what the mapping was built
-		// against, and the database itself is the authority that refuses a
-		// column that no longer exists.
+		// The stored copy of the columns is what the mapping was built against.
+		// It has those that the table got since, if an item needs one
+		// (newColumns), and the database itself refuses a column that no
+		// longer exists.
 		values, _ := property.MappedColumns(mapping.Schema, mapping, item.JSON)
+		if len(mapping.Schema) == 0 {
+			// Only the editor stores the copy. A workflow written over the API,
+			// with the CLI or by an agent has the mapping alone, and every
+			// column it named was left out.
+			values = maps.Clone(mapping.Values)
+			if mapping.Mode == property.MappingAuto {
+				values = maps.Clone(item.JSON)
+			}
+		}
 		if len(values) == 0 {
 			return sqlnode.Statement{}, fmt.Errorf("%s has no columns to write", operation)
+		}
+		values = asTimes(values)
+		if options.dates != nil {
+			for column, value := range values {
+				values[column] = options.dates(column, value, false)
+			}
 		}
 		if options.ReplaceEmptyStrings {
 			// After the mapping rather than inside it: the mapping decides
@@ -632,6 +697,19 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters map[string]any, wher
 			for column, value := range values {
 				if text, isText := value.(string); isText && text == "" {
 					values[column] = nil
+				}
+			}
+		}
+		if dialect.Name() == sqlbuild.MySQL.Name() {
+			// Its driver takes no object and no list, and a json column takes the text.
+			for column, value := range values {
+				switch value.(type) {
+				case map[string]any, []any:
+					text, err := json.Marshal(value)
+					if err != nil {
+						return sqlnode.Statement{}, fmt.Errorf("column %q: %w", column, err)
+					}
+					values[column] = string(text)
 				}
 			}
 		}

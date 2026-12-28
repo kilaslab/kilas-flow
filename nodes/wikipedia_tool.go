@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -271,20 +272,35 @@ func (tool *wikipediaTool) get(ctx context.Context, query url.Values, into any) 
 }
 
 // wikipediaQueryFrom reads the query the model sent: under "query", under
-// "input" (LangChain's own key), or as a bare string.
+// "input" (LangChain's own key), or by itself. A model asked for a text still
+// sends an order number or a year as a number now and then, and what is no
+// text is handed on as it was written.
 func wikipediaQueryFrom(arguments json.RawMessage) string {
-	var asObject map[string]any
-	if err := json.Unmarshal(arguments, &asObject); err == nil {
-		for _, key := range []string{"query", "input"} {
-			if value, ok := asObject[key].(string); ok {
-				return value
-			}
-		}
-		return ""
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(arguments, &fields) != nil {
+		return queryText(arguments)
 	}
-	var asString string
-	if err := json.Unmarshal(arguments, &asString); err == nil {
-		return asString
+	for _, key := range []string{"query", "input"} {
+		if text := queryText(fields[key]); text != "" {
+			return text
+		}
 	}
 	return ""
+}
+
+// queryText is a JSON text's value, and any other value as JSON. Null, and what
+// is no JSON, is no query.
+func queryText(value json.RawMessage) string {
+	var text *string
+	if json.Unmarshal(value, &text) == nil {
+		if text == nil {
+			return ""
+		}
+		return *text
+	}
+	var compact bytes.Buffer
+	if json.Compact(&compact, value) != nil {
+		return ""
+	}
+	return compact.String()
 }

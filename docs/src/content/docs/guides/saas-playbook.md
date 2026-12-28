@@ -56,12 +56,13 @@ Make the job safe to run twice. A `409` means that the tenant exists, and you ne
 key only if you did not store the first. A tenant needs no user account, unless somebody
 will sign in to its KilasFlow dashboard.
 
-If your plans have [limits](/operate/tenants/#tenant-settings), set them here. Runs over
-the limit wait in the queue:
+If your plans have [limits](/operate/tenants/#limits), set them here. Runs over
+`maxConcurrentExecutions` wait in the queue, and `maxExecutionsPerMonth` is the number of
+runs a month that the plan includes:
 
 ```ts
 await operator.updateTenant('acme', {
-  settings: { limits: { maxActiveWorkflows: 25, maxConcurrentExecutions: 4 } }
+  settings: { limits: { maxActiveWorkflows: 25, maxConcurrentExecutions: 4, maxExecutionsPerMonth: 5000 } }
 });
 ```
 
@@ -275,11 +276,13 @@ left. If a count is above zero, send it once more. Then delete the key from your
 | What happened in one run | `GET /api/v1/executions/{id}`, or [follow it live](/guides/get-notified/). |
 | Which runs of a customer failed | `GET /api/v1/executions?status=failed` with that tenant's key, or [an event to your backend](/operate/notifications/). |
 | What to bill | `client.getUsage()`, or `operator.getTenantUsage('acme')`: runs, run time, node runs, model calls and tokens for each day, this month by default. |
+| What is left of a plan's runs | `monthlyLimit` in the same answer, for a tenant with [`maxExecutionsPerMonth`](/operate/tenants/#runs-per-month). |
 | Any failure on the server | The log line `execution finished` at level `WARN`. |
 | Load | The [metrics](/operate/metrics/): queue, busy workers and results. |
 | Whether the server is up | `GET /api/v1/health` and `GET /api/v1/ready`. |
 
-A customer who sends too much gets `429` with `Retry-After`. By default a tenant has 120
+A customer who sends too much gets `429` with `Retry-After`, and one with no runs left for
+the month gets it without. By default a tenant has 120
 runs, 600 webhook calls and 600 events a minute, and you can [change
 that](/operate/tenants/#tenant-settings) for one tenant.
 
@@ -372,7 +375,7 @@ const response = await fetch(`${KILASFLOW_URL}${toolRoute}`, {
 | `200 {"duplicate":true,…}` | You sent this call id in the last five minutes. | Use the answer you stored. This one does not have it. |
 | `401` | The header is wrong. | Correct the secret. |
 | `404` | The workflow is off or deleted, or the address is wrong. | Check it. |
-| `429` | The customer sent too much. | Wait for `Retry-After` and try again. |
+| `429` | The customer sent too much or, without `Retry-After`, has no runs left for the month. | Wait for `Retry-After` and try again. Without it, tell the model that the tool is not available. |
 | `500 {"message":"Error in workflow"}` | The run failed. | Tell the model that the tool failed. |
 | `503` with `Retry-After` | The server is stopping and ran nothing. | Wait and try again. |
 | `503` without it | The server stopped during the run. | Look at the run before you try again. |

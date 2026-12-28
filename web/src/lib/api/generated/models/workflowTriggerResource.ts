@@ -10,11 +10,11 @@ import type { WorkflowTriggerResourceProblem } from './workflowTriggerResourcePr
 import type { WorkflowTriggerResourceState } from './workflowTriggerResourceState';
 
 export interface WorkflowTriggerResource {
-  /** poll asks the service at intervals; connection holds a subscription open */
+  /** poll asks the service at intervals; connection holds a subscription open; call waits to be called or for its time, like a webhook or a schedule, and is listed only while the workspace has no runs left for the month */
   kind: WorkflowTriggerResourceKind;
   /** When the last poll that succeeded ended. Absent for a connection. */
   lastCheckAt?: string;
-  /** When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. */
+  /** When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins. */
   nextCheckAt?: string;
   /** The trigger node */
   nodeId: string;
@@ -23,6 +23,6 @@ export interface WorkflowTriggerResource {
   problem?: WorkflowTriggerResourceProblem;
   /** When the problem began or, without one, when the connection was opened */
   since?: string;
-  /** starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. */
+  /** starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month. */
   state: WorkflowTriggerResourceState;
 }

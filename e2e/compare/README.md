@@ -30,6 +30,11 @@ $C -large -callers 1,4 -out large.jsonl
 docker build -t kilasflow:local-node -f e2e/compare/node.Dockerfile e2e/compare
 $C -engines kilasflow-node,n8n -only code,transform,cpu -out node.jsonl
 
+# Runs that wait, at the defaults of both products, in a container like a small pod
+$C -suite slow -memory 512 -out slow.jsonl
+$C -suite agents -out agents.jsonl
+$C -suite many -out many.jsonl
+
 python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 ```
 
@@ -103,6 +108,39 @@ expressions for each of 1,000 items, a loop of 1,000 passes, a sub-workflow for
 each of 100 items, 5,000 rows to CSV and back, and ten Code nodes in a row. Try
 them with less memory too (`-memory 1024`): an engine that runs out of it is
 reported as failed, not left out, and started afresh for the next workload.
+
+## Many workflows
+
+`-suite many` makes `-workflows` (100) small workflows active and calls them in
+turns. In the other measurements one workflow gets every request, so what an
+engine keeps from one run to the next is always at hand.
+
+## Runs that wait
+
+`-suite slow` and `-suite agents` ask what many waiting runs do to the rest.
+They leave the number of runs at once, and of PostgreSQL connections, at each
+product's default, unless `-kilasflow-workers` or `-pool` is given.
+
+- **slow** starts `-slow-runs` (60) runs at once whose HTTP Request node calls a
+  service that takes `-slow-delay` (15 s) and up to a third more, beside
+  `-small-rate` (20) small webhooks a second. The small ones start three seconds
+  earlier, last until the last slow run has finished, and are sent whether or
+  not the ones before were answered. Every slow run reports its result to the
+  stub at its end, so `finished` also counts those whose caller had been
+  answered with an error by then.
+- **agents** starts `-chats` (25) runs at once of an AI Agent with a calculator.
+  A local stub that speaks the OpenAI chat-completions API takes `-model-delay`
+  (1 s) for each of the two calls. The answer is right only if the tool's result
+  got back to the model.
+
+Each request has an answer of its own, so an answer given to the wrong caller
+counts as a failure. Latencies are those of the right answers; read them beside
+the number that failed. A request that fails does not make the measurement
+fail: an engine that stops does.
+
+`-memory`, `-cpus` (docker's `--cpus`) and `-n8n-heap` (Node.js's
+`--max-old-space-size`) make the container small. All three work with every
+suite.
 
 ## Results
 

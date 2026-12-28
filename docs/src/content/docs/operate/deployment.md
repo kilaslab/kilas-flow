@@ -125,6 +125,11 @@ If a process is killed, another worker starts its runs again from the first step
 from the wait they had come through, within about a minute. That is how long a lease
 lasts: a worker renews it every 20 seconds while its run goes on.
 
+A run that ends while the database is away or has no disk space left is stored as soon as that
+works again. It is repeated only if its process stops before then, or if that process alone lost
+the database and another worker took the run over. If other writes work and only that run's data
+is refused, for five minutes or because of the data itself, the run fails and says why.
+
 Runs that were cut off twice make their third and last attempt one after another, so that
 the one that brings the server down is found out and the others get through. The next
 one starts when the last has ended, or after five minutes.
@@ -141,6 +146,9 @@ credentials and runs.
 Give the container a memory limit, with `--memory` or Kubernetes' `resources.limits`.
 The server keeps itself to 70% of it, and to less while scripts need the room. Set
 `GOMEMLIMIT` to choose the number yourself.
+
+From 1 GiB on, it uses up to a quarter of the container to work faster. `GOGC=100` turns
+that off.
 
 The data of large runs may take 60% of the container together, and less below 700 MiB.
 A run that needs more fails at the step that went past it, and the others go on. See [Runs with much
@@ -221,14 +229,24 @@ volumeMounts:
 - **Code steps.** At 256 MiB about two scripts run at once, and one at 128, so that they fit beside
   the server. Many Code steps at a time take up to twice as long there. Call slow services with the
   HTTP Request step, which does not take up a script.
-- **Below 128 MiB**, 4 workflows run at once instead of 10. Set `execution.max_concurrent` higher if
-  yours mostly wait for other services. Use the Execute Sub-workflow step to call workflows of the same
-  server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
-  them all.
+- **Below 128 MiB**, 4 workflows work at once instead of 10. Those that
+  [wait for another service](/concepts/execution-model/#timeouts-and-concurrency) do not count, as long
+  as they hold little data. Use the Execute Sub-workflow step to call workflows of the same server. Over
+  HTTP each call is a run of its own, and callers with much data can fill all places.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
   at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
   server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
   have many.
+- **Pictures.** Edit Image needs memory for every pixel, whatever the size of the file. At 128 MiB
+  it can make a photo of 12 megapixels smaller. It refuses lossless WebP files above about 90 KB
+  there, and above 350 KB at 256 MiB. Use PNG, JPEG or lossy WebP.
+- **Large webhooks.** A request may have 1 MiB. At 128 MiB raise
+  [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) to 2 MB at
+  the most, and use 256 MiB for larger ones.
+- **Files that a step sends** are in memory while it does. Gmail needs five times their size, AI
+  models four and a half times for a picture, Summarization three times, Send Email two and a half
+  times, GitHub one and a half times, uploads and audio once. At 128 MiB a run has 32 MB for that,
+  so Gmail takes attachments up to 6 MB. A step that needs more fails and says so.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.

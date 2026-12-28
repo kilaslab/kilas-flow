@@ -11,8 +11,10 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -21,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
@@ -391,8 +394,8 @@ func (connection *Connection) Close() error {
 // Open builds a connection from credential fields. Under the context of a
 // transaction on the same database and login it answers with that one's.
 func Open(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
-	if shared := sharedFrom(ctx); shared != nil && shared.key == sharedKey(driver, fields, guard) {
-		return shared.join(ctx)
+	if InTransaction(ctx, driver, fields, guard) {
+		return sharedFrom(ctx).join(ctx)
 	}
 	if driver == DriverSQLite {
 		// Opened and pinged together under a deadline the driver cannot
@@ -541,7 +544,7 @@ func openPostgres(ctx context.Context, fields map[string]string, guard Guard) (*
 	// failed there because its statement "already exists". What a statement
 	// takes and returns is remembered until the run closes the connection.
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
-	return stdlib.OpenDB(*cfg), nil
+	return stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(textForText)), nil
 }
 
 // openMySQL checks the credential's host against the guard and opens through
@@ -1003,7 +1006,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 			return fmt.Errorf("query failed: %w", answered(err))
 		}
 		defer rows.Close()
-		result, err = scanRows(ctx, rows, limits.MaxRows)
+		result, err = scanRows(ctx, connection.driver, rows, limits.MaxRows)
 		return err
 	})
 	if err != nil {
@@ -1036,7 +1039,7 @@ func (connection *Connection) sends(statement string) {
 // row coming back out of a transaction is normalized exactly like one coming
 // back out of a query — a driver value that became a string on one path and
 // base64 on the other would be a difference nobody could explain.
-func scanRows(ctx context.Context, rows *sql.Rows, maxRows int) (Result, error) {
+func scanRows(ctx context.Context, driver Driver, rows *sql.Rows, maxRows int) (Result, error) {
 	columns, err := rows.Columns()
 	if err != nil {
 		return Result{}, fmt.Errorf("read columns: %w", err)
@@ -1059,7 +1062,7 @@ func scanRows(ctx context.Context, rows *sql.Rows, maxRows int) (Result, error) 
 		}
 		row := make(map[string]any, len(columns))
 		for index, column := range columns {
-			row[column] = normalize(values[index])
+			row[column] = normalize(driver, values[index])
 		}
 		if err := gatherer.Add(runmemory.Size(row)); err != nil {
 			return Result{}, err
@@ -1280,7 +1283,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		// while still saying it committed. Nothing errors, and the first report
 		// is somebody reconciling counts weeks later.
 		if statement.Returning {
-			result, err := returningStatement(txCtx, tx, statement, limits.MaxRows)
+			result, err := returningStatement(txCtx, connection.driver, tx, statement, limits.MaxRows)
 			if err != nil {
 				_ = tx.Rollback()
 				return nil, fmt.Errorf("statement %d failed and the transaction was rolled back: %w", index+1, answered(err))
@@ -1328,14 +1331,14 @@ type Statement struct {
 // that were read, which is the same thing unless MaxRows stopped the read — and
 // that case sets Truncated, so the partial count is never presented as a whole
 // one.
-func returningStatement(ctx context.Context, tx statements, statement Statement, maxRows int) (Result, error) {
+func returningStatement(ctx context.Context, driver Driver, tx statements, statement Statement, maxRows int) (Result, error) {
 	rows, err := tx.QueryContext(ctx, statement.SQL, statement.Parameters...)
 	if err != nil {
 		return Result{}, err
 	}
 	defer rows.Close()
 
-	result, err := scanRows(ctx, rows, maxRows)
+	result, err := scanRows(ctx, driver, rows, maxRows)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1360,16 +1363,36 @@ func lastInsertID(outcome sql.Result) int64 {
 }
 
 // normalize converts driver values into JSON-safe item data.
-func normalize(value any) any {
+func normalize(driver Driver, value any) any {
 	switch typed := value.(type) {
 	case nil:
 		return nil
 	case []byte:
 		// Drivers return text columns as bytes; JSON would otherwise encode
 		// them as base64 and make a plain string unrecognizable.
-		return string(typed)
+		if utf8.Valid(typed) {
+			return string(typed)
+		}
+		// Bytes that are no text come as hex, so that none is lost. PostgreSQL
+		// takes its form back as the value of a bytea.
+		if driver == DriverPostgres {
+			return `\x` + hex.EncodeToString(typed)
+		}
+		return "0x" + hex.EncodeToString(typed)
 	case time.Time:
 		return typed.UTC().Format(time.RFC3339Nano)
+	case float64:
+		// JSON has no number for these, and one of them kept the whole run
+		// from being stored. They are the text a numeric column gives.
+		switch {
+		case math.IsNaN(typed):
+			return "NaN"
+		case math.IsInf(typed, 1):
+			return "Infinity"
+		case math.IsInf(typed, -1):
+			return "-Infinity"
+		}
+		return typed
 	default:
 		return typed
 	}

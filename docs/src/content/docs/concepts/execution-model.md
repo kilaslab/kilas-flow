@@ -88,7 +88,7 @@ A loop goes back to an earlier node. It must pass through one of these:
 
 | Through | Use it to | Most passes in a run |
 | --- | --- | --- |
-| **Loop Over Items** | Work through a list in batches | No limit |
+| **Loop Over Items** | Work through a list in batches | 10,000, or the node's *Maximum iterations* |
 | **Wait** | Ask a service again until it is ready | 100 |
 | **IF** or **Switch** with a branch that leaves the loop | Repeat until a check passes, or fetch the next page | 100 for each node |
 | **Database Transaction** | [Save several database steps together](/guides/transactions/) | 100 |
@@ -133,6 +133,13 @@ Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-w
 in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
 that mode is not tried again when its own code failed.
 
+A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
+peer` when the service closes the connection just then. KilasFlow closes an unused connection after
+4 seconds, before most services do. It does not send such a request again by itself, because the
+service may have carried it out. If the service closes sooner and can take the same request twice,
+turn on **Retry on fail**. KilasFlow does send a request again when it has an `Idempotency-Key`
+header.
+
 A run that fails has a code: `execution.failed`, `execution.timeout` or
 `execution.cancelled`.
 
@@ -150,10 +157,19 @@ has not ended cannot be retried (`409`).
 | [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout) | 2 minutes | One run, unless its workflow has a limit of its own. Waiting does not count. |
 | `settings.executionTimeout` in the workflow | none | The same, in seconds. A negative number means no limit. |
 | [`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout) | 1 hour | The longest limit a workflow can choose |
-| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs at the same time in one server process |
+| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs that work at the same time in one server process |
 
 Change the workflow's limit under **Execution timeout** in **Workflow settings**. The server
 reads its own settings at start.
+
+A sub-workflow that another one waits for ends at its own limit, or with the workflow that
+called it, whichever comes first.
+
+A run with little data that waits for an HTTP Request step or an AI model leaves its place to the next
+one after a moment, so slow services do not hold up other workflows. One server process has several
+hundred such runs under way at most, and fewer with little memory. Other steps keep the place of their
+run, and so does everything inside a transaction. If you set `execution.max_concurrent` yourself, runs
+that wait count as well. Set it if a service of yours cannot take many calls at once.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. On a busy server, small runs go [before older ones with much
@@ -206,11 +222,17 @@ active, and its published version runs. *Mode* says what the caller does meanwhi
 | **Wait, and continue without its output** | Goes on with its own items. |
 | **Start it in the background and continue at once** | Goes on with its own items, and never learns how the other run ended. |
 
+The files on the items go along, and the ones that the sub-workflow returns come back. Each
+run keeps its own, so you can delete one and still open the files of the other.
+
 A background run is a run of its own: it may wait, and a failure starts its own error workflow.
 The node fails when the tenant already has
 [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)
 runs waiting, 10,000 by default. If the server restarts the caller, the background run is not
 started twice. A retry of the whole caller starts it again.
+
+If the server dies while the caller waits, the caller begins again and starts the sub-workflow
+again, as another run. The first one ends as `cancelled`, with the code `execution.crashed`.
 
 A workflow that calls itself, also through others, is refused. A chain may be 16 workflows
 deep.
@@ -297,8 +319,8 @@ closes when the run ends. A client that reconnects sends `Last-Event-ID` and goe
 there. [Events](/reference/api/events/) lists the names, and [Get the
 results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 
-Events can be missed, and one with more than 1 MB of data comes without it, so read the run
-itself for its result. Ignore names you do not know. No
+Events can be missed, and one with more than 1 KB of data can come without it. It then has
+`dataOmitted: true`. Read the run itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
 
 ### The AI call log

@@ -694,6 +694,26 @@ func TestAnAddressThatClosesEveryConnectionEndsTheSubscription(t *testing.T) {
 	}
 }
 
+// expired is a context in the moment between its deadline and its end.
+type expired struct{ context.Context }
+
+func (expired) Deadline() (time.Time, bool) { return time.Now().Add(-time.Millisecond), true }
+
+func TestADialTheClientGaveUpOnSaysNothingAboutTheBroker(t *testing.T) {
+	t.Parallel()
+	on := newCluster(t, strings.Join(startFake(t).ListenAddrs(), ","))
+	guard, err := newGuard(on.settings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guard.dial(expired{t.Context()}, "tcp", guard.seeds[0]); err == nil {
+		t.Fatal("dialled after the deadline")
+	}
+	if failure := guard.lastFailure(); failure != nil {
+		t.Errorf("the broker is blamed: %v", failure)
+	}
+}
+
 // One broker is asked about the group, and it alone is broken: the topic is
 // there, and nothing would ever be consumed.
 func TestACoordinatorThatNeverAnswersEndsTheSubscription(t *testing.T) {

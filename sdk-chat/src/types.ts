@@ -96,6 +96,8 @@ export interface ChatI18n {
 	errorUnsupportedMedia: string;
 	/** The server answered 429. */
 	errorRateLimited: string;
+	/** The chat takes no messages, because its workspace has no runs left this month. */
+	errorUnavailable: string;
 	/** The server answered 5xx. */
 	errorServer: string;
 	/** A reply that is neither JSON, text nor a stream the widget understands. */
@@ -232,6 +234,12 @@ export interface ChatErrorInfo {
 	status?: number;
 	/** The server's own explanation, when it sent one. */
 	detail?: string;
+	/**
+	 * The server's name for the failure, when it sent one: `rate_limited`, or
+	 * `monthly_execution_limit_reached` once the workspace has used its runs for
+	 * the month.
+	 */
+	code?: string;
 }
 
 /** Controls a mounted chat. Returned by `createChat`. */

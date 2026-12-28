@@ -155,6 +155,7 @@
 	"datastores_import_header_note": "The first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported.",
 	"datastores_saved": "Saved {filename}.",
 	"datastores_error_choose_file": "Choose a CSV file first.",
+	"datastores_error_file_too_large": "This file is too large to import. Split it into smaller files, each with the same first row.",
 	"datastores_upload": "Upload",
 	"datastores_download": "Download",
 	"datastores_uploading": "Uploading…",

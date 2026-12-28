@@ -62,7 +62,8 @@ with **Convert to File**:
 
 - **CSV, XLSX and ODS** give one item for each row. The first row names the fields, and
   every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
-  sheet is read.
+  sheet is read. A date in a workbook comes as its serial number, `46054`:
+  `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it `2026-02-01`. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
 - **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
   to extract.
 
@@ -145,6 +146,8 @@ A larger file fails the node. A webhook or an API endpoint answers it with `413`
 | One download by HTTP Request | 8 MiB | [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes) |
 | One request with files to an API endpoint, a form with a **File** field, or a webhook with **Receive files** | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Any other request to a webhook or a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
+| One file read by Extract From File | 32 MiB | fixed |
+| The text of one PDF | about 100 MiB | fixed |
 | One attachment of Send Email | 10 MiB | fixed |
 
 Runs and their files are kept until you delete them or set

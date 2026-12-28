@@ -25,6 +25,7 @@ var nextActions = map[string]string{
 	"not_found":           "check the id; `kilasflow context` lists what this instance holds",
 	"conflict":            "read the resource again, then decide whether to retry against its current state",
 	"rate_limited":        "wait, then run it again; the server is throttling this caller",
+	monthlyLimitCode:      "do not retry: `kilasflow usage` says under monthlyLimit when runs start again; only the operator can raise the limit",
 	"not_ready":           "wait, then run it again; `kilasflow ready` exits 0 once the instance can serve",
 	"server_error":        "report it with the server's log, and do not retry blindly; `kilasflow ready` says whether the instance still serves",
 	"http_error":          "check that the URL is a KilasFlow server with `kilasflow health`, then report the status",
@@ -81,6 +82,9 @@ var verbNextActions = map[string]map[string]string{
 	"tenant users set-password": {
 		"not_found": "check both ids; `kilasflow tenant list` lists the tenants and `kilasflow tenant users <tenant id>` the accounts of one",
 	},
+	"schedule create": {
+		"not_found": "check the workflow's id; `kilasflow workflow list` lists the workflows",
+	},
 	"workflow get-version": {
 		"not_found": "check both ids; `kilasflow workflow versions <workflow id>` lists the revisions that workflow has",
 	},
@@ -88,8 +92,15 @@ var verbNextActions = map[string]map[string]string{
 		"not_found": "check the id; `kilasflow workflow list` lists the workflows, and `kilasflow workflow versions <workflow id>` the revisions --revision takes",
 	},
 	"debug eval": {
-		"not_found":   "--execution takes an id from `kilasflow exec list`, and --node a nodeId from that run's `kilasflow exec get <execution id>`",
-		"bad_request": "--node takes a nodeId from the run's `kilasflow exec get <execution id>`, not a node's name; `kilasflow debug eval --help` shows the flags",
+		"not_found": "--execution takes an id that `kilasflow exec list` prints, and --node a nodeId that `kilasflow exec get <execution id>` shows",
+		"bad_request": "correct what the message names; --node takes a nodeId as `kilasflow exec get <execution id>` shows it, not a node's name; " +
+			"`kilasflow debug eval --help` shows the flags",
+	},
+	"node options": {
+		"not_found": "`kilasflow node describe <type>` lists the properties that node has",
+	},
+	"node schema": {
+		"not_found": "`kilasflow node describe <type>` lists the properties that node has",
 	},
 }
 
@@ -101,7 +112,7 @@ func nextAction(failure *ExitError, verb Verb) string {
 	}
 
 	if failure.Status == http.StatusRequestEntityTooLarge {
-		return "send something smaller, or have the operator raise the limit the message names"
+		return "send something smaller: most of these limits have no setting that raises them"
 	}
 
 	next, found := verbNextActions[verb.Path][failure.ErrCode]

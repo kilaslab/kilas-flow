@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,6 +27,7 @@ type Stub struct {
 
 	mu       sync.Mutex
 	calls    map[string]int
+	waiting  map[string]int       // calls that were not answered yet
 	arrived  map[string]time.Time // the first call of each key
 	sessions map[string]json.RawMessage
 	events   map[string]int // notification id to deliveries accepted
@@ -41,7 +43,7 @@ func StartStub() (*Stub, error) {
 	}
 	stub := &Stub{
 		Endpoint: listener.Addr().String(),
-		calls:    map[string]int{}, arrived: map[string]time.Time{}, sessions: map[string]json.RawMessage{}, events: map[string]int{},
+		calls:    map[string]int{}, waiting: map[string]int{}, arrived: map[string]time.Time{}, sessions: map[string]json.RawMessage{}, events: map[string]int{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/call", stub.call)
@@ -78,7 +80,15 @@ func (stub *Stub) call(w http.ResponseWriter, r *http.Request) {
 		stub.arrived[key] = time.Now()
 	}
 	count := stub.calls[key]
+	stub.waiting[key]++
 	stub.mu.Unlock()
+	defer func() {
+		stub.mu.Lock()
+		defer stub.mu.Unlock()
+		if stub.waiting[key]--; stub.waiting[key] == 0 {
+			delete(stub.waiting, key)
+		}
+	}()
 	if ms, _ := strconv.Atoi(query.Get("ms")); ms > 0 {
 		select {
 		case <-time.After(time.Duration(min(ms, 180000)) * time.Millisecond):
@@ -167,10 +177,21 @@ func (stub *Stub) notify(w http.ResponseWriter, r *http.Request) {
 func (stub *Stub) Calls(name string) map[string]int {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
+	return named(stub.calls, name)
+}
+
+// Waiting is Calls of those that wait for their answer now.
+func (stub *Stub) Waiting(name string) map[string]int {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	return named(stub.waiting, name)
+}
+
+func named(calls map[string]int, name string) map[string]int {
 	counts := map[string]int{}
-	for key, count := range stub.calls {
-		if len(key) > len(name) && key[:len(name)+1] == name+"/" {
-			counts[key[len(name)+1:]] = count
+	for call, count := range calls {
+		if key, ok := strings.CutPrefix(call, name+"/"); ok && key != "" {
+			counts[key] = count
 		}
 	}
 	return counts

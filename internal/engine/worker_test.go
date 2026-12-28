@@ -103,6 +103,10 @@ func (*idleExecutionStore) ExtendLease(context.Context, repository.TenantScope, 
 	return true, nil
 }
 
+func (*idleExecutionStore) LoadData(context.Context, repository.TenantScope, string, string, repository.RunData, int64) ([]byte, error) {
+	return nil, repository.ErrNotFound
+}
+
 func (*idleExecutionStore) ExecutionState(context.Context, repository.TenantScope, string) (execution.Status, bool, error) {
 	return execution.StatusQueued, false, nil
 }
@@ -161,6 +165,6 @@ func (*idleExecutionStore) WaitCheckpointBytes(context.Context, uint) (int64, er
 	return 0, nil
 }
 
-func (*idleExecutionStore) ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error) {
+func (*idleExecutionStore) ListExpiredWaits(context.Context, time.Time, repository.Wait, int) ([]repository.Wait, error) {
 	return nil, nil
 }

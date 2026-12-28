@@ -13,10 +13,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"weak"
 
 	"gorm.io/gorm"
 
@@ -40,6 +42,8 @@ const megabyte = 1 << 20
 // limited is an install whose runs may take 64 MB: about 15 of data in one
 // step, which is saved in SQLite at three times its size beside itself.
 type limited struct {
+	// waitingRuns is ServiceDeps.WaitingRuns.
+	waitingRuns int
 	composition
 	db   *gorm.DB
 	pool *runmemory.Pool
@@ -51,6 +55,8 @@ type limited struct {
 	// between is called by test.pause nodes.
 	between func(context.Context) error
 	store   *memoryStore
+	// over is asked in place of store, where a test has one of its own.
+	over engine.ExecutionStore
 	// harmless is set before serve for steps that a run may take twice. Then only
 	// test.send does something outside its run.
 	harmless bool
@@ -68,6 +74,9 @@ type memoryStore struct {
 	saveRows   func(context.Context, []execution.NodeRun) error
 	checkpoint func(uint) error
 	putBack    func(execution.Record) error
+	// inputs counts those that were read apart from the run they are of, and noInput
+	// is how many of these reads fail first.
+	inputs, noInput atomic.Int64
 	// state is told of a run when somebody looks how it stands.
 	state func(id string)
 	// queued is told of a run once it is stored, or before with stored false.
@@ -105,6 +114,16 @@ func (store *memoryStore) PutBack(ctx context.Context, tenant repository.TenantS
 		}
 	}
 	return store.GORMExecutionStore.PutBack(ctx, tenant, record)
+}
+
+func (store *memoryStore) LoadData(ctx context.Context, tenant repository.TenantScope, id, nodeRunID string, text repository.RunData, size int64) ([]byte, error) {
+	if text == repository.RunInput && nodeRunID == "" {
+		store.inputs.Add(1)
+		if store.noInput.Add(-1) >= 0 {
+			return nil, errors.New("the database is away")
+		}
+	}
+	return store.GORMExecutionStore.LoadData(ctx, tenant, id, nodeRunID, text, size)
 }
 
 func (store *memoryStore) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
@@ -188,6 +207,11 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 			}
 			return workflow.NodeOutput{items}, nil
 		},
+		// test.count says how long the text of its first item is.
+		"test.count": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			text, _ := input["main"][0].JSON["text"].(string)
+			return workflow.NodeOutput{{{JSON: map[string]any{"count": len(text)}}}}, nil
+		},
 		"test.little": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 			return workflow.NodeOutput{{{JSON: map[string]any{"count": float64(len(input["main"]))}}}}, nil
 		},
@@ -219,6 +243,10 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	definitions := make([]node.Definition, 0, len(steps))
 	// test.whole is test.pause for all of its items at once.
 	steps["test.whole"] = steps["test.pause"]
+	steps["test.work"] = func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+		time.Sleep(time.Second / 2)
+		return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
+	}
 	for typeID := range steps {
 		definition := stepType(typeID, typeID)
 		definition.WholeBatch = typeID == "test.whole"
@@ -242,7 +270,10 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	deps := engine.ServiceDeps{
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
 		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
-		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
+		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType, WaitingRuns: setup.waitingRuns,
+	}
+	if setup.over != nil {
+		deps.Executions = setup.over
 	}
 	if setup.events != nil {
 		deps.Events = setup.events
@@ -316,8 +347,12 @@ func (setup *limited) tooMuch(t *testing.T, record execution.Record, nodeID stri
 
 func (setup *limited) idle(t *testing.T) {
 	t.Helper()
-	if taken := setup.pool.Taken(); taken != 0 {
-		t.Errorf("%d bytes are still taken after the run", taken)
+	// A run is stored as finished a moment before what it took is handed back.
+	for deadline := time.Now().Add(5 * time.Second); setup.pool.Taken() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Errorf("%d bytes are still taken after the run", setup.pool.Taken())
+			return
+		}
 	}
 }
 
@@ -709,4 +744,51 @@ func TestALargeRunThatWaitsLeavesItsPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	setup.idle(t)
+}
+
+// A request may hold its run for long after the memory of the body was given back:
+// another body has it by then.
+func TestARunThatEndedKeepsNothingOfItsBody(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.service.EnableFast(engine.FastOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.service.Start(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	workflowID := setup.save(t, chainOf("Small", "little test.little"))
+	stored, err := setup.workflows.Get(t.Context(), setup.tenant, workflowID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := repository.WebhookBinding{TenantID: setup.tenant.ID, WorkflowID: workflowID, WorkflowVersionID: stored.ActiveVersion.ID, NodeID: stored.ActiveVersion.Document.Nodes[0].ID}
+	for name, start := range map[string]func(engine.Payload) (*engine.FastRun, error){
+		"inline": func(payload engine.Payload) (*engine.FastRun, error) {
+			return setup.service.StartInline(t.Context(), binding, payload, false)
+		},
+		"fast": func(payload engine.Payload) (*engine.FastRun, error) {
+			return setup.service.StartFast(t.Context(), binding, payload)
+		},
+	} {
+		value := new([1000]int)
+		kept := weak.Make(value)
+		run, err := start(engine.Payload{Text: []byte(`{}`), Item: map[string]any{"body": value}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-run.Done()
+		for deadline := time.Now().Add(5 * time.Second); kept.Value() != nil && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			runtime.GC()
+		}
+		if kept.Value() != nil {
+			t.Errorf("%s: the run that ended still has its body", name)
+		}
+		runtime.KeepAlive(run)
+	}
+	if err := setup.service.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }

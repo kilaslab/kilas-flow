@@ -185,7 +185,7 @@ func expressionSeeds(f *testing.F) []string {
 		`{{ $node["Get User"].json.id }}`,
 	}
 	fileSet := token.NewFileSet()
-	for _, name := range []string{"expression_test.go", "parity_test.go"} {
+	for _, name := range []string{"expression_test.go", "parity_test.go", "javascript_test.go"} {
 		file, err := parser.ParseFile(fileSet, name, nil, 0)
 		if err != nil {
 			f.Fatalf("read seeds from %s: %v", name, err)
@@ -196,8 +196,13 @@ func expressionSeeds(f *testing.F) []string {
 				return true
 			}
 			text, err := strconv.Unquote(literal.Value)
-			if err == nil && strings.Contains(text, "{{") {
+			switch {
+			case err != nil:
+			case strings.Contains(text, "{{"):
 				seeds = append(seeds, text)
+			case name == "javascript_test.go":
+				// These are bodies alone.
+				seeds = append(seeds, "{{ "+text+" }}")
 			}
 			return true
 		})

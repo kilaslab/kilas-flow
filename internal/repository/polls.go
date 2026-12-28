@@ -60,7 +60,9 @@ type DuePoll struct {
 
 // PollCursorStore is the persistence seam the poller uses.
 type PollCursorStore interface {
-	ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration) ([]DuePoll, error)
+	ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration, without ...string) ([]DuePoll, error)
+	Extend(ctx context.Context, due DuePoll, until time.Time, workerID string) (held bool, err error)
+	Release(ctx context.Context, due DuePoll, workerID string) error
 	Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error
 	Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string, problem triggerproblem.Code) error
 }
@@ -110,7 +112,11 @@ var _ PollCursorStore = (*GORMPollCursorStore)(nil)
 // rows; the UPDATE re-applies the predicate so a lost race is RowsAffected 0
 // rather than a double claim. next_poll_at is not advanced here: Complete
 // does that after the tick so a crash mid-poll retries the same cursor.
-func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration) ([]DuePoll, error) {
+//
+// workerID names this one claim, not the process: a process whose claim ran out
+// may hold the row again, and the first claim must not write to it then. The
+// rows of the workspaces in without are passed over.
+func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration, without ...string) ([]DuePoll, error) {
 	now = now.UTC()
 	if lease <= 0 {
 		lease = 3 * time.Minute
@@ -121,8 +127,12 @@ func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, w
 		dueWhere := "next_poll_at IS NOT NULL AND next_poll_at <= ? AND (lease_until IS NULL OR lease_until < ?)"
 		for range claimScanLimit {
 			var model pollCursorModel
-			err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
-				Where(dueWhere, now, now).
+			find := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
+				Where(dueWhere, now, now)
+			if len(without) > 0 {
+				find = find.Where("tenant_id NOT IN ?", without)
+			}
+			err := find.
 				Order("next_poll_at ASC, id ASC").
 				First(&model).Error
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -162,6 +172,31 @@ func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, w
 		return nil, err
 	}
 	return claimed, nil
+}
+
+// Extend keeps a claimed poll until the given moment. It answers false when the
+// claim is no longer held: the workflow was deactivated, or another worker has the
+// row. What the poll read is not this worker's to use then.
+func (store *GORMPollCursorStore) Extend(ctx context.Context, due DuePoll, until time.Time, workerID string) (held bool, err error) {
+	result := store.db.WithContext(ctx).Model(&pollCursorModel{}).
+		Where("id = ? AND lease_owner = ?", due.Cursor.ID, workerID).
+		UpdateColumn("lease_until", until.UTC())
+	if result.Error != nil {
+		return false, fmt.Errorf("extend the claim of a poll: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
+// Release gives back a claimed poll that was not finished. It stays due, with the
+// cursor and the problem it had.
+func (store *GORMPollCursorStore) Release(ctx context.Context, due DuePoll, workerID string) error {
+	err := store.db.WithContext(ctx).Model(&pollCursorModel{}).
+		Where("id = ? AND lease_owner = ?", due.Cursor.ID, workerID).
+		Updates(map[string]any{"lease_until": nil, "lease_owner": "", "updated_at": time.Now().UTC()}).Error
+	if err != nil {
+		return fmt.Errorf("give back a poll: %w", err)
+	}
+	return nil
 }
 
 // CredentialRepairs is told when a person changed a credential.

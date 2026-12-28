@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -122,6 +123,10 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 	return ModelResponse{Message: message, Usage: payload.Usage.toUsage(), FinishReason: payload.StopReason}, nil
 }
 
+// ErrDeclined is a model that was asked and would not answer, or whose provider
+// stopped the text.
+var ErrDeclined = errors.New("the model declined to answer")
+
 // anthropicStopError turns the two stop reasons whose turn must not be used
 // as it stands into errors.
 //
@@ -136,11 +141,10 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 func anthropicStopError(stopReason string, details *anthropicStopDetails, message Message) error {
 	switch stopReason {
 	case "refusal":
-		reason := "the model declined to answer (stop reason refusal)"
 		if details != nil && strings.TrimSpace(details.Category) != "" {
-			reason = fmt.Sprintf("the model declined to answer (stop reason refusal, category %s)", details.Category)
+			return fmt.Errorf("%w (stop reason refusal, category %s)", ErrDeclined, details.Category)
 		}
-		return fmt.Errorf("%s", reason)
+		return fmt.Errorf("%w (stop reason refusal)", ErrDeclined)
 	case "max_tokens":
 		if len(message.ToolCalls) > 0 {
 			return fmt.Errorf("the model reached its token limit while writing a tool call, so the call's input is incomplete " +
@@ -315,11 +319,7 @@ func (model *Anthropic) post(ctx context.Context, request ModelRequest, stream b
 	if err != nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("encode model request: %w", err)
-	}
-	return sendModelRequest(ctx, model.client, model.scope, request, stream, model.messagesURL(), encoded, model.apiKey, func(httpRequest *http.Request) {
+	return sendModelRequest(ctx, model.client, model.scope, request, stream, model.messagesURL(), payload, model.apiKey, func(httpRequest *http.Request) {
 		httpRequest.Header.Set("anthropic-version", AnthropicAPIVersion)
 		if model.apiKey != "" {
 			httpRequest.Header.Set("x-api-key", model.apiKey)
