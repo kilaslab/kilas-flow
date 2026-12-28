@@ -104,7 +104,8 @@ can pull.
   table grid, with a token refresh that keeps the canvas open.
 - Workspace sessions: a customer's folder of workflows, keyed by your own
   metadata, with an allow-list of node types.
-- Per-tenant limits and usage metering (runs, node runs, LLM calls and tokens).
+- Per-tenant limits, such as runs per month, and usage metering (runs, node runs, LLM
+  calls and tokens).
 - Two complete example apps, in Next.js and SvelteKit.
 - Node packs for your own product: triggers for the events your host publishes,
   and workflows your product's AI agent can call as tools.
@@ -131,7 +132,9 @@ A default install has 165 node types.
   memory; and the MCP Server Trigger.
 - A Coding Agent node runs Claude Code or OpenCode on a folder, with memory,
   tools and skills. It is off until you turn it on.
-- Code nodes can run on your own Node.js instead of the built-in engine.
+- Code nodes can run on your own Node.js instead of the built-in engine, which has become
+  several times faster at loops and JSON.
+- Expressions read regular expressions, `new Date()` and small functions.
 - Gmail, Telegram and any SMTP mailbox can send a message and wait for the
   person's answer.
 - Mail, Google and RSS triggers look for new items on the days and hours you set.
@@ -167,6 +170,7 @@ A default install has 165 node types.
 - Tested by upgrading a filled 0.1.0, by killing servers, workers and databases
   while they work, and by hours of load. The lost and doubled work that found is
   fixed.
+- A run that waits for an HTTP Request or an AI model no longer holds up other workflows.
 - Large runs share a set part of the memory and take turns, and small containers get
   [a guide of their own](https://kilaslab.github.io/kilas-flow/operate/deployment/#small-pods).
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.

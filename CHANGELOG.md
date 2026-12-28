@@ -33,7 +33,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-26
+## [0.2.0] - 2026-12-29
 
 ### Upgrading from 0.1.0
 
@@ -43,7 +43,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 Look at these first, in active workflows that send, pay or delete something:
 
+- MySQL and MariaDB take a date's own day for a `DATE` column: a nightly clean-up with `due < {{ $now }}` deletes today's rows too.
 - Steps after a Merge that 0.1.0 skipped now run: look at those that send, pay or delete.
+- Google Sheets' Delete and Clear fail when an expression comes to nothing. 0.1.0 deleted row 2, or cleared A:F.
+- A delete or update fails when an expression leaves only `%` in a pattern. It took every row with a value.
+- A Wait counts an amount that comes as text. It did not wait, not even for an approval.
+- A row limit of 0 from an expression reads nothing. It read every row.
 - Remove Duplicates and Summarize fail on an expression in place of a field's name. They dropped rows.
 - A number comparison with a field the item does not have is false: write `{{ $json.count ?? 0 }}` to count it as 0.
 - Limit, Loop Over Items, Merge and six other steps work out an expression in their settings, no longer ignoring it.
@@ -120,6 +125,8 @@ Then:
 - An answer that sets a cookie whose name begins with `kilasflow_` goes out without it.
 - A list under a header name in Respond to Webhook is sent as one header for each text, not as JSON.
 - An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
+- Limits, timeouts and model settings count a number that comes as text.
+- Increment in a data table fails when its amount comes to nothing. It added 1.
 - A Text Classifier with a Fallback fails when its model can't be reached, no longer using the fallback.
 - Vector stores work out an expression in *Collection*: load documents again that were stored under its text.
 - Extract From File and HTML fail when the named field has no file, no longer reading another one.
@@ -2920,6 +2927,17 @@ Then:
 - **A finished run is not repeated when the database was away or the disk full.** It is stored as
   soon as that works again. It started over a minute later, and sent its requests twice.
 - **Execute Sub-workflow hands over the files on the items**, and returns those of the sub-workflow.
+- **A loop that pauses in every round no longer fills the disk.** It kept a full copy of its run for each
+  Wait after an interval or until a time. 0.1.0 has this fault. A loop that waits for an approval, a
+  form, a webhook or a chat answer still does, until the run is deleted, and runs from before the
+  upgrade keep their copies: `execution.retention` clears both.
+- **No step deletes or changes rows because an expression came to nothing**: Google Sheets' Delete and
+  Clear, patterns in data tables, PostgreSQL, MySQL and Supabase, row limits, and Increment. The
+  step fails instead. 0.1.0 has these faults.
+- **A Wait with an amount that comes as text waits**, and so does its *Limit wait time*. 0.1.0 went on at
+  once, without the call or the approval.
+- **MySQL and MariaDB store today as today.** In Asia/Jakarta, `{{ $today }}` went into a `DATE` column as
+  the day before, and a row that Select read could not be written back. 0.1.0 has this fault.
 - **Columns with a dot, a comma, a colon or a space at the end are found**, such as `No. HP`, in Sort,
   Summarize, Aggregate, Remove Duplicates, Merge, Compare Datasets, Split Out and Edit Fields.
   They found nothing and did not say so.
@@ -3017,6 +3035,10 @@ Then:
   column stays in the cell with the reason.
 - On SQLite, a request waits up to 5 seconds while another program, such as a backup, writes to
   the database. It failed at once. A full disk answers `503` with `Retry-After`.
+- On SQLite with a slow disk, clearing old records and old runs holds up webhooks far less. With large
+  runs and little memory a webhook can still get a `503`. More memory or PostgreSQL avoids that.
+- A server with many finished Waits finds the ones whose time is over without reading the others.
+- Webhooks that are answered at once take less memory when many come and the database is slow.
 - On a small server, a large run that finds no memory at a Wait starts again, and a Code step's wait for
   memory no longer counts toward its time limit.
 - In a small container, Code steps that wait for memory begin in the order they came.
@@ -3369,7 +3391,7 @@ Then:
   imports with None and a note), and client certificates only from version 3.
   The same holds for both HTTP Request Tools, and the template scoreboard
   counts the credentials a node uses, the way the import asks for them.
-- **Clearing old runs no longer holds up a busy SQLite server.** With
+- **Clearing old runs holds up a busy SQLite server far less.** With
   `execution.retention` set, the sweep that runs every fifteen minutes deleted
   its batches back to back, and SQLite has one connection to share: in a load
   test, clearing 8,500 runs kept webhook callers waiting for up to 23 seconds.

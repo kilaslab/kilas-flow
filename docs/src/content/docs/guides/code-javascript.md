@@ -239,14 +239,8 @@ seccomp profile that allows `clone` with `CLONE_NEWUSER`, which Docker's default
 refuses. This engine is [less strictly
 confined](/concepts/safety-boundaries/#workers-of-the-nodejs-engine) than goja.
 
-| One run, on a 2.1 GHz Xeon | goja | Node.js |
-| --- | --- | --- |
-| `return items`, one item | 2.4 ms | 2.3 ms |
-| Map, sort and reduce over 200 items | 13 ms | 4.1 ms |
-| An arithmetic loop | 1,000 ms | 109 ms |
-
-A worker takes 150 to 200 MiB of memory instead of 25, and starts in about 80 ms instead
-of 23.
+Node.js is faster at code that computes a lot, and hardly differs for small scripts. A worker
+takes 150 to 200 MiB of memory instead of 25, and starts in about 80 ms instead of 23.
 
 The globals, modules, helpers, refusals and limits are the same on both. Some messages
 have V8's words, code can catch a stack overflow, and code that runs out of memory loses
