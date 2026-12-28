@@ -104,9 +104,9 @@ type executionWaitModel struct {
 	// second suspension would re-record sequence 1 and collide.
 	RunCount  int       `gorm:"not null"`
 	ExpiresAt time.Time `gorm:"not null;index:idx_execution_waits_expiry"`
-	// No index tag: the expiry and execution indexes cover the sweeper and
-	// the resume lookups, and an index declared only in a tag would exist
-	// on a developer's machine and on nobody's server.
+	// No index tag: idx_execution_waits_open (000070) covers the sweeper and
+	// the execution index the resume lookups, and an index declared only in a
+	// tag would exist on a developer's machine and on nobody's server.
 	ConsumedAt *time.Time
 	Outcome    string         `gorm:"not null;size:32"`
 	CreatedAt  time.Time      `gorm:"not null"`

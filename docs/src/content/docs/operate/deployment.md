@@ -208,7 +208,7 @@ securityContext:
 startupProbe:
   httpGet: { path: /api/v1/health, port: 8080 }
   periodSeconds: 2
-  failureThreshold: 60
+  failureThreshold: 900 # up to 30 minutes
 livenessProbe:
   httpGet: { path: /api/v1/health, port: 8080 }
   timeoutSeconds: 10
@@ -220,6 +220,10 @@ volumeMounts:
   - { name: tmp, mountPath: /tmp }
 ```
 
+- **The first start after an upgrade.** The server answers no probe until its database is up to date,
+  which takes longer with a large database on a slow disk. If Kubernetes restarts the pod
+  meanwhile, the step that was running begins again, so `startupProbe` waits up to 30 minutes. A
+  normal start is as quick as before.
 - **CPU.** With little CPU, a busy server answers its health checks late. Kubernetes gives them
   one second by default and restarts the pod after three misses, so set `timeoutSeconds`. A CPU
   limit is optional.
@@ -265,6 +269,9 @@ Runs and old workflow versions are kept forever until you set a limit:
 
 - [`execution.retention`](/operate/configuration-reference/#executionretention), such as
   `720h`, deletes a run with its files that long after it finished.
+  With SQLite on a slow disk, clearing runs with large data can make webhooks wait for
+  some seconds, when a run is larger than the memory left for the disk cache or the
+  server's memory is busy with other work. More memory or PostgreSQL avoids that.
 - [`history.retention`](/operate/configuration-reference/#historyretention) and
   [`history.max_versions`](/operate/configuration-reference/#historymax_versions) limit
   the versions of each workflow. The active one, the newest one and those a stored run

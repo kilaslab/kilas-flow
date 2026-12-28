@@ -113,7 +113,7 @@ full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 69 but this build of kilasflow knows
+`database is at schema version 70 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -509,8 +509,10 @@ components](/guides/embedding/) at 0.2.0. Each names the SDK versions it works w
 ### Migrations
 
 0.2.0 runs these when it first starts, on SQLite and on PostgreSQL. They add tables, columns and
-indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `000058` and
-`000060` take longer with many runs.
+indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `000058`,
+`000060` and `000070` take longer with many runs. The server answers no request until they are done,
+which can be minutes on a slow disk. If something restarts a server that does not answer, such as a
+Kubernetes [startup probe](/operate/deployment/), give it more time for the first start.
 
 | Migration | What it does |
 | --- | --- |
@@ -542,6 +544,7 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
+| `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

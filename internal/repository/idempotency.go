@@ -314,6 +314,10 @@ func (store *GORMIdempotencyStore) Sweep(ctx context.Context, now time.Time, bat
 				Order("expires_at ASC, id ASC").
 				Limit(limit).
 				Pluck("id", &ids).Error
+			if err == nil {
+				// A stored response may be large.
+				err = readAhead(tx.Model(&idempotencyKeyModel{}).Where("id IN ?", ids), "created_at")
+			}
 			return ids, err
 		},
 		// The age predicate is repeated rather than trusting the ids: a row
