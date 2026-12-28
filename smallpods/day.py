@@ -162,8 +162,12 @@ class Client:
                 self.c = None; raise
 
 
+AGAIN = []
 def api(method, path, body=None, timeout=60, ok=True):
-    s, t = Client(timeout=timeout)(method, "/api/v1" + path, body)
+    for again in range(6):  # a 503 says to try again in a moment: other runs hold the memory
+        s, t = Client(timeout=timeout)(method, "/api/v1" + path, body)
+        if s != 503 or method != "GET" or not ok: break
+        AGAIN.append(path); time.sleep(5)
     if ok and s // 100 != 2: raise RuntimeError(f"{method} {path}: {s} {t[:300]}")
     return json.loads(t or "{}")
 
@@ -1151,6 +1155,22 @@ def cleaning_up(pod):
 
 
 @scenario
+def clearing_large(pod):
+    """13 minutes of runs of nearly 1 MB with old runs deleted after a minute: the server deletes about 400 of them at once, a quarter of an hour after its start"""
+    _, p = save(doc("p", [hook("p", "immediate"), sets("a", x=1), sets("b", y=2), tell("clearing_large")])); _, s = save(doc("small", [hook("s"), sets("a", x=1)]))
+    text = "x" * 900_000; first = (Load().go(p, 2, 780, rate=.5, prefix="a", body=lambda k: {"key": k, "text": text}), Load().go(s, 2, 780, rate=10))
+    for x in first: x.join()
+    before, pod.top = pod.top, 0; then = (Load().go(p, 2, 190, rate=.5, prefix="b", body=lambda k: {"key": k, "text": text}), Load().go(s, 2, 190, rate=10))
+    for x in then: x.join()
+    left = settle(120); n, cursor = 0, ""
+    while n < 40000:
+        page = api("GET", f"/executions?limit=100{'&cursor=' + cursor if cursor else ''}"); n += len(page["items"]); cursor = page.get("nextCursor")
+        if not cursor: break
+    accepted = first[0].accepted | then[0].accepted
+    return {"before": first[0].line(), "small_before": first[1].line(), "peak_before": before, "while_deleting": then[0].line(), "small_while_deleting": then[1].line(), "runs": ledger("clearing_large", accepted), "left_after": n, "failed": failed(), "bad": left is None or n > 4000 or any(set(x.status) != {200} for x in first + then)}
+
+
+@scenario
 def far_database(pod):
     """PostgreSQL 10 ms away, as in another data center: a shop's traffic"""
     loads = mixed(45, "r")()
@@ -1291,7 +1311,7 @@ def main():
         with __import__("socket").socket() as free:  # one that an ended round left would remember its runs
             free.setsockopt(1, 2, 1); free.bind(("", STUB))
         stub = subprocess.Popen([sys.executable, HERE + "/stub.py", str(STUB)]); pod = (Kube if KIND else Docker)(f"day-{PORT}"); out = {}; far = None
-        t = time.time()
+        t = time.time(); AGAIN.clear()
         try:
             env = ["KILASFLOW_AUTH_ENABLED=false", f"KILASFLOW_SERVER_PORT={PORT}", "KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE=1000000", f"KILASFLOW_OUTBOUND_ALLOWED_HOSTS={HOST}", f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB}", *os.environ.get("PODENV", "").split()]
             run, data = [], None
@@ -1314,7 +1334,7 @@ def main():
             if name == "sql_rows": env = [e for e in env if "PRIVATE_ENDPOINTS" not in e] + [f"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS={HOST}:{STUB},{HOST}:{PG}", "KILASFLOW_ENCRYPTION_KEY=" + __import__("base64").b64encode(os.urandom(32)).decode()]
             if name in ("bodies", "slow_many", "raised_bodies"): env += ["KILASFLOW_WEBHOOK_MAX_BODY_BYTES=16777216"]
             if name == "senders_one": env += ["KILASFLOW_EXECUTION_MAX_CONCURRENT=1"]
-            if name == "cleaning_up": env += ["KILASFLOW_EXECUTION_RETENTION=1m"]
+            if name in ("cleaning_up", "clearing_large"): env += ["KILASFLOW_EXECUTION_RETENTION=1m"]
             if name == "upgrade":
                 pod.env, pod.data = env, f"/var/tmp/day-data-{PORT}"; sh("sudo", "rm", "-rf", pod.data); os.makedirs(pod.data); os.chmod(pod.data, 0o777)
                 pod.start(env, (), pod.data + ":/app/data", 2048, OLD)
@@ -1325,7 +1345,7 @@ def main():
         try: r = pod.restarts()
         except Exception: r = -1
         bad = '"bad": true' in json.dumps(out) or r or pod.kills
-        print(json.dumps({"scenario": name, "where": "kubernetes" if KIND else "docker", "mb": MB, "cpus": CPUS, "db": DB, "finding": bool(bad), "server_ended": r, "kernel_kills": pod.kills, "peak_mb": pod.top, **({"peak_parts": pod.parts, "sockets_mb": pod.sockets} if KIND else {}), "took_s": round(time.time() - t), **out}), flush=True)
+        print(json.dumps({"scenario": name, "where": "kubernetes" if KIND else "docker", "mb": MB, "cpus": CPUS, "db": DB, "finding": bool(bad), "server_ended": r, "kernel_kills": pod.kills, "peak_mb": pod.top, "read_again": len(AGAIN), **({"peak_parts": pod.parts, "sockets_mb": pod.sockets} if KIND else {}), "took_s": round(time.time() - t), **out}), flush=True)
         try:
             if bad: open(f"/tmp/day-{PORT}-{name}-{MB}-{CPUS}-{DB}.log", "w").write(pod.logs())
         except OSError as e: print("no log:", e, flush=True)
