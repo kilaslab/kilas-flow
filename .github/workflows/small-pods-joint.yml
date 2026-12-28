@@ -22,11 +22,11 @@ jobs:
           - part: files
             list: files_default,fetches,files,files_out,pictures,archives,tables,spreadsheets,csvs,book30,csv30,scripts,burst,slow_service,slow_many,children,waits_many,csv_set,csv_steps,summaries,agent_pictures,commits,after_peak
           - part: days
-            list: webhooks,schedules,waits,waits_killed,waits_large,waits_mixed,loops,uploads,joined,sql_rows,many_senders,steady_senders,senders_sub,senders_one,senders_away,senders_killed,senders_moved,agents,editor,killed,moved,bodies,raised_bodies,dense_bodies,big_answers,many_workflows,many_large_workflows,huge_workflows,huge_settings,connections,backlog,health,history,cleaning_up,clearing_large
+            list: wait_loops_here,wait_loops_killed,wait_loops_moved,webhooks,schedules,waits,waits_killed,waits_large,waits_mixed,loops,uploads,joined,sql_rows,many_senders,steady_senders,senders_sub,senders_one,senders_away,senders_killed,senders_moved,agents,editor,killed,moved,bodies,raised_bodies,dense_bodies,big_answers,many_workflows,many_large_workflows,huge_workflows,huge_settings,connections,backlog,health,history,cleaning_up,clearing_large
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: a7786679e905bfd58e541d593c920364490ab9ea, path: code, fetch-depth: 0 }
+        with: { ref: 490d1d04b597763bf226860f4cc8b9fab1882745, path: code, fetch-depth: 0 }
       - run: docker build -t kilasflow:test code
       - run: |
           kind create cluster --wait 120s

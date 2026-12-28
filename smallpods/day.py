@@ -394,6 +394,43 @@ def loops(pod):
     return {**l.line(), "done_after_s": left, "runs": ledger("loops", {k + "-200" for k in l.accepted}), "failed": failed(), "bad": left is None}
 
 
+def stored(pod):
+    if KIND: return None
+    return int(sh("sudo", "du", "-sm", sh("docker", "inspect", "-f", "{{range .Mounts}}{{if eq .Destination \"/app/data\"}}{{.Source}}{{end}}{{end}}", pod.name)).split()[0] if DB == "sqlite" else sh("docker", "exec", pg.name, "psql", "-h", "127.0.0.1", "-p", PG, "-U", "bench", "-Atc", "select pg_database_size('bench')>>20"))
+
+
+def wait_loops(pod, act=None):
+    """10 runs of 100 KB that go round a loop 60 times, with a wait of a second in each"""
+    nodes = [hook("l", "immediate"), js("make", "return Array.from({length: 60}, (_, i) => ({json: {i}}))"), n("loop", "loop", {"batchSize": 1, "maxIterations": 1000}), sets("b", seen=ex("$json.i * 2")), wait(1),
+             js("sum", "return [{json: {count: items.length}}]"), tell("wait_loops", "$('in').first().json.body.key + '-' + $json.count")]
+    links = [link("in", "main", "make"), link("make", "main", "loop"), link("loop", "loop", "b"), link("b", "main", "wait"), link("wait", "main", "loop"), link("loop", "done", "sum"), link("sum", "main", "tell")]
+    _, p = save(doc("wloop", nodes, links))
+    l = Load().go(p, 10, 60, total=10, body=lambda k: {"key": k, "text": "x" * 100_000}).join()
+    if act:
+        for _ in range(3): time.sleep(15); act()
+        ready()
+    left = settle(290)
+    return {**l.line(), "done_after_s": left, "stored_mb": stored(pod), "runs": ledger("wait_loops", {k + "-60" for k in l.accepted}, act == pod.kill), "failed": failed(), "bad": left is None}
+
+
+@scenario
+def wait_loops_here(pod):
+    """10 runs of 100 KB that go round a loop 60 times, with a wait in each"""
+    return wait_loops(pod)
+
+
+@scenario
+def wait_loops_killed(pod):
+    """the same, and the server is killed three times"""
+    return wait_loops(pod, pod.kill)
+
+
+@scenario
+def wait_loops_moved(pod):
+    """the same, and the server is stopped and started three times"""
+    return wait_loops(pod, pod.move)
+
+
 @scenario
 def scripts(pod):
     """40 callers of a Code step beside a heavy script and small webhooks"""
