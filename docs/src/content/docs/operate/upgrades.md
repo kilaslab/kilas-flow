@@ -307,7 +307,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A webhook's *Response headers* go with every answer**, also that of the last step or of a Respond
   to Webhook node, whose own headers win. They used to go only with an immediate answer.
 - [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
-  whose steps only read can be missing from the history. A signed delivery, or one with an ID of its own,
+  whose steps only read can be [missing from the history](/concepts/execution-model/#when-a-run-is-saved). A signed delivery, or one with an ID of its own,
   is queued first as before.
 - [ ] **A workflow that ends on a data table answers with its rows**, and so does a chat. End it on
   an Edit Fields node to choose the answer.

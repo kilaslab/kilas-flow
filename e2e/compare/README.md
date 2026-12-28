@@ -71,9 +71,14 @@ python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 
 ## Differences it cannot remove
 
-- On PostgreSQL, KilasFlow always writes each step as it finishes. n8n writes
-  the run once, at the end, unless `-progress` is given. That is less work and
-  a weaker record: a crash in the middle of a run leaves no trace of its steps.
+- The two save a run at different moments. n8n writes it once, at the end,
+  unless `-progress` is given. KilasFlow runs these webhooks at once, in the
+  process that took the request. A run that only computes is answered first and
+  written just after, usually within 0.2 seconds, so a server that is killed in
+  that moment loses its record. A run that calls another service is written before
+  the call, and once more when it ends. Processor time is read after everything
+  is written, so none of this work is left out. Until December 23, 2026
+  KilasFlow wrote each step as it finished.
 - `-kilasflow-workers` is raised from its default of 10 to 32, because n8n runs
   any number of executions at once. With 10, a workload that waits on another
   service is limited to ten runs at a time.
