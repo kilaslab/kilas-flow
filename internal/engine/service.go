@@ -1341,6 +1341,9 @@ type traceWriter struct {
 	// acted is set once the run did something that must not happen twice. It is nil
 	// where a run does not start again (see startsAgain).
 	acted *atomic.Bool
+	// over is the wait this part of the run went on from, when its checkpoint can go
+	// once the run waits again (see emptiedWhenOver).
+	over uint
 }
 
 // traceStep is one thing handed over: an event to announce, such as a node

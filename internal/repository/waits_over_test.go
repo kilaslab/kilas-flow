@@ -1,0 +1,243 @@
+package repository_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+)
+
+// waitAgain is a run on its way from one wait to the next.
+type waitAgain struct {
+	t      *testing.T
+	store  *repository.GORMExecutionStore
+	tenant repository.TenantScope
+	record execution.Record
+	name   string
+	round  int
+}
+
+func (run *waitAgain) token() string { return fmt.Sprintf("%s-token-%08d", run.name, run.round) }
+
+// whole is the checkpoint of a round.
+func (run *waitAgain) whole(round int) string {
+	return fmt.Sprintf(`{"round":%d,"data":%q}`, round, strings.Repeat("row ", 5000))
+}
+
+func (run *waitAgain) suspend(empty uint) (repository.Wait, error) {
+	run.round++
+	wait, _, err := run.store.SuspendExecution(context.Background(), run.tenant, repository.SuspendWaitParams{
+		ExecutionID: run.record.ID, LeaseOwner: run.record.LeaseOwner, WorkflowID: run.record.WorkflowID,
+		NodeID: "hold", Mode: "approval", TokenHash: repository.HashWaitToken(run.token()), ResumeToken: run.token(),
+		Checkpoint: []byte(run.whole(run.round)), RunCount: 2, ExpiresAt: time.Now().UTC().Add(time.Hour), EmptyWait: empty,
+	})
+	return wait, err
+}
+
+// goOn answers the wait and has a worker take the run.
+func (run *waitAgain) goOn() {
+	run.t.Helper()
+	ctx := context.Background()
+	if _, _, err := run.store.ResumeWait(ctx, "", repository.HashWaitToken(run.token()), json.RawMessage(`[[{"json":{}}]]`), time.Now().UTC()); err != nil {
+		run.t.Fatalf("ResumeWait(round %d) error = %v", run.round, err)
+	}
+	record, _, claimed, err := run.store.ClaimNext(ctx, "worker-1", time.Now().UTC().Add(time.Minute))
+	if err != nil || !claimed || record.ID != run.record.ID {
+		run.t.Fatalf("ClaimNext() = (%q, %v, %v), want the run that waited", record.ID, claimed, err)
+	}
+	run.record = record
+}
+
+// goesOnFrom checks what a worker that takes the run now would go on from.
+func (run *waitAgain) goesOnFrom(round int) {
+	run.t.Helper()
+	ctx := context.Background()
+	wait, err := run.store.LoadResumeState(ctx, run.tenant, run.record.ID)
+	if err != nil {
+		run.t.Fatalf("LoadResumeState() error = %v", err)
+	}
+	checkpoint, err := run.store.WaitCheckpoint(ctx, wait.ID)
+	if err != nil || string(checkpoint) != run.whole(round) {
+		run.t.Fatalf("the run goes on from (%.60s, %v), want all of round %d", checkpoint, err, round)
+	}
+}
+
+func (run *waitAgain) checkpointOf(wait repository.Wait) string {
+	run.t.Helper()
+	checkpoint, err := run.store.WaitCheckpoint(context.Background(), wait.ID)
+	if err != nil {
+		run.t.Fatalf("WaitCheckpoint() error = %v", err)
+	}
+	return string(checkpoint)
+}
+
+func startWaitAgain(t *testing.T, db *database.DB, name string) *waitAgain {
+	t.Helper()
+	tenant, store, record := queueAndClaimWaitFixture(t, db, "drv-"+name, "drv_"+strings.ReplaceAll(name, "-", "_"))
+	return &waitAgain{t: t, store: store, tenant: tenant, record: record, name: name}
+}
+
+// A run that waits round after round keeps one whole checkpoint, the one it goes
+// on from.
+func TestAnAnsweredWaitIsEmptiedByTheNextOne(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		run := startWaitAgain(t, db, "wait-over-rounds")
+		var over []repository.Wait
+		var before uint
+		for round := 1; round <= 4; round++ {
+			wait, err := run.suspend(before)
+			if err != nil {
+				t.Fatalf("SuspendExecution(round %d) error = %v", round, err)
+			}
+			for _, past := range over {
+				var kept struct {
+					Checkpoint int
+					Outcome    string
+					Output     *int
+				}
+				if err := db.DB.Raw("SELECT LENGTH(checkpoint) AS checkpoint, outcome, LENGTH(resume_output) AS output FROM execution_waits WHERE id = ?", past.ID).Scan(&kept).Error; err != nil {
+					t.Fatalf("read the wait before: %v", err)
+				}
+				if kept.Checkpoint != 0 || kept.Output != nil || kept.Outcome != repository.WaitOutcomeResumed {
+					t.Errorf("round %d: an answered wait keeps %+v, want its outcome only", round, kept)
+				}
+			}
+			if got := run.checkpointOf(wait); got != run.whole(round) {
+				t.Fatalf("round %d: the open wait holds %.60s, want all of it", round, got)
+			}
+			run.goOn()
+			run.goesOnFrom(round)
+			before, over = wait.ID, append(over, wait)
+		}
+	})
+}
+
+// The wait before is emptied in the transaction that stores the next one. When that
+// fails at its last step, the run can still go on from where it was.
+func TestAWaitThatWasNotStoredLeavesTheOneBeforeWhole(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		run := startWaitAgain(t, db, "wait-over-fails")
+		first, err := run.suspend(0)
+		if err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		run.goOn()
+		full := errors.New("database or disk is full")
+		for _, table := range []string{"executions", "execution_waits"} {
+			for _, hook := range []string{"before", "after"} {
+				failing := func(tx *gorm.DB) {
+					if tx.Statement.Table == table {
+						_ = tx.AddError(full)
+					}
+				}
+				updates := db.DB.Callback().Update()
+				if hook == "before" {
+					err = updates.Before("gorm:update").Register("test:disk_full", failing)
+				} else {
+					err = updates.After("gorm:update").Register("test:disk_full", failing)
+				}
+				if err != nil {
+					t.Fatalf("register callback: %v", err)
+				}
+				_, err = run.suspend(first.ID)
+				_ = db.DB.Callback().Update().Remove("test:disk_full")
+				if !errors.Is(err, full) {
+					t.Fatalf("SuspendExecution() with a full disk %s the write to %s = %v, want that error", hook, table, err)
+				}
+				run.goesOnFrom(1)
+				if open, err := run.store.FindActiveWait(context.Background(), run.tenant, run.record.ID); !errors.Is(err, repository.ErrNotFound) {
+					t.Fatalf("FindActiveWait() = (%d, %v), want none", open.ID, err)
+				}
+			}
+		}
+		if _, err := run.suspend(first.ID); err != nil {
+			t.Fatalf("SuspendExecution() afterwards error = %v", err)
+		}
+		if got := run.checkpointOf(first); got != "" {
+			t.Errorf("the wait before still holds %d bytes", len(got))
+		}
+	})
+}
+
+// A worker whose run was taken over while it stored its wait stores nothing and
+// empties nothing: the run goes on from the wait before, at the worker that has it.
+func TestAWorkerThatLostItsRunEmptiesNoWait(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		run := startWaitAgain(t, db, "wait-over-lease")
+		first, err := run.suspend(0)
+		if err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		run.goOn()
+		var once sync.Once
+		if err := db.DB.Callback().Create().Before("gorm:create").Register("test:taken_over", func(tx *gorm.DB) {
+			if tx.Statement.Table != "execution_waits" {
+				return
+			}
+			once.Do(func() {
+				// After the lease was read. In the same transaction, since SQLite has one
+				// connection that writes.
+				if err := tx.Session(&gorm.Session{NewDB: true}).Exec("UPDATE executions SET lease_owner = ? WHERE id = ?", "worker-2", run.record.ID).Error; err != nil {
+					t.Errorf("take the run over: %v", err)
+				}
+			})
+		}); err != nil {
+			t.Fatalf("register callback: %v", err)
+		}
+		_, err = run.suspend(first.ID)
+		_ = db.DB.Callback().Create().Remove("test:taken_over")
+		if err == nil || !strings.Contains(err.Error(), "without its lease") {
+			t.Fatalf("SuspendExecution() of a run another worker has = %v, want it refused", err)
+		}
+		run.goesOnFrom(1)
+		if open, err := run.store.FindActiveWait(context.Background(), run.tenant, run.record.ID); !errors.Is(err, repository.ErrNotFound) {
+			t.Fatalf("FindActiveWait() = (%d, %v), want none", open.ID, err)
+		}
+	})
+}
+
+// Only an answered wait of the same run is ever emptied.
+func TestOnlyAnAnsweredWaitOfTheRunIsEmptied(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		other := startWaitAgain(t, db, "wait-over-other")
+		foreign, err := other.suspend(0)
+		if err != nil {
+			t.Fatalf("SuspendExecution(other) error = %v", err)
+		}
+		other.goOn()
+		run := startWaitAgain(t, db, "wait-over-own")
+		first, err := run.suspend(foreign.ID)
+		if err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		other.goesOnFrom(1)
+		if _, _, err := other.store.ResumeWait(context.Background(), "", repository.HashWaitToken(other.token()), json.RawMessage(`[[]]`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) {
+			t.Errorf("a second answer = %v, want ErrWaitConsumed", err)
+		}
+		run.goOn()
+		if _, err := run.suspend(0); err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		if got := run.checkpointOf(first); got != run.whole(1) {
+			t.Errorf("a wait that keeps its page holds %.60s, want all of it", got)
+		}
+		// Answered again after it was emptied, it is refused as it always was.
+		run.goOn()
+		if _, err := run.suspend(first.ID); err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		if _, _, err := run.store.ResumeWait(context.Background(), "", repository.HashWaitToken("wait-over-own-token-00000001"), json.RawMessage(`[[]]`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) {
+			t.Errorf("an answer to the emptied wait = %v, want ErrWaitConsumed", err)
+		}
+	})
+}
