@@ -172,10 +172,10 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		<div>
 			<Measured />
 			<p class="note">
-				KilasFlow answers small webhooks first and saves them just after, so a killed server can lose the history of its last 0.2
-				seconds. n8n writes a row first. n8n needed less memory at the last row. Scripts made of many small functions run 5 to 15 times faster on Node.js, which
-				n8n uses, than on KilasFlow’s own engine. Measured on 28 December 2026 with PostgreSQL, KilasFlow set to run 32
-				workflows at once:{' '}
+				KilasFlow answers a webhook that only computes before it saves the run, so a killed server can lose the history of the
+				last 0.2 seconds. n8n writes a row first. n8n also needed less memory at the last row, and scripts made of many small
+				functions run 5 to 15 times faster on Node.js, which it uses, than on KilasFlow’s own engine. Measured on 28 December
+				2026 with PostgreSQL, KilasFlow set to run 32 workflows at once:{' '}
 				<a href={to('/operate/capacity/')}>the method and every figure</a>.
 			</p>
 		</div>

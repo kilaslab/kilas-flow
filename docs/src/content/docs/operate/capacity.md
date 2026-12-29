@@ -5,10 +5,10 @@ description: Speed, memory and start-up of KilasFlow and n8n on one machine, and
 
 Both products ran the same workflows on the same machine, each as one process:
 
-- **Speed.** KilasFlow was faster in all 14 workflows, from 1.2 times as fast for heavy
-  arithmetic to 38 times for the smallest webhook.
-- **Memory.** KilasFlow used less at rest, and with small data under load. With 500 KB payloads
-  its peak was higher, 1,095 MiB against 811, and so it was in 7 of the 12 runs with a lot of data.
+- **Speed.** KilasFlow was faster in all 14 workflows, 8 everyday ones and 6 with a lot of data: from
+  1.2 times as fast for heavy arithmetic to 38 times for the smallest webhook.
+- **Memory.** KilasFlow used less at rest. Its peak was higher with 500 KB payloads, 1,095 MiB
+  against 811, and in 7 of the 12 runs with a lot of data.
 - **Small servers.** KilasFlow ran in 256 MiB. n8n did not start with less than 512.
 - **Saving.** Small runs gain most from the way KilasFlow [saves them](#small-and-everyday-workflows),
   just after the answer.
@@ -124,7 +124,7 @@ saved was not checked.
 
 ## Queue mode
 
-n8n can spread runs over several processes. In December's first comparison, with n8n 3.6.8, one main
+n8n can spread runs over several processes. In the comparison of 22 December 2026, with n8n 3.6.8, one main
 process and two workers of 16 runs each shared the same two cores. This was not measured again.
 
 | Workflow, 32 callers, runs/s | n8n, one process | n8n, main and two workers |
@@ -169,9 +169,10 @@ python3 e2e/compare/summarise.py load.jsonl
   a full queue.
 - An API Endpoint set to [Durable](/concepts/api-endpoints/#durable-or-fast) saves each run before it
   starts, and is slower than the webhooks measured here.
-- KilasFlow's built-in engine does not compile JavaScript to machine code, as n8n's V8 does. Loops
-  and arithmetic come close, and many small functions or objects do not. For such scripts you can
-  run Code nodes [on Node.js](/guides/code-javascript/#the-nodejs-engine) in KilasFlow too.
+- KilasFlow's built-in engine does not compile JavaScript to machine code, as n8n's V8 does. Plain
+  arithmetic comes close. Most other scripts take longer, above all those made of many small
+  functions or objects. For these you can run Code nodes
+  [on Node.js](/guides/code-javascript/#the-nodejs-engine) in KilasFlow too.
 - From 1 GiB up, KilasFlow uses [spare memory](/operate/deployment/#memory) to work faster, so its peak
   under load is higher than it has to be.
 - KilasFlow was improved before this measurement, partly on what earlier rounds of this
