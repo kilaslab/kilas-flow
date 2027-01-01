@@ -116,6 +116,14 @@ docker compose start kilasflow
 - On SQLite the server copies the database before it applies migrations, to
   `<database>.before-upgrade-<old schema version>`. `-restore` takes that file too.
 
+## Is there a newer version
+
+`kilasflow updates check` (`check-updates`) has the server ask GitHub for the newest release and for
+published security faults of the version it runs, and installs nothing. `kilasflow updates`
+(`get-updates`) gives the last answer and asks nobody. Both are for the server's own workspace and
+the operator's key. The server looks by itself, once a day, only with `updates.check: true`. A fault
+in `faults` is a reason to tell the person at once: its `fixedIn` is the version to go to.
+
 ## Upgrade order
 
 1. **Back up first**, per the driver above. There is no release-to-release

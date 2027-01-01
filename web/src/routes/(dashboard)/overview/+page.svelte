@@ -5,6 +5,7 @@
 	import { createGetOverview } from '#lib/api/generated/overview/overview.js';
 	import type { OverviewResource } from '#lib/api/generated/models/index.js';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import ServerUpdates from '#lib/components/dashboard/server-updates.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { ListRow } from '#lib/components/ui/list-row/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
@@ -80,6 +81,8 @@
 			</Button>
 		{/snippet}
 	</PageHeader>
+
+	<ServerUpdates notice />
 
 	<div class="mt-4">
 		<ListStates
