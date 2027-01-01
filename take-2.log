@@ -6,76 +6,30 @@ Running 21 tests using 1 worker, shard 2 of 4
 [3/21] [light] › docs-pictures/import.spec.ts:17:1 › import
 [4/21] [light] › docs-pictures/more.spec.ts:13:1 › a template on the canvas
 [5/21] [light] › docs-pictures/more.spec.ts:21:1 › vector store
-[6/21] [light] › docs-pictures/more.spec.ts:29:1 › api endpoint
-[7/21] [light] › docs-pictures/more.spec.ts:51:1 › form
-[8/21] (retries) [light] › docs-pictures/more.spec.ts:51:1 › form (retry #1)
-  1) [light] › docs-pictures/more.spec.ts:51:1 › form ──────────────────────────────────────────────
+[6/21] [light] › docs-pictures/more.spec.ts:37:1 › api endpoint
+[7/21] [light] › docs-pictures/more.spec.ts:59:1 › form
+[8/21] [light] › docs-pictures/more.spec.ts:97:1 › ask a person
+[9/21] (retries) [light] › docs-pictures/more.spec.ts:97:1 › ask a person (retry #1)
+  1) [light] › docs-pictures/more.spec.ts:97:1 › ask a person ──────────────────────────────────────
 
-    Test timeout of 60000ms exceeded.
-
-    Error: page.addStyleTag: Test timeout of 60000ms exceeded.
-
-       at kit.ts:266
-
-      264 | export async function shoot(page: Page, name: string, { of, pad = 16, marks = [], settle = 400 }: Shot = {}): Promise<void> {
-      265 | 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    > 266 | 	await page.addStyleTag({ content: '[data-sonner-toaster],.svelte-flow__attribution{display:none!important}' });
-          | 	           ^
-      267 | 	await page.waitForTimeout(settle);
-      268 | 	const view = page.viewportSize()!;
-      269 | 	const room = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 16, right: 16, bottom: 16, left: 16, ...pad };
-        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:266:13)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/more.spec.ts:75:2
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    docs-pictures/test-results/more-form-light/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: docs-pictures/test-results/more-form-light/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Test timeout of 60000ms exceeded.
-
-    Error: page.addStyleTag: Test timeout of 60000ms exceeded.
-
-       at kit.ts:266
-
-      264 | export async function shoot(page: Page, name: string, { of, pad = 16, marks = [], settle = 400 }: Shot = {}): Promise<void> {
-      265 | 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    > 266 | 	await page.addStyleTag({ content: '[data-sonner-toaster],.svelte-flow__attribution{display:none!important}' });
-          | 	           ^
-      267 | 	await page.waitForTimeout(settle);
-      268 | 	const view = page.viewportSize()!;
-      269 | 	const room = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 16, right: 16, bottom: 16, left: 16, ...pad };
-        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:266:13)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/more.spec.ts:75:2
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    docs-pictures/test-results/more-form-light-retry1/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: docs-pictures/test-results/more-form-light-retry1/error-context.md
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('waiting-question').first()
 
 
-[9/21] [light] › docs-pictures/more.spec.ts:89:1 › ask a person
-[10/21] (retries) [light] › docs-pictures/more.spec.ts:89:1 › ask a person (retry #1)
-  2) [light] › docs-pictures/more.spec.ts:89:1 › ask a person ──────────────────────────────────────
+       at kit.ts:282
 
-    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"expected string","location":"body.fields.port"}]}
-
-
-       at kit.ts:128
-
-      126 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-      127 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
-    > 128 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
-          | 		                          ^
-      129 | 		const text = await response.text();
-      130 | 		return (text ? JSON.parse(text) : undefined) as T;
-      131 | 	}
-        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:128:29)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/more.spec.ts:91:23
+      280 | 		await Promise.all(
+      281 | 			all.map(async (one) => {
+    > 282 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      283 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      284 | 				return box;
+      285 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:282:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:281:8)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:299:46)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/more.spec.ts:133:2
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     docs-pictures/test-results/more-ask-a-person-light/test-failed-1.png
@@ -85,20 +39,24 @@ Running 21 tests using 1 worker, shard 2 of 4
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"expected string","location":"body.fields.port"}]}
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('waiting-question').first()
 
 
-       at kit.ts:128
+       at kit.ts:282
 
-      126 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-      127 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
-    > 128 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
-          | 		                          ^
-      129 | 		const text = await response.text();
-      130 | 		return (text ? JSON.parse(text) : undefined) as T;
-      131 | 	}
-        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:128:29)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/more.spec.ts:91:23
+      280 | 		await Promise.all(
+      281 | 			all.map(async (one) => {
+    > 282 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      283 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      284 | 				return box;
+      285 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:282:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:281:8)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:299:46)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/more.spec.ts:133:2
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     docs-pictures/test-results/more-ask-a-person-light-retry1/test-failed-1.png
@@ -107,4 +65,19 @@ Running 21 tests using 1 worker, shard 2 of 4
     Error Context: docs-pictures/test-results/more-ask-a-person-light-retry1/error-context.md
 
 
-[11/21] [light] › docs-pictures/more.spec.ts:132:1 › a key for an agent
+[10/21] [light] › docs-pictures/more.spec.ts:142:2 › a server with an owner › a key for an agent
+[11/21] [light] › docs-pictures/more.spec.ts:154:1 › transaction
+[12/21] [light] › docs-pictures/more.spec.ts:179:1 › chat widget
+[13/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-sheets
+[14/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-calendar
+[15/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-drive
+[16/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-drive-trigger
+[17/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-tasks
+[18/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node gmail
+[19/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node gmail-trigger
+[20/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node telegram
+[21/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node telegram-trigger
+[22/21] [light] › docs-pictures/nodes.spec.ts:82:2 › node slack
+  1 failed
+    [light] › docs-pictures/more.spec.ts:97:1 › ask a person ───────────────────────────────────────
+  20 passed (1.3m)
