@@ -66,7 +66,7 @@ func datastoreVerbs() []Verb {
 			Path:      "datastore export",
 			Example:   `kilasflow datastore export "$DATASTORE_ID" > rows.csv`,
 			Operation: "export-datastore-rows",
-			Summary:   "export a datastore's rows as CSV (`--out <path>` writes a file; the default streams to stdout)",
+			Summary:   "export a datastore's rows as CSV (`--out <path>` writes a file, the default streams to stdout; `--system-columns` adds id, createdAt and updatedAt)",
 			Args:      []Arg{arg("datastore id")},
 			Flags:     registerDatastoreExportFlags,
 			Run:       runDatastoreExport,
@@ -76,8 +76,10 @@ func datastoreVerbs() []Verb {
 			Path:      "datastore create",
 			Example:   `kilasflow datastore create orders --yes --quiet`,
 			Operation: "create-datastore",
-			Summary:   "create a data table; columns are added afterwards (guarded)",
+			Summary:   "create a data table (`--columns` for its columns, which can also be added afterwards) (guarded)",
 			Args:      []Arg{arg("datastore name")},
+			NotBlank:  []string{"columns"},
+			Flags:     registerDatastoreCreateFlags,
 			Guarded:   true,
 			Refusal:   "creates a new data table",
 			Run:       runDatastoreCreate,
@@ -156,14 +158,16 @@ func datastoreVerbs() []Verb {
 
 // datastoreExportFlags say where the CSV goes.
 type datastoreExportFlags struct {
-	out string
+	out           string
+	systemColumns bool
 }
 
-// registerDatastoreExportFlags attaches --out. The default is stdout, because
+// registerDatastoreExportFlags attaches --out and --system-columns. The default is stdout, because
 // that is what an export is for.
 func registerDatastoreExportFlags(fs *flag.FlagSet) any {
 	flags := &datastoreExportFlags{}
 	fs.StringVar(&flags.out, "out", "-", "write the CSV to a file; - (the default) streams it to stdout")
+	fs.BoolVar(&flags.systemColumns, "system-columns", false, "add the id, createdAt and updatedAt of each row")
 
 	return flags
 }
@@ -234,7 +238,11 @@ func runDatastoreExport(ctx *Context, args []string) error {
 
 	path := "/datastores/" + url.PathEscape(id) + "/rows/export"
 
-	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodGet, apiPath(path), nil, nil, nil)
+	var query url.Values
+	if flags.systemColumns {
+		query = url.Values{"includeSystemColumns": {"true"}}
+	}
+	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodGet, apiPath(path), query, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -385,17 +393,43 @@ func jsonOrString(value string) json.RawMessage {
 	return encoded
 }
 
-// runDatastoreCreate creates an empty data table.
+// datastoreCreateFlags carry the columns of a new table.
+type datastoreCreateFlags struct{ columns string }
+
+// registerDatastoreCreateFlags attaches --columns.
+func registerDatastoreCreateFlags(fs *flag.FlagSet) any {
+	flags := &datastoreCreateFlags{}
+	fs.StringVar(&flags.columns, "columns", "", `the table's columns as a JSON array, @<file>, or - for stdin, such as [{"name":"email","type":"string","required":true,"unique":true}]; `+
+		"a column also takes default, options, references and accept")
+
+	return flags
+}
+
+// runDatastoreCreate creates a data table, empty of rows.
 //
-// The name is an argument rather than a document: it is the whole body, and
-// columns are added afterwards with `datastore columns add`.
+// The name is an argument rather than part of a document: it is the one thing a
+// table must have, and columns can come later with `datastore columns add`.
 func runDatastoreCreate(ctx *Context, args []string) error {
 	name, err := requireOneID(args, "datastore name")
 	if err != nil {
 		return err
 	}
 
-	body, err := json.Marshal(datastoreNameBody{Name: name})
+	flags, err := verbFlags[datastoreCreateFlags](ctx)
+	if err != nil {
+		return err
+	}
+	var columns json.RawMessage
+	if flags.columns != "" {
+		if columns, err = ctx.jsonArrayFlag("columns", flags.columns); err != nil {
+			return err
+		}
+	}
+
+	body, err := json.Marshal(struct {
+		datastoreNameBody
+		Columns json.RawMessage `json:"columns,omitempty"`
+	}{datastoreNameBody{Name: name}, columns})
 	if err != nil {
 		return err
 	}

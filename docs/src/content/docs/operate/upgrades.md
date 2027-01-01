@@ -151,7 +151,11 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
+<<<<<<< HEAD
 `database is at schema version 79 but this build of kilasflow knows
+=======
+`database is at schema version 75 but this build of kilasflow knows
+>>>>>>> feat/api-staging
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -606,7 +610,11 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000074_workflow_staging` | Adds columns to `workflows`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` and `execution_plans` for the [staging side of an API](/concepts/api-endpoints/#staging). Everything you have stays production. |
+<<<<<<< HEAD
 | `000079_variable_staging_value` | Adds a column to `variables`: the value read [on staging](/concepts/api-endpoints/#staging). |
+=======
+| `000075_endpoint_host_proof` | Adds when the workspace proved that domain. A domain set on a development build before this one is not served until you [make its DNS record](/concepts/api-endpoints/#a-host-for-your-api) and set it again. For the server's own workspace, setting `server.public_url` is enough. |
+>>>>>>> feat/api-staging
 
 On PostgreSQL nobody can write to a table while its index is built.
 

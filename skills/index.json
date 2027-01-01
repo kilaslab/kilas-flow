@@ -403,6 +403,7 @@
       ],
       "references": [
         "references/BINARY_DATA.md",
+        "references/DOCUMENT.md",
         "references/EXAMPLE.md",
         "references/SUB_WORKFLOWS.md"
       ]

@@ -1731,6 +1731,7 @@ export interface Definition {
   outputs: Port[] | null;
   /** @nullable */
   parameters: PropertyDefinition[] | null;
+  portsFromParameters?: boolean;
   /** @nullable */
   sharedSettings: PropertyDefinition[] | null;
   source: string;
@@ -1871,9 +1872,20 @@ export interface EndpointHostBody {
   /**
      * A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.
      * @minLength 1
-     * @maxLength 253
+     * @maxLength 242
      */
   host: string;
+}
+
+export interface EndpointHostProofResource {
+  /** Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer */
+  found: boolean;
+  /** The record's full name, such as _kilasflow.api.acme.com */
+  name: string;
+  /** The record's type: TXT */
+  type: string;
+  /** The record's value */
+  value: string;
 }
 
 export interface EndpointHostResource {
@@ -1883,6 +1895,8 @@ export interface EndpointHostResource {
   baseUrl: string;
   /** The workspace's own host, such as api.acme.com; empty when it has none */
   host: string;
+  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off */
+  proof?: EndpointHostProofResource;
 }
 
 /**
@@ -2631,6 +2645,14 @@ export interface HealthOutputBody {
   version: string;
 }
 
+export interface HeldEndpointHostResource {
+  createdAt: string;
+  host: string;
+  /** When the workspace's DNS record was found. Left out for a host that needed none, and for one that was set before a record was asked for, which is not served until it is set again */
+  provenAt?: string;
+  tenantId: string;
+}
+
 export interface ImportAllCredentialMatch {
   id: string;
   type: string;
@@ -2933,6 +2955,13 @@ export interface ListConnectedAppsOutputBody {
   readonly $schema?: string;
   /** @nullable */
   items: ConnectedAppResource[] | null;
+}
+
+export interface ListEndpointHostsOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** @nullable */
+  items: HeldEndpointHostResource[] | null;
 }
 
 export interface UserResource {
@@ -4149,7 +4178,7 @@ export interface ValidateWorkflowResource {
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
+     * What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -4695,6 +4724,14 @@ export const ListEndpointsEnvironment = {
   production: 'production',
   staging: 'staging',
 } as const;
+
+export type GetEndpointHostParams = {
+  /**
+   * A host the workspace may set, to read its DNS record first. Left out, the one it has
+   * @maxLength 242
+   */
+  host?: string;
+};
 
 export type GetEndpointsOpenapiParams = {
   /** Which side of the workspace's API: the published revisions, or the ones on staging */
@@ -7962,6 +7999,108 @@ export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSess
 
 
 
+export type listEndpointHostsResponse200 = {
+  data: ListEndpointHostsOutputBody
+  status: 200
+}
+
+export type listEndpointHostsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEndpointHostsResponseSuccess = (listEndpointHostsResponse200) & {
+  headers: Headers;
+};
+export type listEndpointHostsResponseError = (listEndpointHostsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEndpointHostsResponse = (listEndpointHostsResponseSuccess | listEndpointHostsResponseError)
+
+export const getListEndpointHostsUrl = () => {
+
+
+
+
+  return `/api/v1/endpoint-hosts`
+}
+
+/**
+ * Every host a workspace set for its API, by name, with the workspace that has it. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary List every workspace's API host
+ */
+export const listEndpointHosts = async ( options?: RequestInit): Promise<listEndpointHostsResponse> => {
+
+  const res = await fetch(getListEndpointHostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEndpointHostsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEndpointHostsResponse
+}
+
+
+
+export type removeEndpointHostResponse204 = {
+  data: void
+  status: 204
+}
+
+export type removeEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type removeEndpointHostResponseSuccess = (removeEndpointHostResponse204) & {
+  headers: Headers;
+};
+export type removeEndpointHostResponseError = (removeEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type removeEndpointHostResponse = (removeEndpointHostResponseSuccess | removeEndpointHostResponseError)
+
+export const getRemoveEndpointHostUrl = (host: string,) => {
+
+
+
+
+  return `/api/v1/endpoint-hosts/${host}`
+}
+
+/**
+ * The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary Take a host from the workspace that has it
+ */
+export const removeEndpointHost = async (host: string, options?: RequestInit): Promise<removeEndpointHostResponse> => {
+
+  const res = await fetch(getRemoveEndpointHostUrl(host),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removeEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as removeEndpointHostResponse
+}
+
+
+
 export type listEndpointKeysResponse200 = {
   data: EndpointKeyResource[] | null
   status: 200
@@ -8199,7 +8338,7 @@ export const getDeleteEndpointHostUrl = () => {
 }
 
 /**
- * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * The host answers this API no more, and another workspace may take it. While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
  * @summary Stop serving the workspace's API at its own host
  */
 export const deleteEndpointHost = async ( options?: RequestInit): Promise<deleteEndpointHostResponse> => {
@@ -8218,6 +8357,64 @@ export const deleteEndpointHost = async ( options?: RequestInit): Promise<delete
 
   const data: deleteEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as deleteEndpointHostResponse
+}
+
+
+
+export type getEndpointHostResponse200 = {
+  data: EndpointHostResource
+  status: 200
+}
+
+export type getEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointHostResponseSuccess = (getEndpointHostResponse200) & {
+  headers: Headers;
+};
+export type getEndpointHostResponseError = (getEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointHostResponse = (getEndpointHostResponseSuccess | getEndpointHostResponseError)
+
+export const getGetEndpointHostUrl = (params?: GetEndpointHostParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/host?${stringifiedParams}` : `/api/v1/endpoints/host`
+}
+
+/**
+ * Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.
+ * @summary Read the workspace's API host and its DNS record
+ */
+export const getEndpointHost = async (params?: GetEndpointHostParams, options?: RequestInit): Promise<getEndpointHostResponse> => {
+
+  const res = await fetch(getGetEndpointHostUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getEndpointHostResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getEndpointHostResponse
 }
 
 
@@ -8250,7 +8447,9 @@ export const getSetEndpointHostUrl = () => {
 }
 
 /**
- * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.
+ *
+ * The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
  * @summary Serve the workspace's API at a host of its own
  */
 export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: RequestInit): Promise<setEndpointHostResponse> => {
@@ -11820,7 +12019,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {

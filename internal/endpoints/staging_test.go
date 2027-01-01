@@ -53,7 +53,7 @@ func TestStagingAndProductionAnswerAtTheirOwnAddresses(t *testing.T) {
 			pipeline := &recorder{}
 			router := newRouter(stagedStore(execution), pipeline).
 				WithAddress(endpointaddr.New("https://api.example.com", "tenant-a").
-					WithHosts(endpointaddr.NewHosts(hostStore{"api.beta.test": "tenant-b"}, nil), "https://flows.example.com")).
+					WithHosts(endpointaddr.NewHosts(hostStore{"api.beta.test": "tenant-b"}, "default", nil), "https://flows.example.com")).
 				WithPublicDocs(docsFor{"tenant-a": true})
 			cases := []struct{ host, path, workflow string }{
 				{"flows.example.com", "/endpoints/acme000001/v1/users", "users"},

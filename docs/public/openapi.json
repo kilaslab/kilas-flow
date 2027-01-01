@@ -2726,6 +2726,9 @@
               "null"
             ]
           },
+          "portsFromParameters": {
+            "type": "boolean"
+          },
           "sharedSettings": {
             "items": {
               "$ref": "#/components/schemas/PropertyDefinition"
@@ -3178,13 +3181,41 @@
           },
           "host": {
             "description": "A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.",
-            "maxLength": 253,
+            "maxLength": 242,
             "minLength": 1,
             "type": "string"
           }
         },
         "required": [
           "host"
+        ],
+        "type": "object"
+      },
+      "EndpointHostProofResource": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "description": "Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The record's full name, such as _kilasflow.api.acme.com",
+            "type": "string"
+          },
+          "type": {
+            "description": "The record's type: TXT",
+            "type": "string"
+          },
+          "value": {
+            "description": "The record's value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "value",
+          "found"
         ],
         "type": "object"
       },
@@ -3207,6 +3238,10 @@
           "host": {
             "description": "The workspace's own host, such as api.acme.com; empty when it has none",
             "type": "string"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/EndpointHostProofResource",
+            "description": "The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off"
           }
         },
         "required": [
@@ -4884,6 +4919,32 @@
         ],
         "type": "object"
       },
+      "HeldEndpointHostResource": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "provenAt": {
+            "description": "When the workspace's DNS record was found. Left out for a host that needed none, and for one that was set before a record was asked for, which is not served until it is set again",
+            "format": "date-time",
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "tenantId",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "HostEventDeclaration": {
         "additionalProperties": false,
         "properties": {
@@ -5705,6 +5766,33 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/ConnectedAppResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListEndpointHostsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ListEndpointHostsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HeldEndpointHostResource"
             },
             "type": [
               "array",
@@ -9128,7 +9216,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
+            "description": "What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },
@@ -12779,6 +12867,75 @@
         ]
       }
     },
+    "/api/v1/endpoint-hosts": {
+      "get": {
+        "description": "Every host a workspace set for its API, by name, with the workspace that has it. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "operationId": "list-endpoint-hosts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEndpointHostsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List every workspace's API host",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/endpoint-hosts/{host}": {
+      "delete": {
+        "description": "The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "operationId": "remove-endpoint-host",
+        "parameters": [
+          {
+            "description": "The host, such as api.acme.com",
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "description": "The host, such as api.acme.com",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a host from the workspace that has it",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/endpoint-keys": {
       "get": {
         "description": "Returns the keys this workspace's API endpoints accept, newest first, without their secrets. The list is not paged: a workspace holds at most 100 keys.",
@@ -12953,7 +13110,7 @@
     },
     "/api/v1/endpoints/host": {
       "delete": {
-        "description": "The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.",
+        "description": "The host answers this API no more, and another workspace may take it. While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.",
         "operationId": "delete-endpoint-host",
         "responses": {
           "204": {
@@ -12975,8 +13132,51 @@
           "Endpoints"
         ]
       },
+      "get": {
+        "description": "Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.",
+        "operationId": "get-endpoint-host",
+        "parameters": [
+          {
+            "description": "A host the workspace may set, to read its DNS record first. Left out, the one it has",
+            "explode": false,
+            "in": "query",
+            "name": "host",
+            "schema": {
+              "description": "A host the workspace may set, to read its DNS record first. Left out, the one it has",
+              "maxLength": 242,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointHostResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the workspace's API host and its DNS record",
+        "tags": [
+          "Endpoints"
+        ]
+      },
       "put": {
-        "description": "Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.",
+        "description": "Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.\n\nThe workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.",
         "operationId": "set-endpoint-host",
         "requestBody": {
           "content": {
@@ -17405,7 +17605,7 @@
     },
     "/api/v1/workflows/{id}/activate": {
       "post": {
-        "description": "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "description": "Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "activate-workflow",
         "parameters": [
           {
@@ -17425,6 +17625,15 @@
             "name": "X-KilasFlow-Skills-Used",
             "schema": {
               "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409",
               "type": "string"
             }
           }

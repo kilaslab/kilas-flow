@@ -26,7 +26,7 @@ func execVerbs() []Verb {
 			NotBlank:  []string{"workflow"},
 			Example:   `kilasflow exec list --workflow "$WORKFLOW_ID" --status failed --limit 10`,
 			Operation: "list-executions",
-			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--environment`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",
+			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--custom-data`, `--environment`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",
 			Flags:     registerExecListFlags,
 			Choices:   map[string]Choice{"status": choice(executionStatuses...), "environment": choice(environments...)},
 			Run:       runExecList,
@@ -36,8 +36,9 @@ func execVerbs() []Verb {
 			Path:      "exec get",
 			Example:   `kilasflow exec get "$EXECUTION_ID"`,
 			Operation: "get-execution",
-			Summary:   "read one execution, with its node-run trace",
+			Summary:   "read one execution, with its node-run trace (`--no-data` or `--max-data` for a run with much data)",
 			Args:      []Arg{arg("execution id")},
+			Flags:     registerExecGetFlags,
 			Run:       runExecGet,
 			Human:     humanExecution,
 		},
@@ -104,6 +105,8 @@ type execListFlags struct {
 	workflow string
 	statuses stringListFlag
 	trigger  string
+	// customData are key=value pairs, or a bare key for any value.
+	customData stringListFlag
 	// startedAfter and startedBefore are RFC 3339 times, passed through as
 	// written: the server parses them and names the flag's query parameter in
 	// its refusal.
@@ -121,6 +124,7 @@ func registerExecListFlags(fs *flag.FlagSet) any {
 	fs.Var(&flags.statuses, "status", "only executions in this status (repeatable)")
 	fs.StringVar(&flags.trigger, "trigger", "", "only executions started by this trigger")
 	flags.register(fs, "only runs of this side: production or staging (both when left out)")
+	fs.Var(&flags.customData, "custom-data", "only executions with this custom data: key=value, or a key alone for any value (repeatable; all must match)")
 	fs.StringVar(&flags.startedAfter, "started-after", "", "only executions that started at or after this RFC 3339 time")
 	fs.StringVar(&flags.startedBefore, "started-before", "", "only executions that started before this RFC 3339 time")
 	fs.IntVar(&flags.limit, "limit", 0, "maximum executions to return (server default when 0)")
@@ -142,6 +146,9 @@ func (f *execListFlags) query() url.Values {
 		query.Set("trigger", f.trigger)
 	}
 	f.addTo(query)
+	for _, pair := range f.customData {
+		query.Add("customData", pair)
+	}
 	if strings.TrimSpace(f.startedAfter) != "" {
 		query.Set("startedAfter", strings.TrimSpace(f.startedAfter))
 	}
@@ -156,6 +163,21 @@ func (f *execListFlags) query() url.Values {
 	}
 
 	return query
+}
+
+// execGetFlags choose how much of a run's data comes along.
+type execGetFlags struct {
+	noData  bool
+	maxData int64
+}
+
+// registerExecGetFlags attaches --no-data and --max-data.
+func registerExecGetFlags(fs *flag.FlagSet) any {
+	flags := &execGetFlags{}
+	fs.BoolVar(&flags.noData, "no-data", false, "leave out what the run and its steps took in and gave out")
+	fs.Int64Var(&flags.maxData, "max-data", 0, "at most this many bytes of data; the largest inputs and outputs are left out first, and omitted says which (0 reads all of it)")
+
+	return flags
 }
 
 // execRetryFlags choose which revision a retry runs.
@@ -226,7 +248,23 @@ func runExecGet(ctx *Context, args []string) error {
 		return err
 	}
 
-	record, _, err := readExecution(ctx, id, true)
+	flags, err := verbFlags[execGetFlags](ctx)
+	if err != nil {
+		return err
+	}
+	if flags.maxData < 0 {
+		return usageError("--max-data takes a number of bytes, 0 or more")
+	}
+	if flags.noData && flags.maxData > 0 {
+		return usageError("--no-data leaves out all the data, so --max-data has nothing to limit: pass one of them")
+	}
+
+	var record json.RawMessage
+	if flags.maxData > 0 {
+		record, _, err = readExecutionWith(ctx, id, url.Values{"maxDataBytes": {strconv.FormatInt(flags.maxData, 10)}})
+	} else {
+		record, _, err = readExecution(ctx, id, !flags.noData)
+	}
 	if err != nil {
 		return err
 	}

@@ -627,6 +627,11 @@ type Endpoints struct {
 	// server from starting.
 	// Env: KILASFLOW_ENDPOINTS_PUBLIC_URL. Default: empty.
 	PublicURL string `koanf:"public_url"`
+	// WorkspaceHosts lets each workspace serve its API at a domain of its own,
+	// which it proves with a DNS record. Turned off, none can be set, and those
+	// that were set answer no API.
+	// Env: KILASFLOW_ENDPOINTS_WORKSPACE_HOSTS. Default: true.
+	WorkspaceHosts bool `koanf:"workspace_hosts"`
 }
 
 // validateEndpointsPublicURL refuses an API host the router could not serve
@@ -1813,6 +1818,9 @@ func Default() Config {
 			MaxRedirects:         5,
 			MaxResponseBytes:     8 << 20,
 			Timeout:              30 * time.Second,
+		},
+		Endpoints: Endpoints{
+			WorkspaceHosts: true,
 		},
 		Webhook: Webhook{
 			MaxBodyBytes:        1 << 20,

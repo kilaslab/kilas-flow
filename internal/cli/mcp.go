@@ -356,7 +356,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 
 		maxAnswer: h.maxAnswer,
 	}
-	if h.agent && h.ctx != nil && h.timeout > 0 {
+	if h.ctx != nil && h.timeout > 0 {
 		// A run that is waited for ends by itself at h.timeout and says how to
 		// go on. This is for every other call.
 		bounded, cancel := context.WithTimeout(h.ctx, h.timeout+2*time.Second)
@@ -995,6 +995,7 @@ var mcpArgDescriptions = map[string]string{
 	"api key id":                  "The key's identifier, as api_key_list returns it, never the key itself.",
 	"endpoint key id":             "The endpoint key's identifier, as endpoint_keys_list returns it, never the key itself.",
 	"host":                        "A host name of the workspace's own, such as api.acme.com, with no scheme, port or path.",
+	"endpoint host":               "The host to take away, as tenant_hosts_list returns it.",
 	"pack directory":              "A pack directory on the server's machine.",
 	"pack name":                   "The name a pack is installed under in the server's packs directory.",
 	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
