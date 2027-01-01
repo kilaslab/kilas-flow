@@ -447,6 +447,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   leaves it out without one. It went to the first rule's output with only an `error`.
 - [ ] **Google Sheets: Append or Update adds one row for two items with the same new key.** It added two.
   Use *Append* to get a row for each item.
+- [ ] **A Merge gets the items of every branch.** When two branches led into one step and that step into
+  a Merge, a Compare Datasets or a store with two loaders, only the last branch's items arrived. What
+  follows such a Merge, such as a mail or a payment, now runs for all of them.
+- [ ] **A retry of a failed run works on the items that Remove Duplicates had let through** in that run. It
+  dropped them as seen.
 - [ ] **Data table mapping ignores case, spaces, `_` and `-` in names.** `Full name` now fills
   `full_name`, and is refused if the value does not fit. To prevent that, set Mapping column mode to manual or remove the field.
 - [ ] **Gmail uses Search and Filters together.** It ignored the filters beside a Search. Clear those
