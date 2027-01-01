@@ -36,7 +36,7 @@ func placesAreHandedOn() {
 	done, ctx := make(chan struct{}), context.Background()
 	small, stop := context.WithCancel(ctx)
 	go func() {
-		if slots.take(ctx, "a", "w", 1) == nil {
+		if slots.take(ctx, "a", "w", 1, forever) == nil {
 			slots.goAway("a", "w", true)
 			tlaSettled(slots, 2)
 			slots.stayAway("a", false)
@@ -44,7 +44,7 @@ func placesAreHandedOn() {
 		done <- struct{}{}
 	}()
 	go func() {
-		if slots.take(ctx, "b", "v", 1) == nil {
+		if slots.take(ctx, "b", "v", 1, forever) == nil {
 			slots.release("b")
 		}
 		tlaSettled(slots, 2)
@@ -77,7 +77,7 @@ func aRequestGivesUp() {
 			if index == 0 {
 				own = ctx
 			}
-			if slots.take(own, "a", "w", 1) == nil {
+			if slots.take(own, "a", "w", 1, forever) == nil {
 				slots.release("a")
 			}
 			tlaSettled(slots, 1)

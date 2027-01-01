@@ -416,7 +416,7 @@ func TestSmallRequestsLeaveTheWorkersTheirTurn(t *testing.T) {
 		begun := make(chan string)
 		begin := func(tenant, workflow string, most int) {
 			go func() {
-				if slots.take(t.Context(), tenant, workflow, most) == nil {
+				if slots.take(t.Context(), tenant, workflow, most, forever) == nil {
 					begun <- tenant
 				}
 			}()

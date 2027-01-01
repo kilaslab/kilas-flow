@@ -206,6 +206,7 @@ func (service *Service) EnableFast(options FastOptions) error {
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
 	service.fast.slots.maxOut = service.waitingRuns
+	service.fast.slots.longerLine(longestWaitFast, service.lifecycle.drainBegun())
 	return nil
 }
 
