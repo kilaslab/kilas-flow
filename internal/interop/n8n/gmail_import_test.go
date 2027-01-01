@@ -1,6 +1,8 @@
 package n8n_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
@@ -132,6 +134,39 @@ func TestGmailVersionOneAdditionalFieldsLandInOptions(t *testing.T) {
 }
 
 // Filters the node applies carry silently; one it does not is named.
+// Version 1 keeps what a list is filtered by among its additional fields. Left
+// out, the node would hand all mail to the steps after it.
+func TestGmailVersionOneListKeepsItsFilters(t *testing.T) {
+	t.Parallel()
+
+	node, result := importNode(t, "n8n-nodes-base.gmail", 1, `{"resource":"message","operation":"getAll",
+	  "additionalFields":{"q":"={{ $json.search }}","labelIds":["INBOX","Label_7"],"includeSpamTrash":true,"format":"full"}}`)
+	filters, _ := node.Parameters["filters"].(map[string]any)
+	if expressionTemplate(t, filters["q"]) != "{{ $json.search }}" || !reflect.DeepEqual(filters["labelIds"], []any{"INBOX", "Label_7"}) || filters["includeSpamTrash"] != true {
+		t.Errorf("filters = %#v, want the search, the labels and the spam", filters)
+	}
+	for _, issue := range result.Unsupported {
+		if strings.HasPrefix(issue.Field, "additionalFields.") && issue.Field != "additionalFields.format" {
+			t.Errorf("%s was reported as dropped: %s", issue.Field, issue.Reason)
+		}
+	}
+}
+
+func TestGmailWithAServiceAccountAsksForAnOAuthCredential(t *testing.T) {
+	t.Parallel()
+
+	node, result := importNode(t, "n8n-nodes-base.gmail", 2.1, `{"authentication":"serviceAccount","operation":"getAll"}`)
+	if _, kept := node.Parameters["authentication"]; kept {
+		t.Error("authentication was carried, which the node does not read")
+	}
+	for _, issue := range blockingApartFromCredentials(result) {
+		if issue.Field == "authentication" && strings.Contains(issue.Reason, "gmailOAuth2") {
+			return
+		}
+	}
+	t.Errorf("unsupported = %#v, want the sign-in named", result.Unsupported)
+}
+
 func TestGmailImportNamesAFilterTheNodeDoesNotApply(t *testing.T) {
 	t.Parallel()
 

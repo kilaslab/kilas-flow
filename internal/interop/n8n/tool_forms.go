@@ -457,6 +457,18 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	versionOne := node.TypeVersion > 0 && node.TypeVersion < 2
 
+	// An export leaves the selector out at its default, so the service-account
+	// credential it names says the same.
+	_, serviceAccount := node.Credentials["googleApi"]
+	if serviceAccount || stringParameter(node.Parameters, "authentication") == "serviceAccount" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "authentication",
+			Reason: "this Gmail node signs in with a Google service account, and this server's Gmail node signs in with OAuth2; " +
+				"connect the mailbox in a Gmail OAuth2 credential (gmailOAuth2) and attach that",
+		})
+	}
+	delete(parameters, "authentication")
+
 	resource := stringParameter(node.Parameters, "resource")
 	if resource == "" {
 		resource = "message"
@@ -524,12 +536,18 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	// Version 2's options and version 1's additional fields both land in
 	// options, which the node reads.
 	carried := map[string]any{}
+	oldFilters := map[string]any{}
 	for _, collection := range []string{"options", "additionalFields"} {
 		options, _ := node.Parameters[collection].(map[string]any)
 		delete(parameters, collection)
 		for _, key := range sortedKeys(options) {
 			value := options[key]
 			if value == nil {
+				continue
+			}
+			if versionOne && operation == "getAll" && resource == "message" && (key == "q" || key == "labelIds" || key == "includeSpamTrash") {
+				// Version 1 keeps a list's filters among its additional fields.
+				oldFilters[key] = deepFromN8NValue(value)
 				continue
 			}
 			if sendAndWait {
@@ -567,6 +585,9 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if len(carried) > 0 {
 		parameters["options"] = carried
+	}
+	if len(oldFilters) > 0 {
+		parameters["filters"] = oldFilters
 	}
 	if filters, ok := node.Parameters["filters"].(map[string]any); ok {
 		parameters["filters"] = deepFromN8NValue(filters)
