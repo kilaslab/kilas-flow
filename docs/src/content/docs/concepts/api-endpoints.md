@@ -42,23 +42,40 @@ the base URL and copies each route's.
 
 ### A host for your API
 
-Give the API a name of its own, and your workspace is served at its root with no handle:
+Each workspace can be served at the root of a domain of its own, with no handle:
+
+```
+https://api.acme.com/<version>/<path>
+```
+
+On the **API** page, choose **Use your domain** beside the base URL and enter the domain,
+such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
+
+- Point the name at the server first, with a CNAME or A record, or at the proxy in front,
+  which has to pass the `Host` on and answer with a certificate for it.
+- The domain answers the API only: the dashboard and `/api` stay on the server's own address,
+  and no path reaches another workspace.
+- The API page, the editor and the OpenAPI documents give the domain. The
+  `/endpoints/<handle>` address keeps working, so links you gave out before still do.
+- The address has the scheme and port of the server's API host below, or of
+  `server.public_url`.
+- A domain is one workspace's. Another workspace's, the server's own and its API host are
+  refused. **Remove domain** frees it, and its callers get no answer from then on.
+- Anyone signed in to the workspace can set it, as can a key without scopes. A scoped key
+  cannot.
+
+The server can also give the API a host of its own, which serves the server's own
+workspace, the one made when the server was set up:
 
 ```sh
 KILASFLOW_ENDPOINTS_PUBLIC_URL=https://api.example.com
 ```
 
-```
-https://api.example.com/<version>/<path>
-```
-
-- It serves the server's own workspace, the one made when the server was set up.
-- Point the name at the server, or at the proxy in front, which has to pass the `Host` on.
-  The host answers the API only: the dashboard and `/api` stay on the server's own address.
-- The API page, the editor and the OpenAPI documents give the host's address. The
-  `/endpoints/<handle>` address keeps working, so links you gave out before still do.
+- That workspace is then served at `https://api.example.com/<version>/<path>`, unless it set a
+  domain of its own, which comes first.
 - `make dev` serves it at `http://api.localhost:8080`, which reaches your machine with no
-  DNS setup.
+  DNS setup. A workspace domain such as `acme.localhost` is then at
+  `http://acme.localhost:8080`.
 
 ![The API page: each endpoint with its calls, errors and answer time, and the newest requests below](../../../assets/guides/apis-light.webp)
 

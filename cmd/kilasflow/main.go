@@ -917,7 +917,11 @@ func run(args []string) error {
 	nodeRegistry.SetTenantAvailabilitySource(node.SettingsAvailability{Cache: tenantSettings})
 	// The API host serves the server's own workspace, the one a fresh
 	// installation makes and the one every caller works in without sign-in.
-	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth))
+	// Each workspace may also name a host of its own, read with every request
+	// that may be sent to one and kept a moment; a change this process makes
+	// is seen by its next request.
+	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).
+		WithHosts(endpointaddr.NewHosts(workflows, &configurationChanges), cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
 		ratelimit.BucketRun:     cfg.RateLimit.RunPerMinute,
 		ratelimit.BucketWebhook: cfg.RateLimit.WebhookPerMinute,

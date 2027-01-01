@@ -21,7 +21,7 @@ export interface EndpointResource {
   pattern: string;
   /** The author's one-line description, empty when none */
   summary: string;
-  /** The endpoint's address, with parameters left as :name: absolute on the API host (endpoints.public_url), else relative to this instance */
+  /** The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance */
   url: string;
   /** The version segment, empty for none */
   version: string;

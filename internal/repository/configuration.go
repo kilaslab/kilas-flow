@@ -10,7 +10,7 @@ import (
 // configurationModels are what an endpoint's run is set up from besides its
 // workflow's version, which never changes.
 var configurationModels = []any{
-	&webhookBindingModel{}, &endpointHandleModel{}, &credentialModel{}, &secretBindingModel{}, &variableModel{},
+	&webhookBindingModel{}, &endpointHandleModel{}, &endpointHostModel{}, &credentialModel{}, &secretBindingModel{}, &variableModel{},
 }
 
 // WatchConfiguration calls changed whenever db writes a route, a credential or

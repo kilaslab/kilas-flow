@@ -26,12 +26,13 @@ type EndpointResource struct {
 	Authentication string   `json:"authentication" doc:"How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey"`
 	WorkflowID     string   `json:"workflowId"`
 	NodeID         string   `json:"nodeId"`
-	URL            string   `json:"url" doc:"The endpoint's address, with parameters left as :name: absolute on the API host (endpoints.public_url), else relative to this instance"`
+	URL            string   `json:"url" doc:"The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance"`
 }
 
 // EndpointListResource is a tenant's API: where it is served and what answers.
 type EndpointListResource struct {
-	BaseURL string             `json:"baseUrl" doc:"Where this workspace's endpoints are served: the API host (endpoints.public_url) when it serves this workspace, else /endpoints/<handle> relative to this instance"`
+	BaseURL string             `json:"baseUrl" doc:"Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance"`
+	Host    string             `json:"host" doc:"The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none"`
 	Items   []EndpointResource `json:"items" doc:"Every endpoint an active workflow serves, ordered by pattern then method"`
 }
 
@@ -45,11 +46,20 @@ type Endpoints struct {
 	requests repository.EndpointRequestRepository
 	tenants  TenantResolver
 	address  endpointaddr.Address
+	// hosts keeps the workspace's own host. Nil answers 503 to setting one.
+	hosts repository.EndpointHostRepository
 }
 
-// WithAddress names the API host in the addresses this handler gives.
+// WithAddress names the API host, or the workspace's own, in the addresses
+// this handler gives.
 func (handler *Endpoints) WithAddress(address endpointaddr.Address) *Endpoints {
 	handler.address = address
+	return handler
+}
+
+// WithHosts lets the workspace set and clear a host of its own.
+func (handler *Endpoints) WithHosts(hosts repository.EndpointHostRepository) *Endpoints {
+	handler.hosts = hosts
 	return handler
 }
 
@@ -79,6 +89,7 @@ func (handler *Endpoints) Register(api huma.API) {
 			"A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, " +
 			"at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.",
 	}, handler.OpenAPI)
+	handler.registerHost(api)
 	handler.registerRequests(api)
 }
 
@@ -128,7 +139,7 @@ func (handler *Endpoints) document(ctx context.Context, internal bool) (map[stri
 	if err != nil {
 		return nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
 	}
-	return endpointdocs.Build(endpointdocs.Options{Title: "API", Server: handler.address.Base(tenant.ID, handle), Internal: internal}, bindings), nil
+	return endpointdocs.Build(endpointdocs.Options{Title: "API", Server: handler.address.Base(ctx, tenant.ID, handle), Internal: internal}, bindings), nil
 }
 
 // List answers list-endpoints.
@@ -145,12 +156,16 @@ func (handler *Endpoints) List(ctx context.Context, _ *struct{}) (*endpointListO
 	if err != nil {
 		return nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
 	}
-	base := handler.address.Base(tenant.ID, handle)
+	host, err := handler.address.Host(ctx, tenant.ID)
+	if err != nil {
+		return nil, serverProblem(ctx, "could not read the workspace's host", err)
+	}
+	base := handler.address.Base(ctx, tenant.ID, handle)
 	items := make([]EndpointResource, 0, len(bindings))
 	for _, binding := range bindings {
 		items = append(items, endpointResource(base, binding))
 	}
-	return &endpointListOutput{Body: EndpointListResource{BaseURL: base, Items: items}}, nil
+	return &endpointListOutput{Body: EndpointListResource{BaseURL: base, Host: host, Items: items}}, nil
 }
 
 func endpointResource(base string, binding repository.WebhookBinding) EndpointResource {
@@ -195,7 +210,7 @@ func webhookRouteResources(ctx context.Context, store any, address endpointaddr.
 				}
 				handle = minted
 			}
-			resource.URL = address.Base(tenant.ID, handle) + binding.Endpoint.Pattern
+			resource.URL = address.Base(ctx, tenant.ID, handle) + binding.Endpoint.Pattern
 		}
 		resources = append(resources, resource)
 	}

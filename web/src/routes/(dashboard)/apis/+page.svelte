@@ -19,6 +19,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import EndpointHost from '#lib/endpoints/endpoint-host.svelte';
 	import EndpointKeys from '#lib/endpoints/endpoint-keys.svelte';
 	import { errorShare, formatDuration, mergeRoutes, routeKey, type RouteRow } from '#lib/endpoints/monitor.js';
 	import RequestLog from '#lib/endpoints/request-log.svelte';
@@ -83,7 +84,7 @@
 
 	const routes = $derived(mergeRoutes(endpoints.data?.items ?? [], stats.data?.items ?? []));
 
-	// The server gives the API host's address whole, or /endpoints/<handle>
+	// The server gives the workspace's own domain or the API host whole, or /endpoints/<handle>
 	// with no host; the latter is reached at the origin this page came from.
 	const origin = globalThis.location?.origin ?? '';
 	const baseURL = $derived(endpoints.data?.baseUrl ? absoluteWebhookURL(endpoints.data.baseUrl, origin) : '');
@@ -209,6 +210,7 @@
 								<Button variant="outline" size="xs" aria-label={m.endpoints_copy_base_url()} onclick={() => void copyToClipboard(baseURL, m.endpoints_url_copied())}>
 									<Copy aria-hidden="true" />{m.settings_copy()}
 								</Button>
+								<EndpointHost host={endpoints.data?.host ?? ''} onChanged={() => endpoints.refetch()} />
 								<Button variant="ghost" size="xs" href="/api/v1/endpoints/docs" target="_blank" rel="noopener">
 									<ExternalLink aria-hidden="true" />{m.endpoints_reference()}
 								</Button>

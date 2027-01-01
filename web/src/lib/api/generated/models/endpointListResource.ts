@@ -10,8 +10,10 @@ import type { EndpointResource } from './endpointResource';
 export interface EndpointListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Where this workspace's endpoints are served: the API host (endpoints.public_url) when it serves this workspace, else /endpoints/<handle> relative to this instance */
+  /** Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance */
   baseUrl: string;
+  /** The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none */
+  host: string;
   /**
      * Every endpoint an active workflow serves, ordered by pattern then method
      * @nullable
