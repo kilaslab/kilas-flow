@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-
 )
 
 // EndpointRepository is what the API endpoint router and the endpoint listing
