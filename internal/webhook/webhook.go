@@ -2359,8 +2359,10 @@ func (handler *Handler) answerFromNode(w http.ResponseWriter, r *http.Request, b
 // own error text — which told an unauthenticated caller what the workflow is
 // made of. n8n answers the same way.
 func writeWorkflowError(w http.ResponseWriter) {
-	writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Error in workflow"})
+	writeJSON(w, http.StatusInternalServerError, map[string]any{"message": workflowErrorMessage})
 }
+
+const workflowErrorMessage = "Error in workflow"
 
 // findResponse returns the answer a Respond to Webhook node left on its run.
 //
@@ -2449,18 +2451,55 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 	})
 	ran := false
 	for _, run := range ordered {
-		if run.Status != execution.StatusSucceeded {
+		if run.Status != execution.StatusSucceeded && run.Status != execution.StatusFailed {
 			continue
+		}
+		items, _ := nodeRunItems(record, run)
+		if run.Status == execution.StatusFailed {
+			// The run went on because this node is set to continue. What it made of the
+			// other items is its answer; with none, the step before it is the last.
+			if items = withoutCauses(items); len(items) == 0 {
+				continue
+			}
 		}
 		if ran && run.NodeID == triggerNodeID {
 			return nil
 		}
 		ran = true
-		if items, _ := nodeRunItems(record, run); len(items) > 0 && !configuresANode(items) {
+		if len(items) > 0 && !configuresANode(items) {
 			return items
 		}
 	}
 	return nil
+}
+
+// withoutCauses are the items of a node that failed on some of them, or none when it failed
+// on all. Of a failed one the caller is told that it did and no more, for the reason that
+// writeWorkflowError gives.
+func withoutCauses(items []workflow.Item) []workflow.Item {
+	told, failed := make([]workflow.Item, len(items)), 0
+	for index, item := range items {
+		told[index] = item
+		var generic any
+		switch cause := item.JSON[engine.ErrorItemKey].(type) {
+		case string:
+			generic = workflowErrorMessage
+		case map[string]any:
+			if cause["node"] == nil || cause["message"] == nil {
+				continue
+			}
+			generic = map[string]any{"message": workflowErrorMessage}
+		default:
+			continue
+		}
+		failed++
+		told[index].JSON = maps.Clone(item.JSON)
+		told[index].JSON[engine.ErrorItemKey] = generic
+	}
+	if failed == len(items) {
+		return nil
+	}
+	return told
 }
 
 // configuresANode reports items that are the settings a sub-node (a chat model,
