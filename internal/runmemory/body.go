@@ -48,6 +48,8 @@ var (
 type lines struct {
 	held    [places]int64
 	tenants [places]map[string]int64
+	// ahead is what those of a workspace hold that went ahead of an older one.
+	ahead [places]map[string]int64
 	// here are the bodies that arrive, first come first, and waiting those that
 	// wait for a turn.
 	here    []*Body
@@ -71,6 +73,7 @@ type Body struct {
 
 	// The pool's lock guards what follows.
 	in      bool
+	ahead   bool
 	at      place
 	bytes   int64
 	since   time.Time
@@ -242,9 +245,12 @@ func (body *Body) put(at place, bytes int64) {
 	body.in, body.at, body.bytes = true, at, bytes
 	lines.held[at] += bytes
 	if lines.tenants[at] == nil {
-		lines.tenants[at] = map[string]int64{}
+		lines.tenants[at], lines.ahead[at] = map[string]int64{}, map[string]int64{}
 	}
 	lines.tenants[at][body.tenant] += bytes
+	if body.ahead {
+		lines.ahead[at][body.tenant] += bytes
+	}
 	if at == arriving {
 		body.since = time.Now()
 		lines.here = append(lines.here, body)
@@ -263,6 +269,11 @@ func (body *Body) leave() {
 	if lines.tenants[body.at][body.tenant] -= body.bytes; lines.tenants[body.at][body.tenant] == 0 {
 		delete(lines.tenants[body.at], body.tenant)
 	}
+	if body.ahead {
+		if lines.ahead[body.at][body.tenant] -= body.bytes; lines.ahead[body.at][body.tenant] == 0 {
+			delete(lines.ahead[body.at], body.tenant)
+		}
+	}
 	if body.at == arriving {
 		lines.here = slices.DeleteFunc(lines.here, func(other *Body) bool { return other == body })
 	}
@@ -277,13 +288,21 @@ func (pool *Pool) settleBodies() {
 	}
 	share := [places]int64{pool.limit / arrivingShare, pool.limit / readingShare}
 	full := [places]bool{}
+	// over are the workspaces with a body that waits because they have their part.
+	over := [places]map[string]bool{{}, {}}
 	lines.waiting = slices.DeleteFunc(lines.waiting, func(waiting *bodyWaiter) bool {
 		body, at := waiting.body, waiting.to
 		if full[at] {
 			return false
 		}
-		// A workspace that has its part waits, and holds up nobody else.
-		if tenant := lines.tenants[at][body.tenant]; tenant > 0 && tenant+waiting.bytes > share[at]*3/4 {
+		// A workspace that has its part waits, and holds up nobody else. Its smaller
+		// bodies may still go ahead of one that waits, since that can be for a slow
+		// sender. But those that did have a quarter of the part: with a smaller one
+		// always at hand, the older one would never find room.
+		part, tenant := share[at]*3/4, lines.tenants[at][body.tenant]
+		ahead := over[at][body.tenant]
+		if tenant > 0 && tenant+waiting.bytes > part || ahead && lines.ahead[at][body.tenant]+waiting.bytes > part/4 {
+			over[at][body.tenant] = true
 			return false
 		}
 		// One that is larger than the share gets its turn alone.
@@ -296,6 +315,8 @@ func (pool *Pool) settleBodies() {
 		if !always && (len(pool.asking) > 0 || len(pool.rooms) > 0 || pool.madeFor != "" || pool.data+max(pool.saving, pool.largestSave())+more > pool.limit) {
 			return false
 		}
+		body.leave()
+		body.ahead = ahead
 		body.put(at, waiting.bytes)
 		close(waiting.given)
 		return true

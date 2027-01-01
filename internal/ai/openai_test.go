@@ -422,6 +422,29 @@ func TestARejectedModelRequestIsNotSentAgain(t *testing.T) {
 	}
 }
 
+// A mistyped retry count must not keep a run at a provider that is down. Beside
+// the tests around it, which all count a number within the bound.
+func TestRetriesStopAtTheCap(t *testing.T) {
+	attempts := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer server.Close()
+	defer ai.SkipRetryWaitsForTest()()
+
+	_, err := ai.NewOpenAICompatible(server.Client(), server.URL, "sk-test").
+		Complete(context.Background(), ai.ModelRequest{
+			Model: "m", Messages: []ai.Message{{Role: ai.RoleUser, Content: "x"}}, MaxRetries: 1_000_000_000,
+		})
+	if err == nil {
+		t.Fatal("Complete() succeeded against a provider that is down")
+	}
+	if attempts != ai.MaxModelRetries+1 {
+		t.Errorf("attempts = %d, want %d", attempts, ai.MaxModelRetries+1)
+	}
+}
+
 // TestARetryWaitsBeforeSendingAgain pins the pacing half of the retry
 // contract: a refusal answered immediately is the same rate limit again, so
 // the second attempt waits — and honours the delay the provider asked for.
