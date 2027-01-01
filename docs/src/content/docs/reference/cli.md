@@ -370,6 +370,7 @@ kilasflow workflow restore "$WORKFLOW_ID" "$VERSION_ID" --reason "bad mapping"
 
 # Make the latest revision the live one, or any revision you name
 kilasflow workflow activate "$WORKFLOW_ID" --yes
+kilasflow workflow activate "$WORKFLOW_ID" --base-version "$VERSION_ID" --yes   # exit 5: a newer revision exists
 kilasflow workflow publish "$WORKFLOW_ID" "$VERSION_ID" --reason "roll back" --yes
 
 # Who published what, with the reasons
@@ -388,6 +389,8 @@ kilasflow workflow delete "$WORKFLOW_ID" --yes
 kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 ```
 
+- `activate` puts live whatever is latest, which can be a draft somebody is editing. With
+  `--base-version` it stops when that is not the revision you looked at.
 - `publish` also activates a workflow that was off. Use it to roll back.
 - A webhook's address stays the same, so you can hand it out early. It answers `404` until
   the workflow is active.

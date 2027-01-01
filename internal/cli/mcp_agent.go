@@ -97,9 +97,10 @@ var mcpAgentTools = []agentTool{
 	},
 	{
 		path: "workflow update",
-		description: "Save a changed document as the workflow's next version. Send the whole document, not only the part you changed. " +
+		description: "Save a changed document as the workflow's next version. Send the whole document, not only the part you changed, and " +
+			"base_version. An error with code conflict says that somebody saved since you read it: read it again and redo your change. " +
 			"A workflow that is on keeps running its old version until it is switched on again.",
-		properties: []string{"workflow_id", "document"},
+		properties: []string{"workflow_id", "document", "base_version"},
 	},
 	{
 		path:        "workflow run-draft",
@@ -141,8 +142,8 @@ var mcpAgentTools = []agentTool{
 		path: "workflow activate",
 		description: "Switch a workflow on, so its schedule or other trigger starts it from now on. Only when the user asked for that, " +
 			"with confirm: true, and only if key.may in context has it. Otherwise give the user meta.open to do it. " +
-			"The answer has nextRuns, and warnings about what would stop a run.",
-		properties: []string{"workflow_id"},
+			"Send the base_version you tested, because the user may be editing it. The answer has nextRuns, and warnings about what would stop a run.",
+		properties: []string{"workflow_id", "base_version"},
 	},
 	{
 		path:        "workflow deactivate",
@@ -267,6 +268,12 @@ func (c *mcpCatalogue) forAgents() (*mcpCatalogue, error) {
 			// The command takes no id with --all, which agents are not offered.
 			required = []string{"workflow_id", mcpConfirmProperty}
 		}
+		if _, held := properties["base_version"]; held {
+			// The editor saves while its user types, so an agent has to say what
+			// it saw. A call without it still runs: a client may hold an older
+			// list of tools.
+			required = append(required, "base_version")
+		}
 		if len(required) > 0 {
 			schema["required"] = required
 		}
@@ -291,11 +298,12 @@ func (c *mcpCatalogue) forAgents() (*mcpCatalogue, error) {
 // agentProperties replace what a flag says about itself where that is written
 // for a command line: JSON as text, or a file to read it from.
 var agentProperties = map[string]map[string]any{
-	"input":      {"type": "object", "description": "The data to start with, as a JSON object. Leave it out if the workflow needs none."},
-	"parameters": {"type": "object", "description": "The node's parameters so far, for a list that depends on them."},
-	"node_type":  {"type": "string", "description": "The type, as node_search gives it."},
-	"skill_name": {"type": "string", "description": "The guide's name."},
-	"tool_name":  {"type": "string", "description": "The name, as tool_list gives it."},
+	"input":        {"type": "object", "description": "The data to start with, as a JSON object. Leave it out if the workflow needs none."},
+	"parameters":   {"type": "object", "description": "The node's parameters so far, for a list that depends on them."},
+	"node_type":    {"type": "string", "description": "The type, as node_search gives it."},
+	"skill_name":   {"type": "string", "description": "The guide's name."},
+	"tool_name":    {"type": "string", "description": "The name, as tool_list gives it."},
+	"base_version": {"type": "string", "description": "latestVersion.id of the workflow as you last read or saved it."},
 }
 
 // mcpAgentWithheld is what a call to a tool outside the set is told.

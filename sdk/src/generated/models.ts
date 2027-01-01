@@ -10703,7 +10703,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {

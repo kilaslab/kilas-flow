@@ -150,9 +150,10 @@ func workflowVerbs() []Verb {
 			Path:      "workflow activate",
 			Example:   `kilasflow workflow activate "$WORKFLOW_ID" --yes`,
 			Operation: "activate-workflow",
-			Summary:   "activate a workflow's latest revision, publishing its endpoint; `--all` activates every inactive workflow (guarded)",
+			Summary:   "activate a workflow's latest revision, publishing its endpoint; `--base-version` refuses when somebody saved a newer one, and `--all` activates every inactive workflow (guarded)",
 			Args:      []Arg{optionalArg("workflow id")},
-			Flags:     registerLifecycleFlags,
+			NotBlank:  []string{"base-version"},
+			Flags:     registerActivateFlags,
 			Guarded:   true,
 			Refusal:   "puts the workflow live: its triggers start it, and an endpoint it has answers anyone who knows the address",
 			Scope:     "workflow:activate",
@@ -333,12 +334,23 @@ func registerExportFlags(fs *flag.FlagSet) any {
 // lifecycleFlags carry the bulk form of the two lifecycle verbs.
 type lifecycleFlags struct {
 	all bool
+	// baseVersion is the revision the caller looked at, for an activation.
+	baseVersion string
 }
 
 // registerLifecycleFlags attaches --all.
 func registerLifecycleFlags(fs *flag.FlagSet) any {
 	flags := &lifecycleFlags{}
 	fs.BoolVar(&flags.all, "all", false, "apply to every workflow: activate the inactive ones, deactivate the active ones")
+
+	return flags
+}
+
+// registerActivateFlags attaches --all and --base-version.
+func registerActivateFlags(fs *flag.FlagSet) any {
+	flags, _ := registerLifecycleFlags(fs).(*lifecycleFlags)
+	fs.StringVar(&flags.baseVersion, "base-version", "",
+		"activate only this revision, the latest one you looked at: refused when a newer one exists (default: whatever is latest)")
 
 	return flags
 }
@@ -1125,7 +1137,15 @@ func runWorkflowLifecycle(ctx *Context, args []string, action string, currently 
 			return err
 		}
 
-		return ctx.readResource(http.MethodPost, "/workflows/"+url.PathEscape(id)+"/"+action, nil, id)
+		var header http.Header
+		if base := strings.TrimSpace(flags.baseVersion); base != "" {
+			header = http.Header{"If-Match": []string{base}}
+		}
+
+		return ctx.send(apiRequest{method: http.MethodPost, path: apiPathOf("workflows", id, action), header: header}, id)
+	}
+	if strings.TrimSpace(flags.baseVersion) != "" {
+		return usageError("--base-version names one workflow's revision: pass it with a workflow id, not with --all")
 	}
 	if err := refusePositional(args, "workflow "+action+" --all"); err != nil {
 		return err

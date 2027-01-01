@@ -743,7 +743,7 @@ A [workspace session](/guides/embed-sessions/#workspace-sessions) needs `workflo
 
 Compiles the latest revision before pinning it as active.
 
-The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
@@ -754,6 +754,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
 | --- | --- | --- | --- |
 | `id` | path | string, required | Workflow identifier. |
 | `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends. |
+| `If-Match` | header | string | The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409. |
 
 **Answers** `200`:
 

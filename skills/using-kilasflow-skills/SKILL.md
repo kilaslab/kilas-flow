@@ -157,7 +157,7 @@ kilasflow workflow get-version          get-workflow-version                   r
 kilasflow workflow publish-events       list-workflow-publish-events           read a workflow's publish audit trail
 kilasflow workflow export               export-workflow                        export a workflow as n8n JSON (--out <file> writes the bare n8n document; --all --out-dir <dir> writes every workflow to one)
 kilasflow workflow diagnostics          workflow-diagnostics                   read the import report stored with a revision
-kilasflow workflow activate             activate-workflow [guarded]            activate a workflow's latest revision, publishing its endpoint; --all activates every inactive workflow (guarded)
+kilasflow workflow activate             activate-workflow [guarded]            activate a workflow's latest revision, publishing its endpoint; --base-version refuses when somebody saved a newer one, and --all activates every inactive workflow (guarded)
 kilasflow workflow deactivate           deactivate-workflow [guarded]          take a workflow's published endpoint offline; --all deactivates every active workflow (guarded)
 kilasflow workflow delete               delete-workflow [guarded]              delete a workflow, retaining its audit trail (guarded)
 kilasflow workflow update               update-workflow                        save an edited document as the workflow's new revision (--file <path>|-); what an active workflow runs does not change until it is published
