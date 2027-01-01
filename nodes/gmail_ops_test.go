@@ -190,6 +190,19 @@ func TestGmailSendRefusesALineBreakInACopyHeader(t *testing.T) {
 	}
 }
 
+// An expression or a model may give several addresses as a list.
+func TestGmailSendsToAListOfAddresses(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"s1"}`})
+	fake.run(t, map[string]any{
+		"operation": "send", "to": []any{"ada@example.com", "bob@example.com"}, "subject": "Hi", "message": "x",
+		"options": map[string]any{"ccList": []any{"cleo@example.com"}},
+	}, workflow.Item{}, nil)
+	raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+	if !strings.Contains(raw, "To: ada@example.com, bob@example.com\r\nCc: cleo@example.com\r\n") {
+		t.Errorf("the mail does not go to each address:\n%s", raw)
+	}
+}
+
 func TestGmailGetDownloadsAttachmentsIntoBinary(t *testing.T) {
 	attachmentData := base64.RawURLEncoding.EncodeToString([]byte("hello attachment"))
 	fake := newFakeGmail(t, map[string]string{
@@ -291,6 +304,7 @@ func TestGmailMessageLabelReadAndDeleteOperations(t *testing.T) {
 		want      []any
 	}{
 		{"addLabels", []any{"Label_1", "Label_2"}, "addLabelIds", []any{"Label_1", "Label_2"}},
+		{"addLabels", `["Label_1", "Label_2"]`, "addLabelIds", []any{"Label_1", "Label_2"}},
 		{"removeLabels", "Label_3, Label_4", "removeLabelIds", []any{"Label_3", "Label_4"}},
 		{"markAsRead", nil, "removeLabelIds", []any{"UNREAD"}},
 		{"markAsUnread", nil, "addLabelIds", []any{"UNREAD"}},
@@ -433,6 +447,20 @@ func TestGmailLabelIDsStayIDsInText(t *testing.T) {
 			if !reflect.DeepEqual(query["labelIds"], test.ids) || query.Get("q") != test.q {
 				t.Errorf("%s with %v asked for labels %q and searched %q, want %q and %q", name, test.filters, query["labelIds"], query.Get("q"), test.ids, test.q)
 			}
+		}
+	}
+}
+
+func TestGmailSearchesForASenderOfSeveralWords(t *testing.T) {
+	for sender, want := range map[string]string{
+		"ada@example.com": "from:ada@example.com", "Ada Lovelace": "from:(Ada Lovelace)", "{ada bob}": "from:{ada bob}",
+		"ada has:attachment": "from:ada has:attachment",
+	} {
+		fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{}`})
+		fake.run(t, map[string]any{"operation": "getAll", "filters": map[string]any{"sender": sender}}, workflow.Item{}, nil)
+		query, _ := url.ParseQuery(fake.requests[0].query)
+		if got := query.Get("q"); got != want {
+			t.Errorf("sender %q: searched for %q, want %q", sender, got, want)
 		}
 	}
 }

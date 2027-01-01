@@ -311,7 +311,10 @@ func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, ite
 
 func (executor *GmailExecutor) send(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	fields := gmailItemFields(item, request)
-	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(fields["to"], "")))
+	to := gmailAddressText(ir.Parameters["to"])
+	if to == "" {
+		to = gmailAddressText(fields["to"])
+	}
 	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], textValue(fields["subject"], "")))
 	body := textValue(ir.Parameters["message"], textValue(fields["message"], textValue(fields["text"], "")))
 	if to == "" {
@@ -485,6 +488,11 @@ func gmailQuery(ir workflow.IRNode, location *time.Location) string {
 		parts = append(parts, q)
 	}
 	if sender := strings.TrimSpace(textValue(filters["sender"], "")); sender != "" {
+		if strings.Contains(sender, " ") && !strings.ContainsAny(sender, `(){}":`) {
+			// Without the brackets only the first word is the sender, and the
+			// others may be anywhere in the mail.
+			sender = "(" + sender + ")"
+		}
 		parts = append(parts, "from:"+sender)
 	}
 	// A label's ID goes on the request's labelIds; a name is a search term, and

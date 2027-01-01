@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"mime"
 	"net/http"
@@ -525,9 +526,9 @@ func (executor *GmailExecutor) composeMail(ctx context.Context, ir workflow.IRNo
 		subject: subject,
 		body:    body,
 		html:    strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["emailType"], "")), "html"),
-		cc:      strings.TrimSpace(textValue(options["ccList"], "")),
-		bcc:     strings.TrimSpace(textValue(options["bccList"], "")),
-		replyTo: strings.TrimSpace(textValue(options["replyTo"], "")),
+		cc:      gmailAddressText(options["ccList"]),
+		bcc:     gmailAddressText(options["bccList"]),
+		replyTo: gmailAddressText(options["replyTo"]),
 	}
 	if alias := strings.TrimSpace(textValue(options["fromAlias"], "")); alias != "" {
 		outgoing.from = alias
@@ -549,6 +550,15 @@ func (executor *GmailExecutor) composeMail(ctx context.Context, ir workflow.IRNo
 	}
 	outgoing.attachments = attachments
 	return outgoing, nil
+}
+
+// gmailAddressText reads addresses as a header holds them: text as it is, and a
+// list, which an expression or a model may give, with commas.
+func gmailAddressText(raw any) string {
+	if list, isList := raw.([]any); isList {
+		return strings.Join(stringList(list), ", ")
+	}
+	return strings.TrimSpace(textValue(raw, ""))
 }
 
 // ownAddress is the mailbox's own address, from its Gmail profile.
@@ -775,6 +785,11 @@ func gmailDedupe(addresses []string) []string {
 func gmailLabelIDs(raw any) []string {
 	switch typed := raw.(type) {
 	case string:
+		// A list that a model wrote into a text.
+		var list []any
+		if strings.HasPrefix(strings.TrimSpace(typed), "[") && json.Unmarshal([]byte(typed), &list) == nil {
+			return stringList(list)
+		}
 		return splitBinaryList(typed)
 	default:
 		return stringList(raw)
@@ -912,7 +927,10 @@ func (executor *GmailExecutor) listThreads(ctx context.Context, ir workflow.IRNo
 // in a thread.
 func (executor *GmailExecutor) createDraft(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	options := gmailOptions(ir)
-	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(options["sendTo"], "")))
+	to := gmailAddressText(ir.Parameters["to"])
+	if to == "" {
+		to = gmailAddressText(options["sendTo"])
+	}
 	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], ""))
 	body := textValue(ir.Parameters["message"], "")
 	outgoing, err := executor.composeMail(ctx, ir, item, request, to, subject, body)
