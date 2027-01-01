@@ -459,6 +459,7 @@ func formTrigger() node.Definition {
 				Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true,
 				Description: "Add a line naming KilasFlow under the form.",
 			},
+			typedAnswersProperty(nil),
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				// The thank-you text is there to be filled in from the start.
@@ -531,6 +532,7 @@ func FormTriggerKind() webhook.TriggerKind {
 				if missing := webhook.MissingRequiredFields(form, fields); len(missing) > 0 {
 					return nil, fmt.Errorf("these fields are required: %s", strings.Join(missing, ", "))
 				}
+				webhook.TypedAnswers(form, fields)
 				return fields, nil
 			},
 			Message: func(delivery webhook.Delivery) (string, string) {
