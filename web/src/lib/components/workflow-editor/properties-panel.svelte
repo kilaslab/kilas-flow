@@ -33,6 +33,7 @@
 	import { UNSUPPORTED_TYPE } from '#lib/workflow-editor/catalog.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { canListen } from '#lib/workflow-editor/webhook-listen.js';
 	import { canTest } from '#lib/dashboard/credential-test.js';
 	import { isEmbedded } from '#lib/embed/embedded.js';
 	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
@@ -557,7 +558,7 @@
 			</p>
 		{/if}
 		{#if activeTab === 'parameters' && webhookView}
-			<WebhookAddress address={webhookView} title={ADDRESS_TITLES[node.type]?.()} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
+			<WebhookAddress address={webhookView} title={ADDRESS_TITLES[node.type]?.()} endpoint={node.type === API_ENDPOINT_NODE_TYPE} tryable={!readOnly && canListen(node)} onRetry={() => void webhooks.refetch()} />
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
 			{#if !gateShown}{@render credentialSection()}{/if}

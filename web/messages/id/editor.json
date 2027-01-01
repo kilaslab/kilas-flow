@@ -24,7 +24,7 @@
 	"editor_listen_nothing_runs": "Belum ada yang dijalankan. Sisa waktu:",
 	"editor_listen_stop": "Berhenti menunggu",
 	"editor_listen_nobody": "Tidak ada request yang masuk dalam 5 menit. Cek alamat dan metodenya di pengirim, lalu tunggu lagi.",
-	"editor_listen_unsaved": "Workflow ini belum bisa disimpan, jadi alamatnya belum bisa menerima request.",
+	"editor_listen_unsaved": "Otomasi ini belum bisa disimpan, jadi alamatnya belum bisa menerima request.",
 	"editor_listen_got": "Request ini masuk pukul {time}. Isi yang rahasia ditulis [redacted]: ganti kalau ada langkah yang butuh.",
 	"editor_listen_files": "File-nya tidak disimpan.",
 	"editor_execute": "Jalankan",

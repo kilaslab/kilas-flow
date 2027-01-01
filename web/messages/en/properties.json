@@ -16,6 +16,7 @@
 	"properties_webhook_unavailable": "The public URL could not be loaded.",
 	"properties_webhook_unbound": "No public URL is bound to this node. Check that its path is not blank.",
 	"properties_webhook_live": "Live — this URL answers requests while the workflow is active.",
+	"properties_webhook_try": "Not live yet. Press Execute step to catch one request now, or activate the workflow to answer them all.",
 	"properties_webhook_inactive": "Not live yet — this URL starts answering once the workflow is activated.",
 	"properties_credential": "Credential",
 	"properties_credential_required": " (required)",

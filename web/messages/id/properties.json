@@ -16,6 +16,7 @@
 	"properties_webhook_unavailable": "URL publik tidak dapat dimuat.",
 	"properties_webhook_unbound": "Tidak ada URL publik yang terikat ke node ini. Pastikan path-nya tidak kosong.",
 	"properties_webhook_live": "Aktif — URL ini menjawab permintaan selama otomasi aktif.",
+	"properties_webhook_try": "Belum aktif. Jalankan langkah ini untuk menangkap satu request sekarang, atau aktifkan otomasi untuk menjawab semuanya.",
 	"properties_webhook_inactive": "Belum aktif — URL ini baru menjawab setelah otomasi diaktifkan.",
 	"properties_credential": "Credential",
 	"properties_credential_required": " (wajib)",

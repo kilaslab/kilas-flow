@@ -18,6 +18,7 @@
 		address,
 		endpoint = false,
 		title,
+		tryable = false,
 		onRetry
 	}: {
 		address: WebhookAddress;
@@ -25,9 +26,13 @@
 		endpoint?: boolean;
 		/** What this address is called, where it is neither. */
 		title?: string;
+		/** Whether the trigger can wait for one request before the workflow is active. */
+		tryable?: boolean;
 		/** Offered when the lookup failed, which is the one state the user can act on from here. */
 		onRetry?: () => void;
 	} = $props();
+
+	const note = $derived((address.kind === 'ready' || address.kind === 'loading') && address.live ? m.properties_webhook_live() : tryable ? m.properties_webhook_try() : m.properties_webhook_inactive());
 
 	let copied = $state(false);
 	let copyFailed = $state(false);
@@ -69,7 +74,7 @@
 		     centred dot would float between its two lines. -->
 		<p class="flex items-start gap-2 text-2xs leading-4 text-muted-foreground">
 			<span aria-hidden="true" class="mt-1 size-1.5 shrink-0 rounded-full {address.live ? 'bg-success' : 'bg-muted-foreground/40'}"></span>
-			{address.live ? m.properties_webhook_live() : m.properties_webhook_inactive()}
+			{note}
 		</p>
 	{:else if address.kind === 'loading'}
 		<!-- The ready answer's two rows in skeleton blocks: the URL beside its
@@ -83,7 +88,7 @@
 			<span class="kf-skeleton block min-w-0 flex-1 rounded border border-transparent px-1 py-1 font-mono text-2xs leading-4 break-all"><span class="invisible">{'0'.repeat(address.urlLength)}</span></span>
 			<span class="kf-skeleton block h-7 w-22 shrink-0 rounded-md"></span>
 		</div>
-		<span aria-hidden="true" class="kf-skeleton flex items-start gap-2 rounded-sm text-2xs leading-4"><span class="size-1.5 shrink-0"></span><span class="invisible">{address.live ? m.properties_webhook_live() : m.properties_webhook_inactive()}</span></span>
+		<span aria-hidden="true" class="kf-skeleton flex items-start gap-2 rounded-sm text-2xs leading-4"><span class="size-1.5 shrink-0"></span><span class="invisible">{note}</span></span>
 	{:else if address.kind === 'unavailable'}
 		<p class="text-2xs leading-4 text-muted-foreground">{m.properties_webhook_unavailable()}</p>
 		{#if onRetry}
