@@ -281,6 +281,24 @@ func TestGmailMessageLabelReadAndDeleteOperations(t *testing.T) {
 	fake.last(t, http.MethodDelete, "/users/me/messages/m1")
 }
 
+// Deleting for good needs a scope that Connect does not ask for.
+func TestGmailSaysWhatDeletingNeeds(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED"}}`)
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(nodes.SetGoogleAPIRootsForTest("", server.URL+"/gmail/v1"))
+	fake := &fakeGmail{t: t, server: server}
+	for resource, needs := range map[string]bool{"message": true, "thread": true, "draft": false} {
+		_, err := fake.try(map[string]any{"resource": resource, "operation": "delete", "messageId": "x", "threadId": "x"}, workflow.Item{}, nil)
+		if err == nil || !strings.Contains(err.Error(), "403: Request had insufficient authentication scopes. ") ||
+			strings.Contains(err.Error(), "https://mail.google.com/") != needs {
+			t.Errorf("deleting a %s: %v", resource, err)
+		}
+	}
+}
+
 func TestGmailGetManyFollowsPagesUpToTheLimit(t *testing.T) {
 	message := func(id string) string {
 		return `{"id":"` + id + `","threadId":"t","snippet":"` + id + `","payload":{"headers":[]}}`
