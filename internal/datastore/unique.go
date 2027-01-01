@@ -392,8 +392,21 @@ func (e *Engine) upsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName
 	var count KeyedUpsertCount
 	err = e.oneBatchAtATime(ctx, table, func(tx *gorm.DB) error {
 		count = KeyedUpsertCount{}
-		if err := batch.each(func(values map[string]any) error {
-			statement, args := upsertOnUniqueStatement(dialect, table, cols, *key, values, limits.MaxRowsPerDatastore)
+		// Whether there is room for one more row is asked by reading the table up to its
+		// maximum. So a batch that inserts many counts the rows once.
+		room, counted := 0, false
+		if err := batch.each(func(values map[string]any) (err error) {
+			if count.Inserted == countRowsAfter && !counted {
+				if room, err = e.rowRoom(tx, table, limits.MaxRowsPerDatastore); err != nil {
+					return err
+				}
+				room, counted = room+count.Inserted, true
+			}
+			maximum := limits.MaxRowsPerDatastore
+			if count.Inserted < room {
+				maximum = 0
+			}
+			statement, args := upsertOnUniqueStatement(dialect, table, cols, *key, values, maximum)
 			e.emit(statement)
 			sqlRows, err := tx.Raw(statement, args...).Rows()
 			if err != nil {
@@ -426,6 +439,10 @@ func (e *Engine) upsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName
 	}
 	return count, nil
 }
+
+// countRowsAfter is how many rows a batch of upserts inserts before it counts those
+// that are left until the table is full.
+const countRowsAfter = 20
 
 // batchUpsertLock is the first key of the PostgreSQL advisory lock that lets one
 // batch at a time update the rows of a table (see lockTenantQuota in
@@ -513,7 +530,8 @@ func (e *Engine) upsertOnUniqueDryRun(ctx context.Context, dialect, table string
 
 // upsertOnUniqueStatement is the pure statement builder, assertable on both
 // dialects without a server. Args are the supplied values in catalogue order
-// (the key among them), the existence-probe key, then maxRows-1.
+// (the key among them), the existence-probe key, then maxRows-1. With a maxRows of 0
+// it does not ask whether the table has room, and the last two are left out.
 func upsertOnUniqueStatement(dialect, table string, cols []ColumnDef, key ColumnDef, bound map[string]any, maxRows int) (string, []any) {
 	q := func(name string) string { return quoteIdent(dialect, name) }
 	columns := make([]string, 0, len(bound))
@@ -542,13 +560,18 @@ func upsertOnUniqueStatement(dialect, table string, cols []ColumnDef, key Column
 	if err != nil {
 		keyType = "TEXT"
 	}
+	// SQLite needs some condition to tell the conflict clause from a join.
+	room := "1 = 1"
+	if maxRows > 0 {
+		room = "EXISTS (SELECT 1 FROM " + q(table) + " WHERE " + q(key.Name) + " = " + castPlaceholder(dialect, "?", keyType) + ")" +
+			" OR NOT EXISTS (SELECT 1 FROM " + q(table) + " LIMIT 1 OFFSET ?)"
+		args = append(args, bound[key.Name], maxRows-1)
+	}
 	statement := "INSERT INTO " + q(table) +
 		" (" + strings.Join(columns, ",") + ")" +
 		" SELECT " + strings.Join(selects, ",") +
-		" WHERE EXISTS (SELECT 1 FROM " + q(table) + " WHERE " + q(key.Name) + " = " + castPlaceholder(dialect, "?", keyType) + ")" +
-		" OR NOT EXISTS (SELECT 1 FROM " + q(table) + " LIMIT 1 OFFSET ?)" +
+		" WHERE " + room +
 		" ON CONFLICT (" + q(key.Name) + ") DO UPDATE SET " + strings.Join(updates, ",") +
 		" RETURNING " + quotedProjection(dialect, cols)
-	args = append(args, bound[key.Name], maxRows-1)
 	return statement, args
 }

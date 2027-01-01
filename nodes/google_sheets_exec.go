@@ -222,11 +222,13 @@ func (run *sheetsRun) onSheet(operation string, items []workflow.Item, resolved 
 	// for it.
 	appendsAtOnce := operation == SheetsOperationAppend && boolValue(sheetsMap(resolved[0].Parameters["options"])["useAppend"])
 	if operation != SheetsOperationRead && !appendsAtOnce {
-		release, err := sheetsWriters.acquire(run.ctx, run.request.Execution.TenantID, target.docID)
+		holds, release, err := sheetsWriters.acquire(run.ctx, run.request.Execution.TenantID, target.docID)
 		if err != nil {
 			return nil, run.errorf("other runs are writing this spreadsheet: %w", err)
 		}
-		defer release()
+		before := run.ctx
+		run.ctx = holds
+		defer func() { run.ctx = before; release() }()
 	}
 	tab, err := run.findTab(target.ref)
 	if err != nil {

@@ -682,6 +682,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 		return failedResume(checkpoint, err)
 	}
 	request := service.newRequest(record, document, stack, resume, trace)
+	request.Credentials = patientCredentials{service, request.Credentials}
 	if err := service.readFor(ctx, record, document, &request); err != nil {
 		return failedResume(checkpoint, err)
 	}
@@ -789,6 +790,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			trace.emit(service, events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
 				NodeID: event.NodeID, Type: events.Type(event.Name), Data: event.Detail,
+				Unasked: record.Trigger == execution.TriggerManual,
 			})
 		},
 	}

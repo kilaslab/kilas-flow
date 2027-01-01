@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -536,7 +537,7 @@ func (call linkedInCall) upload(item workflow.Item, author, property string) (st
 	if err := call.request.AuthenticateAs(call.ctx, call.ir, LinkedInCredentialType, httpRequest); err != nil {
 		return "", err
 	}
-	uploaded, err := call.executor.client.Do(httpRequest)
+	uploaded, err := awaiting.Do(call.executor.client, httpRequest)
 	if err != nil {
 		return "", fmt.Errorf("node %q: the image upload failed: %s", name, call.request.Scrub(safehttp.RedactError(err).Error()))
 	}
@@ -604,7 +605,7 @@ func (call linkedInCall) send(method, path string, query url.Values, body any) (
 	if err := call.request.AuthenticateAs(call.ctx, call.ir, LinkedInCredentialType, httpRequest); err != nil {
 		return nil, nil, err
 	}
-	response, err := call.executor.client.Do(httpRequest)
+	response, err := awaiting.Do(call.executor.client, httpRequest)
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: LinkedIn could not be reached: %s", name, call.request.Scrub(safehttp.RedactError(err).Error()))
 	}

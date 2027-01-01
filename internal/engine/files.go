@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"net/http/httptrace"
 	"sync/atomic"
 
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
@@ -68,20 +67,6 @@ func (held *HeldFiles) Keep(ctx context.Context, bytes int64) {
 	if held.now != nil {
 		held.now.keep(ctx, bytes)
 	}
-}
-
-// KeepOnceSent is Keep for a step that makes copies of its files for a request and has
-// times of them left when that is sent. It is for the first request that is made with
-// the context. What a later one copies again, such as an agent's next call to its model,
-// is not counted: asking for it in the middle of a run could end a run that has already
-// sent something.
-func (held *HeldFiles) KeepOnceSent(ctx context.Context, times float64) context.Context {
-	item := held.now
-	if item == nil {
-		return ctx
-	}
-	left := int64(times * float64(item.size))
-	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { item.keep(ctx, left) }})
 }
 
 // Release gives back what the last item had. A step that is a tool of an agent may run

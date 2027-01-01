@@ -139,6 +139,7 @@ func waitTestSetup(t *testing.T) (context.Context, *database.DB, *repository.GOR
 		waitTestDefinition("test.hold", "test.hold"),
 		waitTestDefinition("test.done", "test.passthrough"),
 	} {
+		def.Harmless = func(map[string]any) bool { return def.Type == "test.done" }
 		if err := catalog.Register(def); err != nil {
 			t.Fatalf("Register(%q) error = %v", def.Type, err)
 		}

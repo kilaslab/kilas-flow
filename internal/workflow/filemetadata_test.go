@@ -1,34 +1,40 @@
 package workflow
 
 import (
+	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 )
 
-// The rows read from a file each have that file. Its description is made once, not once
-// a row, which took more memory than the rows.
-func TestRowsOfOneFileShareItsDescription(t *testing.T) {
-	const rows = 1000
-	first := map[string]BinaryRef{"data": {ID: "1", FileName: "a.csv", MediaType: "text/csv", Size: 10}}
-	second := map[string]BinaryRef{"data": {ID: "2", FileName: "a.csv", MediaType: "text/csv", Size: 11}}
-	items := make([]Item, 0, 3*rows+3)
-	for _, file := range []map[string]BinaryRef{first, second, first} {
-		for range rows {
-			// A step gets its items with maps of their own.
-			items = append(items, Item{Binary: map[string]BinaryRef{"data": file["data"]}})
-		}
-		items = append(items, Item{})
+// Thousands of items with a file each take nothing for what an expression could read of
+// them, and a checkpoint has it in full.
+func TestTheFilesOfItemsAreDescribedWhenTheyAreRead(t *testing.T) {
+	const many = 10_000
+	items := make([]Item, many, many+1)
+	for index := range items {
+		items[index].Binary = map[string]BinaryRef{"data": {ID: "1", FileName: fmt.Sprintf("%d.csv", index), MediaType: "text/csv", Size: int64(index)}}
 	}
-	var files []map[string]any
-	if made := testing.AllocsPerRun(5, func() { files = FilesOf(items) }); made > 100 {
-		t.Errorf("%.0f allocations for three files", made)
+	items = append(items, Item{})
+	var files []ItemFiles
+	if made := testing.AllocsPerRun(5, func() { files = FilesOf(items) }); made > 2 {
+		t.Errorf("%.0f allocations for files that nobody reads", made)
 	}
-	if len(files) != len(items) {
-		t.Fatalf("%d descriptions for %d items", len(files), len(items))
+	text, err := json.Marshal(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again []ItemFiles
+	if err := json.Unmarshal(text, &again); err != nil || len(again) != len(items) || len(files) != len(items) {
+		t.Fatalf("%d and %d files for %d items, %v", len(files), len(again), len(items), err)
 	}
 	for index, item := range items {
-		if want := item.FileMetadata(); !reflect.DeepEqual(files[index], want) {
-			t.Fatalf("item %d has %v, want %v", index, files[index], want)
+		want := item.FileMetadata()
+		if got := files[index].Metadata(); !reflect.DeepEqual(got, want) || files[index].IsZero() != (want == nil) {
+			t.Fatalf("item %d has %v, want %v", index, got, want)
+		}
+		if got := again[index].Metadata(); !reflect.DeepEqual(got, want) || again[index].IsZero() != (want == nil) {
+			t.Fatalf("item %d has %v from a checkpoint, want %v", index, got, want)
 		}
 	}
 	if FilesOf([]Item{{}, {}}) != nil {

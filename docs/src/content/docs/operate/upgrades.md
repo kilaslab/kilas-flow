@@ -263,8 +263,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that have accounts are not affected.
 - [ ] **Stopping takes longer.** Runs may finish for up to `server.shutdown_timeout` (15 s).
   Outside the new `compose.yaml`, set your [grace period](/operate/deployment/#stopping-a-process)
-  at least 5 seconds above that. Runs that are not done by then are cancelled, and several hundred
-  can be under way now. If your services answer slowly, raise `server.shutdown_timeout`.
+  at least 5 seconds above that. Runs that are not done by then are cancelled, unless they sent and changed nothing,
+  and several hundred can be under way now. If your services answer slowly, raise `server.shutdown_timeout`.
 - [ ] **`server.public_url` must start with `http://` or `https://`.** The server refuses to start
   on `flows.example.com`.
 - [ ] **A SQLite path with a `#` is refused at start.** 0.1.0 used another file than you named. The
@@ -291,7 +291,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that went through before can fail now, above all one with a Wait: such a run could end the server.
   Raise the setting, or give the container more memory.
 - [ ] **More runs can wait for other services at once.** Runs with little data that wait for an HTTP
-  Request step or an AI model no longer count for the 10 that work at once, so a slow service may get
+  Request step, an AI model or an app step no longer count for the 10 that work at once, so a slow service may get
   several hundred calls at a time. To limit them, set `execution.max_concurrent`. If your configuration
   file already has it, as the example file of 0.1.0 did, remove the line to let waiting runs go beside
   the others.
@@ -435,6 +435,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message came back.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
+- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives. `/\p{L}+/u`
+  matched nothing, and `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in

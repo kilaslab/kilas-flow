@@ -74,10 +74,11 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 		"every item with every other": {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": numbers, "input2": numbers}},
 		"rows that differ": {nodes.CompareDatasetsNodeType, map[string]any{"mergeByFields": map[string]any{"values": []any{
 			map[string]any{"field1": "id", "field2": "id"}}}}, workflow.NodeInput{nodes.CompareInputA: before, nodes.CompareInputB: after}},
-		"every file with every other": {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
-		"files with those that match": {"kilasflow.merge", map[string]any{"mode": "combineByFields", "fieldsToMatch": "n"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
-		"a JSON answer":               {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": server.URL}, workflow.NodeInput{"main": one(map[string]any{})}},
-		"a JSON text set as fields":   {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"list":` + objects + `}`}, workflow.NodeInput{"main": one(map[string]any{})}},
+		"every file with every other":    {"kilasflow.merge", map[string]any{"mode": "combineAll"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
+		"files with those that match":    {"kilasflow.merge", map[string]any{"mode": "combineByFields", "fieldsToMatch": "n"}, workflow.NodeInput{"input1": photos, "input2": invoices}},
+		"a JSON answer":                  {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": server.URL}, workflow.NodeInput{"main": one(map[string]any{})}},
+		"a JSON text set as fields":      {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"list":` + objects + `}`}, workflow.NodeInput{"main": one(map[string]any{})}},
+		"rows of two files side by side": {"kilasflow.merge", map[string]any{"mode": "combineByPosition"}, workflow.NodeInput{"input1": rows, "input2": rows}},
 		"a JSON text set as a list": {"kilasflow.set", map[string]any{"assignments": map[string]any{"assignments": []any{
 			map[string]any{"id": "1", "name": "list", "type": "array", "value": objects}}}}, workflow.NodeInput{"main": one(map[string]any{})}},
 		"a field set on many items": {"kilasflow.set", map[string]any{"assignments": map[string]any{"assignments": []any{

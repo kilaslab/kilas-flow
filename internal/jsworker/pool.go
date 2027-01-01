@@ -648,8 +648,12 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	helperCalls, staticQuestions := 0, 0
 	// Nobody has seen anything of a job that made no helper call: what it
 	// printed and its static data come with its result.
+	var broken atomic.Pointer[unreadable]
 	failed := func(cause error) (jsrun.Result, error) {
 		result, err := pool.failed(ctx, w, job, &state, cause)
+		if unread := broken.Load(); unread != nil && ctx.Err() == nil {
+			return result, unread
+		}
 		if errors.Is(err, errKilled) {
 			if err = jsrun.KilledError(); helperCalls == 0 && w.peak.Load() < bystanderMemory {
 				err = errBystander
@@ -703,7 +707,17 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				go func(id int64) {
 					defer deadline.release()
 					answer := pool.help(calls, host, request)
-					_ = pipe.write(message{Type: typeReply, Nonce: nonce, ID: id, Answer: &answer}, string(answer.Data))
+					reply := message{Type: typeReply, Nonce: nonce, ID: id, Answer: &answer}
+					contents := answer.Contents
+					if contents == nil {
+						contents = jsrun.FileOf(answer.Data)
+					}
+					var unread *unreadable
+					if err := pipe.writeFile(reply, contents); errors.As(err, &unread) {
+						// The worker waits for the rest of it, and nothing else can follow.
+						broken.Store(unread)
+						_ = w.cmd.Process.Kill()
+					}
 				}(m.ID)
 				continue
 			case methodStatic:
@@ -1038,6 +1052,16 @@ func (pipe *jobPipe) write(m message, blob string) error {
 		return nil
 	}
 	return writeFrame(pipe.w.in, m, blob)
+}
+
+func (pipe *jobPipe) writeFile(m message, file *jsrun.File) error {
+	defer file.Close()
+	pipe.mu.Lock()
+	defer pipe.mu.Unlock()
+	if pipe.closed {
+		return nil
+	}
+	return writeFileFrame(pipe.w.in, m, file)
 }
 
 func (pipe *jobPipe) close() {

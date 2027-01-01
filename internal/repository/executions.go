@@ -559,7 +559,7 @@ func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant Te
 //
 // For a consumed message the claim is taken here, and only under its trigger's
 // lease: without that the answer is ErrLeaseLost, and for a message that has a
-// run already ErrAlreadyQueued.
+// run already ErrAlreadyQueued, and so does one with the ID of a run there is.
 func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant TenantScope, claim QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -598,7 +598,9 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if err := claim.take(tx, tenant.ID, executionID); err != nil {
 			return err
 		}
-		if err := tx.Create(&model).Error; err != nil {
+		if err := tx.Create(&model).Error; errors.Is(err, gorm.ErrDuplicatedKey) {
+			return fmt.Errorf("%w: %w", ErrAlreadyQueued, err)
+		} else if err != nil {
 			return err
 		}
 		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
@@ -1471,8 +1473,9 @@ func (store *GORMExecutionStore) NodeResponsesAfter(ctx context.Context, tenant 
 
 // UpdateRuntime writes a claimed execution's outcome and releases its lease.
 //
-// The record it returns lists the node runs without their payloads (see
-// settledNodeRunColumns); Get reads those.
+// The record it returns is the one it was given, as it ended. Only that of a run that did
+// not succeed is read back with its node runs, without their payloads (see
+// settledNodeRunColumns), to say where it stopped.
 func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant TenantScope, record execution.Record) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -1510,6 +1513,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	// before is set for a run that ended so before: the answer to that write was lost
 	// on its way, and this is the same once more.
 	var before int64
+	succeeded := false
 	store.readWaitAhead(ctx, record.LastWait.ID)
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		finished := tx.Model(&executionModel{}).
@@ -1557,6 +1561,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			output, errorPayload = []byte("null"), cancellationError
 			return recordUsage(tx, tenant.ID, record.ID)
 		}
+		succeeded = record.Status == execution.StatusSucceeded
 		if err := endWait(tx, tenant.ID, record.ID, record.LastWait); err != nil {
 			return err
 		}
@@ -1582,8 +1587,10 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	if before > 0 {
 		return store.Get(ctx, tenant, record.ID)
 	}
-	settled, err := store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...)
-	if err != nil {
+	settled := record
+	if succeeded {
+		settled.LeaseOwner, settled.StaticData, settled.LastWait = "", nil, execution.EndedWait{}
+	} else if settled, err = store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...); err != nil {
 		return execution.Record{}, err
 	}
 	// The payloads as just stored; the input never changes after creation.
@@ -2445,6 +2452,17 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return executionFromModel(model), document, nil
 	}
+	if call.ExecutionID != "" && errors.Is(err, gorm.ErrDuplicatedKey) {
+		// Begun by the caller before, whose connection was gone when the answer came. It
+		// has to be the caller's still: with its lease over it can be a worker's.
+		held, heldErr := store.ExtendLease(ctx, tenant, model.ID, call.LeaseOwner, leaseUntil)
+		if err = heldErr; err == nil && !held {
+			err = fmt.Errorf("sub-workflow run %s went to another worker while the database was away", model.ID)
+		}
+		if err == nil {
+			document, err = store.begunWith(ctx, tenant, &model, document)
+		}
+	}
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err
 	}
@@ -2454,6 +2472,21 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 	record := executionFromModel(model)
 	record.Test, record.FromStaging = call.Test, call.FromStaging
 	return record, document, nil
+}
+
+// begunWith is the document a called run was stored with, where it is not the one at hand:
+// the workflow may have been published anew since.
+func (store *GORMExecutionStore) begunWith(ctx context.Context, tenant TenantScope, model *executionModel, document workflow.Document) (workflow.Document, error) {
+	var begun executionModel
+	if err := store.db.WithContext(ctx).Select("workflow_version_id", "trigger_node_id").
+		Where("tenant_id = ? AND id = ?", tenant.ID, model.ID).Take(&begun).Error; err != nil {
+		return document, mapNotFound(err, "execution")
+	}
+	if begun.WorkflowVersionID == model.WorkflowVersionID {
+		return document, nil
+	}
+	model.WorkflowVersionID, model.TriggerNodeID = begun.WorkflowVersionID, begun.TriggerNodeID
+	return store.RanDocument(ctx, tenant, executionFromModel(*model))
 }
 
 // ActiveDocument reads the document a sub-workflow call to the workflow would

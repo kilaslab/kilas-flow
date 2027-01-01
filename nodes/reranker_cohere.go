@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -371,7 +372,7 @@ func (executor *EmbeddingsExecutor) RerankFromDescriptor(ctx context.Context, no
 	outbound.Header.Set("Content-Type", "application/json")
 	outbound.Header.Set("Accept", "application/json")
 	outbound.Header.Set("Authorization", "Bearer "+apiKey)
-	response, err := executor.client.Do(outbound)
+	response, err := awaiting.Do(executor.client, outbound)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", nodeName, safehttp.RedactError(err))
 	}

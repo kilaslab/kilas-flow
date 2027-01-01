@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -448,4 +450,148 @@ func (store *cutOff) SuspendExecution(ctx context.Context, tenant repository.Ten
 		return repository.Wait{}, execution.Record{}, err
 	}
 	return store.ExecutionStore.SuspendExecution(ctx, tenant, params)
+}
+
+// A step that calls a workflow while the database is away waits for it, whether the call
+// is not stored yet, is stored and nobody heard of it, or has not begun.
+func TestACalledRunBeginsOnceTheDatabaseAnswers(t *testing.T) {
+	const lease = 500 * time.Millisecond
+	for _, name := range []string{"before it is stored", "as it is stored", "at its start", "for longer than its lease"} {
+		t.Run(name, func(t *testing.T) {
+			eachChatLimitSite(t, func(t *testing.T, site chatLimitSite) {
+				cut := &outage{kind: refuses}
+				cut.register(t, site.db)
+				leave := func() {
+					cut.away.Store(true)
+					time.AfterFunc(4*lease, func() { cut.away.Store(false) })
+				}
+				var acts atomic.Int64
+				actingRun(t, site, true, func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+					acts.Add(1)
+					return workflow.NodeOutput{{{JSON: map[string]any{"done": true}}}}, nil
+				})
+				id, store := site.queueActing(t), &leavingCalls{GORMExecutionStore: site.store}
+				variables := &leavingVariables{db: site.db, leave: func(int64) {}}
+				switch name {
+				case "before it is stored":
+					store.before = leave
+				case "as it is stored":
+					store.lost = io.ErrUnexpectedEOF
+				case "for longer than its lease":
+					store.lost, store.after = io.ErrUnexpectedEOF, leave
+				default:
+					variables.leave = func(call int64) {
+						if call == 2 {
+							leave()
+						}
+					}
+				}
+				ctx, stop := context.WithCancel(site.ctx)
+				defer stop()
+				if err := site.processWith(t, "w", store, lease, variables).Start(ctx, 1); err != nil {
+					t.Fatal(err)
+				}
+				if record := site.settled(t, id); record.Status != execution.StatusSucceeded {
+					t.Errorf("the run is %q %s, want it as if nothing had been", record.Status, record.Error)
+				}
+				var called, open int64
+				if err := site.db.Table("executions").Where("parent_execution_id = ?", id).Count(&called).Error; err != nil || called != 1 {
+					t.Errorf("%d runs were called, %v", called, err)
+				}
+				if err := site.db.Table("executions").Where("finished_at IS NULL").Count(&open).Error; err != nil || open != 0 {
+					t.Errorf("%d runs are not over, %v", open, err)
+				}
+				if acts.Load() != 1 {
+					t.Errorf("the called step ran %d times", acts.Load())
+				}
+			})
+		})
+	}
+}
+
+// leavingCalls has something happen around the first call of a workflow, whose answer
+// may be lost.
+type leavingCalls struct {
+	*repository.GORMExecutionStore
+	calls         atomic.Int64
+	before, after func()
+	lost          error
+}
+
+func (store *leavingCalls) StartChild(ctx context.Context, tenant repository.TenantScope, call repository.ChildExecution) (execution.Record, workflow.Document, error) {
+	first := store.calls.Add(1) == 1
+	if first && store.before != nil {
+		store.before()
+	}
+	record, document, err := store.GORMExecutionStore.StartChild(ctx, tenant, call)
+	if first && store.after != nil {
+		store.after()
+	}
+	if first && err == nil {
+		err = store.lost
+	}
+	return record, document, err
+}
+
+// A step whose credential can't be read because the database is away waits for it. What
+// a working database answers is the step's own error at once.
+func TestAStepWaitsForItsCredentialWhileTheDatabaseIsAway(t *testing.T) {
+	eachChatLimitSite(t, func(t *testing.T, site chatLimitSite) {
+		cut := &outage{kind: refuses}
+		cut.register(t, site.db)
+		held := &leavingCredentials{leave: func() {
+			cut.away.Store(true)
+			time.AfterFunc(time.Second, func() { cut.away.Store(false) })
+		}, db: site.db}
+		actingRun(t, site, false, func(ctx context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+			credential, err := request.Credentials.ResolveCredential(ctx, "c")
+			if err != nil {
+				return nil, err
+			}
+			return workflow.NodeOutput{{{JSON: map[string]any{"type": credential.Type}}}}, nil
+		})
+		service, err := engine.NewService(engine.ServiceDeps{
+			Credentials: held, Executions: site.store, Catalog: site.catalog, Runner: engine.NewRunner(site.executors), WorkerID: "w",
+			DefaultTimeout: time.Minute, PollInterval: 20 * time.Millisecond,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(site.ctx)
+		defer stop()
+		id := site.queueActing(t)
+		if err := service.Start(ctx, 1); err != nil {
+			t.Fatal(err)
+		}
+		if record := site.settled(t, id); record.Status != execution.StatusSucceeded {
+			t.Errorf("the run is %q %s", record.Status, record.Error)
+		}
+		held.leave, held.fails = func() {}, io.ErrUnexpectedEOF // of the service that renews a token
+		if record := site.settled(t, site.queueActing(t)); record.Status != execution.StatusFailed || held.asked.Load() != 1 {
+			t.Errorf("the run is %q after %d tries", record.Status, held.asked.Load())
+		}
+	})
+}
+
+// leavingCredentials has one credential, which is in the database as far as it is there.
+type leavingCredentials struct {
+	db    *database.DB
+	leave func()
+	fails error
+	asked atomic.Int64
+}
+
+func (store *leavingCredentials) Resolve(ctx context.Context, _ repository.TenantScope, id string) (credentials.Record, map[string]string, error) {
+	if store.fails != nil {
+		store.asked.Add(1)
+		return credentials.Record{}, nil, store.fails
+	}
+	if store.leave != nil {
+		leave := store.leave
+		store.leave = nil
+		leave()
+	}
+	var one int
+	err := store.db.WithContext(ctx).Raw("SELECT 1").Scan(&one).Error
+	return credentials.Record{ID: id, Type: "test"}, map[string]string{}, err
 }

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 )
 
 // refusing answers the first requests with 429 and header, then 200, and keeps
@@ -128,5 +130,32 @@ func TestFewWaitLongAtOnce(t *testing.T) {
 	}
 	if len(longWaits) != 0 {
 		t.Errorf("%d places are still taken", len(longWaits))
+	}
+}
+
+// waiting counts the runs that wait without a place.
+type waiting struct{ now, most int }
+
+func (run *waiting) Waits(int64) func() {
+	run.now++
+	run.most = max(run.most, run.now)
+	return func() { run.now-- }
+}
+func (*waiting) Got(int64) {}
+func (*waiting) Kept()     {}
+func (*waiting) Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, most)
+}
+
+// A run needs no place while it waits for the answer, nor until it may ask again.
+func TestARunWaitsWithoutItsPlace(t *testing.T) {
+	server, bodies := refusing(t, 2, "0.01")
+	run := &waiting{}
+	status, err := post(t, awaiting.With(t.Context(), run), server, make([]time.Duration, 3)...)
+	if err != nil || status != 200 || len(*bodies) != 3 {
+		t.Fatalf("status %d, error %v after %d requests", status, err, len(*bodies))
+	}
+	if run.now != 0 || run.most != 1 {
+		t.Errorf("it waited %d times at once and still does %d times, want one after the other", run.most, run.now)
 	}
 }

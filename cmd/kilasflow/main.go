@@ -970,7 +970,7 @@ func run(args []string) error {
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:         log,
-		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
+		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres").In(memory),
 		CompiledMemory: memory / compiledShare,
 		Executions:     executions,
 		Binaries:       binaries,
@@ -1251,13 +1251,10 @@ func run(args []string) error {
 			}
 		}
 		pollService, pollErr := poller.New(poller.Options{
-			Cursors:  repository.NewPollCursorStore(db.DB),
-			Versions: versionsReadingTexts{workflows, nodeRegistry},
-			Handlers: nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
-			Queue: func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
-				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
-				return err
-			},
+			Cursors:         repository.NewPollCursorStore(db.DB),
+			Versions:        versionsReadingTexts{workflows, nodeRegistry},
+			Handlers:        nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
+			Queue:           runtime.QueuePolled,
 			Admit:           runtime.AdmitMonth,
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
@@ -1355,7 +1352,9 @@ func run(args []string) error {
 		Commands: commandFolders(cfg),
 		Agents:   agents.Runner,
 		Sessions: agentMemory.tenantForgetter(),
-		Triggers: triggerCoordinator,
+		// The process that ran its community nodes, with their credentials.
+		Processes: sidecarRuntime,
+		Triggers:  triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so
 		// stopping a trigger resolves the hook its activation used.
 		TriggerLifecycles: func() map[string]string {

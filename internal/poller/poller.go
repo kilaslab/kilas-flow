@@ -2,10 +2,13 @@ package poller
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -87,8 +90,9 @@ func (claim Claim) LeaveBacklog() {
 	}
 }
 
-// QueueFunc starts one polled execution.
-type QueueFunc func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error
+// QueueFunc starts one polled execution, under the given ID. One that was started with
+// it before is not started again, and that is no error.
+type QueueFunc func(ctx context.Context, executionID, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error
 
 // VersionLoader loads the published document a poll is pinned to.
 type VersionLoader interface {
@@ -384,22 +388,28 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 		cursor = due.Cursor.Cursor
 	}
 	ctx = context.WithoutCancel(ctx)
-	if len(items) > 0 {
-		// The fetch may have taken long: the workflow can be deactivated by now, or
-		// the claim be another's.
-		if held, err := service.cursors.Extend(ctx, due.DuePoll, service.clock().Add(service.lease), due.owner); err != nil {
-			return 0, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
-		} else if !held {
-			return 0, nil
-		}
-	}
-	queued := 0
+	queued, name := 0, runNames(due.Cursor)
+	// The fetch may have taken long: the workflow can be deactivated by now, or the
+	// claim be another's. Starting a long batch takes long too.
+	var extend time.Time
 	for _, payloadItem := range items {
+		if at := service.clock(); !at.Before(extend) {
+			if held, err := service.cursors.Extend(ctx, due.DuePoll, at.Add(service.lease), due.owner); err != nil {
+				return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
+			} else if !held {
+				return queued, nil
+			}
+			extend = at.Add(service.lease / 3)
+		}
 		body, marshalErr := json.Marshal(payloadItem.JSON)
 		if marshalErr != nil {
 			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), fmt.Errorf("encode poll item: %w", marshalErr))
 		}
-		if err := service.queue(ctx, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
+		executionID, err := name(body)
+		if err != nil {
+			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
+		}
+		if err := service.queue(ctx, executionID, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
 			// Keep the old cursor so these items are fetched again. Advancing
 			// after a queue failure would drop mail that never ran.
 			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), queueProblem(err))
@@ -411,6 +421,24 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 		next = sooner(next, now.Add(backlogDelay))
 	}
 	return queued, unlessGone(service.cursors.Complete(ctx, due.DuePoll, cursor, next, due.owner))
+}
+
+// runNames gives the items of a poll the IDs of their runs. An item that is fetched
+// again because its batch was not finished, as when the server was killed, gets the ID
+// it had, so its run is not started twice. The time of the last finished poll tells it
+// from an equal one that comes later. A trigger that never polled has no such time.
+func runNames(cursor repository.PollCursor) func(body []byte) (string, error) {
+	if cursor.LastPollAt == nil {
+		return func([]byte) (string, error) { return workflow.NewID("exec") }
+	}
+	poll := cursor.ID + "\x00" + cursor.Cursor + "\x00" + strconv.FormatInt(cursor.LastPollAt.UnixMicro(), 10) + "\x00"
+	equal := map[[sha256.Size]byte]int{}
+	return func(body []byte) (string, error) {
+		item := sha256.Sum256(body)
+		equal[item]++
+		id := sha256.Sum256(append([]byte(poll+strconv.Itoa(equal[item])+"\x00"), item[:]...))
+		return "exec_" + hex.EncodeToString(id[:16]), nil
+	}
 }
 
 // ask has the handler fetch what is new, within the budget of one poll.
