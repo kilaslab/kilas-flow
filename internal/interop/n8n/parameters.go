@@ -10094,7 +10094,7 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
 		// An issue is about one attribute's own setting: one about the whole
 		// list would stand for an expression lost anywhere in it.
-		index, firstOptional, optional := -1, "", make([]string, 0)
+		index := -1
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
 			index++
 			field := fmt.Sprintf("attributes.attributes[%d]", index)
@@ -10116,22 +10116,9 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 			// n8n leaves a switch that is off out of the file, so an attribute
 			// that says nothing is an optional one.
-			if copied["required"] != true {
-				if len(optional) == 0 {
-					firstOptional = field + ".required"
-				}
-				optional = append(optional, name)
-			}
-			delete(copied, "required")
+			copied["required"] = copied["required"] == true
 			return copied
 		})
-		if len(optional) > 0 {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: firstOptional,
-				Reason: fmt.Sprintf("n8n let the model leave out %s; every attribute is required in this server's output schema, "+
-					"so the model is asked for each of them", quotedList(optional)),
-			})
-		}
 	}
 	if options, present := node.Parameters["options"]; present {
 		converted["options"] = fromN8NValue(options)
@@ -10157,9 +10144,9 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		held, _ := renamed.(map[string]any)
 		rows, _ := held["attributes"].([]any)
 		for index, entry := range rows {
-			// Every attribute is required here, and one n8n is not told about
-			// is optional there. The row is still the workflow's own.
-			if row, isRow := entry.(map[string]any); isRow {
+			// An attribute that does not say is required here and optional in
+			// n8n. The row is still the workflow's own.
+			if row, isRow := entry.(map[string]any); isRow && row["required"] != false {
 				rows[index] = withSetting(row, "required", true, true)
 			}
 		}
