@@ -154,6 +154,8 @@ test('a refusal sits under its field, names it by its label, and goes when the f
 	const errorOf = (key: string) => dialog.locator(`#credential-field-${key}-error`);
 
 	// Everything the form can tell by itself, at once, each under its field.
+	await expect(name).toHaveValue('HTTP Header Auth credential');
+	await name.fill('');
 	await save.click();
 	await expect(name).toBeFocused();
 	await expect(name).toHaveAttribute('aria-invalid', 'true');

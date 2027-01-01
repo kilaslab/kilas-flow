@@ -1683,6 +1683,17 @@ with the agent's own program, in login_root, or puts what
 `claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
 environment of the process that runs agents.
 
+### codingagent.subscription_unconfined
+
+`KILASFLOW_CODINGAGENT_SUBSCRIPTION_UNCONFINED` (bool). Default: `false`.
+
+Lets subscription_tenant work with confine off,
+which is the only way on a Mac or on Windows: their kernels have no
+landlock. An agent is then not kept to its folder, so a program it runs
+could read the sign-in and any file this server's user can. It is for a
+laptop that is one person's own, whose workflows only that person writes.
+The server warns at every start while it is on.
+
 ### codingagent.subscription_max_permission
 
 `KILASFLOW_CODINGAGENT_SUBSCRIPTION_MAX_PERMISSION` (string). Default: `edit`.

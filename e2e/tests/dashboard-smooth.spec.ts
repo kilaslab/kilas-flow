@@ -132,7 +132,7 @@ test.describe('in Jakarta, in Indonesian', () => {
 		await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
 		expect((await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST' })).status).toBe(200);
 		await page.goto(`${server.baseURL}/executions`);
-		await expect(page.getByText('Menampilkan satu-satunya eksekusi.')).toBeVisible();
+		await expect(page.getByText('Menampilkan satu-satunya run.')).toBeVisible();
 		await expect(page.getByRole('cell', { name: /^Hari ini, \d{2}\.\d{2}$/ })).toBeVisible();
 
 		await page.goto(`${server.baseURL}/schedules`);

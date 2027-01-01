@@ -1549,11 +1549,34 @@ func byN8NType(nodeType string, catalog workflow.Catalog) (mapping, bool) {
 	if entry, ok := toolVariantMapping(nodeType); ok {
 		return entry, true
 	}
+	if entry, ok := ownMapping(nodeType, catalog); ok {
+		return entry, true
+	}
 	// Last, and only for a type the table does not know: a community package
 	// this installation runs through the sidecar or a covering pack. The
 	// static table stays the authority for everything with a native
 	// equivalent, so a package can never override a mapping written here.
 	return communityMapping(nodeType, catalog)
+}
+
+// ownTypePrefix starts the type of every node of this server.
+const ownTypePrefix = "kilasflow."
+
+// ownMapping reads back a node that Export wrote under its own type, because
+// n8n has no equivalent of it. Its parameters are this server's already, so
+// they are carried as they stand; the compiler checks them like any others.
+func ownMapping(nodeType string, catalog workflow.Catalog) (mapping, bool) {
+	if !strings.HasPrefix(nodeType, ownTypePrefix) || nodeType == UnsupportedNodeType {
+		return mapping{}, false
+	}
+	typed, ok := catalog.(workflow.TypeCatalog)
+	if !ok || !typed.HasType(nodeType) {
+		return mapping{}, false
+	}
+	return mapping{
+		n8nType: nodeType, kilasType: nodeType, kilasVersion: workflow.V(1), sharedVersion: true, importOnly: true,
+		toKilas: func(node Node) (map[string]any, []Unsupported) { return node.Parameters, nil },
+	}, true
 }
 
 // n8nSourceCatalog is implemented by a catalogue whose definitions record the
@@ -1606,7 +1629,8 @@ func communityTypeParts(nodeType string) (packageName, nodeName string, communit
 	}
 	packageName, nodeName = nodeType[:index], nodeType[index+1:]
 	switch {
-	case packageName == "n8n-nodes-base":
+	case packageName == "n8n-nodes-base", packageName+"." == ownTypePrefix:
+		// Neither n8n's own packages nor this server is installed in a sidecar.
 		return "", "", false
 	case strings.HasPrefix(packageName, "@n8n/"):
 		return "", "", false
@@ -3517,12 +3541,17 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			// touching the node went with it, so a linear workflow came out as
 			// two disconnected halves and an n8n user would see a workflow
 			// that looked complete and ran only the first part.
-			result.Document.Nodes = append(result.Document.Nodes, Node{
+			own := Node{
 				ID: node.ID, Name: node.Name, Type: node.Type,
 				TypeVersion: node.TypeVersion.Float(),
 				Position:    []float64{node.Position.X, node.Position.Y},
 				Parameters:  node.Parameters,
-			})
+				Disabled:    node.Disabled,
+			}
+			// Importing the file here reads the node back, so its settings go too.
+			applyErrorHandling(&own, node)
+			applyNotes(&own, node.Settings)
+			result.Document.Nodes = append(result.Document.Nodes, own)
 			result.Lossy = append(result.Lossy, Lossy{
 				NodeName: node.Name,
 				Reason: fmt.Sprintf("n8n has no equivalent of the KilasFlow node %q; it was exported under its "+

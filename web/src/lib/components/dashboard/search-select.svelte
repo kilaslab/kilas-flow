@@ -7,13 +7,16 @@
 	}
 
 	/**
-	 * The options a typed query leaves, in their given order: a case-blind
-	 * match anywhere in the label. An empty query leaves them all.
+	 * The options a typed query leaves: a case-blind match anywhere in the
+	 * label, those that start with it first, so "openai" and Enter is OpenAI
+	 * and not Azure OpenAI. An empty query leaves them all.
 	 */
 	export function matchOptions(options: SearchSelectOption[], query: string): SearchSelectOption[] {
 		const needle = query.trim().toLowerCase();
 		if (!needle) return options;
-		return options.filter((option) => option.label.toLowerCase().includes(needle));
+		const found = options.filter((option) => option.label.toLowerCase().includes(needle));
+		const starts = (option: SearchSelectOption) => option.label.toLowerCase().startsWith(needle);
+		return [...found.filter(starts), ...found.filter((option) => !starts(option))];
 	}
 </script>
 

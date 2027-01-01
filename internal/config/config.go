@@ -1684,6 +1684,14 @@ type CodingAgent struct {
 	// environment of the process that runs agents.
 	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT. Default: "".
 	SubscriptionTenant string `koanf:"subscription_tenant"`
+	// SubscriptionUnconfined lets subscription_tenant work with confine off,
+	// which is the only way on a Mac or on Windows: their kernels have no
+	// landlock. An agent is then not kept to its folder, so a program it runs
+	// could read the sign-in and any file this server's user can. It is for a
+	// laptop that is one person's own, whose workflows only that person writes.
+	// The server warns at every start while it is on.
+	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_UNCONFINED. Default: false.
+	SubscriptionUnconfined bool `koanf:"subscription_unconfined"`
 	// SubscriptionMaxPermission is the most a run with a subscription may let
 	// its agent do, on top of max_permission. The agent's program has to hold
 	// the sign-in, so with `commands` or `full` a program that the agent runs

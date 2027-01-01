@@ -306,7 +306,7 @@ func providerChatModelNode(provider chatModelProvider) node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       validateProviderChatModel(provider),
+		Validate:       withModelOptionChecks(validateProviderChatModel(provider)),
 	}
 }
 
@@ -503,7 +503,7 @@ func chatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ChatModelExecutorID,
-		Validate:       validateChatModelConfiguration,
+		Validate:       withModelOptionChecks(validateChatModelConfiguration),
 	}
 }
 
@@ -1553,6 +1553,11 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		if err != nil {
 			return nil, err
 		}
+		// The runtime refuses this too, but it cannot say which field the
+		// prompt read: "an agent needs input" left the author guessing.
+		if len(agentRequest.Conversation) == 0 && strings.TrimSpace(agentRequest.Input) == "" && len(agentRequest.Images) == 0 {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, agentPromptEmpty(ir.Parameters["prompt"]))
+		}
 		agentRequest.Stream = agentRequest.Stream || boolValue(parameters["enableStreaming"])
 		if paused != nil && index == paused.Item {
 			agentRequest.Resume = paused.resume
@@ -1622,6 +1627,11 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			"iterations": float64(result.Iterations),
 			"toolCalls":  float64(result.ToolCalls),
 		}
+		// The last model turn's finish reason, beside the answer, so a
+		// workflow can tell a complete answer from one the token limit cut.
+		if result.FinishReason != "" {
+			payload["finishReason"] = result.FinishReason
+		}
 		// Off means byte-identical to the output this node always produced:
 		// the key is added, never removed, and nothing else moves. On means
 		// n8n's step list — {action, observation} per tool call — rather than
@@ -1638,6 +1648,22 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		out = append(out, output)
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// agentPromptEmpty words an agent prompt that holds no text, naming what the
+// author wrote in Prompt: the expression that resolved to nothing, or that
+// nothing was written.
+func agentPromptEmpty(stored any) error {
+	if expression.IsExpression(stored) {
+		source, _ := stored.(map[string]any)["value"].(string)
+		if strings.TrimSpace(source) != "" {
+			return fmt.Errorf("the prompt is empty: Prompt (%s) resolved to no text; check the expression and the field it reads", strings.TrimSpace(source))
+		}
+	}
+	if chainParameterSet(stored) {
+		return fmt.Errorf("the prompt is empty: Prompt resolved to no text")
+	}
+	return fmt.Errorf("the prompt is empty: Prompt is not set; set it to the text the agent answers")
 }
 
 // oneAtATime makes an event sink safe to call from tools that run together.
@@ -2063,11 +2089,28 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 			// attached, and every imported `{{ $json.text }}` downstream
 			// reads that field. Answering with `output` alone made those
 			// references resolve to nothing while the run reported success.
-			return workflow.Item{JSON: map[string]any{"text": response.Message.Content}}, nil
+			// The finish reason travels beside it, so a workflow can tell a
+			// complete answer from one the token limit cut.
+			answer := map[string]any{"text": response.Message.Content}
+			if response.FinishReason != "" {
+				answer["finishReason"] = response.FinishReason
+			}
+			return workflow.Item{JSON: answer}, nil
 		}
 		value, validationErr := ai.ParseAndValidateOutput(parserSchema, response.Message.Content)
 		if validationErr == nil {
 			return workflow.Item{JSON: map[string]any{"output": value}}, nil
+		}
+		if cutAtTokenLimit(response.FinishReason) {
+			// A repair asks again with the same limit and is cut again: the
+			// calls are paid for, and the run ended in "not valid JSON"
+			// with nothing said about the limit that caused it.
+			err := tokenLimitError(modelRequest.MaxTokens)
+			request.Events.Emit(engine.NodeEvent{
+				NodeID: ir.ID, Name: string(ai.EventAgentFailed),
+				Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempt, Model: model.name, Error: err.Error()}),
+			})
+			return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		lastErr = validationErr
 		if attempt >= attempts {
@@ -2086,6 +2129,25 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempts, Model: model.name, Error: lastErr.Error()}),
 	})
 	return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, &answerFormatError{lastErr})
+}
+
+// cutAtTokenLimit reports a finish reason that says the token limit ended the
+// answer: "length" from an OpenAI-compatible provider, "max_tokens" from
+// Anthropic.
+func cutAtTokenLimit(finishReason string) bool {
+	return finishReason == "length" || finishReason == "max_tokens"
+}
+
+// tokenLimitError is an answer the token limit cut before it was complete.
+// limit is the bound the request sent; zero sent none, so the provider's own
+// default was the limit.
+func tokenLimitError(limit int) error {
+	bound := "the provider's default limit"
+	if limit > 0 {
+		bound = fmt.Sprintf("maxTokens %d", limit)
+	}
+	return fmt.Errorf("the model stopped at the token limit (%s) before finishing its answer; "+
+		"raise the model node's Maximum number of tokens option", bound)
 }
 
 // answerFormatError is a model that answered every time, never in the
@@ -2137,15 +2199,15 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 		}
 		messages = append(messages, ai.Message{Role: role, Content: row.Text})
 	}
-	prompt := ""
+	prompt, field := "", ""
 	if textValue(parameters["promptType"], chainPromptAuto) == chainPromptDefine {
 		prompt = textValue(parameters["text"], "")
 	} else {
-		field := textValue(parameters["inputField"], "chatInput")
+		field = textValue(parameters["inputField"], "chatInput")
 		if field == "" {
 			field = "chatInput"
 		}
-		prompt, _ = item.JSON[field].(string)
+		prompt = chainFieldText(item.JSON[field])
 	}
 	if strings.TrimSpace(prompt) != "" {
 		messages = append(messages, ai.Message{Role: ai.RoleUser, Content: prompt})
@@ -2172,11 +2234,38 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 			}
 		}
 	}
-	// Checked after the pictures: one on its own is a prompt too.
-	if len(messages) == 0 {
-		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one message", nodeName)
+	// Checked after the pictures: one on its own is a prompt too. A system
+	// turn is not: sent alone, the model answers something and the run
+	// succeeds with it.
+	if !slices.ContainsFunc(messages, func(message ai.Message) bool { return message.Role == ai.RoleUser }) {
+		if field != "" {
+			return nil, fmt.Errorf("node %q: the prompt is empty: the item has no text in its %q field; set Input field to the field that holds it, or add a human message", nodeName, field)
+		}
+		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one human message", nodeName)
 	}
 	return messages, nil
+}
+
+// chainFieldText is the prompt an item's field holds: text as it is, a
+// number or a boolean written out, and an object or a list as JSON, the way
+// n8n hands the model whatever the field holds. Nothing is no prompt.
+func chainFieldText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return typed
+	case float64:
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case bool, int, int64, json.Number:
+		return fmt.Sprint(typed)
+	default:
+		encoded, err := json.Marshal(typed)
+		if err != nil {
+			return ""
+		}
+		return string(encoded)
+	}
 }
 
 // chainRowImage resolves an image row to the URL the model reads. Unlike the
@@ -3443,6 +3532,9 @@ func (tool *workflowTool) Invoke(ctx context.Context, arguments json.RawMessage)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
+	if err := tool.checkModelDefinedInputs(fromAI, item.JSON); err != nil {
+		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
+	}
 	scope := expressionContext(toolCallItem(tool.parameters, tool.item, item.JSON), nil, tool.request, tool.itemIndex)
 	scope.FromAIArguments = fromAI
 	target, err := workflowToolTarget(tool.agentNode, tool.rawWorkflow, parameters, scope)
@@ -3471,6 +3563,45 @@ func (tool *workflowTool) Invoke(ctx context.Context, arguments json.RawMessage)
 		return "", fmt.Errorf("encode tool result: %w", err)
 	}
 	return string(encoded), nil
+}
+
+// checkModelDefinedInputs holds the model's arguments to the inputs the
+// target declares and the tool offered it: each is required, and of its
+// declared type. The refusal returns to the model as the tool's failure, so it
+// can correct the call; passed on, a text for a number reached the
+// sub-workflow, which computed with it, and the call reported success. An
+// input a $fromAI call of its name describes is that call's, checked where
+// the call is read (toolFromAIArguments). A number or a boolean for a string
+// input is written back into supplied as its text.
+func (tool *workflowTool) checkModelDefinedInputs(fromAI, supplied map[string]any) error {
+	for _, input := range tool.modelDefinedInputs() {
+		if _, described := fromAI[input.Name]; described {
+			continue
+		}
+		value, present := supplied[input.Name]
+		if !present || value == nil {
+			return fmt.Errorf("tool argument %q is required", input.Name)
+		}
+		switch input.Type {
+		case "string", "number", "boolean":
+			// As a $fromAI argument is read: a number for a string input is
+			// its text, a text for a number is refused.
+			typed, err := toolArgumentOfType(ai.FromAIArgument{Key: input.Name, Type: input.Type}, value)
+			if err != nil {
+				return err
+			}
+			supplied[input.Name] = typed
+		case "object":
+			if _, ok := value.(map[string]any); !ok {
+				return fmt.Errorf("tool argument %q must be an object", input.Name)
+			}
+		case "array":
+			if _, ok := value.([]any); !ok {
+				return fmt.Errorf("tool argument %q must be a list", input.Name)
+			}
+		}
+	}
+	return nil
 }
 
 // workflowToolFailure words a failed sub-workflow call for the model, which
@@ -3723,10 +3854,23 @@ func outputParserNode() node.Definition {
 }
 
 func validateOutputParserConfiguration(n workflow.Node) error {
-	if _, _, err := ai.ParseOutputSchema(n.Parameters); err != nil {
-		return err
+	_, _, err := parseOutputParserSchema(n.Parameters)
+	return err
+}
+
+// parseOutputParserSchema reads the parser's schema, refusing an empty one:
+// `{}` describes no answer, and the agent and chain read a parser without a
+// schema as a broken graph, so a node saved with it failed every run with
+// "the output parser carries no schema".
+func parseOutputParserSchema(parameters map[string]any) (map[string]any, int, error) {
+	schema, maxRetries, err := ai.ParseOutputSchema(parameters)
+	if err != nil {
+		return nil, 0, err
 	}
-	return nil
+	if len(schema) == 0 {
+		return nil, 0, fmt.Errorf("jsonSchema is empty; name at least one field of the answer, or give an example JSON")
+	}
+	return schema, maxRetries, nil
 }
 
 // executeOutputParser validates the declared shape now and emits a parser
@@ -3735,7 +3879,7 @@ func executeOutputParser(ctx context.Context, ir workflow.IRNode, _ workflow.Nod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	schema, maxRetries, err := ai.ParseOutputSchema(ir.Parameters)
+	schema, maxRetries, err := parseOutputParserSchema(ir.Parameters)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}

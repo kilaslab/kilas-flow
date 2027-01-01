@@ -310,6 +310,34 @@ func TestFromAIToolsRefuseAMissingRequiredArgument(t *testing.T) {
 	if !outcome.failed || !strings.Contains(outcome.failure, `"q"`) || len(workflows.calls) != 0 {
 		t.Errorf("Workflow tool outcome = %+v with %d calls, want a refusal naming q", outcome, len(workflows.calls))
 	}
+
+	// A value of another type than the call declared is refused the same
+	// way, as the Data Table Tool refuses one: a text for a number used to
+	// reach the sub-workflow, and the call reported success.
+	workflows = &stubWorkflows{}
+	outcome = probeTool(t, workflowProbe(map[string]any{"amount": expr("{{ $fromAI('amount', 'the amount', 'number') }}")}),
+		map[string]any{"amount": "tiga"}, workflows)
+	if !outcome.failed || !strings.Contains(outcome.failure, `"amount" must be a number`) || len(workflows.calls) != 0 {
+		t.Errorf("Workflow tool outcome = %+v with %d calls, want the text for a number refused by name", outcome, len(workflows.calls))
+	}
+
+	// A number or a boolean for a string call — an untyped call is one — is
+	// its text, as models often send 123 for an id; only an object or a list
+	// has no text to be and is refused.
+	for value, want := range map[any]string{float64(123): "123", true: "true"} {
+		workflows = &stubWorkflows{items: []workflow.Item{{JSON: map[string]any{"ok": true}}}}
+		outcome = probeTool(t, workflowProbe(map[string]any{"ref": expr("{{ $fromAI('id', 'the order id') }}")}),
+			map[string]any{"id": value}, workflows)
+		if outcome.failed || len(workflows.calls) != 1 || workflows.calls[0].Items[0].JSON["ref"] != want {
+			t.Errorf("%v for an untyped call: outcome = %+v, calls = %#v, want ref %q", value, outcome, workflows.calls, want)
+		}
+	}
+	workflows = &stubWorkflows{}
+	outcome = probeTool(t, workflowProbe(map[string]any{"ref": expr("{{ $fromAI('id', 'the order id') }}")}),
+		map[string]any{"id": []any{"a"}}, workflows)
+	if !outcome.failed || !strings.Contains(outcome.failure, `"id" must be a string`) || len(workflows.calls) != 0 {
+		t.Errorf("a list for a string call: outcome = %+v with %d calls, want it refused by name", outcome, len(workflows.calls))
+	}
 }
 
 // The Calculator tool resolves its expression parameter the same way before

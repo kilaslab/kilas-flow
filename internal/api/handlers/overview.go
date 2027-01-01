@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -55,6 +56,7 @@ type OverviewFailure struct {
 	Trigger      execution.Trigger `json:"trigger"`
 	StartedAt    time.Time         `json:"startedAt"`
 	FinishedAt   *time.Time        `json:"finishedAt,omitempty"`
+	Error        string            `json:"error,omitempty" doc:"Why it failed, in one sentence, as get-execution gives it in error.message; cut off after 500 characters"`
 }
 
 // Overviews serves the dashboard summary.
@@ -111,6 +113,7 @@ func (handler *Overviews) Get(ctx context.Context, _ *struct{}) (*overviewOutput
 		executions.RecentFailures = append(executions.RecentFailures, OverviewFailure{
 			ID: failure.ID, WorkflowID: failure.WorkflowID, WorkflowName: failure.WorkflowName,
 			Trigger: failure.Trigger, StartedAt: failure.StartedAt, FinishedAt: failure.FinishedAt,
+			Error: failureSentence(failure.Error),
 		})
 	}
 	return &overviewOutput{Body: OverviewResource{
@@ -119,4 +122,23 @@ func (handler *Overviews) Get(ctx context.Context, _ *struct{}) (*overviewOutput
 		Credentials: OverviewCount{Total: overview.Credentials},
 		Executions:  executions,
 	}}, nil
+}
+
+// failureSentenceLimit is enough for any sentence of our own, and keeps a
+// service's page of HTML out of a summary.
+const failureSentenceLimit = 500
+
+// failureSentence reads the one line out of a recorded error, with the values
+// get-execution withholds withheld here too.
+func failureSentence(recorded []byte) string {
+	var failure struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(execution.Redact(recorded), &failure) != nil {
+		return ""
+	}
+	if sentence := []rune(failure.Message); len(sentence) > failureSentenceLimit {
+		return string(sentence[:failureSentenceLimit]) + "…"
+	}
+	return failure.Message
 }
