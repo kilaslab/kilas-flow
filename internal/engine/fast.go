@@ -159,6 +159,7 @@ type FastRun struct {
 	record   execution.Record
 	parked   bool
 	refused  bool
+	replaced bool
 	// place is set for a fast run that leaves its place while it waits for a service.
 	place *runPlace
 }
@@ -184,6 +185,11 @@ func (run *FastRun) Parked() bool { return run.parked }
 // not go on. It changed nothing and has no record, like a request the queue
 // did not take. Read it once Done is closed.
 func (run *FastRun) Refused() bool { return run.refused }
+
+// Replaced reports that it was refused because its version is not the active one
+// any more: the same request can be run on the one that is. Read it once Done
+// is closed.
+func (run *FastRun) Replaced() bool { return run.replaced }
 
 // EnableFast lets this process execute fast runs. Call it once, before the
 // first request, in a process that also runs workers; without it StartFast
