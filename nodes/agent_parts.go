@@ -117,6 +117,7 @@ func (executor *AgentExecutor) agentRequest(ir workflow.IRNode, parts *agentPart
 		FrequencyPenalty: model.frequencyPenalty,
 		PresencePenalty:  model.presencePenalty,
 		ReasoningEffort:  model.reasoningEffort,
+		ResponseFormat:   model.responseFormat,
 		Controls:         agentControls(parameters, model.fallback),
 		// One model request, not the whole run: an agent that takes three tool
 		// turns makes three requests and each of them gets this long. The run

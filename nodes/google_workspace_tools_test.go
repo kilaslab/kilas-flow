@@ -505,6 +505,36 @@ func TestTheGoogleCalendarToolCreatesTheEventTheModelDescribes(t *testing.T) {
 	}
 }
 
+// A model that books a day gives a date without a time. Read as midnight to
+// midnight, one day was an event of no length, which nobody sees.
+func TestTheGoogleCalendarToolBooksADayAsAnAllDayEvent(t *testing.T) {
+	for name, test := range map[string]struct {
+		fields     map[string]any
+		start, end string
+		want       map[string]any
+	}{
+		"one day":              {nil, "2027-01-05", "2027-01-05", map[string]any{"start": "2027-01-05", "end": "2027-01-06"}},
+		"two days":             {nil, "2027-01-05", "2027-01-07", map[string]any{"start": "2027-01-05", "end": "2027-01-07"}},
+		"times":                {nil, "2027-01-05T09:00:00", "2027-01-05T10:00:00", nil},
+		"the author's setting": {map[string]any{"allday": "no"}, "2027-01-05", "2027-01-06", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newWorkspaceAgentRig(t, toolCall("Book", map[string]any{"start": test.start, "end": test.end}), assistantAnswer("booked"))
+			rig.fake.on("POST /calendar/v3/calendars/primary/events", echoEvent("new1"))
+			rig.run(t, rig.calendarTool(t, "Book", map[string]any{
+				"toolDescription": "Books.", "resource": "event", "operation": "create", "calendar": "primary",
+				"start": modelValue("start", "when it starts"), "end": modelValue("end", "when it ends"), "additionalFields": test.fields,
+			}))
+			body := rig.fake.recorded()[0].Body
+			for _, edge := range []string{"start", "end"} {
+				if got := body[edge].(map[string]any)["date"]; got != test.want[edge] {
+					t.Errorf("%s = %v, want the day %v", edge, body[edge], test.want[edge])
+				}
+			}
+		})
+	}
+}
+
 // A calendar ID the model sends is one escaped path segment, and a dot
 // segment, which would climb out of the calendar's path, is refused before
 // anything is sent.

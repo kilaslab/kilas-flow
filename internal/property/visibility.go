@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -68,12 +69,16 @@ type Condition struct {
 // the wrong fields on every imported node.
 type Visibility struct {
 	Show []Condition `json:"show,omitempty"`
-	Hide []Condition `json:"hide,omitempty"`
+	// ShowAny is for a property that several settings bring up, such as the page
+	// of every page operation but of no more than three database page operations:
+	// one of its groups must match in full, beside Show.
+	ShowAny [][]Condition `json:"showAny,omitempty"`
+	Hide    []Condition   `json:"hide,omitempty"`
 }
 
 // IsEmpty reports a property with no visibility rule, which is always shown.
 func (visibility Visibility) IsEmpty() bool {
-	return len(visibility.Show) == 0 && len(visibility.Hide) == 0
+	return len(visibility.Show) == 0 && len(visibility.ShowAny) == 0 && len(visibility.Hide) == 0
 }
 
 // ExpressionMarker reports a value that is a KilasFlow expression.
@@ -105,19 +110,13 @@ func Visible(visibility Visibility, parameters map[string]any, typeVersion strin
 		return true
 	}
 
-	for _, condition := range visibility.Show {
-		value, present := controllingValue(condition.Key, parameters, typeVersion)
-		// The escape hatch, and it lives in the show branch only. If the
-		// controlling parameter holds an expression, the dependent property is
-		// always shown: nothing can know at edit time what that expression will
-		// evaluate to, and hiding a field the user may need is worse than
-		// showing one they may not.
-		if present && ExpressionMarker(value) {
-			continue
-		}
-		if !matches(condition, value, present) {
-			return false
-		}
+	if !allMatch(visibility.Show, parameters, typeVersion) {
+		return false
+	}
+	if len(visibility.ShowAny) > 0 && !slices.ContainsFunc(visibility.ShowAny, func(group []Condition) bool {
+		return allMatch(group, parameters, typeVersion)
+	}) {
+		return false
 	}
 
 	for _, condition := range visibility.Hide {
@@ -129,6 +128,25 @@ func Visible(visibility Visibility, parameters map[string]any, typeVersion strin
 			continue
 		}
 		if matches(condition, value, present) {
+			return false
+		}
+	}
+	return true
+}
+
+// allMatch is whether every condition of a show group matches.
+func allMatch(group []Condition, parameters map[string]any, typeVersion string) bool {
+	for _, condition := range group {
+		value, present := controllingValue(condition.Key, parameters, typeVersion)
+		// The escape hatch, and it lives in the show branch only. If the
+		// controlling parameter holds an expression, the dependent property is
+		// always shown: nothing can know at edit time what that expression will
+		// evaluate to, and hiding a field the user may need is worse than
+		// showing one they may not.
+		if present && ExpressionMarker(value) {
+			continue
+		}
+		if !matches(condition, value, present) {
 			return false
 		}
 	}
@@ -287,7 +305,7 @@ func text(value any) string {
 
 // ValidateVisibility refuses a rule this server cannot honour.
 func ValidateVisibility(visibility Visibility) error {
-	for _, group := range [][]Condition{visibility.Show, visibility.Hide} {
+	for _, group := range append([][]Condition{visibility.Show, visibility.Hide}, visibility.ShowAny...) {
 		for _, condition := range group {
 			if strings.TrimSpace(condition.Key) == "" {
 				return fmt.Errorf("a visibility condition names no key")

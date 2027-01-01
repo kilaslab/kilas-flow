@@ -6,8 +6,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
-	"unicode/utf8"
+	"unicode/utf16"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -254,6 +255,43 @@ func NotionSimpleValue(property map[string]any) any {
 	return value
 }
 
+// notionValuesDetailed is the choice of Property values that an import from
+// n8n makes.
+const notionValuesDetailed = "detailed"
+
+// notionDetailedValue is a property value in the form n8n simplifies it to,
+// which differs for three kinds: a date is {start, end, time_zone} also when
+// it has no end, a person is their email, and who made or changed a page is
+// their name.
+func notionDetailedValue(property map[string]any) any {
+	kind, _ := property["type"].(string)
+	switch kind {
+	case "date":
+		return property["date"]
+	case "formula":
+		if formula := mapValue(property["formula"]); formula["type"] == "date" {
+			return formula["date"]
+		}
+	case "rollup":
+		if rollup := mapValue(property["rollup"]); rollup["type"] == "array" {
+			values := []any{}
+			for _, entry := range listValue(rollup["array"]) {
+				values = append(values, notionDetailedValue(mapValue(entry)))
+			}
+			return values
+		}
+	case "people":
+		emails := []any{}
+		for _, entry := range listValue(property["people"]) {
+			emails = append(emails, mapValue(mapValue(entry)["person"])["email"])
+		}
+		return emails
+	case "created_by", "last_edited_by":
+		return mapValue(property[kind])["name"]
+	}
+	return NotionSimpleValue(property)
+}
+
 func notionSimpleDate(raw any) any {
 	date := mapValue(raw)
 	if date == nil {
@@ -273,6 +311,10 @@ func listValue(raw any) []any {
 // NotionSimplifyPage flattens a page: its ID, its title as name, its link,
 // and each property as property_<snake_case name>.
 func NotionSimplifyPage(page map[string]any) map[string]any {
+	return notionSimplifyPage(page, NotionSimpleValue)
+}
+
+func notionSimplifyPage(page map[string]any, valueOf func(map[string]any) any) map[string]any {
 	simple := map[string]any{"id": page["id"], "name": "", "url": page["url"]}
 	properties := mapValue(page["properties"])
 	for _, name := range sortedMapKeys(properties) {
@@ -280,7 +322,7 @@ func NotionSimplifyPage(page map[string]any) map[string]any {
 		if property["type"] == "title" {
 			simple["name"] = notionPlainText(property["title"])
 		}
-		simple["property_"+NotionSnakeCase(name)] = NotionSimpleValue(property)
+		simple["property_"+NotionSnakeCase(name)] = valueOf(property)
 	}
 	return simple
 }
@@ -316,16 +358,16 @@ func NotionPropertyKey(key string) (name, kind string) {
 	return strings.TrimSpace(key[:cut]), strings.TrimSpace(key[cut+1:])
 }
 
-// notionTextRuns cuts text into rich text objects of at most the limit.
+// notionTextRuns cuts text into rich text objects of at most the limit, which
+// Notion counts as JavaScript does: an emoji is two.
 func notionTextRuns(text string) []any {
 	runs := []any{}
 	for text != "" {
-		cut := len(text)
-		if utf8.RuneCountInString(text) > notionTextLimit {
-			cut = 0
-			for count := 0; count < notionTextLimit; count++ {
-				_, size := utf8.DecodeRuneInString(text[cut:])
-				cut += size
+		cut, length := len(text), 0
+		for at, r := range text {
+			if length += utf16.RuneLen(r); length > notionTextLimit {
+				cut = at
+				break
 			}
 		}
 		runs = append(runs, map[string]any{"type": "text", "text": map[string]any{"content": text[:cut]}})
@@ -404,6 +446,12 @@ func notionList(raw any) []string {
 // NotionPropertyValue builds the value Notion writes into a property of the
 // given type from a property row of n8n's editor.
 func NotionPropertyValue(kind string, row map[string]any) (any, error) {
+	return notionPropertyValue(kind, row, time.UTC)
+}
+
+// notionPropertyValue reads a date without an offset in location, the
+// workflow's zone.
+func notionPropertyValue(kind string, row map[string]any, location *time.Location) (any, error) {
 	switch kind {
 	case "title":
 		return map[string]any{"title": notionTextRuns(textValue(row["title"], ""))}, nil
@@ -440,7 +488,7 @@ func NotionPropertyValue(kind string, row map[string]any) (any, error) {
 		}
 		return map[string]any{"multi_select": options}, nil
 	case "date":
-		return notionDateValue(row)
+		return notionDateValue(row, location)
 	case "checkbox":
 		return map[string]any{"checkbox": outlookTruthy(row["checkboxValue"])}, nil
 	case "url", "email", "phone_number":
@@ -490,26 +538,58 @@ func NotionPropertyValue(kind string, row map[string]any) (any, error) {
 	return nil, fmt.Errorf("a %s property is not written by this node: Notion computes it, or the node does not send it", kind)
 }
 
-func notionDateValue(row map[string]any) (any, error) {
+// notionMoment is a date and time as Notion is to read it. Notion takes one
+// without an offset for UTC, so it gets the offset of location, where its
+// writer meant it. A day alone stays one.
+func notionMoment(raw any, location *time.Location) string {
+	text := strings.TrimSpace(textValue(raw, ""))
+	if len(text) <= 10 || notionZoneSuffix.MatchString(text) {
+		return text
+	}
+	moment, found, err := parseGoogleTime(raw, location)
+	if err != nil || !found {
+		return text
+	}
+	return moment.Format(time.RFC3339Nano)
+}
+
+func notionDateValue(row map[string]any, location *time.Location) (any, error) {
 	includeTime := true
 	if raw, present := row["includeTime"]; present && raw != nil {
 		includeTime = outlookTruthy(raw)
 	}
 	zone := strings.TrimSpace(textValue(row["timezone"], "default"))
+	named := zone != "default" && zone != ""
+	if named {
+		chosen, err := time.LoadLocation(zone)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a time zone name such as Asia/Jakarta", truncateUTF8(zone, 40))
+		}
+		location = chosen
+	}
 	shape := func(raw any) any {
 		text := strings.TrimSpace(textValue(raw, ""))
-		if text == "" {
+		switch {
+		case text == "":
 			return nil
+		case len(text) <= 10:
+			return text
+		case includeTime && !named:
+			return notionMoment(raw, location)
 		}
-		if !includeTime && notionDatePrefix.MatchString(text) {
-			return text[:10]
+		// The day, or the time on the clocks of a named zone, which Notion
+		// takes without an offset.
+		moment, found, err := parseGoogleTime(raw, location)
+		switch {
+		case err != nil || !found:
+			if !includeTime && notionDatePrefix.MatchString(text) {
+				return text[:10]
+			}
+			return text
+		case !includeTime:
+			return moment.In(location).Format(time.DateOnly)
 		}
-		if zone != "default" && zone != "" && len(text) > 10 {
-			// A named zone and an offset in the date disagree; Notion reads
-			// the time in the zone.
-			text = notionZoneSuffix.ReplaceAllString(text, "")
-		}
-		return text
+		return moment.In(location).Format("2006-01-02T15:04:05.999999999")
 	}
 	date := map[string]any{}
 	if outlookTruthy(row["range"]) {
@@ -523,7 +603,7 @@ func notionDateValue(row map[string]any) (any, error) {
 		}
 		return map[string]any{"date": nil}, nil
 	}
-	if zone != "default" && zone != "" && includeTime {
+	if named && includeTime {
 		date["time_zone"] = zone
 	}
 	return map[string]any{"date": date}, nil
@@ -531,7 +611,7 @@ func notionDateValue(row map[string]any) (any, error) {
 
 // notionProperties builds the properties of a create or update from the
 // property rows. kindOf answers the type of a property whose key names none.
-func notionProperties(raw any, kindOf func(name string) (string, error)) (map[string]any, error) {
+func notionProperties(raw any, location *time.Location, kindOf func(name string) (string, error)) (map[string]any, error) {
 	rows, listed := supabaseCollectionRows(raw, "propertyValues")
 	if !listed {
 		return nil, fmt.Errorf("Properties is not a list of property rows")
@@ -549,7 +629,7 @@ func notionProperties(raw any, kindOf func(name string) (string, error)) (map[st
 			}
 			kind = found
 		}
-		value, err := NotionPropertyValue(kind, row)
+		value, err := notionPropertyValue(kind, row, location)
 		if err != nil {
 			return nil, fmt.Errorf("property %q: %v", name, err)
 		}
@@ -637,7 +717,7 @@ func NotionConditionAllowed(kind, condition string) bool {
 }
 
 // notionCondition builds one condition of a manual filter.
-func notionCondition(row map[string]any) (map[string]any, error) {
+func notionCondition(row map[string]any, location *time.Location) (map[string]any, error) {
 	name, kind := NotionPropertyKey(textValue(row["key"], ""))
 	if name == "" || kind == "" {
 		return nil, fmt.Errorf("a condition's property must be written as Name|type, got %q", truncateUTF8(textValue(row["key"], ""), 60))
@@ -672,6 +752,8 @@ func notionCondition(row map[string]any) (map[string]any, error) {
 				id = normal
 			}
 			value = id
+		case "date", "created_time", "last_edited_time":
+			value = notionMoment(raw, location)
 		default:
 			value = textValue(raw, "")
 		}
@@ -687,7 +769,7 @@ func notionCondition(row map[string]any) (map[string]any, error) {
 }
 
 // notionManualFilter joins the conditions with and or or.
-func notionManualFilter(raw any, matchType string) (map[string]any, error) {
+func notionManualFilter(raw any, matchType string, location *time.Location) (map[string]any, error) {
 	rows, listed := supabaseCollectionRows(raw, "conditions")
 	if !listed {
 		return nil, fmt.Errorf("Filters is not a list of conditions")
@@ -700,7 +782,7 @@ func notionManualFilter(raw any, matchType string) (map[string]any, error) {
 	}
 	conditions := make([]any, 0, len(rows))
 	for _, row := range rows {
-		condition, err := notionCondition(row)
+		condition, err := notionCondition(row, location)
 		if err != nil {
 			return nil, err
 		}

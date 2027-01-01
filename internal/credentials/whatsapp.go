@@ -3,9 +3,9 @@ package credentials
 // WhatsAppGraphAPIVersion is the one Graph API version the WhatsApp Business
 // Cloud credential's probe and the WhatsApp node call. Meta answers a call to
 // a version it has retired as the oldest version still available, so an old
-// pin keeps working; a pin newer than the app allows would not. Change it
-// here and both move together.
-const WhatsAppGraphAPIVersion = "v21.0"
+// pin keeps working, with whatever that version changed. Meta serves v25.0
+// until July 2028. Change it here and both move together.
+const WhatsAppGraphAPIVersion = "v25.0"
 
 // WhatsAppGraphAPIRoot is the Graph API at WhatsAppGraphAPIVersion, with no
 // trailing slash.

@@ -31,4 +31,5 @@ Guide: [Vector search](/guides/vector-search/).
 | Tool description<br />`toolDescription` | string |
 | Top K<br />`topK` | number, default `4` |
 | Rerank results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Top K is how many candidates are reranked. |
+| Results<br />`resultsAs` | options, default `matches`<br />One item per document gives each as document.pageContent and document.metadata, with its score. One of `matches` or `documents`. |
 | Query<br />`query` | string<br />Search text used with an embeddings sub-node in Get many mode. |

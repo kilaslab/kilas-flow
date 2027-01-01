@@ -436,8 +436,9 @@ KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
 **Polling** needs no public address, because the server asks Telegram for updates. Use
-it where one server process runs, as on a laptop: with several, each asks. Activating it removes the bot's
-webhook, and activating a Webhook trigger again puts it back.
+it where one server process runs, as on a laptop: with several, each asks. Every message starts one
+run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
+trigger again puts it back.
 
 ## Triggers that look for something new
 

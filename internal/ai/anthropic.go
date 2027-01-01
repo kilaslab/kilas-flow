@@ -154,8 +154,7 @@ func anthropicStopError(stopReason string, details *anthropicStopDetails, messag
 		// think: a limit spent entirely on thinking leaves no answer at all,
 		// which is not a short answer but a missing one.
 		if strings.TrimSpace(message.Content) == "" {
-			return fmt.Errorf("the model reached its token limit before it began to answer, thinking included " +
-				"(raise the model node's Maximum number of tokens option)")
+			return errNoRoomToAnswer
 		}
 	}
 	return nil
@@ -410,10 +409,7 @@ func (model *Anthropic) requestBody(request ModelRequest, stream bool) (anthropi
 	}
 
 	for _, tool := range request.Tools {
-		schema := tool.Parameters
-		if schema == nil {
-			schema = map[string]any{"type": "object", "properties": map[string]any{}}
-		}
+		schema := toolParameters(tool)
 		payload.Tools = append(payload.Tools, anthropicTool{
 			Name: tool.Name, Description: tool.Description, InputSchema: schema,
 		})

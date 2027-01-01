@@ -138,13 +138,12 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 		}
 	}
 	current := calendarPollCursor{Version: 1, Calendar: calendarID, Event: event, Match: match, Since: now.Format(time.RFC3339Nano)}
-	if !hasBaseline {
-		// The first tick only records where it stands: nothing that happened
-		// before the trigger was switched on starts the workflow.
-		encoded, err := json.Marshal(current)
-		return nil, string(encoded), err
+	since := now
+	if hasBaseline {
+		since, _ = time.Parse(time.RFC3339Nano, previous.Since)
+	} else {
+		previous = calendarPollCursor{}
 	}
-	since, _ := time.Parse(time.RFC3339Nano, previous.Since)
 	from := since.Add(-calendarTriggerOverlap)
 
 	query := url.Values{}
@@ -169,9 +168,11 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 	if query.Has("updatedMin") && calendarChangesGone(err) {
 		events, err = handler.readWholeCalendar(ctx, claim.Request, ir, calendarID, query, event, from, now)
 	}
-	if err != nil {
+	if err != nil && (hasBaseline || ctx.Err() != nil) {
 		return nil, "", err
 	}
+	// Should the first read fail, the trigger still counts from now: the next
+	// one says what is wrong.
 
 	// An all-day event's date is a day in the calendar's own zone, which
 	// events.list answers with; the workflow's zone is the fallback.
@@ -200,6 +201,11 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 		items = append(items, workflow.Item{JSON: candidate})
 	}
 	current.Seen = pruneCalendarSeen(append(append([]string{}, previous.Seen...), emitted...), now.Add(-calendarTriggerOverlap))
+	if !hasBaseline {
+		// The first tick only notes what the next one reads again: nothing that
+		// happened before the trigger was switched on starts the workflow.
+		items = nil
+	}
 	encoded, err := json.Marshal(current)
 	return items, string(encoded), err
 }

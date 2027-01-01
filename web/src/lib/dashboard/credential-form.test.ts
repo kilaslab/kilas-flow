@@ -11,6 +11,7 @@ import {
 	isMicrosoftOAuthType,
 	jsonProblem,
 	OAUTH2_TYPE,
+	readFromPaste,
 	REDDIT_OAUTH_TYPE,
 	redirectReach,
 	selectOptions,
@@ -39,10 +40,30 @@ describe('the control a credential field is edited with (FEAT-wcr6en)', () => {
 		expect(fieldControl({ kind: 'string', secret: false, masked: true })).toBe('password');
 	});
 
+	it('masks a secret of several lines without giving up its line breaks', () => {
+		expect(fieldControl({ kind: 'multiline', secret: true, masked: true })).toBe('secret-textarea');
+	});
+
 	// HTTP Custom Auth's JSON is a secret, and a masked single line was the
 	// defect: the template could not be read while it was typed.
 	it('gives a secret JSON field an editor, not a masked line', () => {
 		expect(fieldControl({ kind: 'json', secret: true, masked: true })).toBe('json');
+	});
+});
+
+describe('what a pasted key file fills in', () => {
+	const file = JSON.stringify({ type: 'service_account', private_key: 'x', client_email: 'sheets@example.iam.gserviceaccount.com' });
+
+	it("reads the account's address from Google's JSON key file", () => {
+		expect(readFromPaste('googleApi', 'privateKey', `\n${file}\n`)).toEqual({ email: 'sheets@example.iam.gserviceaccount.com' });
+	});
+
+	it('fills in nothing from a key alone, half a file, another field or another type', () => {
+		expect(readFromPaste('googleApi', 'privateKey', '-----BEGIN PRIVATE KEY-----')).toEqual({});
+		expect(readFromPaste('googleApi', 'privateKey', file.slice(0, 40))).toEqual({});
+		expect(readFromPaste('googleApi', 'privateKey', '{"client_email":""}')).toEqual({});
+		expect(readFromPaste('googleApi', 'region', file)).toEqual({});
+		expect(readFromPaste('jwtAuth', 'privateKey', file)).toEqual({});
 	});
 });
 
