@@ -2073,6 +2073,9 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if node.Definition.Transaction {
 		return nil, runner.runTransaction(ctx, graph, request, state, node, input, policy, started)
 	}
+	if node.Definition.LoopEntry && !invocation.back && state.onBatch(graph, node.ID) {
+		state.beginAnew(graph, node, request)
+	}
 	return runner.runInvocation(ctx, graph, request, state, node, input, policy, started, &responseCapture{})
 }
 
@@ -2158,6 +2161,10 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, RunIndex: len(state.runs[node.ID]), ErrorCode: code,
 				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
+		}
+		if node.Definition.LoopEntry {
+			// It is over, and the next items it gets are a list of their own.
+			clear(request.NodeState[node.ID])
 		}
 		// A failure routed to the error output leaves the first output empty,
 		// and Always Output Data treats that as it would a success that

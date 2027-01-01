@@ -698,6 +698,54 @@ func TestBranchesMeetInNestedLoops(t *testing.T) {
 	}
 }
 
+// A loop that was left in the middle of a list begins with the next one it gets.
+// It took the new items for what came back, so they left by done without having
+// been through its body, and the rest of the old list went on in their place.
+// Apart from the test before this one, which has loops that come to their end.
+func TestALoopThatWasLeftBeginsAnew(t *testing.T) {
+	bench := newMeeting(t)
+	for _, test := range []struct {
+		name    string
+		wires   []string
+		numbers []any
+		// What its body got, and what came out at done.
+		body, done string
+	}{
+		// The next order comes although a line of this one failed.
+		{"by an error output", []string{"numbers>loop", "loop.loop>lines", "lines>loop2", "loop2.loop>fail", "fail>loop2", "fail.error>loop", "loop2.done>loop"},
+			[]any{2.0, 1.0, 2.0}, "[20] [21] [10] [20] [21]", "[10]"},
+		{"by a step that dropped its items", []string{"numbers>loop", "loop.loop>lines", "lines>loop2", "loop.loop>x", "x>loop", "loop2.loop>odd", "odd.no>loop2"},
+			[]any{2.0, 1.0}, "[20] [21] [10]", "[10]"},
+		{"by a step that dropped its items, with a Merge", []string{"numbers>loop", "loop.loop>x", "x>loop", "loop.loop>lines", "lines>loop2", "loop2.loop>odd",
+			"odd.no>a", "odd.no>merge.input1", "a>merge.input2", "merge>loop2"}, []any{2.0, 1.0}, "[20] [21] [10]", "[10 10:a]"},
+		{"with no loop around it", []string{"numbers>a", "numbers>b", "a>loop2", "b>loop2", "loop2.loop>odd", "odd.yes>loop2"}, []any{2.0, 1.0}, "[2:a] [2:b]", ""},
+		{"because it failed", []string{"numbers>loop", "loop.loop>lines", "lines>loop2", "loop2.loop>a", "a>loop2", "loop2.error>loop", "loop2.done>loop"},
+			[]any{3.0, 1.0, 2.0}, "[30] [31] [10] [20] [21]", "[10:a] [20:a 21:a]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bench.t = t
+			document := bench.graph(append([]string{"start>numbers"}, test.wires...)...)
+			for index := range document.Nodes {
+				switch node := &document.Nodes[index]; node.ID {
+				case "lines":
+					node.Type = nodes.JSCodeNodeType
+					node.Parameters = map[string]any{"jsCode": "return $input.all().flatMap((item) => Array.from({ length: item.json.n }, (_, line) => ({ json: { n: item.json.n * 10 + line } })));"}
+				case "loop2":
+					node.Parameters = map[string]any{"maxIterations": 2.0}
+					if test.name == "because it failed" {
+						node.Settings = map[string]any{"onError": "continueErrorOutput"}
+					}
+				}
+			}
+			runs := bench.run(document, test.numbers...)
+			done := strings.Join(strings.Fields(strings.ReplaceAll(outputs(runs, "loop2", 0), "[]", "")), " ")
+			if body := outputs(runs, "loop2", 1); strings.Join(strings.Fields(strings.ReplaceAll(body, "[]", "")), " ") != test.body || done != test.done {
+				t.Errorf("the body got %s, want %s\ndone gave %s, want %s\nin %s", body, test.body, done, test.done, ran(runs))
+			}
+		})
+	}
+}
+
 // A batch that comes back by several ways has come back once, whether or not
 // the ways meet first. Every item goes through the body one time, and what
 // follows the loop runs one time.

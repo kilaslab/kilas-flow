@@ -252,6 +252,23 @@ func (state *runState) beginBatch(graph preparedGraph, loop string, first bool) 
 	}
 }
 
+// beginAnew readies a loop that is on a batch for items that did not come back
+// from it. That batch never will: a step dropped its items, or an error output led
+// them out of the loop. Taken for what it gave back, the new items went out by done
+// without having been through the loop, and the old ones after them.
+func (state *runState) beginAnew(graph preparedGraph, loop workflow.IRNode, request *Request) {
+	if _, began := state.floors[loop.ID]; !began {
+		// A checkpoint from before floors does not say what came back.
+		return
+	}
+	// In place: an execution holds the map itself.
+	clear(request.NodeState[loop.ID])
+	if graph.joins[loop.ID] {
+		state.turnBatch(graph, loop.ID)
+	}
+	state.completed[loop.ID] = make(workflow.NodeOutput, len(loop.Definition.Outputs))
+}
+
 // before is how many runs of source belong to batches that are over for target:
 // those of every loop both are in.
 func (state *runState) before(graph preparedGraph, source, target string) int {
