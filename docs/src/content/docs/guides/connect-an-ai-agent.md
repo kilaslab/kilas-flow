@@ -108,7 +108,8 @@ It then gives you a link to the workflow. Two things are yours to do there:
   for the workflows it makes itself, tick **Switch on the workflows it makes itself** when
   you make its key. It may then also try them on
   [staging](/concepts/api-endpoints/#staging), promote them and go back. Yours stay out of
-  its reach, and only you can let staging share a live credential or data table.
+  its reach, and only you can let staging share a credential or data table that the
+  workflow uses live.
 
 ## Claude, ChatGPT and OpenAI Dots
 

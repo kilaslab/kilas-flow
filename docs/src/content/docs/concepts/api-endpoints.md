@@ -613,7 +613,7 @@ kilasflow workflow rollback "$WORKFLOW_ID" --yes
   same on both sides.
 - **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
 - **An agent's key** with `workflow:activate` can stage, promote, roll back and stop the workflows
-  it made. Letting staging share something of production's stays with you, and so does *allow*.
+  it made. Letting staging share something the workflow uses in production stays with you, and so does *allow*.
 - Embed sessions, and keys bound to one workflow, cannot use staging.
 
 ## Monitoring
