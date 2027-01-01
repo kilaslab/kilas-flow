@@ -21,6 +21,7 @@ curl "$KILASFLOW_HOST/api/v1/executions" \
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
 | `workflowId` | query | string | Only list executions of this workflow. |
+| `environment` | query | string | Only list executions of this side of the workflows. Omit for both. One of `production` or `staging`. |
 | `status` | query | array of string | Only list executions in these statuses. |
 | `trigger` | query | string | Only list executions started by this trigger. |
 | `startedAfter` | query | string | Only list executions that started at or after this RFC 3339 time. |
@@ -41,6 +42,7 @@ curl "$KILASFLOW_HOST/api/v1/executions" \
       "actorLabel": "string",
       "customData": {},
       "durationMs": 0,
+      "environment": "staging",
       "finishedAt": "2026-01-02T15:04:05Z",
       "id": "string",
       "parentExecutionId": "string",
@@ -96,6 +98,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
   "destinationMode": "inclusive",
   "destinationNodeId": "string",
   "draft": false,
+  "environment": "staging",
   "error": null,
   "finishedAt": "2026-01-02T15:04:05Z",
   "id": "string",
@@ -175,7 +178,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 }
 ```
 
-Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
+Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `environment`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
 
 | Field | Description |
 | --- | --- |
@@ -188,6 +191,7 @@ Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl
 | `destinationMode` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). One of `inclusive` or `exclusive`. |
 | `destinationNodeId` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
 | `draft` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |
+| `environment` | staging for a run on the workflow's staging side. Absent for production. One of `staging`. |
 | `omitted` | What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. |
 | `parentExecutionId` | The execution that called this one, for a sub-workflow run. |
 | `resumeAt` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit. |
@@ -256,6 +260,17 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}/document" \
     "pinData": {},
     "schemaVersion": 0,
     "settings": {},
+    "staging": {
+      "allow": [
+        "string"
+      ],
+      "collections": {},
+      "credentials": {},
+      "dataTables": {},
+      "revision": 0,
+      "versionId": "string",
+      "workflows": {}
+    },
     "tags": [
       "string"
     ]

@@ -286,7 +286,7 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 | Needs | Commands |
 | --- | --- |
 | `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
-| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`workflow staging set`, `promote`, `stop`, and `workflow rollback`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
@@ -393,6 +393,32 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
   the workflow is active.
 - `--all` stops at the first workflow the server refuses and names it. `data.changed` lists
   the ids that changed.
+
+### Staging
+
+Serve a revision of a workflow's API beside the published one, [with test credentials and
+data](/concepts/api-endpoints/#staging).
+
+```bash
+# Put the latest revision on staging, with a test credential in place of the live one
+kilasflow workflow staging set "$API_WORKFLOW_ID" --credential "$CREDENTIAL_ID=$TEST_CREDENTIAL_ID" --yes
+kilasflow workflow staging get "$API_WORKFLOW_ID"
+
+# Publish the revision on staging, and go back to the one before it
+kilasflow workflow staging promote "$API_WORKFLOW_ID" --yes
+kilasflow workflow rollback "$API_WORKFLOW_ID" --reason "wrong totals" --yes
+
+kilasflow workflow staging stop "$API_WORKFLOW_ID" --yes
+```
+
+- `set` exits 2 when a stand-in is missing, and `error.detail.problem.errors` names each. Pass
+  `--credential`, `--data-table`, `--workflow` or `--collection` as `live=test`. Give the
+  same id twice to share production's.
+- `get` has `needs`, the stand-ins chosen so far, and `baseUrl`, the address.
+- `--revision` on `promote` and `rollback` refuses the move with exit 5 when somebody else
+  changed it in between.
+- `endpoint list`, `openapi`, `requests`, `stats` and `keys create` and `exec list` take
+  `--environment staging`.
 
 ### Import and export n8n workflows
 

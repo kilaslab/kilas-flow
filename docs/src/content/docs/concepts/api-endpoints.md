@@ -574,6 +574,41 @@ Callers get the workflow's **published** version. Saving in the editor makes a d
 not see, until you press **Activate**, or **Publish** in the version panel. Publish an older
 version to go back to it. To offer a new version beside the old one, serve it as `v2`.
 
+## Staging
+
+Try a new version over HTTP before your callers get it. Staging serves one version of the
+workflow at an address of its own, with test credentials and test data, while the published
+version keeps answering in production.
+
+1. Save the workflow and put it on staging. You choose a stand-in for each credential and data
+   table it uses.
+2. Call the staging address, `https://<your instance>/endpoints/staging-<code>/v1/…`.
+3. **Promote** it. Production then runs exactly the version you tried, with its own credentials
+   and data.
+4. If something is wrong, **roll back**. Production returns to the version it ran before.
+
+```bash
+kilasflow workflow staging set "$WORKFLOW_ID" --credential "$LIVE=$TEST" --data-table "$LIVE_TABLE=$TEST_TABLE" --yes
+kilasflow workflow staging promote "$WORKFLOW_ID" --yes
+kilasflow workflow rollback "$WORKFLOW_ID" --yes
+```
+
+- **Staging never uses a production credential or table on its own.** Without a stand-in the
+  workflow does not go on staging, and the answer names what is missing. To share one on
+  purpose, give the same id twice.
+- **The same goes for** the workflows it calls, the collections of the built-in vector store, and
+  the files, commands and KilasFlow node of the server.
+- **Saving does not change staging.** Put the new version on it when you want it there.
+- **Only the API endpoints run on staging.** Schedules, webhooks and other triggers stay in
+  production.
+- **Runs, static data and idempotency keys are kept apart.** A staging run is marked in
+  Executions, and `{{ $execution.test }}` is `true` in it.
+- **An endpoint key opens one side.** Make one with `"environment": "staging"` for your tests.
+- A URL written in an HTTP Request node, a variable (`$vars`) and the time are the
+  same on both sides.
+- **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
+- Embed sessions and scoped keys cannot put a workflow on staging, promote it or roll it back.
+
 ## Monitoring
 
 The dashboard's **API** page shows each route over the last hour, day or seven days: its

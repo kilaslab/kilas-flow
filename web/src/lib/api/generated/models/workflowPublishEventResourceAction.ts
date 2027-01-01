@@ -6,6 +6,9 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 
+/**
+ * staged and unstaged are changes to the workflow's staging side, which leave production as it is
+ */
 export type WorkflowPublishEventResourceAction = typeof WorkflowPublishEventResourceAction[keyof typeof WorkflowPublishEventResourceAction];
 
 
@@ -13,4 +16,6 @@ export const WorkflowPublishEventResourceAction = {
   published: 'published',
   unpublished: 'unpublished',
   restored: 'restored',
+  staged: 'staged',
+  unstaged: 'unstaged',
 } as const;

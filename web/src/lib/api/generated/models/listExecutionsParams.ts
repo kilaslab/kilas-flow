@@ -5,10 +5,13 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { ListExecutionsEnvironment } from './listExecutionsEnvironment';
 
 export type ListExecutionsParams = {
   /** Only list executions of this workflow */
   workflowId?: string;
+  /** Only list executions of this side of the workflows. Omit for both */
+  environment?: ListExecutionsEnvironment;
   /** Only list executions in these statuses */
   status?: string[];
   /** Only list executions started by this trigger */
