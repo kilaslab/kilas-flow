@@ -37,6 +37,15 @@ func (f *fakeStore) EndpointHandle(_ context.Context, tenant repository.TenantSc
 	return "", repository.ErrNotFound
 }
 
+func (f *fakeStore) StagingHandle(_ context.Context, tenant repository.TenantScope) (string, error) {
+	for handle, owner := range f.handles {
+		if owner == tenant.ID && endpointaddr.IsStagingHandle(handle) {
+			return handle, nil
+		}
+	}
+	return "", repository.ErrNotFound
+}
+
 func (f *fakeStore) TenantForEndpointHandle(_ context.Context, handle string) (string, error) {
 	// Like the real store, handles match without regard to case.
 	if tenant, ok := f.handles[strings.ToLower(handle)]; ok {
