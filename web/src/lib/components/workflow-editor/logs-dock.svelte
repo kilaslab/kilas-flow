@@ -13,6 +13,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
 	import type { ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { chatKeeper } from '#lib/workflow-editor/chat-kept.js';
 	import { ChatSession } from '#lib/workflow-editor/chat-session.svelte.js';
 	import { copyToClipboard } from '#lib/clipboard.js';
 	import { CopyFeedback } from '#lib/workflow-editor/copy-feedback.svelte.js';
@@ -55,13 +56,17 @@
 	 * empty dock.
 	 */
 	let {
+		workflowId = '',
 		chatTriggerId = null,
 		chatNodes = [],
 		chatMemory = false,
+		chatMemoryMinutes = null,
 		chatResponseNodes = false,
 		dirty = false,
 		running = false,
 		onSendChat,
+		onLoadChatRun,
+		onFollowChatRun,
 		onReplyChat,
 		onAbandonChat,
 		onFocusIssue,
@@ -75,16 +80,24 @@
 		onSelectNode,
 		revealed = $bindable(false)
 	}: {
+		/** The workflow whose chat this tab keeps across a reload; empty keeps nothing. */
+		workflowId?: string;
 		/** The chat trigger on the canvas; null shows the Logs column alone. */
 		chatTriggerId?: string | null;
-		chatNodes?: { id: string; name: string }[];
+		chatNodes?: { id: string; name: string; type?: string; parameters?: unknown }[];
 		chatMemory?: boolean;
+		/** How long the connected memory keeps a message; null when that is not known. */
+		chatMemoryMinutes?: number | null;
 		/** The chat trigger answers through Respond to Chat nodes (response mode responseNodes). */
 		chatResponseNodes?: boolean;
 		dirty?: boolean;
 		/** A run of this workflow is in flight, whoever started it. */
 		running?: boolean;
-		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, onQueued: (executionId: string) => void) => Promise<ExecutionResource>;
+		/** Reads a run of the chat back after a reload. */
+		onLoadChatRun?: (executionId: string) => Promise<ExecutionResource>;
+		/** Follows a run of the chat that a reload interrupted. */
+		onFollowChatRun?: (executionId: string, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
 		/** Answers a Respond to Chat node's question in a run the chat started; absent, a waiting run is not answered here. */
 		onReplyChat?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number, until?: string) => Promise<ExecutionResource>;
 		/** Cancels a run left waiting for the chat's answer: the session is reset, or the editor left (`leaving`). */
@@ -108,7 +121,7 @@
 
 	// The conversation outlives the collapsed dock, which unmounts the column.
 	const session = new ChatSession({
-		send: (payload, onEvent) => onSendChat(payload, onEvent),
+		send: (payload, onEvent, onQueued) => onSendChat(payload, onEvent, onQueued),
 		triggerNodeId: () => chatTriggerId ?? '',
 		nodes: () => chatNodes,
 		busy: () => running,
@@ -117,11 +130,21 @@
 			if (!onReplyChat) throw new Error(m.editor_chat_reply_unavailable());
 			return onReplyChat(executionId, payload, onEvent, after, until);
 		},
-		abandon: (executionId, leaving) => onAbandonChat?.(executionId, leaving) ?? Promise.resolve()
+		abandon: (executionId, leaving) => onAbandonChat?.(executionId, leaving) ?? Promise.resolve(),
+		// An editor is one workflow's for its whole life.
+		kept: untrack(() => chatKeeper(workflowId)),
+		load: untrack(() => onLoadChatRun),
+		follow: untrack(() => onFollowChatRun),
+		memoryMinutes: () => chatMemoryMinutes
 	});
-	// Leaving the editor takes the conversation with it: a run still waiting
-	// for its answer is cancelled rather than left until it expires. pagehide
-	// covers a closed tab or a full reload, which never destroy the component.
+	// A reload, or coming back to the editor in the same tab, brings the
+	// conversation back, once there is a chat to show it in.
+	$effect(() => {
+		if (hasChat) untrack(() => void session.restore());
+	});
+	// Leaving the editor may be for good: a run still waiting for its answer
+	// is cancelled rather than left until it expires. pagehide covers a closed
+	// tab or a full reload, which never destroy the component.
 	onDestroy(() => session.leave());
 	// The write goes through the app's one copy helper, so success and failure
 	// are announced by its toast like every other copy button (FEAT-3ykb4v);

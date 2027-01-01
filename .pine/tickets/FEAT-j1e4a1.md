@@ -1,0 +1,50 @@
+---
+id: FEAT-j1e4a1
+title: Keep the editor's test chat across a page reload
+status: doing
+priority: medium
+labels:
+    - editor
+    - chat
+created: "2027-01-01T07:26:03Z"
+updated: "2027-01-01T07:26:03Z"
+---
+
+# Description
+
+The Chat dock started a new session on every reload: a new session id and no messages, while the
+agent's memory of the old session was still on the server.
+
+# Decisions (owner, 2027-01-01)
+
+1. The session id is kept in sessionStorage, per workflow: it survives a reload, not a new tab.
+2. The messages are rebuilt from the session's runs on the server. The browser keeps ids only.
+3. Memory past its age: the old messages stay, with a line that the agent no longer remembers them.
+
+# Acceptance Criteria
+- [x] After a reload the same session id and messages are shown, and the next message continues the agent's memory.
+- [x] Reset session starts a new empty session and cancels a waiting run.
+- [x] Two workflows keep separate sessions.
+- [x] A question left open by the reload is not shown as open, and its run is cancelled as before.
+- [x] No message text in the browser's storage.
+
+# Notes
+
+- `loadPreviousSession` is not reused. It is the public chat's own route: it needs an active workflow and
+  the trigger's option set to load from memory, and it returns text turns only, so tool steps, failures,
+  the logs and expired messages would be lost.
+- No new endpoint: `GET /executions/{id}` has the message (input), the replies, the tool calls and the failure.
+- Not rebuilt: a message refused before its run was queued (there is no run), a run that was deleted or that
+  its workflow does not save, and the text of a question a Respond to Chat node waited on. A run's record
+  keeps the answer and not the question. The chat says so in the last two cases.
+- Memory expiry is judged from each run's age and Simple Memory's maxAgeMinutes. For Postgres or Redis
+  memory, or an age set by an expression, nothing is said.
+- The embedded editor is unchanged: it gives the editor no workflow id, so nothing is kept.
+- Run on the real app at :5173 in WebKitGTK 2.52 with a stand-in model server.
+
+# Related Files
+- web/src/lib/workflow-editor/chat-session.svelte.ts
+- web/src/lib/workflow-editor/chat-kept.ts
+- web/src/lib/workflow-editor/chat.ts
+- web/src/lib/workflow-editor/chat-stream.ts
+- web/src/lib/components/workflow-editor/logs-dock.svelte

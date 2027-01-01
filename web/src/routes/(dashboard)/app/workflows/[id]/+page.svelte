@@ -594,12 +594,15 @@
 			// The Chat panel's answer to a run waiting on a Respond to Chat node
 			// resumes that run rather than starting one.
 			const reply = selection?.chatReply;
-			const queued = reply
-				? await replyToExecutionChat(reply.executionId, { sessionId: reply.sessionId, chatInput: reply.chatInput })
-				: request.draft
-					? await runWorkflowDraft(currentWorkflow.id, request.body)
-					: await runWorkflow(currentWorkflow.id, request.body);
+			const queued = selection?.follow
+				? ({ status: 202, data: { id: selection.follow } } as const)
+				: reply
+					? await replyToExecutionChat(reply.executionId, { sessionId: reply.sessionId, chatInput: reply.chatInput })
+					: request.draft
+						? await runWorkflowDraft(currentWorkflow.id, request.body)
+						: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
+			selection?.onQueued?.(queued.data.id);
 			lastExecutionId = queued.data.id;
 			if (token === pollingRun) {
 				runStop.named(queued.data.id);

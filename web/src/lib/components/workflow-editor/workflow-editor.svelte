@@ -46,6 +46,14 @@
 		onEvent?: (event: ExecutionEvent) => void;
 		/** The run as the host last read it, until it ends. */
 		onExecution?: (execution: ExecutionResource) => void;
+		/** The run's id, as soon as it is queued. The Chat panel keeps it for a reload. */
+		onQueued?: (executionId: string) => void;
+		/**
+		 * Follows this run, which the Chat panel started before the page was
+		 * reloaded, instead of starting one. Only an editor given a
+		 * `workflowId` keeps its chat, so only its host is asked.
+		 */
+		follow?: string;
 		/**
 		 * Answers the question a Respond to Chat node asked in a run the Chat
 		 * panel started, instead of starting a run: the host posts the reply
@@ -172,7 +180,7 @@
 	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport, zoomUnderWay } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
-	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { chatHasMemory, chatMemoryMinutes, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
 	import { executableTriggerNodes, executeIntent, isTriggerNode, runSkip, type RunSkip } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
@@ -197,6 +205,7 @@
 	import { createTriggerStatuses, syncTriggerStatuses, triggerNotes, triggerRefetchInterval, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
 	import { isFinished } from '#lib/workflow-editor/follow-run.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -221,7 +230,7 @@
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowTriggers } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
-	import { cancelExecution } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution } from '#lib/api/generated/executions/executions.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
@@ -3124,10 +3133,25 @@
 		}
 	}
 
-	const chatNodes = $derived((displayed.nodes ?? []).map((node) => ({ id: node.id, name: node.name })));
+	const chatNodes = $derived((displayed.nodes ?? []).map((node) => ({ id: node.id, name: node.name, type: node.type, parameters: node.parameters })));
 	const chatMemory = $derived(chatHasMemory(displayed.nodes, displayed.connections));
 
-	async function sendChat(payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void): Promise<ExecutionResource> {
+	async function loadChatRun(executionId: string): Promise<ExecutionResource> {
+		const response = await getExecution(executionId, SHOWN_RUN);
+		if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
+		return response.data;
+	}
+
+	/** A run of the chat that was still going when the page was reloaded: followed on, not started. */
+	async function followChatRun(executionId: string, onEvent: (event: ExecutionEvent) => void): Promise<ExecutionResource> {
+		const execution = await trackedRun({ follow: executionId, onEvent, chat: true });
+		if (!execution) {
+			throw new Error(m.workflows_run_watch_stopped());
+		}
+		return execution;
+	}
+
+	async function sendChat(payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, onQueued: (executionId: string) => void): Promise<ExecutionResource> {
 		const trigger = chatTrigger;
 		if (!trigger) {
 			throw new Error(m.editor_chat_send_failed({ error: m.editor_chat_last_node() }));
@@ -3139,7 +3163,7 @@
 			await tick();
 			if (dirty || gone) throw new Error(m.editor_chat_save_failed());
 		}
-		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent, chat: true });
+		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent, onQueued, chat: true });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}
@@ -3713,11 +3737,15 @@
 				bind:revealed={dockRevealed}
 				chatTriggerId={showChat && chatTrigger ? chatTrigger.id : null}
 				{chatNodes}
+				{workflowId}
 				{chatMemory}
+				chatMemoryMinutes={chatMemoryMinutes(displayed.nodes, displayed.connections)}
 				chatResponseNodes={chatRespondsWithNodes(chatTrigger)}
 				{dirty}
 				{running}
 				onSendChat={sendChat}
+				onLoadChatRun={loadChatRun}
+				onFollowChatRun={followChatRun}
 				onReplyChat={replyChat}
 				onAbandonChat={abandonChat}
 				onFocusIssue={focusValidationIssue}

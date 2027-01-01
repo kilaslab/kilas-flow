@@ -1,3 +1,5 @@
+import type { AICall, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
+
 import type { ExecutionEvent } from './event-stream.svelte';
 
 /**
@@ -115,6 +117,35 @@ export function reduceChatStream(events: ExecutionEvent[]): ChatStreamState {
 		}
 	}
 	return state;
+}
+
+/**
+ * The same steps read back from a finished run's stored call logs, for a chat
+ * restored after a reload. What a tool did inside itself is left out, as it
+ * is live.
+ */
+export function toolStepsOfRun(nodeRuns: ExecutionNodeRunResource[] | null | undefined): ChatToolStep[] {
+	const counts = new Map<string, number>();
+	return [...(nodeRuns ?? [])]
+		.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
+		.flatMap((run) => {
+			const calls = run.aiLog?.entries ?? [];
+			const byId = new Map(calls.map((call) => [call.id, call]));
+			const insideTool = (call: AICall): boolean => {
+				const parent = call.parentId ? byId.get(call.parentId) : undefined;
+				return parent !== undefined && (parent.kind === 'tool' || insideTool(parent));
+			};
+			return calls.filter((call) => call.kind === 'tool' && !insideTool(call));
+		})
+		.map((call) => {
+			const count = (counts.get(call.name) ?? 0) + 1;
+			counts.set(call.name, count);
+			const step: ChatToolStep = { key: `${call.name}#${count}`, name: call.name, status: call.status === 'completed' ? 'done' : 'failed' };
+			if (call.input !== undefined) step.input = call.input;
+			if (call.output !== undefined) step.output = call.output;
+			if (step.status === 'failed') step.error = call.error ?? '';
+			return step;
+		});
 }
 
 function findLastRunning(tools: ChatToolStep[], name: string): number {
