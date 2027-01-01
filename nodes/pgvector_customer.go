@@ -127,6 +127,7 @@ func vectorStorePGVectorNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStorePGVectorExecutorID,
 		Validate:       withRerankerValidation(validateVectorStorePGVector),
+		ValidateNew:    checkVectorStoreTopK,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Vector Stores"}}},
 	}
 }
@@ -147,12 +148,6 @@ func validateVectorStorePGVector(n workflow.Node) error {
 			if err := validateSQLIdentifier(textValue(raw, ""), key); err != nil {
 				return err
 			}
-		}
-	}
-	// Only a mode that retrieves reads Top K.
-	if mode := vectorStoreModeOf(n.Parameters); mode == VectorModeGetMany || mode == VectorModeRetrieveAsTool {
-		if _, err := vectorStoreTopK(n.Parameters["topK"]); err != nil {
-			return err
 		}
 	}
 	// An expression arrives as a marker object and is checked when it runs.

@@ -148,7 +148,7 @@ func textSplitterNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     TextSplitterExecutorID,
-		Validate:       validateSplitterSizes,
+		ValidateNew:    checkSplitterSizes,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Text Splitters"}}},
 	}
 }

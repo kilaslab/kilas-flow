@@ -100,7 +100,7 @@ func TestVectorStoreValidateChecksStaticConfiguration(t *testing.T) {
 		"topK too large":     {"mode": "retrieve-as-tool", "collection": "docs", "topK": 1e9},
 	}
 	for name, parameters := range cases {
-		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: parameters}); err == nil {
 			t.Errorf("%s: validate = nil, want an error", name)
 		}
 	}
@@ -117,7 +117,7 @@ func TestVectorStoreValidateChecksStaticConfiguration(t *testing.T) {
 		{"operation": "insert", "collection": "docs", "topK": float64(0)},
 	}
 	for index, parameters := range valid {
-		if err := definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: parameters}); err != nil {
 			t.Errorf("valid[%d]: validate = %v, want nil", index, err)
 		}
 	}

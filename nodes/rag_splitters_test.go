@@ -163,11 +163,11 @@ func TestSizedSplittersRefuseSizesTheyCannotHonour(t *testing.T) {
 			"chunkOverlap must be a whole number from 0 to 1000000": {"chunkOverlap": "abc"},
 			"chunkOverlap must be smaller than chunkSize":           {"chunkSize": float64(10), "chunkOverlap": float64(10)},
 		} {
-			if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil || !strings.Contains(err.Error(), want) {
+			if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: parameters}); err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s %v: Validate() = %v, want %q", nodeType, parameters, err, want)
 			}
 		}
-		if err := definition.Validate(workflow.Node{Parameters: map[string]any{"chunkSize": float64(1), "chunkOverlap": float64(0)}}); err != nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: map[string]any{"chunkSize": float64(1), "chunkOverlap": float64(0)}}); err != nil {
 			t.Errorf("%s: the smallest size was rejected: %v", nodeType, err)
 		}
 	}

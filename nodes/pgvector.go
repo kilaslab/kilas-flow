@@ -848,6 +848,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStoreExecutorID,
 		Validate:       withRerankerValidation(validateVectorStore(unavailable)),
+		ValidateNew:    checkVectorStoreTopK,
 	}
 }
 
@@ -868,12 +869,6 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		if strings.TrimSpace(textValue(n.Parameters["collection"], "")) == "" {
 			return fmt.Errorf("collection is required")
 		}
-		// Only a mode that retrieves reads Top K.
-		if mode == VectorModeGetMany || mode == VectorModeRetrieveAsTool {
-			if _, err := vectorStoreTopK(n.Parameters["topK"]); err != nil {
-				return err
-			}
-		}
 		if raw, present := n.Parameters["distance"]; present && raw != nil && strings.TrimSpace(textValue(raw, "")) != "" {
 			if err := checkVectorDistance(textValue(raw, "")); err != nil {
 				return err
@@ -886,6 +881,16 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		}
 		return nil
 	}
+}
+
+// checkVectorStoreTopK checks Top K in a mode that retrieves, which alone
+// reads it.
+func checkVectorStoreTopK(n workflow.Node) error {
+	if mode := vectorStoreModeOf(n.Parameters); mode != VectorModeGetMany && mode != VectorModeRetrieveAsTool {
+		return nil
+	}
+	_, err := vectorStoreTopK(n.Parameters["topK"])
+	return err
 }
 
 // vectorStoreTopK is the store's Top K, held to the bound the Vector Store

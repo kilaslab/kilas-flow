@@ -215,6 +215,7 @@ func datastoreNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     DatastoreExecutorID,
 		Validate:       validateDatastoreConfiguration,
+		ValidateNew:    checkDatastoreLimit,
 		PortsFor:       datastorePortsFor,
 	}
 }
@@ -379,13 +380,6 @@ func validateDatastoreConfiguration(n workflow.Node) error {
 	if operation != DatastoreOperationCreateTable && operation != DatastoreOperationListTables {
 		if !property.LocatorIsSet(n.Parameters["dataTableId"]) {
 			return fmt.Errorf("%s needs a data table", operation)
-		}
-	}
-	// A limit nothing could honour would be replaced at run by a default that
-	// nobody chose. Return All hides the field, so what it holds then is unread.
-	if limit := n.Parameters["limitPerInputRow"]; operation == DatastoreOperationGet && !isTrue(n.Parameters["returnAll"]) && !unwritten(limit) {
-		if _, err := wholeInRange(limit, "limitPerInputRow", 1, math.MaxInt32); err != nil {
-			return err
 		}
 	}
 	switch operation {
@@ -1449,7 +1443,8 @@ func datastoreToolNode() node.Definition {
 	// emits one descriptor on one port, never a fork.
 	definition.PortsFor = nil
 	definition.Parameters = datastoreToolParameters(definition.Parameters)
-	definition.Validate = validateDatastoreToolConfiguration
+	// A tool reads no limit.
+	definition.Validate, definition.ValidateNew = validateDatastoreToolConfiguration, nil
 	return definition
 }
 
@@ -1548,6 +1543,17 @@ func validateDatastoreToolConfiguration(n workflow.Node) error {
 		return fmt.Errorf("a datastore tool needs a fixed data table, not an expression")
 	}
 	return checkDatastoreToolOperation(n.Parameters)
+}
+
+// checkDatastoreLimit refuses a limit nothing could honour. Return All hides
+// the field, so what it holds then is unread.
+func checkDatastoreLimit(n workflow.Node) error {
+	limit := n.Parameters["limitPerInputRow"]
+	if textParameter(n.Parameters, "operation") != DatastoreOperationGet || isTrue(n.Parameters["returnAll"]) || unwritten(limit) {
+		return nil
+	}
+	_, err := wholeInRange(limit, "limitPerInputRow", 1, math.MaxInt32)
+	return err
 }
 
 // checkDatastoreToolOperation holds a tool to what it performs. It runs at

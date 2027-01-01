@@ -38,8 +38,8 @@ const (
 	MaxSplitterChunkSize = 1_000_000
 )
 
-// validateSplitterSizes checks the two sizes of a text splitter.
-func validateSplitterSizes(n workflow.Node) error {
+// checkSplitterSizes checks the two sizes of a text splitter.
+func checkSplitterSizes(n workflow.Node) error {
 	size, overlap := 0, 0
 	var err error
 	if raw := n.Parameters["chunkSize"]; !unwritten(raw) {
@@ -85,7 +85,7 @@ func characterTextSplitterNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     CharacterTextSplitterExecutorID,
-		Validate:       validateSplitterSizes,
+		ValidateNew:    checkSplitterSizes,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Text Splitters"}}},
 	}
 }
@@ -114,7 +114,7 @@ func tokenTextSplitterNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     TokenTextSplitterExecutorID,
-		Validate:       validateSplitterSizes,
+		ValidateNew:    checkSplitterSizes,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Text Splitters"}}},
 	}
 }

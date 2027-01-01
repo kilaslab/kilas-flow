@@ -411,7 +411,7 @@ func TestAgentOptionsAreChecked(t *testing.T) {
 		float64(1): true, float64(100): true, "5": true,
 		float64(0): false, float64(-1): false, 1.5: false, "abc": false, float64(101): false,
 	} {
-		err := definition.Validate(workflow.Node{Type: nodes.AgentNodeType, Parameters: map[string]any{"prompt": "Go", "maxIterations": value}})
+		err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Type: nodes.AgentNodeType, Parameters: map[string]any{"prompt": "Go", "maxIterations": value}})
 		if accepted != (err == nil) || (err != nil && !strings.Contains(err.Error(), "maxIterations must be a whole number from 1 to 100")) {
 			t.Errorf("maxIterations %v: Validate() = %v, want accepted %v", value, err, accepted)
 		}

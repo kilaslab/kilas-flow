@@ -69,6 +69,7 @@ func agentToolNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AgentToolExecutorID,
 		Validate:       validateAgentTool,
+		ValidateNew:    checkAgentIterations,
 	}
 	// The agent's own inputs, without the items: a tool is called, not fed.
 	for _, port := range agent.Inputs {

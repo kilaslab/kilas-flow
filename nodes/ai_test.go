@@ -196,7 +196,7 @@ func TestChatModelNeedsNoCredentialButInventsNone(t *testing.T) {
 		for key, value := range test.parameters {
 			parameters[key] = value
 		}
-		err := test.definition.Validate(workflow.Node{Parameters: parameters, Credentials: withKey})
+		err := checkOnTheWayIn(test.definition.Validate, test.definition.ValidateNew, workflow.Node{Parameters: parameters, Credentials: withKey})
 		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
 			t.Errorf("%s %v: Validate() = %v, want %q", test.definition.Type, test.parameters, err, test.want)
 		}

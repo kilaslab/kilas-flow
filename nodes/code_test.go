@@ -138,8 +138,8 @@ func TestCodeNodeValidatesSourceAtSaveTimeWithoutCompiling(t *testing.T) {
 	javaScript, _ := registry.Lookup(nodes.JSCodeNodeType, workflow.V(1))
 	for _, seconds := range []any{float64(0), float64(-1), "abc", float64(3601)} {
 		for name, err := range map[string]error{
-			"Go":         definition.Validate(workflow.Node{Parameters: map[string]any{"code": "return items, nil", "scriptTimeoutSeconds": seconds}}),
-			"JavaScript": javaScript.Validate(workflow.Node{Parameters: map[string]any{"jsCode": "return items;", "scriptTimeoutSeconds": seconds}}),
+			"Go":         checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: map[string]any{"code": "return items, nil", "scriptTimeoutSeconds": seconds}}),
+			"JavaScript": checkOnTheWayIn(javaScript.Validate, javaScript.ValidateNew, workflow.Node{Parameters: map[string]any{"jsCode": "return items;", "scriptTimeoutSeconds": seconds}}),
 		} {
 			if err == nil || !strings.Contains(err.Error(), "scriptTimeoutSeconds") {
 				t.Errorf("%s with scriptTimeoutSeconds %v: error = %v, want it refused", name, seconds, err)

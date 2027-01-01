@@ -3,6 +3,7 @@ package nodes
 import (
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -94,6 +95,23 @@ func retrieveDescriptor(ir workflow.IRNode, input workflow.NodeInput, fields map
 	return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: fields}}}}, nil
 }
 
+// withSavedTopK holds a Top K that is written out to the store's bound. A new
+// one outside it is refused where it is written (checkVectorStoreTopK); one in
+// a version that was active before that goes on as it did. What an expression
+// gives is not touched, and refused by the run.
+func withSavedTopK(parameters map[string]any) map[string]any {
+	number, written := numberIn(parameters["topK"])
+	if !written || (number >= 1 && number <= MaxVectorTopK && number == math.Trunc(number)) {
+		return parameters
+	}
+	parameters = maps.Clone(parameters)
+	if number = math.Trunc(min(number, MaxVectorTopK)); number < 1 {
+		number = DefaultVectorTopK
+	}
+	parameters["topK"] = number
+	return parameters
+}
+
 // withStoreParameters runs a vector store node with the expressions in its
 // parameters read. Get many and Delete read them for each item and run once for
 // each; a store that documents go into, or that is handed to the node that
@@ -113,6 +131,7 @@ func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request e
 			return workflow.NodeOutput{matchDocuments(ir, found[0])}, nil
 		}
 	}
+	ir.Parameters = withSavedTopK(ir.Parameters)
 	if !holdsExpressionMarker(ir.Parameters) {
 		return run(ir, input)
 	}

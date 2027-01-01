@@ -69,12 +69,24 @@ func TestVectorStoreRoundTripOnSQLite(t *testing.T) {
 	for _, topK := range []any{float64(0), float64(-1), float64(1.5), "abc", float64(1e9)} {
 		for _, mode := range []string{"getMany", "retrieve-as-tool"} {
 			ir := vectorRequest(nodes.VectorStoreNodeType, map[string]any{
-				"mode": mode, "collection": "docs", "queryVector": []any{float64(1)}, "topK": topK,
+				"mode": mode, "collection": "docs", "queryVector": []any{float64(1)}, "topK": map[string]any{"mode": "expression", "value": "{{ $json.k }}"},
 			}, nil)
-			_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, vectorTenantRequest(nil))
+			_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{"k": topK}}}}, vectorTenantRequest(nil))
 			if err == nil || !strings.Contains(err.Error(), "topK must be a whole number from 1 to 100") {
 				t.Errorf("%s with topK %v: error = %v, want the topK range", mode, topK, err)
 			}
+		}
+	}
+	// One that a version active since before the check holds runs as it did.
+	for topK, want := range map[float64]float64{200: nodes.MaxVectorTopK, 0: nodes.DefaultVectorTopK, 7: 7} {
+		output, err := executor.Execute(context.Background(), vectorRequest(nodes.VectorStoreNodeType, map[string]any{
+			"mode": "retrieve-as-tool", "collection": "docs", "topK": topK,
+		}, nil), workflow.NodeInput{}, vectorTenantRequest(nil))
+		if err != nil {
+			t.Fatalf("topK %v: %v", topK, err)
+		}
+		if descriptor, _ := output[0][0].JSON["$ai"].(map[string]any); fmt.Sprint(descriptor["topK"]) != fmt.Sprint(want) {
+			t.Errorf("a saved topK %v is searched with as %v, want %v", topK, descriptor["topK"], want)
 		}
 	}
 }

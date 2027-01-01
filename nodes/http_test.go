@@ -562,12 +562,12 @@ func TestHTTPRequestCompilerValidationRejectsBadFixedConfiguration(t *testing.T)
 		"timeout a day":  {"url": "https://api.test/x", "requestTimeoutSeconds": float64(86400)},
 		"legacy timeout": {"url": "https://api.test/x", "timeoutSeconds": float64(-1)},
 	} {
-		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: parameters}); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
 	for _, timeout := range []any{0.5, float64(3600), "30", map[string]any{"mode": "expression", "value": "{{ $json.t }}"}} {
-		if err := definition.Validate(workflow.Node{Parameters: map[string]any{
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: map[string]any{
 			"url": "https://api.test/x", "requestTimeoutSeconds": timeout,
 		}}); err != nil {
 			t.Errorf("timeout %v was rejected: %v", timeout, err)

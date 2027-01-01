@@ -306,7 +306,8 @@ func providerChatModelNode(provider chatModelProvider) node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       withModelOptionChecks(validateProviderChatModel(provider)),
+		Validate:       validateProviderChatModel(provider),
+		ValidateNew:    checkModelOptions,
 	}
 }
 
@@ -503,7 +504,8 @@ func chatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ChatModelExecutorID,
-		Validate:       withModelOptionChecks(validateChatModelConfiguration),
+		Validate:       validateChatModelConfiguration,
+		ValidateNew:    checkModelOptions,
 	}
 }
 
@@ -686,6 +688,7 @@ func agentNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AgentExecutorID,
 		Validate:       validateAgentConfiguration,
+		ValidateNew:    checkAgentIterations,
 	}
 	definition.PortsFor = withFallbackPort(definition.Inputs, definition.Outputs)
 	return definition

@@ -351,6 +351,7 @@ func httpRequestNode() node.Definition {
 		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
+		ValidateNew:    checkTimeoutSeconds("requestTimeoutSeconds"),
 	}
 }
 
@@ -366,9 +367,6 @@ func validateHTTPConfiguration(node workflow.Node) error {
 	}
 	if method != "" && !knownHTTPMethod(method) {
 		return fmt.Errorf("method %q is not supported", method)
-	}
-	if err := checkTimeoutSeconds(node.Parameters, "requestTimeoutSeconds"); err != nil {
-		return err
 	}
 	raw, err := stringParameter(node.Parameters, "url")
 	if err != nil {

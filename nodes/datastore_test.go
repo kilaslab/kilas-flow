@@ -188,7 +188,7 @@ func TestDatastoreGetRefusesALimitItCannotHonourWhenSaved(t *testing.T) {
 	t.Parallel()
 	definition := datastoreNode(t, nil, nil).Definition
 	validate := func(limit any, returnAll bool) error {
-		return definition.Validate(workflow.Node{Parameters: datastoreRowParams("ds", nodes.DatastoreOperationGet,
+		return checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: datastoreRowParams("ds", nodes.DatastoreOperationGet,
 			map[string]any{"limitPerInputRow": limit, "returnAll": returnAll})})
 	}
 	for _, limit := range []any{"abc", 0.0, -1.0, 1.5, "0"} {
