@@ -80,7 +80,7 @@ def unflat(t):
     return get(0)
 class N8N:
     def __init__(s, d, image, port=5678):
-        s.b = 'http://127.0.0.1:%d' % port; s.jar = http.cookiejar.CookieJar(); s.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(s.jar)); s.bid = str(uuid.uuid4()); s.creds = {}
+        s.b = 'http://127.0.0.1:%d' % port; s.jar = {}; s.o = urllib.request.build_opener(urllib.request.ProxyHandler({}), lib._NR); s.bid = str(uuid.uuid4()); s.creds = {}
         subprocess.run(['docker', 'run', '-d', '--name', 'n8n', '--network', 'host', '-v', d + '/hosts:/etc/hosts:ro', '-v', d + '/c.pem:/ca.pem:ro', '-e', 'NODE_EXTRA_CA_CERTS=/ca.pem', '-e', 'N8N_PORT=%d' % port, '-e', 'N8N_LISTEN_ADDRESS=127.0.0.1', '-e', 'N8N_DIAGNOSTICS_ENABLED=false', '-e', 'N8N_VERSION_NOTIFICATIONS_ENABLED=false', '-e', 'N8N_TEMPLATES_ENABLED=false', '-e', 'N8N_SECURE_COOKIE=false', '-e', 'GENERIC_TIMEZONE=Asia/Jakarta', '-e', 'TZ=UTC', '-e', 'N8N_RUNNERS_ENABLED=true', '-e', 'EXECUTIONS_DATA_SAVE_ON_SUCCESS=all', '-e', 'N8N_PERSONALIZATION_ENABLED=false', '-e', 'N8N_BLOCK_ENV_ACCESS_IN_NODE=false', image], check=True)
         for _ in range(240):
             try:
@@ -90,6 +90,8 @@ class N8N:
         else: print(subprocess.run(['docker', 'logs', 'n8n'], capture_output=True, text=True).stdout[-3000:]); raise SystemExit('n8n did not start')
         me = dict(email='owner@example.com', password='Correct-Horse-9x')
         print('n8n setup', s.req('POST', '/rest/owner/setup', dict(me, firstName='A', lastName='B'))[0], 'login', s.req('POST', '/rest/login', dict(emailOrLdapLoginId=me['email'], password=me['password']))[0])
+        c, j = s.req('GET', '/rest/workflows?take=1'); print('n8n signed in', c, sorted(s.jar), short(str(j), 200))
+        if c != 200: raise SystemExit('n8n refuses the session')
         s.nt = {}
         for x in s.types_('nodes'): s.nt.setdefault(x['name'], []).append(x)
         s.ct = {x['name']: x for x in s.types_('credentials')}; print('n8n types', len(s.nt), len(s.ct))
@@ -104,10 +106,12 @@ class N8N:
         if not out: raise SystemExit('no types')
         return out
     def req(s, m, p, body=None, t=60):
-        r = urllib.request.Request(s.b + p, method=m, data=json.dumps(body).encode() if body is not None else None, headers={'content-type': 'application/json', 'browser-id': s.bid, 'push-ref': s.bid})
+        r = urllib.request.Request(s.b + p, method=m, data=json.dumps(body).encode() if body is not None else None, headers=dict({'content-type': 'application/json', 'browser-id': s.bid, 'push-ref': s.bid}, **({'cookie': '; '.join('%s=%s' % c for c in s.jar.items())} if s.jar else {})))
         try: x = s.o.open(r, timeout=t)
         except urllib.error.HTTPError as e: x = e
         b = x.read()
+        for c in x.headers.get_all('set-cookie') or []:
+            k, _, v = c.split(';')[0].partition('='); s.jar[k.strip()] = v.strip()
         try: return x.status, json.loads(b)
         except ValueError: return x.status, b.decode('utf8', 'replace')
     def props(s, t):

@@ -70,6 +70,7 @@ for i, (w, info) in T:
         for nm, m in a['error'] if isinstance(a['error'], list) else [('', a['error'])]:
             k = ('refused', types.get(nm), re.sub(r'"[^"]*"', '"…"', str(m))[:200]); seen[k] += 1
             if seen[k] <= 3: print('  REFUSED', types.get(nm), short(str(m), 300))
+    if a['status'] == 'failed' and b['status'] not in ('success', 'error'): print('  OURS', [(types.get(k), short(str(v), 250)) for k, v in (a.get('errs') or {}).items()])
     if a['status'] in ('refused', 'unsaved', 'broke') or b['status'] in ('refused', 'unsaved', 'broke', 'unknown node', 'no run', 'not tried'):
         if b['status'] in ('refused', 'unsaved', 'unknown node'): print('  N8N', short(str(b['error']), 200))
         continue
