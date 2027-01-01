@@ -326,6 +326,74 @@ func TestAMergeGetsEveryBranchThatANodeBeforeItRanFor(t *testing.T) {
 	}
 }
 
+// However branches part and meet, every item reaches the end once by every way that
+// leads there. The cases above are single shapes; this draws them.
+func TestNoItemIsLostOnItsWayToAMerge(t *testing.T) {
+	bench := newMeeting(t)
+	for seed := range uint64(300) {
+		draw := rand.New(rand.NewPCG(seed, 7))
+		// What has come out of each port so far: every item with the nodes it went through.
+		arrived := map[string][]string{"numbers": {"1", "2", "3"}}
+		ports, wires := []string{"numbers"}, []string{"start>numbers"}
+		into := func(target string, most int) (items []string) {
+			for _, at := range draw.Perm(len(ports))[:min(len(ports), 1+draw.IntN(most))] {
+				wires = append(wires, ports[at]+">"+target)
+				items = append(items, arrived[ports[at]]...)
+			}
+			return items
+		}
+		through := func(id string, items []string) []string {
+			marked := make([]string, 0, len(items))
+			for _, item := range items {
+				separator := ">"
+				if !strings.Contains(item, ":") {
+					separator = ":"
+				}
+				marked = append(marked, item+separator+id)
+			}
+			return marked
+		}
+		for step := range 9 {
+			switch kind := draw.IntN(5); {
+			case kind == 0:
+				id := fmt.Sprintf("odd%d", step)
+				for _, item := range into(id, 1) {
+					port := id + ".no"
+					if item[0] != '2' {
+						port = id + ".yes"
+					}
+					arrived[port] = append(arrived[port], item)
+				}
+				ports = append(ports, id+".yes", id+".no")
+			case kind == 1 && len(ports) > 1:
+				id := fmt.Sprintf("merge%d", step)
+				arrived[id] = append(into(id+".input1", 2), into(id+".input2", 2)...)
+				ports = append(ports, id)
+			default:
+				id := string(rune('a' + step))
+				arrived[id] = through(id, into(id, 2))
+				ports = append(ports, id)
+			}
+		}
+		last := append(into("merge.input1", 3), into("merge.input2", 3)...)
+		wires = append(wires, "merge>end")
+		want := through("end", last)
+		var got []string
+		for _, run := range bench.run(bench.graph(wires...), 1.0, 2.0, 3.0) {
+			if run.NodeID == "end" {
+				for _, item := range run.Output[0] {
+					got = append(got, fmt.Sprintf("%v:%v", item.JSON["n"], item.JSON["by"]))
+				}
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("seed %d: the end got %d items, want %d\n%v\n%v\nof %v", seed, len(got), len(want), got, want, wires)
+		}
+	}
+}
+
 // Of several Merges that wait, the one that leads to the others runs first, also
 // over a step that leads to both.
 func TestAMergeWaitsForTheOneBeforeIt(t *testing.T) {
