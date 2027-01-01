@@ -550,7 +550,7 @@
 		"Set fields one at a time, or replace the whole item with a JSON object.": "Isi field satu per satu, atau ganti seluruh item dengan objek JSON.",
 		"Manual mapping": "Isi satu per satu",
 		"Fields to set": "Field yang diisi",
-		"The fields to add to every item, in order, each with its own type. A field set twice takes the value of the later row.": "Field yang ditambahkan ke tiap item, sesuai urutan, dengan jenisnya masing-masing. Kalau field yang sama diisi dua kali, yang terakhir yang dipakai.",
+		"The fields to add to every item, in order, each with its own type. A field set twice takes the value of the later row. A name with {{ }} in it is an expression.": "Field yang ditambahkan ke tiap item, sesuai urutan, dengan jenisnya masing-masing. Kalau field yang sama diisi dua kali, yang terakhir yang dipakai. Nama yang berisi {{ }} adalah ekspresi.",
 		"The whole output item, as a JSON object. Supports expressions.": "Seluruh isi item hasil, sebagai objek JSON. Bisa memakai expression.",
 		"Input fields to include": "Field masuk yang ikut",
 		"Which of the incoming item's own fields survive into the output.": "Field mana dari item masuk yang tetap ada di hasilnya.",

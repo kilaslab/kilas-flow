@@ -95,6 +95,9 @@ type meter struct {
 
 func newMeter(limits Limits) *meter { return &meter{Limits: limits, asked: growAtOnce} }
 
+// startAgain forgets what an attempt took that came to nothing. What was asked for stays.
+func (meter *meter) startAgain() { meter.text, meter.kept, meter.passing, meter.held = 0, 0, 0, 0 }
+
 // takes counts what is there only for a while.
 func (meter *meter) takes(bytes int64) {
 	if meter != nil {
@@ -170,21 +173,39 @@ func (meter *meter) since(before int64) {
 }
 
 // Text is the text of all pages of a file, one below the other. An error of the limits comes back as it is.
+//
+// A file whose table of objects is missing or wrong is read once more from the objects
+// that are found in it. The first error stands where that leads nowhere.
 func Text(file []byte, limits Limits) (text string, err error) {
 	meter := newMeter(limits)
 	defer func() {
 		if meter.over != nil {
-			err = meter.over
+			text, err = "", meter.over
 		}
 	}()
+	text, pages, err := textOf(meter, func() (*Reader, error) {
+		return newReader(bytes.NewReader(file), int64(len(file)), nil, meter)
+	})
+	if meter.over != nil || err == nil && pages > 0 || errors.Is(err, ErrInvalidPassword) {
+		return text, err
+	}
+	meter.startAgain()
+	if again, found, failed := textOf(meter, func() (*Reader, error) { return rebuilt(file, meter) }); failed == nil && found > 0 {
+		return again, nil
+	}
+	return text, err
+}
+
+// textOf is the text of a file that open opens, and how many pages it has.
+func textOf(meter *meter, open func() (*Reader, error)) (text string, pages int, err error) {
 	defer recoverTo(&err, func() { text = "" })
-	reader, err := newReader(bytes.NewReader(file), int64(len(file)), nil, meter)
+	reader, err := open()
 	if err != nil {
-		return "", &OpenError{err}
+		return "", 0, &OpenError{err}
 	}
 	var all strings.Builder
 	missing := 0
-	pages := reader.NumPage()
+	pages = reader.NumPage()
 	for number := 1; number <= pages && missing < maxMissing; number++ {
 		meter.does(1)
 		page := reader.Page(number)
@@ -197,10 +218,10 @@ func Text(file []byte, limits Limits) (text string, err error) {
 			all.WriteByte('\n')
 		}
 		if err := page.text(&all); err != nil {
-			return "", fmt.Errorf("page %d has no readable text layer: %w", number, err)
+			return "", pages, fmt.Errorf("page %d has no readable text layer: %w", number, err)
 		}
 	}
-	return strings.TrimSpace(all.String()), nil
+	return strings.TrimSpace(all.String()), pages, nil
 }
 
 // OpenError is that a file is no PDF that can be read.
