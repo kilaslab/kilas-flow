@@ -7642,9 +7642,8 @@ func chainToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // chainMessagesToKilas carries a chain's messageValues rows, converting the
-// text of each row the way any other expression-valued parameter converts.
-// Image rows have no text equivalent here: they are dropped and named
-// rather than carried as empty rows the chain would refuse to compile.
+// text of each row, or the picture of an image row, the way any other
+// expression-valued parameter converts.
 func chainMessagesToKilas(value any) (any, []Unsupported) {
 	collection, ok := value.(map[string]any)
 	if !ok || collection == nil {
@@ -7665,14 +7664,6 @@ func chainMessagesToKilas(value any) (any, []Unsupported) {
 		if !ok {
 			continue
 		}
-		if messageType := stringParameter(fields, "messageType"); messageType != "" && messageType != "text" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: fmt.Sprintf("messages.messageValues[%d]", index),
-				Reason: "this prompt row carried an image, which this server's chain does not implement. " +
-					"The row was dropped and the chain runs on its text rows.",
-			})
-			continue
-		}
 		role, _ := fields["type"].(string)
 		if strings.TrimSpace(role) == "" {
 			// n8n omits the type when it holds its default, which is the
@@ -7688,12 +7679,45 @@ func chainMessagesToKilas(value any) (any, []Unsupported) {
 			})
 			mapped = "system"
 		}
-		carried = append(carried, map[string]any{
-			"type":    mapped,
-			"message": fromN8NValue(fields["message"]),
-		})
+		message := chainRow(mapped, fromN8NValue(fields["message"]))
+		if mapped == "human" {
+			// n8n offers an image on a human row alone, and keeps what was
+			// chosen there when the row becomes another.
+			copyChainImage(message, fields, fromN8NValue)
+			if detail := stringParameter(fields, "imageDetail"); message["messageType"] != nil && detail != "" && detail != "auto" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: fmt.Sprintf("messages.messageValues[%d].imageDetail", index),
+					Reason: fmt.Sprintf("this prompt row asked the model to look at its image in %s detail; here the model decides", detail),
+				})
+			}
+		}
+		carried = append(carried, message)
 	}
 	return map[string]any{"messageValues": carried}, issues
+}
+
+// chainRow is a prompt row with its text. An image row has none.
+func chainRow(role string, text any) map[string]any {
+	row := map[string]any{"type": role}
+	if text != nil {
+		row["message"] = text
+	}
+	return row
+}
+
+// copyChainImage copies what makes a chain's prompt row an image, which both
+// servers keep under the same names. A text row has none of it.
+func copyChainImage(target, source map[string]any, convert func(any) any) {
+	kind := stringParameter(source, "messageType")
+	if kind == "" || kind == "text" {
+		return
+	}
+	target["messageType"] = kind
+	for _, key := range []string{"binaryImageDataKey", "imageUrl"} {
+		if value, present := source[key]; present && value != nil && value != "" {
+			target[key] = convert(value)
+		}
+	}
 }
 
 // kilasChainRoles translates n8n's prompt-template class names to the role
@@ -7741,10 +7765,11 @@ func chainMessagesToN8N(value any) any {
 		if mapped, known := n8nChainRoles[role]; known {
 			role = mapped
 		}
-		carried = append(carried, map[string]any{
-			"type":    role,
-			"message": toN8NValue(fields["message"]),
-		})
+		message := chainRow(role, toN8NValue(fields["message"]))
+		if role == n8nChainRoles["human"] {
+			copyChainImage(message, fields, toN8NValue)
+		}
+		carried = append(carried, message)
 	}
 	return map[string]any{"messageValues": carried}
 }
