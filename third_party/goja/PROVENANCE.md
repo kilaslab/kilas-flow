@@ -35,6 +35,7 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: `includes(0)` finds `-0`,** and in arrays of floats `indexOf` and `lastIndexOf` do too (`arrayproto_includes`, `rawForms`).
 - **Fixed: `x++` on `-0`** gave a 1 that `includes`, `Map` and `Set` did not find (`_inc` and `_dec` in `vm.go`).
 - **Fixed: `Math.sign`** of something that is no number, such as `false` or `"x"`, gave it back as it was (`math_sign` in `builtin_math.go`).
+- **Fixed: `**`, `Math.pow` and `Math.log10`** were off in the last digit for many fractions: `8 ** (1 / 3)` gave 1.9999999999999998 (`FloatPow` and `FloatLog10` in `builtin_math.go`). `fdlibm_pow.go` is written after `e_pow.c` of FreeBSD's msun and keeps its notice: Copyright (C) 2004 by Sun Microsystems, Inc., free to use, copy, modify and distribute with that notice.
 - **Fixed: a proxy among the prototypes of its own target** let a read, a write or a walk along the prototypes go on without an end. After 10,000 proxies it now ends like a recursion that is too deep (`enter` and `prototypes` in `proxy.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
