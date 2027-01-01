@@ -265,8 +265,8 @@ func (runtime *sidecarRuntime) Close() {
 	runtime.pool.Close()
 }
 
-// EvictTenant stops the tenant's sidecar process, for the tenant-deletion path
-// to call once something owns it. A tenant with no process is a no-op.
+// EvictTenant stops the process of a tenant that is being deleted. A tenant with no
+// process is a no-op, and so is a server without a sidecar.
 func (runtime *sidecarRuntime) EvictTenant(tenant string) {
 	if runtime == nil || strings.TrimSpace(tenant) == "" {
 		return

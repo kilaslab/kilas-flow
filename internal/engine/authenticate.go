@@ -253,7 +253,7 @@ type inputView struct {
 	mu    sync.Mutex
 	from  workflow.NodeInput
 	ports map[string][]map[string]any
-	files map[string][]map[string]any
+	files map[string][]workflow.ItemFiles
 	lists expression.Lists
 }
 
@@ -268,7 +268,7 @@ func (view *inputView) shared() *expression.Lists {
 // of returns the view of input, which is nearly always the one it has. It is
 // made anew when a port has another list, by its place or its length. No
 // executor swaps the data of an item within one.
-func (view *inputView) of(input workflow.NodeInput) (ports, files map[string][]map[string]any) {
+func (view *inputView) of(input workflow.NodeInput) (ports map[string][]map[string]any, files map[string][]workflow.ItemFiles) {
 	if view == nil {
 		return inputPorts(input), inputFiles(input)
 	}
@@ -285,12 +285,12 @@ func (view *inputView) of(input workflow.NodeInput) (ports, files map[string][]m
 
 // inputFiles is what `.binary` reads of each input item, by port. Nil when no
 // item has a file.
-func inputFiles(input workflow.NodeInput) map[string][]map[string]any {
-	var files map[string][]map[string]any
+func inputFiles(input workflow.NodeInput) map[string][]workflow.ItemFiles {
+	var files map[string][]workflow.ItemFiles
 	for port, items := range input {
 		if metadata := workflow.FilesOf(items); metadata != nil {
 			if files == nil {
-				files = make(map[string][]map[string]any, len(input))
+				files = make(map[string][]workflow.ItemFiles, len(input))
 			}
 			files[port] = metadata
 		}
