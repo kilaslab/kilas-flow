@@ -4336,6 +4336,7 @@ func mcpClientToolNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     MCPClientToolExecutorID,
 		Validate:       validateMCPClientToolConfiguration,
+		ValidateNew:    checkTimeoutSeconds("requestTimeoutSeconds"),
 		Codex:          toolCodex(),
 	}
 }
@@ -4432,8 +4433,14 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	wanted := mcpToolAllowlist(resolved)
-	hidden := mcpToolNameSet(resolved["excludeTools"])
+	wanted, err := mcpToolNameSet(ir.Parameters, resolved, "tools")
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	hidden, err := mcpToolNameSet(ir.Parameters, resolved, "excludeTools")
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	items := make([]workflow.Item, 0, len(listed))
 	seen := make(map[string]bool, len(listed))
 	names := mcpModelNames(listed)
@@ -4483,35 +4490,41 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 	return workflow.NodeOutput{items}, nil
 }
 
-// mcpToolAllowlist parses the node's tool selection. Empty means expose
-// every tool the server lists; anything else is an exact-name allowlist.
+// mcpToolNameSet reads one list of server tool names, tools or excludeTools:
+// text with commas, or the list an expression gives. nil when the text is
+// empty, which exposes every tool and hides none. So an expression that gives
+// nothing is refused: it would take the limit off.
+//
 // A plain string rather than a multi-option select: the option list can only
 // be populated once dynamic load-options exist, and a select that cannot be
 // populated would lie about what it offers.
-func mcpToolAllowlist(parameters map[string]any) map[string]bool {
-	return mcpToolNameSet(parameters["tools"])
-}
-
-// mcpToolNameSet parses one comma-separated list of server tool names; nil
-// when the list is empty.
 //
-// The exclusion list goes through the same parsing but is read differently: a
-// name it carries that the server does not list is ignored rather than an
-// error. Hiding a tool the server has since dropped leaves the agent exactly
-// as safe as the author meant, whereas exposing a tool that is gone would
-// leave the agent without something it was promised.
-func mcpToolNameSet(value any) map[string]bool {
-	raw := strings.TrimSpace(textValue(value, ""))
-	if raw == "" {
-		return nil
+// The two lists are read differently: a name to hide that the server does not
+// list is ignored rather than an error. Hiding a tool the server has since
+// dropped leaves the agent exactly as safe as the author meant, whereas
+// exposing a tool that is gone would leave the agent without something it was
+// promised.
+func mcpToolNameSet(written, resolved map[string]any, key string) (map[string]bool, error) {
+	entries, isList := resolved[key].([]any)
+	if resolved[key] == nil && expression.IsExpression(written[key]) {
+		return nil, fmt.Errorf("the expression in %s gave nothing, which would give the agent every tool of the server", key)
 	}
-	wanted := make(map[string]bool)
-	for _, name := range strings.Split(raw, ",") {
-		if trimmed := strings.TrimSpace(name); trimmed != "" {
-			wanted[trimmed] = true
+	if !isList {
+		raw := strings.TrimSpace(textValue(resolved[key], ""))
+		if raw == "" {
+			return nil, nil
+		}
+		for _, name := range strings.Split(raw, ",") {
+			entries = append(entries, name)
 		}
 	}
-	return wanted
+	names := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		if name := strings.TrimSpace(textValue(entry, "")); name != "" {
+			names[name] = true
+		}
+	}
+	return names, nil
 }
 
 // maxModelToolName is the longest tool name OpenAI and Anthropic take.

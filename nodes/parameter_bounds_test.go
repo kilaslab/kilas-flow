@@ -42,6 +42,7 @@ func TestAnActiveVersionKeepsASettingThatIsRefusedNow(t *testing.T) {
 		"splitter":       {nodes.TextSplitterNodeType, map[string]any{"chunkSize": 1500.5}, nil, "chunkSize"},
 		"vector table":   {nodes.VectorStorePGVectorNodeType, map[string]any{"mode": "getMany", "topK": float64(200)}, map[string]string{"postgres": "c"}, "topK"},
 		"HTTP Request":   {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": "https://example.test", "requestTimeoutSeconds": float64(-1)}, nil, "requestTimeoutSeconds"},
+		"MCP Client":     {nodes.MCPClientToolNodeType, map[string]any{"serverUrl": "https://example.test/mcp", "requestTimeoutSeconds": "soon"}, nil, "requestTimeoutSeconds"},
 		"Code":           {nodes.CodeNodeType, map[string]any{"code": "return items, nil", "scriptTimeoutSeconds": float64(0)}, nil, "scriptTimeoutSeconds"},
 		"JavaScript":     {nodes.JSCodeNodeType, map[string]any{"jsCode": "return items;", "scriptTimeoutSeconds": float64(0)}, nil, "scriptTimeoutSeconds"},
 		"Data table":     {nodes.DatastoreNodeType, datastoreRowParams("ds", nodes.DatastoreOperationGet, map[string]any{"limitPerInputRow": float64(0)}), nil, "limitPerInputRow"},
