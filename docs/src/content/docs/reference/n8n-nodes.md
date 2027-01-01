@@ -796,6 +796,9 @@ the n8n credential is not used.
   Agent. Their answers can read differently.
 - The SQL, ReAct, and Plan and Execute agents become placeholders.
 - Items run one after another, without n8n's batches.
+- In an HTTP Request or Workflow tool, `{{ $json… }}` is the item the agent answers, as in
+  n8n. The setting **$json in this tool is** says so. In a tool you add here, it is what
+  the model filled in.
 
 ### Human review
 
@@ -834,6 +837,7 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 - **Ollama** needs no credential. The node points at `http://localhost:11434/v1`. Change
   it to your Ollama, and have the operator [allow the
   address](#servers-on-a-private-network).
+- **OpenAI**'s own tools, such as web search, are dropped. Give the agent a tool for it.
 - **Azure OpenAI** signs in with an API key only. Microsoft Entra ID is `blocking`.
 - **Hugging Face** needs a chat model, an instruct one. n8n's default,
   `mistralai/Mistral-Nemo-Base-2407`, is not. For an endpoint of your own, add its host
@@ -895,6 +899,12 @@ Not in the report:
   them.
 
 [Vector search](/guides/vector-search/) shows what a search gives.
+
+### Default Data Loader
+
+It reads the files that items carry, or their text. A file is stored as one text, which
+the splitter cuts. n8n starts a new document at each page of a PDF, each row of a CSV and
+each value of a JSON file. Word and EPUB files can't be read.
 
 ### Question and Answer Chain
 
