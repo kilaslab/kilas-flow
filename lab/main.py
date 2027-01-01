@@ -54,13 +54,14 @@ for i, (w, info) in T:
     if time.time() - t0 > LIMIT: print('TIME is over at', i); break
     w['start'] = info['start']; res = {}
     for e, x in (('kf', K), ('n8n', N)):
+        if e == 'n8n' and res['kf']['status'] == 'refused' and any(y.get('severity') == 'blocking' and y.get('field') != 'credentials' for y in res['kf']['issues']): res[e] = dict(nodes={}, status='not tried', error=None, errs={}, calls=[]); continue
         world.reset(i, [], info['cols'], info['tabs'])
         try: res[e] = x.run(w, 'tpl %d' % i)
         except Exception as ex: res[e] = dict(nodes={}, status='broke', error=short(repr(ex), 300), errs={}); print('BROKE', i, e, short(traceback.format_exc()[-500:], 500))
         res[e]['calls'] = calls()
     a, b = res['kf'], res['n8n']; types = {n['name']: n['type'].split('.')[-1] + '@' + str(n.get('typeVersion')) for n in w['nodes']}
     tot[a['status'] + ' / ' + b['status']] += 1
-    block = [x for x in a.get('issues') or [] if x.get('severity') == 'blocking']
+    block = [x for x in a.get('issues') or [] if x.get('severity') == 'blocking' and x.get('field') != 'credentials']
     print('RUN', i, info['trigger'], 'kf=%s n8n=%s' % (a['status'], b['status']), 'steps %d/%d' % (len(a['nodes']), len(b['nodes'])), 'blocked ' + ','.join(sorted({types.get(x.get('nodeName') or x.get('node') or '', '?') for x in block})) if block else '')
     for x in block:
         k = ('blocked', types.get(x.get('nodeName') or x.get('node') or ''), str(x.get('field')), re.sub(r'"[^"]*"', '"…"', str(x.get('reason') or x.get('message')))[:160]); seen[k] += 1
@@ -69,7 +70,7 @@ for i, (w, info) in T:
         for nm, m in a['error'] if isinstance(a['error'], list) else [('', a['error'])]:
             k = ('refused', types.get(nm), re.sub(r'"[^"]*"', '"…"', str(m))[:200]); seen[k] += 1
             if seen[k] <= 3: print('  REFUSED', types.get(nm), short(str(m), 300))
-    if a['status'] in ('refused', 'unsaved', 'broke') or b['status'] in ('refused', 'unsaved', 'broke', 'unknown node', 'no run'):
+    if a['status'] in ('refused', 'unsaved', 'broke') or b['status'] in ('refused', 'unsaved', 'broke', 'unknown node', 'no run', 'not tried'):
         if b['status'] in ('refused', 'unsaved', 'unknown node'): print('  N8N', short(str(b['error']), 200))
         continue
     order = [n for n in b['nodes'] if n in types]; stop = False
