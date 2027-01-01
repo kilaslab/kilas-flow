@@ -322,8 +322,9 @@ func withLoaderMetadata(metadata map[string]any, written any) (map[string]any, e
 	return merged, nil
 }
 
-func executeTextSplitter(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
-	if err := ctx.Err(); err != nil {
+func executeTextSplitter(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	ir, err := resolvedSplitter(ctx, ir, input, request)
+	if err != nil {
 		return nil, err
 	}
 	chunkSize := int(numberValue(ir.Parameters["chunkSize"]))

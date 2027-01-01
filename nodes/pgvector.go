@@ -939,7 +939,7 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ir, err := resolvedEmbeddings(ir, input, request)
+	ir, err := resolvedOnce(ir, input, request)
 	if err != nil {
 		return nil, err
 	}

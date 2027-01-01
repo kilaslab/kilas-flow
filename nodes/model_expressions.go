@@ -3,6 +3,8 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -115,6 +117,34 @@ func (backend *modelBackend) resolveWrittenModel(ctx context.Context, nodeName s
 		}
 		return backend.resolveModel(ctx, nodeName, plain, request)
 	}}, nil
+}
+
+// resolvedOnce is a sub-node that is set up once, an embeddings model or a text
+// splitter, with the values of its expressions: read against the first item
+// where the node is a step, and against none where it is connected to another
+// one, since it runs before the items do. An expression that gives nothing
+// fails the node: read as not set, it would mean the default.
+func resolvedOnce(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.IRNode, error) {
+	if !holdsExpressionMarker(ir.Parameters) {
+		return ir, nil
+	}
+	item := workflow.Item{JSON: map[string]any{}}
+	if items := input["main"]; len(items) > 0 {
+		item = items[0]
+	}
+	parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, 0))
+	if err != nil {
+		return ir, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	for _, holder := range [][2]map[string]any{{ir.Parameters, parameters}, {mapValue(ir.Parameters["options"]), mapValue(parameters["options"])}} {
+		for _, key := range slices.Sorted(maps.Keys(holder[0])) {
+			if expression.IsExpression(holder[0][key]) && textValue(holder[1][key], "") == "" {
+				return ir, fmt.Errorf("node %q: the expression in %s gave nothing; connected to another node, this one is set up before the items arrive, so it cannot read $json", ir.Name, key)
+			}
+		}
+	}
+	ir.Parameters = parameters
+	return ir, nil
 }
 
 // numericModelSettings makes numbers of the settings an expression gave as

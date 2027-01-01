@@ -29,7 +29,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -43,7 +42,6 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
-	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
@@ -456,7 +454,7 @@ func executeProviderEmbeddings(ctx context.Context, ir workflow.IRNode, input wo
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ir, err := resolvedEmbeddings(ir, input, request)
+	ir, err := resolvedOnce(ir, input, request)
 	if err != nil {
 		return nil, err
 	}
@@ -520,34 +518,6 @@ func executeProviderEmbeddings(ctx context.Context, ir workflow.IRNode, input wo
 		}
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
-}
-
-// resolvedEmbeddings is an embeddings node with the values of its expressions.
-// One model fills a collection, so they are read once: against the first item
-// where the node is a step, and against none where it is connected to a store,
-// since it runs before the items do. An expression that gives nothing fails the
-// node: read as not set, it would embed with the default model.
-func resolvedEmbeddings(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.IRNode, error) {
-	if !holdsExpressionMarker(ir.Parameters) {
-		return ir, nil
-	}
-	item := workflow.Item{JSON: map[string]any{}}
-	if items := input["main"]; len(items) > 0 {
-		item = items[0]
-	}
-	parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, 0))
-	if err != nil {
-		return ir, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	for _, holder := range [][2]map[string]any{{ir.Parameters, parameters}, {mapValue(ir.Parameters["options"]), mapValue(parameters["options"])}} {
-		for _, key := range slices.Sorted(maps.Keys(holder[0])) {
-			if expression.IsExpression(holder[0][key]) && strings.TrimSpace(textValue(holder[1][key], "")) == "" {
-				return ir, fmt.Errorf("node %q: the expression in %s gave nothing; connected to a vector store, an embeddings model is set up before the items arrive, so it cannot read $json", ir.Name, key)
-			}
-		}
-	}
-	ir.Parameters = parameters
-	return ir, nil
 }
 
 // providerBatchSize reads n8n's batchSize option, refusing one the provider

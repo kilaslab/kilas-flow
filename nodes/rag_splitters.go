@@ -119,8 +119,9 @@ func tokenTextSplitterNode() node.Definition {
 	}
 }
 
-func executeCharacterTextSplitter(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
-	if err := ctx.Err(); err != nil {
+func executeCharacterTextSplitter(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	ir, err := resolvedSplitter(ctx, ir, input, request)
+	if err != nil {
 		return nil, err
 	}
 	descriptor := splitterDescriptor(ir, splitterStrategyCharacter, DefaultCharacterSplitterSize, DefaultCharacterSplitterOverlap)
@@ -132,12 +133,29 @@ func executeCharacterTextSplitter(ctx context.Context, ir workflow.IRNode, _ wor
 	return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 }
 
-func executeTokenTextSplitter(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
-	if err := ctx.Err(); err != nil {
+func executeTokenTextSplitter(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	ir, err := resolvedSplitter(ctx, ir, input, request)
+	if err != nil {
 		return nil, err
 	}
 	descriptor := splitterDescriptor(ir, splitterStrategyToken, DefaultTokenSplitterSize, DefaultTokenSplitterOverlap)
 	return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
+}
+
+// resolvedSplitter is a text splitter with the values of its expressions, held
+// to the sizes a written one may have.
+func resolvedSplitter(ctx context.Context, written workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.IRNode, error) {
+	if err := ctx.Err(); err != nil {
+		return written, err
+	}
+	ir, err := resolvedOnce(written, input, request)
+	if err != nil || !holdsExpressionMarker(written.Parameters) {
+		return ir, err
+	}
+	if err := checkSplitterSizes(workflow.Node{Parameters: ir.Parameters}); err != nil {
+		return ir, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return ir, nil
 }
 
 func splitterDescriptor(ir workflow.IRNode, strategy string, defaultSize, defaultOverlap int) map[string]any {
