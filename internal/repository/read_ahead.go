@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"iter"
 	"time"
 
 	"gorm.io/gorm"
@@ -20,10 +21,17 @@ import (
 // gone or changed by then only cost the reads.
 
 const (
-	// readAheadBytes is how much of the runs' data goes in one batch, unless a single run
-	// has more. The cache has to keep it until the delete, on a small server too.
+	// readAheadBytes is how much data goes in one batch, unless a single run or row has
+	// more. The cache has to keep it until the delete, on a small server too.
 	readAheadBytes = 8 << 20
-	// sqlitePage is what a value has to be larger than to have pages of its own.
+	// readAheadPart is how much one statement reads, unless a single row has more. A
+	// statement sees the database as it was when it began, and until it ends the write-ahead
+	// log can't start over: it grows with all that is written meanwhile.
+	readAheadPart = 1 << 20
+	// readAheadGap is the share of a slow statement's time that nothing is read after it.
+	// The log starts over in it, and others get the disk.
+	readAheadGap = 4
+	// sqlitePage is what a row has to be larger than to have pages of its own.
 	sqlitePage = 4096
 	// readAheadPasses is how often untilQuick reads at most.
 	readAheadPasses = 3
@@ -45,38 +53,84 @@ func waitToReadAhead(ctx context.Context) (done func(), err error) {
 	}
 }
 
-// readAhead reads the pages of the rows that query selects.
-//
-// after is a column that lies behind the large ones: to get to it SQLite goes along their
-// pages and keeps none of them. It must never be empty, 0, 1 or null, which take no room in
-// the row.
-func readAhead(query *gorm.DB, after string) error {
-	if query.Dialector.Name() != "sqlite" {
-		return nil
-	}
-	done, err := waitToReadAhead(query.Statement.Context)
-	if err != nil {
+// readPages reads the pages of those of these rows that have pages of their own.
+func (rows largeRows) readPages(db *gorm.DB, ids any) error {
+	var found []largeRow
+	size := rows.size + " + " + rows.rest
+	if err := rows.of(db, ids).Select(rows.id+" AS id, "+rows.size+" AS bytes, "+rows.rest+" AS rest").
+		Where(size+" > ?", sqlitePage).Scan(&found).Error; err != nil {
 		return err
 	}
-	defer done()
-	return readPages(query, after)
-}
-
-// readPages is readAhead for who has waited already.
-func readPages(query *gorm.DB, after string) error {
-	query = query.Select("COUNT(" + after + ")").Session(&gorm.Session{})
-	return untilQuick(func() error {
-		var rows int64
-		return query.Scan(&rows).Error
+	ctx := db.Statement.Context
+	return untilQuick(func() (took time.Duration, err error) {
+		read := func(ids []string, column string) error {
+			began := time.Now()
+			var count int64
+			err := db.Model(rows.model).Where(rows.id+" IN ?", ids).Select("COUNT(" + column + ")").Scan(&count).Error
+			elapsed := time.Since(began)
+			took += elapsed
+			if err != nil || elapsed < sweepBatchTime {
+				return err
+			}
+			return rest(ctx, elapsed/readAheadGap)
+		}
+		if rows.after != "" {
+			for part := range parts(found) {
+				if err := read(part, rows.after); err != nil {
+					return took, err
+				}
+			}
+		}
+		for _, row := range found {
+			// There SQLite takes the value into memory, so where there is no room for it, it
+			// is left to the delete.
+			if row.Rest <= sqlitePage || !runmemory.Fits(row.Rest) {
+				continue
+			}
+			release := runmemory.Elsewhere(row.Rest)
+			err := read([]string{row.ID}, "SUBSTR("+rows.last+", 1, 1)")
+			release()
+			if err != nil {
+				return took, err
+			}
+		}
+		return took, nil
 	})
 }
 
+// largeRow is a row with pages of its own: how large the values are that lie before the
+// column after, and the ones behind it.
+type largeRow struct {
+	ID          string
+	Bytes, Rest int64
+}
+
+// parts divides the rows into what one statement reads.
+func parts(rows []largeRow) iter.Seq[[]string] {
+	return func(yield func([]string) bool) {
+		var part []string
+		var bytes int64
+		for _, row := range rows {
+			if len(part) > 0 && bytes+row.Bytes > readAheadPart {
+				if !yield(part) {
+					return
+				}
+				part, bytes = nil, 0
+			}
+			part, bytes = append(part, row.ID), bytes+row.Bytes
+		}
+		if len(part) > 0 {
+			yield(part)
+		}
+	}
+}
+
 // untilQuick reads again what came slowly: on a small server the first pages can be out of
-// the cache by the time the last are in, and what was read twice stays longer.
-func untilQuick(read func() error) error {
+// the cache by the time the last are in, and what was read twice stays longer. read says how
+// long it took, without its rests.
+func untilQuick(read func() (time.Duration, error)) error {
 	for range readAheadPasses {
-		began := time.Now()
-		if err := read(); err != nil || time.Since(began) < sweepBatchTime {
+		if took, err := read(); err != nil || took < sweepBatchTime {
 			return err
 		}
 	}
@@ -86,30 +140,43 @@ func untilQuick(read func() error) error {
 // largeRows is a table with large values.
 type largeRows struct {
 	model any
-	// key is the column with the run's id.
-	key string
-	// size is how large the values of a row are, which SQLite knows without reading them.
+	// key is the column by which its rows are deleted, and id the one that tells them apart.
+	key, id string
+	// size is how large the values are that lie before after, which SQLite knows without
+	// reading them.
 	size string
-	// after is as in readAhead, for the values that have such a column.
+	// after is a column behind them: to get to it SQLite goes along their pages and keeps
+	// none of them. It must never be empty, 0, 1 or null, which take no room in the row.
 	after string
 	// last is the last value of a row, for the values with nothing behind them, and rest how
 	// large those are.
 	last, rest string
 }
 
+// waitsOfRuns has the waits of a run, and waitData one of them.
+var (
+	waitsOfRuns = largeRows{&executionWaitModel{}, "execution_id", "id", sizeOf("checkpoint", "resume_output"), "created_at", "", "0"}
+	waitData    = largeRows{&executionWaitModel{}, "id", "id", waitsOfRuns.size, waitsOfRuns.after, "", "0"}
+)
+
 // executionData is where the data of a run lies: every table with large values that
 // deleteExecutionRows deletes from.
 var executionData = []largeRows{
-	{&executionModel{}, "id", sizeOf("input", "output", "error"), "started_at", "", "0"},
+	{&executionModel{}, "id", "id", sizeOf("input", "output", "error"), "started_at", "", "0"},
 	{
-		&executionNodeRunModel{}, "execution_id", sizeOf("input", "output", "error", "response", "console", "ai_log"),
-		"started_at",
-		"COALESCE(ai_log, console, response)",
-		sizeOf("response", "console", "ai_log"),
+		&executionNodeRunModel{}, "execution_id", "id", sizeOf("input", "output", "error"), "started_at",
+		"COALESCE(ai_log, console, response)", sizeOf("response", "console", "ai_log"),
 	},
-	{&executionWaitModel{}, "execution_id", sizeOf("checkpoint", "resume_output"), "created_at", "", "0"},
-	{&executionPlanModel{}, "execution_id", sizeOf("draft_definition"), "", "draft_definition", sizeOf("draft_definition")},
+	waitsOfRuns,
+	{&executionPlanModel{}, "execution_id", "execution_id", "0", "", "draft_definition", sizeOf("draft_definition")},
 }
+
+// The other tables with large values that a sweep deletes from.
+var (
+	versionData     = []largeRows{{&workflowVersionModel{}, "id", "id", sizeOf("definition"), "created_at", "", "0"}}
+	idempotencyData = []largeRows{{&idempotencyKeyModel{}, "id", "id", sizeOf("response"), "created_at", "", "0"}}
+	answerData      = []largeRows{{&endpointAnswerModel{}, "key_hash", "key_hash", sizeOf("headers", "body"), "created_at", "", "0"}}
+)
 
 func sizeOf(columns ...string) string {
 	size := "0"
@@ -119,78 +186,51 @@ func sizeOf(columns ...string) string {
 	return size
 }
 
-// of selects the rows of these runs.
-func (data largeRows) of(tx *gorm.DB, ids []string) *gorm.DB {
-	return tx.Model(data.model).Where(data.key+" IN ?", ids)
+// of selects the rows with these keys.
+func (rows largeRows) of(tx *gorm.DB, keys any) *gorm.DB {
+	return tx.Model(rows.model).Where(rows.key+" IN ?", keys)
 }
 
-// sizes measures the data of each of these runs in this table.
-func (data largeRows) sizes(tx *gorm.DB, ids []string) *gorm.DB {
-	return data.of(tx, ids).Select(data.key + " AS id, SUM(" + data.size + ") AS bytes, MAX(" + data.rest + ") AS rest").Group(data.key)
+// sizes measures the data under each of these keys.
+func (rows largeRows) sizes(tx *gorm.DB, keys any) *gorm.DB {
+	return rows.of(tx, keys).Select(rows.key + " AS id, SUM(" + rows.size + " + " + rows.rest + ") AS bytes").Group(rows.key)
 }
 
-// readAhead reads what deleting these runs will read, and returns how many of them, from
-// the first, to delete together.
-func (store *GORMExecutionStore) readAhead(ctx context.Context, ids []string) (int, error) {
-	if store.db.Dialector.Name() != "sqlite" || len(ids) == 0 {
-		return len(ids), nil
+// readAhead reads what deleting the rows under these keys from these tables will read, and
+// returns how many of the keys, from the first, to delete together.
+func readAhead[K any](db *gorm.DB, tables []largeRows, keys []K) (int, error) {
+	if db.Dialector.Name() != "sqlite" || len(tables) == 0 || len(keys) == 0 {
+		return len(keys), nil
 	}
-	done, err := waitToReadAhead(ctx)
+	done, err := waitToReadAhead(db.Statement.Context)
 	if err != nil {
 		return 0, err
 	}
 	defer done()
-	type runSize struct {
-		ID          string
-		Bytes, Rest int64
-	}
-	db := store.db.WithContext(ctx)
-	sizes := make([]map[string]runSize, len(executionData))
-	for index, data := range executionData {
-		var found []runSize
-		if err := data.sizes(db, ids).Scan(&found).Error; err != nil {
-			return 0, fmt.Errorf("measure the executions to delete: %w", err)
+	sizes := make(map[string]int64, len(keys))
+	var large []largeRows
+	for _, rows := range tables {
+		var found []largeRow
+		if err := rows.sizes(db, keys).Scan(&found).Error; err != nil {
+			return 0, fmt.Errorf("measure: %w", err)
 		}
-		sizes[index] = make(map[string]runSize, len(found))
-		for _, run := range found {
-			sizes[index][run.ID] = run
+		all := int64(0)
+		for _, row := range found {
+			sizes[row.ID] += row.Bytes
+			all += row.Bytes
+		}
+		if all > sqlitePage {
+			large = append(large, rows)
 		}
 	}
-
 	taken := 0
-	for total := int64(0); taken < len(ids) && total < readAheadBytes; taken++ {
-		for _, table := range sizes {
-			total += table[ids[taken]].Bytes
-		}
+	for total := int64(0); taken < len(keys) && total < readAheadBytes; taken++ {
+		total += sizes[fmt.Sprint(keys[taken])]
 	}
-
-	for index, data := range executionData {
-		var bytes, rest int64
-		for _, id := range ids[:taken] {
-			bytes, rest = bytes+sizes[index][id].Bytes, max(rest, sizes[index][id].Rest)
-		}
-		if data.after != "" && bytes > sqlitePage {
-			if err := readPages(data.of(db, ids[:taken]), data.after); err != nil {
-				return 0, fmt.Errorf("read the executions to delete: %w", err)
-			}
-		}
-		if rest > sqlitePage {
-			large := data.of(db, ids[:taken]).Where(data.rest+" > ?", sqlitePage)
-			if err := readLast(large, data.last, rest); err != nil {
-				return 0, fmt.Errorf("read the executions to delete: %w", err)
-			}
+	for _, rows := range large {
+		if err := rows.readPages(db, keys[:taken]); err != nil {
+			return 0, err
 		}
 	}
 	return taken, nil
-}
-
-// readLast reads the pages of the last value of each row. There SQLite takes the value into
-// memory, one at a time, so where there is no room for the largest they are left to the
-// delete.
-func readLast(query *gorm.DB, last string, largest int64) error {
-	if !runmemory.Fits(largest) {
-		return nil
-	}
-	defer runmemory.Elsewhere(largest)()
-	return readPages(query, "SUBSTR("+last+", 1, 1)")
 }

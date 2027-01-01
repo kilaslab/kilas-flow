@@ -206,7 +206,7 @@ func (store *GORMEndpointAnswerStore) PruneExpired(ctx context.Context, now time
 		batch = 1000
 	}
 	cutoff := now.UTC()
-	pace := newSweepPace(store.db, batch)
+	pace := newDataPace(store.db, batch)
 	var total int64
 	for {
 		if err := ctx.Err(); err != nil {
@@ -240,22 +240,25 @@ func (store *GORMEndpointAnswerStore) PruneExpired(ctx context.Context, now time
 				return total, err
 			}
 		}
-		if err := readAhead(store.db.WithContext(ctx).Model(&endpointAnswerModel{}).Where("key_hash IN ?", keys), "created_at"); err != nil {
+		began := time.Now()
+		taken, err := readAhead(store.db.WithContext(ctx), answerData, keys)
+		if err != nil {
 			return total, fmt.Errorf("read expired endpoint answers: %w", err)
 		}
+		reading := time.Since(began)
 		// The expiry is asked again: a key may have been taken anew.
 		held, err := timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
-			result := tx.Where("key_hash IN ? AND expires_at <= ?", keys, cutoff).Delete(&endpointAnswerModel{})
+			result := tx.Where("key_hash IN ? AND expires_at <= ?", keys[:taken], cutoff).Delete(&endpointAnswerModel{})
 			total += result.RowsAffected
 			return result.Error
 		})
 		if err != nil {
 			return total, fmt.Errorf("delete expired endpoint answers: %w", err)
 		}
-		if len(expired) < wanted {
+		if taken == len(expired) && len(expired) < wanted {
 			return total, nil
 		}
-		if err := rest(ctx, pace.took(held)); err != nil {
+		if err := rest(ctx, pace.after(taken, held, reading)); err != nil {
 			return total, err
 		}
 	}

@@ -294,15 +294,6 @@ func whereCustomDataMatches(db, query *gorm.DB, tenantID string, matches []Custo
 	return query, nil
 }
 
-// deleteExecutionCustomData removes the custom data of the given executions,
-// inside the transaction that deletes them.
-func deleteExecutionCustomData(tx *gorm.DB, executionIDs []string) error {
-	if err := tx.Where("execution_id IN ?", executionIDs).Delete(&executionCustomDataModel{}).Error; err != nil {
-		return fmt.Errorf("delete execution custom data: %w", err)
-	}
-	return nil
-}
-
 // IsInvalidCustomDataMatch reports whether err is a listing refused for a
 // custom data condition that could never match.
 func IsInvalidCustomDataMatch(err error) bool {
