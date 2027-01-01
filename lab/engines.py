@@ -2,9 +2,11 @@
 import http.cookiejar, json, os, subprocess, time, urllib.error, urllib.parse, urllib.request, uuid
 import lib
 from lib import Server, short
+PEM = subprocess.run(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048'], capture_output=True, text=True).stdout
+def fake(k): return PEM if 'privatekey' in k.lower().replace('_', '') else 'robot@example.com' if k.lower() == 'email' else 'fake'
 class KF:
     def __init__(s, d):
-        s.s = Server('world', env=dict(SSL_CERT_FILE=d + '/c.pem', TZ='UTC'), wrap=['unshare', '-m', 'bash', '-c', 'mount --bind "$0" /etc/hosts && mount --bind "$(dirname "$0")/resolv" "$(readlink -f /etc/resolv.conf)" && exec "$1"', d + '/hosts'])
+        s.s = Server('world', env=dict(SSL_CERT_FILE=d + '/c.pem', TZ='UTC', KILASFLOW_FILES_ROOT=d + '/files'), wrap=['unshare', '-m', 'bash', '-c', 'mount --bind "$0" /etc/hosts && mount --bind "$(dirname "$0")/resolv" "$(readlink -f /etc/resolv.conf)" && exec "$1"', d + '/hosts'])
         t = s.s.api('GET', '/credential-types'); t = t if isinstance(t, list) else t.get('items') or t.get('types'); s.types = {x['id'] if 'id' in x else x['type']: x for x in t}
         n = s.s.api('GET', '/node-types'); n = n if isinstance(n, list) else n.get('items') or n.get('nodeTypes'); s.defs = {(x['type'], str(x['version'])): x for x in n}; s.any = {x['type']: x for x in n}; s.creds = {}
     def cred(s, t):
@@ -14,8 +16,8 @@ class KF:
         f = {}
         for p in d.get('properties') or d.get('fields') or []:
             k = p['key']; l = k.lower(); v = p.get('default')
-            if v in (None, '') and (p.get('required') or l in ('apikey', 'accesstoken', 'token', 'clientid', 'clientsecret', 'user', 'password')):
-                v = 'https://cred.example.com' if 'url' in l or 'host' in l or 'domain' in l else 'fake'
+            if v in (None, '') and (p.get('required') or l in ('privatekey', 'email', 'apikey', 'accesstoken', 'token', 'clientid', 'clientsecret', 'user', 'password')):
+                v = 'https://cred.example.com' if 'url' in l or 'host' in l or 'domain' in l else fake(k)
             if v not in (None, ''): f[k] = v if isinstance(v, str) else json.dumps(v)
         try: s.creds[t] = c = s.s.cred(t, **f)
         except Exception as e: s.creds[t] = None; print('CRED-KF', t, short(str(e), 200)); return None
@@ -129,7 +131,7 @@ class N8N:
             k = p['name']; l = k.lower(); v = p.get('default')
             if k in f: continue
             if p.get('type') == 'hidden': f[k] = v; continue
-            if v in (None, '') and p.get('type') == 'string': v = 'https://cred.example.com' if 'url' in l or 'host' in l or 'domain' in l else 'fake'
+            if v in (None, '') and p.get('type') == 'string': v = 'https://cred.example.com' if 'url' in l or 'host' in l or 'domain' in l else fake(k)
             f[k] = v
         if 'OAuth2' in t: f['oauthTokenData'] = dict(access_token='at', refresh_token='rt', token_type='Bearer', expires_in=3600, scope='x')
         c, j = s.req('POST', '/rest/credentials', dict(name=t, type=t, data=f))

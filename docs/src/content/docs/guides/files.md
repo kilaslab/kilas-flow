@@ -62,10 +62,13 @@ with **Convert to File**:
 
 - **CSV, XLSX and ODS** give one item for each row. The first row names the fields, and
   every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
-  sheet is read. A date in a workbook comes as its serial number, `46054`:
-  `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it `2026-02-01`. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
+  sheet is read. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
   Semicolons or tabs between the columns are found by themselves where the first row has no
   comma. *Delimiter* sets another character. Of two columns with the same name, only the last is kept.
+- **Dates in a workbook** come as text, `2026-02-01`, or with a time `2026-02-01T09:30:00`.
+  In a step saved before 0.2.0, *Dates* is *As the workbook's number*, `46054`. Set it to
+  *As text*, or work the day out in a later step:
+  `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}`.
 - **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
   to extract.
 

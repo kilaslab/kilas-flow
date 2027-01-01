@@ -255,7 +255,7 @@ func (executor *Executor) runOne(
 			attempt.identify(step + "-" + strconv.Itoa(page))
 		}
 
-		decoded, err := executor.call(ctx, ir, attempt, built.files, request, parameters)
+		decoded, err := executor.call(ctx, ir, attempt, built.files, built.drops, request, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -341,6 +341,7 @@ func (executor *Executor) call(
 	ir workflow.IRNode,
 	attempt Request,
 	files map[string]workflow.BinaryRef,
+	drops []drop,
 	request engine.Request,
 	parameters map[string]any,
 ) (any, error) {
@@ -353,6 +354,9 @@ func (executor *Executor) call(
 	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
+	}
+	if response.StatusCode == http.StatusBadRequest && withoutRefused(&attempt, drops, contents) {
+		return executor.call(ctx, ir, attempt, files, drops, request, parameters)
 	}
 	if response.StatusCode >= 400 {
 		return nil, refusedCall(ir, attempt, response.StatusCode, parameters, contents)

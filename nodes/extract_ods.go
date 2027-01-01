@@ -34,7 +34,8 @@ const odsMaxCells = 5_000_000
 // cell comes out as its value rather than as text: a number as a number, a
 // boolean as true or false, a date as its spreadsheet serial number and a
 // time as a fraction of a day, which is what n8n's RAW Data option gives.
-func extractODSRows(memory *stepMemory, payload []byte, raw bool) (any, error) {
+// With isoDates on, a date stays the text ODS stores and a time reads 09:30:00.
+func extractODSRows(memory *stepMemory, payload []byte, raw, isoDates bool) (any, error) {
 	archive, err := openZip(memory, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: %w", err)
@@ -53,7 +54,7 @@ func extractODSRows(memory *stepMemory, payload []byte, raw bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := odsFirstTable(memory, data)
+	rows, err := odsFirstTable(memory, data, isoDates)
 	if err != nil {
 		return nil, err
 	}
@@ -71,9 +72,9 @@ func extractODSRows(memory *stepMemory, payload []byte, raw bool) (any, error) {
 
 // odsFirstTable reads the rows of the document's first table:table, with
 // each row's trailing empty cells dropped and empty rows left out.
-func odsFirstTable(memory *stepMemory, data []byte) ([][]sheetCell, error) {
+func odsFirstTable(memory *stepMemory, data []byte, isoDates bool) ([][]sheetCell, error) {
 	decoder := newPartReader(memory, data)
-	reader := odsReader{pieces: inPieces{memory: memory}}
+	reader := odsReader{pieces: inPieces{memory: memory}, isoDates: isoDates}
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -106,6 +107,7 @@ func odsFirstTable(memory *stepMemory, data []byte) ([][]sheetCell, error) {
 type odsReader struct {
 	rows       [][]sheetCell
 	seenTable  bool
+	isoDates   bool
 	pieces     inPieces
 	tableDepth int // nesting of table:table, so a table inside a cell does not end the read
 	cells      int // cells expanded so far, against odsMaxCells
@@ -285,6 +287,12 @@ func (reader *odsReader) endCell() error {
 	cell := sheetCell{text: value}
 	if reader.typedValue {
 		cell.value, cell.typed = odsTypedValue(reader.cellType, value), true
+		if reader.isoDates && (reader.cellType == "date" || reader.cellType == "time") {
+			if seconds, ok := isoDurationSeconds(value); ok && reader.cellType == "time" && seconds >= 0 && seconds < 86400 {
+				value = clockText(seconds)
+			}
+			cell = sheetCell{text: value}
+		}
 	}
 	for index := 0; index < repeat; index++ {
 		reader.row = append(reader.row, cell)

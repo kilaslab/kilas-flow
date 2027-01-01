@@ -47,6 +47,6 @@ Guide: [AI agents](/guides/ai-agents/).
 | Response format<br />`responseFormat` | options, default `autodetect`<br />Autodetect attaches a response that is not text or JSON under the binary property `data` when this server has binary storage configured, and decodes it as text otherwise. File always attaches, and says so if storage is unavailable. One of `autodetect`, `json`, `text` or `file`. |
 | Binary property<br />`outputPropertyName` | string, default `data`<br />Which binary property on the output item the response is attached to. |
 | Include response headers and status<br />`fullResponse` | boolean, default `false`<br />Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case. |
-| Follow redirects<br />`followRedirects` | boolean, default `false`<br />Off, a 3xx response is returned to the workflow as it is. On, the request follows up to the deployment's redirect ceiling. |
+| Follow redirects<br />`followRedirects` | boolean, default `false`<br />Off, a 3xx response is returned to the workflow as it is, so a link that redirects gives no file. On, the request follows up to the deployment's redirect ceiling. |
 | Never fail on HTTP error status<br />`neverError` | boolean, default `false`<br />Return 4xx and 5xx responses as items instead of failing the node. |
 | Request timeout (seconds)<br />`requestTimeoutSeconds` | number, default `30` |

@@ -1,13 +1,14 @@
 """Runs the most viewed templates on KilasFlow and on n8n against the same stand-ins, and prints where a step's output or its requests differ.
 Only ids, node types, settings' names, error texts and short values of our own stand-in data are printed."""
-import collections, glob, json, os, re, sys, time, traceback
+import collections, glob, json, os, re, sys, time, traceback, urllib.parse
 import world, tpl, engines
 from lib import short
 D = os.environ['FC_WORK']; PART, PARTS = [int(x) for x in os.environ.get('PART', '0/1').split('/')]; ONLY = set(os.environ.get('ONLY', '').split()); MAX = int(os.environ.get('MAX', '10000'))
 def load(f):
     d = json.load(open(f)); d = d.get('workflow', d); d = d.get('workflow', d); return d
 T = []
-for f in sorted(glob.glob(sys.argv[1] + '/*.json')):
+OWN = os.environ.get('OWN')
+for f in sorted(glob.glob(('own' if OWN else sys.argv[1]) + '/*.json')):
     i = os.path.basename(f)[:-5]
     if not i.isdigit() or ONLY and i not in ONLY: continue
     try: w = load(f); p = tpl.prepare(w)
@@ -23,6 +24,15 @@ hosts = set(BASE) | SRC | {'cred.example.com', 'api.openweathermap.org'} | {h fo
 print('templates', len(T), 'hosts', world.up(hosts, D))
 K = engines.KF(D); N = engines.N8N(D, os.environ['N8N_IMAGE'])
 TS = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?\s*(Z|[+-]\d\d:?\d\d)?'); ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![0-9])1[78]\d{8}(\d{3})?(?![0-9])')
+MAIL = re.compile(r'[\w.+-]+(@|%40)(?!x\.id|example)[\w-]+\.[\w.]+')
+def mask(t): return t if OWN else MAIL.sub('<mail>', str(t))
+def shape(b): return b if OWN else {k: type(v).__name__ for k, v in b.items()} if isinstance(b, dict) else type(b).__name__
+def where(u, v):
+    """two long texts from their first difference on"""
+    if isinstance(u, str) and isinstance(v, str) and len(u) + len(v) > 120:
+        i = next((i for i, (x, y) in enumerate(zip(u, v)) if x != y), min(len(u), len(v))); i = max(0, i - 12); return '@%d %r' % (i, u[i:i + 60]), '@%d %r' % (i, v[i:i + 60])
+    return short(u, 90), short(v, 90)
+def nothing(runs): return not any(trim(list(r)) for r in runs)
 def norm(v):
     if isinstance(v, str): return ID.sub('<id>', TS.sub('<t>', v))
     if isinstance(v, bool) or v is None: return v
@@ -49,7 +59,7 @@ def trim(o):
 def calls():
     with world.L: c = list(world.CALLS); world.CALLS.clear()
     return c
-def key(c): return (c['m'], c['host'], re.sub(r'/[A-Za-z0-9_%:!\'-]{20,}', '/*', c['path']))
+def key(c): return (c['m'], c['host'], mask(re.sub(r'/[A-Za-z0-9_%:!\'-]{20,}', '/*', urllib.parse.unquote(c['path']))))
 seen = collections.Counter(); tot = collections.Counter(); t0 = time.time(); LIMIT = float(os.environ.get('MINUTES', '45')) * 60
 for i, (w, info) in T:
     if time.time() - t0 > LIMIT: print('TIME is over at', i); break
@@ -80,39 +90,42 @@ for i, (w, info) in T:
         t = types[nm]; ea, eb = (a.get('errs') or {}).get(nm), (b.get('errs') or {}).get(nm); lines = []
         sub = any(k != 'main' for k in (w['connections'].get(nm) or {}))          # a model, a tool: its own output has another shape
         if nm not in a['nodes']: lines.append('not run here' + (', n8n ran it with error %s' % short(eb, 150) if eb else ''))
-        elif nm not in b['nodes']: lines.append('ran only here')
+        elif nm not in b['nodes']:
+            if nothing(a['nodes'][nm]): continue          # entered in the run, and nothing came out
+            lines.append('ran only here, with %s items' % sum(len(o) for r in a['nodes'][nm] for o in r))
         elif bool(ea) != bool(eb): lines.append('error here: %s | n8n: %s' % (short(ea, 260), short(eb, 260)))
         elif not ea and not sub:
             ra, rb = a['nodes'][nm], b['nodes'][nm]
             if len(ra) != len(rb): lines.append('ran %d times, n8n %d' % (len(ra), len(rb)))
             for x, y in list(zip(ra, rb))[:3]:
                 for p, kind, u, v in diff(trim(x), trim(y)):
-                    l = '%s %s ours=%s n8n=%s' % (re.sub(r'^(\[\])+', '', p), kind, short(u, 90), short(v, 90))
+                    l = '%s %s ours=%s n8n=%s' % ((re.sub(r'^(\[\])+', '', p), kind) + tuple(mask(z) for z in where(u, v)))
                     if l not in lines: lines.append(l)
         if lines:
             k = (t, tuple(re.sub(r'ours=.*', '', l)[:60] for l in lines[:3])); seen[k] += 1
             tot['differs ' + t.split('@')[0]] += 1
-            if seen[k] <= 3:
-                print('  DIFF', t, '(after an earlier difference)' if stop else ''); [print('     ', l) for l in lines[:10]]
+            if seen[k] <= (999 if OWN else 3):
+                print('  DIFF', t, json.dumps({x['name']: x['parameters'] for x in w['nodes']}.get(nm), ensure_ascii=False)[:420] if OWN else '', '(after an earlier difference)' if stop else ''); [print('     ', l) for l in lines[:10]]
             stop = True
     ca, cb = a['calls'], b['calls']; A, B = collections.defaultdict(list), collections.defaultdict(list)
     [A[key(c)].append(c) for c in ca]; [B[key(c)].append(c) for c in cb]
     for k in B:
-        if 'token' in k[2] or k[1] in ('sheets.googleapis.com',): continue
+        if 'token' in k[2] or k[1] in ('sheets.googleapis.com',) or k[2].endswith(('/about', '/v1.0/me')): continue
         if k not in A:
             s = ('call', k[0], k[1], re.sub(r'\d+', '#', k[2])[:60]); seen[s] += 1
-            if seen[s] <= 2: print('  CALL only n8n', *k, short(B[k][0]['body'], 200), B[k][0]['q'] and short(B[k][0]['q'], 200))
+            if seen[s] <= 2: print('  CALL only n8n', *k, short(shape(B[k][0]['body']), 200), sorted(B[k][0]['q']))
         else:
             for x, y in list(zip(A[k], B[k]))[:2]:
-                d = diff(x['body'], y['body'], 'body') + diff(x['q'], y['q'], 'query')
+                low = lambda q: {k.lower(): v for k, v in q.items()}
+                d = [z for z in diff(x['body'], y['body'], 'body') + diff(low(x['q']), low(y['q']), 'query') if z[0] not in ('body.disable_web_page_preview',) and z[3] not in ([], {}, '') ]
                 d = [z for z in d if not re.search(r'\.(model|stream|stream_options|temperature|max_tokens|tools|messages|system|user|appendAttribution)\b', z[0])] if k[1] in ('api.openai.com', 'api.anthropic.com', 'openrouter.ai', 'generativelanguage.googleapis.com') else d
                 if d:
                     s = ('body', k[1], re.sub(r'\d+', '#', k[2])[:60], tuple(z[0][:40] + z[1] for z in d[:3])); seen[s] += 1
-                    if seen[s] <= 2: print('  BODY', *k); [print('      %s %s ours=%s n8n=%s' % (z[0], z[1], short(z[2], 120), short(z[3], 120))) for z in d[:6]]
+                    if seen[s] <= 2: print('  BODY', *k); [print('      %s %s ours=%s n8n=%s' % ((z[0], z[1]) + tuple(mask(t) for t in where(z[2], z[3])))) for z in d[:6]]
     for k in A:
-        if k not in B and 'token' not in k[2] and k[1] != 'sheets.googleapis.com':
+        if k not in B and 'token' not in k[2] and k[1] != 'sheets.googleapis.com' and not k[2].endswith(('/about', '/v1.0/me', '/calendars/primary')):
             s = ('ourcall', k[0], k[1], re.sub(r'\d+', '#', k[2])[:60]); seen[s] += 1
-            if seen[s] <= 2: print('  CALL only here', *k, short(A[k][0]['body'], 200), A[k][0]['code'])
+            if seen[s] <= 2: print('  CALL only here', *k, short(shape(A[k][0]['body']), 200), A[k][0]['code'])
     sys.stdout.flush()
 print('SUMMARY'); [print('  ', v, k) for k, v in tot.most_common()]
 print('REPEATED'); [print('  ', v, short(str(k), 260)) for k, v in seen.most_common(150) if v > 1]

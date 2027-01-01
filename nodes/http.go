@@ -335,8 +335,8 @@ func httpRequestNode() node.Definition {
 				Description: "Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case.",
 			},
 			{
-				Key: "followRedirects", Label: "Follow redirects", Kind: node.PropertyBoolean, Default: false,
-				Description: "Off, a 3xx response is returned to the workflow as it is. On, the request follows up to " +
+				Key: "followRedirects", Label: "Follow redirects", Kind: node.PropertyBoolean, Default: false, Initial: true,
+				Description: "Off, a 3xx response is returned to the workflow as it is, so a link that redirects gives no file. On, the request follows up to " +
 					"the deployment's redirect ceiling.",
 			},
 			{
