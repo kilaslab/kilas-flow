@@ -2872,7 +2872,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if !call.Wait {
 		return WorkflowCallResult{ExecutionID: record.ID}, nil
 	}
-	items := terminalItems(result.Output)
+	ended := result.Output
+	if len(ended) == 0 {
+		ended = lastOutput(result.NodeRuns)
+	}
+	items := terminalItems(ended)
 	if err := service.shareFiles(parent.TenantID, record.ID, parent.ID, items); err != nil {
 		return WorkflowCallResult{ExecutionID: record.ID}, err
 	}
@@ -3121,6 +3125,17 @@ func itemsJSON(items []workflow.Item) []any {
 		rendered = append(rendered, json)
 	}
 	return rendered
+}
+
+// lastOutput is what a run without an end put out last: every node of it leads on, as
+// when its last one is a Loop Over Items with nothing connected to done.
+func lastOutput(runs []NodeRun) map[string]workflow.NodeOutput {
+	for index := len(runs) - 1; index >= 0; index-- {
+		if !runs[index].Skipped {
+			return map[string]workflow.NodeOutput{runs[index].NodeID: runs[index].Output}
+		}
+	}
+	return nil
 }
 
 // terminalItems flattens a child's output into the items the caller receives.

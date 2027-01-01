@@ -206,6 +206,27 @@ func TestASubWorkflowRunsAndReturnsItsItems(t *testing.T) {
 	}
 }
 
+// A called workflow that ends in a Loop Over Items returns what left by done, though
+// nothing is connected to it. It returned nothing, and the caller's branch ended.
+func TestASubWorkflowThatEndsInALoopReturnsItsItems(t *testing.T) {
+	setup := newComposition(t)
+	document := subworkflow("Loops", "stamped")
+	document.Nodes = append(document.Nodes, workflow.Node{ID: "loop", Name: "Loop", Type: nodes.LoopNodeType, TypeVersion: workflow.V(1)},
+		codeStep("split", "Split", "return [{ json: { n: 1 } }, { json: { n: 2 } }]"))
+	document.Connections = []workflow.Connection{
+		mainEdge("c1", "start", "main", "split"), mainEdge("c2", "split", "main", "loop"),
+		mainEdge("c3", "loop", "loop", "set"), mainEdge("c4", "set", "main", "loop"),
+	}
+	record := setup.runManual(t, setup.activate(t, setup.tenant, caller("Parent", setup.activate(t, setup.tenant, document), nil)), `{}`)
+	var outputs map[string][][]workflow.Item
+	if err := json.Unmarshal(record.Output, &outputs); err != nil {
+		t.Fatalf("decode parent output: %v", err)
+	}
+	if items := outputs["call"]; len(items) != 1 || len(items[0]) != 2 || items[0][1].JSON["n"] != 2.0 || items[0][1].JSON["stamp"] != "stamped" {
+		t.Fatalf("parent output = %s, %s, want both stamped items", record.Output, record.Error)
+	}
+}
+
 // A server may have as few places for runs as its owner likes. Runs that each wait
 // for the workflow they call fill them, and what they wait for works all the same.
 func TestCallersThatFillEveryPlaceDoNotWaitForEachOther(t *testing.T) {
