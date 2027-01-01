@@ -74,6 +74,8 @@ type memoryStore struct {
 	saveRows   func(context.Context, []execution.NodeRun) error
 	checkpoint func(uint) error
 	putBack    func(execution.Record) error
+	// isBack is told of a run that is in the queue again, before its worker knows.
+	isBack func(id string)
 	// inputs counts those that were read apart from the run they are of, and noInput
 	// is how many of these reads fail first.
 	inputs, noInput atomic.Int64
@@ -113,7 +115,11 @@ func (store *memoryStore) PutBack(ctx context.Context, tenant repository.TenantS
 			return false, err
 		}
 	}
-	return store.GORMExecutionStore.PutBack(ctx, tenant, record)
+	back, err := store.GORMExecutionStore.PutBack(ctx, tenant, record)
+	if back && store.isBack != nil {
+		store.isBack(record.ID)
+	}
+	return back, err
 }
 
 func (store *memoryStore) LoadData(ctx context.Context, tenant repository.TenantScope, id, nodeRunID string, text repository.RunData, size int64) ([]byte, error) {

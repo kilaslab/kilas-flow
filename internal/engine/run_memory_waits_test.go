@@ -428,6 +428,24 @@ func (setup *limited) queueWith(t *testing.T, workflowID string, input json.RawM
 	return record.ID
 }
 
+// stands says what every run and the memory are at, for a test that gives up.
+func (setup *limited) stands() string {
+	var rows []struct {
+		ID, Status, LeaseOwner string
+		StartedAt              time.Time
+		LeaseExpiresAt         *time.Time
+		ReclaimCount           int64
+	}
+	if err := setup.db.Table("executions").Order("started_at, id").Find(&rows).Error; err != nil {
+		return err.Error()
+	}
+	said := fmt.Sprintf("at %s, %d KB of memory are taken. %s", time.Now().UTC().Format(time.TimeOnly), setup.pool.Taken()>>10, setup.service.StandsForTest())
+	for _, row := range rows {
+		said += fmt.Sprintf("\n%s %s, since %s, lease %q until %v, taken over %d times", row.ID, row.Status, row.StartedAt.UTC().Format(time.TimeOnly), row.LeaseOwner, row.LeaseExpiresAt, row.ReclaimCount)
+	}
+	return said
+}
+
 // worksUntil works off the queue until all the runs have a status, going back to it for
 // those that were put back.
 func (setup *limited) worksUntil(t *testing.T, workers int, runs []string, want execution.Status) {
@@ -439,8 +457,8 @@ func (setup *limited) worksUntil(t *testing.T, workers int, runs []string, want 
 			if record.Status == want {
 				break
 			}
-			if ended(record) || time.Since(began) > time.Minute {
-				t.Fatalf("the run is %s with %s, want %s", record.Status, record.Error, want)
+			if ended(record) || time.Since(began) > 20*time.Second {
+				t.Fatalf("the run is %s with %s, want %s; %s", record.Status, record.Error, want, setup.stands())
 			}
 			setup.together(t, workers)
 			time.Sleep(5 * time.Millisecond)
@@ -483,6 +501,57 @@ func TestRunsThatGoOnAskForWhatTheirDataTakes(t *testing.T) {
 	if most.Load() != 1 {
 		t.Errorf("%d runs went on at once, and there is room for one", most.Load())
 	}
+	setup.idle(t)
+}
+
+// A run that was put back can be another worker's before the one that did so waits for
+// its room. The room is told to nobody then, and the next that waits has it.
+func TestRoomForARunThatBeganMeanwhileIsTheNextOnes(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Large", "pause test.pause", "after test.little"))
+	_, text := largeInput(30_000)
+	// Each run says that it is in its step, and is let go on by the test.
+	inside, goOn := make(chan struct{}), make(chan struct{})
+	setup.between = func(context.Context) error {
+		inside <- struct{}{}
+		<-goOn
+		return nil
+	}
+	var workers sync.WaitGroup
+	work := func() {
+		workers.Go(func() {
+			if _, err := setup.service.RunOnce(t.Context()); err != nil {
+				t.Errorf("RunOnce() error = %v", err)
+			}
+		})
+	}
+	first, second := setup.queueWith(t, id, text), setup.queueWith(t, id, text)
+	work()
+	<-inside
+	setup.store.isBack = func(run string) {
+		setup.store.isBack = nil
+		if run != second {
+			t.Errorf("run %s was put back, want the second", run)
+		}
+		goOn <- struct{}{}
+		setup.until(t, first, ended)
+		work()
+		<-inside
+	}
+	if _, err := setup.service.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	third := setup.queueWith(t, id, text)
+	if _, err := setup.service.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if record := setup.read(t, third); record.Status != execution.StatusQueued {
+		t.Fatalf("the third run is %s, and the second has the memory", record.Status)
+	}
+	setup.between = nil
+	goOn <- struct{}{}
+	workers.Wait()
+	setup.worksUntil(t, 1, []string{second, third}, execution.StatusSucceeded)
 	setup.idle(t)
 }
 
