@@ -113,7 +113,7 @@
   "workflows_import_title": "Import from n8n",
   "workflows_imported_title": "Imported {name}",
   "workflows_import_result_description": "What the file became. Read the report, re-point any webhooks, then open the workflow.",
-  "workflows_import_description": "Bring an n8n workflow export. Unsupported nodes arrive as visible placeholders, never silent remaps.",
+  "workflows_import_description": "Bring one workflow, or a whole n8n export: several files, or one file with every workflow. Nodes KilasFlow doesn't have arrive as visible placeholders.",
   "workflows_import_another": "Import another",
   "workflows_open_in_editor": "Open in the editor",
   "workflows_export_file": "Export file",
@@ -305,5 +305,110 @@
   "workflows_bulk_deleted_toast": "Deleted {count} workflows",
   "workflows_run_stopped": "Run stopped.",
   "workflows_editor_code_failed": "The connection dropped while the editor was loading.",
-  "workflows_trigger_failing": "Trigger failing"
+  "workflows_trigger_failing": "Trigger failing",
+  "workflows_several_description": "What each workflow becomes. Nothing is saved until you import.",
+  "workflows_several_done_title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Imported 1 workflow",
+        "countPlural=other": "Imported {count} workflows"
+      }
+    }
+  ],
+  "workflows_several_done_description": "Each one is a draft, connected to the others it calls. None is active yet. Start at the top.",
+  "workflows_several_reading": "Reading the export…",
+  "workflows_several_working": "Working…",
+  "workflows_several_count_importable": "Can be imported",
+  "workflows_several_count_imported": "Imported",
+  "workflows_several_count_blocked": "With something to fix",
+  "workflows_several_count_failed": "Can't be read",
+  "workflows_several_count_skipped": "Left out",
+  "workflows_several_credentials": "Credentials · {count}",
+  "workflows_several_credentials_hint": "An export holds no secrets. Create these here first: one with the same name is attached for you, or pick another.",
+  "workflows_several_credentials_done_hint": "Create the ones that are missing, then attach them from the report of each workflow.",
+  "workflows_several_open_credentials": "Open Credentials",
+  "workflows_several_check_again": "Check again",
+  "workflows_several_credential_later": "Attach later",
+  "workflows_several_used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "used in 1 node",
+        "countPlural=other": "used in {count} nodes"
+      }
+    }
+  ],
+  "workflows_several_attached": "Attached",
+  "workflows_several_to_attach": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 node waits",
+        "countPlural=other": "{count} nodes wait"
+      }
+    }
+  ],
+  "workflows_several_no_type": "No such type here",
+  "workflows_several_nodes": "Nodes to replace · {count}",
+  "workflows_several_nodes_hint": "KilasFlow has no node for these. They come along as placeholders that keep their settings.",
+  "workflows_several_missing": "Called, but not imported · {count}",
+  "workflows_several_missing_hint": "Add them to the import, or pick another workflow in the node that calls them.",
+  "workflows_several_workflows": "Workflows · {count}",
+  "workflows_several_include_archived": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Import the 1 that is archived in n8n too",
+        "countPlural=other": "Import the {count} that are archived in n8n too"
+      }
+    }
+  ],
+  "workflows_several_failed": "Can't be read",
+  "workflows_several_skipped": "Left out",
+  "workflows_several_to_fix": "{count} to fix",
+  "workflows_several_ready": "Nothing to fix",
+  "workflows_several_active_in_n8n": "Active in n8n",
+  "workflows_several_name_taken": "You already have a workflow with this name",
+  "workflows_several_details": "Report",
+  "workflows_several_back": "Back",
+  "workflows_several_submit": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Import 1 workflow",
+        "countPlural=other": "Import {count} workflows"
+      }
+    }
+  ]
 }

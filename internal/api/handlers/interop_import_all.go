@@ -87,6 +87,7 @@ type ImportAllWorkflow struct {
 	Reason        string `json:"reason,omitempty" doc:"Why it failed or was skipped, or what is wrong beside its issues"`
 	WorkflowID    string `json:"workflowId,omitempty" doc:"The KilasFlow workflow it became"`
 	ActiveInN8N   bool   `json:"activeInN8n" doc:"Whether it was active in n8n. An import activates nothing"`
+	Archived      bool   `json:"archived" doc:"Whether it is archived in n8n"`
 	NameTaken     bool   `json:"nameTaken" doc:"Whether the workspace had a workflow of this name already"`
 	Blocking      int    `json:"blocking"`
 	Lossy         int    `json:"lossy"`
@@ -324,7 +325,7 @@ func splitImportFiles(files []ImportFile) ([]importItem, error) {
 		}
 		for _, source := range found {
 			items = append(items, importItem{file: file.Name, source: source, report: ImportAllWorkflow{
-				File: file.Name, N8NWorkflowID: source.ID, Name: source.Name, ActiveInN8N: source.Active,
+				File: file.Name, N8NWorkflowID: source.ID, Name: source.Name, ActiveInN8N: source.Active, Archived: source.Archived,
 				Issues: []n8n.ImportIssue{}, Webhooks: []WebhookRouteResource{},
 			}})
 		}
@@ -343,7 +344,7 @@ func (item *importItem) skip(reason string) {
 func (item *importItem) fail(err error) {
 	item.id, item.source.Payload = "", nil
 	item.report = ImportAllWorkflow{
-		File: item.file, N8NWorkflowID: item.source.ID, Name: item.source.Name, ActiveInN8N: item.source.Active,
+		File: item.file, N8NWorkflowID: item.source.ID, Name: item.source.Name, ActiveInN8N: item.source.Active, Archived: item.source.Archived,
 		Status: failedStatus, Reason: failureReason(err),
 		Issues: []n8n.ImportIssue{}, Webhooks: []WebhookRouteResource{},
 	}

@@ -9,11 +9,15 @@
  * of its own and its `workflow` is an object; anything else goes to the
  * importer unchanged, so the importer still judges what it is given.
  *
+ * A list of one workflow, as n8n's own export command writes it, is that
+ * workflow.
+ *
  * The template's name is kept for a workflow that has none of its own, so a
  * template imports under its title instead of "Imported workflow".
  */
 export function unwrapTemplate(value: unknown): { workflow: unknown; name: string | null } {
-	let current = value;
+	// `n8n export:workflow --id` writes a list, of one.
+	let current = Array.isArray(value) && value.length === 1 ? value[0] : value;
 	let name: string | null = null;
 	for (let depth = 0; depth < MAX_DEPTH && isEnvelope(current); depth++) {
 		if (typeof current.name === 'string' && current.name.trim() !== '') name = current.name.trim();

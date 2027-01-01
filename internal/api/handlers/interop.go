@@ -35,7 +35,10 @@ type ImportedWorkflowResource struct {
 // WebhookRouteResource is one trigger's public address.
 type WebhookRouteResource struct {
 	NodeID string `json:"nodeId"`
-	Method string `json:"method"`
+	// NodeName is set in the answer to an import, which doesn't carry every
+	// document it saved.
+	NodeName string `json:"nodeName,omitempty" doc:"The trigger's name, in the answer to an import"`
+	Method   string `json:"method"`
 	// Path is what the source workflow called this endpoint, kept as a label
 	// so the author can recognise it.
 	Path string `json:"path"`
@@ -312,6 +315,13 @@ func (handler *Interop) saveImported(ctx context.Context, skills string, documen
 		webhooks, err = webhookRouteResources(ctx, handler.workflows, tenant, routes)
 		if err != nil {
 			return stored, nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
+		}
+		for index := range webhooks {
+			for _, node := range document.Nodes {
+				if node.ID == webhooks[index].NodeID {
+					webhooks[index].NodeName = node.Name
+				}
+			}
 		}
 	}
 	return stored, webhooks, nil

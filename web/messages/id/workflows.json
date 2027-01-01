@@ -113,7 +113,7 @@
   "workflows_import_title": "Impor dari n8n",
   "workflows_imported_title": "{name} diimpor",
   "workflows_import_result_description": "Hasil dari file ini. Baca laporannya, arahkan ulang webhook, lalu buka otomasinya.",
-  "workflows_import_description": "Bawa ekspor otomasi n8n. Node yang tidak didukung datang sebagai placeholder yang terlihat, bukan pemetaan diam-diam.",
+  "workflows_import_description": "Bawa satu otomasi, atau seluruh ekspor n8n: beberapa file, atau satu file berisi semua otomasi. Node yang belum ada di KilasFlow datang sebagai placeholder yang terlihat.",
   "workflows_import_another": "Impor lagi",
   "workflows_open_in_editor": "Buka di editor",
   "workflows_export_file": "File ekspor",
@@ -304,5 +304,105 @@
   "workflows_bulk_deleted_toast": "{count} otomasi dihapus",
   "workflows_run_stopped": "Eksekusi dihentikan.",
   "workflows_editor_code_failed": "Koneksi terputus saat editor dimuat.",
-  "workflows_trigger_failing": "Trigger gagal"
+  "workflows_trigger_failing": "Trigger gagal",
+  "workflows_several_description": "Ini hasil tiap otomasi. Belum ada yang disimpan sampai kamu mengimpornya.",
+  "workflows_several_done_title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "{count} workflow diimpor"
+      }
+    }
+  ],
+  "workflows_several_done_description": "Semuanya draf dan sudah tersambung ke otomasi yang dipanggilnya. Belum ada yang aktif. Mulai dari yang paling atas.",
+  "workflows_several_reading": "Membaca file ekspor…",
+  "workflows_several_working": "Memproses…",
+  "workflows_several_count_importable": "Bisa diimpor",
+  "workflows_several_count_imported": "Diimpor",
+  "workflows_several_count_blocked": "Ada yang perlu dibenahi",
+  "workflows_several_count_failed": "Tidak terbaca",
+  "workflows_several_count_skipped": "Dilewati",
+  "workflows_several_credentials": "Credential · {count}",
+  "workflows_several_credentials_hint": "File ekspor tidak berisi rahasia. Buat dulu credential-nya di sini: yang namanya sama langsung dipasang, atau pilih yang lain.",
+  "workflows_several_credentials_done_hint": "Buat yang belum ada, lalu pasang dari laporan tiap otomasi.",
+  "workflows_several_open_credentials": "Buka Credential",
+  "workflows_several_check_again": "Cek lagi",
+  "workflows_several_credential_later": "Pasang nanti",
+  "workflows_several_used_by": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "dipakai di {count} node"
+      }
+    }
+  ],
+  "workflows_several_attached": "Terpasang",
+  "workflows_several_to_attach": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "{count} node menunggu"
+      }
+    }
+  ],
+  "workflows_several_no_type": "Jenis ini belum ada",
+  "workflows_several_nodes": "Node yang perlu diganti · {count}",
+  "workflows_several_nodes_hint": "KilasFlow belum punya node ini. Node tetap ikut sebagai placeholder, lengkap dengan pengaturannya.",
+  "workflows_several_missing": "Dipanggil, tapi tidak diimpor · {count}",
+  "workflows_several_missing_hint": "Ikutkan dalam impor, atau pilih otomasi lain di node yang memanggilnya.",
+  "workflows_several_workflows": "Otomasi · {count}",
+  "workflows_several_include_archived": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "Impor juga {count} workflow yang diarsipkan di n8n"
+      }
+    }
+  ],
+  "workflows_several_failed": "Tidak terbaca",
+  "workflows_several_skipped": "Dilewati",
+  "workflows_several_to_fix": "{count} perlu dibenahi",
+  "workflows_several_ready": "Siap",
+  "workflows_several_active_in_n8n": "Aktif di n8n",
+  "workflows_several_name_taken": "Sudah ada otomasi dengan nama ini",
+  "workflows_several_details": "Laporan",
+  "workflows_several_back": "Kembali",
+  "workflows_several_submit": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=other": "Impor {count} workflow"
+      }
+    }
+  ]
 }

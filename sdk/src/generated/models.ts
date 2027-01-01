@@ -2393,6 +2393,8 @@ export const ImportAllWorkflowStatus = {
 export interface WebhookRouteResource {
   method: string;
   nodeId: string;
+  /** The trigger's name, in the answer to an import */
+  nodeName?: string;
   path: string;
   url: string;
 }
@@ -2400,6 +2402,8 @@ export interface WebhookRouteResource {
 export interface ImportAllWorkflow {
   /** Whether it was active in n8n. An import activates nothing */
   activeInN8n: boolean;
+  /** Whether it is archived in n8n */
+  archived: boolean;
   blocking: number;
   dropped: number;
   file?: string;
