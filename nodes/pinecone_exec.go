@@ -491,31 +491,69 @@ func (executor *VectorStorePineconeExecutor) Execute(ctx context.Context, ir wor
 	switch mode {
 	case VectorModeGetMany:
 		return executor.search(ctx, ir, input, request)
-	case VectorModeInsert, VectorModeRetrieve, VectorModeRetrieveAsTool:
+	case VectorModeRetrieve, VectorModeRetrieveAsTool:
+		// This node also reads a {{ }} that an import left as text.
+		ir.Parameters, _ = templateStringsAsExpressions(ir.Parameters).(map[string]any)
+		if holdsExpression(ir.Parameters) || portsReadItem(input) {
+			kind, _ := storeDescriptorKind(ir.Parameters)
+			return writtenSubNode(ctx, ir, kind, input)
+		}
+		return executor.describe(ctx, ir, input, request)
+	case VectorModeInsert:
 	default:
 		return nil, fmt.Errorf("node %q: the Pinecone store has no %q mode; it inserts, gets many, retrieves and retrieves as a tool", ir.Name, mode)
 	}
-	first := workflow.Item{}
-	if items := input["main"]; len(items) > 0 {
-		first = items[0]
+	ir.Parameters, _ = templateStringsAsExpressions(ir.Parameters).(map[string]any)
+	items, given, known := storeItems(input, request)
+	if !known {
+		if err := readsUnknownItem(ir, input); err != nil {
+			return nil, err
+		}
 	}
-	resolved, err := resolveGoogleIR(ir, first, input, request, 0)
+	scopeOf := func(index int) expression.Context { return expressionContext(items[index], given, request, index) }
+	read := func(index int) (workflow.IRNode, error) {
+		resolved, err := resolveGoogleIR(ir, items[index], given, request, index)
+		if err != nil {
+			return ir, err
+		}
+		return resolved, namesItsStore(ir, resolved, scopeOf(index))
+	}
+	resolved, err := read(0)
 	if err != nil {
+		return nil, err
+	}
+	if err := oneStore(ir, resolved, len(items), read); err != nil {
 		return nil, err
 	}
 	config := pineconeConfigFrom(resolved.Parameters, false)
 	if config.err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, config.err)
 	}
-	switch mode {
+	input, err = oneEmbedding(ir, input, len(items), func(index int, input workflow.NodeInput) (workflow.NodeInput, error) {
+		return subNodeReader{request: request}.readPorts(ctx, input, scopeOf(index))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return executor.insert(ctx, resolved, config, input, request)
+}
+
+// describe hands the store on, in the modes in which it is a sub-node. Every
+// parameter is a value.
+func (executor *VectorStorePineconeExecutor) describe(_ context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+	config := pineconeConfigFrom(ir.Parameters, false)
+	if config.err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, config.err)
+	}
+	fields := executor.sourceFields(ir, config, input)
+	switch mode := vectorStoreModeOf(ir.Parameters); mode {
 	case VectorModeRetrieve:
-		return retrieveDescriptor(resolved, input, executor.sourceFields(resolved, config, input))
+		return retrieveDescriptor(ir, input, fields)
 	case VectorModeRetrieveAsTool:
-		fields := executor.sourceFields(resolved, config, input)
 		if fields["embeddings"] == nil {
 			return nil, fmt.Errorf("node %q: connect an Embeddings sub-node to the embedding port; the store cannot be queried without one", ir.Name)
 		}
-		if err := withStoreReranker(resolved, input, fields); err != nil {
+		if err := withStoreReranker(ir, input, fields); err != nil {
 			return nil, err
 		}
 		name := config.toolName
@@ -532,7 +570,7 @@ func (executor *VectorStorePineconeExecutor) Execute(ctx context.Context, ir wor
 		fields["topK"] = config.topK
 		return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: fields}}}}, nil
 	default:
-		return executor.insert(ctx, resolved, config, input, request)
+		return nil, fmt.Errorf("node %q: in %q mode the Pinecone store is no sub-node", ir.Name, mode)
 	}
 }
 
@@ -653,24 +691,26 @@ func (executor *VectorStorePineconeExecutor) insert(ctx context.Context, ir work
 // parameters resolved, and one output item per match in the document shape
 // n8n's load mode returns.
 func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	descriptor := embeddingsDescriptorOf(input["embedding"])
-	if descriptor == nil {
+	if embeddingsDescriptorOf(input["embedding"]) == nil {
 		return nil, fmt.Errorf("node %q: connect an Embeddings sub-node to the embedding port; the query cannot be embedded without one", ir.Name)
 	}
-	reranker, err := storeReranker(ir, input)
-	if err != nil {
+	if _, err := storeReranker(ir, input); err != nil {
 		return nil, err
 	}
+	ir.Parameters, _ = templateStringsAsExpressions(ir.Parameters).(map[string]any)
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
 	}
 	var session *pineconeSession
 	described := map[string]pineconeIndex{}
-	output := []workflow.Item{}
+	output, ends := []workflow.Item{}, make([]int, 0, len(items))
 	for position, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, position)
 		if err != nil {
+			return nil, err
+		}
+		if err := namesItsStore(ir, resolved, expressionContext(item, input, request, position)); err != nil {
 			return nil, err
 		}
 		config := pineconeConfigFrom(resolved.Parameters, false)
@@ -698,7 +738,15 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 			}
 			described[config.index] = index
 		}
-		vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
+		connected, err := subNodeReader{request: request}.readPorts(ctx, input, expressionContext(item, input, request, position))
+		if err != nil {
+			return nil, err
+		}
+		reranker, err := storeReranker(ir, connected)
+		if err != nil {
+			return nil, err
+		}
+		vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, embeddingsDescriptorOf(connected["embedding"]), request, queryText)
 		if err != nil {
 			return nil, err
 		}
@@ -720,7 +768,9 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 			return nil, err
 		}
 		output = append(output, found...)
+		ends = append(ends, len(output))
 	}
+	workflow.PairMade(ir.ID, items, output, ends)
 	return workflow.NodeOutput{output}, nil
 }
 

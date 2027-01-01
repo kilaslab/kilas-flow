@@ -111,6 +111,15 @@ var indonesianPageWords = map[string]string{
 	"No active workflow answers this address. The link may be wrong, or the workflow behind it is switched off.": "Tidak ada otomasi aktif di alamat ini. Tautannya mungkin salah, atau otomasinya sedang dimatikan.",
 	"Not available just now":                                "Belum bisa dibuka",
 	"This page could not be opened. Try again in a moment.": "Halaman ini belum bisa dibuka. Coba lagi sebentar lagi.",
+	"Received":                            "Sudah diterima",
+	"Thank you. You can close this page.": "Terima kasih. Halaman ini bisa ditutup.",
+	"Already received":                    "Sudah pernah diterima",
+	"This link was used before and works only once. There is nothing left to do.": "Tautan ini sudah dipakai dan hanya berlaku sekali. Tidak ada lagi yang perlu dilakukan.",
+	"Nothing waits for this link any more.":                                       "Tautan ini sudah tidak ditunggu lagi.",
+	"This link does not work":                                                     "Tautan ini tidak berfungsi",
+	"It may be incomplete. Copy the whole link and try again.":                    "Mungkin terpotong. Salin seluruh tautannya, lalu coba lagi.",
+	"Not a link to open":                                                          "Bukan tautan untuk dibuka",
+	"A program uses this address. Opening it here does nothing.":                  "Alamat ini dipakai oleh program. Membukanya di sini tidak berpengaruh apa-apa.",
 }
 
 // pageWord is one of the server's own words in the page's language. A text
@@ -192,6 +201,30 @@ func writeAnswer(w http.ResponseWriter, r *http.Request, status int, title, mess
 		line = "This message was sent automatically with KilasFlow."
 	}
 	writePage(w, status, renderMessageWithLine(pageLanguage(r), title, message, line))
+}
+
+// PageNotice is a page that only tells, for addresses outside this package that somebody
+// may open in a browser.
+type PageNotice struct{ title, message string }
+
+// What a resume URL tells. None of it says anything of the run.
+var (
+	NoticeReceived        = PageNotice{"Received", "Thank you. You can close this page."}
+	NoticeLinkUsed        = PageNotice{"Already received", "This link was used before and works only once. There is nothing left to do."}
+	NoticeLinkOver        = PageNotice{"No longer waiting", "Nothing waits for this link any more."}
+	NoticeLinkUnknown     = PageNotice{"This link does not work", "It may be incomplete. Copy the whole link and try again."}
+	NoticeLinkForPrograms = PageNotice{"Not a link to open", "A program uses this address. Opening it here does nothing."}
+	NoticeTryAgain        = PageNotice{"Not available just now", "This page could not be opened. Try again in a moment."}
+)
+
+// WriteNotice answers a browser with a page and reports whether it did. A program is for
+// the caller to answer.
+func WriteNotice(w http.ResponseWriter, r *http.Request, status int, notice PageNotice) bool {
+	if !wantsPage(r) {
+		return false
+	}
+	writeMessage(w, r, status, notice.title, notice.message, false)
+	return true
 }
 
 // pageStyles is inline because the page has to work on a server that serves no

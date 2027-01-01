@@ -8,6 +8,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // expressionDiagnostics reports the expressions in a document that cannot do
@@ -82,7 +83,11 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 				diagnostics = append(diagnostics, issue(site.Err.Error()))
 				continue
 			}
-			for _, name := range site.Unresolved {
+			unresolved := site.Unresolved
+			if key, _ := site.Path[0].(string); !nodes.ReadsPages(candidate.Type, key) {
+				unresolved = append(unresolved, site.PageNames...)
+			}
+			for _, name := range unresolved {
 				found := issue(name.Reason)
 				if name.Always {
 					diagnostics = append(diagnostics, found)

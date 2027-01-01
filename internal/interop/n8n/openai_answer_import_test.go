@@ -41,3 +41,28 @@ func TestAnImportedOpenAIStepAnswersWhereN8NDoes(t *testing.T) {
 		t.Errorf("the export holds %#v", back)
 	}
 }
+
+// n8n runs these steps, and here they refused the whole workflow: the editor
+// leaves an empty message row behind, and n8n's default question and the first
+// versions' model are not in its file.
+func TestAnImportedOpenAIStepRunsWithWhatN8NLeavesOut(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		version    float64
+		parameters string
+		key        string
+		want       any
+	}{
+		{1.8, `{"modelId":{"__rl":true,"mode":"list","value":"gpt-4o"},"messages":{"values":[{"content":""},{"content":"hi"},{"role":"system"}]}}`,
+			"messages", map[string]any{"messageValues": []any{map[string]any{"content": "hi"}}}},
+		{1.8, `{"resource":"image","operation":"analyze","modelId":{"__rl":true,"mode":"list","value":"gpt-4o"},"imageUrls":"https://a.example/1.png"}`,
+			"text", "Describe what is in this image."},
+		{1.3, `{"resource":"image","operation":"analyze","inputType":"base64"}`,
+			"modelId", map[string]any{"__rl": true, "mode": "list", "value": "gpt-4o"}},
+	} {
+		imported, _ := importOne(t, "@n8n/n8n-nodes-langchain.openAi", test.version, test.parameters)
+		if got := imported.Parameters[test.key]; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: %s = %#v, want %#v", test.parameters, test.key, got, test.want)
+		}
+	}
+}

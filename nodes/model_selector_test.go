@@ -53,6 +53,11 @@ func (graph *agentGraph) customers(plans ...string) *agentGraph {
 	for _, plan := range plans {
 		rows = append(rows, map[string]any{"plan": plan, "chatInput": "I am on " + plan})
 	}
+	return graph.items(rows...)
+}
+
+// items makes the root answer one item for each row.
+func (graph *agentGraph) items(rows ...any) *agentGraph {
 	raw, _ := json.Marshal(map[string]any{"rows": rows})
 	graph.document.Nodes = append(graph.document.Nodes,
 		workflow.Node{ID: "customers", Name: "Customers", Type: "kilasflow.set", TypeVersion: workflow.V(1), Parameters: map[string]any{"mode": "raw", "include": "none", "jsonOutput": string(raw)}},

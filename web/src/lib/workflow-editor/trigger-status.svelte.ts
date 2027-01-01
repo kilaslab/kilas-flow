@@ -32,6 +32,7 @@ const PROBLEMS: Record<Problem, () => string> = {
 	not_found: m.trigger_problem_not_found,
 	credential_missing: m.trigger_problem_credential_missing,
 	credential_unusable: m.trigger_problem_credential_unusable,
+	in_use: m.trigger_problem_in_use,
 	too_large: m.trigger_problem_too_large,
 	rate_limited: m.trigger_problem_rate_limited,
 	service_error: m.trigger_problem_service_error,

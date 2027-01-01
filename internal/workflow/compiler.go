@@ -95,6 +95,11 @@ type NodeDefinition struct {
 	// credential of the mode it is set to, not one of every mode. Nil means
 	// RequiredCredentials applies as it stands.
 	RequiredCredentialsFor func(parameters map[string]any, typeVersion TypeVersion) []string
+	// CredentialStandIns names, for a required type, the one that meets the
+	// requirement in its place. A node that gains a second way to sign in may
+	// find the setting for it in a saved workflow that has always run with the
+	// first, and that workflow goes on as it was.
+	CredentialStandIns map[string]string
 	// CredentialTypes are every credential type the node declares, required or
 	// optional. A node may attach nothing else: the runtime resolves whatever
 	// is attached and checks it only against the key it sits under, so an
@@ -526,7 +531,8 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 			requiredCredentials = definition.RequiredCredentialsFor(node.Parameters, node.TypeVersion)
 		}
 		for _, credentialType := range requiredCredentials {
-			if attached, _ := node.Credentials[credentialType]; strings.TrimSpace(attached) == "" {
+			if strings.TrimSpace(node.Credentials[credentialType]) == "" &&
+				strings.TrimSpace(node.Credentials[definition.CredentialStandIns[credentialType]]) == "" {
 				issues.add(ValidationError{
 					Code: ErrorRequiredConfig, Path: fmt.Sprintf("/nodes/%d/credentials/%s", index, credentialType),
 					NodeID:  node.ID,

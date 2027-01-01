@@ -72,8 +72,9 @@ func googleDocsNode() node.Definition {
 		Subtitle:    "{{ $parameter.operation }}: {{ $parameter.resource }}",
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleDocsCredentialType, Required: true}},
+		Credentials: googleCredentials(GoogleDocsCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthOnFiles),
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "document",
 				Options: []node.PropertyOption{{Label: "Document", Value: "document"}},
@@ -346,7 +347,7 @@ func (executor *GoogleDocsExecutor) create(ctx context.Context, ir workflow.IRNo
 	body := map[string]any{"name": title, "mimeType": googleDocumentMIMEType, "parents": []any{parent}}
 	if err := executor.call(ctx, request, ir, "drive.files.create", http.MethodPost, driveAPIRoot+"/files", query, body, &file); err != nil {
 		var refusal *GoogleAPIError
-		if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
+		if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound && refusal.Account == nil {
 			// The credential's drive.file scope reaches only the files and
 			// folders this app made or was handed, so a folder the user made
 			// in Drive reads as missing.

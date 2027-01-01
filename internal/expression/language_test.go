@@ -38,8 +38,8 @@ func TestADateInIndonesian(t *testing.T) {
 		}
 	}
 	for written, want := range map[string]string{
-		".setLocale('de')": "dates are written in 'en' and 'id' here, not in \"de\"", ".toFormat('MMMM', { locale: 'fr' })": "toFormat(): dates are written in",
-		".setLocale(5)": "a language is a text", ".setLocale('id').toLocaleString()": "writes dates in English only",
+		".setLocale('tlh')": "in the language \"tlh\"", ".toFormat('MMMM', { locale: 'tlh' })": "in the language \"tlh\"",
+		".setLocale(5)": "in the language 5",
 	} {
 		if got, err := expression.Evaluate("{{ "+at+written+" }}", expression.Context{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s = %v, %v, want %s", written, got, err, want)

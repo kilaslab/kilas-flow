@@ -591,7 +591,10 @@ func httpToolNode() node.Definition {
 			Description: "What the tool does, written for the model.",
 		},
 		toolItemSourceProperty(),
-	}, definition.Parameters...)
+	}, slices.DeleteFunc(definition.Parameters, func(declared node.PropertyDefinition) bool {
+		// A call is for one item, so there are no batches to pause between.
+		return slices.ContainsFunc(httpBatchProperties(), func(batch node.PropertyDefinition) bool { return batch.Key == declared.Key })
+	})...)
 	// A model cannot follow a 3xx itself, and n8n's tool always follows, so the
 	// tool defaults to following where the request node does not.
 	for index := range definition.Parameters {
@@ -1199,10 +1202,7 @@ func executeHTTPTool(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	if workflow.KeepsOldResults(ir.Settings) {
 		withoutTextSwitches(parameters)
 	}
@@ -1213,7 +1213,7 @@ func executeHTTPTool(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":        "tool",
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"parameters":  parameters,
 		"credentials": credentials,
@@ -1543,12 +1543,13 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if err != nil {
 		return nil, err
 	}
+	var sessions *mcpSessions
+	defer func() { sessions.close(ctx) }()
 	// One call log for the node run, whatever the number of items: its size
 	// budget is the run's. Everything it keeps goes through the request's
 	// scrub first, so a key pasted into a prompt or handed to a tool is
 	// withheld before the text is cut to size.
 	calls := ai.NewCallRecorder(request.Scrub)
-	parts.nameSources(calls)
 
 	items := input["main"]
 	if len(items) == 0 {
@@ -1578,7 +1579,8 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			}
 		}
 
-		agentRequest, err := executor.agentRequest(ir, parts, parameters, item, input, request, index)
+		sessions = parts.tools.sessions()
+		agentRequest, err := executor.agentRequest(ctx, ir, parts, parameters, item, input, request, index, calls, sessions)
 		if err != nil {
 			return nil, err
 		}
@@ -1592,7 +1594,6 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			agentRequest.Resume = paused.resume
 		}
 		calls.BeginItem(index)
-		agentRequest.Calls = calls
 
 		events := make([]any, 0, 8)
 		// Cancelled explicitly rather than deferred: this is a loop, and a
@@ -1608,6 +1609,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		result, err := executor.runtime.Run(runCtx, agentRequest, stream.emit)
 		stream.flush()
 		cancel()
+		sessions.close(ctx)
 		if suspended, err := pauseAgent(err, index, out); suspended != nil || err != nil {
 			if err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1641,7 +1643,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// valid JSON" on a run the loop had already decided was a success. The
 		// fallback is returned as it stands, the way a graph without a parser
 		// would return it.
-		if parts.hasParser && !result.MaxIterationsReached && result.StoppedBy == "" {
+		if parts.parser.present && !result.MaxIterationsReached && result.StoppedBy == "" {
 			// The loop validated this against the schema; a parse failure
 			// here means a graph bypassed the runner, and failing names it.
 			var parsed any
@@ -1974,7 +1976,7 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if !found {
 		return nil, fmt.Errorf("node %q: connect a chat model to the model port", ir.Name)
 	}
-	parserSchema, parserRetries, hasParser, err := parserSlot(input["outputParser"], ir.Name)
+	parser, err := parserSlot(input["outputParser"], ir.Name)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -2017,19 +2019,23 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		if err != nil {
 			return nil, err
 		}
-		if hasParser {
+		shape, err := parser.forItem(ctx, request, scope)
+		if err != nil {
+			return nil, err
+		}
+		if shape.present {
 			// The schema goes to the model up front, the way n8n's parser
 			// appends its format instructions to the prompt. Validating a
 			// free-text answer and then repairing it burns model calls, and on
 			// a small local model it usually fails outright.
-			messages = withFormatInstructions(messages, ai.FormatInstructions(parserSchema))
+			messages = withFormatInstructions(messages, ai.FormatInstructions(shape.schema))
 		}
 		modelRequest := answering.settings()
 		modelRequest.Messages = messages
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(pictures.KeepOnceSent(ctx, waitingPictures), ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
+		output, err := executor.completeChainItem(pictures.KeepOnceSent(ctx, waitingPictures), ir, request, calls, answering, modelRequest, shape.schema, shape.retries, shape.present)
 		if err != nil {
 			return nil, err
 		}
@@ -2693,6 +2699,9 @@ const (
 	toolKindVectorStore = "vectorStore"
 )
 
+// parserDescriptorKind is what the output parser port takes.
+const parserDescriptorKind = "parser"
+
 // toolNameProperty is the optional override for the name the model calls,
 // shared by every tool in the family so the spelling stays identical.
 func toolNameProperty() node.PropertyDefinition {
@@ -2923,14 +2932,11 @@ func executeCalculatorTool(ctx context.Context, ir workflow.IRNode, _ workflow.N
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":        toolKindCalculator,
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"parameters":  parameters,
 	}}}}}, nil
@@ -3335,14 +3341,11 @@ func executeWorkflowTool(ctx context.Context, ir workflow.IRNode, _ workflow.Nod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":        toolKindWorkflow,
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"workflowId":  ir.Parameters["workflowId"],
 		"parameters":  parameters,
@@ -3866,13 +3869,24 @@ func outputParserNode() node.Definition {
 		ExecutorID:     OutputParserExecutorID,
 		Validate:       validateOutputParserConfiguration,
 		ValidateNew: func(n workflow.Node) error {
+			if outputParserVaries(n.Parameters) {
+				return nil
+			}
 			_, _, err := ai.ParseOutputSchema(n.Parameters)
 			return err
 		},
 	}
 }
 
+// outputParserVaries reports a parser whose shape is checked when it is read, for an item.
+func outputParserVaries(parameters map[string]any) bool {
+	return holdsExpression(parameters) && !expression.IsExpression(parameters[ai.OutputParserSchemaTypeKey])
+}
+
 func validateOutputParserConfiguration(n workflow.Node) error {
+	if outputParserVaries(n.Parameters) {
+		return nil
+	}
 	_, _, err := parseOutputParserSchema(n.Parameters)
 	return err
 }
@@ -3903,7 +3917,7 @@ func executeOutputParser(ctx context.Context, ir workflow.IRNode, _ workflow.Nod
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
-		"kind":       "parser",
+		"kind":       parserDescriptorKind,
 		"nodeName":   ir.Name,
 		"schema":     schema,
 		"maxRetries": float64(maxRetries),
@@ -3913,19 +3927,45 @@ func executeOutputParser(ctx context.Context, ir workflow.IRNode, _ workflow.Nod
 // parserSlot reads the optional parser descriptor from a root node's output
 // parser slot, which the compiler caps at one connection. Anything on the
 // slot that is not a parser descriptor is refused rather than misread.
-func parserSlot(items []workflow.Item, nodeName string) (schema map[string]any, maxRetries int, present bool, err error) {
+func parserSlot(items []workflow.Item, nodeName string) (answerShape, error) {
 	descriptor, found, err := soleDescriptor(items, "outputParser")
 	if err != nil || !found {
-		return nil, 0, false, err
+		return answerShape{}, err
 	}
-	if textValue(descriptor["kind"], "") != "parser" {
-		return nil, 0, false, fmt.Errorf("node %q: the output parser port accepts only a structured output parser", nodeName)
+	if textValue(descriptor["kind"], "") != parserDescriptorKind {
+		return answerShape{}, fmt.Errorf("node %q: the output parser port accepts only a structured output parser", nodeName)
 	}
-	schema, _ = descriptor["schema"].(map[string]any)
+	if readsItem(descriptor) {
+		return answerShape{present: true, written: descriptor, nodeName: nodeName}, nil
+	}
+	schema, _ := descriptor["schema"].(map[string]any)
 	if len(schema) == 0 {
-		return nil, 0, false, fmt.Errorf("node %q: the output parser carries no schema", nodeName)
+		return answerShape{}, fmt.Errorf("node %q: the output parser carries no schema", nodeName)
 	}
-	return schema, int(numberValue(descriptor["maxRetries"])), true, nil
+	return answerShape{schema: schema, retries: int(numberValue(descriptor["maxRetries"])), present: true}, nil
+}
+
+// answerShape is what a connected output parser asks for, not present when none
+// is connected.
+type answerShape struct {
+	schema  map[string]any
+	retries int
+	present bool
+	// written is a parser whose fields hold expressions, which forItem reads for
+	// the node named.
+	written  map[string]any
+	nodeName string
+}
+
+func (shape answerShape) forItem(ctx context.Context, request engine.Request, scope expression.Context) (answerShape, error) {
+	if shape.written == nil {
+		return shape, nil
+	}
+	read, err := subNodeReader{request: request}.readOne(ctx, shape.written, scope)
+	if err != nil {
+		return answerShape{}, err
+	}
+	return parserSlot([]workflow.Item{{JSON: map[string]any{descriptorKey: read}}}, shape.nodeName)
 }
 
 // toolFrom wraps any connected tool descriptor as a callable tool. The HTTP
@@ -4424,18 +4464,25 @@ func NewMCPClientToolExecutor(policy safehttp.Policy) *MCPClientToolExecutor {
 }
 
 // Execute lists the server's tools and emits one tool descriptor item per
-// selected tool.
+// selected tool. A node with an expression is listed by the node that uses it,
+// for each of its items (connectedTools).
 func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if holdsExpression(ir.Parameters) {
+		return writtenSubNode(ctx, ir, toolKindMCP, input)
+	}
+	// The list has a session of its own: the agent that calls the tools runs later.
+	sessions := newMCPSessions(executor, &mcpLists{})
+	defer sessions.close(ctx)
+	return executor.describe(ctx, ir, request, sessions)
+}
+
+// describe is Execute with every parameter a value. The list comes from the
+// session that sessions has with the server.
+func (executor *MCPClientToolExecutor) describe(ctx context.Context, ir workflow.IRNode, request engine.Request, sessions *mcpSessions) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// The node carries no main input: it configures the agent rather than
-	// transforming items. Resolve against an empty item so $env and literals
-	// work; there is no $json to read here.
-	resolved, err := expression.Resolve(ir.Parameters, expressionContext(workflow.Item{JSON: map[string]any{}}, input, request, 0))
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
+	resolved := ir.Parameters
 	endpoint := strings.TrimSpace(textValue(resolved["serverUrl"], ""))
 	if endpoint == "" {
 		return nil, fmt.Errorf("node %q: serverUrl is required", ir.Name)
@@ -4461,18 +4508,11 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 		callCtx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	listed, err := executor.listTools(callCtx, ir, request, endpoint)
+	listed, err := sessions.to(ir, request, endpoint).tools(callCtx)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.timedOut(ctx, callCtx, timeout, err))
 	}
-	wanted, err := mcpToolNameSet(ir.Parameters, resolved, "tools")
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	hidden, err := mcpToolNameSet(ir.Parameters, resolved, "excludeTools")
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
+	wanted, hidden := mcpToolNameSet(resolved["tools"]), mcpToolNameSet(resolved["excludeTools"])
 	items := make([]workflow.Item, 0, len(listed))
 	seen := make(map[string]bool, len(listed))
 	names := mcpModelNames(listed)
@@ -4524,8 +4564,8 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 
 // mcpToolNameSet reads one list of server tool names, tools or excludeTools:
 // text with commas, or the list an expression gives. nil when the text is
-// empty, which exposes every tool and hides none. So an expression that gives
-// nothing is refused: it would take the limit off.
+// empty, which exposes every tool and hides none (namesItsPlace refuses an
+// expression that comes to that).
 //
 // A plain string rather than a multi-option select: the option list can only
 // be populated once dynamic load-options exist, and a select that cannot be
@@ -4536,15 +4576,12 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 // dropped leaves the agent exactly as safe as the author meant, whereas
 // exposing a tool that is gone would leave the agent without something it was
 // promised.
-func mcpToolNameSet(written, resolved map[string]any, key string) (map[string]bool, error) {
-	entries, isList := resolved[key].([]any)
-	if resolved[key] == nil && expression.IsExpression(written[key]) {
-		return nil, fmt.Errorf("the expression in %s gave nothing, which would give the agent every tool of the server", key)
-	}
+func mcpToolNameSet(value any) map[string]bool {
+	entries, isList := value.([]any)
 	if !isList {
-		raw := strings.TrimSpace(textValue(resolved[key], ""))
+		raw := strings.TrimSpace(textValue(value, ""))
 		if raw == "" {
-			return nil, nil
+			return nil
 		}
 		for _, name := range strings.Split(raw, ",") {
 			entries = append(entries, name)
@@ -4556,7 +4593,7 @@ func mcpToolNameSet(written, resolved map[string]any, key string) (map[string]bo
 			names[name] = true
 		}
 	}
-	return names, nil
+	return names
 }
 
 // maxModelToolName is the longest tool name OpenAI and Anthropic take.
@@ -4625,18 +4662,9 @@ type mcpListedTool struct {
 	schema      map[string]any
 }
 
-// listTools runs the Streamable HTTP handshake — initialize, the initialized
-// notification, then tools/list — and returns what the server publishes.
-// Resources and prompts are out of scope: this node exposes tools only.
-func (executor *MCPClientToolExecutor) listTools(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) ([]mcpListedTool, error) {
-	session, err := executor.initialize(ctx, ir, request, endpoint)
-	if err != nil {
-		return nil, err
-	}
-	if err := executor.mcpNotify(ctx, ir, request, endpoint, session); err != nil {
-		return nil, err
-	}
-	var listed []mcpListedTool
+// listSessionTools reads the list, page by page, in a session that is open.
+func (executor *MCPClientToolExecutor) listSessionTools(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string, session mcpSession) ([]mcpListedTool, error) {
+	listed := []mcpListedTool{}
 	var params map[string]any
 	for range mcpMaxListPages {
 		page, next, err := executor.listToolsPage(ctx, ir, request, endpoint, session, params)
@@ -4690,21 +4718,19 @@ func (executor *MCPClientToolExecutor) listToolsPage(ctx context.Context, ir wor
 	return listed, decoded.NextCursor, nil
 }
 
-// callTool runs one tools/call round trip over a fresh handshake. A fresh
-// handshake per call costs two extra round trips against holding one session
-// open for the whole agent run; it keeps the tool stateless — no shared
-// session cache with expiry and invalidation to get wrong — and MCP
-// initialize is cheap beside a model turn.
-func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint, name string, arguments map[string]any) (string, error) {
-	session, err := executor.initialize(ctx, ir, request, endpoint)
-	if err != nil {
-		return "", err
+// callTool runs one tools/call round trip in the session that the agent's item
+// has with the server. A call outside of an item has one of its own.
+func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow.IRNode, request engine.Request, sessions *mcpSessions, endpoint, name string, arguments map[string]any) (string, error) {
+	if sessions == nil {
+		sessions = newMCPSessions(executor, &mcpLists{})
+		defer sessions.close(ctx)
 	}
-	if err := executor.mcpNotify(ctx, ir, request, endpoint, session); err != nil {
-		return "", err
-	}
-	raw, _, err := executor.mcpCall(ctx, ir, request, endpoint, session, "tools/call", map[string]any{
-		"name": name, "arguments": arguments,
+	var raw json.RawMessage
+	err := sessions.to(ir, request, endpoint).use(ctx, func(session mcpSession) (err error) {
+		raw, _, err = executor.mcpCall(ctx, ir, request, endpoint, session, "tools/call", map[string]any{
+			"name": name, "arguments": arguments,
+		})
+		return err
 	})
 	if err != nil {
 		return "", err
@@ -4757,10 +4783,25 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 	return joined, nil
 }
 
+// openSession runs the handshake: initialize, and the notification that ends it.
+// A session whose handshake fails is closed.
+func (executor *MCPClientToolExecutor) openSession(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) (mcpSession, error) {
+	session, err := executor.initialize(ctx, ir, request, endpoint)
+	if err == nil {
+		err = executor.mcpNotify(ctx, ir, request, endpoint, session)
+	}
+	if err != nil {
+		executor.endSession(ctx, ir, request, endpoint, session)
+		return mcpSession{}, err
+	}
+	return session, nil
+}
+
 // initialize opens a session. When the server refuses the
 // POST outright, it asks whether the URL is a legacy SSE endpoint, so the
 // failure names the transport mismatch rather than quoting the 404 page an
-// SSE server answers a POST with.
+// SSE server answers a POST with. The session comes with an error too, when the
+// server named one.
 func (executor *MCPClientToolExecutor) initialize(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) (mcpSession, error) {
 	raw, session, err := executor.mcpCall(ctx, ir, request, endpoint, mcpSession{}, "initialize", map[string]any{
 		"protocolVersion": mcpProtocolVersion,
@@ -4773,7 +4814,7 @@ func (executor *MCPClientToolExecutor) initialize(ctx context.Context, ir workfl
 			"use the server's streamable HTTP endpoint, usually /mcp, as the Server URL (initialize answered status %d)", refused.status)
 	}
 	if err != nil {
-		return mcpSession{}, err
+		return mcpSession{id: session}, err
 	}
 	var answer struct {
 		ProtocolVersion string `json:"protocolVersion"`
@@ -4849,7 +4890,8 @@ func (err *mcpStatusError) Error() string {
 	return fmt.Sprintf("MCP %s failed with status %d: %s", err.method, err.status, err.snippet)
 }
 
-// mcpCall posts one JSON-RPC request and returns its result. Authentication
+// mcpCall posts one JSON-RPC request and returns its result, and the session that
+// the answer named. Authentication
 // goes through the runtime's Authenticate, exactly as an HTTP Request node's
 // does: ownership, type and domain scope are checked before the secret
 // touches the request, and the token never appears in a log line here.
@@ -4883,20 +4925,20 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	limit := mcpMaxResponseBytes(executor.policy)
 	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, limit+1)))
 	if err != nil {
-		return nil, "", fmt.Errorf("MCP %s: read response: %w", method, err)
+		return nil, next, fmt.Errorf("MCP %s: read response: %w", method, err)
 	}
 	if int64(len(body)) > limit {
 		return nil, "", fmt.Errorf("MCP %s: the answer is larger than the %d bytes this deployment reads; ask the tool for less", method, limit)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, "", &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet([]byte(request.Scrub(string(body))))}
+		return nil, next, &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet([]byte(request.Scrub(string(body))))}
 	}
 	envelope, err := mcpEnvelopeFor(method, response, body)
 	if err != nil {
-		return nil, "", err
+		return nil, next, err
 	}
 	if envelope.Error != nil {
-		return nil, "", fmt.Errorf("MCP %s failed: %s", method, envelope.Error.Message)
+		return nil, next, fmt.Errorf("MCP %s failed: %s", method, envelope.Error.Message)
 	}
 	return envelope.Result, next, nil
 }
@@ -5088,6 +5130,8 @@ type mcpTool struct {
 	node        workflow.IRNode
 	timeout     time.Duration
 	request     engine.Request
+	// sessions are those of the item it is called for (bindToolsToItem).
+	sessions *mcpSessions
 }
 
 func (tool *mcpTool) Definition() ai.ToolDefinition {
@@ -5128,6 +5172,6 @@ func (tool *mcpTool) Invoke(ctx context.Context, arguments json.RawMessage) (str
 	if err := tool.server.policy.CheckURL(target); err != nil {
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
-	answer, err := tool.server.callTool(callCtx, tool.node, tool.request, tool.serverURL, tool.serverTool, args)
+	answer, err := tool.server.callTool(callCtx, tool.node, tool.request, tool.sessions, tool.serverURL, tool.serverTool, args)
 	return answer, tool.server.timedOut(ctx, callCtx, tool.timeout, err)
 }

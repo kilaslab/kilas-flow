@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/ai/openaitest"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -28,6 +29,13 @@ import (
 // what it is about.
 type agentGraph struct {
 	document workflow.Document
+	// workflows answers the sub-workflows that the graph calls.
+	workflows engine.WorkflowInvoker
+	// options are the server's own settings, and policy its outbound rules when
+	// the test is about them.
+	options     []nodes.ExecutorOption
+	policy      *safehttp.Policy
+	credentials engine.CredentialResolver
 }
 
 func newAgentGraph(rootType string, parameters map[string]any) *agentGraph {
@@ -84,18 +92,32 @@ type agentRun struct {
 
 func (graph *agentGraph) run(t *testing.T) agentRun {
 	t.Helper()
-	ir, err := workflow.Compile(graph.document, aiRegistry(t))
+	catalog := aiRegistry(t)
+	if err := nodes.RegisterVectorNodes(catalog, ""); err != nil {
+		t.Fatal(err)
+	}
+	ir, err := workflow.Compile(graph.document, catalog)
 	if err != nil {
 		t.Fatalf("Compile() error = %v", err)
 	}
 	executors := engine.NewRegistry()
-	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+	policy := localPolicy()
+	if graph.policy != nil {
+		policy = *graph.policy
+	}
+	if err := nodes.RegisterExecutors(executors, policy, sqlGuard(), ai.NewLoopRuntime(), nil, nil,
+		append([]nodes.ExecutorOption{nodes.WithNodeCatalog(catalog)}, graph.options...)...); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	var resolver engine.CredentialResolver = bearerResolver()
+	if graph.credentials != nil {
+		resolver = graph.credentials
 	}
 	var run agentRun
 	run.result, run.err = engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
-		Input: workflow.Item{JSON: map[string]any{"chatInput": "Do it"}}, Credentials: bearerResolver(),
-		Events: func(event engine.NodeEvent) { run.events = append(run.events, event) },
+		Input: workflow.Item{JSON: map[string]any{"chatInput": "Do it"}}, Credentials: resolver, Workflows: graph.workflows,
+		Execution: engine.ExecutionContext{ID: "exec_1", TenantID: "tenant-a", WorkflowID: graph.document.ID},
+		Events:    func(event engine.NodeEvent) { run.events = append(run.events, event) },
 	})
 	return run
 }

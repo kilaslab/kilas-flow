@@ -143,8 +143,8 @@ func TestALoopKeepsTheBatchSizeItStartedWith(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(output[1]) == 0 {
-				if len(output[0]) != len(sizes) || len(state) != 0 {
-					t.Errorf("%s: %d items are done and %v is left, want %d and nothing", name, len(output[0]), state, len(sizes))
+				if len(output[0]) != len(sizes) || len(state) != 1 || state[engine.LoopContextKey] == nil {
+					t.Errorf("%s: %d items are done and %v is left, want %d and what other steps read", name, len(output[0]), state, len(sizes))
 				}
 				break
 			}

@@ -1051,7 +1051,14 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return workflow.NodeOutput{managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))}, nil
+	produced := managerOutput(messages, boolOr(parameters, "simplifyOutput", true), managerGroups(parameters))
+	// The conversation is the first item's, and so is every message of it.
+	ends := make([]int, len(items))
+	for index := range ends {
+		ends[index] = len(produced)
+	}
+	workflow.PairMade(ir.ID, items, produced, ends)
+	return workflow.NodeOutput{produced}, nil
 }
 
 // managerGroups reads options.groupMessages, on by default as in n8n.
@@ -1143,7 +1150,7 @@ func managerOutput(messages []ai.Message, simplify, group bool) []workflow.Item 
 		for _, value := range values {
 			list = append(list, value)
 		}
-		return []workflow.Item{{JSON: map[string]any{"messages": list}}}
+		return []workflow.Item{{JSON: map[string]any{"messages": list, "messagesCount": float64(len(list))}}}
 	}
 	items := make([]workflow.Item, 0, len(values))
 	for _, value := range values {

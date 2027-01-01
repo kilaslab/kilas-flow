@@ -90,8 +90,8 @@ property name it was stored under rather than by value.
   that property. The item's `json` stays empty.
 - **`extractFromFile`** reads the property named by `binaryPropertyName` and
   writes the result to `destinationKey` in `json`. The operations are `pdf`
-  (the text layer only), `text` (UTF-8), `json`, `csv` and `xlsx` (one item per
-  row, the columns as fields) and `binaryToProperty` (the file converted into a
+  (the text layer only), `docx` (a Word document), `text` (UTF-8), `json`, `csv`
+  and `xlsx` (one item per row, the columns as fields) and `binaryToProperty` (the file converted into a
   `json` property). An image-only scan yields empty text: the node does not run
   OCR.
 - **The result is ordinary data.** After the Extract node, `{{ $json.text }}` is

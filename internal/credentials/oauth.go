@@ -66,6 +66,10 @@ var GoogleDefaultDomains = []string{
 	"www.google.com",
 	"googleusercontent.com",
 	"*.googleusercontent.com",
+	// Where a sheet or a document is exported from, as in
+	// docs.google.com/spreadsheets/d/…/export?format=pdf, and a file downloaded.
+	"docs.google.com",
+	"drive.google.com",
 }
 
 // googleOAuthType is what every Google sign-in shares. It has no Test: each type

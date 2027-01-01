@@ -450,12 +450,8 @@ func (provider providerEmbeddings) timeoutAdvice() string {
 // executeProviderEmbeddings emits a provider embeddings node's descriptor.
 // Nothing is called here: the vector store embeds through the descriptor
 // when it runs, so the key is only read where it is used.
-func executeProviderEmbeddings(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+func executeProviderEmbeddings(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	ir, err := resolvedOnce(ir, input, request)
-	if err != nil {
 		return nil, err
 	}
 	provider, found := providerEmbeddingsByNodeType(ir.Type)

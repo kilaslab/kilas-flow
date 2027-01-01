@@ -130,6 +130,7 @@ export * from './executionResource';
 export * from './executionResourceActorKind';
 export * from './executionResourceCustomData';
 export * from './executionResourceDestinationMode';
+export * from './executionResourceResumeMethod';
 export * from './executionStartedEvent';
 export * from './executionSummary';
 export * from './executionSummaryActorKind';

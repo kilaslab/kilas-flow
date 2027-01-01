@@ -407,6 +407,9 @@ func Origin(paired *workflow.PairedItem) int64 {
 		for _, from := range paired.From {
 			size += hopText + int64(len(from.NodeID)+len(from.Port))
 		}
+		for _, between := range paired.Between {
+			size += int64(len(between)) + hopText
+		}
 	}
 	return size
 }

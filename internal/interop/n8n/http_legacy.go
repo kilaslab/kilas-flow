@@ -100,7 +100,10 @@ func httpLegacyNode(node Node) (Node, []Unsupported) {
 		case "ignoreResponseCode":
 			response["neverError"] = value
 		case "batchSize", "batchInterval":
-			options["batching"] = map[string]any{}
+			// Either alone made no pause.
+			options["batching"] = map[string]any{"batch": map[string]any{
+				"batchSize": defaultValue(legacyOptions["batchSize"], -1.0), "batchInterval": defaultValue(legacyOptions["batchInterval"], 0.0),
+			}}
 		case "splitIntoItems":
 			if value == false {
 				issues = append(issues, Unsupported{

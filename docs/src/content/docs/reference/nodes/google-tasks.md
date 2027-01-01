@@ -8,7 +8,7 @@ description: "Adds, reads, lists, changes and removes the tasks of a Google Task
 | Type | `kilasflow.googleTasks` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Tasks OAuth2](/reference/credential-types/#google-tasks-oauth2) (required) |
+| Credentials | [Google Tasks OAuth2](/reference/credential-types/#google-tasks-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleTasks` |
 
 ![The settings of the Google Tasks node in the editor](../../../../assets/guides/node-google-tasks-light.webp)
@@ -19,6 +19,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 
 | Field | What it takes |
 | --- | --- |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account has to act as a Workspace user here: fill in Impersonate a user in its credential. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `task`<br />One of `task`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll` or `update`. |
 | Task list<br />`task` | string, required, default `@default`<br />The ID of the task list. @default is the signed-in account's own default list. |

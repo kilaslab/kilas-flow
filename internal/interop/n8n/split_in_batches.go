@@ -2,6 +2,7 @@ package n8n
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -16,73 +17,62 @@ import (
 // body produced on `done`; with nothing on `done`, as nothing can be in a
 // v1/v2 workflow, the two runs are the same.
 //
-// What a v1/v2 workflow cannot be carried with is a read of the node's own
-// context: n8n's way to leave the loop is an If that tests
-// $node["Split In Batches"].context["noItemsLeft"], whose true branch then
-// receives the last batch's body output only, and currentRunIndex and
-// maxRunIndex count the batches. The native loop keeps no such context, and
-// its `done` output carries every batch's body output, not the last one, so
-// no rewiring reproduces that branch. A loop whose context is read is
-// therefore blocked with what to rebuild; one whose context nobody reads
-// imports with nothing to fix.
+// Most of them leave the loop through an If that tests
+// $node["Split In Batches"].context["noItemsLeft"], whose true branch gets what the
+// body made of the last batch. The native loop has the same context, so that If is
+// imported as it is.
+//
+// What its author often did next has no counterpart: a Code node that gathers every
+// batch with $items('Step', 0, run), one run after another until that throws. Only the
+// latest run of a step is kept here, so the first read throws and the code goes on with
+// nothing. Such a loop is blocked, with what to rebuild.
 
-// splitInBatchesContextKeys are the context entries n8n's v1/v2 node sets.
-var splitInBatchesContextKeys = []string{"noItemsLeft", "currentRunIndex", "maxRunIndex"}
+// readsARun finds code that names the run of another step: the third argument of
+// $items(), or the second of .all(), .first() and .last().
+var readsARun = func() *regexp.Regexp {
+	const name = "(?:\"[^\"]*\"|'[^']*'|`[^`]*`|[^(),\\]]+)"
+	return regexp.MustCompile(`\$items\s*\(\s*` + name + `\s*,[^(),]*,\s*([^)\s]+)|` +
+		`\$(?:\(\s*` + name + `\s*\)|node\s*\[\s*` + name + `\s*\])\s*\.\s*(?:all|first|last)\s*\([^(),]*,\s*([^)\s]+)`)
+}()
 
-// splitInBatchesContextIssues reports each v1/v2 Split In Batches whose
-// context another node's parameters read. A parameter names a node by its
-// name; one that reads a context key and names no Split In Batches at all is
-// taken to read every v1/v2 one, since an expression can name its node in
-// ways this scan does not follow.
-func splitInBatchesContextIssues(source *Document) []Unsupported {
+// splitInBatchesRunIssues reports each v1/v2 Split In Batches of a workflow that leaves
+// its loop on noItemsLeft and gathers the batches run by run. The latest run is kept,
+// which -1 and, most often, $runIndex name.
+func splitInBatchesRunIssues(source *Document) []Unsupported {
 	var loops []Node
-	var everyLoop []string // every Split In Batches, v3 included, by name
 	for _, node := range source.Nodes {
-		if node.Type != "n8n-nodes-base.splitInBatches" {
-			continue
-		}
-		everyLoop = append(everyLoop, node.Name)
-		if node.TypeVersion < 3 {
+		if node.Type == "n8n-nodes-base.splitInBatches" && node.TypeVersion < 3 {
 			loops = append(loops, node)
 		}
 	}
 	if len(loops) == 0 {
 		return nil
 	}
-	readers := make(map[string][]string, len(loops))
+	var readers []string
+	leaves := false
 	for _, node := range source.Nodes {
 		walkParameterText(node.Parameters, func(text string) {
-			readsKey := false
-			for _, key := range splitInBatchesContextKeys {
-				readsKey = readsKey || strings.Contains(text, key)
-			}
-			namesAny := false
-			for _, name := range everyLoop {
-				namesAny = namesAny || strings.Contains(text, name)
-			}
-			for _, loop := range loops {
-				names := strings.Contains(text, loop.Name)
-				if names && strings.Contains(text, "context") || readsKey && (names || !namesAny) {
-					readers[loop.Name] = appendOnce(readers[loop.Name], node.Name)
+			leaves = leaves || strings.Contains(text, "noItemsLeft")
+			for _, read := range readsARun.FindAllStringSubmatch(text, -1) {
+				if run := read[1] + read[2]; run != "-1" && run != "$runIndex" {
+					readers = appendOnce(readers, node.Name)
 				}
 			}
 		})
 	}
-	issues := make([]Unsupported, 0, len(readers))
+	if !leaves || len(readers) == 0 {
+		return nil
+	}
+	sort.Strings(readers)
+	issues := make([]Unsupported, 0, len(loops))
 	for _, loop := range loops {
-		names := readers[loop.Name]
-		if len(names) == 0 {
-			continue
-		}
-		sort.Strings(names)
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, NodeName: loop.Name, Field: "typeVersion",
-			Reason: fmt.Sprintf("this is an n8n Split In Batches v%g, and %s read its context (noItemsLeft, currentRunIndex or "+
-				"maxRunIndex), which KilasFlow's loop does not keep. Its single batch output was wired to `loop`, and the loop "+
-				"ends by itself: connect this node's `done` output to what the noItemsLeft test's true branch reached and "+
-				"delete the test. Note that `done` carries every batch's body output, where n8n's true branch received the "+
-				"last batch's only; check the nodes after it before activating",
-				loop.TypeVersion, quotedList(names)),
+			Reason: fmt.Sprintf("the code of %s asks for a step's earlier runs by number, as n8n workflows do to gather what every "+
+				"batch gave, and KilasFlow keeps a step's latest run only. This loop's `done` output gives what came back from "+
+				"every batch: delete the test of noItemsLeft, lead the last step back to the loop, and connect `done` to what "+
+				"follows instead of that code",
+				quotedList(readers)),
 		})
 	}
 	return issues

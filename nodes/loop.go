@@ -52,8 +52,10 @@ func loopNode() node.Definition {
 				Description: "How many items each iteration receives."},
 			{Key: "maxIterations", Label: "Maximum iterations", Kind: node.PropertyNumber, Default: DefaultLoopMaxIterations,
 				Description: "A list with more batches than this fails the run. Lower it to stop a list that is longer than you expect."},
+			{Key: "reset", Label: "Start again", Kind: node.PropertyBoolean, Default: false,
+				Description: "When this is true as items come in, the loop drops what it had left and starts again with them. After its last batch came back, a loop starts again by itself."},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A switch or a number that was written as text is read as it was then, and Start again is not read."),
 		ExecutorID:     LoopExecutorID,
 		Validate:       validateLoopConfiguration,
 		ValidateNew: func(n workflow.Node) error {
@@ -96,6 +98,8 @@ type loopState struct {
 	// Collected is every item the body has returned so far, which is what
 	// leaves on `done`.
 	Collected []workflow.Item
+	// Resets is how often Start again began the loop anew.
+	Resets int
 }
 
 // executeLoop dispatches one batch per invocation.
@@ -115,9 +119,28 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	}
 	incoming := input["main"]
 	state, returning := decodeLoopState(fields)
+	if returning {
+		again, err := loopStartsAgain(ir, input, request)
+		if err != nil {
+			return nil, err
+		}
+		if again {
+			// Nothing else bounds a loop that starts again each time.
+			if state.Resets >= workflow.MaxLoopIterations {
+				return nil, fmt.Errorf("loop node %q started again %d times; check its Start again setting", ir.Name, state.Resets)
+			}
+			returning = false
+			resets := state.Resets + 1
+			resetLoopState(fields)
+			fields["resets"] = float64(resets)
+		}
+	}
 	if !returning {
 		// First entry: the upstream items are the work.
 		state = loopState{Pending: incoming}
+		if resets, ok := fields["resets"].(float64); ok {
+			state.Resets = int(resets)
+		}
 	} else {
 		// The body came back: everything it produced is this iteration's
 		// result.
@@ -139,6 +162,7 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		// than appending to a finished one; the map is the runner's, so the
 		// clear is visible to it.
 		resetLoopState(fields)
+		fields[engine.LoopContextKey] = engine.LoopContext(state.Iteration, state.Iteration, true, true)
 		return workflow.NodeOutput{state.Collected, []workflow.Item{}}, nil
 	}
 
@@ -162,7 +186,25 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	state.Pending = state.Pending[size:]
 	state.Cursor += size
 	encodeLoopState(fields, state)
+	batches := (state.Cursor + len(state.Pending) + batchSize - 1) / batchSize
+	fields[engine.LoopContextKey] = engine.LoopContext(state.Iteration-1, batches, len(state.Pending) == 0, false)
 	return workflow.NodeOutput{[]workflow.Item{}, passItems(batch)}, nil
+}
+
+// loopStartsAgain is the Start again setting, worked out on the first item that came
+// in. Only true itself starts the loop again, as in n8n.
+func loopStartsAgain(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (bool, error) {
+	if workflow.KeepsOldResults(ir.Settings) {
+		return false, nil
+	}
+	if holdsExpression(ir.Parameters["reset"]) {
+		var err error
+		if ir, err = batchParameters(ir, input, request, loopNode, "reset"); err != nil {
+			return false, err
+		}
+	}
+	again, _ := ir.Parameters["reset"].(bool)
+	return again, nil
 }
 
 // loopLimits is how many items a batch has, and how many batches there may be. An
@@ -209,6 +251,9 @@ func decodeLoopState(fields map[string]any) (loopState, bool) {
 	}
 	if cursor, ok := fields["cursor"].(float64); ok {
 		state.Cursor = int(cursor)
+	}
+	if resets, ok := fields["resets"].(float64); ok {
+		state.Resets = int(resets)
 	}
 	state.Pending = stateItems(fields["pending"])
 	state.Collected = stateItems(fields["collected"])

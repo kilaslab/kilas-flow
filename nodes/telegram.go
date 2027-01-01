@@ -113,7 +113,7 @@ func telegramTrigger() node.Definition {
 			},
 			{
 				Key: "oneTriggerPerBot", Label: "One trigger per bot", Kind: node.PropertyNotice,
-				Description: "Telegram allows one webhook per bot, so activating a second workflow with the same credential takes the first one's deliveries.",
+				Description: "Telegram gives a bot's updates to one receiver, so activating a second workflow with the same bot takes the first one's. That holds for both kinds of delivery.",
 			},
 			{
 				Key: "updates", Label: "Trigger on", Kind: node.PropertyMultiOptions, Required: true,
@@ -130,7 +130,7 @@ func telegramTrigger() node.Definition {
 					{Label: "Webhook", Value: "webhook"},
 					{Label: "Polling (development)", Value: "polling"},
 				},
-				Description: "Webhook needs a public HTTPS address. Polling calls getUpdates from this process instead, which is how you test on a laptop — it runs in one process only and is not for production.",
+				Description: "Webhook needs a public HTTPS address. Polling has the server ask Telegram for updates instead, which needs no public address, as on a laptop.",
 			},
 			{
 				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,

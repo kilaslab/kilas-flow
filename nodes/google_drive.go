@@ -46,7 +46,7 @@ func googleDriveNode() node.Definition {
 		Subtitle:       "{{ $parameter.operation }}",
 		Inputs:         mainInput(),
 		Outputs:        mainOutput(),
-		Credentials:    []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
+		Credentials:    googleCredentials(GoogleDriveCredentialType),
 		Parameters:     googleDriveParameters(),
 		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
 		ExecutorID:     GoogleDriveExecutorID,
@@ -65,8 +65,9 @@ func googleDriveTrigger() node.Definition {
 		IconColor:   "#4285f4",
 		Subtitle:    "{{ $parameter.event }}",
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
+		Credentials: googleCredentials(GoogleDriveCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthOnFiles),
 			{
 				Key: "triggerOn", Label: "Trigger on", Kind: node.PropertyOptions, Default: "specificFolder",
 				Options: []node.PropertyOption{
@@ -129,6 +130,7 @@ func (executor *GoogleDriveExecutor) Execute(ctx context.Context, ir workflow.IR
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	ir = withoutALimitOfNothing(ir)
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
@@ -270,18 +272,12 @@ func driveResult(ir workflow.IRNode) url.Values {
 	return driveParams(url.Values{"fields": []string{driveFields(ir, driveFileFields)}})
 }
 
-func driveLimit(ir workflow.IRNode) int {
+func driveLimit(ir workflow.IRNode) (int, error) {
 	if boolValue(ir.Parameters["returnAll"]) {
-		return driveMaxListed
+		return driveMaxListed, nil
 	}
-	limit := int(numberValue(ir.Parameters["limit"]))
-	if _, present := ir.Parameters["limit"]; !present || limit <= 0 {
-		limit = driveDefaultLimit
-	}
-	if limit > driveMaxListed {
-		limit = driveMaxListed
-	}
-	return limit
+	limit, err := googleLimit(ir, driveDefaultLimit)
+	return min(limit, driveMaxListed), err
 }
 
 // driveSearchQuery builds the files.list query: the node's own query (or a
@@ -345,7 +341,11 @@ func (executor *GoogleDriveExecutor) search(ctx context.Context, ir workflow.IRN
 	params.Set("q", driveSearchQuery(ir, item))
 	params.Set("fields", "nextPageToken,files("+driveFields(ir, "id,name,mimeType,parents,driveId,modifiedTime,size,webViewLink")+")")
 	driveListScope(ir, params, driveSharedDriveID(ir))
-	files, err := executor.listPages(ctx, ir, request, "/files", params, "files", driveLimit(ir))
+	limit, err := driveLimit(ir)
+	if err != nil {
+		return nil, err
+	}
+	files, err := executor.listPages(ctx, ir, request, "/files", params, "files", limit)
 	if err != nil {
 		return nil, err
 	}
@@ -861,7 +861,11 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 				params.Set("q", q)
 			}
 		}
-		drives, err := executor.listPages(ctx, ir, request, "/drives", params, "drives", driveLimit(ir))
+		limit, err := driveLimit(ir)
+		if err != nil {
+			return nil, err
+		}
+		drives, err := executor.listPages(ctx, ir, request, "/drives", params, "drives", limit)
 		if err != nil {
 			return nil, err
 		}

@@ -262,6 +262,19 @@ func TestAGoogleGetManyRefusesALimitThatIsNone(t *testing.T) {
 			_, err := runTasks(t, fake, "", parameters)
 			return err
 		},
+		"Drive": func(parameters map[string]any) error {
+			fake := newFakeDrive(t, map[string]string{"GET /drive/v3/files": `{"files":[]}`})
+			parameters["operation"] = "search"
+			_, err := fake.try(parameters, workflow.Item{}, nil)
+			return err
+		},
+		"Slack": func(parameters map[string]any) error {
+			stub := newChatStub(t, func(chatCall) (int, string) { return http.StatusOK, `{"ok":true,"members":[]}` })
+			parameters["resource"], parameters["operation"] = "user", "getAll"
+			request := engine.Request{Credentials: chatCredentials{"cred": scopedTo(stub, nodes.SlackCredentialType, map[string]string{"accessToken": "xoxb-1"})}}
+			_, err := nodes.NewSlackExecutorAt(stub.policy(t), stub.URL).Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackCredentialType, parameters), oneItem(), request)
+			return err
+		},
 	}
 	worked := func(text string) any { return map[string]any{"mode": "expression", "value": "{{ " + text + " }}"} }
 	for name, list := range lists {

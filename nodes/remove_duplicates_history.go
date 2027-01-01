@@ -235,8 +235,14 @@ func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input 
 // dedupeDigest is what the history keeps of a value: a SHA-256 of its text,
 // so the history holds no customer data and every row is the same size. A
 // number and the string spelling it are the same value, as n8n compares them.
+// A date keeps the text that the history's rows were made of, where one in UTC
+// ends in +00:00: with Z, every date seen so far would count as new.
 func dedupeDigest(value any) string {
-	sum := sha256.Sum256([]byte(textValue(value, "")))
+	text := textValue(value, "")
+	if date, isDate := expression.DateOf(value); isDate {
+		text = date.Format("2006-01-02T15:04:05.000-07:00")
+	}
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
 }
 

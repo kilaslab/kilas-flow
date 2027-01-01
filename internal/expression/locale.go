@@ -3,37 +3,23 @@ package expression
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
-// toLocaleString and its kind, for English. How a language writes a number or a
-// date is a large table that changes with each version of JavaScript; the forms
-// of English below are the ones it has always written the same. Everything else is
-// refused by name.
+// toLocaleString and its kind. English has written the forms below the same in
+// every version of JavaScript. Every other language, and what else English can be
+// asked for, is read from a table (see languages.go). What neither has is refused
+// by name.
 
 const (
 	americanEnglish = "en-US"
 	britishEnglish  = "en-GB"
 )
-
-// localeOf is the language a call asks for. None is American English, which is
-// what a server without a language of its own writes.
-func localeOf(args []any, others ...string) (string, error) {
-	if len(args) == 0 || IsUndefined(args[0]) {
-		return americanEnglish, nil
-	}
-	name, ok := args[0].(string)
-	if name == "en" {
-		name = americanEnglish
-	}
-	if !ok || name != americanEnglish && !slices.Contains(others, name) {
-		return "", fmt.Errorf("expressions write numbers and dates in 'en-US' only, not in %s; write a date with .toDateTime().toFormat('d MMMM yyyy', { locale: 'id' }) or .toFormat('dd.MM.yyyy')", describeValue(args[0]))
-	}
-	return name, nil
-}
 
 // optionsOf is the object with options of a call, without those that are
 // undefined, and an error for one that is not known.
@@ -58,28 +44,33 @@ func optionsOf(args []any, at int, known ...string) (map[string]any, error) {
 	return options, nil
 }
 
-var currencySigns = map[string]string{"USD": "$", "EUR": "€", "GBP": "£"}
-
-// localNumber is a number as English writes it: 1,234.5.
+// localNumber is a number as a language writes it: 1,234.5 in English.
 func localNumber(value float64, args []any) (string, error) {
-	if _, err := localeOf(args); err != nil {
+	in, err := languageOf(args)
+	if err != nil {
 		return "", err
 	}
 	options, err := optionsOf(args, 1, "minimumFractionDigits", "maximumFractionDigits", "style", "currency", "useGrouping")
 	if err != nil {
 		return "", err
 	}
-	before, after, shift, least, most := "", "", 0, 0, 3
+	sign, shift, least, most := "", 0, 0, 3
+	form := in.numbers["decimal"]
 	switch style := options["style"]; style {
 	case nil, "decimal":
 	case "percent":
-		after, shift, most = "%", 2, 0
+		form, shift, most = in.numbers["percent"], 2, 0
 	case "currency":
 		name, _ := options["currency"].(string)
-		if before = currencySigns[name]; before == "" {
-			return "", fmt.Errorf("toLocaleString() writes amounts in USD, EUR and GBP, not in %s", describeValue(options["currency"]))
+		if !currencyCode.MatchString(name) {
+			return "", fmt.Errorf("toLocaleString() needs a currency such as 'USD', not %s", describeValue(options["currency"]))
 		}
-		least, most = 2, 2
+		name = strings.ToUpper(name)
+		form, sign, least = in.numbers["currency"], in.currencySign(name), 2
+		if digits, known := currencyDigits[name]; known {
+			least = digits
+		}
+		most = least
 	default:
 		return "", fmt.Errorf("toLocaleString() does not know the style %s", describeValue(style))
 	}
@@ -121,35 +112,34 @@ func localNumber(value float64, args []any) (string, error) {
 		return "", fmt.Errorf("toLocaleString(): useGrouping is true or false")
 	}
 	grouped = grouped || !isBool
-	sign := ""
+	template := form.positive
 	if math.Signbit(value) && !math.IsNaN(value) {
-		sign, value = "-", -value
+		template, value = form.negative, -value
+	}
+	write := func(number string) (string, error) {
+		return strings.NewReplacer("{n}", number, "{c}", sign, "{C}", strings.TrimFunc(sign, unicode.IsSpace), "{m}", in.minus).Replace(template), nil
 	}
 	switch {
 	case math.IsNaN(value):
-		return before + "NaN" + after, nil
+		return write("NaN")
 	case math.IsInf(value, 0):
-		return sign + before + "∞" + after, nil
+		return write("∞")
 	}
 	whole, fraction := decimalDigits(value, shift, most)
 	for len(fraction) > least && strings.HasSuffix(fraction, "0") {
 		fraction = fraction[:len(fraction)-1]
 	}
 	if grouped {
-		var groups strings.Builder
-		for index, digit := range whole {
-			if index > 0 && (len(whole)-index)%3 == 0 {
-				groups.WriteByte(',')
-			}
-			groups.WriteRune(digit)
-		}
-		whole = groups.String()
+		whole = form.grouped(whole)
 	}
 	if fraction != "" {
-		whole += "." + fraction
+		whole += form.point + fraction
 	}
-	return sign + before + whole + after, nil
+	return write(whole)
 }
+
+// currencyCode is the three letters a currency is asked for by.
+var currencyCode = regexp.MustCompile(`^[A-Za-z]{3}$`)
 
 // decimalDigits is a number, its point moved to the right by shift, with that many
 // digits after the point. It rounds the digits the number is written with, half of
@@ -188,14 +178,15 @@ var (
 	timeOptionNames = []string{"hour", "minute", "second"}
 )
 
-// localDate is a date as English writes it. want is what a call writes that asks
+// localDate is a date as a language writes it. want is what a call writes that asks
 // for no part itself, "date", "time" or both, and always what it adds even then.
 func (e *evaluator) localDate(at time.Time, args []any, want, always string) (string, error) {
-	locale, err := localeOf(args, britishEnglish, "en-CA", "sv-SE")
+	in, err := languageOf(args)
 	if err != nil {
 		return "", err
 	}
-	options, err := optionsOf(args, 1, append(append([]string{"timeZone", "hour12"}, dateOptionNames...), timeOptionNames...)...)
+	locale := in.name
+	options, err := optionsOf(args, 1, append(append([]string{"timeZone", "hour12", "hourCycle", "dateStyle", "timeStyle"}, dateOptionNames...), timeOptionNames...)...)
 	if err != nil {
 		return "", err
 	}
@@ -205,6 +196,16 @@ func (e *evaluator) localDate(at time.Time, args []any, want, always string) (st
 			return "", err
 		}
 		at = at.In(zone)
+	}
+	if cycle, given := options["hourCycle"]; given && options["hour12"] == nil {
+		switch cycle {
+		case "h12":
+			options["hour12"] = true
+		case "h23":
+			options["hour12"] = false
+		default:
+			return "", fmt.Errorf("toLocaleString() does not know hourCycle: %s", describeValue(cycle))
+		}
 	}
 	part := map[string]string{}
 	asked := map[string]bool{}
@@ -228,6 +229,20 @@ func (e *evaluator) localDate(at time.Time, args []any, want, always string) (st
 			part[name], asked[kind] = text, true
 		}
 	}
+	if at.Year() < 1 || at.Year() > 9999 {
+		return "", fmt.Errorf("toLocaleString() writes the years 1 to 9999")
+	}
+	unknown := fmt.Errorf("toLocaleString() cannot write these parts together in %s; use .toDateTime().toFormat('d MMM yyyy')", locale)
+	if options["dateStyle"] != nil || options["timeStyle"] != nil {
+		if len(asked) > 0 {
+			return "", fmt.Errorf("toLocaleString() takes dateStyle and timeStyle, or the parts of a date, and not both")
+		}
+		text, ok := in.styled(at, options["dateStyle"], options["timeStyle"])
+		if !ok {
+			return "", fmt.Errorf("toLocaleString() knows dateStyle: 'full', 'long', 'medium' and 'short', and timeStyle: 'medium' and 'short'")
+		}
+		return text, nil
+	}
 	fill := func(names []string) {
 		for _, name := range names {
 			part[name] = "numeric"
@@ -240,38 +255,40 @@ func (e *evaluator) localDate(at time.Time, args []any, want, always string) (st
 	if plain && strings.Contains(want, "time") || always == "time" && !asked["time"] {
 		fill(timeOptionNames)
 	}
-	if at.Year() < 1 || at.Year() > 9999 {
-		return "", fmt.Errorf("toLocaleString() writes the years 1 to 9999")
+	if text, ok := inEnglish(at, locale, part, options["hour12"]); ok {
+		return text, nil
 	}
-	unknown := fmt.Errorf("toLocaleString() cannot write these parts together; use .toDateTime().toFormat('d MMM yyyy')")
+	if text, ok := in.parts(at, part, options["hour12"]); ok {
+		return text, nil
+	}
+	return "", unknown
+}
+
+// inEnglish is a date as the two Englishes write it that have no need of a table.
+func inEnglish(at time.Time, locale string, part map[string]string, half any) (text string, ok bool) {
+	if locale != americanEnglish && locale != britishEnglish {
+		return "", false
+	}
 	date, ok := dayInEnglish(at, locale, part)
 	if !ok {
-		return "", unknown
+		return "", false
 	}
-	clock, ok := timeInEnglish(at, locale, part, options["hour12"])
-	if !ok {
-		return "", unknown
-	}
+	clock, ok := timeInEnglish(at, locale, part, half)
 	switch {
+	case !ok:
+		return "", false
 	case date == "" || clock == "":
-		return date + clock, nil
-	case part["month"] == "" || part["day"] == "" || locale != americanEnglish && locale != britishEnglish:
-		return "", unknown
+		return date + clock, true
+	case part["month"] == "" || part["day"] == "":
+		return "", false
 	case part["month"] == "long":
-		return date + " at " + clock, nil
+		return date + " at " + clock, true
 	}
-	return date + ", " + clock, nil
+	return date + ", " + clock, true
 }
 
 func dayInEnglish(at time.Time, locale string, part map[string]string) (text string, ok bool) {
 	weekday, year, month, day := part["weekday"], part["year"], part["month"], part["day"]
-	if locale == "en-CA" || locale == "sv-SE" {
-		// Asked for because it is written 2026-12-26.
-		if weekday+year+month+day != strings.Repeat("numeric", 3) || part["hour"]+part["minute"]+part["second"] != "" {
-			return "", false
-		}
-		return at.Format("2006-01-02"), true
-	}
 	british := locale == britishEnglish
 	two := func(value int) string { return fmt.Sprintf("%02d", value) }
 	wrote := func(value int, how string) string {

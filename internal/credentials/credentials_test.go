@@ -275,7 +275,7 @@ func TestQueryAuthPlacesItsParameter(t *testing.T) {
 		if err := credentials.Apply(request, typeID, fields); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := request.URL.RawQuery, "api_key=k-1&b=3&ids=1%3B2"; got != want {
+		if got, want := request.URL.RawQuery, "api_key=k-1&b=3&ids=1;2"; got != want {
 			t.Errorf("%s: query = %q, want %q", typeID, got, want)
 		}
 	}

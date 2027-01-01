@@ -155,6 +155,8 @@ type dateOptions struct {
 	zone *time.Location
 	// keepOffset is Luxon's setZone: a text with an offset stays in it.
 	keepOffset bool
+	// in is the language that names in the text are in, or nil for English.
+	in *language
 }
 
 // dateOptionsAt reads `{zone: 'Asia/Tokyo', setZone: true}` at index, or the
@@ -164,8 +166,18 @@ func dateOptionsAt(e *evaluator, args []any, index int) (dateOptions, error) {
 		return dateOptions{zone: e.ctx.location()}, nil
 	}
 	options, _ := args[index].(map[string]any)
-	zone, err := zoneNamed(e, options["zone"])
-	return dateOptions{zone: zone, keepOffset: truthy(options["setZone"])}, err
+	read := dateOptions{keepOffset: truthy(options["setZone"])}
+	var err error
+	if name := options["locale"]; !isNullish(name) {
+		if read.in, err = languageOf([]any{name}); err != nil {
+			return read, err
+		}
+		if read.in.name == americanEnglish {
+			read.in = nil
+		}
+	}
+	read.zone, err = zoneNamed(e, options["zone"])
+	return read, err
 }
 
 // zoneOffsetPattern is an offset where a zone is asked for: UTC+7, utc-03:30.
@@ -262,7 +274,7 @@ func fromFormat(e *evaluator, text, pattern string, options dateOptions) (dateVa
 	if err := e.charge(20 + 3*min(len(pattern), maxReadPattern)); err != nil {
 		return dateValue{}, err
 	}
-	at, ownOffset, err := readDate(text, pattern, e.ctx.clock().In(options.zone))
+	at, ownOffset, err := readDate(text, pattern, e.ctx.clock().In(options.zone), options.in)
 	if err != nil {
 		return dateValue{}, fmt.Errorf("DateTime.fromFormat(%q, %q): %w", brief(text), brief(pattern), err)
 	}

@@ -172,7 +172,7 @@ func chainSummarizationV2Node() node.Definition {
 					{Label: "Use node input (binary)", Value: SummaryInputBinary},
 					{Label: "Use document loader", Value: SummaryInputDocuments},
 				},
-				Description: "Summarize each incoming item, the file each item carries (PDF, plain text, CSV, Markdown, " +
+				Description: "Summarize each incoming item, the file each item carries (PDF, Word, plain text, CSV, Markdown, " +
 					"HTML or JSON), or the documents a Default Data Loader on the document port hands over.",
 			},
 			{
@@ -487,7 +487,10 @@ type summarySettings struct {
 
 // readSummarySettings reads the settings an item's parameters resolved to,
 // refusing a choice or prompt that would not run.
-func readSummarySettings(resolved map[string]any) (summarySettings, error) {
+//
+// authored holds them as they were written: a prompt made by an expression can
+// hold the text itself, {{ $json.text }} in place of {text}, and goes as it is.
+func readSummarySettings(resolved, authored map[string]any) (summarySettings, error) {
 	settings := summarySettings{
 		method:    strings.TrimSpace(textValue(resolved["summarizationMethod"], SummaryMethodMapReduce)),
 		outputKey: strings.TrimSpace(textValue(resolved["outputKey"], SummaryOutputResponse)),
@@ -517,8 +520,10 @@ func readSummarySettings(resolved map[string]any) (summarySettings, error) {
 		if strings.TrimSpace(template) == "" {
 			template = defaults[requirement.key]
 		}
-		if err := summaryPromptComplete(template, requirement.label, requirement.variables); err != nil {
-			return summarySettings{}, err
+		if !expression.IsExpression(authored[requirement.key]) {
+			if err := summaryPromptComplete(template, requirement.label, requirement.variables); err != nil {
+				return summarySettings{}, err
+			}
 		}
 		*prompts[requirement.key] = template
 	}
@@ -640,6 +645,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		return nil, fmt.Errorf("node %q: operationMode %q is not supported", ir.Name, mode)
 	}
 
+	// splitterPort is the Text Splitter to read for each item, when one of its
+	// settings is an expression.
+	var splitterPort []workflow.Item
 	var splitter *splitterConfig
 	if mode != SummaryInputDocuments && textValue(ir.Parameters["chunkingMode"], SummaryChunkingSimple) == SummaryChunkingAdvanced {
 		// A Text Splitter on the port decides the chunks. With none
@@ -649,6 +657,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			return nil, fmt.Errorf("node %q: %w", ir.Name, descriptorErr)
 		}
 		if found && textValue(descriptor["kind"], "") == splitterDescriptorKind {
+			if readsItem(descriptor) {
+				splitterPort = input["splitter"]
+			}
 			config := splitterConfigOf(input["splitter"])
 			splitter = &config
 		}
@@ -687,13 +698,13 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		if err != nil {
 			return nil, err
 		}
-		settings, err := readSummarySettings(resolved)
+		settings, err := readSummarySettings(resolved, ir.Parameters)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, number, err)
 		}
 		chunks := job.texts
 		if job.binary {
-			text, taken, readErr := summaryFileText(ctx, &files, request, resolved, job.item)
+			text, taken, readErr := summaryFileText(ctx, &files, ir, request, resolved, job.item)
 			asked = taken
 			if readErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, number, readErr)
@@ -710,6 +721,13 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			resolved["textToSummarize"] = text
 			// The file is not needed any more, and a model takes its time.
 			files.Keep(ctx, summaryTextTakes(int64(len(text)))-asked)
+		}
+		if splitterPort != nil {
+			config, err := splitterFor(ctx, splitterPort, request, scope)
+			if err != nil {
+				return nil, err
+			}
+			splitter = &config
 		}
 		if job.split {
 			// A file's text is always named; only a JSON item may fall back
@@ -756,7 +774,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 // only file. A PDF's text layer, and text files (plain, CSV, Markdown, HTML,
 // XML, JSON) as they are; any other kind is refused by name, rather than
 // summarized as bytes. asked is the memory that the text has besides what files hold.
-func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
+func summaryFileText(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
 	key := strings.TrimSpace(textValue(mapValue(resolved[modelOptionsKey])["binaryDataKey"], DefaultSummaryBinaryKey))
 	if key == "" {
 		key = DefaultSummaryBinaryKey
@@ -777,12 +795,12 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 			return "", 0, fmt.Errorf("it has no file in binary property %q to summarize", key)
 		}
 	}
-	return itemFileText(ctx, files, request, ref)
+	return itemFileText(ctx, files, ir, request, ref, fileFormatAuto)
 }
 
 // itemFileText is the text of one file, and the memory it has besides what
 // files hold.
-func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, ref workflow.BinaryRef) (text string, asked int64, err error) {
+func itemFileText(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, request engine.Request, ref workflow.BinaryRef, format string) (text string, asked int64, err error) {
 	if request.Binaries == nil {
 		return "", 0, fmt.Errorf("binary storage is not configured on this install")
 	}
@@ -807,16 +825,22 @@ func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.R
 	}
 	name := strings.ToLower(firstNonEmpty(meta.FileName, ref.FileName))
 	untyped := mediaType == "" || mediaType == "application/octet-stream"
+	detected := format == fileFormatAuto
 	switch {
-	case mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-"))):
+	case format == fileFormatPDF || detected && (mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-")))):
 		return extractPDFText(ctx, payload, summaryTextTakes)
-	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
+	case format == fileFormatWord || detected && isWordFile(mediaType, name, payload):
+		return extractText(ctx, payload, func(memory *stepMemory, payload []byte, then func(letters int64) int64) (string, int64, error) {
+			memory.warn = func(text string) { warnOnRun(ir, request, text) }
+			return readDocumentText(memory, payload, then)
+		}, summaryTextTakes)
+	case format == fileFormatText || strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
 		if !utf8.Valid(payload) {
 			return "", 0, fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
 		}
 		return string(payload), 0, nil
 	}
-	return "", 0, fmt.Errorf("its file is %s, which this step cannot read text from: it reads PDF, plain text, "+
+	return "", 0, fmt.Errorf("its file is %s, which this step cannot read text from: it reads PDF, Word (.docx), plain text, "+
 		"CSV, Markdown, HTML, XML and JSON. Convert the file to text first (Extract From File)", firstNonEmpty(mediaType, name, "of no known type"))
 }
 

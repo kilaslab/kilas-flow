@@ -161,6 +161,7 @@ var freshLists = map[string]bool{
 	"split": true, "map": true, "filter": true, "slice": true, "concat": true, "flat": true, "flatMap": true, "match": true,
 	"keys": true, "values": true, "entries": true, "from": true, "sort": true, "reverse": true, "toSorted": true, "toReversed": true,
 	"unique": true, "removeDuplicates": true, "fill": true, "compact": true, "chunk": true,
+	"append": true, "union": true, "intersection": true, "difference": true, "pluck": true, "renameKeys": true,
 }
 
 func isFreshList(tree node) bool {

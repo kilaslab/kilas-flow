@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -119,9 +120,8 @@ func tokenTextSplitterNode() node.Definition {
 	}
 }
 
-func executeCharacterTextSplitter(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	ir, err := resolvedSplitter(ctx, ir, input, request)
-	if err != nil {
+func executeCharacterTextSplitter(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	descriptor := splitterDescriptor(ir, splitterStrategyCharacter, DefaultCharacterSplitterSize, DefaultCharacterSplitterOverlap)
@@ -133,29 +133,12 @@ func executeCharacterTextSplitter(ctx context.Context, ir workflow.IRNode, input
 	return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 }
 
-func executeTokenTextSplitter(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	ir, err := resolvedSplitter(ctx, ir, input, request)
-	if err != nil {
+func executeTokenTextSplitter(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	descriptor := splitterDescriptor(ir, splitterStrategyToken, DefaultTokenSplitterSize, DefaultTokenSplitterOverlap)
 	return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
-}
-
-// resolvedSplitter is a text splitter with the values of its expressions, held
-// to the sizes a written one may have.
-func resolvedSplitter(ctx context.Context, written workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.IRNode, error) {
-	if err := ctx.Err(); err != nil {
-		return written, err
-	}
-	ir, err := resolvedOnce(written, input, request)
-	if err != nil || !holdsExpressionMarker(written.Parameters) {
-		return ir, err
-	}
-	if err := checkSplitterSizes(workflow.Node{Parameters: ir.Parameters}); err != nil {
-		return ir, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	return ir, nil
 }
 
 func splitterDescriptor(ir workflow.IRNode, strategy string, defaultSize, defaultOverlap int) map[string]any {
@@ -186,6 +169,16 @@ type splitterConfig struct {
 	chunkSize    int
 	chunkOverlap int
 	separator    string
+}
+
+// splitterFor is splitterConfigOf for one item, whose values the splitter's
+// expressions read.
+func splitterFor(ctx context.Context, items []workflow.Item, request engine.Request, scope expression.Context) (splitterConfig, error) {
+	input, err := subNodeReader{request: request}.readPorts(ctx, workflow.NodeInput{"splitter": items}, scope)
+	if err != nil {
+		return splitterConfig{}, err
+	}
+	return splitterConfigOf(input["splitter"]), nil
 }
 
 func splitterConfigOf(items []workflow.Item) splitterConfig {

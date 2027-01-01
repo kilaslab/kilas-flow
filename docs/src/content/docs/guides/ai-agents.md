@@ -81,6 +81,30 @@ above 500.
 
 It works on every input that takes a chat model.
 
+## Use a value of the item in a connected node
+
+The nodes connected below an agent or a chain read their expressions for the item it is
+working on. So each customer can have an MCP server, a collection or a conversation of
+their own:
+
+- **Server URL** of an MCP Client Tool: `{{ $json.mcpUrl }}`
+- **Collection** of a Vector Store: `docs-{{ $('Webhook').item.json.body.tenant }}`
+- **Tool description** of any tool: `Looks up the orders of {{ $json.customer.name }}`
+- **Top K** of a Vector Store Tool or a Vector Store Retriever: `{{ $json.detailed ? 12 : 4 }}`
+
+An item whose value is missing fails and names the field, instead of searching a place
+that belongs to everyone or giving the agent every tool of a server. That goes for a part
+of a name too, as in `{{ 'docs-' + $json.tenant }}`, and for a value in a **Metadata
+filter**. Leave **Tool name** fixed: most tools do not read an expression there.
+
+An agent opens one session with an MCP server for each item and closes it when the item is
+done. All calls of the item share it, also those of an agent that is a tool. So a page or a
+login that the server keeps open is never another item's.
+
+An address from an expression may go only where a fixed one may: see
+[`outbound.allowed_private_endpoints`](/operate/configuration-reference/#outboundallowed_private_endpoints)
+and the allowed domains of the credential.
+
 ## Let one agent give work to another
 
 An agent with forty tools gets confused. Give each kind of work to a specialist: an **AI
@@ -129,7 +153,8 @@ Telegram, Gmail and another workflow need
 
 - **The message** is yours to write. `$tool.name` is the tool, and `$tool.parameters`
   what the model wants to give it.
-- **Only these tools** limits the asking to some of the connected tools.
+- **Only these tools** limits the asking to some of the connected tools. Each name has to
+  be one of them, or the agent fails.
 - **Wait for** is 24 hours unless you change it, and 7 days at most. When nobody
   answers, the tool does not run.
 - **Whoever has the link can answer, once.** Send it only to people who may decide.

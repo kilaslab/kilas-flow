@@ -79,6 +79,9 @@ const fileKey = "binary"
 // data it always was.
 const itemFilesKey = "item\x00files"
 
+// contextKey is what a node remembers of its rounds, which only a loop does.
+const contextKey = "context"
+
 // Lists keeps the lists `$input.all()` and `$('Name').all()` have made, for
 // every item one node is evaluated for. Each item reads the same list, and
 // making it again for each took the square of its length: a node that divides
@@ -224,6 +227,11 @@ func member(object map[string]any, name string) (any, bool) {
 	if !found && name == fileKey {
 		value, found = object[itemFilesKey]
 	}
+	if !found && name == contextKey {
+		if _, isNode := nodeReadOf(object); isNode {
+			return map[string]any{}, true
+		}
+	}
 	return value, found
 }
 
@@ -296,12 +304,20 @@ type NodeItem struct {
 	Paired map[string]any
 	// PairedFiles is the metadata of that item's files.
 	PairedFiles map[string]any `json:",omitempty"`
+	// PairedBefore is that Paired is of the loop's round before. `.item` reads it, and
+	// the `.json` of the node goes by position, as without a paired item.
+	PairedBefore bool `json:",omitempty"`
 	// LineageReason explains a nil Paired, so `.item` can fail with something
 	// a workflow author can act on.
 	LineageReason string
 	// Parameters is the node's own resolved configuration, backing
 	// `$('X').params`. Nil when the runtime did not supply it.
 	Parameters map[string]any
+	// Context is how far a Loop Over Items is, `$('Loop').context`. Nil for any other
+	// node, whose context reads as empty.
+	Context map[string]any `json:",omitempty"`
+	// ContextReason is why the context of a loop is not known, as of a stored run.
+	ContextReason string `json:",omitempty"`
 }
 
 // FilesAt is the metadata of the files of one of Items, or nil.
@@ -519,11 +535,15 @@ type lineageError struct{ reason string }
 func Roots() []string {
 	roots := []string{
 		"$json", "$input", "$binary", "$node", "$env", "$execution", "$workflow",
-		"$itemIndex", "$runIndex", "$vars", "$now", "$today",
+		"$itemIndex", "$runIndex", "$vars", "$now", "$today", "$prevNode",
 	}
 	roots = append(roots, fromAISpellings...)
-	return append(roots, "$tool", "$items", "$(")
+	roots = append(roots, "$tool")
+	return append(append(roots, pageRoots...), "$items", "$(")
 }
+
+// pageRoots are the roots that Context.Page gives a value.
+var pageRoots = []string{"$response", "$request", "$pageCount"}
 
 // IsCallableRoot reports a root that is a function rather than a value, so a
 // caller listing the surface does not have to keep its own copy of that set.
@@ -571,6 +591,14 @@ func resolveRoot(name string, ctx *Context) (any, error) {
 		return float64(ctx.ItemIndex), nil
 	case "$runIndex":
 		return float64(ctx.RunIndex), nil
+	case "$prevNode":
+		if ctx.Previous == nil {
+			// The names are there, and read as nothing, as in n8n.
+			return map[string]any{}, nil
+		}
+		return map[string]any{
+			"name": ctx.Previous.Name, "outputIndex": float64(ctx.Previous.OutputIndex), "runIndex": float64(ctx.Previous.RunIndex),
+		}, nil
 	case "$vars":
 		vars := make(map[string]any, len(ctx.Vars))
 		for key, value := range ctx.Vars {
@@ -586,6 +614,17 @@ func resolveRoot(name string, ctx *Context) (any, error) {
 			return nil, fmt.Errorf("$tool is only available in a Human Review node, while an agent asks to use a tool")
 		}
 		return ctx.Tool, nil
+	case "$response", "$request", "$pageCount":
+		if ctx.Page == nil {
+			return nil, fmt.Errorf("%s is only available in the settings of an HTTP Request that fetches more pages", name)
+		}
+		switch name {
+		case "$response":
+			return anyMap(ctx.Page.Response), nil
+		case "$request":
+			return anyMap(ctx.Page.Request), nil
+		}
+		return float64(ctx.Page.Count), nil
 	case "$parameter":
 		if !ctx.AllowRouting {
 			return nil, fmt.Errorf("expression root %q is only available in a node pack's routing templates", name)
@@ -709,6 +748,47 @@ func legacyItems(ctx *Context, args []any) (any, error) {
 	return ctx.lister().of(item.list().slice(start, count)), nil
 }
 
+// itemAt is `$item(index)`: what some of the roots read for another item of this
+// node. Asked for a node there, it is the item that the other one came from.
+func (e *evaluator) itemAt(index int) (any, error) {
+	input := e.ctx.input()
+	items := input.items()
+	// The tool of an agent is handed one item, whose index is its place among the
+	// agent's.
+	if (index < 0 || index >= len(items.data)) && (index != e.ctx.ItemIndex || len(items.data) == 0) {
+		return nil, fmt.Errorf("$item(%d): this node has %d items, counted from 0", index, len(items.data))
+	}
+	other := *e.ctx
+	if index != e.ctx.ItemIndex {
+		if e.ctx.At != nil {
+			other = e.ctx.At(index)
+		} else {
+			other.ItemIndex, other.JSON, other.Binary = index, items.data[index], nil
+			if items.files != nil {
+				other.Binary = items.files[index]
+			}
+			// What the current item descends from says nothing of another one.
+			other.NodeItems = make(map[string]NodeItem, len(e.ctx.NodeItems))
+			for name, item := range e.ctx.NodeItems {
+				item.Paired, item.PairedFiles, item.PairedBefore, item.LineageReason = nil, nil, false, "$item() knows it by its position alone"
+				other.NodeItems[name] = item
+			}
+		}
+		other.Lists, other.all = e.ctx.Lists, e.ctx.all
+	}
+	nodes := nodeRootMap(&other)
+	if err := e.charge(len(other.NodeItems)); err != nil {
+		return nil, err
+	}
+	for _, node := range nodes {
+		if err := e.holdView(node); err != nil {
+			return nil, err
+		}
+	}
+	view := map[string]any{"$json": anyMap(other.JSON), "$binary": anyMap(other.Binary), "$node": nodes, "$itemIndex": float64(index)}
+	return view, e.holdFields(len(nodes) + len(view))
+}
+
 // wrapItems is items as the grammar sees them, each with its `json` wrapper.
 func wrapItems(items itemList) []any {
 	wrapped := make([]any, 0, len(items.data))
@@ -813,7 +893,7 @@ func nodeRootMap(ctx *Context) map[string]any {
 func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[string]any {
 	current, files := item.JSON, item.Binary
 	switch {
-	case item.Paired != nil:
+	case item.Paired != nil && !item.PairedBefore:
 		current, files = item.Paired, item.PairedFiles
 	case ctx.ItemIndex >= 0 && ctx.ItemIndex < len(item.Items):
 		current, files = item.Items[ctx.ItemIndex], item.FilesAt(ctx.ItemIndex)
@@ -840,6 +920,12 @@ func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[strin
 	}
 	if item.Parameters != nil {
 		value["params"] = item.Parameters
+	}
+	switch {
+	case item.Context != nil:
+		value[contextKey] = item.Context
+	case item.ContextReason != "":
+		value[contextKey] = lineageError{reason: item.ContextReason}
 	}
 	value["isExecuted"] = true
 	return value

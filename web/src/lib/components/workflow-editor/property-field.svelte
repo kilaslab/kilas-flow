@@ -34,6 +34,8 @@
 		ASSIGNMENT_TYPES,
 		defaultForType,
 		newAssignmentID,
+		assignmentName,
+		assignmentNameFromTyping,
 		readAssignments,
 		writeAssignments,
 		type Assignment,
@@ -815,7 +817,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	 * row for both.
 	 */
 	function assignmentProblem(row: Assignment): string | null {
-		return assignmentIsExpression(row) ? rowExpressionProblem(assignmentText(row)) : null;
+		const named = isExpression(row.name) ? rowExpressionProblem(row.name.value) : null;
+		return named ?? (assignmentIsExpression(row) ? rowExpressionProblem(assignmentText(row)) : null);
 	}
 
 	function rowExpressionProblem(text: string): string | null {
@@ -840,6 +843,13 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		const row = assignments[index];
 		const next = assignmentIsExpression(row) ? asFixed(row.value) : asExpression(row.value);
 		updateAssignment(index, { value: next });
+	}
+
+	function assignmentNameInput(index: number, row: Assignment, event: Event & { currentTarget: HTMLInputElement }) {
+		const control = event.currentTarget;
+		const next = assignmentNameFromTyping(row.name, control.value, control.selectionStart ?? control.value.length);
+		updateAssignment(index, { name: next.name });
+		if (next.caret !== undefined) void placeCaretIn(control, next.caret);
 	}
 
 	function assignmentInput(index: number, row: Assignment, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
@@ -1632,7 +1642,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					     switch on the next: the switch belongs to the value it changes,
 					     and the type reads in full. -->
 					<div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-1">
-						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={row.name} placeholder={m.properties_field_name_placeholder()} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" oninput={(event) => updateAssignment(index, { name: event.currentTarget.value })} />
+						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={assignmentName(row)} placeholder={m.properties_field_name_placeholder()} class={`h-7 min-w-0 rounded border border-input bg-background px-1 text-2xs ${isExpression(row.name) ? 'font-mono' : 'font-sans'}`} oninput={(event) => assignmentNameInput(index, row, event)} />
 						<OptionSelect aria-label={`${property.label} field type`} value={row.type} options={assignmentTypeChoices} class="w-full text-2xs" onchange={(next) => retypeAssignment(index, next)} />
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1">
@@ -1644,8 +1654,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 							     gets a textarea, never an input that would flatten it. -->
 							<ExpressionText label={m.properties_field_value_aria({ label: property.label })} describedBy={rowProblem ? problemID : undefined} invalid={rowProblem !== null} value={assignmentText(row)} expression={assignmentIsExpression(row)} maxRows={8} class={assignmentIsExpression(row) || row.type === 'array' || row.type === 'object' ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => assignmentInput(index, row, event)} onpick={(next) => updateAssignment(index, { value: { mode: 'expression', value: next } })} />
 						{/if}
-						{@render modeToggle(assignmentIsExpression(row), m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleAssignmentExpression(index), true)}
-						<button type="button" aria-label={m.properties_remove_property({ label: row.name || m.properties_field_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeAssignment(index)}>
+						{@render modeToggle(assignmentIsExpression(row), m.properties_key_expression_mode_aria({ label: property.label, key: assignmentName(row) || m.properties_field_fallback() }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleAssignmentExpression(index), true)}
+						<button type="button" aria-label={m.properties_remove_property({ label: assignmentName(row) || m.properties_field_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeAssignment(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>

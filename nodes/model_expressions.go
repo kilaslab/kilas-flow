@@ -3,8 +3,6 @@ package nodes
 import (
 	"context"
 	"fmt"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -102,7 +100,7 @@ func (backend *modelBackend) resolveWrittenModel(ctx context.Context, nodeName s
 			return resolvedModel{}, fmt.Errorf("node %q: the expression in Model gave nothing for this item", modelNode)
 		}
 		parameters = cloneMap(parameters)
-		if err := numericModelSettings(parameters); err != nil {
+		if err := numericSettings(modelNumbers, parameters, mapValue(parameters[modelOptionsKey])); err != nil {
 			return resolvedModel{}, fmt.Errorf("node %q: %w", modelNode, err)
 		}
 		output, err := describe(ctx, workflow.IRNode{
@@ -119,45 +117,22 @@ func (backend *modelBackend) resolveWrittenModel(ctx context.Context, nodeName s
 	}}, nil
 }
 
-// resolvedOnce is a sub-node that is set up once, an embeddings model or a text
-// splitter, with the values of its expressions: read against the first item
-// where the node is a step, and against none where it is connected to another
-// one, since it runs before the items do. An expression that gives nothing
-// fails the node: read as not set, it would mean the default.
-func resolvedOnce(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.IRNode, error) {
-	if !holdsExpressionMarker(ir.Parameters) {
-		return ir, nil
-	}
-	item := workflow.Item{JSON: map[string]any{}}
-	if items := input["main"]; len(items) > 0 {
-		item = items[0]
-	}
-	parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, 0))
-	if err != nil {
-		return ir, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	for _, holder := range [][2]map[string]any{{ir.Parameters, parameters}, {mapValue(ir.Parameters["options"]), mapValue(parameters["options"])}} {
-		for _, key := range slices.Sorted(maps.Keys(holder[0])) {
-			if expression.IsExpression(holder[0][key]) && textValue(holder[1][key], "") == "" {
-				return ir, fmt.Errorf("node %q: the expression in %s gave nothing; connected to another node, this one is set up before the items arrive, so it cannot read $json", ir.Name, key)
-			}
-		}
-	}
-	ir.Parameters = parameters
-	return ir, nil
-}
+// modelNumbers are a chat model's settings that are numbers.
+var modelNumbers = append([]string{
+	ModelOptionTimeout, ModelOptionMaxRetries, AnthropicOptionMaxTokens, AnthropicOptionThinkingBudget, AnthropicOptionTopK,
+}, samplingOptionKeys...)
 
-// numericModelSettings makes numbers of the settings an expression gave as
-// text, as data from a form or a sheet is. Text that is no number is refused:
-// the node would read it as 0, which is a temperature nobody asked for.
-func numericModelSettings(parameters map[string]any) error {
-	numeric := append([]string{
-		ModelOptionTimeout, ModelOptionMaxRetries, AnthropicOptionMaxTokens, AnthropicOptionThinkingBudget, AnthropicOptionTopK,
-	}, samplingOptionKeys...)
-	for _, holder := range []map[string]any{parameters, mapValue(parameters[modelOptionsKey])} {
-		for _, key := range numeric {
+// numericSettings makes numbers of the settings an expression gave as text, as
+// data from a form or a sheet is. Text that is no number is refused: the node
+// would read it as 0, which is a temperature nobody asked for.
+func numericSettings(keys []string, holders ...map[string]any) error {
+	for _, holder := range holders {
+		for _, key := range keys {
 			text, isText := holder[key].(string)
 			if !isText {
+				if number, counted := holder[key].(int64); counted {
+					holder[key] = float64(number)
+				}
 				continue
 			}
 			if text = strings.TrimSpace(text); text == "" {

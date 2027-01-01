@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -79,10 +80,7 @@ func calendarLocator(key string) node.PropertyDefinition {
 			{
 				Name: "list", Label: "From list", Kind: node.PropertyOptions, Placeholder: "Choose…",
 				LoadOptions: &node.OptionsLoader{
-					Source: property.LoaderHTTP, Method: http.MethodGet,
-					Endpoint:  googleCalendarAPIBase + "/users/me/calendarList?maxResults=250",
-					ItemsPath: "items", LabelTemplate: "{{ summary }}", ValueField: "id",
-					CredentialType: GoogleCalendarCredentialType,
+					Source: property.LoaderInternal, Name: loadoptions.GoogleCalendarsLoader, CredentialType: GoogleCalendarCredentialType,
 				},
 			},
 			{Name: "id", Label: "By ID", Kind: node.PropertyString, Placeholder: "primary or name@example.com"},
@@ -174,8 +172,9 @@ func googleCalendarNode() node.Definition {
 		Subtitle:    "{{ $parameter.operation }}: {{ $parameter.resource }}",
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleCalendarCredentialType, Required: true}},
+		Credentials: googleCredentials(GoogleCalendarCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthOnCalendars),
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "event",
 				Options: []node.PropertyOption{{Label: "Event", Value: "event"}, {Label: "Calendar", Value: "calendar"}},
@@ -311,8 +310,9 @@ func googleCalendarTrigger() node.Definition {
 		IconColor:   "#4285f4",
 		Subtitle:    "{{ $parameter.triggerOn }}",
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleCalendarCredentialType, Required: true}},
+		Credentials: googleCredentials(GoogleCalendarCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthOnCalendars),
 			calendarLocator("calendarId"),
 			{
 				Key: "triggerOn", Label: "Trigger on", Kind: node.PropertyOptions, Required: true, Default: CalendarEventCreated,
@@ -422,6 +422,9 @@ func (run *calendarRun) execute() ([]workflow.Item, error) {
 	}
 	if err := checkGooglePathID("calendar ID", calendarID); err != nil {
 		return nil, run.errorf("%v", err)
+	}
+	if err := run.executor.google.refusePrimaryCalendar(run.ctx, run.request, run.ir, calendarID); err != nil {
+		return nil, err
 	}
 	switch operation {
 	case "create":
