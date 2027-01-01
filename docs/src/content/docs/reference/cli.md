@@ -1120,7 +1120,7 @@ kilasflow -reset-password you@example.com   # a new password, and signs the acco
 kilasflow -reseal-credentials               # after a key rotation
 kilasflow -backup kilasflow.tar.gz          # everything the server keeps, in one file
 kilasflow -check-backup kilasflow.tar.gz    # is it whole, and does this key open it
-kilasflow -restore kilasflow.tar.gz         # put it back, with the server stopped
+kilasflow -restore kilasflow.tar.gz         # put it back, with the server stopped; add -replace over data
 ```
 
 The first two ask for the password, or read it from the first line of standard input. In a

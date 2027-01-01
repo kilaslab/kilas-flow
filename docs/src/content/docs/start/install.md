@@ -178,7 +178,7 @@ Back up first. An upgrade changes the database, and an older version cannot read
 [Backups and upgrades](/operate/upgrades/#back-up), also for PostgreSQL:
 
 ```sh
-docker compose run --rm -T kilasflow -backup - > kilasflow.tar.gz
+(umask 077 && docker compose run --rm -T kilasflow -backup - > kilasflow.tar.gz)
 docker compose stop
 ```
 

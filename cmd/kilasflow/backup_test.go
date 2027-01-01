@@ -92,6 +92,10 @@ func TestBackupCommands(t *testing.T) {
 	}
 	same, fits := serverIn(t, 1)
 	migrated(t, same)
+	if err := restoreBackup(ctx, same, fits, "-", bytes.NewReader(stream.Bytes()), &said); err == nil || !strings.Contains(err.Error(), "add -replace") {
+		t.Errorf("restoreBackup() over data = %v", err)
+	}
+	fits.Replace = true
 	said.Reset()
 	if err := restoreBackup(ctx, same, fits, "-", bytes.NewReader(stream.Bytes()), &said); err != nil {
 		t.Fatal(err)
@@ -157,7 +161,11 @@ func TestBackupFlagsNeedAValue(t *testing.T) {
 	if empty != 1 || !commands.asked() {
 		t.Errorf("%d empty values, asked %t", empty, commands.asked())
 	}
-	*commands.create = "y"
+	*commands.create, *commands.restore, *commands.replace = "y", "", true
+	if err := commands.run(config.Load, ""); err == nil || !strings.Contains(err.Error(), "belong to -restore") {
+		t.Errorf("-replace without -restore = %v", err)
+	}
+	*commands.restore = "x"
 	if err := commands.run(config.Load, ""); err == nil || !strings.Contains(err.Error(), "at a time") {
 		t.Errorf("two at once = %v", err)
 	}

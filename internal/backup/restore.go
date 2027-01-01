@@ -141,8 +141,12 @@ func save(ctx context.Context, in io.Reader, to string, mode fs.FileMode) (int64
 	return size, errors.Join(err, file.Sync(), file.Close())
 }
 
-// Restore puts a backup in the place of what the server has. Until the whole backup
-// was read and found good nothing is replaced, and what is replaced is kept beside it.
+// ErrHoldsData is a server with data that nobody said may be replaced.
+var ErrHoldsData = errors.New("this server holds data already")
+
+// Restore puts a backup in the place of what the server has. Where that is a database,
+// it does so only with options.Replace. Until the whole backup was read and found good
+// nothing is replaced, and what is replaced is kept beside it.
 func Restore(ctx context.Context, options Options, in io.Reader) (restored Restored, err error) {
 	from, manifest, bare, err := open(in)
 	if err != nil {
@@ -167,6 +171,9 @@ func Restore(ctx context.Context, options Options, in io.Reader) (restored Resto
 			return restored, err
 		}
 		defer target.close(ctx)
+		if len(target.tables) > 0 && !options.Replace {
+			return restored, ErrHoldsData
+		}
 		aside := options.Database.TablePrefix + "before_restore_" + strings.ReplaceAll(stamp, "-", "_")
 		if err := target.setAside(ctx, aside); err != nil {
 			return restored, err
@@ -233,7 +240,7 @@ func fits(options Options, manifest Manifest) error {
 	if manifest.Prefix != options.Database.TablePrefix {
 		return fmt.Errorf("the tables of the backup begin with %q: set database.table_prefix to that", manifest.Prefix)
 	}
-	if !manifest.opens(options.Cipher) {
+	if !options.LostKey && !manifest.opens(options.Cipher) {
 		return ErrKey
 	}
 	return nil
@@ -397,7 +404,10 @@ func (swaps *swaps) database(ctx context.Context, options Options) (staged strin
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(path); err == nil {
+	if info, err := os.Stat(path); err == nil {
+		if info.Size() > 0 && !options.Replace {
+			return "", ErrHoldsData
+		}
 		if err := settleSQLite(ctx, path); err != nil {
 			return "", err
 		}

@@ -57,7 +57,7 @@ func newServer(t *testing.T, cfg config.Database) *server {
 	if cfg.Driver == "sqlite" {
 		cfg.DSN = filepath.Join(root, "kilasflow.db")
 	}
-	one := &server{root: root, Options: Options{Database: cfg, Cipher: cipherOf(t, 1), Version: "v9.9.9"}}
+	one := &server{root: root, Options: Options{Database: cfg, Cipher: cipherOf(t, 1), Version: "v9.9.9", Replace: true}}
 	for _, name := range []string{"binary", "sqlite", "files"} {
 		one.Folders = append(one.Folders, Folder{Name: name, Key: name + ".root", Path: filepath.Join(root, name)})
 	}
@@ -283,6 +283,14 @@ func TestABackupGoesIntoAnotherServer(t *testing.T) {
 		used := fresh()
 		used.fill(t, "second")
 		had := used.files(t)
+		careful, before := used.Options, used.holds(t)
+		careful.Replace = false
+		if _, err := Restore(t.Context(), careful, bytes.NewReader(archive)); !errors.Is(err, ErrHoldsData) {
+			t.Errorf("without being told to, it replaced data: %v", err)
+		}
+		if got := used.holds(t); got != before {
+			t.Errorf("the used server holds\n%s\nwant\n%s", got, before)
+		}
 		restored, err = Restore(t.Context(), used.Options, bytes.NewReader(archive))
 		if err != nil {
 			t.Fatal(err)
@@ -356,6 +364,14 @@ func TestABadBackupChangesNothing(t *testing.T) {
 		}
 		if left, _ := filepath.Glob(filepath.Join(to.root, "*restor*")); len(left) > 0 {
 			t.Errorf("left %v", left)
+		}
+		// Whoever lost the key gets everything else back.
+		other.LostKey = true
+		if _, err := Restore(t.Context(), other, bytes.NewReader(archive)); err != nil {
+			t.Errorf("without the key: %v", err)
+		}
+		if got := to.holds(t); !strings.Contains(got, "first[") {
+			t.Errorf("without the key the server holds\n%s", got)
 		}
 	})
 }

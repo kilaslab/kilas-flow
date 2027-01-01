@@ -32,7 +32,7 @@ upgrade replaces it. Restore it like a backup:
 
 ```sh
 docker compose stop
-docker compose run --rm kilasflow -restore /app/data/kilasflow.db.before-upgrade-38
+docker compose run --rm kilasflow -restore /app/data/kilasflow.db.before-upgrade-38 -replace
 ```
 
 No copy is made when the disk has too little room, and the log says so. To save the room, set
@@ -61,8 +61,10 @@ One command writes everything into one file, on SQLite and on PostgreSQL. The se
 running:
 
 ```sh
-docker compose run --rm -T kilasflow -backup - > kilasflow.tar.gz
+(umask 077 && docker compose run --rm -T kilasflow -backup - > kilasflow.tar.gz)
 ```
+
+`umask 077` keeps the file from other users of the machine.
 
 Without Docker, run `kilasflow -backup kilasflow.tar.gz` with the server's own settings. Given a
 folder, it makes a new file there with the date in its name. On Kubernetes, use `kubectl exec` and
@@ -70,11 +72,11 @@ folder, it makes a new file there with the date in its name. On Kubernetes, use 
 
 - **In the file:** the database, the files of runs and data tables, the SQLite files of workflows,
   and the folders of the file, command and coding agent nodes.
-- **Not in it:** the [keys](#keep-the-keys-with-the-backup), your `.env` and `config.yaml`, node
-  packs, and the sign-ins of coding agents.
+- **Not in it:** the [encryption key](#keep-the-keys-with-the-backup), your `.env` and
+  `config.yaml`, node packs, and the sign-ins of coding agents.
 
-The file holds your customers' data, so let nobody else read it. For a copy each night, put the
-command in `cron` and send the file to another machine.
+It holds the data of everybody on the server. So no API key gets it, only whoever may run commands
+there. For a copy each night, put the command in `cron` and send the file to another machine.
 
 Check a backup now and then. This reads all of it, and says whether the key you have opens it:
 
@@ -94,13 +96,16 @@ Restore only a backup you made yourself. Stop the server, and give it the keys t
 
 ```sh
 docker compose stop kilasflow
-docker compose run --rm -T kilasflow -restore - < kilasflow.tar.gz
+docker compose run --rm -T kilasflow -restore - -replace < kilasflow.tar.gz
 docker compose start kilasflow
 ```
 
-It also works on a new machine, and with a newer version than the one that made the backup. The
-database must be of the same kind, and PostgreSQL needs the same extension, [pgvector](/start/install/#postgresql-requirements),
-if it was there.
+`-replace` allows it to take the place of data that is there. Leave it out on a new server: then a
+restore refuses one that holds data after all.
+
+A backup also goes onto a new machine, and into a newer version than the one that made it. The
+database must be of the same kind, and PostgreSQL needs
+[pgvector](/start/install/#postgresql-requirements) if it was there.
 
 Nothing is replaced before the whole file was read and found good. What the server had before is
 kept: files with `before-restore` in their name, and on PostgreSQL a schema called
@@ -112,7 +117,9 @@ compose.postgres.yaml`.
 ## Keep the keys with the backup
 
 A backup does not hold the keys from the server's environment. Store them where you keep
-secrets, and not beside the backup: together they give away every credential.
+secrets, and not beside the backup: together they give away every credential. If the first one is
+lost, add `-lost-key` to the restore. Everything but the credentials comes back, and you make those
+again.
 
 | Key | Without the same one after a restore |
 | --- | --- |

@@ -95,10 +95,10 @@ These run on the server's own machine with the server's own settings, like
 `-reset-password`. No API operation does it: a backup holds every tenant.
 
 ```sh
-docker compose run --rm -T kilasflow -backup - > backup.tar.gz
+(umask 077 && docker compose run --rm -T kilasflow -backup - > backup.tar.gz)
 docker compose run --rm -T kilasflow -check-backup - < backup.tar.gz
 docker compose stop kilasflow
-docker compose run --rm -T kilasflow -restore - < backup.tar.gz
+docker compose run --rm -T kilasflow -restore - -replace < backup.tar.gz
 docker compose start kilasflow
 ```
 
@@ -107,8 +107,10 @@ docker compose start kilasflow
   server runs, on both drivers. It applies no migration, so a new build can back up the
   database of an old one.
 - The encryption key is not in it. `-check-backup` and `-restore` refuse a backup whose
-  credentials the configured key does not open.
-- `-restore` refuses while any process still uses the database, and replaces nothing until it has
+  credentials the configured key does not open. With the key lost for good, `-restore -lost-key` brings
+  back everything else, and each credential has to be made again.
+- `-restore` refuses a server that holds data, unless you add `-replace`. Ask the person before you
+  do. It also refuses while any process still uses the database, and replaces nothing until it has
   read the whole file. What was there stays beside it: `*.before-restore-<time>`, and the schema
   `before_restore_<time>` on PostgreSQL. Tell the person where it is, and never delete it yourself.
 - A backup goes back into the same driver and the same `database.table_prefix`, and into the same

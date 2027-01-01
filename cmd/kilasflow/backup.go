@@ -22,16 +22,23 @@ import (
 )
 
 // backupCommands are the flags that work on the data of a server and start none.
-type backupCommands struct{ create, restore, check *string }
+type backupCommands struct {
+	create, restore, check *string
+	replace, lostKey       *bool
+}
 
 func backupFlags(flags *flag.FlagSet) backupCommands {
 	return backupCommands{
 		create: flags.String("backup", "",
 			"write everything the server keeps into this file, or a new one in this folder, or - for standard output, then exit; the server may run meanwhile"),
 		restore: flags.String("restore", "",
-			"put a backup, a file or - for standard input, in the place of the server's data, then exit; stop the server first"),
+			"put back a backup, a file or - for standard input, then exit; stop the server first. Needs -replace where the server holds data"),
 		check: flags.String("check-backup", "",
 			"read a backup, a file or - for standard input, and say whether it is whole and this server's key opens it, then exit"),
+		replace: flags.Bool("replace", false,
+			"with -restore: put the backup in the place of data the server holds already, which is kept beside it"),
+		lostKey: flags.Bool("lost-key", false,
+			"with -restore: go on without the encryption key of the backup; every credential has to be made again"),
 	}
 }
 
@@ -51,7 +58,7 @@ func (commands backupCommands) asked() bool {
 			return true
 		}
 	}
-	return false
+	return *commands.replace || *commands.lostKey
 }
 
 func (commands backupCommands) run(load func(string) (config.Config, error), configPath string) error {
@@ -64,6 +71,9 @@ func (commands backupCommands) run(load func(string) (config.Config, error), con
 			asked++
 		}
 	}
+	if (*commands.replace || *commands.lostKey) && *commands.restore == "" {
+		return errors.New("-replace and -lost-key belong to -restore")
+	}
 	if asked > 1 {
 		return errors.New("use one of -backup, -restore and -check-backup at a time")
 	}
@@ -74,7 +84,7 @@ func (commands backupCommands) run(load func(string) (config.Config, error), con
 	limitMemory(os.DirFS("/sys/fs/cgroup"))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	options := backup.Options{Database: cfg.Database, Folders: backupFolders(cfg), Version: version}
+	options := backup.Options{Database: cfg.Database, Folders: backupFolders(cfg), Version: version, Replace: *commands.replace, LostKey: *commands.lostKey}
 	switch keys, err := loadCredentialKeys(ctx, cfg, log); {
 	case err == nil:
 		options.Cipher = keys.cipher
@@ -139,8 +149,10 @@ func createBackup(ctx context.Context, cfg config.Config, options backup.Options
 	for _, name := range contents.Skipped {
 		_, _ = fmt.Fprintf(say, "Not in the backup, because it cannot be read or is no file: %s\n", name)
 	}
-	if options.Cipher != nil {
-		_, _ = fmt.Fprintf(say, "The encryption key is not in it. Without %s nobody can read its credentials: keep that somewhere else.\n", cfg.Security.EncryptionKeyEnv)
+	if options.Cipher == nil {
+		_, _ = fmt.Fprintf(say, "This server has no encryption key (%s), so the backup holds no credentials.\n", cfg.Security.EncryptionKeyEnv)
+	} else {
+		_, _ = fmt.Fprintf(say, "The encryption key is NOT in it. Without %s nobody can read its credentials, and a restore has to do without them: keep that key somewhere else.\n", cfg.Security.EncryptionKeyEnv)
 	}
 	return nil
 }
@@ -253,10 +265,13 @@ func checkBackup(ctx context.Context, cfg config.Config, options backup.Options,
 	return nil
 }
 
-// explained names the variable that holds the key.
+// explained names the variable that holds the key, or the flag that is missing.
 func explained(err error, cfg config.Config) error {
+	if errors.Is(err, backup.ErrHoldsData) {
+		return fmt.Errorf("%w: to put the backup in its place, add -replace. What is there now is kept beside it", err)
+	}
 	if errors.Is(err, backup.ErrKey) {
-		return fmt.Errorf("%w: set %s to the one from that server", err, cfg.Security.EncryptionKeyEnv)
+		return fmt.Errorf("%w: set %s to the one from that server. If it is lost, -restore with -lost-key brings back everything but the credentials, which you then make again", err, cfg.Security.EncryptionKeyEnv)
 	}
 	return err
 }

@@ -26,6 +26,11 @@ type Options struct {
 	// Cipher opens the server's credentials. Nil where it has no key.
 	Cipher  *credentials.Cipher
 	Version string
+	// Replace allows a restore where there is a database already.
+	Replace bool
+	// LostKey allows a restore without the key, after which every credential has to be
+	// made again.
+	LostKey bool
 	Now     func() time.Time
 }
 
