@@ -1040,7 +1040,7 @@ func needed(name string, items itemList) itemList {
 
 func registerDates() {
 	for _, name := range []string{"format", "toFormat"} {
-		registerE(name, fixed(1), func(e *evaluator, receiver any, args []any) (any, error) {
+		registerE(name, oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 			if date, isJSDate := receiver.(*jsDate); isJSDate && date.valid() && name == "format" {
 				// n8n has it for both, and toFormat only for its own dates.
 				receiver = date.local()
@@ -1059,10 +1059,28 @@ func registerDates() {
 			if err := e.charge(len(pattern) / 2); err != nil {
 				return nil, err
 			}
-			written := luxonFormat(date.at, pattern)
+			if len(args) > 1 {
+				options, _ := args[1].(map[string]any)
+				if locale := options["locale"]; !isNullish(locale) {
+					if date.language, err = languageNamed(locale); err != nil {
+						return nil, fmt.Errorf("%s(): %w", name, err)
+					}
+				}
+			}
+			written := luxonFormat(date.at, pattern, date.language)
 			return written, e.holdText(len(written))
 		})
 	}
+	register("setLocale", fixed(1), func(receiver any, args []any) (any, error) {
+		date, err := needDate(receiver, "setLocale")
+		if err != nil {
+			return nil, err
+		}
+		if date.language, err = languageNamed(args[0]); err != nil {
+			return nil, fmt.Errorf("setLocale(): %w", err)
+		}
+		return date, nil
+	})
 	registerE("plus", oneOrTwo, dateShift(+1))
 	registerE("minus", oneOrTwo, dateShift(-1))
 	register("plusDays", fixed(1), dayShift(+1))
@@ -1176,7 +1194,7 @@ func registerDates() {
 			return nil, err
 		}
 		_ = args
-		return dateValue{at: date.at.UTC()}, nil
+		return date.moved(date.at.UTC()), nil
 	})
 	registerE("setZone", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		date, err := needDate(receiver, "setZone")
@@ -1195,10 +1213,10 @@ func registerDates() {
 			options, _ := args[1].(map[string]any)
 			if truthy(options["keepLocalTime"]) || truthy(options["keepCalendarTime"]) {
 				at := date.at
-				return dateValue{at: dateOnWall(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond(), location)}, nil
+				return date.moved(dateOnWall(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond(), location)), nil
 			}
 		}
-		return dateValue{at: date.at.In(location)}, nil
+		return date.moved(date.at.In(location)), nil
 	})
 	registerE("diff", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		date, err := needDate(receiver, "diff")
@@ -1386,6 +1404,15 @@ func needDate(receiver any, name string) (dateValue, error) {
 	}
 }
 
+// languageNamed reads the language that a call names.
+func languageNamed(value any) (datetime.Language, error) {
+	name, isText := value.(string)
+	if !isText {
+		return "", fmt.Errorf("a language is a text such as 'id'")
+	}
+	return datetime.LanguageOf(name)
+}
+
 // dateShift is Luxon's plus/minus: a duration object (`{days: 1}`) or a number
 // with a unit (`plus(1, 'day')`). Both spellings are in imported workflows.
 func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
@@ -1409,7 +1436,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			var total dateDuration
 			total.add(float64(sign)*amount, unit)
-			return dateValue{at: total.from(date.at)}, nil
+			return date.moved(total.from(date.at)), nil
 		}
 		// The largest units go first whatever order they are written in, as in
 		// Luxon: a month and a day after 31 January is 1 March.
@@ -1427,7 +1454,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			total.add(float64(sign)*amount, unit)
 		}
-		return dateValue{at: total.from(date.at)}, nil
+		return date.moved(total.from(date.at)), nil
 	}
 }
 
@@ -1445,7 +1472,7 @@ func dayShift(sign int) func(any, []any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a number of days", name)
 		}
-		return dateValue{at: date.at.AddDate(0, 0, sign*int(amount))}, nil
+		return date.moved(date.at.AddDate(0, 0, sign*int(amount))), nil
 	}
 }
 
@@ -1517,7 +1544,7 @@ func dateBound(name string, end bool) func(*evaluator, any, []any) (any, error) 
 				return nil, err
 			}
 		}
-		return dateValue{at: boundOf(date.at, unit, end)}, nil
+		return date.moved(boundOf(date.at, unit, end)), nil
 	}
 }
 

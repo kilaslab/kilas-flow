@@ -24,7 +24,18 @@ import (
 //     n8n produces (`2026-09-19T15:36:41.792+07:00`) and what an upstream API
 //     accepts. Dropping the milliseconds made every round-tripped timestamp
 //     compare unequal.
-type dateValue struct{ at time.Time }
+type dateValue struct {
+	at time.Time
+	// language is what setLocale() chose for the names of months and weekdays, and
+	// English where it is empty.
+	language datetime.Language
+}
+
+// moved is another moment in the same language.
+func (value dateValue) moved(at time.Time) dateValue {
+	value.at = at
+	return value
+}
 
 // isDate reports whether a value is a date: the evaluator's own, or one a node
 // left in an item.
@@ -119,13 +130,18 @@ func (value dateValue) property(name string) (any, error) {
 	case "isInLeapYear":
 		return time.Date(at.Year(), 12, 31, 0, 0, 0, 0, time.UTC).YearDay() == 366, nil
 	case "monthLong":
-		return at.Month().String(), nil
+		return datetime.MonthName(at, value.language, true), nil
 	case "monthShort":
-		return at.Month().String()[:3], nil
+		return datetime.MonthName(at, value.language, false), nil
 	case "weekdayLong":
-		return at.Weekday().String(), nil
+		return datetime.WeekdayName(at, value.language, true), nil
 	case "weekdayShort":
-		return at.Weekday().String()[:3], nil
+		return datetime.WeekdayName(at, value.language, false), nil
+	case "locale":
+		if value.language == datetime.Indonesian {
+			return "id", nil
+		}
+		return "en-US", nil
 	case "ts":
 		return float64(at.UnixMilli()), nil
 	case "zone":
@@ -145,13 +161,13 @@ func (value dateValue) property(name string) (any, error) {
 // The tokens are the Date & Time node's, from one table; one it does not know
 // is emitted as written, and text inside single quotes or square brackets is
 // literal, which is Luxon's own escaping.
-func luxonFormat(at time.Time, pattern string) string {
+func luxonFormat(at time.Time, pattern string, language datetime.Language) string {
 	var builder strings.Builder
 	for _, part := range patternParts(pattern) {
 		if part.literal {
 			builder.WriteString(part.text)
 		} else {
-			builder.WriteString(datetime.Token(at, part.text))
+			builder.WriteString(datetime.Token(at, part.text, language))
 		}
 	}
 	return builder.String()
