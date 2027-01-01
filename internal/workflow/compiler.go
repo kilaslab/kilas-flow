@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -1608,7 +1610,10 @@ func NormalizeToolName(name string) string {
 		normalized = "_" + normalized
 	}
 	if len(normalized) > maxToolName {
-		normalized = normalized[:maxToolName]
+		// Two long names that begin alike stay two names, the same on every run.
+		digest := sha256.Sum256([]byte(name))
+		suffix := "_" + hex.EncodeToString(digest[:4])
+		normalized = normalized[:maxToolName-len(suffix)] + suffix
 	}
 	return normalized
 }
