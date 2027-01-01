@@ -395,6 +395,15 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   send the Body fields. Set Body type to JSON or a form to send those.
 - [ ] **A data table write fails if no field matches a column.** It used to write an empty row.
   Rename the fields, or map the columns yourself. Continue on fail goes on with the other items.
+- [ ] **A write whose condition came to nothing fails**: an update or delete in a Data table or Supabase
+  step, and a delete in PostgreSQL or MySQL, with `{{ $json.email }}` of an item that has none. It
+  changed every row without a value, or with *not equal* every other row.
+- [ ] **PostgreSQL and MySQL: Insert or update, and Update, fail without a value in the matching column.**
+  They added a row on every run, or wrote over the one row with an empty text. A column that the
+  database fills, such as a serial `id`, still gets a new row.
+- [ ] **Insert or update by a serial `id` updates the row in new steps**, which added one on every run. In
+  MySQL it also fails when no unique index covers the matching columns. Steps in saved workflows go on
+  as before and name it on the run, until *Results as before 0.2.0* is off.
 - [ ] **Data table mapping ignores case, spaces, `_` and `-` in names.** `Full name` now fills
   `full_name`, and is refused if the value does not fit. To prevent that, set Mapping column mode to manual or remove the field.
 - [ ] **Gmail uses Search and Filters together.** It ignored the filters beside a Search. Clear those

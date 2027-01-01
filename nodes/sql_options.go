@@ -190,6 +190,8 @@ type sqlOptions struct {
 	// dates is no option of the form: it gives a column a date as its database takes it
 	// (newColumns.dates), and is nil where every date is right as it is.
 	dates func(column string, value any, compared bool) any
+	// matching judges the matching columns, and is nil where a statement is only built.
+	matching *sqlMatching
 }
 
 // SQLJSONColumnsValues is the JSON columns setting an import from n8n gets.

@@ -258,6 +258,8 @@ type SQLOperationExecutor struct {
 	ceiling        sqlnode.Ceiling
 	// columns are those that tables had a moment ago (newColumns).
 	columns *freshcache.Cache[[]sqlnode.Column]
+	// uniques are the unique indexes of MySQL tables, kept as long.
+	uniques *freshcache.Cache[[][]string]
 }
 
 // NewSQLOperationExecutor builds the operation set's executor for one dialect.
@@ -265,6 +267,7 @@ func NewSQLOperationExecutor(driver sqlnode.Driver, credentialType string, diale
 	return &SQLOperationExecutor{
 		driver: driver, credentialType: credentialType, dialect: dialect,
 		guard: guard, ceiling: ceiling, columns: freshcache.New[[]sqlnode.Column](columnsAge, 256),
+		uniques: freshcache.New[[][]string](columnsAge, 256),
 	}
 }
 
@@ -375,6 +378,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		}
 		parameters = columns.addTo(ctx, parameters, item)
 		options.dates = columns.dates(ctx, parameters)
+		options.matching = columns.matching(ctx)
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
@@ -679,7 +683,7 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 		// It has those that the table got since, if an item needs one
 		// (newColumns), and the database itself refuses a column that no
 		// longer exists.
-		values, _ := property.MappedColumns(mapping.Schema, mapping, item.JSON)
+		values, _ := property.MappedColumns(options.matching.schema(operation, mapping, item.JSON), mapping, item.JSON)
 		if len(mapping.Schema) == 0 {
 			// Only the editor stores the copy. A workflow written over the API,
 			// with the CLI or by an agent has the mapping alone, and every
@@ -707,6 +711,9 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 					values[column] = nil
 				}
 			}
+		}
+		if err := options.matching.check(operation, parameters, mapping, values); err != nil {
+			return sqlnode.Statement{}, err
 		}
 		if dialect.Name() == sqlbuild.MySQL.Name() {
 			// Its driver takes no object and no list, and a json column takes the text.
