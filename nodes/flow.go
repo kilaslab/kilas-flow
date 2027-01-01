@@ -140,11 +140,11 @@ func switchRules(parameters map[string]any, item workflow.Item) ([]switchRule, e
 	for index, entry := range list {
 		declared, ok := entry.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("switch rule %d is not an object", index)
+			return nil, fmt.Errorf("switch rule %d is not an object", index+1)
 		}
 		filter, err := readFilter(declared["conditions"], item)
 		if err != nil {
-			return nil, fmt.Errorf("switch rule %d: %w", index, err)
+			return nil, fmt.Errorf("switch rule %d: %w", index+1, err)
 		}
 		name := textOf(declared["outputKey"])
 		if name == "" {
@@ -283,18 +283,18 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		scope := comparisonContext(item, input, request, index)
 		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		rules, err := switchRules(resolved, item)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 
 		matched := false
 		for ruleIndex, rule := range rules {
 			passed, err := filterPasses(ctx, rule.filter, &scope)
 			if err != nil {
-				return nil, fmt.Errorf("node %q rule %d: %w", ir.Name, ruleIndex, err)
+				return nil, fmt.Errorf("node %q: item %d: rule %d: %w", ir.Name, request.ItemOffset+index+1, ruleIndex+1, err)
 			}
 			if !passed {
 				continue
@@ -315,7 +315,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		}
 		fallback, err := switchFallback(resolved, len(rules))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		if fallback >= 0 && fallback < len(output) {
 			output[fallback] = append(output[fallback], routedItem(ir, item, index))
@@ -376,15 +376,15 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		scope := comparisonContext(item, input, request, index)
 		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		filter, err := readFilter(resolved["conditions"], item)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		passed, err := filterPasses(ctx, filter, &scope)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		if passed {
 			kept = append(kept, routedItem(ir, item, index))

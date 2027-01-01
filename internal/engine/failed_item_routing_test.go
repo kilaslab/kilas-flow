@@ -101,6 +101,9 @@ func TestAnItemAStepCouldNotCheckIsNoMatch(t *testing.T) {
 		}
 		var ports []string
 		for _, run := range nodeRuns(result, "check") {
+			if test.nodeType != nodes.CompareDatasetsNodeType && test.nodeType != nodes.LimitNodeType && !strings.Contains(fmt.Sprint(run.Error), "item 2") {
+				t.Errorf("%s %s: error = %v, want it to name the second item", test.nodeType, test.onError, run.Error)
+			}
 			for _, port := range run.Output {
 				var ids []string
 				for _, item := range port {
