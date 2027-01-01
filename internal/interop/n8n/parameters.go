@@ -9845,6 +9845,10 @@ func emailReadImapToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // policy never allows.
 func rssFeedReadToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
+	if converted == nil {
+		converted = map[string]any{}
+	}
+	converted["entryText"] = "feed"
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {
@@ -9858,9 +9862,12 @@ func rssFeedReadToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
-// rssFeedReadToN8N writes the read node back; the keys round-trip.
+// rssFeedReadToN8N writes the read node and its trigger back; the keys
+// round-trip, but for the one that says where an entry's texts go.
 func rssFeedReadToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return packToN8N(node)
+	parameters, issues := packToN8N(node)
+	delete(parameters, "entryText")
+	return parameters, issues
 }
 
 // rssFeedReadTriggerToKilas carries the trigger across; feedUrl and pollTimes
@@ -9876,6 +9883,7 @@ func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	if _, named := converted["feedUrl"]; !named {
 		converted["feedUrl"] = "https://blog.n8n.io/rss/"
 	}
+	converted["entryText"] = "feed"
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {

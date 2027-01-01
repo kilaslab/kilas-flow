@@ -78,10 +78,11 @@ func rssFeedReadNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "customFields", Label: "Custom fields", Kind: node.PropertyString,
-						Description: "Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries.",
+						Description: "Extra entry elements to include in the output, comma-separated, each under the name you write: source, media:thumbnail, whatever the feed carries.",
 					},
 				},
 			},
+			rssEntryTextProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RssFeedReadExecutorID,
@@ -105,11 +106,25 @@ func rssFeedReadTriggerNode() node.Definition {
 				Key: "feedUrl", Label: "Feed URL", Kind: node.PropertyString, Required: true,
 				Description: "The feed to watch, such as https://example.com/feed.xml.",
 			},
+			rssEntryTextProperty(),
 			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RssFeedReadTriggerExecutorID,
 		ValidateNew:    validatePollTimes,
+	}
+}
+
+// rssTextOfFeed is the Text setting that an import from n8n gets: the entry's
+// texts where n8n's reader puts them, whole.
+const rssTextOfFeed = "feed"
+
+func rssEntryTextProperty() node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: "entryText", Label: "Text", Kind: node.PropertyOptions, Default: "article",
+		Options: []node.PropertyOption{{Label: "Whole article, short snippet", Value: "article"}, {Label: "As the feed has it", Value: rssTextOfFeed}},
+		Description: "Whole article: content is the full text when the feed has one, and contentSnippet its first 120 characters. " +
+			"As the feed has it: content is the entry's description, contentSnippet all of it without tags, and the full text is in content:encoded.",
 	}
 }
 
@@ -142,7 +157,7 @@ func (executor *RSSFeedReadExecutor) Execute(ctx context.Context, ir workflow.IR
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		entries := feedEntries(feed, customFieldList(mapValue(resolved["options"])["customFields"]))
+		entries := feedEntries(feed, customFieldList(mapValue(resolved["options"])["customFields"]), resolved["entryText"] == rssTextOfFeed)
 		for _, entry := range entries {
 			output = append(output, workflow.Item{JSON: entry, Paired: item.Paired})
 		}
@@ -194,7 +209,7 @@ func (pollerHandler *RSSFeedPoller) Poll(ctx context.Context, claim poller.Claim
 	if err != nil {
 		return nil, claim.Cursor.Cursor, err
 	}
-	entries := feedEntries(feed, customFieldList(mapValue(claim.Node.Parameters["options"])["customFields"]))
+	entries := feedEntries(feed, customFieldList(mapValue(claim.Node.Parameters["options"])["customFields"]), claim.Node.Parameters["entryText"] == rssTextOfFeed)
 	var cursor rssPollCursor
 	hasBaseline := strings.TrimSpace(claim.Cursor.Cursor) != "" &&
 		json.Unmarshal([]byte(claim.Cursor.Cursor), &cursor) == nil &&
@@ -336,24 +351,95 @@ type rssDocument struct {
 }
 
 type rssChannel struct {
-	Title       string    `xml:"title"`
-	Link        string    `xml:"link"`
-	Description string    `xml:"description"`
-	Items       []rssItem `xml:"item"`
+	Title string    `xml:"title"`
+	Items []rssItem `xml:"item"`
 }
 
+// rdfDocument is RSS 1.0, whose items stand beside the channel.
+type rdfDocument struct {
+	XMLName xml.Name   `xml:"RDF"`
+	Channel rssChannel `xml:"channel"`
+	Items   []rssItem  `xml:"item"`
+}
+
+// rssItem is one entry with all its elements. They are not fields here, since a
+// field takes the last element of its name: media:title or atom:link in place
+// of the entry's own title and link.
 type rssItem struct {
-	Title   string `xml:"title"`
-	Link    string `xml:"link"`
-	PubDate string `xml:"pubDate"`
-	GUID    string `xml:"guid"`
-	// dc:creator and content:encoded arrive under their namespace, whose
-	// local names are creator and encoded.
-	Creator     string    `xml:"creator"`
-	Content     string    `xml:"encoded"`
-	Description string    `xml:"description"`
-	Categories  []string  `xml:"category"`
-	Extras      []xmlNode `xml:",any"`
+	Nodes []xmlNode `xml:",any"`
+}
+
+// The namespaces of the extensions whose elements are read by name.
+const (
+	rssOneNamespace = "http://purl.org/rss/1.0/"
+	dublinCore      = "http://purl.org/dc/elements/1.1/"
+	contentModule   = "http://purl.org/rss/1.0/modules/content/"
+	itunesNamespace = "http://www.itunes.com/dtds/podcast-1.0.dtd"
+)
+
+// node is the entry's own element of that name, or an extension's when it has
+// none of its own.
+func (item rssItem) node(name string) xmlNode {
+	found := xmlNode{}
+	for _, node := range item.Nodes {
+		if node.XMLName.Local != name {
+			continue
+		}
+		if node.XMLName.Space == "" || node.XMLName.Space == rssOneNamespace {
+			return node
+		}
+		if found.XMLName.Local == "" {
+			found = node
+		}
+	}
+	return found
+}
+
+func (item rssItem) text(name string) string { return item.node(name).Value }
+
+// extension is the text of an extension's element. A feed that does not declare
+// the extension has its prefix for a namespace.
+func (item rssItem) extension(namespace, prefix, name string) string {
+	for _, node := range item.Nodes {
+		if node.XMLName.Local == name && (node.XMLName.Space == namespace || node.XMLName.Space == prefix) {
+			return node.Value
+		}
+	}
+	return ""
+}
+
+func (item rssItem) categories() []any {
+	out := []any{}
+	for _, node := range item.Nodes {
+		if node.XMLName.Local == "category" {
+			out = append(out, node.Value)
+		}
+	}
+	return out
+}
+
+// itunes is what a podcast says of an episode, or nil.
+func (item rssItem) itunes() map[string]any {
+	var episode map[string]any
+	for _, node := range item.Nodes {
+		if !strings.EqualFold(node.XMLName.Space, itunesNamespace) && node.XMLName.Space != "itunes" {
+			continue
+		}
+		value := node.Value
+		if node.XMLName.Local == "image" {
+			value = firstNonEmpty(node.attribute("href"), value)
+		}
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		if episode == nil {
+			episode = map[string]any{}
+		}
+		if _, read := episode[node.XMLName.Local]; !read {
+			episode[node.XMLName.Local] = value
+		}
+	}
+	return episode
 }
 
 type atomDocument struct {
@@ -385,11 +471,29 @@ type atomLink struct {
 	Href string `xml:"href,attr"`
 }
 
-// xmlNode is one unmatched element, kept so a custom field the feed carries
+// xmlNode is one element as it stands, kept so a custom field the feed carries
 // and the standard shape does not name can still be read.
 type xmlNode struct {
 	XMLName xml.Name
-	Value   string `xml:",chardata"`
+	Attrs   []xml.Attr `xml:",any,attr"`
+	Value   string     `xml:",chardata"`
+}
+
+func (node xmlNode) attribute(name string) string {
+	for _, attribute := range node.Attrs {
+		if attribute.Name.Local == name {
+			return attribute.Value
+		}
+	}
+	return ""
+}
+
+func (node xmlNode) attributes() map[string]any {
+	out := make(map[string]any, len(node.Attrs))
+	for _, attribute := range node.Attrs {
+		out[attribute.Name.Local] = attribute.Value
+	}
+	return out
 }
 
 // parseFeed decodes one feed document.
@@ -409,34 +513,59 @@ func parseFeed(body []byte) (any, error) {
 	if err := decode(&atom); err == nil && (atom.Title != "" || len(atom.Entries) > 0) {
 		return atom, nil
 	}
+	var rdf rdfDocument
+	if err := decode(&rdf); err == nil && (rdf.Channel.Title != "" || len(rdf.Items) > 0) {
+		return rssDocument{Channel: rssChannel{Title: rdf.Channel.Title, Items: rdf.Items}}, nil
+	}
 	return nil, fmt.Errorf("this document is neither an RSS nor an Atom feed")
 }
 
 // feedEntries renders one feed's entries in n8n's reader's shape: title,
 // link, pubDate, the parsed isoDate, creator, content, a plain-text
-// contentSnippet, guid and categories, plus the custom fields asked for.
-func feedEntries(feed any, customFields []string) []map[string]any {
+// contentSnippet, guid and categories, what else of a podcast or a blog the
+// entry has, and the custom fields asked for. asFeed is the Text setting.
+func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any {
 	entries := []map[string]any{}
 	switch document := feed.(type) {
 	case rssDocument:
 		for _, item := range document.Channel.Items {
+			encoded, description := item.extension(contentModule, "content", "encoded"), item.text("description")
+			dcCreator, dcDate := item.extension(dublinCore, "dc", "creator"), item.extension(dublinCore, "dc", "date")
+			published := firstNonEmpty(item.text("pubDate"), dcDate)
+			body := firstNonEmpty(encoded, description)
 			entry := map[string]any{
-				"title":          item.Title,
-				"link":           item.Link,
-				"pubDate":        item.PubDate,
-				"creator":        item.Creator,
-				"content":        item.Content,
-				"guid":           item.GUID,
-				"categories":     toAnySlice(item.Categories),
-				"contentSnippet": contentSnippet(firstNonEmpty(item.Content, item.Description)),
+				"title":          item.text("title"),
+				"link":           item.text("link"),
+				"pubDate":        published,
+				"creator":        firstNonEmpty(item.text("creator"), item.text("author")),
+				"content":        body,
+				"guid":           item.text("guid"),
+				"categories":     item.categories(),
+				"contentSnippet": contentSnippet(body),
 			}
-			if item.Content == "" && item.Description != "" {
-				entry["content"] = item.Description
+			if asFeed {
+				entry["content"], entry["contentSnippet"] = description, plainText(description)
+				if encoded != "" {
+					entry["content:encoded"], entry["content:encodedSnippet"] = encoded, plainText(encoded)
+				}
 			}
-			if iso := isoDateOf(item.PubDate); iso != "" {
+			carryText(entry, "dc:creator", dcCreator)
+			carryText(entry, "dc:date", dcDate)
+			for _, name := range []string{"author", "summary", "comments"} {
+				if node := item.node(name); node.XMLName.Space == "" {
+					carryText(entry, name, node.Value)
+				}
+			}
+			if enclosure := item.node("enclosure"); len(enclosure.Attrs) > 0 {
+				entry["enclosure"] = enclosure.attributes()
+			}
+			if episode := item.itunes(); episode != nil {
+				entry["itunes"] = episode
+			}
+			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
 			}
-			carryCustomFields(entry, item.Extras, customFields)
+			carryCustomFields(entry, item.Nodes, customFields)
 			entries = append(entries, entry)
 		}
 	case atomDocument:
@@ -460,6 +589,11 @@ func feedEntries(feed any, customFields []string) []map[string]any {
 				"categories":     toAnySlice(item.Categories),
 				"contentSnippet": contentSnippet(firstNonEmpty(item.Content.Body, item.Summary)),
 			}
+			if asFeed {
+				entry["contentSnippet"] = plainText(firstNonEmpty(item.Content.Body, item.Summary))
+			}
+			carryText(entry, "author", atomAuthor(item))
+			carryText(entry, "summary", item.Summary)
 			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
 			}
@@ -477,21 +611,40 @@ func atomAuthor(item atomEntry) string {
 	return ""
 }
 
+func carryText(entry map[string]any, key, value string) {
+	if strings.TrimSpace(value) != "" {
+		entry[key] = value
+	}
+}
+
 // carryCustomFields copies the extra elements the author asked for into the
-// entry, under the element's own name — the behaviour n8n's customFields
-// option buys, on the fields this parser already read.
+// entry, under the name they were asked by — the behaviour n8n's customFields
+// option buys. An element that is attributes alone, such as media:thumbnail,
+// gives those under $, as n8n's reader does.
 func carryCustomFields(entry map[string]any, extras []xmlNode, customFields []string) {
-	if len(customFields) == 0 {
-		return
-	}
-	wanted := map[string]bool{}
 	for _, field := range customFields {
-		wanted[strings.ToLower(strings.TrimSpace(field))] = true
-	}
-	for _, extra := range extras {
-		name := strings.ToLower(extra.XMLName.Local)
-		if wanted[name] && strings.TrimSpace(extra.Value) != "" {
-			entry[name] = extra.Value
+		_, name, prefixed := strings.Cut(field, ":")
+		if !prefixed {
+			name = field
+			if _, standard := entry[name]; standard {
+				continue
+			}
+		}
+		for _, extra := range extras {
+			if !strings.EqualFold(extra.XMLName.Local, name) || prefixed && extra.XMLName.Space == "" {
+				continue
+			}
+			if strings.TrimSpace(extra.Value) != "" {
+				entry[field] = extra.Value
+			} else if len(extra.Attrs) > 0 {
+				entry[field] = map[string]any{"$": extra.attributes()}
+			} else {
+				continue
+			}
+			if lower := strings.ToLower(field); !prefixed && lower != field && entry[lower] == nil {
+				entry[lower] = entry[field] // The name that older workflows read it by.
+			}
+			break
 		}
 	}
 }
@@ -513,15 +666,14 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-var htmlTag = regexp.MustCompile(`(?s)<[^>]*>`)
+var (
+	htmlTag      = regexp.MustCompile(`(?s)<[^>]*>`)
+	htmlBlockTag = regexp.MustCompile(`(?is)</?(?:h[1-6r]|br|p|ul|ol|li|blockquote|section|table|tr|td|th|div)\b[^>]*>`)
+)
 
-// contentSnippet is the plain-text lead of an HTML body, the way rss-parser
-// writes it: tags stripped, entities unescaped, whitespace folded, 120
-// characters at most.
+// contentSnippet is the plain-text lead of an HTML body: 120 characters at
+// most.
 func contentSnippet(body string) string {
-	if strings.TrimSpace(body) == "" {
-		return ""
-	}
 	text := strings.Join(strings.Fields(htmlTag.ReplaceAllString(body, " ")), " ")
 	text = html.UnescapeString(text)
 	runes := []rune(text)
@@ -531,12 +683,31 @@ func contentSnippet(body string) string {
 	return strings.TrimSpace(text)
 }
 
+// plainText is an HTML body without its tags, a line for each block.
+func plainText(body string) string {
+	text := htmlTag.ReplaceAllString(htmlBlockTag.ReplaceAllString(body, "\n"), "")
+	lines := []string{}
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.Join(strings.Fields(html.UnescapeString(line)), " "); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // feedDateLayouts are the date spellings feeds actually write.
 var feedDateLayouts = []string{
 	time.RFC1123Z, time.RFC1123, time.RFC822Z, time.RFC822,
 	"Mon, 2 Jan 2006 15:04:05 -0700", "Mon, 2 Jan 2006 15:04:05 MST",
-	"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02",
+	"Mon, 2 Jan 2006 15:04 -0700", "Mon, 2 Jan 2006 15:04 MST",
+	"2 Jan 2006 15:04:05 -0700", "2 Jan 2006 15:04:05 MST",
+	"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04Z07:00", "2006-01-02T15:04:05-0700", "2006-01-02T15:04:05", "2006-01-02",
 }
+
+// feedZones are the zones that RFC 822 names. Go reads a name it does not know
+// as UTC, hours off.
+var feedZones = strings.NewReplacer(" EST", " -0500", " EDT", " -0400", " CST", " -0600", " CDT", " -0500",
+	" MST", " -0700", " MDT", " -0600", " PST", " -0800", " PDT", " -0700")
 
 // isoDateOf parses a feed date into RFC 3339, or leaves it out when the feed
 // wrote something none of the layouts read.
@@ -545,6 +716,7 @@ func isoDateOf(value string) string {
 	if trimmed == "" {
 		return ""
 	}
+	trimmed = feedZones.Replace(trimmed)
 	for _, layout := range feedDateLayouts {
 		if parsed, err := time.Parse(layout, trimmed); err == nil {
 			return parsed.UTC().Format(time.RFC3339)

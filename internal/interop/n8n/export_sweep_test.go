@@ -130,7 +130,11 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.outputParser": {"maxRetries"},
 	"kilasflow.postgres":     {"maxRows", "statementTimeoutSeconds"},
 	"kilasflow.postgresTool": {"maxRows", "statementTimeoutSeconds"},
-	"kilasflow.vectorStore":  {"indexType"},
+	// n8n gives an entry's texts as the feed has them, as an import does.
+	"kilasflow.rssFeedRead":        {"entryText"},
+	"kilasflow.rssFeedReadTool":    {"entryText"},
+	"kilasflow.rssFeedReadTrigger": {"entryText"},
+	"kilasflow.vectorStore":        {"indexType"},
 	// Only where documents are put in: a search has it in n8n too.
 	"kilasflow.vectorStorePGVector": {"distanceStrategy"},
 	"kilasflow.webhook":             {"deliveryIdHeader", "triggerFilter"},

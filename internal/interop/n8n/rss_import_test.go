@@ -28,6 +28,9 @@ func TestRssFeedReadImportsWithItsOptions(t *testing.T) {
 	if options["customFields"] != "author, dc:date" {
 		t.Fatalf("options = %#v, want customFields carried", node.Parameters["options"])
 	}
+	if node.Parameters["entryText"] != "feed" {
+		t.Errorf("entryText = %#v, want the texts where n8n's reader has them", node.Parameters["entryText"])
+	}
 	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
 		t.Fatalf("blocking issues = %#v, want none", blocking)
 	}

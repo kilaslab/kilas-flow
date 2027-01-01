@@ -25,3 +25,4 @@ The app nodes of the 500 most viewed n8n templates, run with exactly the setting
 - [x] Send Email: only the body of the chosen format goes out, and an import takes the format of its version: `TestSendEmailSendsTheFormatItShows`, `TestSendEmailImportsTheFormatOfItsVersion`
 - [x] LinkedIn: asks for version 202611, served until November 2027; 202604 would end in April
 - [x] YouTube: an update of a video or playlist keeps the description and tags it does not set: `TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor`, `TestYouTubePlaylistWritesSendTheSnippetAndStatusTheyHave`
+- [x] RSS Read and its trigger: an entry's own title and link, podcasts' enclosure and itunes, dates in PST and RSS 1.0; an import gives the texts as n8n does, the snippet whole: `TestRSSReadReadsExtensionsBesideTheEntrysOwnElements`, `TestRSSReadReadsRSS1`
