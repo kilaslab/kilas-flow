@@ -167,7 +167,8 @@
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
-	import { Autosave } from '#lib/workflow-editor/autosave.js';
+	import { Autosave, AUTOSAVE_DELAY_MS } from '#lib/workflow-editor/autosave.js';
+	import { testModeMatters } from '#lib/workflow-editor/test-mode.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
@@ -725,6 +726,18 @@
 		autosaver.schedule(draft, autosave && dirty && !noteTyped && !locked && !saving && !saveConflict);
 	});
 	$effect(() => () => autosaver.cancel());
+	// With autosave on, a panel need not ask for a save at every pause in the
+	// typing: its "Unsaved changes" row came and went with each field. It asks
+	// once a change has outlasted the save that should have taken it.
+	let overdue = $state(false);
+	$effect(() => {
+		void draft;
+		overdue = false;
+		if (!autosave || !dirty) return;
+		const timer = setTimeout(() => (overdue = true), AUTOSAVE_DELAY_MS * 2);
+		return () => clearTimeout(timer);
+	});
+	const asksForSave = $derived(dirty && (!autosave || overdue));
 	// What the toolbar's live region announces. A preview outranks the other
 	// three because it is the only one under which the controls do nothing.
 	const canvasStatus = $derived(
@@ -3013,6 +3026,9 @@
 	// been until the person says it is a trial.
 	let testMode = $state(false);
 	const testRuns = $derived(testRunsOnly || testMode);
+	// Offered where it changes what a run does; while it is on it stays, so it
+	// can always be turned off.
+	const offersTestMode = $derived(testMode || testModeMatters(draft));
 	/**
 	 * A refused run is answered by the list of problems over the canvas. The
 	 * host records the issues as it rethrows, so they are read a tick later.
@@ -3280,7 +3296,7 @@
 {/snippet}
 
 {#snippet saveHint()}
-	{#if dirty && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
+	{#if asksForSave && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
 {/snippet}
 
 {#snippet dismissNote(dismiss: () => void)}
@@ -3329,9 +3345,10 @@
 			     without the icon and the height the buttons beside it have, since
 			     with them it read as a button that did nothing. -->
 			<span data-testid="toolbar-test-runs" class="shrink-0 cursor-default rounded-full bg-muted px-2 py-1 text-2xs whitespace-nowrap text-muted-foreground" title={m.editor_test_runs_only()}>{m.editor_test_runs_badge()}</span>
-		{:else if !hideRun}
-			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
-				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
+		{:else if !hideRun && offersTestMode}
+			<button type="button" role="switch" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-checked={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
+				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="sr-only lg:not-sr-only">{m.editor_test_runs()}</span>
+				<span aria-hidden="true" class="relative h-3 w-5 rounded-full transition-colors {testRuns ? 'bg-(--kf-selection)' : 'bg-muted-foreground/40'}"><span class="absolute top-0.5 size-2 rounded-full bg-background transition-[left] {testRuns ? 'left-2.5' : 'left-0.5'}"></span></span>
 			</button>
 		{/if}
 		{#if !hideRun && toolbarRun}
