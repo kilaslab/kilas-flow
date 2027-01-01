@@ -496,3 +496,143 @@ func TestALegacyPlaceholderNamesTheClosestNativeNode(t *testing.T) {
 		})
 	}
 }
+
+// Versions 1 and 2 of Split In Batches take ten items at a time unless told
+// otherwise, and version 3 one. The setting left off is n8n's default and says
+// nothing about the workflow.
+func TestSplitInBatchesKeepsTheDefaultsOfItsVersion(t *testing.T) {
+	t.Parallel()
+	for version, want := range map[float64]any{1: 10.0, 2: 10.0, 3: nil} {
+		imported, own := importOne(t, "n8n-nodes-base.splitInBatches", version, `{"options":{"reset":false}}`)
+		if got := imported.Parameters["batchSize"]; got != want {
+			t.Errorf("version %v: batchSize = %v, want %v", version, got, want)
+		}
+		for _, issue := range own.Unsupported {
+			if issue.Field == "options.reset" {
+				t.Errorf("version %v: %+v, want no word about a reset that is off", version, issue)
+			}
+		}
+	}
+}
+
+// Two modes of the first Merge have no name here, and both are a Choose Branch:
+// one hands on a chosen input, the other only waits.
+func TestMergeVersionOneModesThatChooseAnInput(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		parameters string
+		branch     float64
+		issues     int
+	}{
+		"pass-through":         {`{"mode":"passThrough"}`, 1, 0},
+		"pass-through input 2": {`{"mode":"passThrough","output":"input2"}`, 2, 0},
+		"wait":                 {`{"mode":"wait"}`, 1, 1},
+	} {
+		imported, own := importOne(t, "n8n-nodes-base.merge", 1, test.parameters)
+		if imported.Parameters["mode"] != "chooseBranch" || imported.Parameters["chooseBranch"] != test.branch {
+			t.Errorf("%s: parameters = %v, want the items of input %v", name, imported.Parameters, test.branch)
+		}
+		if len(own.Unsupported) != test.issues {
+			t.Errorf("%s: issues = %+v, want %d", name, own.Unsupported, test.issues)
+		}
+	}
+}
+
+// The value of the last input stays when two inputs share a field name, as in
+// n8n by default. Only another choice is worth a word, and that word has to say
+// what the choice was about.
+func TestMergeClashOptionIsReportedOnlyWhenItDiffers(t *testing.T) {
+	t.Parallel()
+	for options, want := range map[string]string{
+		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:   "",
+		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:       "",
+		`{"multipleMatches":"all"}`:                                    "",
+		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:    "name_1 and name_2",
+		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`: "preferInput1",
+		`{"clashHandling":{"values":{"overrideEmpty":true}}}`:          "was empty",
+		`{"multipleMatches":"first"}`:                                  "first of several matches",
+	} {
+		_, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
+		said := ""
+		for _, issue := range own.Unsupported {
+			said += issue.Reason
+		}
+		if (want == "") != (said == "") || !strings.Contains(said, want) {
+			t.Errorf("%s: said %q, want %q", options, said, want)
+		}
+	}
+}
+
+// A form of n8n's gives a number for a number field and a list for checkboxes.
+// The setting for it is this server's own, so it does not go back into a file.
+func TestImportedFormsReadAnswersByFieldType(t *testing.T) {
+	t.Parallel()
+	const fields = `"formFields":{"values":[{"fieldLabel":"Age","fieldType":"number"}]}`
+	for nodeType, parameters := range map[string]string{
+		"n8n-nodes-base.formTrigger": `{"formTitle":"T",` + fields + `}`,
+		"n8n-nodes-base.form":        `{` + fields + `}`,
+		"n8n-nodes-base.wait":        `{"resume":"form","formTitle":"T",` + fields + `}`,
+	} {
+		imported, _ := importOne(t, nodeType, 1, parameters)
+		options, _ := imported.Parameters["options"].(map[string]any)
+		if imported.Parameters["typedAnswers"] != true && options["typedAnswers"] != true {
+			t.Errorf("%s: parameters = %v, want the answers read by field type", nodeType, imported.Parameters)
+		}
+		exported, lossy := exportOf(t, registry(t), imported)
+		if written := asJSON(t, exported.Parameters); strings.Contains(written, "typedAnswers") {
+			t.Errorf("%s: exported %s, want no setting of this server's", nodeType, written)
+		}
+		for _, loss := range lossy {
+			if strings.Contains(loss.Field, "typedAnswers") {
+				t.Errorf("%s: %+v, want no word about it", nodeType, loss)
+			}
+		}
+	}
+}
+
+// A setting that does nothing here is named, and one that is off or at n8n's
+// default is not.
+func TestSettingsThatDoNothingHereAreNamed(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		nodeType   string
+		parameters string
+		want       string
+	}{
+		{"n8n-nodes-base.wait", `{"resume":"webhook"}`, "httpMethod"},
+		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"none","responseMode":"onReceived","responseCode":200}`, ""},
+		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"basicAuth","responseMode":"lastNode","responseCode":201}`, "incomingAuthentication responseMode responseCode"},
+		{"n8n-nodes-base.wait", `{"resume":"timeInterval","httpMethod":"GET","incomingAuthentication":"basicAuth"}`, ""},
+		{"n8n-nodes-base.wait", `{"resume":"form","incomingAuthentication":"basicAuth","formFields":{"values":[{"fieldLabel":"A"}]}}`, "incomingAuthentication"},
+		{"n8n-nodes-base.form", `{"limitWaitTime":true,"formFields":{"values":[{"fieldLabel":"A"}]}}`, "limitWaitTime"},
+		{"n8n-nodes-base.form", `{"limitWaitTime":false,"formFields":{"values":[{"fieldLabel":"A"}]}}`, ""},
+		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":true}}`, "options.includeBinaries"},
+		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":false}}`, ""},
+		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","options":{"includeBinary":true}}`, "options.includeBinary"},
+		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","include":"allOtherFields","options":{"includeBinary":true}}`, "options.includeBinary"},
+		{"n8n-nodes-base.removeDuplicates", `{"compare":"selectedFields","fieldsToCompare":"a","options":{"removeOtherFields":true}}`, "options.removeOtherFields"},
+		{"n8n-nodes-base.webhook", `{"path":"a","options":{"rawBody":true}}`, "options.rawBody"},
+		{"n8n-nodes-base.webhook", `{"path":"a","options":{"rawBody":false}}`, ""},
+		{"n8n-nodes-base.removeDuplicates", `{"options":{"removeOtherFields":true}}`, ""},
+	} {
+		_, own := importOne(t, test.nodeType, 1, test.parameters)
+		var named []string
+		for _, issue := range own.Unsupported {
+			named = append(named, issue.Field)
+		}
+		if got := strings.Join(named, " "); got != test.want {
+			t.Errorf("%s %s: named %q, want %q", test.nodeType, test.parameters, got, test.want)
+		}
+	}
+}
+
+// The address of a wait takes a POST here, and n8n's own default is a GET.
+func TestAWaitForACallIsExportedToTakeAPost(t *testing.T) {
+	t.Parallel()
+	exported, _ := exportOf(t, registry(t), workflow.Node{
+		ID: "a", Name: "Wait", Type: n8n.WaitNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"resume": "webhook"},
+	})
+	if exported.Parameters["httpMethod"] != "POST" {
+		t.Errorf("parameters = %v, want the method POST", exported.Parameters)
+	}
+}

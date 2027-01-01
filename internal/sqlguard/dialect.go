@@ -217,6 +217,10 @@ var Postgres = Dialect{
 	forbiddenNames: []string{
 		"PG_READ_FILE", "PG_READ_BINARY_FILE", "PG_LS_DIR", "PG_STAT_FILE",
 		"LO_IMPORT", "LO_EXPORT", "DBLINK",
+		// These run a string as SQL, and the lexer never sees inside a string:
+		// query_to_xml('SELECT pg_read_file(…)') calls the function above.
+		"QUERY_TO_XML", "QUERY_TO_XMLSCHEMA", "QUERY_TO_XML_AND_XMLSCHEMA", "TS_STAT",
+		"DBLINK_EXEC", "DBLINK_CONNECT", "DBLINK_CONNECT_U", "DBLINK_SEND_QUERY", "DBLINK_OPEN",
 	},
 }
 

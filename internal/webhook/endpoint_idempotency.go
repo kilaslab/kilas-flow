@@ -353,11 +353,16 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r, released *htt
 		var record execution.Record
 		if withFiles {
 			err = upload.Queue(accept, payload, func(ctx context.Context, executionID string, input json.RawMessage) (err error) {
-				record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, input)
-				return err
+				return handler.queuePublished(ctx, binding, func(binding repository.WebhookBinding) error {
+					record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, input)
+					return err
+				})
 			})
 		} else {
-			record, err = runner.QueueWebhookClaimed(accept, executionID, claim, binding, payload)
+			err = handler.queuePublished(accept, binding, func(binding repository.WebhookBinding) error {
+				record, err = runner.QueueWebhookClaimed(accept, executionID, claim, binding, payload)
+				return err
+			})
 		}
 		if err != nil && handler.queuedAfterAll(r, binding, request, executionID) {
 			record, err = execution.Record{ID: executionID, TenantID: binding.TenantID}, nil

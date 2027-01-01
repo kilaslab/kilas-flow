@@ -94,6 +94,30 @@ func TestExcelWorksheetAppendAutoMapsTheBatchBelowTheUsedRange(t *testing.T) {
 	}
 }
 
+// Each item's row goes to the sheet that the item names, and is answered in
+// its place. An item that names none goes with the first.
+func TestExcelWorksheetAppendWritesToTheSheetEachItemNames(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGraph(t, func(call outlookCall, _ string) (int, any) {
+		if call.Method == http.MethodGet {
+			return http.StatusOK, map[string]any{"address": "S!A1:A1", "values": []any{[]any{"name"}}}
+		}
+		return http.StatusOK, map[string]any{"values": call.Body["values"]}
+	})
+	output, err := runExcel(t, fake, map[string]any{
+		"resource": "worksheet", "operation": "append", "dataMode": "autoMap", "workbook": "WB1", "worksheet": "={{ $json.sheet }}",
+	}, excelItems(map[string]any{"sheet": "Sheet1", "name": "a"}, map[string]any{"sheet": "Sheet2", "name": "b"}, map[string]any{"name": "c"}), engine.Request{})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	calls := fake.received()
+	other := strings.Replace(excelSheet, "Sheet1", "Sheet2", 1)
+	checkOutlookCalls(t, calls, "GET "+excelSheet+"/usedRange", "PATCH "+excelSheet+"/range(address='A2:A3')", "GET "+other+"/usedRange", "PATCH "+other+"/range(address='A2:A2')")
+	if got := excelJSON(output); !reflect.DeepEqual(got, []map[string]any{{"name": "a"}, {"name": "b"}, {"name": "c"}}) || output[0][1].Paired.ItemIndex != 1 {
+		t.Errorf("answered %v, want the rows in the order of the items", got)
+	}
+}
+
 // Each item's own column values fill its row, and a column named twice keeps
 // the last value.
 func TestExcelWorksheetAppendDefinesColumnsPerItem(t *testing.T) {

@@ -36,7 +36,10 @@ func NewTelegramLifecycle(pollers *TelegramPollers) TelegramLifecycle {
 	return TelegramLifecycle{pollers: pollers}
 }
 
-var _ webhook.TriggerLifecycle = TelegramLifecycle{}
+var (
+	_ webhook.TriggerLifecycle  = TelegramLifecycle{}
+	_ webhook.ResumingLifecycle = TelegramLifecycle{}
+)
 
 // CheckExists reports whether Telegram already points at this route.
 //
@@ -102,6 +105,19 @@ func (lifecycle TelegramLifecycle) Create(ctx context.Context, lifecycleContext 
 	}
 	_, err = telegramCall(ctx, lifecycleContext.HTTP, bot, "setWebhook", arguments)
 	return err
+}
+
+// Resume starts the poller of an active trigger again after the server's
+// start. A webhook is still set at Telegram and needs nothing.
+func (lifecycle TelegramLifecycle) Resume(ctx context.Context, lifecycleContext webhook.LifecycleContext) error {
+	if !telegramPolling(lifecycleContext) {
+		return nil
+	}
+	bot, err := telegramCredentialFor(ctx, lifecycleContext)
+	if err != nil {
+		return err
+	}
+	return lifecycle.pollers.Start(lifecycleContext, bot.credential)
 }
 
 // Delete unregisters it, or stops the poller.

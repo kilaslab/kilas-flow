@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,19 +23,93 @@ import (
 // The one statement does the work itself: CreateNodeRuns would hide a broken
 // one behind its fallback.
 func TestAppendNodeRunsInOneStatement(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-		db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "kilasflow.db")}, quiet)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Close() })
-		if err := database.Migrate(db, quiet); err != nil {
-			t.Fatal(err)
-		}
-		appendsInOneStatement(t, db.DB)
-	})
+	t.Run("sqlite", func(t *testing.T) { appendsInOneStatement(t, openAppendSQLite(t)) })
 	t.Run("postgres", func(t *testing.T) { appendsInOneStatement(t, openClaimPostgres(t).DB) })
+}
+
+func openAppendSQLite(t *testing.T) *gorm.DB {
+	t.Helper()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "kilasflow.db")}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, quiet); err != nil {
+		t.Fatal(err)
+	}
+	return db.DB
+}
+
+// On SQLite the rows go in parts, and are still stored all or not at all.
+func TestNodeRunsInPartsAreStoredWholeOrNotAtAll(t *testing.T) {
+	db := openAppendSQLite(t)
+	const tenant, id, count = "append-tenant", "append-execution", 3*sqliteInsertRows + 1
+	seedAppend(t, db, tenant, id)
+	rows := make([]executionNodeRunModel, count)
+	for index := range rows {
+		rows[index] = executionNodeRunModel{
+			ID: fmt.Sprintf("append-%d", index), TenantID: tenant, ExecutionID: id, NodeID: "n", RunIndex: index, Attempt: 1, Sequence: index + 1,
+			Status: "succeeded", Input: []byte("null"), Output: []byte("null"), Error: []byte("null"), StartedAt: time.Now().UTC(),
+		}
+	}
+	stored := func() (found int64) {
+		if err := db.Model(&executionNodeRunModel{}).Where("tenant_id = ?", tenant).Count(&found).Error; err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	if held, err := storeNodeRuns(db, tenant, id, "someone-else", rows); err != nil || held || stored() != 0 {
+		t.Errorf("under a lost lease = %v, %v with %d rows stored, want nothing written", held, err, stored())
+	}
+	taken := slices.Clone(rows)
+	taken[count-1].RunIndex = 0
+	if held, err := storeNodeRuns(db, tenant, id, "worker", taken); !errors.Is(err, gorm.ErrDuplicatedKey) || held || stored() != 0 {
+		t.Errorf("with a taken key in the last part = %v, %v with %d rows stored, want ErrDuplicatedKey and none", held, err, stored())
+	}
+	if held, err := storeNodeRuns(db, tenant, id, "worker", rows); err != nil || !held || stored() != count {
+		t.Errorf("storing = %v, %v with %d rows, want all %d", held, err, stored(), count)
+	}
+}
+
+// SQLite's driver takes the square of a statement's parameters to bind them.
+func TestSQLiteGetsShortStatements(t *testing.T) {
+	db := openAppendSQLite(t)
+	const tenant = "append-tenant"
+	seedAppend(t, db, tenant, "append-execution")
+	most := 0
+	if err := db.Callback().Create().After("gorm:create").Register("test:parameters", func(tx *gorm.DB) { most = max(most, len(tx.Statement.Vars)) }); err != nil {
+		t.Fatal(err)
+	}
+	var parent executionModel
+	if err := db.Where("tenant_id = ?", tenant).First(&parent).Error; err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	runs := make([]FinishedRun, 200)
+	for index := range runs {
+		runs[index] = FinishedRun{Keep: true, Nodes: 3, Record: execution.Record{
+			ID: fmt.Sprintf("finished-%d", index), TenantID: tenant, WorkflowID: parent.WorkflowID, WorkflowVersionID: parent.WorkflowVersionID,
+			Status: execution.StatusSucceeded, Trigger: "webhook", StartedAt: now, FinishedAt: &now,
+			Input: []byte("null"), Output: []byte("null"), Error: []byte("null"),
+		}}
+		for node := range 3 {
+			runs[index].NodeRuns = append(runs[index].NodeRuns, execution.NodeRun{
+				ID: fmt.Sprintf("finished-%d-%d", index, node), ExecutionID: runs[index].Record.ID, NodeID: fmt.Sprint(node), Attempt: 1, Sequence: node + 1,
+				Status: execution.StatusSucceeded, StartedAt: now, FinishedAt: &now,
+			})
+		}
+	}
+	if err := (&GORMExecutionStore{db: db}).RecordFinished(t.Context(), runs); err != nil {
+		t.Fatal(err)
+	}
+	var stored int64
+	if err := db.Model(&executionNodeRunModel{}).Where("tenant_id = ?", tenant).Count(&stored).Error; err != nil || stored != 600 {
+		t.Errorf("%d node runs stored, %v, want 600", stored, err)
+	}
+	if most == 0 || most > 500 {
+		t.Errorf("a statement has %d parameters, want a few hundred at the most", most)
+	}
 }
 
 // A large row's output follows its input. Whoever reads meanwhile sees neither,
