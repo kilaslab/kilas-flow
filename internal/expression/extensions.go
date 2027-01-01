@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 	"math"
 	"math/rand/v2"
 	"strings"
@@ -93,6 +94,9 @@ func registerLocal() {
 			}
 			if len(args) == 1 && args[0] == nil {
 				args = nil
+			}
+			if date.language == datetime.Indonesian {
+				return nil, fmt.Errorf("toLocaleString() writes dates in English only; write this one with .toFormat('d MMMM yyyy')")
 			}
 			return e.localDate(date.at, append([]any{Undefined}, args...), "date", "")
 		case *jsDate:

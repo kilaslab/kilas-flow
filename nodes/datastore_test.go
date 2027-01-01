@@ -1010,6 +1010,8 @@ func TestDatastoreIncrementAddsNothingForAnExpressionOfNothing(t *testing.T) {
 		{"below 0", "{{ -$json.points }}", -5, ""},
 		{"with a default", "{{ $json.gone ?? 1 }}", 1, ""},
 		{"an empty box", nil, 1, ""},
+		{"text of two readings", "{{ '1.500' }}", 0, `"Amount" is "1.500", which can be 1.5 or 1500`},
+		{"text of one reading", "{{ '1.50' }}", 1.5, ""},
 	} {
 		amount := test.amount
 		if amount != nil {
@@ -1028,6 +1030,10 @@ func TestDatastoreIncrementAddsNothingForAnExpressionOfNothing(t *testing.T) {
 		if err != nil || len(output[0]) != 1 || output[0][0].JSON["score"] != score {
 			t.Errorf("%s: %+v, %v, want a score of %v", test.name, output, err, score)
 		}
+	}
+	saved := datastoreNode(t, datastoreIncrementParams(id, map[string]any{"amount": "1.500"}), map[string]any{workflow.OldResultsSetting: true})
+	if output := runDatastore(t, store, saved, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}); output[0][0].JSON["score"] != score+1.5 {
+		t.Errorf("a saved step made the score %v, want %v", output[0][0].JSON["score"], score+1.5)
 	}
 }
 

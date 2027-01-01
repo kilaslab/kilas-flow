@@ -137,6 +137,7 @@ func (ir IR) Stranded() map[string]bool {
 
 // resolved is a document's graph as far as the catalogue knows its nodes.
 func resolved(document Document, catalog Catalog) ([]IRNode, []IREdge) {
+	document = ReadTexts(document, catalog)
 	nodes := make(map[string]Node, len(document.Nodes))
 	definitions := make(map[string]NodeDefinition, len(document.Nodes))
 	irNodes := make([]IRNode, 0, len(document.Nodes))

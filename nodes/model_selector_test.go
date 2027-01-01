@@ -326,3 +326,27 @@ func TestAVectorStoreToolAnswersWithTheChosenModel(t *testing.T) {
 		t.Errorf("log = %q", got)
 	}
 }
+
+// A rule on a date reads Unix seconds, but not in a selector saved before 0.2.0.
+func TestASelectorFromBeforeReadsSecondsAsItDid(t *testing.T) {
+	t.Parallel()
+	recent := map[string]any{"modelIndex": "1", "conditions": map[string]any{"conditions": []any{map[string]any{
+		"leftValue":  map[string]any{"mode": "expression", "value": "{{ 1785715200 }}"},
+		"operator":   map[string]any{"type": "dateTime", "operation": "after"},
+		"rightValue": "2026-01-01",
+	}}}}
+	for _, old := range []bool{false, true} {
+		server := openaitest.New(t, openaitest.Text("fine"))
+		graph := newAgentGraph(nodes.AgentNodeType, map[string]any{"prompt": "Go"}).customers("paid").
+			selector("agent", "model", selectorParameters(recent, map[string]any{"modelIndex": "2"}), server, "small", "large")
+		want := "small"
+		if old {
+			workflow.KeepOldResults(&graph.document)
+			want = "large"
+		}
+		graph.run(t).output(t)
+		if asked := modelsAsked(server); !slices.Equal(asked, []string{want}) {
+			t.Errorf("saved before 0.2.0 = %t: asked %v, want %s", old, asked, want)
+		}
+	}
+}

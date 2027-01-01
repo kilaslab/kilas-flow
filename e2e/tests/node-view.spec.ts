@@ -96,6 +96,36 @@ test('a double click opens the node view with Input, Parameters and Output from 
 	await expect(page.getByRole('region', { name: 'Last run of Shape' })).toBeVisible();
 });
 
+test('a field dragged into a box that takes names goes in as its name', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Dragged names',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			code('prepare', 'Prepare', 240, "return [{ json: { id: 2, customer: { name: 'Sari' }, 'Place, date': 'Solo' } }, { json: { id: 1, customer: { name: 'Budi' }, 'Place, date': 'Kudus' } }]"),
+			{ id: 'sort', name: 'Sort', type: 'kilasflow.sort', typeVersion: 1, position: { x: 480, y: 0 }, parameters: { type: 'simple', sortFieldsUI: 'id' } }
+		],
+		connections: [
+			{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'prepare', port: 'main' } },
+			{ id: 'c2', kind: 'main', source: { nodeId: 'prepare', port: 'main' }, target: { nodeId: 'sort', port: 'main' } }
+		],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.getByTestId('toolbar-run').click();
+	await expect(canvas(page).locator('.svelte-flow__node[data-id="sort"] [data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await node(page, 'sort').dblclick();
+
+	const view = page.getByTestId('node-view');
+	const input = view.locator('[data-node-view-column="in"]');
+	const box = view.getByRole('textbox', { name: 'Fields to sort by' });
+	await expect(box).toHaveValue('id');
+	await input.locator('[data-schema-field="customer.name"]').dragTo(box);
+	await expect(box).toHaveValue('id, customer.name');
+	await input.locator(`[data-schema-field='["Place, date"]']`).dragTo(box);
+	await expect(box).toHaveValue('id, customer.name, Place, date');
+});
+
 test('an empty pane runs the step from where it says nothing has come yet', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);

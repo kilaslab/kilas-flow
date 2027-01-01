@@ -70,6 +70,7 @@
         "kilasflow credential create",
         "kilasflow credential delete",
         "kilasflow credential get",
+        "kilasflow credential import-n8n",
         "kilasflow credential list",
         "kilasflow credential test",
         "kilasflow credential test-payload",

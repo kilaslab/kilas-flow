@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -83,6 +84,19 @@ type Usage struct {
 	tenants TenantResolver
 	now     func() time.Time
 	months  MonthlyRunsReader
+	known   TenantReader
+}
+
+// TenantReader finds a tenant by its ID, and answers repository.ErrNotFound for none.
+type TenantReader interface {
+	GetTenant(ctx context.Context, id string) (repository.Tenant, error)
+}
+
+// WithTenants has the operator's read of a tenant that does not exist answer 404. A nil
+// reader leaves it a report of zeros.
+func (handler *Usage) WithTenants(known TenantReader) *Usage {
+	handler.known = known
+	return handler
 }
 
 // WithMonthlyRuns has the report say where the tenant stands with its limit of runs
@@ -136,7 +150,7 @@ func (handler *Usage) Register(api huma.API) {
 		OperationID: "get-tenant-usage", Method: http.MethodGet, Path: "/tenants/{id}/usage",
 		Summary: "Get a tenant's usage", Tags: []string{"Admin"},
 		Description: "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. " +
-			"An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. " +
+			"An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. " +
 			usageDescription + " Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
 	}, handler.GetTenant)
 }
@@ -153,6 +167,14 @@ func (handler *Usage) GetTenant(ctx context.Context, input *getTenantUsageInput)
 	}
 	if input.ID == "" {
 		return nil, huma.Error422UnprocessableEntity("tenant id is required")
+	}
+	if handler.known != nil {
+		// Zeros for a mistyped ID would read as a customer who used nothing.
+		if _, err := handler.known.GetTenant(ctx, input.ID); errors.Is(err, repository.ErrNotFound) {
+			return nil, huma.Error404NotFound("tenant not found")
+		} else if err != nil {
+			return nil, serverProblem(ctx, "could not read the tenant", err)
+		}
 	}
 	return handler.read(ctx, repository.TenantScope{ID: input.ID}, input.UsageRange)
 }

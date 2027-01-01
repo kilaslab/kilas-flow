@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
-	"strconv"
-	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/plainjson"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -90,7 +88,7 @@ func jsonNumber(value any) (float64, bool) {
 // past 2^53 comes back as the integer it was. Everything else is what
 // json.Unmarshal makes of it.
 func decodeItems(raw []byte, into any) error {
-	if !hasLongNumber(raw) {
+	if !plainjson.HasLongNumber(raw) {
 		if data, one := into.(*map[string]any); one && *data == nil {
 			value, err := plainjson.Unmarshal(raw)
 			if fields, ok := value.(map[string]any); ok && err == nil {
@@ -110,20 +108,6 @@ func decodeItems(raw []byte, into any) error {
 		return err
 	}
 	return settleDecoded(reflect.ValueOf(into))
-}
-
-// hasLongNumber reports whether there are 16 digits in a row, as many as the
-// smallest integer has that a float64 does not hold.
-func hasLongNumber(raw []byte) bool {
-	digits := 0
-	for _, char := range raw {
-		if char < '0' || char > '9' {
-			digits = 0
-		} else if digits++; digits == 16 {
-			return true
-		}
-	}
-	return false
 }
 
 // settleDecoded gives every json.Number held as any its number.
@@ -165,7 +149,7 @@ func settleDecoded(value reflect.Value) error {
 			return nil
 		}
 		if number, is := value.Interface().(json.Number); is {
-			settled, err := decodedNumber(number.String())
+			settled, err := plainjson.Number(number.String())
 			if err != nil {
 				return err
 			}
@@ -175,23 +159,4 @@ func settleDecoded(value reflect.Value) error {
 		return settleDecoded(value.Elem())
 	}
 	return nil
-}
-
-// decodedNumber is a float64, unless a float64 would be written with other
-// digits: then it was an integer that jsonNumbers had left alone.
-func decodedNumber(text string) (any, error) {
-	number, err := strconv.ParseFloat(text, 64)
-	if err != nil {
-		return nil, err
-	}
-	if strings.ContainsAny(text, ".eE") || strconv.FormatFloat(number, 'f', -1, 64) == text {
-		return number, nil
-	}
-	if whole, err := strconv.ParseInt(text, 10, 64); err == nil {
-		return whole, nil
-	}
-	if whole, err := strconv.ParseUint(text, 10, 64); err == nil {
-		return whole, nil
-	}
-	return number, nil
 }

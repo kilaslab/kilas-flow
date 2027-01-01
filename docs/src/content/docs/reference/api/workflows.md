@@ -288,7 +288,7 @@ Can be missing: `warnings`.
 | --- | --- |
 | `diagnostics` | What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label. |
 | `valid` | True when the document compiles and would run. |
-| `warnings` | What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
+| `warnings` | What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a text in an on/off or a number setting that is neither, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
 
 **Embed sessions** need `workflow:read`.
 
@@ -422,6 +422,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/triggers" \
     "nextCheckAt": "2026-01-02T15:04:05Z",
     "nodeId": "string",
     "nodeType": "string",
+    "ownProblem": "unreachable",
     "problem": "unreachable",
     "since": "2026-01-02T15:04:05Z",
     "state": "starting"
@@ -429,7 +430,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/triggers" \
 ]
 ```
 
-Can be missing: `lastCheckAt`, `nextCheckAt`, `problem`, `since`.
+Can be missing: `lastCheckAt`, `nextCheckAt`, `ownProblem`, `problem`, `since`.
 
 | Field | Description |
 | --- | --- |
@@ -437,6 +438,7 @@ Can be missing: `lastCheckAt`, `nextCheckAt`, `problem`, `since`.
 | `lastCheckAt` | When the last poll that succeeded ended. Absent for a connection. |
 | `nextCheckAt` | When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins. |
 | `nodeId` | The trigger node. |
+| `ownProblem` | With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
 | `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
 | `since` | When the problem began or, without one, when the connection was opened. |
 | `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month. One of `starting`, `ok`, `waiting` or `failing`. |

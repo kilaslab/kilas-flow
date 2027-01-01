@@ -140,6 +140,16 @@
 				{#if problem === 'timeout'}<p role="alert" class="text-sm text-destructive">{m.editor_settings_timeout_invalid()}</p>{/if}
 			</div>
 
+			{#if initial.oldTexts}
+				<div class="grid gap-2">
+					<label class="flex items-center gap-2 text-sm">
+						<input type="checkbox" bind:checked={form.oldTexts} aria-describedby="workflow-setting-old-texts-hint" class="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" />
+						{m.editor_settings_old_texts()}
+					</label>
+					<p id="workflow-setting-old-texts-hint" class="text-xs text-muted-foreground">{m.editor_settings_old_texts_hint()}</p>
+				</div>
+			{/if}
+
 			<div class="grid gap-2">
 				<label for="workflow-setting-error-workflow" class="text-sm font-medium">{m.editor_settings_error_workflow_label()}</label>
 				<OptionSelect id="workflow-setting-error-workflow" bind:value={form.errorWorkflow} options={errorChoices} aria-describedby="workflow-setting-error-workflow-hint" class={selectClass} />

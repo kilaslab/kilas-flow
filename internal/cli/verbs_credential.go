@@ -92,6 +92,7 @@ func credentialVerbs() []Verb {
 			Run:       runCredentialDelete,
 			Human:     humanDeletion,
 		},
+		credentialImportN8NVerb(),
 	}
 }
 

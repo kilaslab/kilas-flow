@@ -724,12 +724,12 @@ func run(args []string) error {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
 	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
-	scheduleTriggers := scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)
+	scheduleTriggers := repository.ScheduleExtractor(readingTexts(nodeRegistry, scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)))
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
 	workflows := repository.NewWorkflowStore(db.DB).
-		WithWebhooks(webhook.Extract(nodeRegistry, nodes.WebhookPath)).
+		WithWebhooks(readingTexts(nodeRegistry, webhook.Extract(nodeRegistry, nodes.WebhookPath))).
 		// Activation refuses a document whose Execute Sub-workflow or Workflow
 		// Tool node calls a workflow that is not active. Read at activation
 		// rather than at run time on purpose: a call resolves its target when
@@ -737,13 +737,13 @@ func run(args []string) error {
 		// halfway through, after its earlier nodes have already done their work.
 		WithSubworkflows(nodes.SubworkflowCalls).
 		WithSchedules(scheduleTriggers, scheduler.Next).
-		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
+		WithPolls(readingTexts(nodeRegistry, nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone))).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
 		// by published event the moment it goes live.
-		WithHostEvents(hostevents.Extract(nodeRegistry)).
+		WithHostEvents(readingTexts(nodeRegistry, hostevents.Extract(nodeRegistry))).
 		// The tools a workflow publishes to the host's own agent, likewise.
-		WithTools(nodes.ExtractTools).
+		WithTools(readingTexts(nodeRegistry, nodes.ExtractTools)).
 		WithRetention(repository.RetentionPolicy{
 			MaxAge:      cfg.History.Retention,
 			MaxVersions: cfg.History.MaxVersions,
@@ -1252,7 +1252,7 @@ func run(args []string) error {
 		}
 		pollService, pollErr := poller.New(poller.Options{
 			Cursors:  repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
+			Versions: versionsReadingTexts{workflows, nodeRegistry},
 			Handlers: nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
 			Queue: func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
@@ -1276,7 +1276,7 @@ func run(args []string) error {
 		// leases back before the database closes; it begins at the signal.
 		consumers, consumerErr := consumer.New(consumer.Options{
 			Store:    repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
+			Versions: versionsReadingTexts{workflows, nodeRegistry},
 			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
 			// nodes.deny and the like, which can change under an active workflow.
 			Available: nodeRegistry.VisibleTo,
@@ -1956,7 +1956,8 @@ func startUnsavedExecutionSweeper(
 // database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
-// retention tick; the look is one directory that is almost always empty.
+// retention tick; the look is one directory that is almost always empty. The files
+// that a crash left half written are in another one.
 func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *repository.GORMExecutionStore, log *slog.Logger) {
 	if store == nil || executions == nil {
 		return
@@ -1978,6 +1979,13 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 			}
 			if deleted > 0 {
 				log.Info("deleted the files of requests that never became a run", "requests", deleted)
+			}
+			unfinished, err := store.DropPartial(time.Now().Add(-binary.PartialGrace))
+			if err != nil {
+				log.Error("deleting files that were never written to their end", "error", err)
+			}
+			if unfinished > 0 {
+				log.Info("deleted files that were never written to their end", "files", unfinished)
 			}
 			select {
 			case <-ctx.Done():
@@ -2528,7 +2536,7 @@ func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORM
 		log.Warn("the encryption key was not checked against the stored credentials", "error", err)
 	}
 	if other {
-		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or delete each credential and make it again",
+		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or edit each credential and enter its secrets again",
 			"variable", cfg.Security.EncryptionKeyEnv, "security.legacy_seals", cfg.Security.LegacySeals)
 	}
 }
