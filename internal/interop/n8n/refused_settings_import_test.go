@@ -15,7 +15,7 @@ func TestAnImportNamesSettingsItsStepRefuses(t *testing.T) {
 		version    float64
 		parameters string
 		field      string
-		severity   string
+		severity   n8n.IssueSeverity
 	}{
 		"some fields, none named": {"n8n-nodes-base.aggregate", 1, `{"aggregate":"aggregateAllItemData","include":"specifiedFields"}`, "fieldsToInclude", n8n.SeverityBlocking},
 		"three inputs, both values": {"n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","numberInputs":3,"options":{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}}`,
