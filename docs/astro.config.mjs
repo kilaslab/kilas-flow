@@ -6,6 +6,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { satteri } from '@astrojs/markdown-satteri';
 import { baseLinks } from './plugins/base-links.mjs';
+import { pictures } from './plugins/pictures.mjs';
 import { templateCategories } from './src/lib/template-categories.mjs';
 import { dark as codeDark, light as codeLight } from './src/styles/code-themes.mjs';
 
@@ -281,10 +282,11 @@ export default defineConfig({
 	// appends its own visitor after these, and that ordering is the point.
 	//
 	// Astro 7 made Sätteri the default Markdown processor, so this is a Sätteri
-	// hast plugin. The older `markdown.rehypePlugins` array is a different
+	// hast plugin, and so are the pictures of the editor, one for each theme
+	// (plugins/pictures.mjs). The older `markdown.rehypePlugins` array is a different
 	// pipeline that would have to be installed separately.
 	markdown: {
-		processor: satteri({ hastPlugins: [baseLinks(base)] }),
+		processor: satteri({ mdastPlugins: pictures.mdast, hastPlugins: [baseLinks(base), ...pictures.hast] }),
 	},
 
 	integrations: [
@@ -376,7 +378,8 @@ export default defineConfig({
 				starlightLlmsTxt({
 					// A drawing and a workflow's JSON say nothing in a text of every
 					// page. The page has the link to the JSON.
-					customSelectors: { all: ['.template-flow', '.template-json', '.template-copy'] },
+					// Of a picture in two themes, one alt text is enough.
+					customSelectors: { all: ['.template-flow', '.template-json', '.template-copy', 'img.shot.on-dark'] },
 					promote: [
 						'index*',
 						'start/**',

@@ -11,6 +11,8 @@ description: "Creates, reads, updates and deletes Google Calendar events, and ch
 | Credential | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleCalendar` |
 
+![The settings of the Google Calendar node in the editor](../../../../assets/guides/node-google-calendar-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.

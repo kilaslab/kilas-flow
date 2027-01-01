@@ -50,12 +50,21 @@ type Cache[V any] struct {
 type entry[V any] struct {
 	value V
 	read  time.Time
-	// loading is closed when the read under way ends; nil without one.
-	loading chan struct{}
+	// loading is the read under way, or nil.
+	loading *reading[V]
 	// valid is false until a read succeeded.
 	valid bool
-	err   error
 	size  int64
+}
+
+// reading is one read of a value. Whoever waits for it is given what it read,
+// whatever the entry holds by then.
+type reading[V any] struct {
+	began time.Time
+	// done is closed when value and err are set.
+	done  chan struct{}
+	value V
+	err   error
 }
 
 // New keeps up to entries values, each at most twice age old when it is used.
@@ -131,20 +140,19 @@ func (cache *Cache[V]) Get(ctx context.Context, key string, load func(context.Co
 		found = &entry[V]{}
 		cache.values[key] = found
 	}
-	if found.loading == nil {
+	// One that began before a change may have read what was there before it.
+	if found.loading == nil || found.loading.began.Before(cache.changes.settled()) {
 		cache.load(ctx, key, found, load)
 	}
-	loading := found.loading
+	reading := found.loading
 	cache.mu.Unlock()
 	select {
-	case <-loading:
+	case <-reading.done:
+		return reading.value, reading.err
 	case <-ctx.Done():
 		var none V
 		return none, ctx.Err()
 	}
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	return found.value, found.err
 }
 
 // Put stores a value that was read anyway.
@@ -152,7 +160,7 @@ func (cache *Cache[V]) Put(key string, value V) {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if found := cache.values[key]; found != nil {
-		found.value, found.read, found.valid, found.err = value, cache.now(), true, nil
+		found.value, found.read, found.valid = value, cache.now(), true
 		cache.fit(key, found)
 		return
 	}
@@ -241,28 +249,29 @@ func (cache *Cache[V]) usable(ctx context.Context, key string, found *entry[V], 
 
 // load reads key's value in the background. The caller holds the lock.
 func (cache *Cache[V]) load(ctx context.Context, key string, found *entry[V], load func(context.Context) (V, error)) {
-	loading := make(chan struct{})
-	found.loading = loading
 	// What is read is as old as the moment the reading began.
-	began := cache.now()
+	reading := &reading[V]{began: cache.now(), done: make(chan struct{})}
+	found.loading = reading
 	go func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
 		defer cancel()
-		var value V
-		err := panics.Catch(nil, "reading ahead", func() (err error) {
-			value, err = load(ctx)
+		reading.err = panics.Catch(nil, "reading ahead", func() (err error) {
+			reading.value, err = load(ctx)
 			return err
 		})
 		cache.mu.Lock()
 		defer cache.mu.Unlock()
-		found.loading, found.err = nil, err
-		if err == nil {
-			found.value, found.read, found.valid = value, began, true
+		defer close(reading.done)
+		if found.loading != reading {
+			return // Another one began after a change.
+		}
+		found.loading = nil
+		if reading.err == nil {
+			found.value, found.read, found.valid = reading.value, reading.began, true
 			cache.fit(key, found)
 			cache.expire()
 		} else if cache.now().Sub(found.read) >= 2*cache.age && cache.values[key] == found {
 			cache.forget(key, found)
 		}
-		close(loading)
 	}()
 }

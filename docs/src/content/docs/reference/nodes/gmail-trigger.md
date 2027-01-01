@@ -15,6 +15,8 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 | Credential | [Gmail OAuth2](/reference/credential-types/#gmail-oauth2) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.gmailTrigger` |
 
+![The settings of the Gmail Trigger node in the editor](../../../../assets/guides/node-gmail-trigger-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

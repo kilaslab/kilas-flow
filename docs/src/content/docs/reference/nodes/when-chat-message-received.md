@@ -17,6 +17,8 @@ Guide: [Chat Trigger](/concepts/chat-trigger/).
 
 **Where to find the chat.** The chat's address appears once the workflow is active. Until then, and whenever the chat is private, it answers nothing.
 
+![The settings of the When chat message received node in the editor: 1, Make chat public. 2, copy the address](../../../../assets/guides/node-when-chat-message-received-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

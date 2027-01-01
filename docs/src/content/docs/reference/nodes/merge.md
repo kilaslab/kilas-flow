@@ -11,6 +11,8 @@ description: "Combines several item streams."
 | Inputs | Input 1, Input 2 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.merge` |
 
+![The settings of the Merge node in the editor](../../../../assets/guides/node-merge-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
