@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -120,6 +121,31 @@ func TestGoogleTasksDueDateKeepsTheDayItWasWrittenOn(t *testing.T) {
 	}
 }
 
+// Google keeps a due date as midnight UTC of its day, so "due on the 5th" has to
+// find the tasks of the 5th on either side of Greenwich.
+func TestGoogleTasksFiltersDueDatesByTheDayAsWritten(t *testing.T) {
+	for _, zone := range []string{"America/New_York", "UTC", "Asia/Jakarta", "Pacific/Auckland"} {
+		fake := newFakeTasks(t)
+		fake.on("GET /tasks/v1/lists/@default/tasks", pagedTasks(1))
+		if _, err := runTasks(t, fake, zone, map[string]any{
+			"operation": "getAll", "task": "@default", "additionalFields": map[string]any{"dueMin": "2027-01-05", "dueMax": "2027-01-06T00:00:00"},
+		}); err != nil {
+			t.Fatalf("%s: %v", zone, err)
+		}
+		from, fromErr := time.Parse(time.RFC3339, fake.recorded()[0].Query.Get("dueMin"))
+		to, toErr := time.Parse(time.RFC3339, fake.recorded()[0].Query.Get("dueMax"))
+		if fromErr != nil || toErr != nil {
+			t.Fatalf("%s: query = %v", zone, fake.recorded()[0].Query)
+		}
+		for day, want := range map[int]bool{4: false, 5: true, 6: false} {
+			due := time.Date(2027, 1, day, 0, 0, 0, 0, time.UTC)
+			if got := due.After(from) && due.Before(to); got != want {
+				t.Errorf("%s: a task due on the %dth is listed: %v, want %v (%s to %s)", zone, day, got, want, from, to)
+			}
+		}
+	}
+}
+
 func TestGoogleTasksGetReadsTheTaskByID(t *testing.T) {
 	fake := newFakeTasks(t)
 	fake.on("GET /tasks/v1/lists/list-1/tasks/t 1", func(fakeGoogleCall) (int, any) {
@@ -192,7 +218,7 @@ func TestGoogleTasksGetManyPagesUpToTheLimit(t *testing.T) {
 		if got("showCompleted") != "false" || got("showHidden") != "true" || got("showDeleted") != "false" {
 			t.Errorf("flags = %v, want showCompleted=false showHidden=true showDeleted=false on every page", query)
 		}
-		if got("dueMin") != "2027-01-01T00:00:00+07:00" || got("updatedMin") != "2026-12-01T08:00:00Z" {
+		if got("dueMin") != "2026-12-31T23:59:59Z" || got("updatedMin") != "2026-12-01T08:00:00Z" {
 			t.Errorf("bounds = %s / %s", got("dueMin"), got("updatedMin"))
 		}
 	}

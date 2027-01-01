@@ -311,6 +311,17 @@ func (run *tasksRun) taskBody(fields map[string]any, body map[string]any, locati
 	return nil
 }
 
+// tasksDueBound is a bound on due dates in Google's terms: a task is due at
+// midnight UTC of its day, whatever the zone, so the day as written counts here
+// as it does in taskBody. In New York a bound of 5 January at its own midnight
+// left out the tasks of the 5th. It lies a second before, which holds whether or
+// not Google counts a bound itself.
+func tasksDueBound(moment time.Time) time.Time {
+	year, month, day := moment.Date()
+	hour, minute, second := moment.Clock()
+	return time.Date(year, month, day, hour, minute, second-1, 0, time.UTC)
+}
+
 // siblingID reads the parent or previous task a placement names: an ID that
 // goes into a query parameter.
 func siblingID(fields map[string]any, key string) string {
@@ -372,6 +383,9 @@ func (run *tasksRun) list(listID string) ([]workflow.Item, error) {
 		moment, present, err := parseGoogleTime(filters[bound], location)
 		if err != nil {
 			return nil, run.errorf("%s: %v", bound, err)
+		}
+		if present && strings.HasPrefix(bound, "due") {
+			moment = tasksDueBound(moment)
 		}
 		if present {
 			query.Set(bound, moment.Format(time.RFC3339))
