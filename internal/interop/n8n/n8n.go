@@ -1042,7 +1042,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.googleTasks", kilasType: "kilasflow.googleTasks", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
-		toKilas: googleTasksToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
+		toKilas: googleTasksToKilas, toN8N: googleTasksToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
 	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
@@ -1087,7 +1087,7 @@ var mappings = []mapping{
 		// parameter shape, which slackToKilas rewrites onto version 2's
 		// names, so it lands at 2 and goes back out there.
 		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
-		toKilas: slackToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedSlack,
+		toKilas: slackToKilas, toN8N: slackToN8N, refuseKilas: refuseUnsupportedSlack,
 		importVersionFor: slackImportVersion,
 	},
 	{
@@ -1801,6 +1801,7 @@ func toolVariantExportMapping(kilasType string) (mapping, bool) {
 			n8nType: base.n8nType + "Tool", kilasType: kilasType, kilasVersion: base.kilasVersion,
 			exportTypeVersion: base.exportTypeVersion, publishedVersions: published,
 			minimumExportVersion: base.minimumExportVersion, exportVersionFor: base.exportVersionFor, toN8N: toN8N,
+			refuseKilas: base.refuseKilas,
 		}, true
 	}
 	return mapping{}, false
@@ -3526,6 +3527,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		}
 
 		entry, supported := exportMappingFor(node, catalog)
+		if entry.refuseKilas != nil {
+			node = withoutHiddenFields(node, catalog)
+		}
 		if !supported {
 			// Emitted under its own type rather than omitted. n8n does not
 			// know this type and will show it as unrecognised and refuse to

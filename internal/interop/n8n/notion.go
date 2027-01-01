@@ -2,6 +2,7 @@ package n8n
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 
@@ -467,7 +468,17 @@ func notionToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if resource == "" {
 		resource = notionDefaultResource
 	}
-	if operation, isText := parameters["operation"].(string); isText && operation == nodes.NotionDefaultOperation(resource) {
+	operation, isText := parameters["operation"].(string)
+	if selected := resource + "." + operation; notionParameters[selected] != nil {
+		// The option to archive has its own line in the report, below.
+		read := maps.Clone(notionOptions[selected])
+		if read == nil {
+			read = map[string]bool{}
+		}
+		read["archive"] = true
+		keepRead(parameters, notionParameters[selected], map[string]map[string]bool{"options": read})
+	}
+	if isText && operation == nodes.NotionDefaultOperation(resource) {
 		delete(parameters, "operation")
 	}
 	// n8n's Simplify Output is on unless saved off; the native node's is off
@@ -476,7 +487,6 @@ func notionToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// Version 2 has no Simplify Output and lists blocks as Notion answers
 	// them, which is the native node's off; a node set on, or to an
 	// expression, is written at 2.1 (notionMinimumVersion).
-	operation, _ := parameters["operation"].(string)
 	listsBlocks := (resource == nodes.NotionResourceBlock || strings.HasPrefix(resource, "=")) &&
 		(operation == nodes.NotionOperationGetAll || strings.HasPrefix(operation, "="))
 	switch {

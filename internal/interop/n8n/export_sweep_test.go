@@ -76,6 +76,71 @@ func TestNoExportLosesAFieldInSilence(t *testing.T) {
 	}
 }
 
+// A node of every type comes back from its own export as the same type, for each
+// of its operations and with each option of its form set, and as one the node
+// accepts when it accepted the first. It is not part of the sweeps above, which
+// look at the file alone and at nodes without the defaults the editor stores.
+func TestEveryNodeComesBackFromItsExport(t *testing.T) {
+	t.Parallel()
+	catalogue := registry(t)
+	for _, definition := range catalogue.List() {
+		stored := map[string]any{}
+		for _, parameter := range definition.Parameters {
+			if stored[parameter.Key] = parameter.Initial; parameter.Initial == nil {
+				stored[parameter.Key] = parameter.Default
+			}
+		}
+		for _, chosen := range selectorChoices(definition) {
+			if !offeredTogether(definition, chosen) {
+				continue
+			}
+			parameters := maps.Clone(stored)
+			maps.Copy(parameters, filledParameters(definition, chosen))
+			comeBack := func(set string, parameters map[string]any) {
+				held := asJSON(t, parameters)
+				exported, lossy := exportOf(t, catalogue, workflow.Node{ID: "a", Name: "N", Type: definition.Type, TypeVersion: definition.Version, Parameters: parameters})
+				if asJSON(t, parameters) != held {
+					t.Errorf("%s %v %s: the export changed the node itself", definition.Type, chosen, set)
+				}
+				payload, err := json.Marshal(n8n.Document{Nodes: []n8n.Node{exported}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				result, err := n8n.Import(payload, catalogue)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if back := result.Document.Nodes[0]; back.Type != definition.Type && !slices.Contains(comesBackAsAnother[definition.Type], set) {
+					t.Errorf("%s %v %s comes back as %s: %s\nexport report: %v", definition.Type, chosen, set, back.Type, back.Parameters["reason"], lossy)
+				}
+			}
+			comeBack("", parameters)
+			for _, parameter := range definition.Parameters {
+				if parameter.Kind != property.KindCollection || !property.VisibleProperty(parameter, parameters, definition.Version.String()) {
+					continue
+				}
+				for _, field := range parameter.Fields {
+					for _, value := range otherValues(field) {
+						comeBack(parameter.Key+"."+field.Key, with(parameters, parameter.Key, map[string]any{field.Key: value}))
+					}
+				}
+			}
+		}
+	}
+}
+
+// comesBackAsAnother are the settings with which the import refuses what the
+// node here does not run either, or what the export report says n8n cannot do.
+var comesBackAsAnother = map[string][]string{
+	// Sent through a webhook, and this is a bot's.
+	"kilasflow.discord": {"", "options.avatar_url", "options.flags", "options.message_reference", "options.tts", "options.username"},
+	// The delimiter and the detail of this test are none.
+	"kilasflow.extractFromFile": {""}, "kilasflow.reddit": {""},
+	"kilasflow.kilasflow":        {"filters.status"},
+	"kilasflow.microsoftOutlook": {"additionalFields.bodyContentType"},
+	"kilasflow.notion":           {"options.downloadFiles", "options.sort"},
+}
+
 // filled is what a text of each field starts with, and its key what it ends in.
 const filled = "written_in_"
 
@@ -108,10 +173,8 @@ func filledParameters(definition node.Definition, chosen map[string]any) map[str
 // names by itself when somebody changed one. A new setting that shows up here is
 // n8n's as well, and the export has to write it, or it belongs on this list.
 var leftToTheReport = map[string][]string{
-	"kilasflow.calculatorTool": {"expression"},
-	"kilasflow.chainLlm":       {"passthroughBinaryImages"},
-	// Only where the node works out the format by itself, which n8n's asks for.
-	"kilasflow.extractFromFile":            {"destinationKey"},
+	"kilasflow.calculatorTool":             {"expression"},
+	"kilasflow.chainLlm":                   {"passthroughBinaryImages"},
 	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
 	"kilasflow.googleGemini":               {"options.maxRetries"},
 	"kilasflow.httpTool":                   {"followRedirects", "fullResponse", "requestTimeoutSeconds", "responseFormat"},
@@ -129,11 +192,8 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.postgres":     {"maxRows", "statementTimeoutSeconds"},
 	"kilasflow.postgresTool": {"maxRows", "statementTimeoutSeconds"},
 	"kilasflow.vectorStore":  {"indexType"},
-	// Only where documents are put in: a search has it in n8n too.
-	"kilasflow.vectorStorePGVector": {"distanceStrategy"},
-	"kilasflow.webhook":             {"deliveryIdHeader", "triggerFilter"},
-	"kilasflow.whatsApp":            {"mediaPropertyName"},
-	"pack.wahaTrigger":              {"triggerFilter"},
+	"kilasflow.webhook":      {"deliveryIdHeader", "triggerFilter"},
+	"pack.wahaTrigger":       {"triggerFilter"},
 }
 
 // Every setting of every node type, changed alone from what it was, makes the
@@ -141,7 +201,7 @@ var leftToTheReport = map[string][]string{
 func TestNoExportLosesAChangedSettingInSilence(t *testing.T) {
 	t.Parallel()
 	catalogue := registry(t)
-	reported := map[string][]string{}
+	reported, written := map[string][]string{}, map[string]bool{}
 	for _, definition := range catalogue.List() {
 		version := definition.Version.String()
 		for _, chosen := range selectorChoices(definition) {
@@ -161,6 +221,9 @@ func TestNoExportLosesAChangedSettingInSilence(t *testing.T) {
 					return
 				}
 				after, said := export(changed)
+				if !reflect.DeepEqual(before, after) {
+					written[definition.Type+" "+field] = true
+				}
 				for _, loss := range said {
 					if loss.Field == field && strings.Contains(loss.Reason, "was not written to the n8n node; set it there") && !slices.Contains(reported[definition.Type], field) {
 						reported[definition.Type] = append(reported[definition.Type], field)
@@ -193,8 +256,14 @@ func TestNoExportLosesAChangedSettingInSilence(t *testing.T) {
 			}
 		}
 	}
-	for _, fields := range reported {
-		slices.Sort(fields)
+	for nodeType, fields := range reported {
+		// One that another operation writes is left out where it is not read.
+		fields = slices.DeleteFunc(fields, func(field string) bool { return written[nodeType+" "+field] })
+		if slices.Sort(fields); len(fields) == 0 {
+			delete(reported, nodeType)
+		} else {
+			reported[nodeType] = fields
+		}
 	}
 	if !reflect.DeepEqual(reported, leftToTheReport) {
 		encoded, _ := json.MarshalIndent(reported, "", " ")
