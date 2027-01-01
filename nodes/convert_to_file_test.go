@@ -251,7 +251,7 @@ func TestConvertToTextWritesADate(t *testing.T) {
 	t.Parallel()
 	store := binaryStore(t)
 	out := runConvert(t, store, map[string]any{"operation": "toText", "sourceProperty": "at"}, workflow.Item{JSON: map[string]any{"at": time.UnixMilli(0).UTC()}})
-	if got := string(readFile(t, store, out[0].Binary["data"])); got != "1970-01-01T00:00:00.000+00:00" {
+	if got := string(readFile(t, store, out[0].Binary["data"])); got != "1970-01-01T00:00:00.000Z" {
 		t.Errorf("text = %q, want the date", got)
 	}
 }

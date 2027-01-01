@@ -6094,6 +6094,10 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		// n8n writes the base64 text itself.
 		converted["base64As"] = nodes.ExtractBase64Text
 	}
+	if field := textOf(converted["destinationKey"]); strings.Contains(field, ".") {
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "destinationKey",
+			Reason: fmt.Sprintf("n8n writes the file's content to a field inside another one, and here the field is named %q: write a name without a dot, and read that name in the later steps", field)})
+	}
 	// n8n's text, JSON, XML and base64 reads write to the field named data unless
 	// told otherwise, and leave that default out of the file; the native
 	// node's own default is text, the field a PDF read fills in both. Writing

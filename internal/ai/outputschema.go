@@ -460,6 +460,15 @@ func checkSubschemaMap(schema map[string]any, keyword, path string) error {
 		return fmt.Errorf("%s.%s must be an object", path, keyword)
 	}
 	for _, name := range sortedKeys(members) {
+		// People write {"name": "string"}, and {"name": "the customer's name"},
+		// where a schema has {"type": "string"}. Neither is a schema, and what
+		// either means is plain.
+		if written, isText := members[name].(string); isText && strings.TrimSpace(written) != "" {
+			members[name] = map[string]any{"description": written}
+			if _, err := schemaTypes(written); err == nil {
+				members[name] = map[string]any{"type": written}
+			}
+		}
 		member, ok := members[name].(map[string]any)
 		if !ok {
 			return fmt.Errorf("%s.%s.%s must be an object", path, keyword, name)
