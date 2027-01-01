@@ -6,12 +6,16 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import {
+  createMutation,
   createQuery
 } from '@tanstack/svelte-query';
 import type {
+  CreateMutationOptions,
+  CreateMutationResult,
   CreateQueryOptions,
   CreateQueryResult,
   DataTag,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey
@@ -21,7 +25,8 @@ import type {
   ErrorModel,
   HealthOutputBody,
   NotReadyProblem,
-  ReadyOutputBody
+  ReadyOutputBody,
+  UpdatesOutputBody
 } from '../models';
 
 import { apiFetch } from '../../http';
@@ -238,3 +243,194 @@ export function createGetReady<TData = Awaited<ReturnType<typeof getReady>>, TEr
 
 
 
+export type getUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type getUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUpdatesResponseSuccess = (getUpdatesResponse200) & {
+  headers: Headers;
+};
+export type getUpdatesResponseError = (getUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUpdatesResponse = (getUpdatesResponseSuccess | getUpdatesResponseError)
+
+export const getGetUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates`
+}
+
+/**
+ * What the last look at GitHub found: the newest release, and the published security faults of the version that runs. Contacts nobody. Only for the server's own workspace and the operator.
+ * @summary Whether there is a newer version, as far as known
+ */
+export const getUpdates = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getUpdatesResponse> => {
+
+  return apiFetch<getUpdatesResponse>(getGetUpdatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUpdatesQueryKey = () => {
+    const queryKey = [
+    `/api/v1/updates`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getUpdates>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetUpdatesQueryOptions = <TData = Awaited<ReturnType<typeof getUpdates>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getUpdates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUpdatesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUpdates>>> = ({ signal }) => getUpdates({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getUpdates>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUpdates>>, TError> }
+}
+
+export type GetUpdatesQueryResult = NonNullable<Awaited<ReturnType<typeof getUpdates>>>
+export type GetUpdatesQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * What the last look at GitHub found: the newest release, and the published security faults of the version that runs. Contacts nobody. Only for the server's own workspace and the operator.
+ * @summary Whether there is a newer version, as far as known
+ */
+export function createGetUpdates<TData = Awaited<ReturnType<typeof getUpdates>>, TError = ErrorType<ErrorModel>>(
+  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getUpdates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUpdates>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetUpdatesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUpdates>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type checkUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type checkUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type checkUpdatesResponseSuccess = (checkUpdatesResponse200) & {
+  headers: Headers;
+};
+export type checkUpdatesResponseError = (checkUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type checkUpdatesResponse = (checkUpdatesResponseSuccess | checkUpdatesResponseError)
+
+export const getCheckUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates/check`
+}
+
+/**
+ * Asks api.github.com for the newest release and for published security faults, and answers with what it finds. The question names neither this server nor its version. It installs nothing. Only for the server's own workspace and the operator.
+ * @summary Look for a newer version now
+ */
+export const checkUpdates = async ( options?: Parameters<typeof apiFetch>[1]): Promise<checkUpdatesResponse> => {
+
+  return apiFetch<checkUpdatesResponse>(getCheckUpdatesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCheckUpdatesMutationKey = () => ['checkUpdates'] as const;
+
+export const getCheckUpdatesMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof checkUpdates>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof checkUpdates>>, TError,void, TContext> => {
+
+const mutationKey = getCheckUpdatesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkUpdates>>, void> = () => {
+
+
+          return  checkUpdates(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckUpdatesMutationResult = NonNullable<Awaited<ReturnType<typeof checkUpdates>>>
+
+    export type CheckUpdatesMutationError = ErrorType<ErrorModel>
+
+
+    /**
+ * Asks api.github.com for the newest release and for published security faults, and answers with what it finds. The question names neither this server nor its version. It installs nothing. Only for the server's own workspace and the operator.
+ * @summary Look for a newer version now
+ */
+export const createCheckUpdates = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof checkUpdates>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof checkUpdates>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getCheckUpdatesMutationOptions(options?.()) }), queryClient);
+    }

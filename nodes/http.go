@@ -347,7 +347,7 @@ func httpRequestNode() node.Definition {
 				Key: "requestTimeoutSeconds", Label: "Request timeout (seconds)", Kind: node.PropertyNumber, Default: 30,
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
 	}
@@ -645,7 +645,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return decodeItems(response, contents, format, responseType, parameters), nil
+	return decodeItems(ir, response, contents, format, responseType, parameters), nil
 }
 
 // storeFile stores the answer as it arrives, so a large file is never in memory.
@@ -805,7 +805,7 @@ func (err *HTTPStatusError) ItemErrorFields() map[string]any {
 // fullResponse asks for the envelope instead, and then the shape is exactly
 // n8n's: {body, headers, statusCode, statusMessage} with lower-case header
 // names.
-func decodeItems(response *http.Response, contents []byte, format, contentType string, parameters map[string]any) []workflow.Item {
+func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, format, contentType string, parameters map[string]any) []workflow.Item {
 	body := decodeBody(contents, format, contentType)
 	if boolValue(parameters["fullResponse"]) {
 		// The envelope carries the body as it was decoded, not as the text it
@@ -837,7 +837,7 @@ func decodeItems(response *http.Response, contents []byte, format, contentType s
 			items = append(items, workflow.Item{JSON: map[string]any{"data": entry}})
 		}
 		if len(items) == 0 {
-			return []workflow.Item{{JSON: map[string]any{}}}
+			return nothingFound(ir, workflow.Item{})
 		}
 		return items
 	case nil:

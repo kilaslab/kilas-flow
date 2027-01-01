@@ -1137,15 +1137,24 @@ kilasflow -config config.yaml  # with a named configuration file
 # Is it up, and can it serve? `kilasflow ready` exits 6 while it cannot
 kilasflow health
 kilasflow version
+
+# Is there a newer version? As far as the server knows, which asks nobody by itself
+kilasflow updates
 ```
 
-Three flags do one thing to the server's database and exit. They read the server's
-configuration and work while it runs:
+`kilasflow updates check` has the server [ask GitHub](/operate/upgrades/#knowing-about-a-new-version)
+for a newer version and for published security faults of its own.
+
+These flags do one thing to the server's data and exit. They read the server's configuration, and all
+but `-restore` work while it runs:
 
 ```bash
 kilasflow -create-owner you@example.com     # the owner account, for a server without a browser
 kilasflow -reset-password you@example.com   # a new password, and signs the account out everywhere
 kilasflow -reseal-credentials               # after a key rotation
+kilasflow -backup kilasflow.tar.gz          # everything the server keeps, in one file
+kilasflow -check-backup kilasflow.tar.gz    # is it whole, and does this key open it
+kilasflow -restore kilasflow.tar.gz         # put it back, with the server stopped; add -replace over data
 ```
 
 The first two ask for the password, or read it from the first line of standard input. In a

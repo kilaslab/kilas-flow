@@ -77,7 +77,7 @@ const groups = [
 	{ slug: 'tenants', title: 'Tenants and accounts', blurb: 'Tenants, their users and their API keys, for the operator of a server.', intro: ['Every operation here needs the operator\u2019s key: an API key of the operator tenant. A customer\u2019s key and a signed-in session are refused.'], operations: ['list-tenants', 'create-tenant', 'get-tenant', 'update-tenant', 'delete-tenant', 'list-tenant-users', 'create-tenant-user', 'disable-tenant-user', 'enable-tenant-user', 'set-tenant-user-password', 'create-tenant-api-key', 'get-tenant-usage', 'list-endpoint-hosts', 'remove-endpoint-host'] },
 	{ slug: 'interop', title: 'Interop', blurb: 'Import workflows from n8n, and export them.', operations: ['import-workflow', 'import-workflows', 'convert-workflow-fragment', 'export-workflow'] },
 	{ slug: 'embed', title: 'Embed', blurb: 'Create a session that opens the embedded editor on one workflow, one data table or one folder.', operations: ['create-embed-session'] },
-	{ slug: 'system', title: 'System', blurb: 'Whether the server is up and ready.', operations: ['get-health', 'get-ready'] },
+	{ slug: 'system', title: 'System', blurb: 'Whether the server is up, ready and up to date.', operations: ['get-health', 'get-ready', 'get-updates', 'check-updates'] },
 ];
 
 // The SSE event names, with the Go types huma registers for them. The run

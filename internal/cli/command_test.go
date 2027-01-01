@@ -205,6 +205,8 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"version":                      "",
 		"health":                       "get-health",
 		"ready":                        "get-ready",
+		"updates":                      "get-updates",
+		"updates check":                "check-updates",
 		"help":                         "",
 		"context":                      "",
 		"api":                          "",
