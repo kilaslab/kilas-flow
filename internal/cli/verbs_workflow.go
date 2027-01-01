@@ -558,10 +558,10 @@ func runWorkflowCreate(ctx *Context, args []string) error {
 //
 // Each file is sent wrapped in the envelope the import operation reads —
 // {format, workflow} — so the n8n export goes in exactly as it came out of
-// n8n, which is the wrapper the audit found people building by hand. The
-// first file the server refuses stops the run with the file's name in the
-// message: a migration that silently skipped half its files is worse than one
-// that stopped and said which file it stopped on.
+// n8n, which is the wrapper the audit found people building by hand. A file of
+// a directory that cannot be imported does not keep the others out: they are
+// imported, and the run fails at the end and names each file that was not.
+
 // workflowImportUsage is the verb's local validation: it runs before any
 // network step, so a malformed invocation reports a usage error (exit 2)
 // even when no server is configured or reachable.
@@ -625,12 +625,31 @@ func runWorkflowImport(ctx *Context, args []string) error {
 	}
 
 	imported := make([]importedDocument, 0, len(files))
-	for _, path := range files {
+	var failed []failedImport
+	var first error
+	for index, path := range files {
 		one, err := importDocument(ctx, flags, path)
-		if err != nil {
+		if err == nil {
+			imported = append(imported, one)
+
+			continue
+		}
+		if len(files) == 1 {
 			return annotatePathError(path, err)
 		}
-		imported = append(imported, one)
+		if first == nil {
+			first = annotatePathError(path, err)
+		}
+		failed = append(failed, failedImport{File: path, Error: err.Error()})
+		// What is wrong with a file says nothing of the next one. Anything else, such
+		// as a key that is refused or no answer, would fail for every file after it.
+		if failure := asExitError(err); failure.Code != ExitUsage && failure.Status != http.StatusRequestEntityTooLarge {
+			for _, untried := range files[index+1:] {
+				failed = append(failed, failedImport{File: untried, Error: "not tried"})
+			}
+
+			break
+		}
 	}
 
 	if len(files) == 1 {
@@ -646,8 +665,17 @@ func runWorkflowImport(ctx *Context, args []string) error {
 	for _, one := range imported {
 		ids = append(ids, one.ID)
 	}
-	ctx.Data = importBatch{Imported: imported, Count: len(imported)}
+	batch := importBatch{Imported: imported, Count: len(imported), Failed: failed}
 	ctx.Primary = strings.Join(ids, "\n")
+	if len(failed) > 0 {
+		failure := *asExitError(first)
+		failure.Message = fmt.Sprintf("%d of %d files were not imported; the first: %s", len(failed), len(files), failure.Message)
+		failure.phrase = phrase{}
+		failure.Done = batch
+
+		return &failure
+	}
+	ctx.Data = batch
 
 	return nil
 }
@@ -672,6 +700,13 @@ type importedDocument struct {
 type importBatch struct {
 	Imported []importedDocument `json:"imported"`
 	Count    int                `json:"count"`
+	Failed   []failedImport     `json:"failed,omitempty"`
+}
+
+// failedImport is a file of a directory that was not imported, and why.
+type failedImport struct {
+	File  string `json:"file"`
+	Error string `json:"error"`
 }
 
 // importDocument reads one n8n document and imports it.
@@ -680,17 +715,16 @@ func importDocument(ctx *Context, flags *importFlags, path string) (importedDocu
 	if err != nil {
 		return importedDocument{}, err
 	}
-	// The wrapper the audit's step 1 demanded: {format, workflow} around the
-	// bare n8n document, so the file an n8n export wrote needs no editing
-	// before it can be imported here.
-	body, err := json.Marshal(struct {
-		Format      string            `json:"format"`
-		Workflow    json.RawMessage   `json:"workflow"`
-		Name        string            `json:"name,omitempty"`
-		WorkflowIDs map[string]string `json:"workflowIds,omitempty"`
-	}{"n8n", document, strings.TrimSpace(flags.name), flags.workflows.first()})
+	body, err := importBody(document, strings.TrimSpace(flags.name), flags.workflows.first())
 	if err != nil {
 		return importedDocument{}, usageError("could not render the import request: %v", err)
+	}
+	if len(body) > largestImport {
+		if lighter, found := withoutPins(document); found {
+			if body, err = importBody(lighter, strings.TrimSpace(flags.name), flags.workflows.first()); err != nil {
+				return importedDocument{}, usageError("could not render the import request: %v", err)
+			}
+		}
 	}
 
 	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodPost, apiPath("/workflows/import"), nil, nil, body)
@@ -727,6 +761,41 @@ func importDocument(ctx *Context, flags *importFlags, path string) (importedDocu
 	}
 
 	return one, nil
+}
+
+// largestImport is the most the import operation reads.
+const largestImport = 1 << 20
+
+// importBody is the wrapper the audit's step 1 demanded: {format, workflow}
+// around the bare n8n document, so the file an n8n export wrote needs no editing
+// before it can be imported here.
+func importBody(document json.RawMessage, name string, workflowIDs map[string]string) ([]byte, error) {
+	return json.Marshal(struct {
+		Format      string            `json:"format"`
+		Workflow    json.RawMessage   `json:"workflow"`
+		Name        string            `json:"name,omitempty"`
+		WorkflowIDs map[string]string `json:"workflowIds,omitempty"`
+	}{Format: "n8n", Workflow: document, Name: name, WorkflowIDs: workflowIDs})
+}
+
+// withoutPins takes the pinned data out of an n8n export and leaves the names of its
+// nodes, so that the server's report says for each that it was left out. The data is a
+// convenience for trying a workflow out, and nearly always what makes a file too large.
+// It reports false for a document that pins nothing.
+func withoutPins(document json.RawMessage) (json.RawMessage, bool) {
+	var workflow, pins map[string]json.RawMessage
+	if json.Unmarshal(document, &workflow) != nil || json.Unmarshal(workflow["pinData"], &pins) != nil || len(pins) == 0 {
+		return nil, false
+	}
+	for name := range pins {
+		pins[name] = json.RawMessage("null")
+	}
+	var err error
+	if workflow["pinData"], err = json.Marshal(pins); err != nil {
+		return nil, false
+	}
+	lighter, err := json.Marshal(workflow)
+	return lighter, err == nil
 }
 
 // displayPath is the name a report prints for a document's source: "." for
@@ -1713,7 +1782,12 @@ func humanWorkflowImport(w io.Writer, data any) {
 		for _, one := range batch.Imported {
 			rows = append(rows, []string{one.File, one.ID, one.Name, strconv.Itoa(one.Unsupported)})
 		}
-		printTable(w, []string{"file", "id", "name", "unsupported"}, rows)
+		if len(rows) > 0 {
+			printTable(w, []string{"file", "id", "name", "unsupported"}, rows)
+		}
+		for _, one := range batch.Failed {
+			fmt.Fprintf(w, "not imported: %s: %s\n", plainText(one.File), plainText(one.Error))
+		}
 
 		return
 	}

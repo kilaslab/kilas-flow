@@ -101,6 +101,9 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	if months, ok := deps.ExecutionController.(handlers.MonthlyRunsReader); ok {
 		usage.WithMonthlyRuns(months)
 	}
+	if deps.AuthStore != nil {
+		usage.WithTenants(deps.AuthStore)
+	}
 	usage.Register(v1)
 	handlers.NewNotifications(deps.NotificationLog, deps.Tenants).Register(v1)
 	handlers.NewDatastores(deps.Datastores, deps.Tenants).WithIdempotency(deps.Idempotency).WithImportMemory(deps.ImportMemory).Register(v1)

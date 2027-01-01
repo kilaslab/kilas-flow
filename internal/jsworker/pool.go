@@ -941,6 +941,7 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 // answer is what the server told a job about one node.
 type answer struct {
 	view  string
+	files []string
 	found bool
 }
 
@@ -972,11 +973,11 @@ func (pool *Pool) answer(host jsrun.Host, question message, views map[string]ans
 				return reply, "", protocolViolation("questions about more than %d nodes", maxNodeQuestions)
 			}
 			if host.Node != nil {
-				known.view, known.found = host.Node(question.Name)
+				known.view, known.files, known.found = host.Node(question.Name)
 			}
 			views[question.Name] = known
 		}
-		reply.Found, blob = known.found, known.view
+		reply.Found, reply.Files, blob = known.found, known.files, known.view
 	case methodPair:
 		reply.Index, reply.Reason = -1, "item lineage is not available here"
 		if host.Pair != nil {

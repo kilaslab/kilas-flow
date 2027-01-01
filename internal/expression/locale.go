@@ -30,7 +30,7 @@ func localeOf(args []any, others ...string) (string, error) {
 		name = americanEnglish
 	}
 	if !ok || name != americanEnglish && !slices.Contains(others, name) {
-		return "", fmt.Errorf("expressions write numbers and dates in 'en-US' only, not in %s; write a date with .toDateTime().toFormat('dd.MM.yyyy')", describeValue(args[0]))
+		return "", fmt.Errorf("expressions write numbers and dates in 'en-US' only, not in %s; write a date with .toDateTime().toFormat('d MMMM yyyy', { locale: 'id' }) or .toFormat('dd.MM.yyyy')", describeValue(args[0]))
 	}
 	return name, nil
 }

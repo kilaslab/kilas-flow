@@ -38,10 +38,12 @@ type WorkflowTriggerResource struct {
 	Kind     string `json:"kind" enum:"poll,connection,call" doc:"poll asks the service at intervals; connection holds a subscription open; call waits to be called or for its time, like a webhook or a schedule, and is listed only while the workspace has no runs left for the month"`
 	State    string `json:"state" enum:"starting,ok,waiting,failing" doc:"starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month."`
 	// Problem's values are listed in its schema by triggerProblemCode.
-	Problem   triggerProblemCode `json:"problem,omitempty" doc:"What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log."`
-	Since     *time.Time         `json:"since,omitempty" doc:"When the problem began or, without one, when the connection was opened"`
-	LastCheck *time.Time         `json:"lastCheckAt,omitempty" doc:"When the last poll that succeeded ended. Absent for a connection."`
-	NextCheck *time.Time         `json:"nextCheckAt,omitempty" doc:"When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins."`
+	Problem triggerProblemCode `json:"problem,omitempty" doc:"What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log."`
+	// OwnProblem is what a monthly limit would hide.
+	OwnProblem triggerProblemCode `json:"ownProblem,omitempty" doc:"With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new."`
+	Since      *time.Time         `json:"since,omitempty" doc:"When the problem began or, without one, when the connection was opened"`
+	LastCheck  *time.Time         `json:"lastCheckAt,omitempty" doc:"When the last poll that succeeded ended. Absent for a connection."`
+	NextCheck  *time.Time         `json:"nextCheckAt,omitempty" doc:"When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins."`
 }
 
 type triggerProblemCode string
@@ -110,9 +112,8 @@ func (handler *Workflows) ListTriggers(ctx context.Context, input *workflowPathI
 // first by hand, and a run of another workflow the rest.
 var startedByOthers = []string{"kilasflow.manual", nodes.ExecuteWorkflowTriggerType, nodes.ErrorTriggerNodeType}
 
-// outOfRuns lists the triggers that start nothing before the month ends. How those
-// that are asked are doing beside that is left out, because they are not asked
-// meanwhile.
+// outOfRuns lists the triggers that start nothing before the month ends, with what
+// else is known to be wrong with those that are asked.
 func (handler *Workflows) outOfRuns(tenant repository.TenantScope, document workflow.Document, resetsAt time.Time, asked []WorkflowTriggerResource) []WorkflowTriggerResource {
 	resources := []WorkflowTriggerResource{}
 	roots := workflow.ReachOf(document, workflow.CatalogFor(handler.catalog, tenant.ID)).Roots
@@ -120,13 +121,16 @@ func (handler *Workflows) outOfRuns(tenant repository.TenantScope, document work
 		if !slices.Contains(roots, node.ID) || node.Disabled || slices.Contains(startedByOthers, node.Type) {
 			continue
 		}
-		kind := "call"
+		kind, own := "call", triggerProblemCode("")
 		if index := slices.IndexFunc(asked, func(one WorkflowTriggerResource) bool { return one.NodeID == node.ID }); index >= 0 {
-			kind = asked[index].Kind
+			kind, own = asked[index].Kind, asked[index].Problem
+			if code := triggerproblem.Code(own); code == triggerproblem.MonthlyLimit || code == triggerproblem.QueueFull {
+				own = ""
+			}
 		}
 		resources = append(resources, WorkflowTriggerResource{
 			NodeID: node.ID, NodeType: node.Type, Kind: kind, State: triggerFailing,
-			Problem: triggerProblemCode(triggerproblem.MonthlyLimit), NextCheck: &resetsAt,
+			Problem: triggerProblemCode(triggerproblem.MonthlyLimit), OwnProblem: own, NextCheck: &resetsAt,
 		})
 	}
 	return resources

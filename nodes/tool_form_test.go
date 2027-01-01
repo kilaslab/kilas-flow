@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,6 +159,12 @@ func TestToolFormsDeriveFromTheirBase(t *testing.T) {
 			}
 			if tool.Codex == nil || len(tool.Codex.Subcategories["AI"]) == 0 || tool.Codex.Subcategories["AI"][0] != "Tools" {
 				t.Errorf("codex = %#v, want AI › Tools", tool.Codex)
+			}
+			if row.baseType == nodes.DateTimeNodeType {
+				// It answers with its result alone.
+				base.Parameters = slices.DeleteFunc(slices.Clone(base.Parameters), func(parameter node.PropertyDefinition) bool {
+					return parameter.Key == "includeInputFields"
+				})
 			}
 			if len(tool.Parameters) != len(base.Parameters)+2 ||
 				tool.Parameters[0].Key != "toolName" || tool.Parameters[1].Key != "toolDescription" {

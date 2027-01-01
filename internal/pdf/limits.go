@@ -46,6 +46,9 @@ const (
 	// be missing as well.
 	maxMissing = 1000
 
+	// maxHeldStream is how long a stream of objects may be unpacked to be kept.
+	maxHeldStream = 256 << 10
+
 	// What things take in memory, about, with the room that lists have to grow.
 	entrySize   = 48  // an object's place in the file
 	branchSize  = 192 // what is remembered of a part of the page tree
@@ -56,6 +59,7 @@ const (
 	fontSize    = 224 // a font of a page
 	mappingSize = 320 // what a font says of a letter, and what finds it
 	unpackSize  = 44 << 10
+	indexSize   = 24 // where an object is in a stream of them
 )
 
 // stopped is the panic of a reading that one of its limits ended.
@@ -80,6 +84,8 @@ type meter struct {
 	// text is the text that was found, kept is for the page that is read, and passing
 	// for the operator or the object that is read.
 	text, kept, passing int64
+	// held is for the streams of objects that are kept.
+	held int64
 	// asked is the most that these were together, as far as Grow knows.
 	asked int64
 	work  int64
@@ -105,6 +111,14 @@ func (meter *meter) keeps(bytes int64) {
 	}
 }
 
+// holds counts what stays until it is given back with a negative number.
+func (meter *meter) holds(bytes int64) {
+	if meter != nil {
+		meter.held += bytes
+		meter.check()
+	}
+}
+
 // shows counts text that was found. The list it is added to needs room to grow.
 func (meter *meter) shows(bytes int) {
 	if meter != nil {
@@ -114,7 +128,7 @@ func (meter *meter) shows(bytes int) {
 }
 
 func (meter *meter) check() {
-	more := meter.text + meter.kept + meter.passing - meter.asked
+	more := meter.text + meter.kept + meter.passing + meter.held - meter.asked
 	if more <= 0 || meter.Grow == nil {
 		return
 	}

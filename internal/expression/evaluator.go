@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kilaslab/kilas-flow/internal/jsmath"
 )
 
 // This file is the back half of the evaluator: it gives the syntax tree
@@ -158,22 +160,22 @@ func (all *evaluation) value(body string) (any, error) {
 // there already: all of it together is one text the evaluation makes.
 //
 // An absent value substitutes as nothing rather than the word "undefined" — a
-// URL with a hole in it is easier to spot than one with "undefined" in it — and
-// everything else follows JavaScript: a list joins with commas, an object is
-// JSON rather than Go's `map[k:v]` syntax.
-func (all *evaluation) text(body string, written int) (string, error) {
+// URL with a hole in it is easier to spot than one with "undefined" in it. So does
+// null, which the caller is told of: see nullsIn. Everything else follows
+// JavaScript: a list joins with commas, an object is JSON rather than Go's
+// `map[k:v]` syntax.
+func (all *evaluation) text(body string, written int) (text string, null bool, err error) {
 	value, err := all.run(body, written)
-	if err != nil || IsUndefined(value) {
-		return "", err
+	if err != nil || isNullish(value) {
+		return "", value == nil, err
 	}
-	text, err := all.engine.text(value)
-	if err != nil {
-		return "", err
+	if text, err = all.engine.text(value); err != nil {
+		return "", false, err
 	}
 	if share := server(); written+len(text) > share.expression {
-		return "", share.errMemory
+		return "", false, share.errMemory
 	}
-	return text, nil
+	return text, false, nil
 }
 
 // run starts the evaluator afresh. held is what counts as used before it does.
@@ -443,6 +445,9 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 	if expression.optional && isNullish(receiver) {
 		return Undefined, nil
 	}
+	if expression.name == "length" && isItemDate(receiver) {
+		receiver = storedText(receiver)
+	}
 	switch typed := receiver.(type) {
 	case string:
 		if expression.name == "length" {
@@ -527,6 +532,9 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 		if err := e.scan(len(text), copyRate); err != nil {
 			return nil, err
 		}
+	}
+	if isItemDate(receiver) && partOfText(key) {
+		receiver = storedText(receiver)
 	}
 	switch typed := receiver.(type) {
 	case string:
@@ -917,7 +925,7 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		}
 		equal := looselyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "=="), nil
-	case "-", "*", "/", "%":
+	case "-", "*", "/", "%", "**":
 		if err := e.scanNumbers(left, right); err != nil {
 			return nil, err
 		}
@@ -1072,6 +1080,8 @@ func arithmetic(operator string, left, right any) float64 {
 		return leftNumber * rightNumber
 	case "/":
 		return leftNumber / rightNumber
+	case "**":
+		return jsmath.Pow(leftNumber, rightNumber)
 	default:
 		return math.Mod(leftNumber, rightNumber)
 	}

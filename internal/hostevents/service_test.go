@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -135,8 +136,8 @@ func (runner *fakeRunner) AdmitMonth(context.Context, string) error {
 	return runner.noRunsLeft
 }
 
-func (runner *fakeRunner) WorkflowTimezone(_ context.Context, _ repository.TenantScope, workflowID, _ string) (string, error) {
-	return runner.zones[workflowID], runner.zoneErr
+func (runner *fakeRunner) TriggerContext(_ context.Context, _ repository.TenantScope, workflowID, _ string) (expression.WorkflowContext, error) {
+	return expression.WorkflowContext{Timezone: runner.zones[workflowID]}, runner.zoneErr
 }
 
 func (runner *fakeRunner) Get(_ context.Context, _ repository.TenantScope, executionID string) (execution.Record, error) {

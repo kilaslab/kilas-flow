@@ -211,6 +211,9 @@ leaves nothing under Executions.
 `$now` and `$today` read the workflow's time zone, or the server's when it has none, as in
 the workflow itself.
 
+With `typeValidation` `loose`, a `dateTime` condition also reads a timestamp: `1767225600` in
+seconds or `1767225600000` in milliseconds, as a number or as text.
+
 A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
 publish the workflow again after you change a filter.
 
@@ -499,9 +502,12 @@ seconds first. Your backend can also schedule a workflow through
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
   when the workflow has none.
-- **Every 2 weeks or more** is counted from the week of the first run, and publishing
-  again keeps the count. To start in another week, use a new trigger. Weeks begin on
+- **Every 2 days or weeks, or more,** is counted from the first run, and publishing again
+  keeps the count. To start on another day or week, use a new trigger. Weeks begin on
   Sunday.
+- **Minutes, hours and months** that fit into an hour, a day or a year are the same each time: every 6
+  hours is 00:00, 06:00, 12:00 and 18:00, and every 3 months is January, April, July and
+  October. Other numbers, such as every 45 minutes or 5 hours, are counted from the last run.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

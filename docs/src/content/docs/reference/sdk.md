@@ -1287,6 +1287,7 @@ The formats importDatastoreRows sends, by the media type the server reads.
 interface DatastoreImportOptions {
   upsertOn?: string;
   format?: DatastoreImportFormat;
+  timezone?: string;
   async?: boolean;
   signal?: AbortSignal;
 }
@@ -1495,6 +1496,7 @@ interface MountOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;
@@ -1581,6 +1583,7 @@ interface MountExecutionsOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   filters?: ExecutionListFilters;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
@@ -1642,6 +1645,7 @@ interface MountDatastoreOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: DatastoreEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;

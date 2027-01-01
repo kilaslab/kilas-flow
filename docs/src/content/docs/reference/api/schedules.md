@@ -37,6 +37,10 @@ curl "$KILASFLOW_HOST/api/v1/schedules" \
     "createdAt": "2026-01-02T15:04:05Z",
     "cron": "string",
     "description": "string",
+    "everyDays": 0,
+    "everyHours": 0,
+    "everyMinutes": 0,
+    "everyMonths": 0,
     "everyWeeks": 0,
     "id": "string",
     "lastRunAt": "2026-01-02T15:04:05Z",
@@ -48,11 +52,15 @@ curl "$KILASFLOW_HOST/api/v1/schedules" \
 ]
 ```
 
-Can be missing: `description`, `everyWeeks`, `lastRunAt`, `nextRunAt`, `nodeId`.
+Can be missing: `description`, `everyDays`, `everyHours`, `everyMinutes`, `everyMonths`, `everyWeeks`, `lastRunAt`, `nextRunAt`, `nodeId`.
 
 | Field | Description |
 | --- | --- |
-| `description` | The expression in plain words, as in preview-schedule. It names no zone. |
+| `description` | When it runs, in plain words, with what it counts (every 2 days). It names no zone. |
+| `everyDays` | The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month. |
+| `everyHours` | The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. |
+| `everyMinutes` | The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45. |
+| `everyMonths` | The same in months, for a number of months that doesn't go evenly into a year, such as 5. |
 | `everyWeeks` | How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. |
 
 ## Create a schedule

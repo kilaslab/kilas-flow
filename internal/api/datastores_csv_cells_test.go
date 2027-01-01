@@ -84,3 +84,49 @@ func TestImportRefusesAFileThatIsNotUTF8(t *testing.T) {
 		t.Errorf("%d rows stored, want none", count)
 	}
 }
+
+// An option can be made with a space at its end, and an export writes it so.
+func TestImportTakesAnOptionWithSpacesAroundIt(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := requestJSON[datastoreResource](t, handler, http.MethodPost, "/api/v1/datastores", map[string]any{
+		"name": "Stages", "columns": []map[string]any{{"name": "stage", "type": "options", "options": []string{"new", "new ", " ", "done"}}},
+	}, http.StatusCreated)
+	stages := []any{"new", "new ", " ", "done"}
+	for _, stage := range stages {
+		insertRow(t, handler, created.ID, map[string]any{"stage": stage})
+	}
+	file, _ := exportCSV(t, handler, created.ID, "")
+	// A cell with spaces that no option has is the option without them.
+	if report := importCSV(t, handler, created.ID, file+" done \n", http.StatusOK); report.Inserted != 5 || len(report.Failed) != 0 {
+		t.Fatalf("import of its own export = %+v, want 5 rows", report)
+	}
+	rows := listRows(t, handler, created.ID)
+	for index, want := range append(stages, "done") {
+		if got := rows[len(stages)+index]["stage"]; got != want {
+			t.Errorf("row %d = %q, want %q", index, got, want)
+		}
+	}
+}
+
+// Extract From File calls the second of two columns "phone" phone_1, and so does an import.
+func TestImportReadsTheSecondColumnOfAName(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	two := createDatastoreWithColumns(t, handler, "Two", [2]string{"phone", "string"}, [2]string{"phone_1", "string"}, [2]string{"phone_2", "string"})
+	if report := importCSV(t, handler, two.ID, "phone,Phone,phone_1\n0812,0813,0814\n", http.StatusOK); report.Inserted != 1 {
+		t.Fatalf("import = %+v, want one row", report)
+	}
+	if row := listRows(t, handler, two.ID)[0]; row["phone"] != "0812" || row["phone_2"] != "0813" || row["phone_1"] != "0814" {
+		t.Errorf("row = %v", row)
+	}
+	one := createDatastoreWithColumns(t, handler, "One", [2]string{"phone", "string"})
+	recorder := importBody(t, handler, one.ID, "", "text/csv", "phone,phone\n0812,0813\n")
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "phone_1") {
+		t.Errorf("without a column for the second = %d %s, want a refusal that names phone_1", recorder.Code, recorder.Body)
+	}
+}
+
+func TestImportRefusesAHeaderOfVeryManyCellsAtOnce(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastoreWithColumns(t, handler, "One", [2]string{"a", "string"}, [2]string{"a_1", "string"})
+	importCSV(t, handler, created.ID, strings.Repeat("a,", 2_000_000)+"a\n", http.StatusUnprocessableEntity)
+}

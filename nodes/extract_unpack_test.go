@@ -93,7 +93,7 @@ func TestExtractAsksForWhatAFileUnpacksTo(t *testing.T) {
 			ctx, step := runmemory.Begin(t.Context(), account)
 			defer step.End()
 			most := highestHeap(t)
-			_, err := extractBytes(&stepMemory{ctx: ctx}, tried.operation, tried.file, "", 0, false)
+			_, err := extractBytes(&stepMemory{ctx: ctx}, tried.operation, tried.file, "", 0, extraction{})
 			if took := most(); took > 4*room {
 				t.Errorf("took %d MB with room for %d", took, room)
 			}
