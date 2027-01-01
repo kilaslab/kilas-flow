@@ -44,6 +44,8 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 	"kilasflow.switch":             comparesDates,
 	"kilasflow.modelSelector":      comparesDates,
 	"kilasflow.summarize":          always,
+	"kilasflow.jsCode":             readsAnotherStep,
+	"kilasflow.foreignCode":        readsAnotherStep,
 }
 
 func always(map[string]any) bool { return true }
@@ -80,6 +82,12 @@ func comparesDates(parameters map[string]any) bool {
 		return false
 	}
 	return within(parameters)
+}
+
+// readsAnotherStep finds a script that may hand on items of an earlier step.
+func readsAnotherStep(parameters map[string]any) bool {
+	source, _ := parameters["jsCode"].(string)
+	return strings.Contains(source, "$(") || strings.Contains(source, "$items") || strings.Contains(source, "$node")
 }
 
 func mayHaveDot(names any) bool {

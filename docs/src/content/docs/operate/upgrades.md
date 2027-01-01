@@ -461,6 +461,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   body field whose expression finds nothing.** It put out the file alone, and it sent `null`, which some
   services take as "empty this field". A field that is `null` is still sent: `{{ $json.phone ?? null }}` always
   sends one. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
+- [ ] **A new Code (JavaScript) step gets the files of earlier steps**, as in `$('Download').first().binary`,
+  and passes them on when it returns such an item. They were missing. Steps in saved workflows that read
+  an earlier step go on without them, until you switch *Results as before 0.2.0* off in their **Settings**.
 - [ ] **A new PostgreSQL or MySQL step gives JSON and array columns as objects and lists**, so that
   `{{ $json.meta.name }}` works. They were text. Steps in saved workflows still give text, until you switch
   *Results as before 0.2.0* off in their **Settings**. In a new step, take out a `JSON.parse` around such a
