@@ -603,6 +603,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
+| `000080_vector_document_ids` | On PostgreSQL, makes a document's ID in the built-in Vector Store belong to its collection. Builds the key of the four `vector_documents_*` tables again: half a second for 220,000 documents. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
 
