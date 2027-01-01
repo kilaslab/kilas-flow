@@ -716,6 +716,7 @@ func run(args []string) error {
 	announceCommands(ctx, cfg, signIn, commands, log)
 
 	executions := repository.NewExecutionStore(db.DB)
+	room := newRoomKeeper(ctx, cfg, signIn.NewDefaults, db.DB, executions, log)
 	// Request idempotency over the same database. The keys are durable rather
 	// than an in-process map, so a retry that lands on another replica still
 	// replays the first outcome.
@@ -1076,7 +1077,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams).WithRoom(room.Full)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1303,6 +1304,7 @@ func run(args []string) error {
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startRunCountPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	room.start(ctx, runtime.DiscardBinaries)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)

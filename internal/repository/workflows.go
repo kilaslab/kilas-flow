@@ -222,6 +222,16 @@ func (store *GORMWorkflowStore) SaveDraft(ctx context.Context, tenant TenantScop
 	return store.saveDraft(ctx, tenant, document, draftExtras{})
 }
 
+// nodeIDProblems refuses a node whose run this database could not store. Only
+// PostgreSQL holds ids to their length, so on SQLite nothing changes for a
+// workflow that works.
+func nodeIDProblems(tx *gorm.DB, document workflow.Document, before *workflow.Document) error {
+	if tx.Dialector.Name() == "sqlite" {
+		return nil
+	}
+	return workflow.NodeIDProblems(document, before)
+}
+
 // WorkflowDraftGuard is a store that saves a draft only over the revision its
 // author had open.
 type WorkflowDraftGuard interface {
@@ -317,12 +327,17 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			}
 		}
 
+		var previous *workflow.Document
 		if model.LatestRevision > 0 {
 			before, err := latestDocument(tx, tenant, model)
 			if err != nil {
 				return err
 			}
 			workflow.CarryOldResults(&document, before)
+			previous = &before
+		}
+		if err := nodeIDProblems(tx, document, previous); err != nil {
+			return err
 		}
 		definition, err := json.Marshal(document)
 		if err != nil {
@@ -735,6 +750,9 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 			}
 		}
 		if store.schedules != nil {
+			if err := scheduleLimitProblem(storedVersion.Document, store.schedules(storedVersion.Document), store.schedules(before)); err != nil {
+				return err
+			}
 			if err := syncSchedules(tx, tenant.ID, model.ID, storedVersion.Document,
 				store.schedules(storedVersion.Document), append(store.schedules(before), store.schedules(switchedOn(storedVersion.Document))...), store.next); err != nil {
 				return err

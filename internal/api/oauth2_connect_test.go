@@ -126,6 +126,7 @@ func TestGenericOAuth2ConnectRefusesAClientCredentialsCredentialAndABadAuthURL(t
 func startStatus(handler http.Handler, credentialID string) int {
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/credentials/"+credentialID+"/oauth/start", nil)
 	request.Header.Set("Origin", "https://editor.example")
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	return recorder.Code

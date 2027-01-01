@@ -41,6 +41,10 @@ type Installation struct {
 	Used bool
 	// CreatedAt is when this database first held a server.
 	CreatedAt time.Time
+	// DefaultsVersion says which of the server's defaults this database was made
+	// with. 0 is one that was in use before a default changed what becomes of the
+	// operator's data or who is let in, and it goes on as it was.
+	DefaultsVersion int
 }
 
 // InUse says whether there may be anything on a server that has no owner yet.
@@ -63,6 +67,8 @@ type installationModel struct {
 	Used       bool   `gorm:"not null;default:false"`
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	// DefaultsVersion is written by the migrations alone.
+	DefaultsVersion int `gorm:"not null;default:0"`
 }
 
 func (installationModel) TableName(namer schema.Namer) string {
@@ -79,6 +85,7 @@ func (store *GORMAuthStore) ReadInstallation(ctx context.Context) (Installation,
 	}
 	return Installation{
 		SignIn: SignInState(model.SignIn), SetupCode: model.SetupCode, Used: model.Used, CreatedAt: model.CreatedAt,
+		DefaultsVersion: model.DefaultsVersion,
 	}, nil
 }
 

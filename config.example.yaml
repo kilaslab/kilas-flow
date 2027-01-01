@@ -492,6 +492,22 @@ execution:
   # one workspace never push out those of another, and a run that waits stays.
   # Env: KILASFLOW_EXECUTION_RETENTION_RUNS
   retention_runs: 0
+  # MakeRoom deletes the oldest finished runs, with their stored binary
+  # payloads, when the disk of a SQLite database runs low: when less than 1 GB is
+  # left, or less than two fifths of a disk smaller than 2.5 GB. It stops as soon
+  # as there is that much room again. Each workspace keeps its newest 100 runs,
+  # and a run that is queued, at work or waiting always stays. If the disk fills
+  # up all the same, webhooks, forms, chats and API endpoints get a 503 until
+  # there is room. After a minute of that, where the runs are what fills it, newer
+  # ones go too, down to the last one of each workspace.
+  #
+  # auto switches this on for a new server and leaves it off where a database
+  # from before version 0.2.0 is in use, so that an upgrade deletes nothing.
+  # Such a server only says in its log that the disk runs low.
+  #
+  # It can't see the disk of a PostgreSQL server: set retention_runs there.
+  # Env: KILASFLOW_EXECUTION_MAKE_ROOM
+  make_room: 'auto'
   # WaitSweepInterval is how often the server looks for waits that are over and
   # whose own timer is lost: a wait goes on at its exact time, unless the server that
   # held the timer has gone. The server looks once when it starts, too.

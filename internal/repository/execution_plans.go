@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
@@ -143,6 +144,9 @@ func newExecutionPlan(tx *gorm.DB, tenant TenantScope, executionID string, ir wo
 	}
 	plan := &executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: run.Test, FromStaging: run.FromStaging}
 	if run.Draft != nil {
+		if err := nodeIDProblems(tx, onlyRun(document, ir), nil); err != nil {
+			return nil, err
+		}
 		workflow.SayNewResults(&document)
 		definition, err := json.Marshal(document)
 		if err != nil {
@@ -288,4 +292,19 @@ func (store *GORMExecutionStore) RanDocument(ctx context.Context, tenant TenantS
 		return workflow.Document{}, err
 	}
 	return stored.Document, nil
+}
+
+// onlyRun leaves out what the plan of a run has no step for, such as a note.
+func onlyRun(document workflow.Document, ir workflow.IR) workflow.Document {
+	steps := make(map[string]bool, len(ir.Nodes))
+	for _, step := range ir.Nodes {
+		steps[step.ID] = true
+	}
+	document.Nodes = slices.Clone(document.Nodes)
+	for index := range document.Nodes {
+		if !steps[document.Nodes[index].ID] {
+			document.Nodes[index].ID = ""
+		}
+	}
+	return document
 }

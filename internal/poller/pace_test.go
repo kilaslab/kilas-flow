@@ -52,7 +52,7 @@ func pace(t *testing.T, every map[string]any, period time.Duration, off [2]time.
 						return nil, "read", nil
 					}),
 				},
-				Queue: func(context.Context, string, string, string, string, json.RawMessage) error { return nil },
+				Queue: func(context.Context, string, string, string, string, string, json.RawMessage) error { return nil },
 			})
 			if err != nil {
 				t.Fatalf("New() error = %v", err)
