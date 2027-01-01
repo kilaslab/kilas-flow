@@ -289,6 +289,21 @@ func TestAListOfReplacementsIsTheBoundValues(t *testing.T) {
 	}
 }
 
+// What is taken out of a list is one value, though it starts and ends like one.
+func TestAValueOutOfAListIsOneReplacement(t *testing.T) {
+	t.Parallel()
+
+	for replacement, list := range map[string]bool{
+		"[$json.a, $json.b][0]": false, "[$json.a]": true, "[$json.a, ']', $json.b]": true, "[$json.tags[0], fn($json.b)]": true,
+	} {
+		result := importFixture(t, sqlNodeFixture(`{"operation":"executeQuery","query":"SELECT $1","options":{"queryReplacement":"={{ `+replacement+` }}"}}`))
+		_, bound := nodeByName(result.Document, "Postgres").Parameters["queryParameters"].([]any)
+		if bound == list {
+			t.Errorf("%s: queryParameters = %#v, want the list itself %v", replacement, nodeByName(result.Document, "Postgres").Parameters["queryParameters"], list)
+		}
+	}
+}
+
 // The values of a query are one JSON list; a text that goes on after it is not
 // that list, and its first values alone would be another query's.
 func TestValuesThatAreNotOneJSONListAreReported(t *testing.T) {

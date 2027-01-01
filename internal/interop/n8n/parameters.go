@@ -5280,7 +5280,7 @@ func queryReplacementToKilas(value any, perSegment bool) (any, []Unsupported) {
 		if template, isExpression := strings.CutPrefix(typed, "="); isExpression {
 			template = strings.TrimLeft(template, "=")
 			if bodies, err := expression.Bodies(template); err == nil && len(bodies) > 0 {
-				if list := strings.TrimSpace(bodies[0]); len(bodies) == 1 && strings.HasPrefix(list, "[") && strings.HasSuffix(list, "]") {
+				if list := strings.TrimSpace(bodies[0]); len(bodies) == 1 && isListLiteral(list) {
 					// A list is the values themselves, at every version.
 					return expressionValue("{{ " + list + " }}"), nil
 				}

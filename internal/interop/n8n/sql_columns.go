@@ -539,3 +539,29 @@ func writtenTransactionToN8N(node workflow.Node, parameters map[string]any) (map
 			"placeholders through and enter the values under Query Parameters in n8n before running it",
 	}}
 }
+
+// isListLiteral is whether an expression is one list as JavaScript writes it,
+// [a, b], and not a list that something is taken from or done with, [a, b][0].
+func isListLiteral(body string) bool {
+	if !strings.HasPrefix(body, "[") {
+		return false
+	}
+	depth, quote := 0, rune(0)
+	for index, character := range body {
+		switch {
+		case quote != 0:
+			if character == quote && body[index-1] != '\\' {
+				quote = 0
+			}
+		case strings.ContainsRune("\"'`", character):
+			quote = character
+		case strings.ContainsRune("[({", character):
+			depth++
+		case strings.ContainsRune("])}", character):
+			if depth--; depth == 0 {
+				return index == len(body)-1
+			}
+		}
+	}
+	return false
+}
