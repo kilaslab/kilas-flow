@@ -67,8 +67,9 @@ type ExecutionInfo struct {
 
 // NodeView is one node that ran, as a body sees it.
 type NodeView struct {
-	// Items are the JSON of every item the node produced.
-	Items []map[string]any `json:"items"`
+	// Items are the JSON of every item the node produced. The code gets them when it
+	// asks for them (see Host.Items).
+	Items []map[string]any `json:"-"`
 	// Params are the node's own parameters, backing .params.
 	Params map[string]any `json:"params"`
 	// Outputs are how many of Items each output produced, in output order,
@@ -86,13 +87,17 @@ type NodeView struct {
 // Host answers what a job's code asks of the server while it runs. In a
 // worker process its answers come over the pipe from the server.
 type Host struct {
-	// Node returns a node's NodeView as JSON, or false when it has not run.
+	// Node returns a node's NodeView as JSON, without the items but with their
+	// count, or false when it has not run.
 	Node func(name string) (string, bool)
-	// Weigh is about how much memory that takes, here and in the code's hands.
+	// Items returns the node's item at index as JSON, or with AllItems the array of
+	// all, and false when there is none.
+	Items func(name string, index int) (string, bool)
+	// Weigh is about how much memory those take, here and in the code's hands.
 	// Only the server's host has it.
-	Weigh func(name string) int64
+	Weigh func(name string, index int) int64
 	// Waited is how long the server waited for memory before it gave the last answer
-	// of Node. The code's time does not run then. Nil where the server never waits.
+	// of Items. The code's time does not run then. Nil where the server never waits.
 	Waited func() time.Duration
 	// Pair is Roots.Pair.
 	Pair func(name string, index int) (int, string)
@@ -106,10 +111,14 @@ type Host struct {
 	Call func(ctx context.Context, request HostRequest) HostAnswer
 }
 
+// AllItems asks Host.Items for every item of a node.
+const AllItems = -1
+
 // host is what the roots call back into the server for while the code runs.
 type host struct {
-	// node returns a node's view as JSON, or false when it has not run.
-	node func(name string) (string, bool)
+	// node and items are Host.Node and Host.Items.
+	node  func(name string) (string, bool)
+	items func(name string, index int) (string, bool)
 	// pair is Roots.Pair.
 	pair func(name string, index int) (int, string)
 	// staticData is Host.StaticData, and call is Host.Call.

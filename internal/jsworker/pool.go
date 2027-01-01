@@ -604,9 +604,12 @@ const (
 )
 
 // maxNodeQuestions bounds the distinct nodes one job may ask about. The
-// runtime asks once per name, and a workflow has far fewer nodes; a worker
-// asking more is not running the runtime.
-const maxNodeQuestions = 4096
+// runtime asks for each once, then for a few of its items and then for all, and
+// a workflow has far fewer nodes; a worker asking more is not running the runtime.
+const (
+	maxNodeQuestions    = 4096
+	maxQuestionsPerNode = 16
+)
 
 // maxStaticQuestions bounds a job's questions about static data: the runtime
 // asks once per kind, and there are two.
@@ -666,7 +669,7 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	// data; a helper call's blob is a file or a request body.
 	headerLimit := 2*job.Limits.MaxOutputBytes + 16*job.Limits.MaxConsoleBytes + 16*jsrun.MaxStaticDataBytes + 1<<20
 	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes)
-	views := map[string]answer{}
+	questions := map[string]int{}
 	var borrowed []func()
 	// The runtime gives each item the whole budget in per-item mode, so the
 	// most a job may make is one budget per item there.
@@ -722,9 +725,14 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 			if len(blob) > 0 {
 				return failed(protocolViolation("a %s question carrying data", m.Method))
 			}
+			if m.Method == methodNode || m.Method == methodItems {
+				if questions[m.Name]++; questions[m.Name] > maxQuestionsPerNode || len(questions) > maxNodeQuestions {
+					return failed(protocolViolation("too many questions about nodes"))
+				}
+			}
 			began := time.Now()
-			if _, asked := views[m.Name]; m.Method == methodNode && !asked {
-				giveBack, err := borrowView(calls, host, m.Name, job.Limits.Timeout, deadline)
+			if m.Method == methodItems {
+				giveBack, err := borrowItems(calls, host, m.Name, m.Index, job.Limits.Timeout, deadline)
 				if err != nil {
 					w.healthy = false
 					return jsrun.Result{}, err
@@ -733,7 +741,7 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				borrowed = append(borrowed, giveBack)
 			}
 			waited := time.Since(began)
-			reply, view, err := pool.answer(host, m, views)
+			reply, view, err := pool.answer(host, m)
 			reply.Waited = waited.Milliseconds()
 			if err == nil {
 				err = pipe.write(reply, view)
@@ -938,16 +946,9 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 	return jsrun.Result{}, jsrun.EngineFaultError("its worker process " + status)
 }
 
-// answer is what the server told a job about one node.
-type answer struct {
-	view  string
-	found bool
-}
-
-// answer asks the engine what the code asked of it. A node's view is built
-// once per job, however often it is asked for. A panic in the engine is the
+// answer asks the engine what the code asked of it. A panic in the engine is the
 // server's fault; the code sees no answer, and the server goes on.
-func (pool *Pool) answer(host jsrun.Host, question message, views map[string]answer) (reply message, blob string, err error) {
+func (pool *Pool) answer(host jsrun.Host, question message) (reply message, blob string, err error) {
 	reply = message{Type: typeReply, Nonce: question.Nonce, ID: question.ID}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -966,17 +967,13 @@ func (pool *Pool) answer(host jsrun.Host, question message, views map[string]ans
 			blob = text
 		}
 	case methodNode:
-		known, asked := views[question.Name]
-		if !asked {
-			if len(views) >= maxNodeQuestions {
-				return reply, "", protocolViolation("questions about more than %d nodes", maxNodeQuestions)
-			}
-			if host.Node != nil {
-				known.view, known.found = host.Node(question.Name)
-			}
-			views[question.Name] = known
+		if host.Node != nil {
+			blob, reply.Found = host.Node(question.Name)
 		}
-		reply.Found, blob = known.found, known.view
+	case methodItems:
+		if host.Items != nil {
+			blob, reply.Found = host.Items(question.Name, question.Index)
+		}
 	case methodPair:
 		reply.Index, reply.Reason = -1, "item lineage is not available here"
 		if host.Pair != nil {

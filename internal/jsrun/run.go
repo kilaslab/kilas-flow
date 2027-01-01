@@ -131,7 +131,7 @@ func (runner *Runner) Execute(ctx context.Context, job Job, answers Host) (execu
 	}
 	clock := newClock(limits.Timeout, func() { v.interrupt(timedOut(limits.Timeout)) })
 	v.clock = clock
-	answer := host{node: clock.node(answers), pair: answers.Pair, staticData: answers.StaticData, call: answers.Call, console: printed.write}
+	answer := host{node: answers.Node, items: clock.items(answers), pair: answers.Pair, staticData: answers.StaticData, call: answers.Call, console: printed.write}
 	if err := v.install(string(state), parsed, mode, answer); err != nil {
 		return Executed{}, err
 	}
@@ -347,6 +347,23 @@ func bounded(err error) error {
 	return err
 }
 
+// itemsOf is the node's item at index, or all with AllItems, or nil when there is none.
+func itemsOf(roots Roots, name string, index int) []map[string]any {
+	if roots.Node == nil {
+		return nil
+	}
+	view, ok := roots.Node(name)
+	switch {
+	case !ok || index != AllItems && (index < 0 || index >= len(view.Items)):
+		return nil
+	case index != AllItems:
+		return view.Items[index : index+1]
+	case view.Items == nil:
+		return []map[string]any{}
+	}
+	return view.Items
+}
+
 // hostFor answers what the code asks of the server, from the roots,
 // recording in the job's ledger what the helpers hand out.
 func hostFor(roots Roots, handedOut *ledger) Host {
@@ -361,21 +378,28 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 			if !ok {
 				return "", false
 			}
-			if view.Items == nil {
-				view.Items = []map[string]any{}
-			}
-			encoded, err := json.Marshal(view)
-			if err != nil {
+			encoded, err := json.Marshal(struct {
+				NodeView
+				Count int `json:"count"`
+			}{view, len(view.Items)})
+			return string(encoded), err == nil
+		},
+		Items: func(name string, index int) (string, bool) {
+			items := itemsOf(roots, name, index)
+			if items == nil {
 				return "", false
 			}
-			return string(encoded), true
-		},
-		Weigh: func(name string) (memory int64) {
-			if roots.Node == nil {
-				return 0
+			var encoded []byte
+			var err error
+			if index == AllItems {
+				encoded, err = json.Marshal(items)
+			} else {
+				encoded, err = json.Marshal(items[0])
 			}
-			view, _ := roots.Node(name)
-			for _, item := range view.Items {
+			return string(encoded), err == nil
+		},
+		Weigh: func(name string, index int) (memory int64) {
+			for _, item := range itemsOf(roots, name, index) {
 				memory += runmemory.InScript(item)
 			}
 			return memory

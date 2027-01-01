@@ -365,6 +365,13 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 				}
 				return v.rt.ToValue(text)
 			},
+			"items": func(call goja.FunctionCall) goja.Value {
+				text, ok := h.items(call.Argument(0).String(), int(call.Argument(1).ToInteger()))
+				if !ok {
+					return goja.Null()
+				}
+				return v.rt.ToValue(text)
+			},
 			"pair": func(call goja.FunctionCall) goja.Value {
 				index, reason := h.pair(call.Argument(0).String(), int(call.Argument(1).ToInteger()))
 				if index < 0 {

@@ -317,6 +317,13 @@ func (l *link) host(nonce string) jsrun.Host {
 		Waited: func() time.Duration { return waited },
 		Node: func(name string) (string, bool) {
 			reply, err := l.ask(context.Background(), nonce, message{Method: methodNode, Name: name}, "")
+			if err != nil || !reply.m.Found {
+				return "", false
+			}
+			return string(reply.blob), true
+		},
+		Items: func(name string, index int) (string, bool) {
+			reply, err := l.ask(context.Background(), nonce, message{Method: methodItems, Name: name, Index: index}, "")
 			waited = time.Duration(reply.m.Waited) * time.Millisecond
 			if err != nil || !reply.m.Found {
 				return "", false

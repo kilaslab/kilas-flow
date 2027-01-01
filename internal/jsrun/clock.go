@@ -61,17 +61,17 @@ func (c *clock) stop() (exhausted bool) {
 	return fired || c.used >= c.budget
 }
 
-// node is the host's Node without charging the code for as long as the server waits.
-func (c *clock) node(answers Host) func(name string) (string, bool) {
+// items is the host's Items without charging the code for as long as the server waits.
+func (c *clock) items(answers Host) func(name string, index int) (string, bool) {
 	if answers.Waited == nil {
-		return answers.Node
+		return answers.Items
 	}
-	return func(name string) (view string, found bool) {
+	return func(name string, index int) (items string, found bool) {
 		c.ask(func() time.Duration {
-			view, found = answers.Node(name)
+			items, found = answers.Items(name, index)
 			return answers.Waited()
 		})
-		return view, found
+		return items, found
 	}
 }
 

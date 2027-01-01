@@ -53,12 +53,13 @@ type message struct {
 	Job     *jsrun.Job         `json:"job,omitempty"`
 	Program *jsrun.NodeProgram `json:"program,omitempty"`
 
-	// call: Method is methodNode or methodPair, asking for the node Name, or
-	// which of its items the input item at Index descends from; methodStatic,
+	// call: Method is methodNode, methodItems or methodPair, asking for the node
+	// Name, for its item at Index or all with jsrun.AllItems, or which of them
+	// the input item at Index descends from; methodStatic,
 	// asking for the static data of kind Name; methodHelper, asking a helper's
 	// Request, whose data is the blob; or, from a Node.js worker, methodWait,
-	// asking to be written to in Index milliseconds. reply: a node's view is the
-	// blob and Found says there was one; a pairing is Index and Reason; the
+	// asking to be written to in Index milliseconds. reply: a node's view and its
+	// items are the blob and Found says there were any; a pairing is Index and Reason; the
 	// static data is the blob, or Reason says why there is none; a helper's
 	// Answer has its data in the blob.
 	Method string `json:"method,omitempty"`
@@ -90,6 +91,7 @@ const (
 // The questions a call may ask.
 const (
 	methodNode   = "node"
+	methodItems  = "items"
 	methodPair   = "pair"
 	methodStatic = "static"
 	methodHelper = "helper"

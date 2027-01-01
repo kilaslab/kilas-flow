@@ -706,6 +706,10 @@
       const { m, blob } = ask({ method: 'node', name });
       return m.found ? blob.toString('utf8') : null;
     },
+    items(name, index) {
+      const { m, blob } = ask({ method: 'items', name, index });
+      return m.found ? blob.toString('utf8') : null;
+    },
     pair(name, index) {
       const { m } = ask({ method: 'pair', name, index });
       return m.index < 0 ? m.reason || '' : m.index;
