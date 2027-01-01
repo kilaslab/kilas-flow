@@ -1062,6 +1062,12 @@ func runDatastoreToolAgent(t *testing.T, store nodes.DatastoreStore, descriptor 
 // failure, for proving a tool is refused where the agent builds it.
 func tryDatastoreToolAgent(t *testing.T, store nodes.DatastoreStore, descriptor map[string]any, arguments string) ([]engine.NodeEvent, map[string]any, error) {
 	t.Helper()
+	return datastoreToolAgentOn(t, store, descriptor, arguments, nil)
+}
+
+// datastoreToolAgentOn is the same turn on staging, when it has a scope.
+func datastoreToolAgentOn(t *testing.T, store nodes.DatastoreStore, descriptor map[string]any, arguments string, scope *workflow.StagingScope) ([]engine.NodeEvent, map[string]any, error) {
+	t.Helper()
 	name, _ := descriptor["name"].(string)
 	var (
 		mu     sync.Mutex
@@ -1095,6 +1101,7 @@ func tryDatastoreToolAgent(t *testing.T, store nodes.DatastoreStore, descriptor 
 	var published []engine.NodeEvent
 	executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil, nodes.WithDatastoreStore(store))
 	request := datastoreToolAgentRequest("tenant-a")
+	request.Execution.Staging = scope
 	request.Events = func(event engine.NodeEvent) { published = append(published, event) }
 	_, err := executor.Execute(context.Background(), agentIR(t, map[string]any{"prompt": "Do it."}), workflow.NodeInput{
 		"main":  {{JSON: map[string]any{}}},
