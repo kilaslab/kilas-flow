@@ -1683,11 +1683,17 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 		}
 		asked[unit] = true
 	}
+	return differenceIn(at, from, asked).object(), nil
+}
+
+// differenceIn is how long it is from one date to another in these units, of
+// which all but the smallest are whole.
+func differenceIn(at, from time.Time, asked map[string]bool) *duration {
 	sign := 1.0
 	if at.Before(from) {
 		at, from, sign = from, at, -1
 	}
-	split := map[string]any{}
+	split := map[string]float64{}
 	left := len(asked)
 	for _, unit := range durationUnits {
 		if !asked[unit] {
@@ -1702,9 +1708,25 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 			from = reached.from(from)
 		}
 		// Adding zero turns a negative zero, which JSON writes as -0, into one.
-		split[unit+"s"] = sign*amount + 0
+		split[unit] = sign*amount + 0
 	}
-	return split, nil
+	return &duration{split}
+}
+
+// DifferenceIn is how long it is from one date to another, spread over units such
+// as days and hours as an expression's diff() does it: by the units' names, and as
+// the text ISO 8601 has for it.
+func DifferenceIn(from, at time.Time, units []string) (amounts map[string]any, text string, err error) {
+	asked := map[string]bool{}
+	for _, name := range units {
+		unit := durationUnit(name)
+		if unit == "" {
+			return nil, "", fmt.Errorf("%q is not a unit of time", brief(name))
+		}
+		asked[unit] = true
+	}
+	length := differenceIn(at, from, asked)
+	return length.object(), length.String(), nil
 }
 
 // differenceMember reads a unit off a difference that is asked for right there:

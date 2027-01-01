@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"time"
 
@@ -30,6 +31,13 @@ const (
 	dateOperationRound    = "roundDate"
 	dateOperationExtract  = "extractDate"
 	dateOperationCompare  = "getTimeBetweenDates"
+)
+
+// How Compare two dates answers.
+const (
+	DateDifferenceWhole = "whole"
+	DateDifferenceSplit = "split"
+	DateDifferenceISO   = "iso"
 )
 
 // dateUnits are the units every arithmetic and rounding operation shares.
@@ -108,6 +116,23 @@ func dateTimeNode() node.Definition {
 				VisibleWhen: shownFor(dateOperationAdd, dateOperationSubtract, dateOperationCompare),
 			},
 			{
+				Key: "difference", Label: "Result", Kind: node.PropertyOptions, Default: DateDifferenceWhole,
+				Options: []node.PropertyOption{
+					{Label: "A whole number", Value: DateDifferenceWhole},
+					{Label: "With its fraction", Value: DateDifferenceSplit},
+					{Label: "ISO 8601 text", Value: DateDifferenceISO},
+				},
+				Description: "A whole number: {\"days\": 2}. With its fraction: {\"days\": 2.5}, or {\"days\": 2, \"hours\": 12} with Hours as a further unit. " +
+					"ISO 8601 text: P2DT12H.",
+				VisibleWhen: shownFor(dateOperationCompare),
+			},
+			{
+				Key: "moreUnits", Label: "Further units", Kind: node.PropertyMultiOptions, Options: dateUnits(),
+				Description: "Units to split the time over besides the one above. The largest comes first, and each smaller one counts what is left.",
+				VisibleWhen: append(shownFor(dateOperationCompare),
+					node.VisibilityCondition{Key: "difference", Equals: DateDifferenceSplit}, node.VisibilityCondition{Key: "difference", Equals: DateDifferenceISO}),
+			},
+			{
 				Key: "roundTo", Label: "Round to", Kind: node.PropertyOptions, Default: "days",
 				Options:     dateUnits(),
 				VisibleWhen: shownFor(dateOperationRound),
@@ -153,6 +178,15 @@ func dateTimeNode() node.Definition {
 				Key: "outputField", Label: "Output field", Kind: node.PropertyString, Default: "date",
 				Description: "Which field on the outgoing item the result is written to.",
 			},
+			{
+				Key: "milliseconds", Label: "Write milliseconds", Kind: node.PropertyBoolean, Default: false,
+				Description: "On, the date is 2026-02-01T09:30:00.000+07:00. Off, it is 2026-02-01T09:30:00+07:00.",
+				VisibleWhen: shownFor(dateOperationCurrent, dateOperationAdd, dateOperationSubtract, dateOperationRound),
+			},
+			{
+				Key: "includeInputFields", Label: "Keep the item's fields", Kind: node.PropertyBoolean, Default: true,
+				Description: "On, the result is added to the incoming item. Off, the item has the result alone.",
+			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     DateTimeExecutorID,
@@ -176,6 +210,11 @@ func validateDateTimeConfiguration(n workflow.Node) error {
 	operation := textParameter(n.Parameters, "operation")
 	if operation != "" && !DateTimeSupports(operation) {
 		return fmt.Errorf("operation %q is not supported", operation)
+	}
+	switch difference := textOf(n.Parameters["difference"]); difference {
+	case "", DateDifferenceWhole, DateDifferenceSplit, DateDifferenceISO:
+	default:
+		return fmt.Errorf("result %q is not supported", difference)
 	}
 	// The zone is checked here, not at run time. A zone name is a fixed string
 	// in almost every workflow, and finding out it was misspelled when the node
@@ -214,7 +253,10 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
-		produced := cloneMap(item.JSON)
+		var produced map[string]any
+		if parameters["includeInputFields"] != false {
+			produced = cloneMap(item.JSON)
+		}
 		if produced == nil || request.FromAIArguments != nil {
 			// Run as an agent's tool, the item is the agent's input: the
 			// model reads the result alone (datetime_tool.go).
@@ -245,17 +287,26 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		return nil, err
 	}
 	operation := textValue(parameters["operation"], dateOperationCurrent)
+	layout := time.RFC3339
+	if parameters["milliseconds"] == true {
+		layout = "2006-01-02T15:04:05.000Z07:00"
+	}
 
 	if operation == dateOperationCurrent {
 		now := startedAt
 		if now.IsZero() {
 			now = time.Now()
 		}
-		return now.In(location).Format(time.RFC3339), nil
+		return now.In(location).Format(layout), nil
 	}
 
 	read := func(key string) (time.Time, error) {
-		instant, err := datetime.Parse(parameters[key], location)
+		value := parameters[key]
+		if text, isText := value.(string); isText && unixTime.MatchString(text) {
+			// The number a date is, written as a text.
+			value, _ = numberIn(text)
+		}
+		instant, err := datetime.Parse(value, location)
 		if err != nil || location == time.UTC {
 			// UTC is also what every node holds whose zone nobody chose, and such
 			// a node counts in the date's own offset, of a text and of a date such
@@ -281,11 +332,11 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		if operation == dateOperationSubtract {
 			duration = -duration
 		}
-		return shift(instant, textValue(parameters["unit"], "days"), duration).In(location).Format(time.RFC3339), nil
+		return shift(instant, textValue(parameters["unit"], "days"), duration).In(location).Format(layout), nil
 	case dateOperationFormat:
 		return datetime.Format(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ")), nil
 	case dateOperationRound:
-		return round(instant.In(location), textValue(parameters["roundTo"], "days"), textValue(parameters["roundMode"], "roundDown")).Format(time.RFC3339), nil
+		return round(instant.In(location), textValue(parameters["roundTo"], "days"), textValue(parameters["roundMode"], "roundDown")).Format(layout), nil
 	case dateOperationExtract:
 		return extract(instant, textValue(parameters["part"], "year")), nil
 	case dateOperationCompare:
@@ -293,10 +344,32 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		if err != nil {
 			return nil, err
 		}
+		if difference := textValue(parameters["difference"], DateDifferenceWhole); difference != DateDifferenceWhole {
+			return splitDuration(instant, other, parameters, difference == DateDifferenceISO)
+		}
 		return compareDuration(instant, other, textValue(parameters["unit"], "days")), nil
 	default:
 		return nil, fmt.Errorf("operation %q is not supported", operation)
 	}
+}
+
+// unixTime is a date as the seconds or milliseconds since 1970. A shorter number
+// may be a date as it is written, such as 20260201.
+var unixTime = regexp.MustCompile(`^\s*-?\d{9,15}\s*$`)
+
+// splitDuration is the time between two dates with what is left of each unit in
+// the next smaller one, and a fraction in the last.
+func splitDuration(from, to time.Time, parameters map[string]any, asText bool) (any, error) {
+	units := splitFieldList(textValue(parameters["unit"], "days"))
+	more, _ := parameters["moreUnits"].([]any)
+	for _, unit := range more {
+		units = append(units, textOf(unit))
+	}
+	amounts, text, err := expression.DifferenceIn(from, to, units)
+	if err != nil || asText {
+		return text, err
+	}
+	return amounts, nil
 }
 
 // compareDuration answers n8n's duration object: one key per requested unit.

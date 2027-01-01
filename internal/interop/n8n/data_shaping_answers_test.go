@@ -68,7 +68,8 @@ func (test shapingCase) run(t *testing.T, given map[string]json.RawMessage) {
 		t.Errorf("%v %s:\n got %s\nwant %s\n(differs: %q)", test.Version, test.Parameters, asJSON(t, got), asJSON(t, want), test.Differs)
 	}
 	for _, issue := range own.Unsupported {
-		if test.Differs == "" {
+		// A date may have an offset, which the import cannot know.
+		if test.Differs == "" && issue.Field != "options.timezone" {
 			t.Errorf("%v %s: the report has a line on %s, and the step does the same", test.Version, test.Parameters, issue.Field)
 		}
 	}

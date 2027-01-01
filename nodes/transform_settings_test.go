@@ -334,3 +334,28 @@ func TestMergeLeavesItsInputsAsTheyWere(t *testing.T) {
 		}
 	}
 }
+
+func TestDateTimeSettings(t *testing.T) {
+	t.Parallel()
+	dates := `[{"a":"2026-01-01","b":"2026-03-05T12:00:00"}]`
+	compare := func(more string) string {
+		return `{"operation":"getTimeBetweenDates","date":{"mode":"expression","value":"{{ $json.a }}"},"endDate":{"mode":"expression","value":"{{ $json.b }}"},"outputField":"t","includeInputFields":false` + more + `}`
+	}
+	runShapeCases(t, nodes.DateTimeNodeType, nodes.DateTimeExecutorID, []string{dates}, map[string]shapeCase{
+		"as it always was":     {compare(``), `[{"t":{"days":63}}]`},
+		"two units, as it was": {compare(`,"unit":"days,hours"`), `[{"t":{"days":63,"hours":1524}}]`},
+		"a fraction":           {compare(`,"difference":"split"`), `[{"t":{"days":63.5}}]`},
+		"several units":        {compare(`,"difference":"split","unit":"hours","moreUnits":["months","days"]`), `[{"t":{"months":2,"days":4,"hours":12}}]`},
+		"as text":              {compare(`,"difference":"iso","unit":"months","moreUnits":["days","hours"]`), `[{"t":"P2M4DT12H"}]`},
+		"an unknown result":    {compare(`,"difference":"most"`), `error:"most" is not supported`},
+		"an unknown unit":      {compare(`,"difference":"split","unit":"moons"`), `error:"moons" is not a unit of time`},
+		"the item's fields":    {`{"operation":"extractDate","date":"2026-02-01","part":"day","outputField":"d"}`, `[{"a":"2026-01-01","b":"2026-03-05T12:00:00","d":1}]`},
+		"the result alone":     {`{"operation":"extractDate","date":"2026-02-01","part":"day","outputField":"d","includeInputFields":false}`, `[{"d":1}]`},
+		"without milliseconds": {`{"operation":"addToDate","date":"2026-02-01","duration":1,"outputField":"d","timezone":"Asia/Jakarta","includeInputFields":false}`, `[{"d":"2026-02-02T00:00:00+07:00"}]`},
+		"with milliseconds":    {`{"operation":"addToDate","date":"2026-02-01","duration":1,"outputField":"d","timezone":"Asia/Jakarta","includeInputFields":false,"milliseconds":true}`, `[{"d":"2026-02-02T00:00:00.000+07:00"}]`},
+		"in UTC":               {`{"operation":"roundDate","date":"2026-02-01T10:20:30.45Z","roundTo":"seconds","outputField":"d","includeInputFields":false,"milliseconds":true}`, `[{"d":"2026-02-01T10:20:30.000Z"}]`},
+		"seconds as a text":    {`{"operation":"formatDate","date":"1769913000","format":"yyyy-MM-dd HH:mm","outputField":"d","includeInputFields":false}`, `[{"d":"2026-02-01 02:30"}]`},
+		"milliseconds as one":  {`{"operation":"formatDate","date":" 1769913000000 ","format":"X","outputField":"d","includeInputFields":false}`, `[{"d":"1769913000"}]`},
+		"a short number":       {`{"operation":"formatDate","date":"12345","format":"X"}`, `error:is not a date`},
+	})
+}
