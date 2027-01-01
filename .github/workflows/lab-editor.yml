@@ -65,7 +65,7 @@ jobs:
         if: ${{ !cancelled() && matrix.side == 'after' }}
         env:
           KILASFLOW_E2E_PREBUILT: '1'
-        run: cd e2e && pnpm exec playwright test node-view canvas-reads-whole credential-form waiting-run canvas-every-node canvas-hands-on accessibility attachment-slot run-data
+        run: cd e2e && pnpm exec playwright test node-view canvas-reads-whole credential-form waiting-run canvas-every-node canvas-hands-on accessibility attachment-slot run-data canvas-chrome canvas-chat-dock inline-credential step-after-reload
       - name: What was measured
         if: always()
         run: sort -u lab-out/notes.txt

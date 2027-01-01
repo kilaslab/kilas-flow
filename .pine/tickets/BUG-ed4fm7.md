@@ -20,6 +20,8 @@ Found while the pictures for the docs were taken. At 1040 px the node view was w
 - [x] A node with slots carries its second line and the run's caption in the tile: `carries its second line and the run caption in the tile`
 - [x] A whole JSON key file is enough, in the form and over the API: `TestAWholeJSONKeyFileIsEnoughForAServiceAccount`
 - [x] A secret of several lines is drawn as dots and keeps its line breaks: `draws a secret multi-line field as dots`
+- [x] An option that no longer applies is called by its name: `calls an option that does not apply by the name it had in the panel`
+- [x] Tidy up keeps the names of an agent's tools apart: `leaves room for the names of tiles side by side under an agent`
 
 # Related Files
 web/src/lib/components/workflow-editor/node-view.svelte, web/src/lib/components/workflow-editor/run-data-pane.svelte, web/src/lib/components/workflow-editor/canvas-node.svelte, web/src/lib/components/dashboard/execution-detail.svelte, web/src/lib/components/dashboard/credential-field.svelte, internal/credentials/serviceaccount.go, internal/credentials/builtin.go

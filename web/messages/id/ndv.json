@@ -30,6 +30,7 @@
   "ndv_parameters": "Parameter",
   "ndv_no_input_title": "Belum ada data masuk",
   "ndv_no_input_body": "Jalankan langkah sebelumnya, atau langkah ini, untuk melihat data yang masuk ke sini.",
+  "ndv_input_expected": "Hasil dari {steps}. Langkah ini belum dijalankan.",
   "ndv_no_output_title": "Belum ada data keluar",
   "ndv_no_output_body": "Jalankan langkah ini untuk melihat hasilnya.",
   "ndv_drag_hint": "Seret field dari Input ke parameter untuk memakai nilainya.",
