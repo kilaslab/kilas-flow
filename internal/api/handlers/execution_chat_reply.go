@@ -127,6 +127,8 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 	switch {
 	case err == nil:
 		return &executionRequestOutput{Status: http.StatusAccepted, Body: executionRequestResource(resumed)}, nil
+	case errors.Is(err, repository.ErrWaitCancelled):
+		return nil, huma.Error409Conflict(chatNotWaitingDetail)
 	case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
 		return nil, huma.Error409Conflict("The question was already answered.")
 	case errors.Is(err, repository.ErrWaitExpired), errors.Is(err, engine.ErrWaitExpired),

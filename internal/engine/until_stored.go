@@ -57,7 +57,7 @@ func (service *Service) untilStored(ctx context.Context, record execution.Record
 	var alone time.Duration
 	var last time.Time
 	for tries := 1; ok && err != nil && run.stop.Err() == nil; tries++ {
-		if errors.Is(err, repository.ErrNotFound) || database.RowRefused(err) {
+		if errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrRunCancelled) || database.RowRefused(err) {
 			return err
 		}
 		// Both are counted apart from the tries of an outage, which may have ended
