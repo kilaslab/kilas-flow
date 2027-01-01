@@ -4144,6 +4144,11 @@ func cronInterval(fields map[string]any) (scheduler.Interval, string, error) {
 	if interval.Field != scheduler.FieldCronExpression {
 		note = "n8n offset this time by a randomly chosen second so instances do not fire together; the imported schedule fires exactly on the calendar instead"
 	}
+	if interval.Field == scheduler.FieldHours && interval.Every() > 1 {
+		// This node begins again at midnight. The Schedule trigger would count on.
+		spec, err := interval.Cron()
+		return scheduler.Interval{Field: scheduler.FieldCronExpression, Expression: spec}, note, err
+	}
 	return interval, note, nil
 }
 

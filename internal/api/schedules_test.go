@@ -203,6 +203,7 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 					// One that names a zone of its own, which could not be activated.
 					map[string]any{"field": "cronExpression", "expression": "TZ=Europe/Paris 0 9 * * *"},
 					map[string]any{"field": "weeks", "weeksInterval": 2, "triggerAtDay": []any{1}, "triggerAtHour": 9},
+					map[string]any{"field": "days", "daysInterval": 2, "triggerAtHour": 9},
 				}}}},
 		},
 		"connections": []any{},
@@ -218,11 +219,14 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 		return schedules
 	}
 	before := list()
-	if len(before) != 3 || before[0]["cron"] != "TZ=Asia/Jakarta 0 9 * * *" || before[1]["cron"] != "TZ=Europe/Paris 0 9 * * *" {
+	if len(before) != 4 || before[0]["cron"] != "TZ=Asia/Jakarta 0 9 * * *" || before[1]["cron"] != "TZ=Europe/Paris 0 9 * * *" {
 		t.Fatalf("schedules = %v, want each expression with its zone", before)
 	}
 	if _, said := before[0]["everyWeeks"]; said || before[2]["everyWeeks"] != float64(2) || before[2]["cron"] != "TZ=Asia/Jakarta 0 9 * * 1" {
-		t.Errorf("schedules = %v, want only the last to say that it leaves weeks out", before)
+		t.Errorf("schedules = %v, want only the third to say that it leaves weeks out", before)
+	}
+	if _, said := before[3]["everyWeeks"]; said || before[3]["everyDays"] != float64(2) || before[3]["cron"] != "TZ=Asia/Jakarta 0 9 */2 * *" {
+		t.Errorf("schedules = %v, want the last to say that it runs every 2 days", before)
 	}
 	for _, schedule := range before {
 		for _, active := range []bool{false, true} {
@@ -231,7 +235,7 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 		}
 	}
 	for index, schedule := range list() {
-		if schedule["cron"] != before[index]["cron"] || schedule["nextRunAt"] != before[index]["nextRunAt"] || schedule["everyWeeks"] != before[index]["everyWeeks"] {
+		if schedule["cron"] != before[index]["cron"] || schedule["nextRunAt"] != before[index]["nextRunAt"] || schedule["everyWeeks"] != before[index]["everyWeeks"] || schedule["everyDays"] != before[index]["everyDays"] {
 			t.Errorf("after a pause the schedule is %v at %v, want %v at %v", schedule["cron"], schedule["nextRunAt"], before[index]["cron"], before[index]["nextRunAt"])
 		}
 	}

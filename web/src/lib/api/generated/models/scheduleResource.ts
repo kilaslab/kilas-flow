@@ -12,6 +12,12 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month. */
+  everyDays?: number;
+  /** The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. */
+  everyHours?: number;
+  /** The same in months, for a number of months that doesn't go evenly into a year, such as 5. */
+  everyMonths?: number;
   /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */
   everyWeeks?: number;
   id: string;

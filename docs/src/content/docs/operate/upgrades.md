@@ -297,6 +297,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A Schedule trigger set to every 2 weeks or more leaves the weeks between out.** It started
   every week. It counts from the last week it ran in. If an IF step after it skips every other week,
   take that step out.
+- [ ] **A Schedule trigger set to every 2 days or more counts from its last run.** It began again on the 1st of
+  each month, so it ran on the 31st and on the 1st. The same goes for hours that don't fit into a day,
+  such as 5, which began again at midnight, and for months that don't fit into a year. For the old days, use
+  *Custom (cron)* with `0 9 */2 * *`.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
