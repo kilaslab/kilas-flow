@@ -26,7 +26,7 @@ test('vector store', async ({ app, page }) => {
 		[
 			node('form', 'Upload document', 'formTrigger', 0, 320, { formTitle: 'Upload a document', path: 'handbook', formFields: { values: [{ fieldLabel: 'Document', fieldType: 'file', requiredField: true }] } }),
 			node('read', 'Extract From File', 'extractFromFile', 220, 320, { operation: 'pdf', binaryPropertyName: 'Document' }),
-			node('store', 'Vector Store', 'vectorStore', 540, 0, { mode: 'insert' }),
+			node('store', 'Vector Store', 'vectorStore', 540, 0, { mode: 'insert', collection: 'handbook' }),
 			embeddings(420, 160),
 			node('load', 'Default Data Loader', 'documentLoader', 600, 320),
 			node('split', 'Recursive Character Text Splitter', 'textSplitter', 630, 500)
@@ -39,7 +39,7 @@ test('vector store', async ({ app, page }) => {
 			node('chat', 'When chat message received', 'chatTrigger', 0, 0),
 			node('agent', 'AI Agent', 'agent', 320, 0),
 			node('model', 'OpenAI Chat Model', 'lmChatOpenAi', 220, 240),
-			node('store', 'Vector Store', 'vectorStore', 480, 240, { mode: 'retrieve-as-tool', toolName: 'search_handbook', toolDescription: 'Finds passages of the handbook' }),
+			node('store', 'Vector Store', 'vectorStore', 480, 240, { mode: 'retrieve-as-tool', toolName: 'search_handbook', toolDescription: 'Finds passages of the handbook', collection: 'handbook' }),
 			embeddings(540, 440)
 		],
 		[wire('chat', 'agent'), wire('model', 'agent', 'model', 'model', 'ai_languageModel'), wire('store', 'agent', 'tool', 'tools', 'ai_tool'), wire('embed', 'store', 'embedding', 'embedding', 'ai_embedding')]
@@ -47,6 +47,8 @@ test('vector store', async ({ app, page }) => {
 	for (const [name, document] of [['vector-fill', fill], ['vector-search', search]] as const) {
 		await app.open(document);
 		await fit(page, 1);
+		// The collection's name is drawn through the labels of the inputs.
+		await tile(page, 'store').getByText('handbook', { exact: true }).evaluate((line) => ((line as HTMLElement).style.visibility = 'hidden'));
 		await shoot(page, name, { of: ids(document as { nodes: { id: string }[] }).map((id) => tile(page, id)), pad: 30 });
 	}
 });

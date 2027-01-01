@@ -1,1 +1,1 @@
-Google|vector store|tool trigger|template on the canvas|webhook settings
+vector store
