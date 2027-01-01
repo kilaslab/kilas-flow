@@ -100,7 +100,7 @@
 				<Button class="mt-3" href="/app/workflows">{m.overview_empty_action()}</Button>
 			{/snippet}
 			{#if data}
-				<div class="grid gap-6">
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-6">
 					<section aria-labelledby="overview-executions">
 						<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 							<h2 id="overview-executions" class="text-sm font-semibold">{m.overview_executions_heading({ hours })}</h2>

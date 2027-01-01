@@ -208,8 +208,8 @@
 					<StatsNotes sampled={stats.data?.sampled ?? false} missing={stats.data?.missing ?? 0} />
 					{#if baseURL}
 						<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-card px-3 py-2" data-testid="api-base-url">
-							<span class="text-xs text-muted-foreground">{m.endpoints_base_url()}</span>
-							<code class="min-w-0 flex-1 truncate font-mono text-xs select-all" title={baseURL}>{baseURL}</code>
+							<span class="basis-full text-xs text-muted-foreground sm:basis-auto">{m.endpoints_base_url()}</span>
+							<code class="min-w-0 basis-full truncate font-mono text-xs select-all sm:flex-1 sm:basis-0" title={baseURL}>{baseURL}</code>
 							<div class="flex shrink-0 items-center gap-1">
 								<Button variant="outline" size="xs" aria-label={m.endpoints_copy_base_url()} onclick={() => void copyToClipboard(baseURL, m.endpoints_url_copied())}>
 									<Copy aria-hidden="true" />{m.settings_copy()}
