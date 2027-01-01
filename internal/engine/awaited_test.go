@@ -72,7 +72,8 @@ func TestRunsThatSomebodyWaitsForGoFirst(t *testing.T) {
 
 // A caller whose run is small does not wait until the large runs of other callers are
 // through, while the runs that nobody waits for still have every other turn. Large ones do
-// not pass small ones because somebody waits for them.
+// not pass anybody because somebody waits for them, or those whose callers gave up would
+// stay behind.
 func TestSmallRunsGoBeforeLargeOnesThatSomebodyWaitsFor(t *testing.T) {
 	setup, small, large := newSmallAndLarge(t)
 	setup.inOrder(t, 1, setup.queueAgo(t, large, time.Hour)+" first")
@@ -87,6 +88,7 @@ func TestSmallRunsGoBeforeLargeOnesThatSomebodyWaitsFor(t *testing.T) {
 	for index := range 6 {
 		queue(small, fmt.Sprint("job", index), 50*time.Second, false)
 	}
+	queue(large, "abandoned", 40*time.Second, false)
 	for index := range 3 {
 		queue(large, fmt.Sprint("large", index), 25*time.Second, true)
 	}
@@ -105,7 +107,7 @@ func TestSmallRunsGoBeforeLargeOnesThatSomebodyWaitsFor(t *testing.T) {
 			t.Errorf("%d of the small runs that nobody waits for went before %s, want %d", jobs, name, want)
 		}
 	}
-	if got, want := strings.Join(called, " "), "small0 small1 large0 large1 large2"; got != want {
+	if got, want := strings.Join(called, " "), "small0 small1 abandoned large0 large1 large2"; got != want {
 		t.Errorf("the callers were served in the order %q, want %q", got, want)
 	}
 }
