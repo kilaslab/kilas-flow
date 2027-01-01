@@ -145,8 +145,8 @@ func TestAComparatorThatDoesNotReturnANumberIsANamedError(t *testing.T) {
 // The analyser reads a comparator in its own wrapper, so what it refuses is
 // refused in the one sentence, and the comparator's own returns are found.
 func TestAComparatorIsAnalysedInItsOwnWrapper(t *testing.T) {
-	_, err := jsrun.Analyze("return /\\p{L}/u.test(a.json.s) ? -1 : 1;", jsrun.ModeComparator)
-	if !errors.Is(err, jsrun.ErrUnsupported) || !strings.HasPrefix(err.Error(), "this node's code uses a regular expression with \\p{…} property escapes (line 1), which this server does not run.") {
+	_, err := jsrun.Analyze("return /a/v.test(a.json.s) ? -1 : 1;", jsrun.ModeComparator)
+	if !errors.Is(err, jsrun.ErrUnsupported) || !strings.HasPrefix(err.Error(), "this node's code uses the regular-expression flag 'v' (line 1), which this server does not run.") {
 		t.Fatalf("Analyze() error = %v, want the refusal sentence", err)
 	}
 	analysis, err := jsrun.Analyze("if (a.json.n === b.json.n) {\n  return 0;\n}\nconst later = () => { return 5; };\nfunction inner() { return 6; }\nreturn a.json.n - b.json.n;", jsrun.ModeComparator)

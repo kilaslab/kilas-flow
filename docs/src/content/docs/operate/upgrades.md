@@ -461,11 +461,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   folder in File ID stops. Move the ID.
 - [ ] **An HTML step that reads markup writes `<br>`** and `<img …>`, where it wrote `<br/>` and
   `<img …/>`.
-- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives. `/\p{L}+/u`
-  matched nothing, and `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **A new script takes fewer texts for a date.** In a Code (JavaScript) step, a Code Tool and a Sort
   by code, `new Date("0812-3456-7890")` was a day in the year 7890. It is an *Invalid Date* now, as in
   Node.js. Steps in saved workflows read dates as before, until you switch *Results as before 0.2.0* off.
+- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives:
+  `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **A date in UTC ends in `Z`** as text, `2026-09-19T08:36:41.792Z`, where it ended in `+00:00`. Look at
