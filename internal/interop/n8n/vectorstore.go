@@ -293,7 +293,7 @@ func retrieverVectorStoreToKilas(node Node) (map[string]any, []Unsupported) {
 // retrieverVectorStoreToN8N writes the retriever back with its limit.
 func retrieverVectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{}
-	if topK, ok := numberParameter(node.Parameters, "topK"); ok {
+	if topK, ok := numberToN8N(node.Parameters, "topK"); ok {
 		parameters["topK"] = topK
 	}
 	return parameters, nil
@@ -311,7 +311,7 @@ func toolVectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		"name":        name,
 		"description": toN8NValue(node.Parameters["toolDescription"]),
 	}
-	if topK, ok := numberParameter(node.Parameters, "topK"); ok {
+	if topK, ok := numberToN8N(node.Parameters, "topK"); ok {
 		parameters["topK"] = topK
 	}
 	return parameters, nil

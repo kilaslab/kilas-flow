@@ -136,6 +136,15 @@ func TestExportedConditionsAreOnesN8nRuns(t *testing.T) {
 	if encoded, _ := json.Marshal(names); string(encoded) != `["gt","gte","lt","lt","lte","notEquals"]` {
 		t.Errorf("operations = %s", encoded)
 	}
+	// A condition on a field by its name, as an agent or an old workflow writes
+	// it, in the rule of a Switch. Written as none, it let every item through.
+	byName := []any{map[string]any{"field": "n", "operator": "equals", "value": 1.0}}
+	rule, _ := exportOf(t, registry(t), workflow.Node{ID: "s", Name: "S", Type: "kilasflow.switch", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"rules": []any{map[string]any{"conditions": byName}}}})
+	if encoded, _ := json.Marshal(rule.Parameters); !strings.Contains(string(encoded), `"leftValue":"={{ $json.n }}","operator":{"operation":"equals","type":"string"},"rightValue":1`) ||
+		!strings.Contains(string(encoded), `"typeValidation":"loose"`) {
+		t.Errorf("the rule is %s, want its condition", encoded)
+	}
 	if options, _ := filter["options"].(map[string]any); options["typeValidation"] != "loose" {
 		t.Errorf("options = %v, want loose type validation, which is how these conditions run here", options)
 	}

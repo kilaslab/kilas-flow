@@ -125,6 +125,15 @@ func numberParameter(parameters map[string]any, key string) (float64, bool) {
 	}
 }
 
+// numberToN8N is a stored number, or the expression for one, as an export
+// writes it.
+func numberToN8N(parameters map[string]any, key string) (any, bool) {
+	if expression.IsExpression(parameters[key]) {
+		return toN8NValue(parameters[key]), true
+	}
+	return numberParameter(parameters, key)
+}
+
 // --- Set --------------------------------------------------------------------
 
 // setToKilas reads n8n's Set node in every shape it has had.
@@ -776,6 +785,9 @@ func legacyDefaultOperation(group string) string {
 	return "equals"
 }
 func filterToN8N(value any) map[string]any {
+	if flat, isFlat := value.([]any); isFlat {
+		return flatFilterToN8N(flat, "condition-")
+	}
 	declared, ok := value.(map[string]any)
 	if !ok {
 		return map[string]any{"conditions": []any{}}
@@ -875,25 +887,31 @@ func conditionsToN8N(node workflow.Node, described string) (map[string]any, []Lo
 		if len(typed) == 0 {
 			return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
 		}
-		entries := make([]any, 0, len(typed))
-		for index, entry := range typed {
-			condition, _ := entry.(map[string]any)
-			field, _ := condition["field"].(string)
-			operation, _ := condition["operator"].(string)
-			entries = append(entries, map[string]any{
-				"id":         fmt.Sprintf("%s-%d", node.ID, index),
-				"leftValue":  "={{ $json." + field + " }}",
-				"rightValue": toN8NValue(condition["value"]),
-				"operator":   map[string]any{"type": "string", "operation": operation},
-			})
-		}
-		return map[string]any{
-			"options":    map[string]any{"caseSensitive": true, "version": 2},
-			"conditions": entries,
-			"combinator": "and",
-		}, nil
+		return flatFilterToN8N(typed, node.ID+"-"), nil
 	default:
 		return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
+	}
+}
+
+// flatFilterToN8N writes conditions of the flat shape as n8n's.
+func flatFilterToN8N(conditions []any, id string) map[string]any {
+	entries := make([]any, 0, len(conditions))
+	for index, entry := range conditions {
+		condition, _ := entry.(map[string]any)
+		field, _ := condition["field"].(string)
+		operation, _ := condition["operator"].(string)
+		entries = append(entries, map[string]any{
+			"id":         id + strconv.Itoa(index),
+			"leftValue":  "={{ $json." + field + " }}",
+			"rightValue": toN8NValue(condition["value"]),
+			"operator":   map[string]any{"type": "string", "operation": operation},
+		})
+	}
+	// Loose, as the field may hold a number.
+	return map[string]any{
+		"options":    map[string]any{"caseSensitive": true, "typeValidation": "loose", "version": 2},
+		"conditions": entries,
+		"combinator": "and",
 	}
 }
 
@@ -7985,12 +8003,12 @@ func providerModelToN8N(provider openAICompatibleProvider) func(workflow.Node) (
 		options := map[string]any{}
 		stored, _ := node.Parameters["options"].(map[string]any)
 		for _, key := range n8nChatModelOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}
 		for _, key := range chatModelTopLevelOptions {
-			if value, ok := numberParameter(node.Parameters, key); ok {
+			if value, ok := numberToN8N(node.Parameters, key); ok {
 				options[key] = value
 			}
 		}
@@ -8607,7 +8625,7 @@ func chatModelToN8N(node workflow.Node, asLocator bool, defaultBaseURL string) (
 	options := map[string]any{}
 	if stored, ok := node.Parameters["options"].(map[string]any); ok {
 		for _, key := range n8nChatModelOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}
@@ -10793,7 +10811,9 @@ func textClassifierToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	var lossy []Lossy
 	if options, present := node.Parameters["options"]; present {
-		exported := toN8NValue(options)
+		exported, left := ownOptionLeftOut(toN8NValue(options), "fallbackCategory",
+			"an item that the model cannot classify goes to a category of this classifier; n8n's has no such choice")
+		lossy = left
 		// n8n's classifier has no "pick the closest category": its default,
 		// Discard Item, is the nearest, and the report says so.
 		if collection, isCollection := exported.(map[string]any); isCollection && collection["fallback"] == nodes.ClassifierFallbackClosest {
@@ -10905,10 +10925,24 @@ func chainRetrievalQaToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if value, present := node.Parameters["prompt"]; present {
 		parameters["query"] = toN8NValue(value)
 	}
-	if options, present := node.Parameters["options"]; present {
-		parameters["options"] = toN8NValue(options)
+	options, lossy := ownOptionLeftOut(toN8NValue(node.Parameters["options"]), "contextField",
+		"this chain reads its reference text from a field of the item; n8n's answers from a retriever alone, so connect one there")
+	if options != nil {
+		parameters["options"] = options
 	}
-	return parameters, nil
+	return parameters, lossy
+}
+
+// ownOptionLeftOut takes an option that n8n's node does not have out of what an
+// export writes, with its line for the report.
+func ownOptionLeftOut(written any, option, reason string) (any, []Lossy) {
+	options, isCollection := written.(map[string]any)
+	if !isCollection || options[option] == nil || options[option] == "" {
+		return written, nil
+	}
+	options = maps.Clone(options)
+	delete(options, option)
+	return options, []Lossy{{Severity: SeverityLossy, Field: "options." + option, Reason: reason}}
 }
 
 // sentimentTargetVersion is where every n8n Sentiment Analysis lands: this

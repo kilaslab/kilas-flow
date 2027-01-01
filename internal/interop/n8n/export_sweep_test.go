@@ -139,6 +139,8 @@ var comesBackAsAnother = map[string][]string{
 	"kilasflow.kilasflow":        {"filters.status"},
 	"kilasflow.microsoftOutlook": {"additionalFields.bodyContentType"},
 	"kilasflow.notion":           {"options.downloadFiles", "options.sort"},
+	// Each category is an output, so an expression for them runs nowhere.
+	"kilasflow.sentimentAnalysis": {"options.categories"},
 }
 
 // filled is what a text of each field starts with, and its key what it ends in.
@@ -191,9 +193,11 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.outputParser": {"maxRetries"},
 	"kilasflow.postgres":     {"maxRows", "statementTimeoutSeconds"},
 	"kilasflow.postgresTool": {"maxRows", "statementTimeoutSeconds"},
-	"kilasflow.vectorStore":  {"indexType"},
-	"kilasflow.webhook":      {"deliveryIdHeader", "triggerFilter"},
-	"pack.wahaTrigger":       {"triggerFilter"},
+	// n8n's write the description themselves.
+	"kilasflow.serpApiTool": {"toolDescription"}, "kilasflow.wikipediaTool": {"language", "toolDescription"},
+	"kilasflow.vectorStore": {"indexType"},
+	"kilasflow.webhook":     {"deliveryIdHeader", "triggerFilter"},
+	"pack.wahaTrigger":      {"triggerFilter"},
 }
 
 // Every setting of every node type, changed alone from what it was, makes the
@@ -300,6 +304,8 @@ var changesNothing = map[string][]string{
 	"kilasflow.foreignCode": {"language", "mode", "jsCode", "pythonCode"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// The mode says what the store does, and a transaction's values are in its statements.
 	"kilasflow.vectorStore": {"queryVector", "ids", "indexType", "resultsAs"}, "kilasflow.postgres": {"parameters", "jsonColumns"}, "kilasflow.mysql": {"parameters", "jsonColumns"},
+	// A node of n8n's that is none here, as it came.
+	"kilasflow.unsupported": {"originalTypeVersion"},
 	// The report says that the whole choice has no equal.
 	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.datastoreTool": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	// n8n's tool follows redirects, and one copy of an item is the item.
@@ -333,11 +339,11 @@ func otherValues(field node.PropertyDefinition) []any {
 	case node.PropertyBoolean:
 		return []any{field.Default != true}
 	case node.PropertyNumber:
-		return []any{7.0}
+		return []any{7.0, map[string]any{"mode": "expression", "value": "{{ $json.other_" + field.Key + " }}"}}
 	case node.PropertyJSON:
 		return []any{`{"other_` + field.Key + `":1}`}
 	case node.PropertyString, property.KindResourceLocator:
-		return []any{"other_" + field.Key}
+		return []any{"other_" + field.Key, map[string]any{"mode": "expression", "value": "{{ $json.other_" + field.Key + " }}"}}
 	case property.KindDateTime:
 		return []any{"2026-03-01T09:00:00"}
 	case property.KindKeyValue:

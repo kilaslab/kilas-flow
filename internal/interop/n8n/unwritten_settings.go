@@ -139,7 +139,7 @@ func unwrittenSettings(exported workflow.Node, written writtenNode, settings map
 	check := func(field string, declared node.PropertyDefinition, value any, with func(value any, present bool) map[string]any) {
 		if unsetSetting(declared, value) || said(field) || settingUnread(exported, field) ||
 			holdsSetting(written.parameters, declared.Key, toN8NTree(value)) ||
-			!sameWith(with(nil, false)) || declared.Default != nil && !sameWith(with(declared.Default, true)) {
+			!sameWith(with(nil, false)) || declared.Default != nil && !expression.IsExpression(value) && !sameWith(with(declared.Default, true)) {
 			return
 		}
 		if text, isText := value.(string); isText && declared.Kind == property.KindString && !sameWith(with(text+"_", true)) {
