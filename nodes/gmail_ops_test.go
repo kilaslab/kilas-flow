@@ -312,6 +312,33 @@ func TestGmailSearchesByWhatTheFormWrites(t *testing.T) {
 	}
 }
 
+// A date that cannot be read left the filter out, and the steps that follow got
+// all mail. A day may be written as Gmail's own search box writes it.
+func TestGmailRefusesAFilterDateItCannotRead(t *testing.T) {
+	for _, resource := range []string{"message", "thread"} {
+		fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{}`, "GET /users/me/threads": `{}`})
+		for _, test := range []struct {
+			after any
+			want  string
+		}{
+			{"2026/01/02", "after:1767312000"}, {"2026-01-02", "after:1767312000"}, {1767312000.0, "after:1767312000"}, {"", ""}, {nil, ""},
+		} {
+			fake.run(t, map[string]any{"resource": resource, "operation": "getAll", "filters": map[string]any{"receivedAfter": test.after}}, workflow.Item{}, nil)
+			query, _ := url.ParseQuery(fake.requests[len(fake.requests)-1].query)
+			if got := query.Get("q"); got != test.want {
+				t.Errorf("%s, received after %v: searched for %q, want %q", resource, test.after, got, test.want)
+			}
+		}
+		asked := len(fake.requests)
+		for _, key := range []string{"receivedAfter", "receivedBefore"} {
+			_, err := fake.try(map[string]any{"resource": resource, "operation": "getAll", "filters": map[string]any{key: "yesterday"}}, workflow.Item{}, nil)
+			if err == nil || !strings.Contains(err.Error(), `"yesterday" is not a date`) || len(fake.requests) != asked {
+				t.Errorf("%s, %s: error %v after %d calls, want it refused before any", resource, key, err, len(fake.requests)-asked)
+			}
+		}
+	}
+}
+
 // The form shows an imported list of label IDs as text and stores text once it
 // is edited. An ID in it stays one: Gmail's search knows labels by name only.
 func TestGmailLabelIDsStayIDsInText(t *testing.T) {

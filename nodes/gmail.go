@@ -283,6 +283,9 @@ func (executor *GmailExecutor) get(ctx context.Context, ir workflow.IRNode, item
 }
 
 func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+	if err := checkGmailFilterTimes(ir); err != nil {
+		return nil, err
+	}
 	params := gmailListParams(ir, request)
 	listed, err := executor.collect(ctx, ir, request, "/users/me/messages", params, "messages")
 	if err != nil {
@@ -491,10 +494,10 @@ func gmailQuery(ir workflow.IRNode, location *time.Location) string {
 	} else if read == "read" {
 		parts = append(parts, "is:read")
 	}
-	if after, ok := gmailFilterTime(filters["receivedAfter"], location); ok {
+	if after, set, _ := gmailFilterTime(filters["receivedAfter"], location); set {
 		parts = append(parts, fmt.Sprintf("after:%d", after))
 	}
-	if before, ok := gmailFilterTime(filters["receivedBefore"], location); ok {
+	if before, set, _ := gmailFilterTime(filters["receivedBefore"], location); set {
 		parts = append(parts, fmt.Sprintf("before:%d", before))
 	}
 	return strings.Join(parts, " ")

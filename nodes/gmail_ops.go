@@ -135,21 +135,35 @@ func gmailFilterLabels(filters map[string]any) (ids, names []string) {
 
 // gmailFilterTime reads n8n's receivedAfter/receivedBefore (a date or a
 // date-time) as the epoch seconds Gmail's after:/before: terms take.
-func gmailFilterTime(raw any, location *time.Location) (int64, bool) {
+func gmailFilterTime(raw any, location *time.Location) (seconds int64, set bool, err error) {
 	text := strings.TrimSpace(textValue(raw, ""))
-	if text == "" {
-		return 0, false
-	}
 	if seconds, err := strconv.ParseInt(text, 10, 64); err == nil {
 		if seconds > 1e12 {
 			seconds /= 1000
 		}
-		return seconds, true
+		return seconds, true, nil
 	}
-	if parsed, set, err := parseGoogleTime(text, location); err == nil && set {
-		return parsed.Unix(), true
+	// As Gmail's own search box writes a day.
+	if day, err := time.ParseInLocation("2006/1/2", text, location); err == nil {
+		return day.Unix(), true, nil
 	}
-	return 0, false
+	parsed, set, err := parseGoogleTime(text, location)
+	if err != nil || !set {
+		return 0, false, err
+	}
+	return parsed.Unix(), true, nil
+}
+
+// checkGmailFilterTimes refuses a date that cannot be read. Left out, as it is
+// in a search, it would let all mail through to the steps that follow.
+func checkGmailFilterTimes(ir workflow.IRNode) error {
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	for _, filter := range []struct{ key, label string }{{"receivedAfter", "Received after"}, {"receivedBefore", "Received before"}} {
+		if _, _, err := gmailFilterTime(filters[filter.key], time.UTC); err != nil {
+			return fmt.Errorf("node %q: %s: %w", ir.Name, filter.label, err)
+		}
+	}
+	return nil
 }
 
 // collect pages through a Gmail list endpoint and returns up to the node's
@@ -811,6 +825,9 @@ func (executor *GmailExecutor) getThread(ctx context.Context, ir workflow.IRNode
 }
 
 func (executor *GmailExecutor) listThreads(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+	if err := checkGmailFilterTimes(ir); err != nil {
+		return nil, err
+	}
 	listed, err := executor.collect(ctx, ir, request, "/users/me/threads", gmailListParams(ir, request), "threads")
 	if err != nil {
 		return nil, err
