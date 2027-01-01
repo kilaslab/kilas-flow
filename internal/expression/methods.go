@@ -418,6 +418,7 @@ func replaceText(name string, most int) func(*evaluator, any, []any) (any, error
 		if search == "" && most < 0 {
 			return text, nil
 		}
+		e.lacks(args[1], nil)
 		replacement, err := e.argument(args[1])
 		if err != nil {
 			return nil, err
@@ -753,6 +754,7 @@ func registerLists() {
 		if text, ok := storedText(receiver).(string); ok {
 			pieces := append(make([]string, 0, 1+len(args)), text)
 			for _, argument := range args {
+				e.lacks(argument, nil)
 				piece, err := e.text(argument)
 				if err != nil {
 					return nil, err

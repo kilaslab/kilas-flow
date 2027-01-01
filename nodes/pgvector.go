@@ -1536,7 +1536,10 @@ func (executor *VectorStoreExecutor) executeRetrieveAsTool(ir workflow.IRNode, c
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	descriptor := executor.sourceFields(ir, collection, input)
+	descriptor, err := executor.sourceFields(ir, collection, input)
+	if err != nil {
+		return nil, err
+	}
 	if err := withStoreReranker(ir, input, descriptor); err != nil {
 		return nil, err
 	}

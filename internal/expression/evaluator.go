@@ -167,6 +167,11 @@ func (all *evaluation) value(body string) (any, error) {
 // `map[k:v]` syntax.
 func (all *evaluation) text(body string, written int) (text string, null bool, err error) {
 	value, err := all.run(body, written)
+	if err == nil && all.ctx.Missing != nil {
+		if tree, parseErr := parsed.get(body); parseErr == nil {
+			all.engine.lacks(value, tree)
+		}
+	}
 	if err != nil || isNullish(value) {
 		return "", value == nil, err
 	}
@@ -314,6 +319,7 @@ func (e *evaluator) template(expression templateNode) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		e.lacks(value, expression.exprs[index])
 		if text, err = e.text(value); err != nil {
 			return nil, err
 		}
@@ -1069,12 +1075,14 @@ func (e *evaluator) sum(expression binaryNode) (any, error) {
 				total = left + right
 				continue
 			}
+			e.lacks(total, first)
 			text, err := e.text(total)
 			if err != nil {
 				return nil, err
 			}
 			pieces = append(pieces, text)
 		}
+		e.lacks(value, rest[index])
 		text, err := e.text(value)
 		if err != nil {
 			return nil, err

@@ -251,14 +251,14 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   steps use the first item's value.
 - [ ] **The MCP servers, vector stores and rerankers of an agent or a chain read their expressions for each
   item.** They read them before the workflow had any data, so `docs-{{ $json.tenant }}` in *Collection*
-  searched `docs-`. The agent fails now when such an expression comes to nothing. One that needs no item,
+  searched `docs-`. The agent fails now when such an expression, or a part of it, comes to nothing. One that needs no item,
   such as `{{ $vars.mcpUrl }}`, gives what it gave.
 - [ ] **The MCP calls that an agent makes for one item share a session.** Each call had a session of its own.
 - [ ] **A tool's description and a Code Tool's *JSON example* read their expressions for each item.** The
   model saw the expression's text as the description, and was asked for an object with `mode` and `value`.
 - [ ] **A vector store that a data loader fills reads its fields for the item that went into the loader.**
   `docs-{{ $json.tenant }}` in *Collection* loaded everything into `docs-`. Load it again. The step fails
-  now when the items name different stores, or when such a field comes to nothing.
+  now when the items name different stores or embeddings, or when such a field comes to nothing.
 
 **Running the server**
 
@@ -506,7 +506,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,
   *Index* or *Table*, 0.1.0 loaded your documents into a collection named after the expression's text.
   Load them again. If the items of a run name different collections, put a Loop Over Items with a batch size of 1 before
-  the store. Pinecone keeps dates in metadata without quotation marks now: write old records again
+  the store. An item that lacks a value in such a field or in *Metadata filter* fails. Pinecone keeps dates in metadata without quotation marks now: write old records again
   if you filter by date.
 - [ ] **Documents and summaries are cut into other chunks**, which keep to their size. Stored documents
   stay as they are.

@@ -327,7 +327,7 @@ func outputBounds(lengths []int, output int) (int, int, bool) {
 // HandedTo are the items that the step before was handed and made the given items
 // of, each once, in the order of the items: the chunks of a data loader come from
 // fewer items than there are chunks. It is nil when that is not known of one of
-// them, as with pinned data.
+// them, as with a loader whose data is pinned.
 func (request Request) HandedTo(items []workflow.Item) []workflow.Item {
 	if request.lineage == nil {
 		return nil

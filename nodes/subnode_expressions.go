@@ -285,7 +285,7 @@ func (reader subNodeReader) describer(kind string, ir workflow.IRNode) engine.Ex
 			return executeRetrieverVectorStore
 		}
 	case toolKindMCP:
-		if ir.Type == MCPClientToolNodeType {
+		if ir.Type == MCPClientToolNodeType && reader.sessions != nil {
 			return func(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 				return reader.executor.mcp.describe(ctx, ir, request, reader.sessions)
 			}
@@ -346,10 +346,13 @@ var subNodePlaces = map[string]string{
 	"model": "Model", "modelName": "Model", "baseUrl": "Base URL", "endpointUrl": "Endpoint URL",
 }
 
-// namesItsPlace refuses such a field whose expression came to nothing for the
-// item: a search would answer from a place that is somebody else's or
-// everybody's, a text would go to a provider nobody chose, and an agent would
-// have every tool of a server.
+// subNodeFilters are those of them that hold a filter.
+var subNodeFilters = []string{"metadataFilter", "searchFilterJson"}
+
+// namesItsPlace refuses such a field when an expression in it came to nothing for
+// the item, or a part of one did: a search would answer from a place that is
+// somebody else's or everybody's, a text would go to a provider nobody chose, and
+// an agent would have every tool of a server.
 func namesItsPlace(written, resolved map[string]any, scope expression.Context) error {
 	for _, holder := range [][2]map[string]any{{written, resolved}, {mapValue(written[modelOptionsKey]), mapValue(resolved[modelOptionsKey])}} {
 		for _, key := range slices.Sorted(maps.Keys(subNodePlaces)) {
@@ -359,15 +362,21 @@ func namesItsPlace(written, resolved map[string]any, scope expression.Context) e
 				read, _ := property.ReadLocator(value)
 				value = read.Value
 			}
+			text := strings.TrimSpace(textValue(value, ""))
+			if expression.IsExpression(authored) && text == "" {
+				return fmt.Errorf("the expression in %s gave nothing for this item", subNodePlaces[key])
+			}
+			if slices.Contains(subNodeFilters, key) {
+				if err := refuseOpenFilter(authored, value, subNodePlaces[key], scope); err != nil {
+					return err
+				}
+				continue
+			}
 			if !expression.IsExpression(authored) {
 				continue
 			}
-			text := strings.TrimSpace(textValue(value, ""))
-			if text == "" {
-				return fmt.Errorf("the expression in %s gave nothing for this item", subNodePlaces[key])
-			}
-			if err := refuseSharedKey(authored, text, subNodePlaces[key], scope); err != nil {
-				return err
+			if lacksPart(authored, scope) {
+				return sharedKey(subNodePlaces[key], text)
 			}
 		}
 	}

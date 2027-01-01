@@ -310,6 +310,7 @@ func (e *evaluator) argument(value any) (string, error) {
 // json is a value as JSON text, indented where there is an indent. JSON
 // cannot carry every value a node leaves in an item: errNotJSON.
 func (e *evaluator) json(value any, indent string) (string, error) {
+	e.ctx.dropsMember(value)
 	output, err := e.output(value, true, len(indent))
 	if err != nil {
 		return "", err
@@ -386,6 +387,11 @@ func (e *evaluator) grow(text string, pieces []string) (string, error) {
 
 // joinedList is the entries of a list as one text, with a separator between them.
 func (e *evaluator) joinedList(list []any, separator string) (string, error) {
+	if e.ctx.Missing != nil {
+		for _, entry := range list {
+			e.lacks(entry, nil)
+		}
+	}
 	output, err := e.output(list, false, 0)
 	if err != nil {
 		return "", err

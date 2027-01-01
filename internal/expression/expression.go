@@ -126,6 +126,10 @@ type Context struct {
 	// for it: `$json.stock < 5` is false for an item without a stock, and true
 	// for one whose stock is null.
 	KeepUndefined bool
+	// Missing, when it is given, is set once a value that is not there went into a
+	// text or was left out of an object: `'docs-' + $json.tenant` is a text all the
+	// same, and a caller that looks something up by it has to know.
+	Missing *bool
 	// KeepJSDate hands back a JSDate for a lone expression that is a `new Date()`,
 	// in place of its text. A step asks for it that stores days.
 	KeepJSDate bool
@@ -602,6 +606,7 @@ func (copying *copying) plainValue(value any) (any, error) {
 		for key, entry := range members(typed) {
 			switch entry.(type) {
 			case lineageError, undefinedValue:
+				copying.all.ctx.dropsMember(entry)
 				// An absent value is left out, as JSON.stringify leaves it out:
 				// `{ reason: $json.missing }` sends no reason, not a null one.
 				continue

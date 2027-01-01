@@ -504,9 +504,19 @@ func (executor *VectorStorePineconeExecutor) Execute(ctx context.Context, ir wor
 		return nil, fmt.Errorf("node %q: the Pinecone store has no %q mode; it inserts, gets many, retrieves and retrieves as a tool", ir.Name, mode)
 	}
 	ir.Parameters, _ = templateStringsAsExpressions(ir.Parameters).(map[string]any)
-	items, given := storeItems(input, request)
+	items, given, known := storeItems(input, request)
+	if !known {
+		if err := readsUnknownItem(ir, input); err != nil {
+			return nil, err
+		}
+	}
+	scopeOf := func(index int) expression.Context { return expressionContext(items[index], given, request, index) }
 	read := func(index int) (workflow.IRNode, error) {
-		return resolveGoogleIR(ir, items[index], given, request, index)
+		resolved, err := resolveGoogleIR(ir, items[index], given, request, index)
+		if err != nil {
+			return ir, err
+		}
+		return resolved, namesItsStore(ir, resolved, scopeOf(index))
 	}
 	resolved, err := read(0)
 	if err != nil {
@@ -515,15 +525,14 @@ func (executor *VectorStorePineconeExecutor) Execute(ctx context.Context, ir wor
 	if err := oneStore(ir, resolved, len(items), read); err != nil {
 		return nil, err
 	}
-	scope := expressionContext(items[0], given, request, 0)
-	if err := namesItsStore(ir, resolved, input, scope); err != nil {
-		return nil, err
-	}
 	config := pineconeConfigFrom(resolved.Parameters, false)
 	if config.err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, config.err)
 	}
-	if input, err = (subNodeReader{request: request}).readPorts(ctx, input, scope); err != nil {
+	input, err = oneEmbedding(ir, input, len(items), func(index int, input workflow.NodeInput) (workflow.NodeInput, error) {
+		return subNodeReader{request: request}.readPorts(ctx, input, scopeOf(index))
+	})
+	if err != nil {
 		return nil, err
 	}
 	return executor.insert(ctx, resolved, config, input, request)
@@ -688,6 +697,7 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 	if _, err := storeReranker(ir, input); err != nil {
 		return nil, err
 	}
+	ir.Parameters, _ = templateStringsAsExpressions(ir.Parameters).(map[string]any)
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
@@ -698,6 +708,9 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 	for position, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, position)
 		if err != nil {
+			return nil, err
+		}
+		if err := namesItsStore(ir, resolved, expressionContext(item, input, request, position)); err != nil {
 			return nil, err
 		}
 		config := pineconeConfigFrom(resolved.Parameters, false)

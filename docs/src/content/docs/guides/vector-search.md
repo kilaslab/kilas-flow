@@ -82,10 +82,12 @@ connected to it, take expressions. In the modes *Retrieve as tool* and *Retrieve
 read for each item of the agent or chain that searches, so `docs-{{ $json.tenant }}` in
 **Collection** keeps customers apart.
 
-In the mode *Insert documents* they are read for the first item that went into the data
-loader, because all documents of a run go into one store. If the items name different
-stores, the step fails: put a Loop Over Items with a batch size of 1 before the loader.
-It also fails when the name comes to nothing.
+In the mode *Insert documents* they are read for the items that went into the data loader.
+All documents of a run go into one store and to one embeddings service. If the items name
+different ones, the step fails: put a Loop Over Items with a batch size of 1 before the loader.
+
+A name or a filter in which a value is missing fails, and is not read as a shorter name or
+as no filter. Write what to use instead, as in `docs-{{ $json.tenant || 'none' }}`.
 
 For better matches, turn on **Rerank results** and connect **Reranker Cohere**. The
 store finds **Top K** candidates, and the reranker keeps its **Top N** best. For

@@ -93,12 +93,15 @@ their own:
 - **Top K** of a Vector Store Tool or a Vector Store Retriever: `{{ $json.detailed ? 12 : 4 }}`
 
 An item whose value is missing fails and names the field, instead of searching a place
-that belongs to everyone or giving the agent every tool of a server. Leave **Tool name**
-fixed: most tools do not read an expression there.
+that belongs to everyone or giving the agent every tool of a server. That goes for a part
+of a name too, as in `{{ 'docs-' + $json.tenant }}`, and for a value in a **Metadata
+filter**. Leave **Tool name** fixed: most tools do not read an expression there.
 
 An agent opens one session with an MCP server for each item and closes it when the item is
 done. All calls of the item share it, also those of an agent that is a tool. So a page or a
-login that the server keeps open is never another item's. An address from an expression may go only where a fixed one may: see
+login that the server keeps open is never another item's.
+
+An address from an expression may go only where a fixed one may: see
 [`outbound.allowed_private_endpoints`](/operate/configuration-reference/#outboundallowed_private_endpoints)
 and the allowed domains of the credential.
 

@@ -1019,7 +1019,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	if runner == nil || runner.executors == nil {
 		return Result{}, errNoExecutors
 	}
-	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir)).withoutLoaders(ir)
 	prepared, err := prepare(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
@@ -1700,7 +1700,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
 	}
-	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir)).withoutLoaders(ir)
 	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return failedResume(checkpoint, err)

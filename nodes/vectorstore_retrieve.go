@@ -29,7 +29,7 @@ const vectorStoreSourceKind = "vectorStoreSource"
 // filter every match must satisfy, and the embeddings that turn a query into
 // a vector. It carries no secret; the embeddings descriptor names its
 // credential by id only.
-func (executor *VectorStoreExecutor) sourceFields(ir workflow.IRNode, collection string, input workflow.NodeInput) map[string]any {
+func (executor *VectorStoreExecutor) sourceFields(ir workflow.IRNode, collection string, input workflow.NodeInput) (map[string]any, error) {
 	fields := map[string]any{
 		"nodeName":   ir.Name,
 		"backend":    "internal",
@@ -39,16 +39,24 @@ func (executor *VectorStoreExecutor) sourceFields(ir workflow.IRNode, collection
 	if embeddings := embeddingsDescriptorOf(input["embedding"]); embeddings != nil {
 		fields["embeddings"] = embeddings
 	}
-	if filter, err := vectorObject(ir.Parameters["metadataFilter"]); err == nil && filter != nil {
+	filter, err := vectorObject(ir.Parameters["metadataFilter"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: metadataFilter must be a JSON object", ir.Name)
+	}
+	if filter != nil {
 		fields["metadataFilter"] = filter
 	}
-	return fields
+	return fields, nil
 }
 
 // executeRetrieve hands the store to the node reading its vectorStore port.
 // Nothing is searched here: the reader embeds its own query when it runs.
 func (executor *VectorStoreExecutor) executeRetrieve(ir workflow.IRNode, collection string, input workflow.NodeInput) (workflow.NodeOutput, error) {
-	return retrieveDescriptor(ir, input, executor.sourceFields(ir, collection, input))
+	fields, err := executor.sourceFields(ir, collection, input)
+	if err != nil {
+		return nil, err
+	}
+	return retrieveDescriptor(ir, input, fields)
 }
 
 // sourceFields describes a customer PostgreSQL table the same way: table,
@@ -97,8 +105,8 @@ func retrieveDescriptor(ir workflow.IRNode, input workflow.NodeInput, fields map
 
 // withStoreParameters runs a vector store node with the expressions in its
 // parameters read. Get many and Delete read them for each item and run once for
-// each; a store that documents go into, or that is handed to the node that
-// searches it, is one store, read for the first item. Without an expression the
+// each; a store that documents go into is one store, whose fields and embeddings
+// come to the same for every item. Without an expression the
 // node runs once for all its items, as its parameters are the same for every one.
 // The embeddings and the reranker connected to it are read with it.
 //
@@ -127,7 +135,7 @@ func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow
 	if !holdsExpressionMarker(ir.Parameters) && !portsReadItem(input) {
 		return run(ir, input)
 	}
-	items, given := storeItems(input, request)
+	items, given, known := storeItems(input, request)
 	scopeOf := func(index int) expression.Context { return expressionContext(items[index], given, request, index) }
 	connected := func(index int, input workflow.NodeInput) (workflow.NodeInput, error) {
 		return subNodeReader{request: request}.readPorts(ctx, input, scopeOf(index))
@@ -139,9 +147,14 @@ func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow
 		}
 		resolved := ir
 		resolved.Parameters = parameters
-		return resolved, nil
+		return resolved, namesItsStore(ir, resolved, scopeOf(index))
 	}
 	if mode := vectorStoreModeOf(ir.Parameters); mode != VectorModeGetMany && mode != VectorOperationDelete {
+		if mode == VectorModeInsert && !known {
+			if err := readsUnknownItem(ir, input); err != nil {
+				return nil, err
+			}
+		}
 		resolved, err := read(0)
 		if err != nil {
 			return nil, err
@@ -150,11 +163,11 @@ func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow
 			if err := oneStore(ir, resolved, len(items), read); err != nil {
 				return nil, err
 			}
-			if err := namesItsStore(ir, resolved, input, scopeOf(0)); err != nil {
-				return nil, err
-			}
+			input, err = oneEmbedding(ir, input, len(items), connected)
+		} else {
+			input, err = connected(0, input)
 		}
-		if input, err = connected(0, input); err != nil {
+		if err != nil {
 			return nil, err
 		}
 		return run(resolved, input)
@@ -187,36 +200,52 @@ func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow
 
 // storeItems are the items that the fields of a store are read for, and the input
 // that $input is there. Documents come from a data loader, so the items of a store
-// that takes them are those the loader made them from.
-func storeItems(input workflow.NodeInput, request engine.Request) ([]workflow.Item, workflow.NodeInput) {
+// that takes them are those the loader made them from. They are not known of a
+// loader whose data is pinned.
+func storeItems(input workflow.NodeInput, request engine.Request) (items []workflow.Item, given workflow.NodeInput, known bool) {
 	if items := input["main"]; len(items) > 0 {
-		return items, input
+		return items, input, true
 	}
 	if items := request.HandedTo(input["document"]); len(items) > 0 {
 		given := maps.Clone(input)
 		given["main"] = items
-		return items, given
+		return items, given, true
 	}
-	return []workflow.Item{{JSON: map[string]any{}}}, input
+	return []workflow.Item{{JSON: map[string]any{}}}, input, len(input["document"]) == 0
+}
+
+// readsUnknownItem refuses documents whose items are not known when the store, or the
+// embeddings connected to it, reads the item.
+func readsUnknownItem(ir workflow.IRNode, input workflow.NodeInput) error {
+	places := map[string]any{}
+	for _, key := range insertPlaces {
+		places[key] = ir.Parameters[key]
+	}
+	for _, descriptor := range descriptorsFrom(input["embedding"]) {
+		places[textValue(descriptor["nodeName"], "")] = descriptor[modelWrittenKey]
+	}
+	if !readsAny(places, "$json", "$input", "$binary", "$item") {
+		return nil
+	}
+	return fmt.Errorf("node %q: an expression reads the item that the documents were made from, and the saved output of the data loader does not say which that is: "+
+		"run the whole workflow, without pinned data on the data loader", ir.Name)
 }
 
 // insertPlaces are the fields that say which store documents go into.
 var insertPlaces = []string{"collection", "tableName", "qdrantCollection", "pineconeIndex", "pineconeNamespace"}
 
-// namesItsStore refuses documents of a data loader for which such a field came to
-// nothing: they would go into a store that is everybody's.
-func namesItsStore(ir, resolved workflow.IRNode, input workflow.NodeInput, scope expression.Context) error {
-	if len(input["main"]) > 0 {
-		return nil
-	}
-	pick := func(parameters map[string]any) map[string]any {
-		places := map[string]any{}
+// namesItsStore is namesItsPlace for a store that is a step: what it writes to or
+// deletes from, and what it searches.
+func namesItsStore(ir, resolved workflow.IRNode, scope expression.Context) error {
+	written, read := ir.Parameters, resolved.Parameters
+	if vectorStoreModeOf(ir.Parameters) != VectorModeGetMany {
+		// A filter that was typed for another mode does nothing here.
+		written, read = map[string]any{}, map[string]any{}
 		for _, key := range insertPlaces {
-			places[key] = parameters[key]
+			written[key], read[key] = ir.Parameters[key], resolved.Parameters[key]
 		}
-		return places
 	}
-	if err := namesItsPlace(pick(ir.Parameters), pick(resolved.Parameters), scope); err != nil {
+	if err := namesItsPlace(written, read, scope); err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	return nil
@@ -241,6 +270,26 @@ func oneStore(ir, first workflow.IRNode, items int, read func(index int) (workfl
 		}
 	}
 	return nil
+}
+
+// oneEmbedding is a store's input with the embeddings read, and refuses documents
+// whose items name different ones: the texts of all go to one service.
+func oneEmbedding(ir workflow.IRNode, input workflow.NodeInput, items int, connected func(index int, input workflow.NodeInput) (workflow.NodeInput, error)) (workflow.NodeInput, error) {
+	first, err := connected(0, input)
+	if err != nil || !portsReadItem(input) {
+		return first, err
+	}
+	for index := 1; index < items; index++ {
+		other, err := connected(index, input)
+		if err != nil {
+			return nil, err
+		}
+		if !reflect.DeepEqual(other["embedding"], first["embedding"]) {
+			return nil, fmt.Errorf("node %q: the items name different settings in %q, and the texts of all documents of a run go to one service: "+
+				"put a Loop Over Items node with batch size 1 before it", ir.Name, textValue(embeddingsDescriptorOf(first["embedding"])["nodeName"], "Embeddings"))
+		}
+	}
+	return first, nil
 }
 
 // What Get many gives: one item with the list of matches, or an item for each

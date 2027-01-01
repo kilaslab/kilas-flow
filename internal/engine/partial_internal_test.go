@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -53,6 +54,37 @@ func TestNothingInALoopBelowAChangeIsReused(t *testing.T) {
 			if !slices.Equal(reused, run.want) {
 				t.Errorf("with %s of the loop drawn first, %s reuses %v, want %v", name, run.what, reused, run.want)
 			}
+		}
+	}
+}
+
+// A loader's saved output does not say which items it was made from, so the loader runs
+// again where the store behind it reads them, itself or in a sub-node.
+func TestALoaderInFrontOfAStoreThatReadsItemsRunsAgain(t *testing.T) {
+	marker := map[string]any{"mode": "expression", "value": "docs-{{ $json.tenant }}"}
+	for name, test := range map[string]struct {
+		store, embeddings, first map[string]any
+		want                     []string
+	}{
+		"fixed":                       {nil, map[string]any{"model": "m"}, map[string]any{"text": marker}, []string{"first", "loader"}},
+		"the store":                   {map[string]any{"collection": marker}, nil, nil, []string{"first"}},
+		"an expression left as text":  {map[string]any{"options": []any{"{{ $json.tenant }}"}}, nil, nil, []string{"first"}},
+		"the embeddings of the store": {nil, map[string]any{"options": map[string]any{"baseUrl": marker}}, nil, []string{"first"}},
+	} {
+		ir := workflow.IR{
+			Nodes: []workflow.IRNode{{ID: "first", Parameters: test.first}, {ID: "loader"}, {ID: "embeddings", Parameters: test.embeddings}, {ID: "store", Parameters: test.store}},
+			Edges: []workflow.IREdge{
+				{Kind: workflow.ConnectionMain, Source: workflow.Endpoint{NodeID: "first"}, Target: workflow.Endpoint{NodeID: "loader"}},
+				{Kind: workflow.ConnectionDocument, Source: workflow.Endpoint{NodeID: "loader"}, Target: workflow.Endpoint{NodeID: "store"}},
+				{Kind: workflow.ConnectionEmbedding, Source: workflow.Endpoint{NodeID: "embeddings"}, Target: workflow.Endpoint{NodeID: "store"}},
+			},
+		}
+		partial := &Partial{DestinationNodeID: "store", Reused: map[string]workflow.NodeOutput{"first": {}, "loader": {}}}
+		if reused := slices.Sorted(maps.Keys(partial.withoutLoaders(ir).Reused)); !slices.Equal(reused, test.want) {
+			t.Errorf("%s: reuses %v, want %v", name, reused, test.want)
+		}
+		if len(partial.Reused) != 2 {
+			t.Errorf("%s: the plan itself was changed", name)
 		}
 	}
 }
