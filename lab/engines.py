@@ -91,8 +91,18 @@ class N8N:
         me = dict(email='owner@example.com', password='Correct-Horse-9x')
         print('n8n setup', s.req('POST', '/rest/owner/setup', dict(me, firstName='A', lastName='B'))[0], 'login', s.req('POST', '/rest/login', dict(emailOrLdapLoginId=me['email'], password=me['password']))[0])
         s.nt = {}
-        for x in s.req('GET', '/types/nodes.json')[1]: s.nt.setdefault(x['name'], []).append(x)
-        s.ct = {x['name']: x for x in s.req('GET', '/types/credentials.json')[1]}; print('n8n types', len(s.nt), len(s.ct))
+        for x in s.types_('nodes'): s.nt.setdefault(x['name'], []).append(x)
+        s.ct = {x['name']: x for x in s.types_('credentials')}; print('n8n types', len(s.nt), len(s.ct))
+    def types_(s, k):
+        for _ in range(60):
+            c, j = s.req('GET', '/types/%s.json' % k)
+            if isinstance(j, list) and j: return j
+            r = subprocess.run(['docker', 'exec', 'n8n', 'sh', '-c', 'cat $(find / -name %s.json -path "*types*" -size +100k 2>/dev/null | head -1)' % k], capture_output=True, text=True)
+            try: j = json.loads(r.stdout)
+            except ValueError: j = None
+            if isinstance(j, list) and j: return j
+            time.sleep(2)
+        print('no types', c, str(j)[:300], r.stderr[:300]); raise SystemExit(1)
     def req(s, m, p, body=None, t=60):
         r = urllib.request.Request(s.b + p, method=m, data=json.dumps(body).encode() if body is not None else None, headers={'content-type': 'application/json', 'browser-id': s.bid, 'push-ref': s.bid})
         try: x = s.o.open(r, timeout=t)
