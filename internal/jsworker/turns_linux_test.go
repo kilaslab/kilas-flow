@@ -160,3 +160,52 @@ func TestTenantsWithoutAScriptAreForgotten(t *testing.T) {
 		t.Errorf("%d tenants are known, want the one with a script", len(running.tenants))
 	}
 }
+
+// A script that comes back from a wait for memory goes before all others, but does not
+// keep them from the slot beside those of its own tenant, which it can't have.
+func TestAScriptThatComesBackLeavesTheSlotBesideToOthers(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 2})
+	take := func(tenant string) *place {
+		t.Helper()
+		place := pool.newPlace(t.Context(), tenant)
+		if !place.take() {
+			t.Fatal("it does not begin")
+		}
+		return place
+	}
+	away := take("greedy")
+	back := away.leave()
+	first, second := take("greedy"), take("greedy")
+	returned := make(chan struct{})
+	go func() { back(); close(returned) }()
+	until(t, "the line", pool.inLine(1))
+	began := time.Now()
+	small := take("small")
+	if took := time.Since(began); took > 3*settled {
+		t.Errorf("another tenant's script waited %v", took)
+	}
+	waits := pool.newPlace(t.Context(), "small")
+	gone := make(chan bool, 1)
+	go func() { gone <- waits.take() }()
+	until(t, "the line", pool.inLine(2))
+	small.done()
+	select {
+	case <-gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the other tenant's next script does not begin")
+	}
+	// A slot that comes free is its own, however many others wait.
+	waits.done()
+	third := pool.newPlace(t.Context(), "new")
+	pool.running.mu.Lock()
+	pool.running.places[second] = time.Now().Add(time.Hour) // Nobody gets the slot beside them.
+	pool.running.mu.Unlock()
+	go func() { gone <- third.take() }()
+	until(t, "the line", pool.inLine(2))
+	first.done()
+	<-returned
+	second.done()
+	away.done()
+	<-gone
+	third.done()
+}

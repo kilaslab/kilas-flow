@@ -598,6 +598,7 @@ func TestAirtableRefusesABadBaseOrTable(t *testing.T) {
 		{"not a base ID", airtableLocator("id", "Sales"), airtableLocator("id", "Contacts"), `the base "Sales" is not a base ID`, false},
 		{"empty base", airtableLocator("id", ""), airtableLocator("id", "Contacts"), "the base is not set", false},
 		{"table link without an ID", airtableLocator("id", fakeAirtableBase), airtableLocator("url", "https://airtable.com/"+fakeAirtableBase), "holds no table ID", false},
+		{"a table above", airtableLocator("id", fakeAirtableBase), airtableLocator("id", ".."), `".." is not a table`, false},
 		{"unknown table", airtableLocator("id", fakeAirtableBase), airtableLocator("id", "Nope"), "Airtable answered 404 TABLE_NOT_FOUND to search records: Could not find table Nope", true},
 	} {
 		before := len(harness.fake.received())

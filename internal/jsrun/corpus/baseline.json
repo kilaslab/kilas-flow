@@ -1,29 +1,29 @@
 {
   "comment": "Baseline for the Code-node compatibility corpus. Bodies are named \u003ctemplate id\u003e/\u003cnode position\u003e; parsed, accepted and ran are defined in scoreboard_test.go. Regenerate with make js-corpus-baseline, and say in the commit which bodies moved and why.",
   "corpus": {
-    "rankedAt": "2026-12-15",
+    "rankedAt": "2027-01-01",
     "ranked": 500,
-    "templates": 197,
+    "templates": 196,
     "pythonCodeNodes": 5
   },
   "totals": {
-    "bodies": 514,
-    "noSource": 38,
-    "measured": 476,
-    "eachItem": 85,
+    "bodies": 513,
+    "noSource": 45,
+    "measured": 468,
+    "eachItem": 84,
     "comparators": 0,
-    "stubbed": 476,
-    "parsed": 476,
-    "accepted": 475,
-    "ran": 293,
+    "stubbed": 468,
+    "parsed": 468,
+    "accepted": 467,
+    "ran": 285,
     "parseRate": 100,
     "acceptRate": 99.8,
-    "runtimeErrorRate": 38.3
+    "runtimeErrorRate": 39
   },
   "timing": {
-    "runs": 475,
-    "medianMillis": 1.56,
-    "p95Millis": 4.33
+    "runs": 467,
+    "medianMillis": 0.86,
+    "p95Millis": 2.65
   },
   "blockers": {
     "error: this.helpers.prepareBinaryData (not wired in the instrument)": 2,
@@ -39,15 +39,6 @@
     "threw: this.helpers.prepareBinaryData (not wired in the instrument)": 3
   },
   "bodies": [
-    {
-      "key": "1/0",
-      "mode": "runOnceForEachItem",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
     {
       "key": "154/1",
       "mode": "runOnceForAllItems",
@@ -2659,64 +2650,64 @@
       "key": "3617/5",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "3617/10",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "3617/12",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "3617/14",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "3617/15",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "3617/17",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "3617/19",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "3654/16",

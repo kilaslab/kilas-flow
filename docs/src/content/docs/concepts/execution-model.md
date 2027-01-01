@@ -184,7 +184,8 @@ run, and so does everything inside a transaction. If you set `execution.max_conc
 that wait count as well. Set it if a service of yours cannot take many calls at once.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
-first. On a busy server, small runs go [before older ones with much
+first. Once long runs have had all places for a second, a tenant with none at work gets one
+place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a busy server, small runs go [before older ones with much
 data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming

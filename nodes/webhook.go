@@ -459,6 +459,7 @@ func formTrigger() node.Definition {
 				Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true,
 				Description: "Add a line naming KilasFlow under the form.",
 			},
+			typedAnswersProperty(nil),
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				// The thank-you text is there to be filled in from the start.
@@ -531,6 +532,7 @@ func FormTriggerKind() webhook.TriggerKind {
 				if missing := webhook.MissingRequiredFields(form, fields); len(missing) > 0 {
 					return nil, fmt.Errorf("these fields are required: %s", strings.Join(missing, ", "))
 				}
+				webhook.TypedAnswers(form, fields)
 				return fields, nil
 			},
 			Message: func(delivery webhook.Delivery) (string, string) {
@@ -568,6 +570,9 @@ func validateFormConfiguration(node workflow.Node) error {
 	// and without POST there is nowhere to submit it.
 	if !methods[http.MethodGet] || !methods[http.MethodPost] {
 		return fmt.Errorf("a form answers GET (the page) and POST (the submission); both methods are required")
+	}
+	if err := validateAccessSettings(node.Parameters); err != nil {
+		return err
 	}
 	switch authentication := textParameter(node.Parameters, "authentication"); authentication {
 	case "", WebhookAuthNone:
@@ -645,6 +650,9 @@ func validateWebhookConfiguration(node workflow.Node) error {
 			return fmt.Errorf("httpMethod %q is not supported", method)
 		}
 	}
+	if err := validateAccessSettings(node.Parameters); err != nil {
+		return err
+	}
 	authentication := textParameter(node.Parameters, "authentication")
 	switch authentication {
 	case "", WebhookAuthNone:
@@ -663,6 +671,34 @@ func validateWebhookConfiguration(node workflow.Node) error {
 	case "", ResponseModeImmediate, ResponseModeLastNode, ResponseModeNode:
 	default:
 		return fmt.Errorf("responseMode is not supported")
+	}
+	return nil
+}
+
+// validateAccessSettings refuses a setting that decides who may call an address
+// and could not be read as one. The server reads them before any run exists to
+// evaluate an expression, and one it cannot read would leave the address open.
+func validateAccessSettings(parameters map[string]any) error {
+	refuse := func(name string, value any) error {
+		if _, isText := value.(string); isText || value == nil {
+			return nil
+		}
+		if expression.IsExpression(value) {
+			return fmt.Errorf("%s cannot be an expression: it is read before any run exists to evaluate one", name)
+		}
+		return fmt.Errorf("%s must be text", name)
+	}
+	if err := refuse("authentication", parameters["authentication"]); err != nil {
+		return err
+	}
+	options, _ := parameters["options"].(map[string]any)
+	if expression.IsExpression(parameters["options"]) {
+		return fmt.Errorf("options cannot be an expression: they are read before any run exists to evaluate one")
+	}
+	for _, key := range []string{"ipWhitelist", "allowedOrigins"} {
+		if err := refuse("options."+key, options[key]); err != nil {
+			return err
+		}
 	}
 	return nil
 }
