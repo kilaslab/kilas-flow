@@ -1104,6 +1104,7 @@ func (handler *Executions) addWaitingLinks(ctx context.Context, record execution
 				// authority gate).
 				if _, _, _, confined := confinedCaller(ctx); !confined {
 					resource.ResumeURL = links.ResumeURL
+					resource.ResumeMethod = links.ResumeMethod
 					resource.ApprovalURL = links.ApprovalURL
 				}
 				resource.ResumeAt = links.ResumeAt

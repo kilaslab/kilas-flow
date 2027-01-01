@@ -610,7 +610,8 @@ func TestSettingsThatDoNothingHereAreNamed(t *testing.T) {
 		parameters string
 		want       string
 	}{
-		{"n8n-nodes-base.wait", `{"resume":"webhook"}`, "httpMethod"},
+		{"n8n-nodes-base.wait", `{"resume":"webhook"}`, ""},
+		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"HEAD"}`, "httpMethod"},
 		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"none","responseMode":"onReceived","responseCode":200}`, ""},
 		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"basicAuth","responseMode":"lastNode","responseCode":201}`, "incomingAuthentication responseMode responseCode"},
 		{"n8n-nodes-base.wait", `{"resume":"timeInterval","httpMethod":"GET","incomingAuthentication":"basicAuth"}`, ""},
@@ -637,13 +638,36 @@ func TestSettingsThatDoNothingHereAreNamed(t *testing.T) {
 	}
 }
 
-// The address of a wait takes a POST here, and n8n's own default is a GET.
-func TestAWaitForACallIsExportedToTakeAPost(t *testing.T) {
+// The address of a wait takes a POST here without the setting, and n8n's own default is a
+// GET, so both an import and an export write the method out.
+func TestAWaitForACallKeepsItsMethod(t *testing.T) {
 	t.Parallel()
-	exported, _ := exportOf(t, registry(t), workflow.Node{
-		ID: "a", Name: "Wait", Type: n8n.WaitNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"resume": "webhook"},
-	})
-	if exported.Parameters["httpMethod"] != "POST" {
-		t.Errorf("parameters = %v, want the method POST", exported.Parameters)
+	for parameters, want := range map[string]any{
+		`{"resume":"webhook"}`:                                    "GET",
+		`{"resume":"webhook","httpMethod":"GET"}`:                 "GET",
+		`{"resume":"webhook","httpMethod":"PUT"}`:                 "PUT",
+		`{"resume":"webhook","httpMethod":"={{ $json.m }}"}`:      expressionMarker("{{ $json.m }}"),
+		`{"resume":"webhook","httpMethod":"HEAD"}`:                "GET",
+		`{"resume":"timeInterval","httpMethod":"GET","amount":1}`: nil,
+	} {
+		imported, _ := importOne(t, "n8n-nodes-base.wait", 1.1, parameters)
+		if !reflect.DeepEqual(imported.Parameters["httpMethod"], want) {
+			t.Errorf("%s: imported %v, want the method %v", parameters, imported.Parameters, want)
+		}
+	}
+	for _, test := range []struct{ here, want, lossy any }{
+		{nil, "POST", nil}, {"GET", "GET", nil}, {"DELETE", "DELETE", nil},
+		{expressionMarker("{{ $json.m }}"), "={{ $json.m }}", nil}, {"ANY", "POST", "httpMethod"},
+	} {
+		parameters := map[string]any{"resume": "webhook"}
+		if test.here != nil {
+			parameters["httpMethod"] = test.here
+		}
+		exported, lossy := exportOf(t, registry(t), workflow.Node{
+			ID: "a", Name: "Wait", Type: n8n.WaitNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
+		})
+		if exported.Parameters["httpMethod"] != test.want || (test.lossy != nil) != (len(lossy) == 1 && lossy[0].Field == test.lossy) {
+			t.Errorf("%v: exported %v with %+v, want the method %v", test.here, exported.Parameters, lossy, test.want)
+		}
 	}
 }

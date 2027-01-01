@@ -175,9 +175,11 @@ expression gives 0. It is `blocking` when the number of outputs is an expression
 
 ### Wait
 
-A Wait for a webhook call goes on with a POST only. n8n's default is a GET, such as a link in
-an email, and the report says so. For a person's answer, use a form or [a message that waits
-for a response](/guides/ask-a-person/). Its authentication and its response are `lossy`.
+A Wait for a webhook call keeps its HTTP method. Without one it is a GET, n8n's default, where
+a new Wait here takes a POST. A `HEAD` is `lossy` and becomes a GET. So are its authentication
+and its response. Programs that preview links end a GET wait too, so for a person's answer use
+a form or [a message that waits for a response](/guides/ask-a-person/). A Wait imported before
+0.2.0 goes on with a POST until you set its *HTTP method*.
 
 ### Loop Over Items
 

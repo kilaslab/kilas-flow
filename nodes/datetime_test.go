@@ -457,6 +457,22 @@ func TestTheWaitNodeSuspendsOnTheModesThatWaitForACall(t *testing.T) {
 		t.Errorf("limited webhook expires in %s, want about 30 minutes", until)
 	}
 
+	// Either one goes on with a POST unless it says otherwise, and a timer asks for none.
+	for _, test := range []struct {
+		parameters map[string]any
+		want       string
+	}{
+		{map[string]any{"resume": "webhook"}, "POST"},
+		{map[string]any{"resume": "webhook", "httpMethod": "GET"}, "GET"},
+		{map[string]any{"resume": "webhook", "httpMethod": "any", "limitWaitTime": true}, "ANY"},
+		{map[string]any{"resume": "timeInterval", "httpMethod": "GET"}, ""},
+		{map[string]any{"resume": "form", "httpMethod": "GET"}, ""},
+	} {
+		if got := suspend(test.parameters).ResumeMethod; got != test.want {
+			t.Errorf("%v asks for %q, want %q", test.parameters, got, test.want)
+		}
+	}
+
 	// An approval stays one with a limit, so the answer keeps its page and its
 	// shape; the limit goes with it.
 	asked := suspend(map[string]any{"resume": "form", "limitWaitTime": true, "limitAmount": float64(1), "limitUnit": "days"})

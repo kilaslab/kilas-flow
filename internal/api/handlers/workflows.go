@@ -559,9 +559,11 @@ type ExecutionResource struct {
 	// when a timer wait continues on its own. All are present only while the
 	// execution waits; any other status omits them, and so does an answer to
 	// an embed session or a scoped key, which may answer no such wait.
-	ResumeURL   string     `json:"resumeUrl,omitempty" doc:"The link a call resumes a waiting run with. Absent for an embed session and a scoped API key"`
-	ApprovalURL string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key"`
-	ResumeAt    *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
+	ResumeURL string `json:"resumeUrl,omitempty" doc:"The link a call resumes a waiting run with. Absent for an embed session and a scoped API key"`
+	// ResumeMethod goes with ResumeURL, where that is no page.
+	ResumeMethod string     `json:"resumeMethod,omitempty" enum:"POST,GET,PUT,PATCH,DELETE,ANY" doc:"The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person"`
+	ApprovalURL  string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key"`
+	ResumeAt     *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
 	// WaitingChatMessage is the question a Respond to Chat node asked, while
 	// the run waits for the chat's reply (POST /executions/{id}/chat-reply
 	// answers it from the editor). A pointer, so an empty question is still

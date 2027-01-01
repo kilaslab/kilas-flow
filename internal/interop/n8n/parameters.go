@@ -17,6 +17,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/datetime"
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -4931,7 +4932,16 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["dateTime"] = fromN8NValue(node.Parameters["dateTime"])
 	case "webhook":
 		// Carried as itself: the execution parks in storage and wakes on the
-		// resume URL, which is what n8n's mode means.
+		// resume URL, which is what n8n's mode means. The method is written out
+		// always: n8n waits for a GET when there is none, this node for a POST.
+		parameters["httpMethod"] = defaultValue(fromN8NValue(node.Parameters["httpMethod"]), "GET")
+		if parameters["httpMethod"] == "HEAD" {
+			parameters["httpMethod"] = "GET"
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "httpMethod",
+				Reason: "this Wait went on with a HEAD request, which programs send to look at a link; here no such request ends a wait, and it takes a GET",
+			})
+		}
 	case "form":
 		// The form is carried with its fields: the run parks on a hosted page
 		// that shows them, and the submission is the node's output, as in
@@ -5010,13 +5020,6 @@ func waitAnswerIssues(source map[string]any, resume string) []Unsupported {
 	}
 	if resume != "webhook" {
 		return issues
-	}
-	if method := defaultString(stringParameter(source, "httpMethod"), "GET"); method != "POST" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "httpMethod",
-			Reason: fmt.Sprintf("this Wait went on when its address was called with %s, such as from a link in a mail; here only a POST resumes it. "+
-				"For a person's answer, have the Wait wait for a form, or use a node that sends a message and waits for the response", method),
-		})
 	}
 	if mode := defaultString(stringParameter(source, "responseMode"), "onReceived"); mode != "onReceived" {
 		issues = append(issues, Unsupported{
@@ -5113,9 +5116,17 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
 		parameters["formFields"] = map[string]any{"values": values}
 	}
+	var lossy []Lossy
 	if parameters["resume"] == "webhook" {
-		// The address resumes on a POST, where n8n's default is a GET.
-		parameters["httpMethod"] = "POST"
+		// Written out always: without one this node takes a POST, and n8n a GET.
+		parameters["httpMethod"] = defaultValue(toN8NValue(node.Parameters["httpMethod"]), "POST")
+		if parameters["httpMethod"] == engine.ResumeAnyMethod {
+			parameters["httpMethod"] = "POST"
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "httpMethod",
+				Reason: "this Wait goes on with any method, and n8n's takes one: it was exported to take a POST",
+			})
+		}
 	}
 	// A form wait's page options live in n8n's options with the limit.
 	formOptions := map[string]any{}
@@ -5140,7 +5151,7 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if len(formOptions) > 0 {
 		parameters["options"] = formOptions
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // --- Code -------------------------------------------------------------------
