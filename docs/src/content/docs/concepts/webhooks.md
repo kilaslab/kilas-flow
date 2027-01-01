@@ -439,10 +439,14 @@ cloudflared tunnel --url http://localhost:8080   # or: ngrok http 8080
 KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
-**Polling** needs no public address, because the server asks Telegram for updates. Use
-it where one server process runs, as on a laptop: with several, each asks. Every message starts one
-run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
-trigger again puts it back.
+**Polling** needs no public address, because the server asks Telegram for updates. Every message
+starts one run, also when the server restarts. Activating it removes the bot's webhook, and activating
+a Webhook trigger again puts it back.
+
+With [several servers](/operate/deployment/#roles) on one database, one of them asks. If you stop it,
+another one takes over within about five seconds. If it dies, that takes about half a minute, and
+Telegram keeps the messages until then. A changed credential is used from the next call, within half a
+minute.
 
 ## Triggers that look for something new
 

@@ -777,10 +777,15 @@ func TestAPanicOnOnePolledUpdateLeavesThePollerRunning(t *testing.T) {
 }
 
 // telegramUpdates answers getUpdates as Telegram does: what is below the offset
-// is confirmed for good, and the rest is sent again.
+// is confirmed for good, and the rest is sent again. Of two calls at a time the
+// older one is ended with a conflict.
 type telegramUpdates struct {
-	mu      sync.Mutex
-	waiting []int
+	mu        sync.Mutex
+	waiting   []int
+	asking    chan struct{}
+	conflicts int
+	// tokens holds the bot tokens that were last used, oldest first.
+	tokens []string
 }
 
 func (updates *telegramUpdates) serve(w http.ResponseWriter, r *http.Request) {
@@ -789,17 +794,52 @@ func (updates *telegramUpdates) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&asked)
 	result := []map[string]any{}
 	if strings.HasSuffix(r.URL.Path, "getUpdates") {
+		ended := make(chan struct{})
 		updates.mu.Lock()
+		if token := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/bot"), "/getUpdates"); len(updates.tokens) == 0 || updates.tokens[len(updates.tokens)-1] != token {
+			updates.tokens = append(updates.tokens, token)
+		}
+		if updates.asking != nil {
+			close(updates.asking)
+		}
+		updates.asking = ended
 		updates.waiting = slices.DeleteFunc(updates.waiting, func(id int) bool { return id < asked.Offset })
 		for _, id := range updates.waiting {
 			result = append(result, map[string]any{"update_id": id, "message": map[string]any{"text": "a"}})
 		}
 		updates.mu.Unlock()
 		if len(result) == 0 {
-			time.Sleep(5 * time.Millisecond)
+			select {
+			case <-ended:
+				updates.mu.Lock()
+				updates.conflicts++
+				updates.mu.Unlock()
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"ok":false,"description":"Conflict: terminated by other getUpdates request"}`))
+				return
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Millisecond):
+			}
 		}
+		updates.mu.Lock()
+		if updates.asking == ended {
+			updates.asking = nil
+		}
+		updates.mu.Unlock()
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
+}
+
+func (updates *telegramUpdates) arrive(ids ...int) {
+	updates.mu.Lock()
+	defer updates.mu.Unlock()
+	updates.waiting = append(updates.waiting, ids...)
+}
+
+func (updates *telegramUpdates) conflicted() int {
+	updates.mu.Lock()
+	defer updates.mu.Unlock()
+	return updates.conflicts
 }
 
 func (updates *telegramUpdates) left() int {
@@ -816,6 +856,7 @@ type pollDatabase struct {
 	active *repository.WebhookBinding
 	claims map[string]string
 	runs   []string
+	leases map[string]pollLease
 	// before is called ahead of each run that is queued, and can refuse it.
 	before func(payload string) error
 }
@@ -827,6 +868,42 @@ func (database *pollDatabase) WebhookRoutes(context.Context, repository.TenantSc
 		return nil, nil
 	}
 	return []repository.WebhookBinding{*database.active}, nil
+}
+
+type pollLease struct {
+	owner string
+	until time.Time
+}
+
+func (database *pollDatabase) WebhookRoutesOfType(context.Context, string) ([]repository.WebhookBinding, error) {
+	return database.WebhookRoutes(context.Background(), repository.TenantScope{}, "")
+}
+
+func (database *pollDatabase) LeaseTriggers(_ context.Context, owner string, triggers []repository.WebhookBinding, lease time.Duration) (map[string]bool, error) {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	held := map[string]bool{}
+	for _, trigger := range triggers {
+		if has, leased := database.leases[trigger.Route]; !leased || has.owner == owner || has.until.Before(time.Now()) {
+			if database.leases == nil {
+				database.leases = map[string]pollLease{}
+			}
+			database.leases[trigger.Route] = pollLease{owner, time.Now().Add(lease)}
+			held[trigger.Route] = true
+		}
+	}
+	return held, nil
+}
+
+func (database *pollDatabase) ReleaseTriggers(_ context.Context, owner string, routes []string) error {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	for _, route := range routes {
+		if database.leases[route].owner == owner {
+			delete(database.leases, route)
+		}
+	}
+	return nil
 }
 
 func (database *pollDatabase) ClaimDelivery(_ context.Context, _, route, deliveryID, owner string, _ time.Duration) (string, bool, error) {
@@ -889,10 +966,12 @@ func pollTogether(t *testing.T, database *pollDatabase, updates *telegramUpdates
 		database.publish(&lifecycleContext.Binding)
 	}
 	ctx, stop := context.WithCancel(t.Context())
-	pollers := nodes.NewTelegramPollers(ctx, policy, database).WithStore(database)
-	if err := nodes.NewTelegramLifecycle(pollers).Create(t.Context(), lifecycleContext); err != nil {
+	pollers := nodes.NewTelegramPollers(ctx, policy, database).WithStore(database).PaceForTest(5*time.Millisecond, time.Minute)
+	lifecycle := nodes.NewTelegramLifecycle(pollers)
+	if err := lifecycle.Create(t.Context(), lifecycleContext); err != nil {
 		t.Fatal(err)
 	}
+	pollers.Follow(func(ctx context.Context, _ []repository.WebhookBinding) { _ = lifecycle.Resume(ctx, lifecycleContext) })
 	return stop
 }
 

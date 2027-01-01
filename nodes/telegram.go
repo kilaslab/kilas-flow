@@ -130,7 +130,7 @@ func telegramTrigger() node.Definition {
 					{Label: "Webhook", Value: "webhook"},
 					{Label: "Polling (development)", Value: "polling"},
 				},
-				Description: "Webhook needs a public HTTPS address. Polling calls getUpdates from this process instead, which is how you test on a laptop — it runs in one process only and is not for production.",
+				Description: "Webhook needs a public HTTPS address. Polling has the server ask Telegram for updates instead, which needs no public address, as on a laptop.",
 			},
 			{
 				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
