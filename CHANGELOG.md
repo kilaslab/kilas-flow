@@ -53,6 +53,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **Changed:** in a number condition an empty text, as a blank cell or form field gives, and an
+  empty list count as empty. They counted as 0, so *is empty* was false for them and *is equal to
+  0* true. If, Filter, Switch and Model Selector steps saved with 0.1.0 go on as they did. Strict
+  conditions no longer fail on one.
+- Conditions imported from n8n compare as in the version they were written for. In the first If,
+  Filter and Switch `"5"` is not equal to `5`, before If 2.2 the word "false" counts as true, and
+  before If 2.3 an empty text is 0. A Switch rule without conditions takes every item that reaches
+  it instead of none, and any of no conditions takes none.
+- A Switch exported to n8n no longer takes the word "false" for true there.
+- **Changed:** an Hmac in the Crypto step needs a secret: an empty one stops the step, and is refused
+  when you save. It was computed with an empty key, which anybody can do. Steps saved with 0.1.0 go on.
+- Two memory nodes with names in another script, such as 記憶 and 会話, no longer share one
+  conversation when their names are equally long. Nodes saved with 0.1.0 keep their conversations.
+- A connection that an n8n export lists twice is imported once, and the import says so. It kept the
+  workflow from running.
 - The HTTP Request Tool follows redirects unless it is told not to, as n8n's does. It used
   to hand the model the 301 page of an API that had moved.
 - The Calculator and Calculator Tool know `abs`, `ceil`, `floor`, `round`, `sqrt`, `exp`,

@@ -74,14 +74,23 @@ type Options struct {
 	// EmptyLists takes a list with nothing in it for an empty text, as the first
 	// version of n8n's If and Filter did. An import of one sets it.
 	EmptyLists bool `json:"emptyLists,omitempty"`
+	// AsIs compares two values of an "equals" or "notEquals" without converting either, so
+	// that "5" is not 5, as the first version of those nodes did. An import of one sets it.
+	AsIs bool `json:"asIs,omitempty"`
+	// Version is that of n8n's conditions these were written for, where it differs: up to 2
+	// an empty text or list in a number condition is 0, and in 1 any text but an empty one
+	// is true in a boolean condition. An import sets it. Without one an empty text is no
+	// number, and "false" is false.
+	Version int `json:"version,omitempty"`
 	// Zone is the workflow's time zone, set by whoever evaluates the filter and
 	// never read from a document. A text without an offset is read in it, as in
 	// an expression; nil is UTC. It holds beside a text too, because a date an
 	// expression made is text itself behind a Code node or a Wait.
 	Zone *time.Location `json:"-"`
-	// SecondsAreMillis reads every number as milliseconds, as up to version 0.1.0, where
-	// Unix seconds were a date in January 1970. Set by whoever evaluates the filter.
-	SecondsAreMillis bool `json:"-"`
+	// Before020 reads values as version 0.1.0 did: a number in a date condition is always
+	// milliseconds, so that Unix seconds are a day in January 1970, and an empty text in a
+	// number condition is 0. Set by whoever evaluates the filter.
+	Before020 bool `json:"-"`
 	// Context is set as Zone is: once it is over, a condition that takes long stops. Nil
 	// lets each run to its end.
 	Context context.Context `json:"-"`
@@ -143,6 +152,10 @@ func Match(condition Condition, options Options) (bool, error) {
 		return !present, nil
 	}
 
+	if operation := condition.Operator.Operation; options.AsIs && (operation == "equals" || operation == "notEquals") {
+		return sameAsIs(condition.LeftValue, condition.RightValue) == (operation == "equals"), nil
+	}
+
 	switch condition.Operator.Type {
 	case TypeString:
 		return matchString(condition, options)
@@ -175,7 +188,7 @@ func matchString(condition Condition, options Options) (bool, error) {
 		right = strings.ToLower(right)
 	}
 
-	if list, isList := condition.LeftValue.([]any); isList && len(list) == 0 && options.EmptyLists {
+	if options.EmptyLists && blankList(condition.LeftValue) {
 		left = ""
 	}
 	switch condition.Operator.Operation {
@@ -327,6 +340,11 @@ func absent(value any) bool {
 	return absenceOf(value) != kindValue
 }
 
+func blankList(value any) bool {
+	list, isList := value.([]any)
+	return isList && len(list) == 0
+}
+
 // notANumber reports a value n8n's `exists` refuses. NaN arrives from an
 // expression (`{{ 0 / 0 }}`) and is in the item, but no comparison can use it.
 func notANumber(value any) bool {
@@ -340,7 +358,43 @@ func notANumber(value any) bool {
 	}
 }
 
+// sameAsIs is JavaScript's `===`. Whole numbers arrive in more than one Go type.
+func sameAsIs(left, right any) bool {
+	if expression.IsUndefined(left) || expression.IsUndefined(right) {
+		return expression.IsUndefined(left) && expression.IsUndefined(right)
+	}
+	if notANumber(left) || notANumber(right) {
+		return false
+	}
+	return sameValue(left, right)
+}
+
+// blank is a value with nothing in it: an empty text, which a form or a sheet gives for a
+// field left open, or an empty list.
+func blank(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.TrimSpace(typed) == ""
+	case []any:
+		return len(typed) == 0
+	}
+	return false
+}
+
 func matchNumber(condition Condition, options Options, present bool) (bool, error) {
+	if !options.Before020 && (options.Version == 0 || options.Version > 2) {
+		// An open field is no number, so it is not equal to 0. It still counts as 0 where
+		// it is compared by size, as null does.
+		if blank(condition.LeftValue) {
+			condition.LeftValue, present = nil, false
+		}
+		if blank(condition.RightValue) {
+			condition.RightValue = nil
+		}
+	} else if options.EmptyLists && (condition.LeftValue == "" || blankList(condition.LeftValue)) {
+		// The first version of the node compared it as 0, and called it empty.
+		present = false
+	}
 	operation := numberOperation(condition.Operator.Operation)
 	switch operation {
 	case "empty":
@@ -911,6 +965,9 @@ func asBoolean(value any, options Options, side string) (bool, error) {
 		}
 		return false, fmt.Errorf("condition %s value is not a boolean", side)
 	}
+	if options.Version == 1 && !options.Before020 {
+		return truthy(value), nil
+	}
 	if decided, ok := Boolean(value); ok {
 		return decided, nil
 	}
@@ -972,7 +1029,7 @@ func asTime(value any, options Options, side string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("condition %s value is not a date", side)
 	}
 	if typed, ok := value.(float64); ok {
-		if options.SecondsAreMillis {
+		if options.Before020 {
 			return time.UnixMilli(int64(typed)).UTC(), nil
 		}
 		return timestamp(typed), nil

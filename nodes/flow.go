@@ -93,7 +93,7 @@ func switchNode() node.Definition {
 				Description: "Send an item to every rule it matches rather than only the first.",
 			},
 		},
-		SharedSettings: settingsSince020(secondsBefore020),
+		SharedSettings: settingsSince020(comparedBefore020),
 		ExecutorID:     SwitchExecutorID,
 		Validate:       validateSwitchConfiguration,
 		// A Switch that is active with such a setting runs on as it did.
@@ -356,7 +356,7 @@ func filterNode() node.Definition {
 			Description: "Only items matching these conditions are passed on.",
 			Initial:     oneBlankCondition(),
 		}},
-		SharedSettings: settingsSince020(secondsBefore020),
+		SharedSettings: settingsSince020(comparedBefore020),
 		ExecutorID:     FilterExecutorID,
 		Validate:       validateFilterConfiguration,
 	}

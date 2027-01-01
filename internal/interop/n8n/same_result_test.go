@@ -102,16 +102,88 @@ func TestVersionOneConditionsKeepAnyOf(t *testing.T) {
 	both := `"conditions":{"string":[{"value1":"={{ $json.name }}","value2":"Budi"},{"value1":"={{ $json.name }}","value2":"Ani"}]}`
 	kept, others := `[{"id":1,"name":"Budi"},{"id":2,"name":"Ani"}]`, `[{"id":3,"name":"Citra"}]`
 	for name, test := range map[string]sameResult{
-		"if any":        {"n8n-nodes-base.if", 1, `{` + both + `,"combineOperation":"any"}`, []string{people}, []string{kept, others}},
-		"if all":        {"n8n-nodes-base.if", 1, `{` + both + `,"combineOperation":"all"}`, []string{people}, []string{`[]`, people}},
-		"if by default": {"n8n-nodes-base.if", 1, `{` + both + `}`, []string{people}, []string{`[]`, people}},
-		"filter or":     {"n8n-nodes-base.filter", 1, `{` + both + `,"combineConditions":"OR"}`, []string{people}, []string{kept}},
-		"filter and":    {"n8n-nodes-base.filter", 1, `{` + both + `,"combineConditions":"AND"}`, []string{people}, []string{`[]`}},
+		"if any":             {"n8n-nodes-base.if", 1, `{` + both + `,"combineOperation":"any"}`, []string{people}, []string{kept, others}},
+		"if all":             {"n8n-nodes-base.if", 1, `{` + both + `,"combineOperation":"all"}`, []string{people}, []string{`[]`, people}},
+		"if by default":      {"n8n-nodes-base.if", 1, `{` + both + `}`, []string{people}, []string{`[]`, people}},
+		"filter or":          {"n8n-nodes-base.filter", 1, `{` + both + `,"combineConditions":"OR"}`, []string{people}, []string{kept}},
+		"filter and":         {"n8n-nodes-base.filter", 1, `{` + both + `,"combineConditions":"AND"}`, []string{people}, []string{`[]`}},
+		"if any of none":     {"n8n-nodes-base.if", 1, `{"conditions":{},"combineOperation":"any"}`, []string{people}, []string{`[]`, people}},
+		"filter any of none": {"n8n-nodes-base.filter", 2.2, `{"conditions":{"combinator":"or","conditions":[]}}`, []string{people}, []string{`[]`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			test.run(t)
 		})
+	}
+}
+
+// n8n's conditions compare an open field, a number that is text and the word false in
+// another way from one version to the next. The results are those of n8n 3.7.9, which
+// still runs each version as it was.
+func TestConditionsCompareAsInTheVersionTheyWereWrittenFor(t *testing.T) {
+	t.Parallel()
+	empty, zero, text, word := `{"v":""}`, `{"v":0}`, `{"v":"0"}`, `{"v":"false"}`
+	numbers, words := `[`+empty+`,`+zero+`,`+text+`]`, `[`+word+`]`
+	written := func(version, kind, operation string) string {
+		return `{"conditions":{"options":{"typeValidation":"loose"` + version + `},"combinator":"and","conditions":[
+			{"leftValue":"={{ $json.v }}","rightValue":0,"operator":{"type":"` + kind + `","operation":"` + operation + `"}}]}}`
+	}
+	grouped := `{"conditions":{"number":[{"value1":"={{ $json.v }}","operation":"equal","value2":0}]}}`
+	for name, test := range map[string]sameResult{
+		"equals 0, if 2.3":       {"n8n-nodes-base.if", 2.3, written(`,"version":3`, "number", "equals"), []string{numbers}, []string{`[` + zero + `,` + text + `]`, `[` + empty + `]`}},
+		"equals 0, if 2.2":       {"n8n-nodes-base.if", 2.2, written(`,"version":2`, "number", "equals"), []string{numbers}, []string{numbers, `[]`}},
+		"equals 0, no version":   {"n8n-nodes-base.filter", 2, written(``, "number", "equals"), []string{numbers}, []string{numbers}},
+		"equals 0, if 1":         {"n8n-nodes-base.if", 1, grouped, []string{numbers}, []string{`[` + zero + `]`, `[` + empty + `,` + text + `]`}},
+		"equals 0, switch 1":     {"n8n-nodes-base.switch", 1, `{"value1":"={{ $json.v }}","rules":{"rules":[{"operation":"equal","value2":0}]}}`, []string{numbers}, []string{`[` + zero + `]`}},
+		"is empty, if 2.3":       {"n8n-nodes-base.if", 2.3, written(`,"version":3`, "number", "empty"), []string{numbers}, []string{`[` + empty + `]`, `[` + zero + `,` + text + `]`}},
+		"is empty, if 2.2":       {"n8n-nodes-base.if", 2.2, written(`,"version":2`, "number", "empty"), []string{numbers}, []string{`[]`, numbers}},
+		"the word false, if 2.2": {"n8n-nodes-base.if", 2.2, written(`,"version":2`, "boolean", "true"), []string{words}, []string{`[]`, words}},
+		"the word false, if 2":   {"n8n-nodes-base.if", 2, written(`,"version":1`, "boolean", "true"), []string{words}, []string{words, `[]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test.run(t)
+		})
+	}
+}
+
+// n8n takes conditions without a version for its first, where "false" is true. So an
+// export says which one compares as the node does here.
+func TestExportedConditionsSayTheirVersion(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		kind    string
+		version any
+		old     bool
+		want    any
+	}{
+		"text":                       {kind: "string", want: 2},
+		"true or false":              {kind: "boolean", want: 2},
+		"number":                     {kind: "number", want: 3},
+		"number, saved before 0.2.0": {kind: "number", old: true, want: 2},
+		"number, as it was imported": {kind: "number", version: 1.0, want: 1.0},
+	} {
+		options := map[string]any{"caseSensitive": true}
+		if test.version != nil {
+			options["version"] = test.version
+		}
+		filter := map[string]any{"options": options, "conditions": []any{map[string]any{
+			"leftValue": "a", "rightValue": "b", "operator": map[string]any{"type": test.kind, "operation": "equals"}}}}
+		for _, node := range []workflow.Node{
+			{Type: "kilasflow.if", Parameters: map[string]any{"conditions": filter}},
+			{Type: "kilasflow.switch", Parameters: map[string]any{"rules": []any{map[string]any{"conditions": filter}}}},
+		} {
+			node.ID, node.Name, node.TypeVersion = "s", "S", workflow.V(1)
+			node.Settings = map[string]any{workflow.OldResultsSetting: test.old}
+			written, _ := exportOf(t, registry(t), node)
+			if rules, isSwitch := written.Parameters["rules"].(map[string]any); isSwitch {
+				written.Parameters = rules["values"].([]any)[0].(map[string]any)
+			}
+			got := written.Parameters["conditions"].(map[string]any)["options"].(map[string]any)["version"]
+			if got != test.want {
+				t.Errorf("%s, %s: version = %v, want %v", name, node.Type, got, test.want)
+			}
+		}
 	}
 }
 
@@ -532,7 +604,7 @@ func TestVersionOneValuesLeftAtTheirDefaults(t *testing.T) {
 
 // Every item leaves a Switch by the output it left by in n8n: one that matched
 // no rule by the output the node names, one of a Switch that works out the
-// number by that number, and a rule nobody filled in takes no other's wire.
+// number by that number, and a rule nobody filled in takes what reaches it.
 func TestSwitchOutputsStayWhereTheyAre(t *testing.T) {
 	t.Parallel()
 	items := `[{"id":0,"k":"a"},{"id":1,"k":"b"},{"id":2,"k":"c"}]`
@@ -552,7 +624,7 @@ func TestSwitchOutputsStayWhereTheyAre(t *testing.T) {
 		"by expression, version 1": {"n8n-nodes-base.switch", 1, `{"mode":"expression","output":"={{ $json.id }}"}`,
 			[]string{items}, []string{`[` + a + `]`, `[` + b + `]`, `[` + c + `]`, `[]`}},
 		"an empty rule": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[` + is("a") + `,` + nothing + `,` + is("c") + `]},"options":{}}`,
-			[]string{items}, []string{`[` + a + `]`, `[]`, `[` + c + `]`}},
+			[]string{items}, []string{`[` + a + `]`, `[` + b + `,` + c + `]`, `[]`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
