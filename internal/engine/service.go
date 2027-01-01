@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
@@ -263,8 +264,8 @@ type tenantQueueCounter interface {
 // Service claims queued execution records and persists their deterministic
 // runtime results. It is deliberately transport-independent.
 type Service struct {
-	// timezones is the zone of each workflow version a trigger asked about.
-	timezones *freshcache.Cache[string]
+	// timezones is TriggerContext of each workflow version a trigger asked about.
+	timezones *freshcache.Cache[expression.WorkflowContext]
 	// versions are the workflows that ran a moment ago, compiled.
 	versions *freshcache.Cache[fastVersion]
 
@@ -327,6 +328,8 @@ type Service struct {
 	settling chan struct{}
 	// largeWait is set while a wait takes its turn (see settleInTurn).
 	largeWait atomic.Bool
+	// endingWaits has room for the one that empties the wait of an ended run (see endLastWait).
+	endingWaits chan struct{}
 	// claimFailures says which failed looks for work are logged as errors.
 	claimFailures seldom
 	log           *slog.Logger
@@ -391,6 +394,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		unsavedGrace = DefaultUnsavedGrace
 	}
 	service := &Service{
+		endingWaits:       make(chan struct{}, 1),
 		metrics:           deps.Metrics,
 		log:               logger,
 		executionLogLevel: normalizeExecutionLogLevel(deps.ExecutionLogLevel),
@@ -415,7 +419,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		sweepInterval:     sweepInterval,
 		maxTimeout:        deps.MaxTimeout,
 		defaultTimezone:   strings.TrimSpace(deps.DefaultTimezone),
-		timezones:         freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		timezones:         freshcache.New[expression.WorkflowContext](timezoneCacheTime, timezoneCacheEntries),
 		versions: freshcache.New[fastVersion](fastCacheTime, fastCacheEntries).
 			Holding(deps.CompiledMemory, func(version fastVersion) int64 { return version.bytes }),
 		relayPrefix:            deps.RelayPrefix,
@@ -630,6 +634,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		}
 		service.logTerminal(claimedCtx, recovered, document.Name)
 		service.applySaving(claimedCtx, recovered, &document)
+		service.endLastWait(claimedCtx, recovered)
 		return true, nil
 	}
 	if record.Status == execution.StatusCancelling {
@@ -742,6 +747,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		}
 		return service.run(runCtx, record, document, admitted, resume, trace)
 	})
+	if record.LastWait = (execution.EndedWait{ID: trace.over, Left: trace.overTo}); resumeState != nil && trace.over == 0 {
+		defer service.endLastWait(claimedCtx, record)
+	}
 	// Before the run's context ends, which the writer writes under, and before
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
@@ -841,18 +849,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	}
 	finishedAt := time.Now().UTC()
 	if runErr != nil {
-		code := "execution.failed"
-		status := execution.StatusFailed
-		if errors.Is(runErr, context.Canceled) {
-			code = "execution.cancelled"
-			status = execution.StatusCancelled
-		}
-		for _, run := range result.NodeRuns {
-			if run.ErrorCode == "execution.timeout" {
-				code = "execution.timeout"
-				break
-			}
-		}
+		status, code := failureOf(result, runErr)
 		record.Status = status
 		record.Error = structuredError(code, runErr)
 		record.FinishedAt = &finishedAt
@@ -2523,6 +2520,7 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 		// was already cancelled marks nothing twice.
 		if firstTime {
 			service.applySaving(ctx, record, nil)
+			service.endLastWait(ctx, record)
 		}
 	}
 	return record, nil
@@ -2836,7 +2834,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
 	result, runErr := service.guarded(record, func() (Result, error) {
-		ctx := ctx
+		ctx := calledWithin(ctx)
 		if seconds, set := settingNumber(document.Settings[ExecutionTimeoutSetting]); set && seconds != 0 {
 			// Within the caller's budget, which is all that bounds one that sets none.
 			budget, cancel := service.runBudget(ctx, document)
@@ -3033,12 +3031,8 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 	finishedAt := time.Now().UTC()
 	record.FinishedAt = &finishedAt
 	if runErr != nil {
-		record.Status = execution.StatusFailed
-		record.Error = structuredError("execution.failed", runErr)
-		if errors.Is(runErr, context.Canceled) {
-			record.Status = execution.StatusCancelled
-			record.Error = structuredError("execution.cancelled", runErr)
-		}
+		status, code := failureOf(result, runErr)
+		record.Status, record.Error = status, structuredError(code, runErr)
 	} else {
 		defer saveLarge(ctx, 0, outputsText(result.Output))()
 		output, err := encoder.Outputs(result.Output)
@@ -3175,7 +3169,7 @@ const ExecutionTimeoutSetting = "executionTimeout"
 func (service *Service) runBudget(ctx context.Context, document workflow.Document) (context.Context, context.CancelFunc) {
 	seconds, found := settingNumber(document.Settings[ExecutionTimeoutSetting])
 	if !found || seconds == 0 {
-		return withBudget(withRunLimit(ctx, runLimit{most: service.defaultTimeout, byDefault: true}), service.defaultTimeout)
+		return withRunLimit(ctx, service.defaultTimeout, service.isHighest(service.defaultTimeout))
 	}
 	if seconds < 0 {
 		// No timeout at all, which is what n8n's default install runs with.
@@ -3184,11 +3178,10 @@ func (service *Service) runBudget(ctx context.Context, document workflow.Documen
 		return context.WithCancel(ctx)
 	}
 	budget := time.Duration(seconds * float64(time.Second))
-	capped := false
 	if service.maxTimeout > 0 && budget > service.maxTimeout {
-		budget, capped = service.maxTimeout, true
+		budget = service.maxTimeout
 	}
-	return withBudget(withRunLimit(ctx, runLimit{most: budget, capped: capped}), budget)
+	return withRunLimit(ctx, budget, service.isHighest(budget))
 }
 
 // staticDataFor is an execution's handle on its workflow's static data,

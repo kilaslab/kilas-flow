@@ -7,10 +7,12 @@
  */
 import type { TypeOptionsEditor } from './typeOptionsEditor';
 import type { TypeOptionsEditorLanguage } from './typeOptionsEditorLanguage';
+import type { TypeOptionsFieldNames } from './typeOptionsFieldNames';
 
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  fieldNames?: TypeOptionsFieldNames;
   jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;

@@ -88,6 +88,12 @@ column of the same name:
   could fill two. Map those manually.
 - A column with no field keeps its default, or its value on an update.
 
+Values that come as text, as from a CSV file or a form, are converted: `"2"` fills a number
+or integer column, `"true"` a boolean one, and an empty text leaves such a column or a date
+empty. The number 5 fills a `string` column as `5`. What can be read in two ways or loses
+something is refused: `"1.500"`, `"0812"`, or `"2.5"` for an integer. Conditions convert in the
+same way, but an empty text stays refused. The REST API converts nothing.
+
 When no field matches any column, the step fails and names the fields. When some match,
 the run succeeds and says which fields it did not save.
 
@@ -118,7 +124,7 @@ changes and deletes the rows at `/v1/<path>`. Nothing is live until you activate
 | `string` | Text. | A JSON string. |
 | `number` | A floating-point number. | A JSON number. |
 | `boolean` | `true` or `false`. | A JSON boolean. |
-| `date` | An instant in time. `datetime` is an alias. | An RFC 3339 string, read back in UTC. Without an offset it is UTC. |
+| `date` | An instant in time. `datetime` is an alias. | An RFC 3339 string, read back in UTC. See [below](#dates-without-an-offset) for one without an offset. |
 | `integer` | A whole number within ±(2^53 − 1). | A JSON number. `3.0` is accepted, `3.5` is refused. |
 | `decimal` | An exact decimal with at most 38 digits. | Send `"12.50"` or a number, and read back `"12.5"`. |
 | `dateOnly` | A calendar day, such as a birthday, with no time zone. | `"YYYY-MM-DD"`. |
@@ -126,6 +132,17 @@ changes and deletes the rows at `/v1/<path>`. Nothing is live until you activate
 | `json` | Any JSON document. | The document itself. |
 | `reference` | The id of a row in a data table of the same workspace. | A JSON number. |
 | `file` | One uploaded file. | The file's name, size and type. See [File columns](#file-columns). |
+
+### Dates without an offset
+
+`2026-02-01` and `2026-02-01 08:00` don't say which moment they are. In a `date` column:
+
+| Where | Read in |
+| --- | --- |
+| Data table node and agent tool | The workflow's time zone, in values and in conditions. Steps saved before 0.2.0 read UTC while *Results as before 0.2.0* is on in their **Settings**. |
+| Import in the editor | Your browser's time zone, the one the table shows dates in. |
+| Import over the API, the SDK or the CLI | UTC, or the zone you give in `timezone` (`--timezone` in the CLI). |
+| Rows and filters over the API | UTC. Send an offset: `2026-02-01T08:00:00+07:00`. |
 
 ## Rules for a column
 
@@ -221,6 +238,8 @@ The conditions are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isEm
 - A `file` column takes only `isEmpty` and `isNotEmpty`, and a `json` column no `gt`,
   `gte`, `lt` or `lte`. You cannot sort by either.
 - `integer`, `decimal`, `dateOnly` and `reference` columns take no `like` or `ilike`.
+- In a `date` column they match the date in UTC, written `2026-02-01 13:45:00.000`. So
+  `2026-02-01%` is that day.
 
 ### Read rows over the API
 
@@ -266,10 +285,14 @@ In a CSV:
 
 - The file is UTF-8 text (in Excel, save it as **CSV UTF-8**). Cells are separated by commas,
   or by semicolons or tabs when the header is.
+- The second of two columns called `phone` goes into the column `phone_1`. Without one the file is
+  refused.
 - An empty cell is `null`. In a `string` column it is empty text, unless the column is unique.
   In a required column it takes the default, or the row is refused when there is none.
 - A day is written `2026-12-31`, a reference is a row id, and a `json` cell is JSON
   text, such as `{"a":1}` or `"text"` with its quotes.
+- A date without an offset is UTC. Add `timezone=Asia/Jakarta` when the file was written in
+  that zone. This goes for JSON too.
 - A `file` cell must be empty. Upload the file to its row afterwards. This also goes for
   an exported file: empty its `file` cells before you import it.
 

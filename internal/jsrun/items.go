@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -18,6 +19,31 @@ type wireBinary struct {
 	MimeType      string `json:"mimeType,omitempty"`
 	FileExtension string `json:"fileExtension,omitempty"`
 	FileSize      int64  `json:"fileSize"`
+}
+
+// filesOfView is a node's files as its view has them: each different set of files
+// once, and for each item which of the sets it has, or -1. The rows of one
+// document have the same file, and there can be very many. shown are all the files
+// by ID.
+func filesOfView(items []map[string]workflow.BinaryRef) (files []map[string]wireBinary, of []int, shown map[string]workflow.BinaryRef) {
+	for index, refs := range items {
+		if len(refs) == 0 {
+			continue
+		}
+		if of == nil {
+			of, shown = slices.Repeat([]int{-1}, len(items)), map[string]workflow.BinaryRef{}
+		}
+		if index > 0 && maps.Equal(refs, items[index-1]) {
+			of[index] = of[index-1]
+			continue
+		}
+		entry := make(map[string]wireBinary, len(refs))
+		for property, ref := range refs {
+			entry[property], shown[ref.ID] = fileOfRef(ref), ref
+		}
+		of[index], files = len(files), append(files, entry)
+	}
+	return files, of, shown
 }
 
 // wireInput is an input item as it crosses into the VM.

@@ -171,7 +171,7 @@ the first 20 problems the server listed, each with its place:
 
 ```text
 kilasflow: workflow validation failed; fix what the message names and run it again; …
-  connection c1 (body/connections/0): connection must reference declared source and target ports
+  connection c1 (body/connections/0): connection must reference declared source and target ports; node "Call API" has no input "nope", only "main"
   node call (body/nodes/1/parameters/url): node "call": url is required
 ```
 
@@ -286,7 +286,7 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 | Needs | Commands |
 | --- | --- |
 | `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
-| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `import-n8n`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
@@ -327,6 +327,7 @@ kilasflow workflow list --limit 20 --json
 kilasflow workflow list --tag billing --json
 kilasflow workflow list --name orders --json
 kilasflow workflow list --active false --quiet
+kilasflow workflow list --metadata folder=billing --json
 
 # The workflow with its newest document
 kilasflow workflow get "$WORKFLOW_ID"
@@ -370,6 +371,7 @@ kilasflow workflow restore "$WORKFLOW_ID" "$VERSION_ID" --reason "bad mapping"
 
 # Make the latest revision the live one, or any revision you name
 kilasflow workflow activate "$WORKFLOW_ID" --yes
+kilasflow workflow activate "$WORKFLOW_ID" --base-version "$VERSION_ID" --yes   # exit 5: a newer revision exists
 kilasflow workflow publish "$WORKFLOW_ID" "$VERSION_ID" --reason "roll back" --yes
 
 # Who published what, with the reasons
@@ -388,6 +390,8 @@ kilasflow workflow delete "$WORKFLOW_ID" --yes
 kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 ```
 
+- `activate` puts live whatever is latest, which can be a draft somebody is editing. With
+  `--base-version` it stops when that is not the revision you looked at.
 - `publish` also activates a workflow that was off. Use it to roll back.
 - A webhook's address stays the same, so you can hand it out early. It answers `404` until
   the workflow is active.
@@ -397,9 +401,14 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 
 ### Import and export n8n workflows
 
+With `--dir`, a file that can't be imported doesn't stop the others. The command then fails,
+`data.imported` lists what was saved, and `data.failed` each other file and why. Import only
+those again.
+
 ```bash
 kilasflow workflow import --file n8n.json --yes --quiet
 kilasflow workflow import --dir exports/ --yes
+kilasflow workflow import --file n8n.json --name "Orders from n8n" --yes --quiet
 
 # A whole n8n export: first the report, then the import, with the calls connected
 kilasflow workflow import-all --file export.json --preview
@@ -418,6 +427,8 @@ kilasflow workflow export --all --out-dir backup/
 
 - `import` takes the file n8n wrote, as it is. The answer has the saved workflow, its
   webhook addresses and `unsupported`, the parts that did not come over.
+- `--workflow n8nId=workflowId`, on `import` and `convert`, points an Execute Workflow node
+  at the KilasFlow workflow that took the place of the n8n one. Repeat it for each.
 - `--dir` imports every `.json` in name order and stops at the first one the server refuses.
 - `export --out` writes a file that n8n's **Import from File** reads. What n8n cannot hold
   is in the envelope under `lossy`, or on stderr with `--out -`. `--all` names the files by
@@ -439,8 +450,6 @@ kilasflow workflow set-metadata "$WORKFLOW_ID" --metadata '{"folder":"billing"}'
 
 - `run-draft` takes the flags of [`run`](#kilasflow-run) except `--revision` and
   `--idempotency-key`. It needs both `workflow:write` and `workflow:run`.
-  `--destination-node` stops after that node, and `--destination-mode exclusive` before it.
-  `--test` marks a [test run](/guides/test-runs/).
 - `set-metadata` removes every key you leave out, and `{}` clears them all. It needs a
   tenant-wide key.
 
@@ -456,6 +465,9 @@ kilasflow run "$WORKFLOW_ID" --input-file payload.json --wait --quiet
 # One revision, instead of the latest saved one
 kilasflow run "$WORKFLOW_ID" --revision "$VERSION_ID"
 
+# Only up to one node, as a test run
+kilasflow run "$WORKFLOW_ID" --destination-node set --test
+
 # Safe to repeat: the second call returns the first run
 kilasflow run "$WORKFLOW_ID" --idempotency-key order-42
 kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
@@ -464,6 +476,8 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
 - `run` uses the latest **saved** revision, also when an older one is active.
 - `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`. The JSON is one object, the
   item the run starts with: a list, a text or a number exits 2.
+- `--destination-node` stops after that node, and `--destination-mode exclusive` before it.
+  `--test` marks a [test run](/guides/test-runs/).
 - Without `--wait` the command returns as soon as the server accepts the run.
 - With `--wait`, a run that succeeded exits 0 with its record in `data`. One that failed or
   was cancelled exits 1 with `execution_failed`, and `error.message` names the first node
@@ -478,9 +492,14 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
 ```bash
 # Also --trigger, --started-after and --started-before (RFC 3339)
 kilasflow exec list --workflow "$WORKFLOW_ID" --status failed --limit 10
+kilasflow exec list --custom-data order=42
 
 # The record, with every node's input, output and error
 kilasflow exec get "$EXECUTION_ID"
+
+# The steps without their data, or with at most so many bytes of it
+kilasflow exec get "$EXECUTION_ID" --no-data
+kilasflow exec get "$EXECUTION_ID" --max-data 65536
 
 kilasflow exec cancel "$EXECUTION_ID"
 
@@ -563,6 +582,7 @@ kilasflow node list --json                           # every definition, over 1 
 kilasflow node describe kilasflow.httpRequest
 kilasflow node describe httpRequest                  # the short name works too
 kilasflow node describe n8n-nodes-base.httpRequest   # and the n8n name
+kilasflow node describe set --version 1              # an older version, as a saved node may have
 kilasflow node describe htpRequst                    # exit 4: the message suggests the closest names
 
 # The choices of a dropdown field
@@ -609,6 +629,10 @@ kilasflow credential update "$CREDENTIAL_ID" --file credential.json --yes
 # Test fields without storing them
 kilasflow credential test-payload httpHeaderAuth --file credential-fields.json
 
+# Bring the credentials of an n8n server along
+kilasflow credential import-n8n --file credentials.json --preview
+kilasflow credential import-n8n --file credentials.json --yes
+
 kilasflow credential delete "$CREDENTIAL_ID" --yes
 kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --yes   # exit 5: a workflow uses it
 kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --force --yes
@@ -627,6 +651,9 @@ kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --force --yes
 - `test-payload` reads `{fields, credentialId?, allowedDomains?}`. With `credentialId`, a
   placeholder stands for that credential's stored value.
 - `credential get` lists the workflows that use it under `usedBy`.
+- `import-n8n` takes [the decrypted export of n8n](/guides/n8n-migration/#bring-the-credentials). It
+  prints names and types, never a value, and leaves alone what is here under the same name and
+  type. There is no tool for it over MCP: a person runs it.
 - An OAuth credential is connected in the editor, where a person presses **Connect**.
 
 ## `kilasflow datastore`
@@ -658,6 +685,7 @@ kilasflow datastore rows import "$DATASTORE_ID" --file orders.csv
 kilasflow datastore rows import-status "$DATASTORE_ID" "$IMPORT_ID"
 kilasflow datastore export "$DATASTORE_ID" > rows.csv
 kilasflow datastore export "$DATASTORE_ID" --out rows.csv --json
+kilasflow datastore export "$DATASTORE_ID" --system-columns > rows.csv   # with id, createdAt and updatedAt
 ```
 
 - `--where column=value` means equal, and repeats. All must match, or any with
@@ -674,6 +702,8 @@ kilasflow datastore export "$DATASTORE_ID" --out rows.csv --json
 - `rows import` reads CSV with a header, a JSON array, or one JSON row per line. It goes by
   the file's extension, or `--format csv|json|ndjson`. Standard input is read as JSON. One
   bad row and nothing is imported.
+- `--timezone Asia/Jakarta` is the zone of dates in the file that have no offset. It is UTC
+  without it.
 - `--upsert-on <column>` updates the row with the same value in that unique column. Over 5
   MiB an import needs `--async`, which answers with a job for `import-status`.
 
@@ -681,6 +711,7 @@ kilasflow datastore export "$DATASTORE_ID" --out rows.csv --json
 
 ```bash
 kilasflow datastore create orders --yes --quiet
+kilasflow datastore create customers --columns '[{"name":"email","type":"string","required":true,"unique":true}]' --yes --quiet
 kilasflow datastore rename "$DATASTORE_ID" orders-2026 --yes
 
 kilasflow datastore columns add "$DATASTORE_ID" note --type string --yes
@@ -698,6 +729,8 @@ kilasflow datastore clear "$DATASTORE_ID" --yes
 kilasflow datastore delete "$DATASTORE_ID" --yes
 ```
 
+- `--columns` takes a JSON array, or `@<file>`. A column has a `name` and a `type`, and may
+  have `required`, `unique`, `default`, `options`, `references` and `accept`.
 - A column's `--type` is `string`, `number`, `integer`, `decimal`, `boolean`, `date`,
   `dateOnly`, `options`, `json`, `reference` or `file`.
 - `--unique`, `--required` and `--default <json>` describe the column. An `options` column
@@ -811,8 +844,8 @@ kilasflow api-key revoke "$KEY_ID" --yes
 ```
 
 - **A key without `--scope` can do everything in the tenant.** The [scopes](/operate/tenants/#scoped-api-keys)
-  are `workflow:read`, `workflow:write`, `workflow:run`, `datastore:read` and
-  `datastore:write`.
+  are `workflow:read`, `workflow:write`, `workflow:run`, `workflow:activate`,
+  `datastore:read` and `datastore:write`.
 - The key is shown once, as `token`. For every command that makes a key, `--quiet` prints
   the key and not its id.
 - `revoke` works at once and cannot be undone.
@@ -1035,9 +1068,11 @@ kilasflow mcp serve --tools agent   # only the tools an agent needs to build and
   `--timeout` is the limit for one call.
 - `serve`, `mcp serve`, `auth login`, `pack install` and `pack uninstall` are not tools. A
   person runs them.
-- **`--tools agent`** offers 23 tools instead of all of them, for an agent that hands work
+- **`--tools agent`** offers 29 tools instead of all of them, for an agent that hands work
   over rather than runs the server. Their lists and texts from a run are cut short, and
   `meta.open` is the page of the editor that shows the workflow or the run.
+- [The server's own `/mcp`](/guides/connect-an-ai-agent/) offers the same 29, and with
+  `?tools=all` every command that a key with scopes may run.
 - It speaks protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`, with
   tools only: no resources, prompts or sampling.
 - `readOnlyHint` marks a tool that only reads, and `destructiveHint` one that destroys,

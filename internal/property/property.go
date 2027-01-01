@@ -345,6 +345,35 @@ type TypeOptions struct {
 	// compares in the column's own type. Empty means the whole vocabulary,
 	// listed by each row's type.
 	Operations []string `json:"operations,omitempty"`
+	// FieldNames says that a string field holds the names of fields and not their
+	// values: "one" is a single name, "list" is several with commas between them.
+	// A field dragged into such a box in the editor puts in its name, such as id,
+	// where any other box gets {{ $json.id }}.
+	FieldNames FieldNames `json:"fieldNames,omitempty" enum:"one,list"`
+}
+
+// FieldNames is how many names of fields a string field holds.
+type FieldNames string
+
+// A field holds one name, or a list with commas between the names.
+const (
+	FieldNamesOne  FieldNames = "one"
+	FieldNamesList FieldNames = "list"
+)
+
+// ValidateFieldNames checks that only a plain text field says it holds the names
+// of fields.
+func ValidateFieldNames(kind Kind, options *TypeOptions) error {
+	if options == nil || options.FieldNames == "" {
+		return nil
+	}
+	if options.FieldNames != FieldNamesOne && options.FieldNames != FieldNamesList {
+		return fmt.Errorf("unknown fieldNames %q; use %q or %q", options.FieldNames, FieldNamesOne, FieldNamesList)
+	}
+	if kind != KindString || options.Editor != "" {
+		return fmt.Errorf("only a string field without an editor of its own may hold the names of fields")
+	}
+	return nil
 }
 
 // Editor names a dedicated editor a string field asks for.

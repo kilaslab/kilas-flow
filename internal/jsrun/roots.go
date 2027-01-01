@@ -3,6 +3,8 @@ package jsrun
 import (
 	"context"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Roots are what a body's globals read beyond its own input items: the
@@ -69,6 +71,9 @@ type ExecutionInfo struct {
 type NodeView struct {
 	// Items are the JSON of every item the node produced.
 	Items []map[string]any `json:"items"`
+	// Files are the files of each of Items, or nil when none has one. The code
+	// gets what it gets of its input's files, and may pass them on like those.
+	Files []map[string]workflow.BinaryRef `json:"-"`
 	// Params are the node's own parameters, backing .params.
 	Params map[string]any `json:"params"`
 	// Outputs are how many of Items each output produced, in output order,
@@ -86,8 +91,9 @@ type NodeView struct {
 // Host answers what a job's code asks of the server while it runs. In a
 // worker process its answers come over the pipe from the server.
 type Host struct {
-	// Node returns a node's NodeView as JSON, or false when it has not run.
-	Node func(name string) (string, bool)
+	// Node returns a node's NodeView as JSON with the IDs of the files in it, or
+	// false when it has not run.
+	Node func(name string) (view string, fileIDs []string, found bool)
 	// Weigh is about how much memory that takes, here and in the code's hands.
 	// Only the server's host has it.
 	Weigh func(name string) int64
@@ -108,8 +114,8 @@ type Host struct {
 
 // host is what the roots call back into the server for while the code runs.
 type host struct {
-	// node returns a node's view as JSON, or false when it has not run.
-	node func(name string) (string, bool)
+	// node is Host.Node.
+	node func(name string) (view string, fileIDs []string, found bool)
 	// pair is Roots.Pair.
 	pair func(name string, index int) (int, string)
 	// staticData is Host.StaticData, and call is Host.Call.

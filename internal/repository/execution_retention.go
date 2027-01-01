@@ -70,7 +70,8 @@ func (store *GORMExecutionStore) PruneExpired(
 	// Fixed once for the whole sweep rather than recomputed per batch, so a
 	// long sweep cannot chase a moving cutoff and never terminate.
 	expired := expiredBefore(time.Now().UTC().Add(-policy.MaxAge))
-	return store.sweepExecutions(ctx, policy.BatchSize, expired, expiredOrder, discard)
+	swept, err := store.sweepExecutions(ctx, store.executionPace(policy.BatchSize), expired, expiredOrder, discard)
+	return swept.Executions, err
 }
 
 const expiredOrder = "finished_at ASC, id ASC"
@@ -111,8 +112,8 @@ func (store *GORMExecutionStore) PruneBeyond(
 		if len(oldest) == 0 {
 			continue
 		}
-		pruned, err := store.sweepExecutions(ctx, 0, olderThan(tenant, oldest[0], ended), "started_at ASC, id ASC", discard)
-		total += pruned
+		swept, err := store.sweepExecutions(ctx, store.executionPace(0), olderThan(tenant, oldest[0], ended), "started_at ASC, id ASC", discard)
+		total += swept.Executions
 		if err != nil {
 			return total, err
 		}
@@ -150,21 +151,13 @@ func expiredBefore(cutoff time.Time) func(*gorm.DB) *gorm.DB {
 // run that is queued, on a worker, or being cancelled.
 func (store *GORMExecutionStore) sweepExecutions(
 	ctx context.Context,
-	batch int,
+	pace *sweepPace,
 	due func(*gorm.DB) *gorm.DB,
 	order string,
 	discard func(tenantID, executionID string) error,
-) (int, error) {
-	if batch <= 0 {
-		batch = DefaultExecutionPruneBatch
-	}
-	pace := newSweepPace(store.db, batch)
-	if !pace.free {
-		// A run has rows in five tables, and none of their indexes may be in the
-		// cache yet. Where they are, the batches double.
-		pace.batch = 1
-	}
-	total := 0
+) (TenantPurgeResult, error) {
+	var total TenantPurgeResult
+	var others othersSweep[string]
 	for {
 		// Between batches rather than inside one: a shutdown stops the sweep at
 		// a transaction boundary instead of aborting one half-done.
@@ -188,9 +181,9 @@ func (store *GORMExecutionStore) sweepExecutions(
 			ids = append(ids, candidate.ID)
 		}
 		began := time.Now()
-		taken, err := store.readAhead(ctx, ids)
+		taken, err := readAhead(store.db.WithContext(ctx), executionData, ids)
 		if err != nil {
-			return total, err
+			return total, fmt.Errorf("read the executions to delete: %w", err)
 		}
 		reading := time.Since(began)
 
@@ -206,18 +199,22 @@ func (store *GORMExecutionStore) sweepExecutions(
 		if err != nil {
 			return total, err
 		}
-		total += removed
-
-		// A batch that removed nothing means another process got there first,
-		// and looping would re-read the same rows for ever. The next sweep
-		// picks up whatever it left.
-		if removed == 0 || taken == len(candidates) && len(candidates) < wanted {
+		total.add(removed)
+		if others.stuck(removed.Executions == 0, ids[0]) || taken == len(candidates) && len(candidates) < wanted {
 			return total, nil
 		}
 		if err := rest(ctx, pace.after(taken, held, reading)); err != nil {
 			return total, err
 		}
 	}
+}
+
+// executionPace is that of a sweep that takes up to batch executions at a time.
+func (store *GORMExecutionStore) executionPace(batch int) *sweepPace {
+	if batch <= 0 {
+		batch = DefaultExecutionPruneBatch
+	}
+	return newDataPace(store.db, batch)
 }
 
 // sweptExecution is one candidate for deletion, carrying the tenant that owns

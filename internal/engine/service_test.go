@@ -358,7 +358,7 @@ func TestServicePersistsFailedNodeRunWhenItsConfiguredTimeoutExpires(t *testing.
 	}
 	// The error names the limit that ended the step and where to raise it; it
 	// used to read only "context deadline exceeded".
-	if got := string(persisted.NodeRuns[1].Error); !strings.Contains(got, "Timeout of 10ms; raise Timeout in the step's settings") {
+	if got := string(persisted.NodeRuns[1].Error); !strings.Contains(got, "Timeout of 0.01 seconds. Raise Timeout in the node's Settings") {
 		t.Errorf("slow node error = %s, want it to name the step's Timeout", got)
 	}
 
@@ -394,8 +394,8 @@ func TestServicePersistsFailedNodeRunWhenItsConfiguredTimeoutExpires(t *testing.
 		t.Fatalf("Get(unlimited) error = %v", err)
 	}
 	if got := string(persisted.NodeRuns[len(persisted.NodeRuns)-1].Error); !jsonContains(got, `{"code":"execution.timeout"}`) ||
-		!strings.Contains(got, "the server's default of 1s; set a longer Timeout in the workflow's settings") {
-		t.Errorf("slow node error without a step timeout = %s, want execution.timeout naming the server's default", got)
+		!strings.Contains(got, "longer than its limit of 1 second. Raise Execution timeout in Workflow settings") {
+		t.Errorf("slow node error without a step timeout = %s, want execution.timeout and where to raise it", got)
 	}
 }
 

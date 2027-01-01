@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -158,6 +159,10 @@ func finiteNumber(column string, value float64) (any, error) {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return nil, fmt.Errorf("datastore: column %q is a number, got %v", column, value)
 	}
+	if value == 0 {
+		// PostgreSQL keeps the sign of -0 and SQLite does not.
+		return 0.0, nil
+	}
 	return value, nil
 }
 
@@ -300,7 +305,23 @@ var dateLayouts = []string{
 	"2006-01-02 15:04:05.999999999",
 	"2006-01-02 15:04:05",
 	"2006-01-02T15:04:05",
+	"2006-01-02 15:04",
+	"2006-01-02T15:04",
 	"2006-01-02",
+}
+
+// ReadDate reads a date in the forms that a date column takes. One without an offset is
+// read in the zone given, or in UTC as a column by itself does.
+func ReadDate(text string, zone *time.Location) (time.Time, error) {
+	if zone == nil {
+		zone = time.UTC
+	}
+	for _, layout := range dateLayouts {
+		if got, err := time.ParseInLocation(layout, text, zone); err == nil {
+			return got, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("%q is not a date", text)
 }
 
 func parseDateValue(column, raw string) (time.Time, error) {
@@ -312,12 +333,11 @@ func parseDateValue(column, raw string) (time.Time, error) {
 }
 
 func parseDateText(column, raw string) (time.Time, error) {
-	for _, layout := range dateLayouts {
-		if got, err := time.Parse(layout, raw); err == nil {
-			return got, nil
-		}
+	got, err := ReadDate(raw, time.UTC)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
 	}
-	return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
+	return got, nil
 }
 
 // inJSONYears reports whether a time can be written as JSON, which has four
@@ -342,9 +362,12 @@ func storableDate(column string, t time.Time) (time.Time, error) {
 // columns before any SQL is composed. Unknown names and reserved system
 // names are errors; matching is case-insensitive and the catalogue's
 // canonical spelling is what gets quoted and bound.
+//
+// The names go in order, so that a row with several faults names the same one each time.
 func canonicalValues(cols []ColumnDef, values map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(values))
-	for key, value := range values {
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		value := values[key]
 		var match *ColumnDef
 		for i := range cols {
 			if strings.EqualFold(cols[i].Name, key) {

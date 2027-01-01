@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -260,5 +261,47 @@ func TestARunExecutesOnlyTheRevisionThatWasChecked(t *testing.T) {
 	}
 	if edits != 2 {
 		t.Errorf("%d edits came in between, want 2", edits)
+	}
+}
+
+// The editor saves by itself while a person types. An agent that names the
+// revision it tested never puts such a draft live, and its save never lands on
+// top of one.
+func TestAnActivationHeldToTheRevisionTheCallerLookedAt(t *testing.T) {
+	server, keys := commandsAPI(t, node.AvailabilityRules{})
+	owner := keys["owner"]
+	agent := mintScopedKey(t, server, owner, "agent", map[string]any{"scopes": []string{"workflow:write", "workflow:activate"}})
+
+	for who, key := range map[string]string{"an agent token": agent, "the owner": owner} {
+		t.Run(who, func(t *testing.T) {
+			id := server.createWorkflowAs(t, agent, "The agent's")
+			path := "/api/v1/workflows/" + id
+			activate := func(base string) (int, string) {
+				request := httptest.NewRequest(http.MethodPost, path+"/activate", nil)
+				request.Header.Set("Authorization", "Bearer "+key)
+				request.Header.Set("If-Match", base)
+				answer := httptest.NewRecorder()
+				server.handler.ServeHTTP(answer, request)
+				return answer.Code, answer.Body.String()
+			}
+
+			tested := activationStateOf(t, server, owner, id).latest
+			if code, body := activate(tested); code != http.StatusOK {
+				t.Fatalf("activate the latest = %d %s, want 200", code, body)
+			}
+			server.callJSON(t, http.MethodPut, path, owner, workflowDraft(documentReferencing("Half an edit")), http.StatusOK)
+			draft := activationStateOf(t, server, owner, id).latest
+
+			code, body := activate(tested)
+			if code != http.StatusConflict || !strings.Contains(body, tested) || !strings.Contains(body, draft) {
+				t.Errorf("activate after somebody saved = %d %s, want 409 naming both revisions", code, body)
+			}
+			if state := activationStateOf(t, server, owner, id); !state.active || state.pinned != tested {
+				t.Errorf("after the conflict = %+v, want %s still live", state, tested)
+			}
+			if code, body := activate(draft); code != http.StatusOK {
+				t.Errorf("activate the new latest = %d %s, want 200", code, body)
+			}
+		})
 	}
 }

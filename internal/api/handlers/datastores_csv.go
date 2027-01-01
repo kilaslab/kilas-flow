@@ -22,6 +22,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 )
 
 // csvImportMaxBodyBytes is the explicit ceiling on a CSV import upload. Huma
@@ -40,20 +41,6 @@ const csvExportPageSize = 100
 // millisecond precision. The row store parses it back through RFC3339Nano,
 // so an export re-imports to the same instant.
 const csvTimestampLayout = "2006-01-02T15:04:05.000Z07:00"
-
-// csvDateLayouts mirrors the row store's accepted date spellings, so a cell
-// the import refuses is one the store would refuse too. Validation happens
-// once here and a time.Time flows into Insert, so the two parses can never
-// disagree about the same text.
-var csvDateLayouts = []string{
-	time.RFC3339Nano,
-	"2006-01-02 15:04:05.999999999Z07:00",
-	"2006-01-02T15:04:05.999999999Z07:00",
-	"2006-01-02 15:04:05.999999999",
-	"2006-01-02 15:04:05",
-	"2006-01-02T15:04:05",
-	"2006-01-02",
-}
 
 // csvReservedColumns mirrors the row store's reservation: id, createdAt and
 // updatedAt are physical system columns and dryRunState is wire-only, all
@@ -117,6 +104,9 @@ type importDatastoreRowsInput struct {
 	// a re-run of the same file, or a migration that keeps the old system's
 	// external id in a unique column, updates rows instead of repeating them.
 	UpsertOn string `query:"upsertOn" doc:"A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once"`
+	// Timezone says what a date without an offset means: a spreadsheet writes the
+	// clock of whoever filled it in.
+	Timezone string `query:"timezone" example:"Asia/Jakarta" doc:"The IANA time zone of a date that has no offset, such as 2026-02-01 08:00. UTC when left out. A date with an offset keeps it"`
 	// Async answers before any row is written, with a job to poll. It is how
 	// a file past the synchronous size limit is imported at all.
 	Async bool `query:"async" doc:"Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB"`
@@ -319,6 +309,10 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 		return nil, huma.Error413RequestEntityTooLarge(fmt.Sprintf(
 			"a synchronous import takes at most %d bytes; send this file with async=true, which takes up to %d", csvImportMaxBodyBytes, importAsyncMaxBodyBytes))
 	}
+	zone, err := datetime.Zone(input.Timezone)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
 	tenant := handler.tenants.Resolve(ctx).ID
 	definition, err := handler.store.GetDatastore(ctx, tenant, input.ID)
 	if err != nil {
@@ -329,7 +323,7 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 		return nil, handler.problem(ctx, err)
 	}
 	file := importFile{
-		format: format, body: input.RawBody, columns: definition.Columns,
+		format: format, body: input.RawBody, columns: definition.Columns, zone: zone,
 		maxValueBytes: limits.MaxValueBytes, maxRecords: limits.MaxRowsPerDatastore,
 	}
 	var key datastore.ColumnDef
@@ -740,7 +734,7 @@ func csvImportReader(body []byte) *csv.Reader {
 // importFile.each does. Structural failures (no header, a reserved or unknown
 // column) are errors. A record's own failures are issues, so the caller reports
 // every bad row in one answer instead of the first.
-func eachCSVRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, each eachImportRow) (skipped int, err error) {
+func eachCSVRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, zone *time.Location, each eachImportRow) (skipped int, err error) {
 	reader := csvImportReader(body)
 	header, err := reader.Read()
 	if err != nil {
@@ -750,8 +744,11 @@ func eachCSVRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecor
 		return 0, fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
 	}
 	targets := make([]datastore.ColumnDef, len(header))
-	seen := map[string]string{}
-	for index, cell := range header {
+	seen := map[string]bool{}
+	// One cell more than the table has columns is refused below at the latest, so a
+	// header of millions of cells needs no names after it.
+	names := csvColumnNames(header[:min(len(header), len(cols)+1)])
+	for index, cell := range names {
 		if cell == "" {
 			return 0, fmt.Errorf("csv import header column %d is empty: every header cell must name a column", index+1)
 		}
@@ -765,21 +762,20 @@ func eachCSVRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecor
 				break
 			}
 		}
+		if match == nil && cell != header[index] {
+			return 0, fmt.Errorf("csv import header names column %q twice, and the table has no column %q for the second: remove it from the file, or add that column to the table", header[index], cell)
+		}
 		if match == nil {
 			return 0, fmt.Errorf("csv import header names unknown column %q", cell)
 		}
-		lowered := strings.ToLower(match.Name)
-		if first, dup := seen[lowered]; dup {
-			return 0, fmt.Errorf("csv import header names column %q twice (as %q and %q): one header cell per column", match.Name, first, cell)
-		}
-		seen[lowered] = cell
+		seen[strings.ToLower(match.Name)] = true
 		targets[index] = *match
 	}
 	for _, col := range cols {
 		// A required column the file does not carry leaves every row empty
 		// there unless the column has a default, which is a fault of the
 		// file's shape, not of any one row.
-		if _, carried := seen[strings.ToLower(col.Name)]; !carried && col.Required && col.Default == nil {
+		if !seen[strings.ToLower(col.Name)] && col.Required && col.Default == nil {
 			return 0, fmt.Errorf("csv import header does not name required column %q: every row needs a value in it", col.Name)
 		}
 	}
@@ -812,18 +808,38 @@ func eachCSVRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecor
 		if records++; records > maxRecords {
 			return 0, tooManyImportRecords(maxRecords)
 		}
-		values, issue := csvDecodeRecord(line, record, header, targets, maxValueBytes)
+		values, issue := csvDecodeRecord(line, record, names, targets, maxValueBytes, zone)
 		if err := each(line, values, issue); err != nil {
 			return 0, err
 		}
 	}
 }
 
+// csvColumnNames are the columns that a header names. The second of two that are called a
+// is a_1, as Extract From File names it. Upper and lower case are the same to a table.
+func csvColumnNames(header []string) []string {
+	names, taken := make([]string, len(header)), map[string]bool{}
+	for _, cell := range header {
+		taken[strings.ToLower(cell)] = true
+	}
+	used := map[string]bool{}
+	for index, cell := range header {
+		names[index] = cell
+		for count := 1; cell != "" && used[strings.ToLower(names[index])]; count++ {
+			if name := fmt.Sprintf("%s_%d", cell, count); !taken[strings.ToLower(name)] {
+				names[index] = name
+			}
+		}
+		used[strings.ToLower(names[index])] = true
+	}
+	return names
+}
+
 // csvDecodeRecord validates one record against the header. A short record
 // blames its first missing column, a long one the surplus, and a wrongly
 // typed cell its own column — so every issue names the column a person must
 // fix.
-func csvDecodeRecord(line int, record, header []string, targets []datastore.ColumnDef, maxValueBytes int) (map[string]any, *CSVImportIssue) {
+func csvDecodeRecord(line int, record, header []string, targets []datastore.ColumnDef, maxValueBytes int, zone *time.Location) (map[string]any, *CSVImportIssue) {
 	fail := func(column, reason string) (map[string]any, *CSVImportIssue) {
 		return nil, &CSVImportIssue{Line: line, Column: column, Severity: "blocking", Reason: reason}
 	}
@@ -855,6 +871,14 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 			values[column.Name] = cell
 			continue
 		}
+		if column.Type == datastore.ColumnOptions && cell != "" {
+			// An option may begin or end with a space, and two may differ in
+			// nothing else, so the cell as it is comes first.
+			if bound, err := datastore.CoerceValue(column, cell); err == nil {
+				values[column.Name] = bound
+				continue
+			}
+		}
 		text := strings.TrimSpace(cell)
 		if text == "" {
 			// The cell holds nothing. A row that is there says so, or an
@@ -884,7 +908,7 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 			}
 			values[column.Name] = parsed
 		case datastore.ColumnDate:
-			parsed, err := csvParseDate(text)
+			parsed, err := datastore.ReadDate(text, zone)
 			if err != nil {
 				return fail(column.Name, fmt.Sprintf("value %q is not a date", cell))
 			}
@@ -975,15 +999,6 @@ func csvParseBool(text string) (bool, bool) {
 	default:
 		return false, false
 	}
-}
-
-func csvParseDate(text string) (time.Time, error) {
-	for _, layout := range csvDateLayouts {
-		if parsed, err := time.Parse(layout, text); err == nil {
-			return parsed.UTC(), nil
-		}
-	}
-	return time.Time{}, errors.New("not a date")
 }
 
 // csvParseDetail flattens a csv.ParseError to its bare message: the callers

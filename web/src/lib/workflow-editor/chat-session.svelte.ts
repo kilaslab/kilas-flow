@@ -4,7 +4,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { chatInputOfRun, chatReplyFromExecution, chatReplyTooLate, chatResponderReplies, chatTurnsOfRun, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatSendPayload, type ChatTurn } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import type { ChatKeeper } from './chat-kept';
-import { reduceChatStream, toolStepsOfRun, type ChatToolStep } from './chat-stream';
+import { reduceChatStream, settledTools, toolStepsOfRun, type ChatToolStep } from './chat-stream';
 import { isTerminalStatus, startsOver, type ExecutionEvent } from './event-stream.svelte';
 import { hasStatus } from './save-feedback';
 import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from './validation';
@@ -305,7 +305,7 @@ export class ChatSession {
 				this.#setWaiting({ executionId: execution.id, question, ...(execution.resumeAt ? { until: execution.resumeAt } : {}) });
 			}
 			if (unfinished) this.#showRun(replies, chatInput, execution);
-			else this.#show(replies, chatInput, execution, reduceChatStream(this.liveEvents).tools, seconds);
+			else this.#show(replies, chatInput, execution, settledTools(reduceChatStream(this.liveEvents).tools, execution), seconds);
 		} catch (error) {
 			// Refused for who sent it, before the run was touched (an embed
 			// session whose token ran out, until its host sends the next one):

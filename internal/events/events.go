@@ -218,6 +218,8 @@ type Subscription struct {
 	// truncated is set once, at Subscribe: the retained history no longer
 	// reached back to the requested id, so the replay starts after a gap.
 	truncated bool
+	// blank is set once, at Subscribe: nothing of the execution was held here.
+	blank bool
 }
 
 // NewBroker creates an in-process broker.
@@ -477,6 +479,7 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 	if !found {
 		current = broker.open(key)
 	}
+	subscription.blank = len(current.history) == 0
 	// IDs count within one process. A resume point past the last one issued
 	// here was issued by an earlier process — the server restarted while the
 	// client held it, as a run paused on a chat question can — so every
@@ -558,6 +561,11 @@ func (subscription *Subscription) Truncated() bool {
 	defer subscription.mu.Unlock()
 	return subscription.truncated
 }
+
+// Blank reports whether nothing of the execution was held here when the subscription
+// opened: it has published nothing yet, or the process started since, or the history
+// of a quiet run was let go.
+func (subscription *Subscription) Blank() bool { return subscription.blank }
 
 // Close detaches the subscription and closes its channel. It is safe to call
 // more than once, which matters because both the reader and Forget may close.
