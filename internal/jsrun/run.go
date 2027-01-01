@@ -42,7 +42,7 @@ func (runner *Runner) Prepare(task Task) (Job, Host, error) {
 	}
 	job := Job{
 		Source: task.Source, Mode: task.Mode.orDefault(), Limits: limits, Input: input, Roots: task.Roots,
-		ContinueOnItemError: task.ContinueOnItemError, Count: len(task.Items),
+		ContinueOnItemError: task.ContinueOnItemError, LooseDates: task.LooseDates, Count: len(task.Items),
 		Origins: make([]*workflow.PairedItem, len(task.Items)), Files: map[string]workflow.BinaryRef{},
 		ledger: newLedger(),
 	}
@@ -111,6 +111,7 @@ func (runner *Runner) Execute(ctx context.Context, job Job, answers Host) (execu
 	if runner.afterRun != nil {
 		defer runner.afterRun(v)
 	}
+	v.rt.SetLooseDates(job.LooseDates)
 	v.onInterrupt = runner.onInterrupt
 	defer func() { executed.HelperCalls = v.helperCalls }()
 	defer heapWatchdog.enter(runner.heapCeiling, v.interrupt)()
@@ -131,7 +132,7 @@ func (runner *Runner) Execute(ctx context.Context, job Job, answers Host) (execu
 	}
 	clock := newClock(limits.Timeout, func() { v.interrupt(timedOut(limits.Timeout)) })
 	v.clock = clock
-	answer := host{node: clock.node(answers), pair: answers.Pair, previous: answers.Previous, staticData: answers.StaticData, call: answers.Call, console: printed.write}
+	answer := host{node: answers.Node, items: clock.items(answers), pair: answers.Pair, previous: answers.Previous, staticData: answers.StaticData, call: answers.Call, console: printed.write}
 	if err := v.install(string(state), parsed, mode, answer); err != nil {
 		return Executed{}, err
 	}
@@ -347,6 +348,26 @@ func bounded(err error) error {
 	return err
 }
 
+// itemsOf is the node's item at index, or all with AllItems, with the files of each, or
+// nil when there is none.
+func itemsOf(roots Roots, name string, index int) ([]map[string]any, []map[string]workflow.BinaryRef) {
+	if roots.Node == nil {
+		return nil, nil
+	}
+	view, ok := roots.Node(name)
+	switch {
+	case !ok || index != AllItems && (index < 0 || index >= len(view.Items)):
+		return nil, nil
+	case view.Items == nil:
+		return []map[string]any{}, nil
+	case index != AllItems && view.Files != nil:
+		return view.Items[index : index+1], view.Files[index : index+1]
+	case index != AllItems:
+		return view.Items[index : index+1], nil
+	}
+	return view.Items, view.Files
+}
+
 // noPreviousNode is an object whose fields read as undefined, as an expression's.
 const noPreviousNode = "{}"
 
@@ -356,38 +377,43 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 	return Host{
 		StaticData: handedOut.staticData(roots.Helpers),
 		Call:       handedOut.call(roots.Helpers),
-		Node: func(name string) (string, []string, bool) {
+		Node: func(name string) (string, bool) {
 			if roots.Node == nil {
-				return "", nil, false
+				return "", false
 			}
 			view, ok := roots.Node(name)
 			if !ok {
-				return "", nil, false
+				return "", false
 			}
-			if view.Items == nil {
-				view.Items = []map[string]any{}
-			}
-			files, filesOf, shown := filesOfView(view.Files)
 			encoded, err := json.Marshal(struct {
 				NodeView
+				Count int `json:"count"`
+			}{view, len(view.Items)})
+			return string(encoded), err == nil
+		},
+		Items: func(name string, index int) (string, []string, bool) {
+			items, refs := itemsOf(roots, name, index)
+			if items == nil {
+				return "", nil, false
+			}
+			files, filesOf, shown := filesOfView(refs)
+			encoded, err := json.Marshal(struct {
+				Items   []map[string]any        `json:"items"`
 				Files   []map[string]wireBinary `json:"files,omitempty"`
 				FilesOf []int                   `json:"filesOf,omitempty"`
-			}{view, files, filesOf})
+			}{items, files, filesOf})
 			if err != nil {
 				return "", nil, false
 			}
 			handedOut.showed(shown)
 			return string(encoded), sortedKeys(shown), true
 		},
-		Weigh: func(name string) (memory int64) {
-			if roots.Node == nil {
-				return 0
-			}
-			view, _ := roots.Node(name)
-			for _, item := range view.Items {
+		Weigh: func(name string, index int) (memory int64) {
+			items, refs := itemsOf(roots, name, index)
+			for _, item := range items {
 				memory += runmemory.InScript(item)
 			}
-			files, filesOf, _ := filesOfView(view.Files)
+			files, filesOf, _ := filesOfView(refs)
 			for _, entry := range files {
 				memory += runmemory.FilesInScript(len(entry))
 			}

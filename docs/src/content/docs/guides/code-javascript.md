@@ -165,6 +165,9 @@ a Code node. Your code may notice these:
   Function Item, `item` was the item's fields, so begin that code with `const item = $json;`.
 - **Regular expressions have no flag `v`**, and no `Script_Extensions`, `XID_Start` or `Changes_When_…`
   in `\p{…}`. They are a syntax error.
+- **A step saved before 0.2.0 reads dates more loosely**: `new Date("0812-3456-7890")` is a day in the
+  year 7890 there, and an *Invalid Date* in a new step, as in n8n. *Results as before 0.2.0* in its
+  **Settings** switches that off.
 - **JavaScript's own `Date` is on the server's clock**, UTC in our image. `getHours()` and
   `new Date(2026, 1, 1)` don't follow the workflow's time zone. Use `DateTime`, or set `TZ` on the
   container.

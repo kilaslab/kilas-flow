@@ -719,3 +719,17 @@ func TestAPanicDuringAJobStopsItsWorkerAndFreesItsPlace(t *testing.T) {
 		t.Errorf("the next job: %v", err)
 	}
 }
+
+func TestAWorkerReadsDatesAsBeforeForAJobThatAsks(t *testing.T) {
+	gojaOnly(t, "Node.js never read them otherwise")
+	pool := newTestPool(t, Options{})
+	for loose, want := range map[bool]any{true: float64(7890), false: nil} {
+		result, err := pool.Run(context.Background(), jsrun.Task{LooseDates: loose, Source: `return [{ year: new Date("0812-3456-7890").getFullYear() }]`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := result.Items[0].JSON["year"]; got != want {
+			t.Errorf("loose dates %v: year %v, want %v", loose, got, want)
+		}
+	}
+}
