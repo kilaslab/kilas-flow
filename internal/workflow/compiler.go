@@ -153,6 +153,9 @@ type NodeDefinition struct {
 	// ErrorAsMessage marks a node whose tolerated failures carry `error` as
 	// the message alone; see node.Definition.
 	ErrorAsMessage bool
+	// FailedItemOutput says where continueRegularOutput sends an item the node
+	// failed on; see node.Definition.
+	FailedItemOutput string
 	// AttachmentRoot marks a trigger whose only inputs take attachments: an
 	// MCP Server Trigger takes tools and is still where its runs start. The
 	// root rule below reads "no inputs" as "a trigger", which such a node
@@ -1375,6 +1378,10 @@ func outputPort(definition NodeDefinition, name string) (Port, int, bool) {
 // against an upstream that is already failing. Eight is well past any retry
 // budget that is still a retry rather than a queue.
 const MaxRetryAttempts = 8
+
+// FailedItemDropped is the FailedItemOutput of a node that lets an item it
+// failed on go under continueRegularOutput, as n8n's Filter discards one.
+const FailedItemDropped = "-"
 
 // MaxLoopIterations is the instance-wide ceiling on a loop's iteration count.
 //

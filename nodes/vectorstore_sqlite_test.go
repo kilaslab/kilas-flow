@@ -62,6 +62,21 @@ func TestVectorStoreRoundTripOnSQLite(t *testing.T) {
 	// tables database.table_prefix renamed.
 	store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "kv_")
 	vectorStoreRoundTrip(t, store)
+
+	// A Top K outside the bound, as an expression may give, is refused rather
+	// than answered with another number of matches.
+	executor := nodes.NewVectorStoreExecutor(store)
+	for _, topK := range []any{float64(0), float64(-1), float64(1.5), "abc", float64(1e9)} {
+		for _, mode := range []string{"getMany", "retrieve-as-tool"} {
+			ir := vectorRequest(nodes.VectorStoreNodeType, map[string]any{
+				"mode": mode, "collection": "docs", "queryVector": []any{float64(1)}, "topK": topK,
+			}, nil)
+			_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, vectorTenantRequest(nil))
+			if err == nil || !strings.Contains(err.Error(), "topK must be a whole number from 1 to 100") {
+				t.Errorf("%s with topK %v: error = %v, want the topK range", mode, topK, err)
+			}
+		}
+	}
 }
 
 // Two tenants use the same collection name and the same document ids. Neither
