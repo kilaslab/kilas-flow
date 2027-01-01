@@ -220,9 +220,9 @@ Account* (`googleApi`) for the Google Sheets nodes and for Embeddings Google Ver
 HTTP Request node and the other Google nodes refuse it.
 
 1. Create the account in Google Cloud and download a JSON key.
-2. Add a *Google Service Account* credential. Put the account's address in **Service
-   account email**: it is `client_email` in the file. Paste the whole file into **Private
-   key**, or only its `private_key`. An encrypted key is refused.
+2. Add a *Google Service Account* credential and paste the whole file into **Private key**.
+   **Service account email** fills itself in. If you paste only the file's `private_key`,
+   type the address too: it is `client_email` in the file. An encrypted key is refused.
 3. Give it access, as below. For Google Sheets, open the spreadsheet, press **Share** and
    add that address, as you would a person. Without that, Google answers that the caller
    has no permission.
