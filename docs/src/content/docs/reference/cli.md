@@ -286,8 +286,8 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 | Needs | Commands |
 | --- | --- |
 | `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
-| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
-| `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
+| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant hosts remove`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
 | `--yes` only, because they change files on this machine | `pack install`, `uninstall` |
@@ -840,6 +840,11 @@ kilasflow endpoint openapi
 kilasflow endpoint requests --outcome serverError --limit 20
 kilasflow endpoint stats --window 24h
 
+# Read the DNS record that proves a domain, serve the API there, and stop again
+kilasflow endpoint host get --host api.acme.com
+kilasflow endpoint host set api.acme.com --yes   # exit 2: until that record is there
+kilasflow endpoint host clear --yes
+
 kilasflow endpoint keys list
 kilasflow endpoint keys create --name partner --endpoint "GET /v1/orders" --rate-limit 60 --yes
 kilasflow endpoint keys delete "$ENDPOINT_KEY_ID" --yes
@@ -848,6 +853,9 @@ kilasflow endpoint keys delete "$ENDPOINT_KEY_ID" --yes
 - `--outcome` is `success`, `clientError` or `serverError`. For the next page of
   `requests`, pass `next` as `--before`. The log holds no body, header or parameter value.
 - `--window` is `1h`, `24h` or `7d`.
+- `host set` takes a [host name](/concepts/api-endpoints/#a-host-for-your-api) with no scheme
+  or port. Point it at this server first, and make the DNS record that `host get` names.
+  Without the record the answer is 422 and names it too.
 - `--endpoint` repeats. Without it the key calls every endpoint. `--rate-limit` is requests
   a minute. The key cannot call the management API.
 
@@ -877,6 +885,10 @@ Any other key gets `scope_denied`.
 kilasflow tenant list
 kilasflow tenant get acme
 kilasflow tenant usage acme --granularity month
+
+# The domains workspaces serve their API at, and take one away
+kilasflow tenant hosts list
+kilasflow tenant hosts remove api.acme.com --yes   # exit 4: once no workspace has it
 
 kilasflow tenant create globex --name "Globex" --yes
 kilasflow tenant update acme --settings '{"limits":{"maxActiveWorkflows":50}}' --yes

@@ -3,7 +3,9 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
@@ -132,6 +134,94 @@ func TestEndpointHandleIsStablePerTenantAndUniqueAcrossTenants(t *testing.T) {
 		}
 		if _, err := store.EndpointHandle(ctx, repository.TenantScope{}); err == nil {
 			t.Error("EndpointHandle with no tenant = nil error, want refusal")
+		}
+	})
+}
+
+// A workspace has at most one host, a host names at most one workspace, and a
+// host another holds is refused with nothing changed. Its own test rather
+// than a case of TestEndpointHandleIsStablePerTenantAndUniqueAcrossTenants:
+// a host is set and cleared by the workspace, a handle never changes.
+func TestEndpointHostIsOnePerWorkspaceAndHeldByOne(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		t.Cleanup(func() { db.Exec(`DELETE FROM endpoint_hosts WHERE tenant_id LIKE 'drv-eh1-%'`) })
+		store := newEndpointStore(db)
+		ctx := context.Background()
+		a, b := repository.TenantScope{ID: "drv-eh1-a"}, repository.TenantScope{ID: "drv-eh1-b"}
+		hostsOf := func() map[string]string {
+			t.Helper()
+			all, err := store.EndpointHosts(ctx)
+			if err != nil {
+				t.Fatalf("EndpointHosts() error = %v", err)
+			}
+			own := map[string]string{}
+			for _, held := range all {
+				if strings.HasPrefix(held.TenantID, "drv-eh1-") {
+					own[held.Host] = held.TenantID
+				}
+			}
+			return own
+		}
+
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a.example.test"}); err != nil {
+			t.Fatalf("SetEndpointHost(a) error = %v", err)
+		}
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); err != nil {
+			t.Fatalf("SetEndpointHost(a) again error = %v", err)
+		}
+		if err := store.SetEndpointHost(ctx, b, repository.EndpointHostClaim{Host: "eh1-b.example.test"}); err != nil {
+			t.Fatalf("SetEndpointHost(b) error = %v", err)
+		}
+		if err := store.SetEndpointHost(ctx, b, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); !errors.Is(err, repository.ErrEndpointHostTaken) {
+			t.Fatalf("SetEndpointHost(b, a's host) = %v, want ErrEndpointHostTaken", err)
+		}
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); err != nil {
+			t.Fatalf("SetEndpointHost(a, its own host) error = %v", err)
+		}
+		want := map[string]string{"eh1-a2.example.test": "drv-eh1-a", "eh1-b.example.test": "drv-eh1-b"}
+		if got := hostsOf(); !reflect.DeepEqual(got, want) {
+			t.Errorf("hosts = %v, want %v: the replaced host is gone, and the refused change changed nothing", got, want)
+		}
+		if err := store.ClearEndpointHost(ctx, a); err != nil {
+			t.Fatalf("ClearEndpointHost(a) error = %v", err)
+		}
+		if err := store.ClearEndpointHost(ctx, a); err != nil {
+			t.Fatalf("ClearEndpointHost(a) with none error = %v", err)
+		}
+		if err := store.SetEndpointHost(ctx, b, repository.EndpointHostClaim{Host: "eh1-a2.example.test"}); err != nil {
+			t.Fatalf("SetEndpointHost(b, a cleared host) error = %v", err)
+		}
+		if got := hostsOf(); !reflect.DeepEqual(got, map[string]string{"eh1-a2.example.test": "drv-eh1-b"}) {
+			t.Errorf("hosts = %v, want only b at the host a cleared", got)
+		}
+		// A claim that names the holder takes the host from it, and from nobody
+		// else, and says that it was proven.
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test", Proven: true, From: "drv-eh1-c"}); !errors.Is(err, repository.ErrEndpointHostTaken) {
+			t.Fatalf("SetEndpointHost(a, from another) = %v, want ErrEndpointHostTaken", err)
+		}
+		if err := store.SetEndpointHost(ctx, a, repository.EndpointHostClaim{Host: "eh1-a2.example.test", Proven: true, From: "drv-eh1-b"}); err != nil {
+			t.Fatalf("SetEndpointHost(a, from b) error = %v", err)
+		}
+		if got := hostsOf(); !reflect.DeepEqual(got, map[string]string{"eh1-a2.example.test": "drv-eh1-a"}) {
+			t.Errorf("hosts = %v, want the host with a alone", got)
+		}
+		all, err := store.EndpointHosts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, held := range all {
+			if held.TenantID == "drv-eh1-a" && held.ProvenAt == nil {
+				t.Error("a proven host is not kept as one")
+			}
+		}
+		if err := store.RemoveEndpointHost(ctx, "eh1-a2.example.test"); err != nil {
+			t.Fatalf("RemoveEndpointHost() error = %v", err)
+		}
+		if err := store.RemoveEndpointHost(ctx, "eh1-a2.example.test"); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("RemoveEndpointHost() again = %v, want ErrNotFound", err)
+		}
+		if err := store.SetEndpointHost(ctx, repository.TenantScope{}, repository.EndpointHostClaim{Host: "eh1-x.example.test"}); err == nil {
+			t.Error("SetEndpointHost with no tenant = nil error, want refusal")
 		}
 	})
 }

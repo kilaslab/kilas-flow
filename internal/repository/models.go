@@ -35,6 +35,7 @@ func Models() []any {
 		&webhookBindingModel{},
 		&webhookRouteModel{},
 		&endpointHandleModel{},
+		&endpointHostModel{},
 		&endpointKeyModel{},
 		&webhookDeliveryModel{},
 		&scheduleModel{},
@@ -101,6 +102,20 @@ type endpointHandleModel struct {
 
 func (endpointHandleModel) TableName(namer schema.Namer) string {
 	return namer.TableName("endpoint_handles")
+}
+
+// endpointHostModel is the host one tenant's API endpoints are served at.
+type endpointHostModel struct {
+	Host     string `gorm:"primaryKey;size:253"`
+	TenantID string `gorm:"not null;size:64;uniqueIndex:uidx_endpoint_hosts_tenant"`
+	// ProvenAt is when the tenant's DNS record was found, nil when none was
+	// looked for.
+	ProvenAt  *time.Time
+	CreatedAt time.Time `gorm:"not null"`
+}
+
+func (endpointHostModel) TableName(namer schema.Namer) string {
+	return namer.TableName("endpoint_hosts")
 }
 
 // webhookRouteModel is the minted route for one workflow's trigger node.

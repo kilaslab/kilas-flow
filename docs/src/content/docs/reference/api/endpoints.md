@@ -23,6 +23,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints" \
 ```json
 {
   "baseUrl": "https://flows.example",
+  "host": "string",
   "items": [
     {
       "authentication": "string",
@@ -43,7 +44,8 @@ curl "$KILASFLOW_HOST/api/v1/endpoints" \
 
 | Field | Description |
 | --- | --- |
-| `baseUrl` | Where this workspace's endpoints are served, relative to this instance: /endpoints/\<handle>. |
+| `baseUrl` | Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/\<handle> relative to this instance. |
+| `host` | The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none. |
 | `items` | Every endpoint an active workflow serves, ordered by pattern then method. |
 
 ## Get the workspace's API as an OpenAPI document
@@ -60,6 +62,84 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/openapi.json" \
 ```
 
 **Answers** `200` with a JSON object.
+
+## Read the workspace's API host and its DNS record
+
+`GET /api/v1/endpoints/host` (`get-endpoint-host`)
+
+Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/endpoints/host" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `host` | query | string | A host the workspace may set, to read its DNS record first. Left out, the one it has. |
+
+**Answers** `200`:
+
+```json
+{
+  "baseUrl": "https://flows.example",
+  "host": "string",
+  "proof": {
+    "found": false,
+    "name": "string",
+    "type": "string",
+    "value": "string"
+  }
+}
+```
+
+Can be missing: `proof`.
+
+| Field | Description |
+| --- | --- |
+| `baseUrl` | Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it. |
+| `host` | The workspace's own host, such as api.acme.com; empty when it has none. |
+| `proof` | The DNS record that proves the host is the workspace's own. Left out when it needs none: the server's own workspace, and a name under .localhost. |
+| `proof.found` | Whether the DNS gives the record now. A new one can take some minutes to show. |
+| `proof.name` | The record's full name, such as _kilasflow.api.acme.com. |
+| `proof.type` | The record's type: TXT. |
+| `proof.value` | The record's value. |
+
+## Serve the workspace's API at a host of its own
+
+`PUT /api/v1/endpoints/host` (`set-endpoint-host`)
+
+Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had.
+
+The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/\<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
+
+```sh
+curl -X PUT "$KILASFLOW_HOST/api/v1/endpoints/host" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"host":"api.acme.com"}'
+```
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `host` | string, required | A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it. |
+
+**Answers** `200` with the same body as [Read the workspace's API host and its DNS record](#read-the-workspaces-api-host-and-its-dns-record).
+
+## Stop serving the workspace's API at its own host
+
+`DELETE /api/v1/endpoints/host` (`delete-endpoint-host`)
+
+The host answers this API no more, and another workspace may take it.
+
+While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/\<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/endpoints/host" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+**Answers** `204` with no body.
 
 ## Get each API endpoint's request stats
 

@@ -166,6 +166,7 @@
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
+	import { Autosave } from '#lib/workflow-editor/autosave.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
@@ -243,6 +244,7 @@
 		testRunsOnly = false,
 		toolbarRun = true,
 		hideSave = false,
+		autosave = false,
 		saving = false,
 		running = false,
 		saveError = null,
@@ -299,6 +301,11 @@
 		 */
 		toolbarRun?: boolean;
 		hideSave?: boolean;
+		/**
+		 * Save the draft by itself once the edits pause (see autosave.ts). The
+		 * dashboard turns it on; an embedding host keeps saving in its own hands.
+		 */
+		autosave?: boolean;
 		saving?: boolean;
 		running?: boolean;
 		saveError?: string | null;
@@ -706,6 +713,17 @@
 	$effect(() => {
 		onDirtyChange?.(dirty);
 	});
+	// A sticky note being written is not in the draft yet, so it waits for the
+	// note to be left; a conflict waits for the user's choice in its banner.
+	// save() itself tells the autosaver when the server refused the draft.
+	const autosaver = new Autosave<Document>(async (pending) => {
+		if (pending === draft) await save();
+		return true;
+	});
+	$effect(() => {
+		autosaver.schedule(draft, autosave && dirty && !noteTyped && !locked && !saving && !saveConflict);
+	});
+	$effect(() => () => autosaver.cancel());
 	// What the toolbar's live region announces. A preview outranks the other
 	// three because it is the only one under which the controls do nothing.
 	const canvasStatus = $derived(
@@ -2710,6 +2728,10 @@
 		} finally {
 			if (pendingSave === mine) pendingSave = null;
 		}
+		// Refused (a conflict, a validation error, a sign-in that ran out):
+		// autosave must not send the same draft again behind the banner.
+		await tick();
+		if (dirty && draft === mine.draft) autosaver.refuse(mine.draft);
 	}
 
 	/** A save the user asked for: confirmed to the host once it took. */
@@ -3725,6 +3747,7 @@
 				{aiLog}
 				{runLog}
 				nodes={displayed.nodes ?? []}
+				connections={displayed.connections ?? []}
 				{definitions}
 				nodeName={runNodeName}
 				selectedNodeId={selectedNodeID}

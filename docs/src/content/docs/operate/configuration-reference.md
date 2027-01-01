@@ -497,6 +497,36 @@ process's limit of open files with this. One more is answered 503.
 How many of them one workspace may have in one
 server process. One more is answered 429.
 
+## endpoints
+
+This section says where the API that workflows serve is reached.
+
+### endpoints.public_url
+
+`KILASFLOW_ENDPOINTS_PUBLIC_URL` (string). Default: empty.
+
+A host of its own for the API, such as
+https://api.example.com, without a path. The default workspace
+(auth.bootstrap_tenant) is then served at its root, as
+https://api.example.com/v1/products, and the API page, the editor and
+the OpenAPI documents give that address. The host answers the API and
+nothing else: no dashboard and no /api.
+
+Point the name at this server, or at the proxy in front of it, which has
+to pass the Host on. Every workspace also stays at
+/endpoints/<handle> on the instance, so addresses given out before keep
+working. Empty serves the API at the handle only. A value that is no
+http or https origin, or that is the instance's own host, stops the
+server from starting.
+
+### endpoints.workspace_hosts
+
+`KILASFLOW_ENDPOINTS_WORKSPACE_HOSTS` (bool). Default: `true`.
+
+Lets each workspace serve its API at a domain of its own,
+which it proves with a DNS record. Turned off, none can be set, and those
+that were set answer no API.
+
 ## metrics
 
 This section configures the opt-in Prometheus endpoint.

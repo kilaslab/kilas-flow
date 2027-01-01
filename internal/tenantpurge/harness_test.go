@@ -561,6 +561,10 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if _, err := env.workflows.EndpointHandle(ctx, tenant); err != nil {
 		env.t.Fatalf("EndpointHandle(%s) error = %v", id, err)
 	}
+	// The domain they are served at, which goes with the handle.
+	if err := env.workflows.SetEndpointHost(ctx, tenant, repository.EndpointHostClaim{Host: strings.ToLower(id) + ".example.test"}); err != nil {
+		env.t.Fatalf("SetEndpointHost(%s) error = %v", id, err)
+	}
 	// A key the tenant's API callers hold, which goes with the handle.
 	if _, _, err := repository.NewEndpointKeyStore(env.db.DB).CreateEndpointKey(ctx, tenant, repository.EndpointKeySpec{Name: "partner"}); err != nil {
 		env.t.Fatalf("CreateEndpointKey(%s) error = %v", id, err)

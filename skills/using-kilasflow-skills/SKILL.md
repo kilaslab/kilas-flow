@@ -241,6 +241,8 @@ kilasflow tenant users                  list-tenant-users                      l
 kilasflow tenant delete                 delete-tenant [guarded]                delete a tenant and everything it owns (operator credential, guarded)
 kilasflow tenant create                 create-tenant [guarded]                add a tenant (--name, the id when left out) (operator credential, guarded)
 kilasflow tenant update                 update-tenant [guarded]                merge a patch into a tenant's settings (--settings) (operator credential, guarded)
+kilasflow tenant hosts list             list-endpoint-hosts                    list the host each workspace's API is served at (operator credential)
+kilasflow tenant hosts remove           remove-endpoint-host [guarded]         take an API host from the workspace that has it (operator credential, guarded)
 kilasflow tenant usage                  get-tenant-usage                       read what a tenant used over a range of UTC days (--from, --to, --granularity) (operator credential)
 kilasflow tenant create-key             create-tenant-api-key [guarded]        mint a tenant-wide API key for a tenant and print it once (--label) (operator credential, guarded)
 kilasflow tenant users create           create-tenant-user [guarded]           create a dashboard account that can sign in at once, from a document with email, name and password (--file <path>|-) (operator credential, guarded)
@@ -254,6 +256,9 @@ kilasflow endpoint list                 list-endpoints                         l
 kilasflow endpoint openapi              get-endpoints-openapi                  read the OpenAPI document of the endpoints this workspace serves
 kilasflow endpoint requests             list-endpoint-requests                 list recent requests to the endpoints, newest first (--method, --pattern, --outcome, --before, --limit)
 kilasflow endpoint stats                get-endpoint-stats                     count each endpoint's requests, errors and response times over a window (--window)
+kilasflow endpoint host get             get-endpoint-host                      read the host the endpoints are served at, or the DNS record that proves another host before it is set (--host)
+kilasflow endpoint host set             set-endpoint-host [guarded]            serve the endpoints at the root of a host of this workspace's own, proven with a DNS record, in place of the one it had (guarded)
+kilasflow endpoint host clear           delete-endpoint-host [guarded]         stop serving the endpoints at the workspace's own host; the handle address keeps answering (guarded)
 kilasflow endpoint keys list            list-endpoint-keys                     list the keys callers of the endpoints hold, without any secret
 kilasflow endpoint keys create          create-endpoint-key [guarded]          mint a key for callers of the endpoints and print it once (--name, --endpoint, --rate-limit) (guarded)
 kilasflow endpoint keys delete          delete-endpoint-key [guarded]          revoke an endpoint key; its callers are refused from the next request (guarded)
