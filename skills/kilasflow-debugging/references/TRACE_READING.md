@@ -55,11 +55,13 @@ that crashes the server is told apart from those that were only there.
 | `attempt` | which try this row is, counting from 1. Every failed attempt is its own row, so a node that succeeded on the third try has three rows |
 | `runIndex` | the Nth time this node ran in the execution, from zero — a loop body or a fan-out produces several, and this is deliberately separate from `attempt` |
 | `sequence` | monotonic position in the run; on a failed execution the failed row with the lowest sequence is the cause |
-| `status` | `succeeded`, `failed` or `skipped` — a node no incoming channel delivered to is `skipped`, which is not a failure. A row with an error is `failed` even when the node tolerated it, so check the execution's own status before calling a row the cause |
+| `status` | `succeeded`, `failed`, `skipped`, `pinned` (the output came from the document's `pinData`, and the node did not run) or `reused` (a partial run took it from an earlier run) — a node no incoming channel delivered to is `skipped`, which is not a failure. A row with an error is `failed` even when the node tolerated it, so check the execution's own status before calling a row the cause |
 | `input` | the item stream the node was invoked with; this is what `$json` resolved against |
 | `output` | what it emitted, per port |
 | `error` | the node's own error, with an `errorCode` |
 | `response` | the HTTP answer a `kilasflow.respondToWebhook` node produced, persisted so a boundary in another process answers from the record |
+| `console` | what the node printed: `lines[]` of `level` and `text`. A node that succeeded warns here too, for example of a value it could not read, so look when an output is emptier than expected |
+| `aiLog` | the calls a node made to models and tools, in order, each with its input, output, error and tokens (docs: concepts/execution-model). Read it when an agent answered without using a tool |
 
 Node error codes worth recognising: `node.failed` (the executor returned an
 error), `node.timeout` (the node's own timeout), `execution.timeout` (the run's

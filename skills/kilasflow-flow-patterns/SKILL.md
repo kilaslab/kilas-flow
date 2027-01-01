@@ -42,7 +42,7 @@ kilasflow_not_shipped:
 
 ## Strong defaults
 
-- Start from the validated examples: `kilasflow skills show kilasflow-flow-patterns --reference EXAMPLE.md` is a loop over batches, `--reference BINARY_DATA.md` downloads a file and reads its text, and `--reference SUB_WORKFLOWS.md` is a parent and a child, each accepted by `kilasflow workflow validate`.
+- Start from the validated examples: `kilasflow skills show kilasflow-flow-patterns --reference EXAMPLE.md` is a loop over batches, `--reference BINARY_DATA.md` downloads a file and reads its text, and `--reference SUB_WORKFLOWS.md` is a parent and a child, each accepted by `kilasflow workflow validate`. `--reference DOCUMENT.md` lists what a document holds besides nodes and connections: workflow settings, tags, pinned output, disabled nodes and notes.
 - A step that finds nothing (an empty list as an HTTP answer, a search, a `select`) hands on no item, and the nodes after it do not run. Set `"alwaysOutputData": true` in its `settings` when they have to. A node with `"resultsBefore020": true` in its `settings` was saved before 0.2.0 and hands on one item instead: keep the key unless the user wants the new behaviour, and send `false` to switch it off, since leaving it out keeps it. The same key in the workflow's own `settings` writes a null inside a text as the word `null`.
 - Turn a list inside one item into items with `kilasflow.splitOut` (`fieldToSplitOut`), and collapse many items into one list with `kilasflow.aggregate`. A node that works per item never sees the elements of an array until they are split out.
 - In a loop, keep the batch small enough for the slowest call in the body and set `maxIterations` to a number the data cannot exceed. The trace tells a loop from a retry: a loop leaves one node run per pass with an increasing `runIndex`, a retry leaves a higher `attempt` of the same run.
@@ -109,3 +109,4 @@ what is the data doing?
 | EXAMPLE.md | you need to batch items or paginate and want a validated loop with its back edge and its `done` branch |
 | BINARY_DATA.md | a file is downloaded, read or produced, and you need the reference an item carries and the Extract operations |
 | SUB_WORKFLOWS.md | one workflow calls another and you need the child's trigger, the parent's call and the activation order |
+| DOCUMENT.md | you set what belongs to the whole workflow or switch a node off, pin an output, or leave a note on the canvas |
