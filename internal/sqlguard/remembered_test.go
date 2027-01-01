@@ -48,7 +48,7 @@ func TestAnAnswerIsOnlyForWhatWasAsked(t *testing.T) {
 // use alone.
 func TestFewAnswersAreRemembered(t *testing.T) {
 	t.Parallel()
-	kept := remembered{current: map[question]bool{}}
+	kept := remembered{current: map[remark]bool{}}
 	var group sync.WaitGroup
 	for worker := range 4 {
 		group.Go(func() {
