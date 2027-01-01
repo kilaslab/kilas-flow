@@ -166,6 +166,7 @@ func chainModelRequest(model resolvedModel, messages []ai.Message) ai.ModelReque
 		MaxRetries:       model.maxRetries,
 		Timeout:          model.timeout,
 		ReasoningEffort:  model.reasoningEffort,
+		ResponseFormat:   model.responseFormat,
 	}
 }
 

@@ -108,6 +108,7 @@ const (
 	ModelOptionTimeout          = "timeout"
 	ModelOptionMaxRetries       = "maxRetries"
 	ModelOptionReasoningEffort  = "reasoningEffort"
+	ModelOptionResponseFormat   = "responseFormat"
 )
 
 // samplingOptionKeys are the options that go to the provider as sampling
@@ -340,6 +341,7 @@ func chatModelOptions(provider chatModelProvider) node.PropertyDefinition {
 				Description: "Positive values push the model towards topics it has not raised yet.",
 			},
 			reasoningEffortOption(),
+			responseFormatOption(),
 			{
 				Key: ModelOptionTemperature, Label: "Sampling temperature", Kind: node.PropertyNumber, Default: float64(0.7),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(2)},
@@ -381,12 +383,28 @@ func reasoningEffortOption() node.PropertyDefinition {
 	}
 }
 
-// copyReasoningEffort puts the Options collection's reasoning effort in the
-// descriptor. A word rather than a number, so it is copied as written; absent
-// stays absent and the provider keeps its own default.
-func copyReasoningEffort(descriptor, options map[string]any) {
+// ModelFormatJSON is the response format that holds a model to JSON.
+const ModelFormatJSON = "json_object"
+
+// responseFormatOption is the Response format member, sent as
+// `response_format`. Text is what a model answers in by itself.
+func responseFormatOption() node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: ModelOptionResponseFormat, Label: "Response format", Kind: node.PropertyOptions, Default: "text",
+		Options:     []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "JSON", Value: ModelFormatJSON}},
+		Description: "JSON makes the model answer with one JSON object. The prompt has to ask for JSON as well, or OpenAI refuses the request.",
+	}
+}
+
+// copyWordOptions puts the Options collection's reasoning effort and response
+// format in the descriptor. Words rather than numbers, so they are copied as
+// written; absent stays absent and the provider keeps its own default.
+func copyWordOptions(descriptor, options map[string]any) {
 	if effort := strings.TrimSpace(textValue(options[ModelOptionReasoningEffort], "")); effort != "" {
 		descriptor[ModelOptionReasoningEffort] = effort
+	}
+	if textValue(options[ModelOptionResponseFormat], "") == ModelFormatJSON {
+		descriptor[ModelOptionResponseFormat] = ModelFormatJSON
 	}
 }
 
@@ -472,6 +490,7 @@ func chatModelNode() node.Definition {
 					{Key: ModelOptionFrequencyPenalty, Label: "Frequency penalty", Kind: node.PropertyNumber},
 					{Key: ModelOptionPresencePenalty, Label: "Presence penalty", Kind: node.PropertyNumber},
 					reasoningEffortOption(),
+					responseFormatOption(),
 				},
 			},
 		},
@@ -926,7 +945,7 @@ func executeChatModel(ctx context.Context, ir workflow.IRNode, _ workflow.NodeIn
 	// The transport options stay out of the request body: this server checks
 	// the timeout against the deployment's ceiling and performs the retries.
 	copyPresentOptions(descriptor, options, []string{ModelOptionTimeout, ModelOptionMaxRetries})
-	copyReasoningEffort(descriptor, options)
+	copyWordOptions(descriptor, options)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 }
 
@@ -958,7 +977,7 @@ func executeProviderChatModel(provider chatModelProvider) engine.ExecutorFunc {
 		// timeout is checked against the deployment's ceiling and the retries
 		// are performed here, so neither may reach the provider's request body.
 		copyPresentOptions(descriptor, options, []string{ModelOptionTimeout, ModelOptionMaxRetries})
-		copyReasoningEffort(descriptor, options)
+		copyWordOptions(descriptor, options)
 		return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 	}
 }
@@ -1279,6 +1298,7 @@ type resolvedModel struct {
 	frequencyPenalty *float64
 	presencePenalty  *float64
 	reasoningEffort  string
+	responseFormat   string
 	// choose is set on a Model Selector, which is no model itself, and on a
 	// model whose parameters hold expressions: it gives the one that answers an
 	// item (forItem).
@@ -1373,6 +1393,7 @@ func (backend *modelBackend) resolveModel(ctx context.Context, nodeName string, 
 		frequencyPenalty: presentNumber(descriptor, ModelOptionFrequencyPenalty),
 		presencePenalty:  presentNumber(descriptor, ModelOptionPresencePenalty),
 		reasoningEffort:  strings.TrimSpace(textValue(descriptor[ModelOptionReasoningEffort], "")),
+		responseFormat:   textValue(descriptor[ModelOptionResponseFormat], ""),
 	}, nil
 }
 

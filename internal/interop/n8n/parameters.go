@@ -7518,7 +7518,11 @@ func providerModelToKilas(n8nType string) func(Node) (map[string]any, []Unsuppor
 				}
 			}
 			// n8n's own default for the format: asking for text loses nothing.
-			if key == "responseFormat" && options[key] == "text" {
+			if key == nodes.ModelOptionResponseFormat && options[key] == "text" || key == "format" && options[key] == "default" {
+				continue
+			}
+			if key == nodes.ModelOptionResponseFormat && options[key] == nodes.ModelFormatJSON || key == "format" && options[key] == "json" {
+				carried[nodes.ModelOptionResponseFormat] = nodes.ModelFormatJSON
 				continue
 			}
 			issues = append(issues, Unsupported{
@@ -7595,8 +7599,22 @@ func providerModelToN8N(provider openAICompatibleProvider) func(workflow.Node) (
 			delete(options, "maxTokens")
 			options[provider.tokenOption] = budget
 		}
+		var lossy []Lossy
+		if stored[nodes.ModelOptionResponseFormat] == nodes.ModelFormatJSON {
+			switch {
+			case strings.HasSuffix(provider.n8nType, "Ollama"):
+				options["format"] = "json"
+			case strings.HasSuffix(provider.n8nType, "DeepSeek"):
+				options[nodes.ModelOptionResponseFormat] = nodes.ModelFormatJSON
+			default:
+				lossy = append(lossy, Lossy{
+					Severity: SeverityLossy, Field: "options." + nodes.ModelOptionResponseFormat,
+					Reason: "this model answers in JSON only; n8n's node for its provider has no such option, so ask for JSON in the prompt there",
+				})
+			}
+		}
 		parameters["options"] = options
-		return parameters, nil
+		return parameters, lossy
 	}
 }
 
@@ -8070,22 +8088,32 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 	if effort := constantOrMarker(stringParameter(options, n8nReasoningEffortOption)); effort != "" {
 		carried[n8nReasoningEffortOption] = effort
 	}
-	if len(carried) > 0 {
-		parameters["options"] = carried
-	}
 	// n8n carried the address inside the options collection on its OpenAI node
 	// below typeVersion 1.1. Here it is top level, because the model-list loader
 	// reads parameters and cannot see a collection member.
 	if base := stringParameter(options, "baseURL"); base != "" {
 		parameters["baseUrl"] = constantOrMarker(base)
 	}
-	if format := stringParameter(options, "responseFormat"); format != "" && format != "text" {
+	switch format := stringParameter(options, nodes.ModelOptionResponseFormat); format {
+	case "", "text":
+	case nodes.ModelFormatJSON:
+		carried[nodes.ModelOptionResponseFormat] = format
+	default:
 		issues = append(issues, Unsupported{
-			Severity: SeverityDropped, Field: "options.responseFormat",
-			Reason: fmt.Sprintf(
-				"this model was asked for %s output. This server has no JSON-mode plumbing through its model request yet, "+
-					"so the option was dropped and the model answers in text; ask for the format in the prompt instead.", format),
+			Severity: SeverityDropped, Field: "options." + nodes.ModelOptionResponseFormat,
+			Reason: fmt.Sprintf("this model was asked for %s output, and the model here answers in text or in JSON. The option was "+
+				"dropped; ask for the format in the prompt instead", shownText(format)),
 		})
+	}
+	if tools, _ := node.Parameters["builtInTools"].(map[string]any); len(tools) > 0 {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "builtInTools",
+			Reason: "the tools that OpenAI runs itself (" + strings.Join(sortedKeys(tools), ", ") + ") are not in the chat model here, " +
+				"which answers without them. Give the agent a tool of its own for that, such as an HTTP Request Tool on a search API",
+		})
+	}
+	if len(carried) > 0 {
+		parameters["options"] = carried
 	}
 	// Anything else in the collection is named, not lost quietly.
 	leftovers := make([]string, 0)
@@ -8198,6 +8226,9 @@ func chatModelToN8N(node workflow.Node, asLocator bool, defaultBaseURL string) (
 				})
 			}
 		}
+	}
+	if stored := mapValue(node.Parameters["options"]); stored[nodes.ModelOptionResponseFormat] == nodes.ModelFormatJSON {
+		options[nodes.ModelOptionResponseFormat] = nodes.ModelFormatJSON
 	}
 	parameters["options"] = options
 
