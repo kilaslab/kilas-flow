@@ -58,7 +58,8 @@ func TestSheetsWritesNothingWhenOneOfTheSheetsIsNotThere(t *testing.T) {
 	}
 }
 
-// An error names the item by its place in the input, not among those of its sheet.
+// An error names the item by its place in the input, not among those of its sheet. The
+// first is item 1, as in the other steps.
 func TestSheetsNamesTheItemThatCannotBeWritten(t *testing.T) {
 	setup := newSheetsSetup(t)
 	setup.fake.addTab(0, "A", 5, sheetsRow("name", "total"))
@@ -67,8 +68,8 @@ func TestSheetsNamesTheItemThatCannotBeWritten(t *testing.T) {
 		"sheetName": sheetsLocator("name", sheetsExpr("{{ $json.tab }}")),
 		"columns":   columnsParam("defineBelow", map[string]any{"name": sheetsExpr("{{ $json.name }}"), "total": 1.0}, "name"),
 	}), sheetItems(map[string]any{"tab": "A", "name": "a"}, map[string]any{"tab": "A", "name": "b"}, map[string]any{"tab": "B", "name": ""}))
-	if err == nil || !strings.Contains(err.Error(), "item 2: ") {
-		t.Errorf("error = %v, want item 2 named", err)
+	if err == nil || !strings.Contains(err.Error(), "item 3: ") {
+		t.Errorf("error = %v, want item 3 named", err)
 	}
 }
 

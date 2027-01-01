@@ -194,7 +194,7 @@ func executeConvertToFile(ctx context.Context, ir workflow.IRNode, input workflo
 		parameters := first
 		if index > 0 {
 			if parameters, err = expression.Resolve(ir.Parameters, expressionContext(item, input, request, index)); err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		}
 		file, err := convertItemToFile(operation, parameters, item)

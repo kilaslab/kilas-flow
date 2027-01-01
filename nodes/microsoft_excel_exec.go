@@ -74,7 +74,7 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 	for index, item := range items {
 		node, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		resolved[index] = node
 	}
@@ -119,7 +119,7 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 	for index, item := range items {
 		produced, err := executor.runItem(ctx, resolved[index], request)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		for position := range produced {
 			produced[position].Paired = item.Paired

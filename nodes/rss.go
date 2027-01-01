@@ -153,11 +153,11 @@ func (executor *RSSFeedReadExecutor) Execute(ctx context.Context, ir workflow.IR
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		feed, err := fetchFeed(ctx, executor.policy, executor.client, textValue(resolved["url"], ""))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		entries := feedEntries(feed, customFieldList(mapValue(resolved["options"])["customFields"]), resolved["entryText"] == rssTextOfFeed)
 		for _, entry := range entries {

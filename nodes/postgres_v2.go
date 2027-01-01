@@ -359,7 +359,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			if mode != BatchingIndependently {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			// An item whose expressions do not resolve never produces a
 			// statement, and under this mode that is still that item's failure

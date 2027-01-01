@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -40,7 +41,7 @@ func (run *sheetsRun) structureOperation(resource, operation string, items []wor
 			produced, err = run.removeTab(parameters)
 		}
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(run.ir.Name, run.request, index, len(items), err)
 		}
 		out = append(out, workflow.Item{JSON: produced, Paired: clonePaired(item.Paired)})
 	}

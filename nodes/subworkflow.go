@@ -314,7 +314,7 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, item workflow.Item, index int, mode string) ([]workflow.Item, error) {
 	perItem, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 	}
 	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), mode, index)
 	if err != nil {

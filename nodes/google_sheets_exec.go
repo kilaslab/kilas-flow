@@ -67,7 +67,7 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	for index, item := range items {
 		node, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		resolved[index] = node
 	}
@@ -189,12 +189,12 @@ func (run *sheetsRun) sheetsOf(resolved []workflow.IRNode, docID string, ref she
 		var err error
 		if document, set := named(index, "documentId"); set && document != firstDocument {
 			if target.docID, err = sheetsDocumentID(resolved[index].Parameters["documentId"]); err != nil {
-				return nil, run.errorf("item %d: %v", run.request.ItemOffset+index, err)
+				return nil, run.errorf("item %d: %v", run.itemNumber(index), err)
 			}
 		}
 		if sheet, set := named(index, "sheetName"); set && sheet != firstSheet {
 			if target.ref, err = sheetsSheetRef(resolved[index].Parameters["sheetName"]); err != nil {
-				return nil, run.errorf("item %d: %v", run.request.ItemOffset+index, err)
+				return nil, run.errorf("item %d: %v", run.itemNumber(index), err)
 			}
 		}
 		at := slices.IndexFunc(targets, func(known sheetsTarget) bool { return known.docID == target.docID && known.ref == target.ref })
@@ -280,12 +280,13 @@ func (run *sheetsRun) errorf(format string, args ...any) error {
 	return fmt.Errorf("node %q: %w", run.ir.Name, fmt.Errorf(format, args...))
 }
 
-// itemNumber is the place in the input of an item in hand, for an error about it.
+// itemNumber is the place in the input of an item in hand, for an error about it. The
+// first is 1, as in the errors of the other steps.
 func (run *sheetsRun) itemNumber(index int) int {
 	if index < len(run.origin) {
-		return run.request.ItemOffset + run.origin[index]
+		index = run.origin[index]
 	}
-	return run.request.ItemOffset + index
+	return run.request.ItemOffset + index + 1
 }
 
 // --- Locators ------------------------------------------------------------------

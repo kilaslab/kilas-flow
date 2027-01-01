@@ -942,7 +942,7 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 	for index, item := range items {
 		text, _ := item.JSON["text"].(string)
 		if strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("node %q: item %d carries no text to embed", ir.Name, index+1)
+			return nil, fmt.Errorf("node %q: item %d carries no text to embed", ir.Name, request.ItemOffset+index+1)
 		}
 		texts = append(texts, text)
 	}
@@ -974,7 +974,7 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 	for index, item := range items {
 		json, err := cloneItemJSON(item.JSON)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d is not JSON-serialisable: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d is not JSON-serialisable: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		json["embedding"] = embeddings[index]
 		json["model"] = model

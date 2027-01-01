@@ -578,8 +578,8 @@ func TestGoogleSheetsTouchesNoCellsForASpanThatComesToNothing(t *testing.T) {
 		"start row, a digit":   {"delete", map[string]any{"startIndex": sheetsExpr("1{{ $json.row_number }}")}, `a part of "Start" came to nothing`},
 		"clear, the header":    {"clear", map[string]any{"keepFirstRow": sheetsExpr("{{ $json.keep }}")}, `"Keep first row" came to nothing`},
 		"clear, the header, ?": {"clear", map[string]any{"keepFirstRow": sheetsExpr("{{ $json.keep || $json.word }}")}, `"Keep first row" must be true or false, not "none"`},
-		"another sheet":        {"delete", map[string]any{"startIndex": 3.0, "sheetName": sheetsLocator("name", sheetsExpr("{{ $json.word ? 'Sheet' + ($json.zero ? 1 : 2) : '' }}"))}, "item 1 names another sheet than item 0"},
-		"no sheet":             {"clear", map[string]any{"sheetName": sheetsLocator("name", sheetsExpr("{{ $json.row_number ? 'Sheet1' : '' }}"))}, "item 1: sheetName is empty"},
+		"another sheet":        {"delete", map[string]any{"startIndex": 3.0, "sheetName": sheetsLocator("name", sheetsExpr("{{ $json.word ? 'Sheet' + ($json.zero ? 1 : 2) : '' }}"))}, "item 2 names another sheet than item 1"},
+		"no sheet":             {"clear", map[string]any{"sheetName": sheetsLocator("name", sheetsExpr("{{ $json.row_number ? 'Sheet1' : '' }}"))}, "item 2: sheetName is empty"},
 		"clear, what":          {"clear", map[string]any{"clear": sheetsExpr("{{ $json.kind }}")}, `"Clear" came to nothing`},
 	} {
 		setup := newSheetsSetup(t)
