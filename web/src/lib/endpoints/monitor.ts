@@ -14,6 +14,8 @@ export type RouteRow = {
 	workflowId: string;
 	/** Served now by an active workflow. */
 	live: boolean;
+	/** The route's address with no host (`/endpoints/<handle>/v1/…`), or null when nothing serves it. */
+	url: string | null;
 	/** The stats for the window, or null when it was not called in it. */
 	stats: EndpointStatsResource | null;
 };
@@ -30,6 +32,7 @@ export function mergeRoutes(endpoints: readonly EndpointResource[], stats: reado
 			pattern: endpoint.pattern,
 			workflowId: endpoint.workflowId,
 			live: true,
+			url: endpoint.url,
 			stats: null
 		});
 	}
@@ -43,7 +46,7 @@ export function mergeRoutes(endpoints: readonly EndpointResource[], stats: reado
 		// A GET route also answers HEAD, and the log keeps HEAD as its own
 		// method; such a row is live when its GET is.
 		const live = item.method.toUpperCase() === 'HEAD' && rows.get(routeKey('GET', item.pattern))?.live === true;
-		rows.set(key, { method: item.method.toUpperCase(), pattern: item.pattern, workflowId: item.workflowId, live, stats: item });
+		rows.set(key, { method: item.method.toUpperCase(), pattern: item.pattern, workflowId: item.workflowId, live, url: null, stats: item });
 	}
 	return [...rows.values()].sort((a, b) =>
 		a.pattern === b.pattern ? a.method.localeCompare(b.method) : a.pattern < b.pattern ? -1 : 1

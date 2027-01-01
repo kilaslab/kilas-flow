@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
@@ -111,6 +113,30 @@ func TestPublicDocsDescribeOnlyTheirOwnWorkspace(t *testing.T) {
 		if response := serve(router, http.MethodGet, target, nil); response.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", target, response.Code)
 		}
+	}
+
+	// On the API host, the workspace's reference is at the root, names the
+	// host, and its page reads the document from the host; the handle address
+	// names the host too, since that is where the workspace is served.
+	hosted := newRouter(usersStore(), &recorder{}).WithPublicDocs(docsFor{"tenant-b": true}).
+		WithAddress(endpointaddr.New("https://api.example.com", "tenant-b"))
+	for _, target := range []string{"/openapi.json", "/endpoints/other00002/openapi.json"} {
+		request := httptest.NewRequest(http.MethodGet, target, nil)
+		if target == "/openapi.json" {
+			request.Host = "api.example.com"
+		}
+		response := httptest.NewRecorder()
+		hosted.ServeHTTP(response, request)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"url": "https://api.example.com"`) {
+			t.Errorf("GET %s = %d %s, want a document naming the host", target, response.Code, response.Body)
+		}
+	}
+	request := httptest.NewRequest(http.MethodGet, "/docs", nil)
+	request.Host = "api.example.com"
+	hostPage := httptest.NewRecorder()
+	hosted.ServeHTTP(hostPage, request)
+	if hostPage.Code != http.StatusOK || !strings.Contains(hostPage.Body.String(), `"/openapi.json"`) {
+		t.Errorf("host docs page = %d, want it to read /openapi.json", hostPage.Code)
 	}
 }
 

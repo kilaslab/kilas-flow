@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -74,6 +75,19 @@ func (outcomes ItemOutcomes) failed() int {
 	return count
 }
 
+// size is what assembleOutcomes makes of them.
+func (outcomes ItemOutcomes) size(node workflow.IRNode, items []workflow.Item, mode errorMode) (size madeSize) {
+	for index, outcome := range outcomes {
+		if outcome.Err != nil {
+			failed := failedItems(node, items[index:index+1], outcome.Err, mode == errorBranch)
+			size.data, size.text = size.data+failed.data, size.text+failed.text
+		} else {
+			size.data, size.text = size.data+runmemory.Copied(outcome.Items), size.text+runmemory.Room(outcome.Items)
+		}
+	}
+	return size
+}
+
 // toleratedOutcomes finds the per-item outcomes in a tolerated failure. They
 // are used only when they account for every input item; otherwise the
 // failure is the whole node's.
@@ -120,9 +134,12 @@ func (state *runState) assembleOutcomes(node workflow.IRNode, sources []workflow
 			assembled[0] = append(assembled[0], cloneItems(outcome.Items)...)
 		} else {
 			failed := errorItem(node, items[index], outcome.Err, mode == errorBranch)
-			if errorPort >= 0 && mode == errorBranch {
+			switch {
+			case errorPort >= 0 && mode == errorBranch:
 				assembled[errorPort] = append(assembled[errorPort], failed)
-			} else {
+			case mode == errorRegular:
+				layRegularFailure(node, assembled, items[index], failed)
+			default:
 				assembled[0] = append(assembled[0], failed)
 			}
 		}

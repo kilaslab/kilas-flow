@@ -122,11 +122,12 @@ func summaryOf(t *testing.T, item workflow.Item, key string) string {
 		t.Fatalf("item = %#v, want the summary under %q", item.JSON, key)
 	}
 	// Both fields, one value: n8n templates read `text` after stuff and
-	// map-reduce and `output_text` after refine.
+	// map-reduce and `output_text` after refine. Beside them only the
+	// provider's finish reason, which the fake providers give as stop.
 	outputText, hasOutputText := wrapper["output_text"].(string)
 	text, hasText := wrapper["text"].(string)
-	if !hasOutputText || !hasText || text != outputText || len(wrapper) != 2 {
-		t.Fatalf("%s = %#v, want the summary as both text and output_text, and nothing else", key, wrapper)
+	if !hasOutputText || !hasText || text != outputText || wrapper["finishReason"] != "stop" || len(wrapper) != 3 {
+		t.Fatalf("%s = %#v, want the summary as both text and output_text and the finish reason, and nothing else", key, wrapper)
 	}
 	return outputText
 }
@@ -441,6 +442,27 @@ func TestSummarizationV2ReadsTheWholeItemOrTheNamedText(t *testing.T) {
 	if calls := named.calls(); len(calls) != 1 || calls[0] != "[only this]" {
 		t.Fatalf("calls = %q, want the named text alone", calls)
 	}
+
+	// A named text that resolves to nothing is refused by name. Reading the
+	// whole item in its place sent the model every string the item held —
+	// ids and email addresses included — and the run succeeded. Run one item
+	// at a time under continue-on-error, as here with the third, the item is
+	// named by its place in the whole input (Request.ItemOffset).
+	for name, value := range map[string]any{"missing": "{{ $json.body }}", "blank": "{{ '   ' }}"} {
+		blank := startSummaryProvider(t, "never")
+		_, err = runSummaryV2(t, map[string]any{
+			"summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
+			"textToSummarize": map[string]any{"mode": "expression", "value": value},
+		}, blank.server.URL, engine.Request{ItemOffset: 2}, workflow.NodeInput{"main": {
+			{JSON: map[string]any{"id": "cus_81", "email": "budi@example.com"}},
+		}})
+		if err == nil || !strings.Contains(err.Error(), "item 3") || !strings.Contains(err.Error(), "textToSummarize is set but resolved to no text") {
+			t.Errorf("%s: Execute() = %v, want the set but empty textToSummarize named", name, err)
+		}
+		if calls := blank.calls(); len(calls) != 0 {
+			t.Errorf("%s: calls = %q, want none: the item's other fields are not the text", name, calls)
+		}
+	}
 }
 
 // Advanced chunking splits with the Text Splitter on the port, and with none
@@ -689,7 +711,7 @@ func TestSummarizationV2WritesTextAndOutputText(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s/%s: Execute() error = %v", method, key, err)
 			}
-			want := map[string]any{key: map[string]any{"text": "The gist.", "output_text": "The gist."}}
+			want := map[string]any{key: map[string]any{"text": "The gist.", "output_text": "The gist.", "finishReason": "stop"}}
 			if got := output[0][0].JSON; fmt.Sprint(got) != fmt.Sprint(want) {
 				t.Errorf("%s/%s: output = %#v, want %#v", method, key, got, want)
 			}

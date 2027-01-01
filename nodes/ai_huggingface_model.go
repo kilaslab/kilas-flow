@@ -74,7 +74,7 @@ func huggingFaceInferenceModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     HuggingFaceInferenceModelExecutorID,
-		Validate:       validateHuggingFaceInferenceModel,
+		Validate:       withModelOptionChecks(validateHuggingFaceInferenceModel),
 	}
 }
 

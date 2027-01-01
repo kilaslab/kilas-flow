@@ -344,7 +344,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       validateAppModelNode(provider, fullSurface),
+		Validate:       withModelOptionChecks(validateAppModelNode(provider, fullSurface)),
 	}
 }
 
@@ -1098,7 +1098,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB a vision request carries",
 			ir.Name, key, maxVisionBytes>>20)
 	}
-	response, err := executor.complete(held.KeepOnceSent(ctx, waitingPictures), ir, request, calls, bound, analyzeRequest([]string{image}))
+	response, err := executor.complete(ctx, ir, request, calls, bound, analyzeRequest([]string{image}))
 	if err != nil {
 		return workflow.Item{}, err
 	}

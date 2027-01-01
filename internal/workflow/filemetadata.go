@@ -1,8 +1,9 @@
 package workflow
 
 import (
-	"maps"
+	"encoding/json"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -34,23 +35,45 @@ func (item Item) FileMetadata() map[string]any {
 	return files
 }
 
-// FilesOf is FileMetadata for each of a list's items, or nil when none of them
-// has a file, which is what most lists are. Items one after another with the same
-// files, as the rows of one file have them, share what it is: nobody changes it.
-func FilesOf(items []Item) []map[string]any {
-	var files []map[string]any
-	for index, item := range items {
-		if len(item.Binary) == 0 {
-			continue
-		}
-		if files == nil {
-			files = make([]map[string]any, len(items))
-		}
-		if index > 0 && maps.Equal(item.Binary, items[index-1].Binary) {
-			files[index] = files[index-1]
-			continue
-		}
-		files[index] = item.FileMetadata()
+// ItemFiles is an item's FileMetadata, made when it is read: a list of items with a file
+// each has thousands of them, and hardly any expression reads one.
+type ItemFiles struct {
+	files map[string]BinaryRef
+	// made is what a checkpoint had.
+	made map[string]any
+}
+
+// Files is what an expression reads of the item's files.
+func (item Item) Files() ItemFiles { return ItemFiles{files: item.Binary} }
+
+// IsZero reports whether the item has no file.
+func (files ItemFiles) IsZero() bool { return len(files.files) == 0 && len(files.made) == 0 }
+
+// Metadata is the item's FileMetadata.
+func (files ItemFiles) Metadata() map[string]any {
+	if files.made != nil {
+		return files.made
+	}
+	return Item{Binary: files.files}.FileMetadata()
+}
+
+func (files ItemFiles) MarshalJSON() ([]byte, error) { return json.Marshal(files.Metadata()) }
+
+func (files *ItemFiles) UnmarshalJSON(text []byte) error {
+	*files = ItemFiles{}
+	return json.Unmarshal(text, &files.made)
+}
+
+// FilesOf is Files for each of a list's items, or nil when none of them has a file, which
+// is what most lists are.
+func FilesOf(items []Item) []ItemFiles {
+	first := slices.IndexFunc(items, func(item Item) bool { return len(item.Binary) > 0 })
+	if first < 0 {
+		return nil
+	}
+	files := make([]ItemFiles, len(items))
+	for index := first; index < len(items); index++ {
+		files[index] = items[index].Files()
 	}
 	return files
 }

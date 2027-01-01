@@ -5,7 +5,7 @@
 # on the native runner rather than a second time under emulation. Its output is
 # JavaScript and has no architecture of its own, so both published images embed
 # byte-identical frontend assets from this single execution.
-FROM --platform=$BUILDPLATFORM node:24.16-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine AS web
 
 WORKDIR /src/web
 
@@ -94,7 +94,7 @@ RUN mkdir -p /out/data
 # QEMU entirely: nothing is ever executed for the target architecture, only copied
 # into place. Adding a RUN here would silently make every release depend on an
 # emulator — prefer doing the work in the build stage above.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 
 WORKDIR /app
 

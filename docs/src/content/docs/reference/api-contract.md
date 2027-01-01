@@ -118,7 +118,7 @@ folder session's folder. [Embed sessions](/guides/embed-sessions/) has the rest.
 ## Operations
 
 <!-- generated:api-operations -->
-The document a server serves holds 128 operations, all under `/api/v1`.
+The document a server serves holds 130 operations, all under `/api/v1`.
 <!-- /generated:api-operations -->
 
 These are the operations around workflows. The [reference](/reference/api/) has all of them, with [data
@@ -236,16 +236,18 @@ total. Deleting runs does not change it, so you can bill from it. The operator r
 | --- | --- | --- |
 | GET | `/endpoints` | `list-endpoints` |
 | GET | `/endpoints/openapi.json` | `get-endpoints-openapi` |
+| PUT | `/endpoints/host` | `set-endpoint-host` |
+| DELETE | `/endpoints/host` | `delete-endpoint-host` |
 | GET | `/endpoint-keys` | `list-endpoint-keys` |
 | POST | `/endpoint-keys` | `create-endpoint-key` |
 | DELETE | `/endpoint-keys/{id}` | `delete-endpoint-key` |
 
 The [API endpoints](/concepts/api-endpoints/) your tenant has published, and the keys (`kfk1_…`) that open
-them. A key's token is shown once, when you create it. `GET /endpoints/stats` (`get-endpoint-stats`) and
+them, and the [host of its own](/concepts/api-endpoints/#a-host-for-your-api) they can be served at. A key's token is shown once, when you create it. `GET /endpoints/stats` (`get-endpoint-stats`) and
 `GET /endpoints/requests` (`list-endpoint-requests`) show their traffic.
 
 Embed sessions and keys bound to one workflow are refused here. A scoped key can list endpoint keys, and cannot
-create or delete one.
+create or delete one, or set or clear the host.
 
 ### Variables
 

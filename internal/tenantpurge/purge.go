@@ -74,6 +74,12 @@ type SessionForgetter interface {
 	ForgetTenant(tenantID string)
 }
 
+// ProcessStopper stops the process that runs one tenant's community nodes, which has
+// their credentials in its memory. The JavaScript sidecar implements it.
+type ProcessStopper interface {
+	EvictTenant(tenantID string)
+}
+
 // TriggerStopper unregisters the remote registrations a tenant's active
 // workflows own. *webhook.Coordinator implements it with the same call the
 // deactivate workflow path makes.
@@ -104,6 +110,8 @@ type Deps struct {
 	Agents AgentPurger
 	// Sessions is nil in a process that holds no sessions (a worker).
 	Sessions SessionForgetter
+	// Processes is nil where no community nodes run.
+	Processes ProcessStopper
 	// Triggers is nil in a process that serves no inbound triggers.
 	Triggers TriggerStopper
 	// TriggerLifecycles returns the node-type to lifecycle map the coordinator
@@ -157,6 +165,7 @@ type Service struct {
 	files      []FilesPurger
 	agents     AgentPurger
 	sessions   SessionForgetter
+	processes  ProcessStopper
 	triggers   TriggerStopper
 	lifecycles func() map[string]string
 	protected  map[string]struct{}
@@ -194,6 +203,7 @@ func New(deps Deps) (*Service, error) {
 		files:      filesPurgers(deps),
 		agents:     deps.Agents,
 		sessions:   deps.Sessions,
+		processes:  deps.Processes,
 		triggers:   deps.Triggers,
 		lifecycles: deps.TriggerLifecycles,
 		protected:  protected,
@@ -213,7 +223,7 @@ func (s *Service) steps() []step {
 		{name: "stop-triggers", run: s.stopTriggers},
 		{
 			name:   "triggers",
-			tables: []string{"poll_cursors", "schedules", "host_event_deliveries", "host_event_subscriptions", "tool_bindings", "rate_limit_buckets", "webhook_deliveries", "webhook_routes", "webhook_bindings", "endpoint_handles", "endpoint_keys", "endpoint_requests", "endpoint_request_gaps"},
+			tables: []string{"poll_cursors", "schedules", "host_event_deliveries", "host_event_subscriptions", "tool_bindings", "rate_limit_buckets", "webhook_deliveries", "webhook_routes", "webhook_bindings", "endpoint_handles", "endpoint_hosts", "endpoint_keys", "endpoint_requests", "endpoint_request_gaps"},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeTriggers(ctx, tenant)
 			},
@@ -329,12 +339,12 @@ func (s *Service) Purge(ctx context.Context, tenantID string) (Result, error) {
 			return result, &StepError{Step: current.name, Err: err}
 		}
 		counts, err := current.run(ctx, tenant, &result)
+		for table, count := range counts {
+			result.Removed[table] += count
+		}
 		if err != nil {
 			s.logger.Error("tenant purge step failed", "tenant", id, "step", current.name, "error", err)
 			return result, &StepError{Step: current.name, Err: err}
-		}
-		for table, count := range counts {
-			result.Removed[table] += count
 		}
 		s.logger.Info("tenant purge step removed rows", "tenant", id, "step", current.name, "removed", counts)
 	}
@@ -432,9 +442,6 @@ func (s *Service) purgeFiles(ctx context.Context, tenant repository.TenantScope,
 // data and outlives neither.
 func (s *Service) purgeRuns(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 	purged, err := s.runs.PurgeTenant(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
 	return map[string]int64{
 		"execution_node_runs":   int64(purged.NodeRuns),
 		"execution_waits":       int64(purged.Waits),
@@ -442,15 +449,19 @@ func (s *Service) purgeRuns(ctx context.Context, tenant repository.TenantScope, 
 		"execution_custom_data": int64(purged.CustomData),
 		"executions":            int64(purged.Executions),
 		"idempotency_keys":      int64(purged.IdempotencyKeys),
-	}, nil
+	}, err
 }
 
-// forgetSessions drops the tenant's in-process conversations. Best effort by
+// forgetSessions drops the tenant's in-process conversations, and ends the process that
+// ran its community nodes, now that its credentials are gone. Best effort by
 // construction: there is nothing to fail, and a session that outlived its
 // tenant would be caught by the revalidation TTL the lock-out step relies on.
 func (s *Service) forgetSessions(_ context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 	if s.sessions != nil {
 		s.sessions.ForgetTenant(tenant.ID)
+	}
+	if s.processes != nil {
+		s.processes.EvictTenant(tenant.ID)
 	}
 	return nil, nil
 }

@@ -520,45 +520,6 @@ func (model *OpenAICompatible) sendPayload(ctx context.Context, request ModelReq
 	})
 }
 
-// setModelRequestBody gives a request its payload as JSON, which is let go of once it is
-// sent. A model may take a minute to answer, and a request with pictures is large, so a
-// request that is sent again is encoded again.
-func setModelRequestBody(httpRequest *http.Request, payload any) error {
-	encode := func() (*sentOnce, int64, error) {
-		encoded, err := json.Marshal(payload)
-		if err != nil {
-			return nil, 0, fmt.Errorf("encode model request: %w", err)
-		}
-		return &sentOnce{unsent: encoded}, int64(len(encoded)), nil
-	}
-	body, length, err := encode()
-	if err != nil {
-		return err
-	}
-	httpRequest.Body, httpRequest.ContentLength = body, length
-	httpRequest.GetBody = func() (io.ReadCloser, error) {
-		body, _, err := encode()
-		return body, err
-	}
-	return nil
-}
-
-// sentOnce is a request's body that keeps nothing of what was read to its end.
-type sentOnce struct{ unsent []byte }
-
-func (body *sentOnce) Read(into []byte) (int, error) {
-	if len(body.unsent) == 0 {
-		return 0, io.EOF
-	}
-	count := copy(into, body.unsent)
-	if body.unsent = body.unsent[count:]; len(body.unsent) == 0 {
-		body.unsent = nil
-	}
-	return count, nil
-}
-
-func (body *sentOnce) Close() error { return nil }
-
 // sendModelRequest posts one model request with the rules every
 // adapter shares: a deadline per attempt (an idle one for a stream), the
 // credential's redirect scope on the context, retries with backoff on a
@@ -570,10 +531,7 @@ func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.
 	// is the last point at which nothing has been consumed yet: a stream that
 	// has already emitted chunks to the caller cannot be replayed, and a
 	// retry loop one level up would duplicate half an answer.
-	attempts := request.MaxRetries + 1
-	if attempts < 1 {
-		attempts = 1
-	}
+	attempts := min(max(request.MaxRetries, 0), MaxModelRetries) + 1
 	var lastErr error
 	for attempt := range attempts {
 		if err := ctx.Err(); err != nil {
@@ -695,6 +653,12 @@ func (body cancelOnClose) Close() error {
 // three requests a millisecond apart spend the user's quota to collect the
 // same answer again.
 const (
+	// MaxModelRetries is the most a model request is sent again, whatever the
+	// node asks for: a retry waits up to ten seconds, so ten outlast a throttle
+	// of over a minute, and a mistyped number does not keep a run at a provider
+	// that is down.
+	MaxModelRetries = 10
+
 	retryBackoffBase = 250 * time.Millisecond
 	retryBackoffCap  = 10 * time.Second
 )
@@ -802,6 +766,18 @@ type chatRequest struct {
 	StreamOptions       *streamOptions  `json:"stream_options,omitempty"`
 }
 
+// picturesApart are the pictures that the messages' JSON has marks for.
+func (request chatRequest) picturesApart() (pictures []string) {
+	for _, message := range request.Messages {
+		for _, image := range message.Images {
+			if _, apart := pictureApart(image); apart != "" {
+				pictures = append(pictures, apart)
+			}
+		}
+	}
+	return pictures
+}
+
 // responseFormat is the `response_format` object of the chat-completions API,
 // carried as a pointer so an absent instruction sends no key at all: several
 // OpenAI-compatible endpoints refuse the object outright even with a value
@@ -894,7 +870,8 @@ func (wire wireMessage) MarshalJSON() ([]byte, error) {
 	if wire.Content != "" {
 		parts = append(parts, map[string]any{"type": "text", "text": wire.Content})
 	}
-	for _, url := range wire.Images {
+	for _, image := range wire.Images {
+		url, _ := pictureApart(image)
 		parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
 	}
 	type withParts struct {

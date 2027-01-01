@@ -6,6 +6,4 @@
 // tenant, permissions and allowed origin.
 //
 // Not to be confused with internal/web, which embeds the SPA into the binary.
-//
-// Milestone 6.
 package embed

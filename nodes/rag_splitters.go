@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -32,7 +33,30 @@ const (
 	DefaultCharacterSplitterOverlap = 0
 	DefaultTokenSplitterSize        = 1000
 	DefaultTokenSplitterOverlap     = 0
+	// MaxSplitterChunkSize is far past any embeddings model's input, and stops
+	// a mistyped size.
+	MaxSplitterChunkSize = 1_000_000
 )
+
+// validateSplitterSizes checks the two sizes of a text splitter.
+func validateSplitterSizes(n workflow.Node) error {
+	size, overlap := 0, 0
+	var err error
+	if raw := n.Parameters["chunkSize"]; !unwritten(raw) {
+		if size, err = wholeInRange(raw, "chunkSize", 1, MaxSplitterChunkSize); err != nil {
+			return err
+		}
+	}
+	if raw := n.Parameters["chunkOverlap"]; !unwritten(raw) {
+		if overlap, err = wholeInRange(raw, "chunkOverlap", 0, MaxSplitterChunkSize); err != nil {
+			return err
+		}
+	}
+	if size > 0 && overlap >= size {
+		return fmt.Errorf("chunkOverlap must be smaller than chunkSize")
+	}
+	return nil
+}
 
 func characterTextSplitterNode() node.Definition {
 	return node.Definition{
@@ -61,7 +85,7 @@ func characterTextSplitterNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     CharacterTextSplitterExecutorID,
-		Validate:       validateTextSplitter,
+		Validate:       validateSplitterSizes,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Text Splitters"}}},
 	}
 }
@@ -90,7 +114,7 @@ func tokenTextSplitterNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     TokenTextSplitterExecutorID,
-		Validate:       validateTextSplitter,
+		Validate:       validateSplitterSizes,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Text Splitters"}}},
 	}
 }

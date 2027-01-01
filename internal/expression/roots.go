@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // fromAIRoot is the marker an AI agent fills in.
@@ -56,10 +57,10 @@ type nodeRead struct {
 }
 
 // itemList is some of a node's items: the data of each and, at the same place,
-// the metadata of its files. files is nil when none of the node's items has one.
+// its files. files is nil when none of the node's items has one.
 type itemList struct {
 	data  []map[string]any
-	files []map[string]any
+	files []workflow.ItemFiles
 }
 
 func (items itemList) slice(start, count int) itemList {
@@ -222,7 +223,11 @@ func member(object map[string]any, name string) (any, bool) {
 	}
 	value, found := object[name]
 	if !found && name == fileKey {
-		value, found = object[itemFilesKey]
+		if value, found = object[itemFilesKey]; found {
+			if files, unread := value.(workflow.ItemFiles); unread {
+				value = files.Metadata()
+			}
+		}
 	}
 	return value, found
 }
@@ -262,7 +267,7 @@ type NodeItem struct {
 	Items []map[string]any
 	// Files is the metadata of the files of each entry of Items, or nil when
 	// none has a file, and in a checkpoint written before it existed.
-	Files []map[string]any `json:",omitempty"`
+	Files []workflow.ItemFiles `json:",omitempty"`
 	// ItemOrigins is one canonical OriginKey per entry of Items, so the runtime
 	// can pair the current item with this node's items without re-deriving the
 	// format.
@@ -295,7 +300,7 @@ type NodeItem struct {
 	// established.
 	Paired map[string]any
 	// PairedFiles is the metadata of that item's files.
-	PairedFiles map[string]any `json:",omitempty"`
+	PairedFiles workflow.ItemFiles `json:",omitzero"`
 	// LineageReason explains a nil Paired, so `.item` can fail with something
 	// a workflow author can act on.
 	LineageReason string
@@ -304,10 +309,10 @@ type NodeItem struct {
 	Parameters map[string]any
 }
 
-// FilesAt is the metadata of the files of one of Items, or nil.
-func (item NodeItem) FilesAt(index int) map[string]any {
+// FilesAt is the files of one of Items.
+func (item NodeItem) FilesAt(index int) workflow.ItemFiles {
 	if index < 0 || index >= len(item.Files) {
-		return nil
+		return workflow.ItemFiles{}
 	}
 	return item.Files[index]
 }
@@ -410,7 +415,7 @@ type envSource map[string]string
 // here: the ports are still readable by name, and the n8n API works on top.
 type inputSource struct {
 	ports   map[string][]map[string]any
-	files   map[string][]map[string]any
+	files   map[string][]workflow.ItemFiles
 	current map[string]any
 	// currentFiles is the metadata of the current item's files.
 	currentFiles map[string]any
@@ -457,7 +462,11 @@ func (source inputSource) all() []any {
 func (source inputSource) member(name string) (any, error) {
 	switch name {
 	case "item":
-		return itemWrapper(anyMap(source.current), source.currentFiles), nil
+		item := itemWrapper(anyMap(source.current), workflow.ItemFiles{})
+		if len(source.currentFiles) > 0 {
+			item[itemFilesKey] = source.currentFiles
+		}
+		return item, nil
 	case "params":
 		return Undefined, nil
 	case "isExecuted":
@@ -497,13 +506,13 @@ func fieldsOfEnv(source envSource) map[string]any {
 // itemWrapper exposes one item the way n8n does: `json` for the payload, and
 // the payload's own fields for the bare reads KilasFlow documented. `binary` is
 // its files, unless the payload has a field of that name (see member).
-func itemWrapper(fields map[string]any, files map[string]any) map[string]any {
+func itemWrapper(fields map[string]any, files workflow.ItemFiles) map[string]any {
 	wrapped := make(map[string]any, len(fields)+2)
 	for key, value := range fields {
 		wrapped[key] = value
 	}
 	wrapped["json"] = anyMap(fields)
-	if len(files) > 0 {
+	if !files.IsZero() {
 		wrapped[itemFilesKey] = files
 	}
 	return wrapped
@@ -713,7 +722,7 @@ func legacyItems(ctx *Context, args []any) (any, error) {
 func wrapItems(items itemList) []any {
 	wrapped := make([]any, 0, len(items.data))
 	for index, entry := range items.data {
-		var files map[string]any
+		var files workflow.ItemFiles
 		if items.files != nil {
 			files = items.files[index]
 		}
@@ -785,7 +794,7 @@ func nodeRootMap(ctx *Context) map[string]any {
 		if _, already := nodes[name]; already {
 			continue
 		}
-		nodes[name] = itemWrapper(anyMap(item), nil)
+		nodes[name] = itemWrapper(anyMap(item), workflow.ItemFiles{})
 	}
 	return nodes
 }
@@ -814,11 +823,11 @@ func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[strin
 	current, files := item.JSON, item.Binary
 	switch {
 	case item.Paired != nil:
-		current, files = item.Paired, item.PairedFiles
+		current, files = item.Paired, item.PairedFiles.Metadata()
 	case ctx.ItemIndex >= 0 && ctx.ItemIndex < len(item.Items):
-		current, files = item.Items[ctx.ItemIndex], item.FilesAt(ctx.ItemIndex)
+		current, files = item.Items[ctx.ItemIndex], item.FilesAt(ctx.ItemIndex).Metadata()
 	}
-	value := itemWrapper(anyMap(current), nil)
+	value := itemWrapper(anyMap(current), workflow.ItemFiles{})
 	value[fileKey] = files
 	value[nodeReadKey] = nodeRead{
 		name:    name,

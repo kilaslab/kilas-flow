@@ -80,7 +80,7 @@ func askHost(ctx context.Context, answer func(context.Context, HostRequest) Host
 	if answer == nil {
 		return HostAnswer{Failure: "this.helpers." + request.Method + " is not available here"}
 	}
-	return answer(ctx, request)
+	return answer(ctx, request).read()
 }
 
 // settle hands a helper's answer to the code. A named limit stops the code
