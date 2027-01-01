@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -83,11 +84,36 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 		if err != nil {
 			return nil, err
 		}
-		produced, err := executor.appendRows(ctx, resolved, items, request, box, resource)
+		targets, err := excelTargets(resolved, resource)
 		if err != nil {
 			return nil, err
 		}
-		return workflow.NodeOutput{produced}, nil
+		if len(targets) == 1 {
+			produced, err := executor.appendRows(ctx, resolved, items, request, box, resource)
+			if err != nil {
+				return nil, err
+			}
+			return workflow.NodeOutput{produced}, nil
+		}
+		answers := make([][]workflow.Item, len(items))
+		for _, target := range targets {
+			own, parameters := make([]workflow.Item, len(target)), make([]workflow.IRNode, len(target))
+			for position, index := range target {
+				own[position], parameters[position] = items[index], resolved[index]
+			}
+			produced, err := executor.appendRows(ctx, parameters, own, request, box, resource)
+			if err != nil {
+				return nil, err
+			}
+			if len(produced) != len(target) {
+				answers[target[0]] = produced
+				continue
+			}
+			for position, index := range target {
+				answers[index] = produced[position : position+1]
+			}
+		}
+		return workflow.NodeOutput{slices.Concat(answers...)}, nil
 	}
 	output := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
@@ -101,6 +127,38 @@ func (executor *MicrosoftExcelExecutor) Execute(ctx context.Context, ir workflow
 		output = append(output, produced...)
 	}
 	return workflow.NodeOutput{output}, nil
+}
+
+// excelTargets sorts the items of an append by the sheet or the table they
+// name, in the order those come up. An item that names none goes where the
+// first one does, and Raw mode writes what the first item says.
+func excelTargets(resolved []workflow.IRNode, resource string) ([][]int, error) {
+	path, keys := excelSheetPath, []string{"workbook", "worksheet"}
+	if resource == ExcelResourceTable {
+		path, keys = excelTablePath, []string{"workbook", "worksheet", "table"}
+	}
+	first, err := path(resolved[0])
+	if err != nil {
+		return nil, err
+	}
+	targets, at := [][]int{{}}, map[string]int{first: 0}
+	raw := strings.TrimSpace(textValue(resolved[0].Parameters["dataMode"], "")) == ExcelDataModeRaw
+	for index, node := range resolved {
+		target := first
+		if !raw && !slices.ContainsFunc(keys, func(key string) bool { return strings.TrimSpace(locatorValue(node.Parameters[key])) == "" }) {
+			if target, err = path(node); err != nil {
+				return nil, err
+			}
+		}
+		position, known := at[target]
+		if !known {
+			position = len(targets)
+			at[target] = position
+			targets = append(targets, nil)
+		}
+		targets[position] = append(targets[position], index)
+	}
+	return targets, nil
 }
 
 func excelOperation(ir workflow.IRNode) (string, string) {
@@ -746,14 +804,7 @@ func excelRowFor(columns []string, fields map[string]any) []any {
 		if !present {
 			continue
 		}
-		switch value.(type) {
-		case map[string]any, []any:
-			encoded, err := json.Marshal(value)
-			if err == nil {
-				value = string(encoded)
-			}
-		}
-		row[index] = value
+		row[index] = cellOf(value)
 	}
 	return row
 }
