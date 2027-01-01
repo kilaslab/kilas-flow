@@ -151,7 +151,7 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 73 but this build of kilasflow knows
+`database is at schema version 78 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in

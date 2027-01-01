@@ -65,7 +65,7 @@ var settlesConstants = nodeTypeSet(
 // the names of fields, the comparator of a sort.
 var evaluatedOnce = map[string][]string{
 	nodes.LimitNodeType:            {"maxItems", "keep"},
-	nodes.LoopNodeType:             {"batchSize", "maxIterations"},
+	nodes.LoopNodeType:             {"batchSize", "maxIterations", "reset"},
 	nodes.AggregateNodeType:        {"aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation", "destinationFieldName", "itemFields", "includeFiles"},
 	nodes.SplitOutNodeType:         {"include", "destinationFieldName", "objects", "includeFiles"},
 	nodes.SortNodeType:             {"type"},

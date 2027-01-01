@@ -41,7 +41,7 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 				files = request.FilesOf(node)
 			}
 			return jsrun.NodeView{Items: node.Items, Files: files, Params: node.Parameters, Outputs: node.OutputLengths,
-				Branch: request.NodeBranches[name], RunIndex: node.LatestRun()}, true
+				Branch: request.NodeBranches[name], RunIndex: node.LatestRun(), Context: node.Context}, true
 		},
 		Pair: func(name string, index int) (int, string) {
 			node, ok := request.NodeItems[name]

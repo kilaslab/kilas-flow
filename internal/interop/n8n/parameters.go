@@ -6692,12 +6692,9 @@ func telegramTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 // The versions do not agree about what the node's outputs are. v3 split one
 // batch output into `done` (0) and `loop` (1); v1/v2 have a single output that
 // emits each batch, and the loop ends when an If node reads
-// `$node["…"].context["noItemsLeft"]`. The port itself is remapped where the
-// ports are resolved (see legacyOutputPort), and the node is flagged here
-// because the *exit* is a graph the user has to rewire, not a parameter that
-// can be translated.
+// `$node["…"].context["noItemsLeft"]`. The port is remapped where the ports are
+// resolved (see legacyOutputPort), and that If works as it is.
 func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
-	issues := make([]Unsupported, 0)
 	converted := map[string]any{}
 	if size, ok := numberOrExpression(node.Parameters["batchSize"]); ok {
 		converted["batchSize"] = size
@@ -6715,34 +6712,23 @@ func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
 	converted["maxIterations"] = float64(workflow.MaxLoopIterations)
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
 		if reset := options["reset"]; reset != nil && reset != false {
-			// Carried, so a round trip returns the node as it was authored,
-			// and still reported: n8n's `reset` restarts a running loop
-			// mid-flight from an expression, and KilasFlow's loop runs its
-			// batches once and stops. Keeping the value is honest; pretending
-			// it does something would not be.
-			converted["reset"] = fromN8NValue(reset)
-			issues = append(issues, Unsupported{
-				Field: "options.reset",
-				Reason: "n8n's loop reset restarts a running loop from an expression; the value is carried so a " +
-					"round trip returns the node as it was authored, but KilasFlow's loop runs its batches once " +
-					"and does not restart on it",
-			})
+			converted["reset"] = constantOrMarker(reset)
 		}
 	}
-	// A v1 or v2 node's single output is wired to `loop` (legacyOutputPort),
-	// and the import blocks one whose context another node reads
-	// (splitInBatchesContextIssues): both are decided from the whole
-	// workflow, which this function does not see.
-	return converted, issues
+	return converted, nil
 }
 
 func splitInBatchesToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	var lossy []Lossy
 	written := map[string]any{"options": map[string]any{}}
 	if size, present := node.Parameters["batchSize"]; present {
 		written["batchSize"] = toN8NValue(size)
 	}
 	if reset, present := node.Parameters["reset"]; present {
 		written["options"] = map[string]any{"reset": toN8NValue(reset)}
+		if reset != false && workflow.KeepsOldResults(node.Settings) {
+			lossy = append(lossy, oldResultsLossy("reset", "does not read Start again, and n8n starts the loop again on it"))
+		}
 	}
 	// maxIterations is KilasFlow's own bound and has no n8n equivalent; n8n
 	// loops until the items run out. The ceiling this importer writes itself
@@ -6750,13 +6736,13 @@ func splitInBatchesToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// lowered is named, because n8n will run past it.
 	if max, present := node.Parameters["maxIterations"]; present {
 		if numberSetting(max) != float64(workflow.MaxLoopIterations) {
-			return written, []Lossy{{
+			lossy = append(lossy, Lossy{
 				Field:  "maxIterations",
 				Reason: "KilasFlow's iteration bound has no n8n equivalent; the exported loop runs until its items are exhausted",
-			}}
+			})
 		}
 	}
-	return written, nil
+	return written, lossy
 }
 
 // --- Data shaping -------------------------------------------------------------

@@ -104,6 +104,19 @@ When a batch does not come back, because a Filter dropped its items for example,
 there. `done` does not run, and neither does a Merge that waits for it. Turn on *Always output
 data* on that step to keep the loop going.
 
+Any step can read how far a Loop Over Items is, in an expression or in code, as
+`{{ $('Loop Over Items').context.noItemsLeft }}`:
+
+| `.context` | What it says |
+| --- | --- |
+| `currentRunIndex` | The batch it is on, from 0 |
+| `maxRunIndex` | How many batches there are |
+| `noItemsLeft` | `true` from the last batch on |
+| `done` | `true` once it gave its items to `done` |
+
+With a batch size of 1, `{{ $('Answer').item.json.text }}` reads what the step *Answer* of the loop gave
+in the round before.
+
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
 

@@ -183,10 +183,13 @@ a form or [a message that waits for a response](/guides/ask-a-person/). A Wait i
 
 ### Loop Over Items
 
-Versions 1 and 2 are `blocking` when another node reads `noItemsLeft`, `currentRunIndex`
-or `maxRunIndex` from the loop. Connect the loop's `done` output to what the If's true
-branch led to, and delete the If. `done` gives the output of all batches, where n8n's If
-passed on the last one only, so check the nodes after it.
+- Versions 1 and 2 have one output. It becomes `loop`, and an If on `noItemsLeft` that leaves the loop
+  works as in n8n.
+- Such a loop is `blocking` when code gathers its batches with an earlier run of a step, as in
+  `$items('Step', 0, run)`: only the latest run is kept. Connect `done`, which gives the output of all
+  batches, in place of that code.
+- `$('Step').item` reads the round before, as in n8n, but only where one item came back into the loop.
+- A loop that ended starts again by itself when new items come in. In n8n it needs *Reset* for that.
 
 ### Form
 

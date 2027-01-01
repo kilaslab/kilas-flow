@@ -52,6 +52,7 @@ editor offers them.
 | `$('Name').item` | the paired item, or a refusal naming the reason |
 | `$('Name').first()` / `.last()` / `.all()` | its first, last, or every item |
 | `$('Name').params` / `.isExecuted` | that node's resolved configuration, and whether it produced output |
+| `$('Name').context` | how far a Loop Over Items is: `currentRunIndex`, `maxRunIndex`, `noItemsLeft`, `done`; empty for any other node |
 
 `$node["Name"].json` is the **corresponding** item — the paired item when the
 runtime established lineage, otherwise the item at the same position — never the
@@ -62,7 +63,8 @@ one item whose provenance is intact, and otherwise fails with the reason rather
 than a plausible wrong item — the node recorded no provenance, an item is marked
 lost so the correspondence changed, the node produced nothing, or it produced
 several and you should use `.all()`, `.first()` or `.last()`
-(docs: concepts/items-and-lineage).
+(docs: concepts/items-and-lineage). In a loop with a batch size of 1 it also reads a
+later step of the loop, and gives its item of the round before.
 
 Naming a node that has not produced output in this run is an **error** for
 `$('Name')` and `$items('Name')`, and the message says which: `no node named

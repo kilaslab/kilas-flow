@@ -6,8 +6,7 @@
  * that introduced this file, before any n8n number existed, and are never
  * tuned after seeing data. run.mjs is the only caller that talks to a machine.
  *
- * What changed from method v1, and why (numbers from
- * e2e/benchmark/bench-2026-09-06T08-07-31.json):
+ * What changed from method v1, and why (numbers from its last run, 2026-09-06):
  *   - v1 timed `deliver → poll for a new execution record → wait for terminal`,
  *     so every sample carried a 25 ms sleep (run.mjs:77, lib.mjs:307) and a
  *     listExecutionIds call (run.mjs:84) inside the timed region. The webhook
@@ -21,7 +20,7 @@
  *     deep-equals the canonicalised body, which is what catches a fixture that
  *     is not the same work on both engines.
  *
- * v1 raw files stay in the tree as history and are not comparable with v2.
+ * v1 raw files are only in the git history and are not comparable with v2.
  */
 
 import { createHash } from 'node:crypto';

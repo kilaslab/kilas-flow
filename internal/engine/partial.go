@@ -75,7 +75,8 @@ func (service *Service) partialFor(ctx context.Context, record execution.Record,
 // Some outputs are never reused, because the stored trace is not what the
 // node emitted: a datastore node's rows are stored as counts, a value under a
 // credential-shaped key is stored redacted, and a binary attachment belongs
-// to the execution that made it. A pinned node is left to its pin, and a
+// to the execution that made it. A loop runs again, because its rows do not hold what
+// it remembers (LoopContext). A pinned node is left to its pin, and a
 // disabled one passes its input through and has to see it. A start node, and
 // what comes after it, is reused only when sameStart says this run begins as
 // the earlier one did: it names no input of its own, or names the same one.
@@ -123,7 +124,7 @@ func reusableOutputs(current, previous workflow.Document, runs []execution.NodeR
 		if !single || (row[0].Status != execution.StatusSucceeded && row[0].Status != execution.StatusReused) {
 			continue
 		}
-		if node.Disabled || now.pins[node.ID] != "" || node.Type == datastore.NodeType {
+		if node.Disabled || now.pins[node.ID] != "" || node.Type == datastore.NodeType || node.Type == loopNodeType {
 			continue
 		}
 		if len(now.sources[node.ID]) == 0 && !sameStart {

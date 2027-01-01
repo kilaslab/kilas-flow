@@ -203,5 +203,24 @@ pg('404', dict(par(), paginationCompleteWhen='receiveSpecificStatusCodes', statu
 pg('next', dict(paginationMode='responseContainsNextURL', nextURL='={{ $response.body.next }}', paginationCompleteWhen='other', completeExpression='={{ !$response.body.next }}')); pg('obj', dict(par(), limitPagesFetched=True, maxRequests=2), response=dict(response=dict(fullResponse=True)))
 show(wf(data(*[dict(a=i) for i in range(5)]), http(1, 'https://example.com/x/json', options=dict(batching=dict(batch=dict(batchSize=2, batchInterval=100)))), rd("$('Data').item.json.a")))
 show(wf(data(dict(a=1), dict(a=2)), http(1, '=https://example.com/paged/{{ $json.a === 1 ? "none/x" : "list" }}?page={{ $json.a === 1 ? 9 : 1 }}'), rd("$('Data').item.json.a", '$json.id')))
+# ---------- loops: how far one is, and what a step gave in the round before
+def loop(cond, first, nxt, size=1, v=3, rows=3, **o):
+    l, r, ty, op = cond; op = dict(type=ty, operation=op)
+    if op['operation'] in ('true', 'false', 'empty', 'notEmpty'): op['singleValue'] = True
+    c = dict(options=dict(caseSensitive=True, leftValue='', typeValidation='loose', version=2), conditions=[dict(id='1', leftValue=l, rightValue=r, operator=op)], combinator='and')
+    N = [dict(id='t', name='Start', type='n8n-nodes-base.manualTrigger', typeVersion=1, position=[0, 0], parameters={})]
+    def a(k, t, tv, **p): N.append(dict(id=k, name=k, type='n8n-nodes-base.' + t, typeVersion=tv, position=[200 * len(N), 0], parameters=p))
+    a('Data', 'code', 2, jsCode='return [...Array(%d).keys()].map(i => ({json: {n: i + 1}}));' % rows); a('Loop', 'splitInBatches', v, batchSize=size, options=o)
+    a('If', 'if', 2.2, conditions=c, options={}); N += [st('First', ('v', first)), st('Next', ('v', nxt)), st('Last', ('v', '={{ $json.v }}!')), st('End', ('e', '={{ JSON.stringify($json) }}'))]
+    for i, x in enumerate(N): x.setdefault('id', str(i)); x['position'] = [200 * i, 0]
+    to = lambda *k: [dict(node=q, type='main', index=0) for q in k]
+    g = dict(Start=dict(main=[to('Data')]), Data=dict(main=[to('Loop')]), Loop=dict(main=[to('End'), to('If')]), If=dict(main=[to('First'), to('Next')]), First=dict(main=[to('Last')]), Next=dict(main=[to('Last')]), Last=dict(main=[to('Loop')]))
+    show(dict(nodes=N, connections=g, settings={}))
+first0 = ("={{ $runIndex }}", 0, 'number', 'equals')
+for size, rows in ((1, 3), (2, 5)):
+    for nxt in ("={{ $('Last').item.json.v }}", "={{ $('Last').first().json.v }}", "={{ $('Last').last().json.v }}", "={{ $node['Last'].json.v }}", "={{ $('Loop').item.json.n }}", "={{ $('Data').item.json.n }}"): loop(first0, '=a{{ $json.n }}', nxt, size, rows=rows)
+ctx = "={{ [$('Loop').context.currentRunIndex, $('Loop').context.maxRunIndex, $('Loop').context.noItemsLeft, $node['Loop'].context['done'], $runIndex, $('Last').isExecuted].join() }}"
+for size in (1, 2): loop(("={{ $('Last').isExecuted }}", '', 'boolean', 'false'), ctx, ctx, size)
+loop(("={{ $('Loop').context['currentRunIndex'] }}", 0, 'number', 'equals'), '=a{{ $json.n }}', "={{ $('Last').item.json.v }}")
 for k, v in S.items(): json.dump(v, open('own/%d.json' % k, 'w'), ensure_ascii=False)
 print(len(S), 'scenarios', NEXT)

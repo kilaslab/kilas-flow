@@ -12,8 +12,6 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
-
-	"github.com/kilaslab/kilas-flow/internal/jsmath"
 )
 
 // The functions n8n adds to a text: its case, what kind of text it is, and the
@@ -104,7 +102,7 @@ func registerTextCases() {
 			radix = toInt32(args[0])
 		}
 		return parseIntText(text, radix)
-	}, jsmath.Round))
+	}, math.Round)) // A half goes away from zero there: -2.5 is -3.
 	registerE("toFloat", fixed(0), readNumber("toFloat", func(_ *evaluator, text string, _ []any) float64 {
 		if strings.Contains(text, ",") {
 			// Is it 1,234 or 1,5?

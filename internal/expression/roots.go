@@ -79,6 +79,9 @@ const fileKey = "binary"
 // data it always was.
 const itemFilesKey = "item\x00files"
 
+// contextKey is what a node remembers of its rounds, which only a loop does.
+const contextKey = "context"
+
 // Lists keeps the lists `$input.all()` and `$('Name').all()` have made, for
 // every item one node is evaluated for. Each item reads the same list, and
 // making it again for each took the square of its length: a node that divides
@@ -224,6 +227,11 @@ func member(object map[string]any, name string) (any, bool) {
 	if !found && name == fileKey {
 		value, found = object[itemFilesKey]
 	}
+	if !found && name == contextKey {
+		if _, isNode := nodeReadOf(object); isNode {
+			return map[string]any{}, true
+		}
+	}
 	return value, found
 }
 
@@ -296,12 +304,20 @@ type NodeItem struct {
 	Paired map[string]any
 	// PairedFiles is the metadata of that item's files.
 	PairedFiles map[string]any `json:",omitempty"`
+	// PairedBefore is that Paired is of the loop's round before. `.item` reads it, and
+	// the `.json` of the node goes by position, as without a paired item.
+	PairedBefore bool `json:",omitempty"`
 	// LineageReason explains a nil Paired, so `.item` can fail with something
 	// a workflow author can act on.
 	LineageReason string
 	// Parameters is the node's own resolved configuration, backing
 	// `$('X').params`. Nil when the runtime did not supply it.
 	Parameters map[string]any
+	// Context is how far a Loop Over Items is, `$('Loop').context`. Nil for any other
+	// node, whose context reads as empty.
+	Context map[string]any `json:",omitempty"`
+	// ContextReason is why the context of a loop is not known, as of a stored run.
+	ContextReason string `json:",omitempty"`
 }
 
 // FilesAt is the metadata of the files of one of Items, or nil.
@@ -754,7 +770,7 @@ func (e *evaluator) itemAt(index int) (any, error) {
 			// What the current item descends from says nothing of another one.
 			other.NodeItems = make(map[string]NodeItem, len(e.ctx.NodeItems))
 			for name, item := range e.ctx.NodeItems {
-				item.Paired, item.PairedFiles, item.LineageReason = nil, nil, "$item() knows it by its position alone"
+				item.Paired, item.PairedFiles, item.PairedBefore, item.LineageReason = nil, nil, false, "$item() knows it by its position alone"
 				other.NodeItems[name] = item
 			}
 		}
@@ -877,7 +893,7 @@ func nodeRootMap(ctx *Context) map[string]any {
 func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[string]any {
 	current, files := item.JSON, item.Binary
 	switch {
-	case item.Paired != nil:
+	case item.Paired != nil && !item.PairedBefore:
 		current, files = item.Paired, item.PairedFiles
 	case ctx.ItemIndex >= 0 && ctx.ItemIndex < len(item.Items):
 		current, files = item.Items[ctx.ItemIndex], item.FilesAt(ctx.ItemIndex)
@@ -904,6 +920,12 @@ func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[strin
 	}
 	if item.Parameters != nil {
 		value["params"] = item.Parameters
+	}
+	switch {
+	case item.Context != nil:
+		value[contextKey] = item.Context
+	case item.ContextReason != "":
+		value[contextKey] = lineageError{reason: item.ContextReason}
 	}
 	value["isExecuted"] = true
 	return value

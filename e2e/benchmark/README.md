@@ -37,7 +37,7 @@ summary stays PRELIMINARY.
 
 ## Method (version 2)
 
-Method version 1 is superseded and its raw files (`bench-2026-09-06*.json`)
+Method version 1 is superseded. Its raw files are only in the git history and
 are **not comparable** with version 2. What changed and why:
 
 - **One timing function.** v1 timed `deliver → poll for a new execution →

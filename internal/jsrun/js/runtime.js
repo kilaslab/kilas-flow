@@ -1477,7 +1477,8 @@
       function paired(itemIndex) {
         executed();
         var answer = host.pair(name, itemIndex);
-        if (typeof answer === 'number') return items[answer];
+        // Below 0, it counts from -1 and is of the loop's round before.
+        if (typeof answer === 'number') return items[answer < 0 ? -1 - answer : answer];
         throw new Error('$("' + name + '").item: ' + answer);
       }
       // The node's items are its outputs' items one after another; outputs
@@ -1542,6 +1543,8 @@
         isExecuted: !!data,
       };
       defineProperty(view, 'item', { get: function () { return paired(current); }, enumerable: true });
+      var context = data && data.context ? data.context : {};
+      defineProperty(view, 'context', { get: function () { executed(); return context; }, enumerable: true });
       views.set(name, view);
       return view;
     }
@@ -1571,8 +1574,8 @@
         // so it is read against all of them, not the connected branch.
         var answer = host.pair(name, current);
         var all = joined.get(String(name));
-        chosen = typeof answer === 'number' ? all[answer] : (all[current] || all[0]);
-        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, isExecuted: true };
+        chosen = typeof answer === 'number' && answer >= 0 ? all[answer] : (all[current] || all[0]);
+        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, context: view.context, isExecuted: true };
         defineProperty(item, 'binary', { get: function () { return chosen ? binaryOf(chosen) : {}; }, enumerable: true });
         return item;
       },

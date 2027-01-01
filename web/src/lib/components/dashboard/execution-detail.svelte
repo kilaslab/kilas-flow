@@ -384,7 +384,7 @@
 						{#if stoppable}{m.executions_waiting_cancel_note()}{/if}
 					</p>
 					{#if waiting.kind === 'call' && waiting.url}
-						<code class="mt-2 block rounded-lg border border-border bg-background px-2 py-1 font-mono text-xs leading-5 break-all select-all" data-testid="waiting-url">{#if waiting.method && waiting.method !== 'ANY'}<span class="text-muted-foreground select-none">{waiting.method}&nbsp;</span>{/if}{waiting.url}</code>
+						<code class="mt-2 block rounded-lg border border-border bg-background px-2 py-1 font-mono text-xs leading-5 break-all select-all" data-testid="waiting-url">{#if waiting.method && waiting.method !== 'ANY'}<span class="mr-2 text-muted-foreground select-none">{waiting.method}</span>{/if}{waiting.url}</code>
 					{/if}
 					{#if stoppable}
 						<Button class="mt-3" variant="outline" onclick={() => void stop()} disabled={stopping}>

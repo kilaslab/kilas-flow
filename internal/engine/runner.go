@@ -1102,6 +1102,8 @@ type runState struct {
 	// floors is where the stack stood when the batch each loop is on began. What
 	// is below it is not of the batch.
 	floors map[string]int
+	// returned is what came back into each loop for the batch it is on.
+	returned map[string]loopReturn
 	// asked and finishing are the loops that stalled and finishBatch are at.
 	asked, finishing map[string]bool
 	result           *Result
@@ -1442,7 +1444,8 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	// stamped its lineage, so a fan-out is recognised once, for all of them.
 	anchorFanOuts(node, output, len(state.runs[node.ID]))
 	state.memory.hold(output)
-	if _, loops := graph.scopes[node.ID]; loops {
+	_, loops := graph.scopes[node.ID]
+	if loops {
 		again := state.onBatch(graph, node.ID)
 		if again && graph.joins[node.ID] {
 			state.turnBatch(graph, node.ID)
@@ -1450,6 +1453,7 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 		if portHasItems(node, output, loopPortName) {
 			state.beginBatch(graph, node.ID, !again)
 		}
+		state.noteReturn(node, len(state.runs[node.ID]), input, output)
 	}
 	state.completed[node.ID] = output
 	state.runs[node.ID] = append(state.runs[node.ID], output)
@@ -1462,6 +1466,9 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	}
 	item := nodeItemFor(node, output, run.RunIndex)
 	item.Executions = state.executions[node.ID]
+	if loops {
+		item.Context, _ = request.NodeState[node.ID][LoopContextKey].(map[string]any)
+	}
 	request.NodeItems[node.Name] = item
 	state.record(run, request)
 	if len(graph.outgoing[node.ID]) == 0 {
@@ -1633,7 +1640,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 			checkpoint.Batches[loop] = maps.Clone(began)
 		}
 	}
-	checkpoint.Floors = maps.Clone(state.floors)
+	checkpoint.Floors, checkpoint.Returned = maps.Clone(state.floors), maps.Clone(state.returned)
 	for id, outputs := range state.runs {
 		restored := make([]workflow.NodeOutput, 0, len(outputs))
 		for _, output := range outputs {
@@ -1779,7 +1786,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 			state.lastRun[id] = len(checkpoint.Runs[id]) - 1
 		}
 	}
-	state.floors = maps.Clone(checkpoint.Floors)
+	state.floors, state.returned = maps.Clone(checkpoint.Floors), maps.Clone(checkpoint.Returned)
 	for loop, began := range checkpoint.Batches {
 		if state.batches == nil {
 			state.batches = make(map[string]map[string]int, len(checkpoint.Batches))
@@ -2686,13 +2693,7 @@ const (
 // portHasItems reports whether one of a node's declared output ports carried
 // items in this run.
 func portHasItems(node workflow.IRNode, output workflow.NodeOutput, port string) bool {
-	for index, declared := range node.Definition.Outputs {
-		if declared.Name != port || index >= len(output) {
-			continue
-		}
-		return len(output[index]) > 0
-	}
-	return false
+	return len(portItems(node, output, port)) > 0
 }
 
 // errorPortName is the extra output a node that continues on a separate error
@@ -3911,13 +3912,13 @@ func pairNodeItems(view *lineageView, items map[string]expression.NodeItem, curr
 }
 
 func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) expression.NodeItem {
-	item.Paired, item.PairedFiles, item.LineageReason = nil, nil, ""
+	item.Paired, item.PairedFiles, item.PairedBefore, item.LineageReason = nil, nil, false, ""
 	index, reason := pairIndex(view, name, item, key, origin, itemIndex)
 	if index < 0 {
 		item.LineageReason = reason
 		return item
 	}
-	item.Paired, item.PairedFiles = item.Items[index], item.FilesAt(index)
+	item.Paired, item.PairedFiles, item.PairedBefore = item.Items[index], item.FilesAt(index), reason == pairedBefore
 	return item
 }
 
@@ -3932,7 +3933,8 @@ func PairedIndex(name string, item expression.NodeItem, current workflow.Item, i
 
 // PairedIndex is the package function of the same name, answered with the
 // run's recorded outputs to walk when the request is the runner's own, so a
-// Code node pairs through IF, Merge or a loop exactly as an expression does.
+// Code node pairs through IF, Merge or a loop exactly as an expression does. A reason
+// beside an index says that the item is of the loop's round before (pairedBefore).
 func (request Request) PairedIndex(name string, item expression.NodeItem, current workflow.Item, itemIndex int) (int, string) {
 	return pairIndex(request.lineage, name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
 }

@@ -42,7 +42,7 @@ func TestN8nsFunctionsForText(t *testing.T) {
 		"'Fri, 29 Mar 2024 18:08:01 +0100'.toDateTime().toMillis()":                         `1711732081000`,
 		"('10:30'.toDateTime().toMillis() - $today.toMillis()) / 60000":                     `630`,
 		"'23:59:30.5'.toDateTime().toFormat('HH:mm:ss.SSS')":                                `"23:59:30.500"`,
-		"[(1234.567).toInt(), (2.5).toInt(), (-3.9).toInt(), (-2.5).toInt()]":               `[1235,3,-4,-2]`,
+		"[(1234.567).toInt(), (2.5).toInt(), (-3.9).toInt(), (-2.5).toInt()]":               `[1235,3,-4,-3]`,
 		"[(4503599627370497).toInt(), Math.round(0.49999999999999994)]":                     `[4503599627370497,0]`,
 		"'1711732132990'.toDateTime().toMillis()":                                           `1711732132990`,
 		"({ name: 'Mr Nathan', city: 'hanoi', q: 'a&b', n: 1, no: undefined }).urlEncode()": `"city=hanoi\u0026n=1\u0026name=Mr+Nathan\u0026q=a%26b"`,

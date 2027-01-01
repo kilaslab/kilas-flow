@@ -140,6 +140,7 @@ that cannot be read is an error. The [JavaScript Code node](/guides/code-javascr
 | `$('Name').first(branch?, run?)`, `.last(…)`, `.all(…)` | Its first item, its last, or all |
 | `$('Name').params` | The node's own settings |
 | `$('Name').isExecuted` | Whether it ran |
+| `$('Name').context` | How far a Loop Over Items is: [`currentRunIndex`, `maxRunIndex`, `noItemsLeft`, `done`](/concepts/execution-model/#loops). For any other node it is empty. |
 | `$items('Name', output?, run?)` | Its items as a list, from output 0 unless you name another. `$items()` is this node's input. |
 | `$node["Name"].json.field`, `$node["Name"].field` | A field of the matching item: the one this item came from, or else the one at the same position |
 
@@ -147,6 +148,9 @@ that cannot be read is an error. The [JavaScript Code node](/guides/code-javascr
   output that leads to this node, or the first output when none does.
 - **`run`** can only be the node's latest, by its number or as `-1`. An earlier run is an error, and so
   is an output the node does not have.
+- **In a Loop Over Items**, `$('Name').item` reads a later step of the loop too, and gives its item of
+  the round before. One item has to have come back then, so use a batch size of 1. In the first round the
+  step has not run: `$('Name').isExecuted ? $('Name').item.json.answer : ''`.
 - **`$node["Name"]`** can give the wrong item when a node in between lost the link between items. Prefer
   `$('Name').item`.
 

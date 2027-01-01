@@ -42,7 +42,8 @@ type Roots struct {
 	Node func(name string) (NodeView, bool) `json:"-"`
 	// Pair answers which item of the named node the input item at index
 	// descends from: an index into that node's Items, or -1 and the reason
-	// there is none. It backs $('Name').item and .itemMatching(index), which may
+	// there is none. A reason beside an index says that the item is of a loop's round
+	// before, which $node['Name'] does not read. It backs $('Name').item and .itemMatching(index), which may
 	// name an item that the code was not handed: one before the first is below 0.
 	Pair func(name string, index int) (int, string) `json:"-"`
 	// Previous is the node that handed over the input item at index, backing
@@ -93,6 +94,9 @@ type NodeView struct {
 	// RunIndex is which run of the node Items are: its latest, the only one
 	// kept. A read may name that run, and no earlier one.
 	RunIndex int `json:"runIndex"`
+	// Context is how far a Loop Over Items is, backing .context. It is empty for any
+	// other node.
+	Context map[string]any `json:"context,omitempty"`
 }
 
 // PreviousNode backs $prevNode: a node, and which of its outputs and runs.
