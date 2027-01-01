@@ -215,6 +215,15 @@ type workflowWriteInput struct {
 	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends"`
 }
 
+// activateWorkflowInput is workflowWriteInput with the revision the caller
+// looked at. The editor saves by itself while somebody types, so what is
+// latest may be a draft nobody has finished.
+type activateWorkflowInput struct {
+	ID         string `path:"id" minLength:"1" doc:"Workflow identifier"`
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends"`
+	IfMatch    string `header:"If-Match" doc:"The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409"`
+}
+
 type workflowVersionPathInput struct {
 	ID        string `path:"id" minLength:"1" doc:"Workflow identifier"`
 	VersionID string `path:"versionId" minLength:"1" doc:"Workflow revision identifier"`
@@ -634,7 +643,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.Delete)
 	huma.Register(api, huma.Operation{
 		OperationID: "activate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/activate",
-		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.Activate)
 	huma.Register(api, huma.Operation{
 		OperationID: "deactivate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/deactivate",
@@ -1023,6 +1032,17 @@ func (handler *Workflows) saveOver(ctx context.Context, tenant repository.Tenant
 	return handler.workflows.SaveDraft(ctx, tenant, document)
 }
 
+// staleActivationProblem refuses to put live a revision the caller has not
+// seen: it named the one it looked at, and somebody saved since.
+func staleActivationProblem(base, latest string) error {
+	return &huma.ErrorModel{
+		Status: http.StatusConflict,
+		Title:  "Conflict",
+		Detail: "Nothing changed: you named revision " + base + ", and the latest is " + latest +
+			". Somebody saved this workflow since you read it. Read the latest version, then activate that one.",
+	}
+}
+
 // staleSaveProblem refuses a save made from a revision that is not the latest.
 func staleSaveProblem(base, latest string) error {
 	return &huma.ErrorModel{
@@ -1088,7 +1108,7 @@ func (handler *Workflows) Delete(ctx context.Context, input *workflowPathInput) 
 // to the same check, and to the workflows it made (ownActivationProblem). What
 // goes live for either is the revision that was checked: a save that lands in
 // between is a 409.
-func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInput) (*activationOutput, error) {
+func (handler *Workflows) Activate(ctx context.Context, input *activateWorkflowInput) (*activationOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
@@ -1101,6 +1121,20 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInpu
 		return nil, err
 	}
 	tenant := handler.tenant(ctx)
+	if base := strings.TrimSpace(input.IfMatch); base != "" {
+		latest := checked
+		if latest == "" {
+			stored, err := handler.workflows.Get(ctx, tenant, input.ID)
+			if err != nil {
+				return nil, handler.problem(ctx, err)
+			}
+			latest = stored.LatestVersion.ID
+		}
+		if base != latest {
+			return nil, staleActivationProblem(base, latest)
+		}
+		checked = base
+	}
 	// The one activation path, the KilasFlow node's too: the repository's
 	// checks, then the trigger hooks after the commit, never inside it — a
 	// remote call can block for seconds against somebody else's API while

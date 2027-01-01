@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -15,6 +17,7 @@ import (
 // addAgentNotes adds that to what a verb answered. It is a courtesy: whatever
 // goes wrong here, the verb did what it was asked.
 func addAgentNotes(ctx *Context) {
+	absoluteAddresses(ctx)
 	raw, ok := ctx.Data.(json.RawMessage)
 	if !ok || !ctx.Env.agent {
 		return
@@ -109,4 +112,40 @@ func nextRuns(ctx *Context, workflowID, timezone string) []nextRun {
 	})
 
 	return runs
+}
+
+// absoluteAddresses completes the addresses a workflow is called at, which the
+// API gives from the root of its own server. A person sees them whole in the
+// editor; an agent passes on what it reads.
+func absoluteAddresses(ctx *Context) {
+	if !slices.Contains([]string{"workflow webhooks", "endpoint list", "workflow staging get"}, ctx.Verb.Path) {
+		return
+	}
+	base, err := url.Parse(editorBase(ctx))
+	if !ctx.Env.overMCP || err != nil || base.Host == "" {
+		return
+	}
+	encoded, err := json.Marshal(ctx.Data)
+	if err != nil {
+		return
+	}
+	var answer map[string]any
+	if json.Unmarshal(encoded, &answer) != nil {
+		return
+	}
+	complete := func(held map[string]any, field string) {
+		if address, ok := held[field].(string); ok && strings.HasPrefix(address, "/") && !strings.HasPrefix(address, "//") {
+			held[field] = base.Scheme + "://" + base.Host + address
+		}
+	}
+	complete(answer, "baseUrl")
+	for _, list := range []string{"items", "endpoints"} {
+		items, _ := answer[list].([]any)
+		for _, item := range items {
+			if held, ok := item.(map[string]any); ok {
+				complete(held, "url")
+			}
+		}
+	}
+	ctx.Data = answer
 }
