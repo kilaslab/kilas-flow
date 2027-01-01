@@ -29,7 +29,6 @@
 	"endpoints_errors_detail": "{client} 4xx · {server} 5xx",
 	"endpoints_not_called": "Belum dipanggil",
 	"endpoints_not_served": "Sudah tidak dilayani",
-	"endpoints_open_workflow": "Buka otomasi",
 	"endpoints_show_requests": "Tampilkan request untuk {route}",
 	"endpoints_requests_heading": "Request terbaru",
 	"endpoints_requests_for": "Menampilkan {route}",

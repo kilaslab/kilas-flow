@@ -29,7 +29,6 @@
 	"endpoints_errors_detail": "{client} 4xx · {server} 5xx",
 	"endpoints_not_called": "Not called",
 	"endpoints_not_served": "No longer served",
-	"endpoints_open_workflow": "Open workflow",
 	"endpoints_show_requests": "Show requests for {route}",
 	"endpoints_requests_heading": "Recent requests",
 	"endpoints_requests_for": "Showing {route}",
