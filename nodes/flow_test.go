@@ -588,7 +588,7 @@ func TestSwitchSendsUnmatchedItemsToTheOutputOfARule(t *testing.T) {
 	}
 
 	// Settings the Switch would not run as written are refused, not saved to
-	// drop unmatched items at run time.
+	// drop unmatched items at run time. A Switch that is active with one goes on.
 	rules := []any{stringRule("tier", "equals", "gold", "")}
 	for name, refused := range map[string]map[string]any{
 		"fallback as a number":       {"fallbackOutput": 1.0},
@@ -599,15 +599,18 @@ func TestSwitchSendsUnmatchedItemsToTheOutputOfARule(t *testing.T) {
 		"n8n's expression mode":      {"mode": "expression"},
 	} {
 		refused["rules"] = rules
-		if err := definition.Validate(workflow.Node{Parameters: refused}); err == nil {
+		if err := definition.ValidateNew(workflow.Node{Parameters: refused}); err == nil {
 			t.Errorf("%s: %v was not refused", name, refused)
+		}
+		if err := definition.Validate(workflow.Node{Parameters: refused}); err != nil {
+			t.Errorf("%s: an active workflow: %v", name, err)
 		}
 	}
 	for _, accepted := range []map[string]any{
 		{"rules": rules, "fallbackOutput": "none", "allMatchingOutputs": true},
 		{"rules": rules, "fallbackOutput": "extra", "mode": "rules"},
 	} {
-		if err := definition.Validate(workflow.Node{Parameters: accepted}); err != nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: accepted}); err != nil {
 			t.Errorf("%v: %v, want it accepted", accepted, err)
 		}
 	}

@@ -96,7 +96,9 @@ func switchNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     SwitchExecutorID,
 		Validate:       validateSwitchConfiguration,
-		PortsFor:       switchPorts,
+		// A Switch that is active with such a setting runs on as it did.
+		ValidateNew: validateSwitchSettings,
+		PortsFor:    switchPorts,
 		// An item whose rules could not be checked has matched none of them.
 		FailedItemOutputFor: switchFailedItemOutput,
 	}
@@ -192,9 +194,6 @@ func validateSwitchConfiguration(n workflow.Node) error {
 	if err != nil {
 		return err
 	}
-	if err := validateSwitchSettings(n.Parameters); err != nil {
-		return err
-	}
 	_, err = switchFallback(n.Parameters, len(rules))
 	return err
 }
@@ -204,7 +203,8 @@ func validateSwitchConfiguration(n workflow.Node) error {
 // n8n's expression mode all saved, and the run then dropped every item that
 // matched no rule while it succeeded. The editor offers none of them; a
 // document written by hand, by the API or by an agent can hold any.
-func validateSwitchSettings(parameters map[string]any) error {
+func validateSwitchSettings(n workflow.Node) error {
+	parameters := n.Parameters
 	switch fallback := parameters["fallbackOutput"].(type) {
 	case nil:
 	case string:
