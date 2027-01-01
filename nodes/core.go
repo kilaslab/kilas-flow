@@ -410,7 +410,7 @@ func ifNode() node.Definition {
 			Description: "Conditions evaluated for each incoming item.",
 			Initial:     oneBlankCondition(),
 		}},
-		SharedSettings: settingsSince020(secondsBefore020),
+		SharedSettings: settingsSince020(comparedBefore020),
 		ExecutorID:     "core.if",
 		Validate:       validateIFConfiguration,
 	}

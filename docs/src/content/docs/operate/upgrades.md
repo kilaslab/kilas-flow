@@ -533,6 +533,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
   while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* goes by *Null inside a text as before
   0.2.0* in the workflow's settings.
+- [ ] **In a new If, Filter, Switch or Model Selector step an empty field is no number.** For a blank
+  cell or form field, *is empty* is now true in a number condition, and *is equal to 0* is false. It
+  counted as 0. Steps saved before go on with that, by the same settings as above.
+- [ ] **A new Crypto step's Hmac needs a secret.** An empty one fails the step. Steps saved before go on
+  while *Results as before 0.2.0* is on in their **Settings**.
 - [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
   `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
   *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns

@@ -3,6 +3,8 @@ package n8n_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 )
 
 // BUG-5xkexq: n8n walks the connections into one input in the order its
@@ -48,5 +50,23 @@ func TestImportKeepsTheOrderN8nListsConnectionsIn(t *testing.T) {
 	const want = "zeta→join trigger→if if→alpha if→zeta alpha→join"
 	if got := strings.Join(order, " "); got != want {
 		t.Errorf("connections = %s, want %s", got, want)
+	}
+}
+
+// A line that an export lists twice kept the imported workflow from running.
+func TestImportKeepsOneOfTwoEqualConnections(t *testing.T) {
+	t.Parallel()
+
+	const line = `{"node": "Zeta", "type": "main", "index": 0}`
+	result := importFixture(t, strings.Replace(connectionOrderFixture, line, line+","+line, 1))
+	ids := map[string]bool{}
+	for _, connection := range result.Document.Connections {
+		ids[connection.ID] = true
+	}
+	if len(result.Document.Connections) != 5 || len(ids) != 5 {
+		t.Errorf("connections = %+v, want each line once", result.Document.Connections)
+	}
+	if len(result.Unsupported) != 1 || result.Unsupported[0].Severity != n8n.SeverityLossy || !strings.Contains(result.Unsupported[0].Reason, "twice") {
+		t.Errorf("unsupported = %+v, want the line that is there twice", result.Unsupported)
 	}
 }
