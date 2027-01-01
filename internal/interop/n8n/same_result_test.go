@@ -312,8 +312,9 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 			[]string{`[{"x":1,"y":{"q":1}},{"x":2,"y":{"q":2}},{"x":3}]`}},
 		"with a field": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"b,a","include":"selectedOtherFields","fieldsToInclude":"id","options":{}}`, []string{items},
 			[]string{`[{"a":1,"b":"x","id":1},{"a":2,"id":1},{"a":3,"id":1}]`}},
-		"item lists": {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"b,a","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
-		"one list":   {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","options":{}}`, []string{items}, []string{`[{"q":1},{"q":2}]`}},
+		"item lists":                {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"b,a","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
+		"as an expression names it": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"$json.a, $json.b","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
+		"one list":                  {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","options":{}}`, []string{items}, []string{`[{"q":1},{"q":2}]`}},
 		// n8n takes the list out of body as well, and here it stays there.
 		"beside a namesake": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","include":"allOtherFields","options":{}}`,
 			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{"rows":[{"q":1}]},"body.rows":{"q":1},"rows":"kept"}]`}},

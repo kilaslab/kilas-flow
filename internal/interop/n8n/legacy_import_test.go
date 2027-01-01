@@ -611,6 +611,8 @@ func TestSettingsThatDoNothingHereAreNamed(t *testing.T) {
 		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","options":{"includeBinary":true}}`, "options.includeBinary"},
 		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","include":"allOtherFields","options":{"includeBinary":true}}`, "options.includeBinary"},
 		{"n8n-nodes-base.removeDuplicates", `{"compare":"selectedFields","fieldsToCompare":"a","options":{"removeOtherFields":true}}`, "options.removeOtherFields"},
+		{"n8n-nodes-base.webhook", `{"path":"a","options":{"rawBody":true}}`, "options.rawBody"},
+		{"n8n-nodes-base.webhook", `{"path":"a","options":{"rawBody":false}}`, ""},
 		{"n8n-nodes-base.removeDuplicates", `{"options":{"removeOtherFields":true}}`, ""},
 	} {
 		_, own := importOne(t, test.nodeType, 1, test.parameters)

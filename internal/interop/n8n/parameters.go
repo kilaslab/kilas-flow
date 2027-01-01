@@ -2500,7 +2500,7 @@ func webhookTakesBody(parameters map[string]any) bool {
 // by the same names.
 var webhookOptions = map[string]bool{
 	"responseCode": true, "responseData": true, "responseHeaders": true, "noResponseBody": true,
-	"allowedOrigins": true, "ipWhitelist": true, "ignoreBots": true, "rawBody": true,
+	"allowedOrigins": true, "ipWhitelist": true, "ignoreBots": true,
 	"binaryPropertyName": true,
 }
 
@@ -2518,6 +2518,14 @@ func webhookOptionsToKilas(options map[string]any) (map[string]any, []Unsupporte
 			if code, nested := webhookResponseCode(value); nested {
 				carried[key] = code
 			}
+		}
+		if key == "rawBody" && value == true {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.rawBody",
+				Reason: "this webhook also gave the request's body as it was sent, as the file data, which most use to check a signature; " +
+					"here it gives only the body it read. Start with an API Endpoint node instead and choose HMAC signature, and the server checks it",
+			})
+			continue
 		}
 		if !webhookOptions[key] && value != nil && value != "" && value != false {
 			issues = append(issues, Unsupported{
@@ -6624,7 +6632,7 @@ func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{
-		"fieldToSplitOut": constantOrMarker(stringParameter(node.Parameters, "fieldToSplitOut")),
+		"fieldToSplitOut": splitOutFields(constantOrMarker(stringParameter(node.Parameters, "fieldToSplitOut"))),
 		"include":         defaultString(stringParameter(node.Parameters, "include"), "noOtherFields"),
 	}
 	if fields := stringParameter(node.Parameters, "fieldsToInclude"); fields != "" {
@@ -6668,6 +6676,20 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// splitOutFields is the list of fields without the "$json." a name may be
+// written with, which n8n takes off as well.
+func splitOutFields(value any) any {
+	text, isText := value.(string)
+	if !isText || !strings.Contains(text, "$json.") {
+		return value
+	}
+	names := strings.Split(text, ",")
+	for index, name := range names {
+		names[index] = strings.TrimPrefix(strings.TrimSpace(name), "$json.")
+	}
+	return strings.Join(names, ",")
 }
 
 func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
