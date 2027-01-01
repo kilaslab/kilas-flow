@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotOffset, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset, tallTile } from './node-visual';
+import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotOffset, slotWidth, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset, tallTile } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -467,6 +467,12 @@ describe('attachment slots', () => {
 	it('gives up on labelling rather than grow a tile without end', () => {
 		expect(labelsAttachments(20)).toBe(false);
 		expect(hubMinWidth(20)).toBe(144);
+	});
+
+	it('gives a name all the room its slot has', () => {
+		// "embedding" is wider than the narrowest slot, under a tile with two of 72px.
+		expect(slotWidth(2)).toBe('max(48px, 50%)');
+		expect(slotWidth(4)).toBe('max(48px, 25%)');
 	});
 
 	it('puts each port in the middle of its slot', () => {

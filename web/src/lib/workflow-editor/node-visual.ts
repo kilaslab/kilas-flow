@@ -601,6 +601,15 @@ export function slotOffset(index: number, count: number): string {
 }
 
 /**
+ * How wide the name of one of `count` slots may be: its share of the tile, and
+ * never under a slot's width. A name held to the narrowest slot was cut
+ * ("embeddin") under a tile with room for it.
+ */
+export function slotWidth(count: number): string {
+	return `max(${ATTACHMENT_SLOT}px, ${100 / count}%)`;
+}
+
+/**
  * A readable name for the node type an import placeholder stands in for.
  *
  * `@n8n/n8n-nodes-langchain.toolSerpApi` becomes "Tool Serp Api": the package
