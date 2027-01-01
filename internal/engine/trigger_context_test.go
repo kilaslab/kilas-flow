@@ -13,7 +13,7 @@ import (
 // A trigger's filter reads the clock the run would. A version that is gone has
 // the server's: queueing its run says that it is gone, and a refusal here would
 // have the sender try again for ever. A database that is away is worth a retry.
-func TestWorkflowTimezoneIsTheRunsOwn(t *testing.T) {
+func TestTriggerContextIsTheRunsOwn(t *testing.T) {
 	sandbox := newEngineSandbox(t, "kilasflow.db")
 	tenant := repository.TenantScope{ID: "tenant-zone"}
 	save := func(id string, settings map[string]any) workflow.StoredWorkflow {
@@ -41,13 +41,19 @@ func TestWorkflowTimezoneIsTheRunsOwn(t *testing.T) {
 		"the server's, for a version gone":  {named.ID, "ver_deleted", "Asia/Jakarta"},
 		"the server's, for a workflow gone": {"wf_deleted", "ver_deleted_too", "Asia/Jakarta"},
 	} {
-		if got, err := service.WorkflowTimezone(sandbox.ctx, tenant, test.workflow, test.version); err != nil || got != test.want {
-			t.Errorf("%s: WorkflowTimezone() = %q, %v, want %q", name, got, err, test.want)
+		if got, err := service.TriggerContext(sandbox.ctx, tenant, test.workflow, test.version); err != nil || got.Timezone != test.want || got.NullsAsText {
+			t.Errorf("%s: TriggerContext() = %+v, %v, want %q", name, got, err, test.want)
 		}
 	}
 
+	// One saved before 0.2.0 has the mark, and its filter writes a null as its run does.
+	before := save("wf_before", map[string]any{workflow.OldResultsSetting: true})
+	if got, err := service.TriggerContext(sandbox.ctx, tenant, before.ID, before.LatestVersion.ID); err != nil || !got.NullsAsText {
+		t.Errorf("TriggerContext() of a workflow from before = %+v, %v, want nulls as text", got, err)
+	}
+
 	_ = sandbox.db.Close()
-	if got, err := service.WorkflowTimezone(sandbox.ctx, tenant, named.ID, "ver_unread"); !errors.Is(err, repository.ErrUnavailable) {
-		t.Errorf("WorkflowTimezone() without a database = %q, %v, want ErrUnavailable", got, err)
+	if got, err := service.TriggerContext(sandbox.ctx, tenant, named.ID, "ver_unread"); !errors.Is(err, repository.ErrUnavailable) {
+		t.Errorf("TriggerContext() without a database = %+v, %v, want ErrUnavailable", got, err)
 	}
 }

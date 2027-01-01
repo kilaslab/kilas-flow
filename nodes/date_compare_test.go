@@ -146,7 +146,9 @@ func TestADateIsComparedWithATextInTheWorkflowsZone(t *testing.T) {
 			t.Errorf("Switch, %s = %v", name, got)
 		}
 		got, err := triggerfilter.Check(map[string]any{triggerfilter.ParameterKey: test.condition}, item, triggerfilter.Clock{
-			Timezone: func() (string, error) { return "Asia/Jakarta", nil },
+			Workflow: func() (expression.WorkflowContext, error) {
+				return expression.WorkflowContext{Timezone: "Asia/Jakarta"}, nil
+			},
 		})
 		if err != nil || got.Matched != test.want {
 			t.Errorf("trigger filter, %s = %v (%s), %v", name, got.Matched, got.Reason, err)

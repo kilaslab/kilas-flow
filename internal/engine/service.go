@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
@@ -263,8 +264,8 @@ type tenantQueueCounter interface {
 // Service claims queued execution records and persists their deterministic
 // runtime results. It is deliberately transport-independent.
 type Service struct {
-	// timezones is the zone of each workflow version a trigger asked about.
-	timezones *freshcache.Cache[string]
+	// timezones is TriggerContext of each workflow version a trigger asked about.
+	timezones *freshcache.Cache[expression.WorkflowContext]
 	// versions are the workflows that ran a moment ago, compiled.
 	versions *freshcache.Cache[fastVersion]
 
@@ -415,7 +416,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		sweepInterval:     sweepInterval,
 		maxTimeout:        deps.MaxTimeout,
 		defaultTimezone:   strings.TrimSpace(deps.DefaultTimezone),
-		timezones:         freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		timezones:         freshcache.New[expression.WorkflowContext](timezoneCacheTime, timezoneCacheEntries),
 		versions: freshcache.New[fastVersion](fastCacheTime, fastCacheEntries).
 			Holding(deps.CompiledMemory, func(version fastVersion) int64 { return version.bytes }),
 		relayPrefix:            deps.RelayPrefix,
