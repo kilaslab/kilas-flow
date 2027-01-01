@@ -219,7 +219,8 @@ no host.
   second link between the two pauses. A second call gets `409`, as does a call
   after the run was cancelled. A call after the deadline gets `410`, and an embed session `403`. **Whoever has the link can answer.**
 - **A link for a click** needs *HTTP method* **GET**. Mail programs, chat apps and virus scanners
-  open links to preview them, and that ends the wait too. A person's answer is safer on a form
+  open links to preview them, and that ends the wait too. Whoever clicks it reads a short page that
+  says it was received; a program gets JSON. A person's answer is safer on a form
   (`resumeFormUrl`) or the approval page, where only the button counts. Another method than the
   one you chose gets `405`, and the run waits on. `HEAD` and `OPTIONS` never end a wait.
 - **The posted body** may be as large as a webhook's. Credential headers such as
@@ -232,6 +233,7 @@ no host.
 `GET /api/v1/executions/{id}` shows `resumeUrl` with its `resumeMethod`, and `approvalUrl`, while the run waits, but not
 to an embed session or a [scoped key](/operate/tenants/#scoped-api-keys). `resumeAt` has the
 time a timer or your limit ends. `waitingQuestion` and `waitingChatMessage` have the open question.
+`GET` on `resumeUrl` with `/info` after it shows the kind of wait and when it expires, and never ends the wait.
 
 ## Sub-workflows
 

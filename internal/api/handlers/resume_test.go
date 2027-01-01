@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -508,5 +509,115 @@ func TestALargeResumeCallWaitsForItsTurn(t *testing.T) {
 	}
 	if stub.pool.Taken() != 0 {
 		t.Errorf("%d bytes are left", stub.pool.Taken())
+	}
+}
+
+// The approval page looks before anybody presses a button. Its look ends no wait, whatever
+// the method that the wait goes on with.
+func TestResumeInfoEndsNoWait(t *testing.T) {
+	for _, asked := range []string{"GET", "ANY", "POST", ""} {
+		for _, mode := range []string{engine.WaitModeWebhook, engine.WaitModeInterval, engine.WaitModeCallback, engine.WaitModeApproval} {
+			wait := webhookResumeWait()
+			wait.Mode = mode
+			wait.Checkpoint = json.RawMessage(`{"version":2,"suspendNode":"hold","resumeMethod":"` + asked + `"}`)
+			stub := &stubResumeService{info: wait, wait: wait, record: execution.Record{ID: "exec_1", Status: execution.StatusQueued}}
+			handler := NewResume(stub, nil).Handler()
+			recorder := resumeServe(handler, http.MethodGet, "/resume/token-1/info", "")
+			var info struct{ ExecutionID, Mode, ResumeMethod string }
+			if err := json.Unmarshal(recorder.Body.Bytes(), &info); err != nil || recorder.Code != http.StatusOK || info.ExecutionID != "exec_1" || info.Mode != mode || info.ResumeMethod != asked {
+				t.Errorf("info of a %s wait for %q = %d %s, want what waits", mode, asked, recorder.Code, recorder.Body)
+			}
+			if got := recorder.Header().Get("Cache-Control"); got != "no-store" {
+				t.Errorf("Cache-Control = %q, want no-store", got)
+			}
+			for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodHead} {
+				if recorder := resumeServe(handler, method, "/resume/token-1/info", `{"approved":true}`); recorder.Code != http.StatusMethodNotAllowed || recorder.Header().Get("Allow") != http.MethodGet {
+					t.Errorf("%s = %d, Allow %q, want 405 and GET", method, recorder.Code, recorder.Header().Get("Allow"))
+				}
+			}
+			if stub.calls != 0 {
+				t.Errorf("a %s wait for %q went on %d times", mode, asked, stub.calls)
+			}
+		}
+	}
+
+	stub := &stubResumeService{infoErr: repository.ErrWaitNotFound}
+	for _, path := range []string{"/resume/info", "/resume//info", "/resume/token-1/info/info", "/resume/token-1/other"} {
+		if status, problem := decodeRefusal(t, resumeServe(NewResume(stub, nil).Handler(), http.MethodGet, path, "")); status != http.StatusNotFound || problem["code"] != "wait.not_found" {
+			t.Errorf("%s = %d %v, want 404", path, status, problem)
+		}
+	}
+}
+
+// Waits that are answered elsewhere say nothing here either.
+func TestResumeInfoKeepsFormAndChatWaitsToThemselves(t *testing.T) {
+	for want, wait := range map[string]repository.Wait{
+		"wait.form_page": {Mode: engine.WaitModeForm, Checkpoint: json.RawMessage(`{"version":2,"suspendNode":"page","page":{"form":{"title":"Next"}}}`)},
+		"wait.not_found": {Mode: engine.WaitModeChat, Checkpoint: json.RawMessage(`{"version":2,"mode":"chat","suspendNode":"ask"}`)},
+	} {
+		wait.ExecutionID, wait.ExpiresAt = "exec_1", time.Now().Add(time.Hour)
+		status, problem := decodeRefusal(t, resumeServe(NewResume(&stubResumeService{info: wait}, nil).Handler(), http.MethodGet, "/resume/token-1/info", ""))
+		if status != http.StatusNotFound || problem["code"] != want {
+			t.Errorf("info = %d %v, want 404 %s", status, problem, want)
+		}
+	}
+}
+
+// Somebody who clicks a link reads a page, with nothing of the run in it. A program gets
+// JSON, also one that names text/html without being a browser.
+func TestResumeAnswersABrowserWithAPage(t *testing.T) {
+	const browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+	now := time.Now()
+	link := webhookResumeWait()
+	link.Checkpoint = json.RawMessage(`{"version":2,"suspendNode":"hold","resumeMethod":"GET"}`)
+	posted := webhookResumeWait()
+	posted.Checkpoint = json.RawMessage(`{"version":2,"suspendNode":"hold","resumeMethod":"POST"}`)
+	used := webhookResumeWait()
+	used.ConsumedAt = &now
+	late := webhookResumeWait()
+	late.ExpiresAt = now.Add(-time.Minute)
+	for name, test := range map[string]struct {
+		stub   stubResumeService
+		status int
+		page   string
+		calls  int
+	}{
+		"received":       {stubResumeService{info: link}, http.StatusOK, "Received", 1},
+		"a second click": {stubResumeService{info: used}, http.StatusConflict, "Already received", 0},
+		"a lost race":    {stubResumeService{info: link, resumeErr: repository.ErrWaitConsumed}, http.StatusConflict, "Already received", 1},
+		"too late":       {stubResumeService{info: late}, http.StatusGone, "No longer waiting", 0},
+		"cut off":        {stubResumeService{infoErr: repository.ErrWaitNotFound}, http.StatusNotFound, "This link does not work", 0},
+		"for a program":  {stubResumeService{info: posted}, http.StatusMethodNotAllowed, "Not a link to open", 0},
+	} {
+		for accept, wantPage := range map[string]bool{browser: true, "application/json": false, "*/*": false, "text/html, image/gif, *; q=.2": false} {
+			stub := test.stub
+			stub.record = execution.Record{ID: "exec_1", Status: execution.StatusQueued}
+			request := httptest.NewRequest(http.MethodGet, "/resume/token-1", nil)
+			request.Header.Set("Accept", accept)
+			recorder := httptest.NewRecorder()
+			NewResume(&stub, nil).Handler().ServeHTTP(recorder, request)
+			body := recorder.Body.String()
+			isPage := strings.HasPrefix(recorder.Header().Get("Content-Type"), "text/html") && strings.Contains(body, "<h1>"+test.page+"</h1>")
+			if recorder.Code != test.status || isPage != wantPage || stub.calls != test.calls {
+				t.Errorf("%s, Accept %q = %d (%d calls) %s %s", name, accept, recorder.Code, stub.calls, recorder.Header().Get("Content-Type"), body)
+			}
+			if !wantPage && !json.Valid(recorder.Body.Bytes()) {
+				t.Errorf("%s, Accept %q is no JSON: %s", name, accept, body)
+			}
+			if wantPage && (strings.Contains(body, "exec_1") || strings.Contains(body, "wf_1") || strings.Contains(body, "token-1") || recorder.Header().Get("Cache-Control") != "no-store") {
+				t.Errorf("%s: the page tells of the run, or may be cached: %s", name, body)
+			}
+		}
+	}
+}
+
+// The approval page of this version asks with /info. Whoever moves one moves the other.
+func TestTheApprovalPageAsksForTheInfo(t *testing.T) {
+	page, err := os.ReadFile("../../../web/src/routes/approve/[token]/+page.svelte")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), "fetch(`/resume/${encodeURIComponent(activeToken)}/info`") {
+		t.Error("the approval page does not look with /info: a GET without it ends a wait for a GET call")
 	}
 }

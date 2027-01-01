@@ -106,7 +106,8 @@ No wait can be longer than seven days. A run that fails this way has the error
   `410`.
 - **Opening the link decides nothing.** Only the button does, so a mail scanner cannot
   approve an order. The exception is a Wait **On webhook call** with *HTTP method* **GET**:
-  whatever opens its link, a preview or a scanner too, ends the wait.
+  whatever opens its link, a preview or a scanner too, ends the wait. Opening the approval
+  page still ends nothing.
 
 ## Where it does not work
 
