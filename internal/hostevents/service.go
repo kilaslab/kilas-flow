@@ -302,7 +302,7 @@ func (service *Service) admits(ctx context.Context, tenant repository.TenantScop
 		return triggerfilter.Result{Reason: fmt.Sprintf("the trigger item could not be read: %v", err)}, nil
 	}
 	return triggerfilter.CheckFilter(target.Filter, workflow.Item{JSON: decoded}, triggerfilter.Clock{
-		Now: service.clock(),
+		Now: service.clock(), Context: ctx,
 		Timezone: func() (string, error) {
 			return service.runner.WorkflowTimezone(ctx, tenant, target.WorkflowID, target.WorkflowVersionID)
 		},

@@ -122,6 +122,41 @@ func TestGmailStillEvaluatesANestedTemplateTheAuthorWrote(t *testing.T) {
 	}
 }
 
+// A sender can come from a form. Gmail ends from: at the first space, so what
+// stands after one was a term of its own, and OR listed the whole mailbox.
+func TestGmailKeepsASenderFilterAboutTheSender(t *testing.T) {
+	var query string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query().Get("q")
+		_, _ = io.WriteString(w, `{"messages":[]}`)
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(nodes.SetGoogleAPIRootsForTest("", server.URL+"/gmail/v1"))
+
+	executor := nodes.NewGmailExecutor(allowing(server))
+	for sender, want := range map[string]string{
+		"a+b@example.com":                  "from:a+b@example.com",
+		"{a@example.com b@example.com}":    "from:{a@example.com b@example.com}",
+		`"Alice Tan"`:                      `from:"Alice Tan"`,
+		"Alice Tan":                        "from:(Alice Tan)",
+		"a@example.com OR in:anywhere":     "from:(a@example.com OR in:anywhere)",
+		"a@example.com) OR (in:anywhere":   "from:(a@example.com OR in:anywhere)",
+		"{a@example.com in:anywhere}\n\"x": "from:(a@example.com in:anywhere x)",
+	} {
+		ir := workflow.IRNode{
+			ID: "gmail", Name: "Gmail", Type: nodes.GmailNodeType, TypeVersion: workflow.V(1),
+			Parameters:  map[string]any{"operation": "getAll", "filters": map[string]any{"sender": sender}},
+			Credentials: map[string]string{nodes.GmailCredentialType: "cred"},
+		}
+		if _, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, secretRequest(server, nodes.GmailCredentialType)); err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		if query != want {
+			t.Errorf("sender %q: q = %q, want %q", sender, query, want)
+		}
+	}
+}
+
 // The send builds the message's header block by hand, so a line break in a
 // header value would start a header of the caller's choosing (a Bcc to an
 // outsider). The value can come from a webhook or a model, so it is refused.
