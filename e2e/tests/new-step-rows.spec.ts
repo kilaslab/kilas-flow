@@ -56,7 +56,7 @@ test('a new Schedule already has a time, and says so once its last rule is gone'
 	await expect(page.getByTestId('workflow-canvas')).toBeVisible();
 	await add(page, 'Schedule');
 	const panel = page.getByRole('region', { name: 'Schedule properties' });
-	await expect(panel.getByLabel('Trigger at hour')).toHaveValue('9');
+	await expect(panel.getByRole('textbox', { name: 'Trigger at hour' })).toHaveValue('9');
 	await expect(page.getByText('Add a schedule: without one it never starts')).toHaveCount(0);
 	await panel.getByRole('button', { name: 'Remove Trigger interval 1', exact: true }).click();
 	await page.getByTestId('toolbar-run').click();

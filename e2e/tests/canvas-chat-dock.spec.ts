@@ -82,7 +82,7 @@ test('Open chat on the canvas and on the Chat Trigger opens the dock with the cu
 	await expect(open).toBeFocused();
 
 	// The trigger's own button: out of sight until the node is hovered.
-	const trigger = page.locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first();
+	const trigger = page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').filter({ hasText: 'When chat message received' }).first();
 	const nodeButton = trigger.getByTestId('canvas-node-open-chat');
 	await page.mouse.move(1, 1);
 	await expect(nodeButton).toHaveCSS('opacity', '0');
@@ -120,7 +120,7 @@ test('a disabled Chat Trigger offers no chat, on the canvas or on the node', asy
 	document.nodes[0].disabled = true;
 	const workflow = await createWorkflow(server.baseURL, document);
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
-	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()).toBeVisible();
+	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').first()).toBeVisible();
 	await expect(page.getByTestId('workflow-chat-button')).toHaveCount(0);
 	await expect(page.getByTestId('canvas-node-open-chat')).toHaveCount(0);
 });
@@ -611,7 +611,7 @@ test('a workflow that was all in view stays so while the chat is open, and goes 
 	const lowStep = { id: 'low', name: 'Low step', type: 'kilasflow.noOp', typeVersion: 1, position: { x: 260, y: 340 }, parameters: {} };
 	const workflow = await createWorkflow(server.baseURL, { ...chat, nodes: [...(chat.nodes as object[]), lowStep] });
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
-	const low = page.locator('.svelte-flowStep_node[data-id="low"]');
+	const low = page.locator('.svelte-flow__node[data-id="low"]');
 	await expect(low).toBeInViewport({ ratio: 1 });
 	const before = (await low.boundingBox())!;
 
