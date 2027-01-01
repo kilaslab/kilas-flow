@@ -6677,7 +6677,7 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 			entries, _ = wrapper["values"].([]any)
 		}
 		fields := make([]string, 0, len(entries))
-		outputs := make([]string, 0, len(entries))
+		outputs, renames := make([]string, 0, len(entries)), false
 		for _, entry := range entries {
 			row, _ := entry.(map[string]any)
 			if row == nil {
@@ -6688,24 +6688,22 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 				continue
 			}
 			fields = append(fields, strings.TrimSpace(name))
-			// A renamed field is stored as `source>output` beside the plain
-			// list, so the executor can name its output without a second
-			// parameter shape.
-			renamed := strings.TrimSpace(stringParameter(row, "outputFieldName"))
-			if renamed == "" {
-				renamed = strings.TrimSpace(stringParameter(row, "renameField"))
-			}
-			if renamed != "" {
-				outputs = append(outputs, strings.TrimSpace(name)+">"+renamed)
-				// The list is called after the last part of the field's path.
-				if path := strings.Split(strings.TrimSpace(name), "."); renamed != path[len(path)-1] {
+			// n8n reads the name only where its switch is on, and keeps one
+			// that somebody filled in before switching it off.
+			renamed := ""
+			if row["renameField"] == true {
+				given, fixed := constantOrMarker(row["outputFieldName"]).(string)
+				if renamed = strings.TrimSpace(given); strings.Contains(renamed, ",") || !fixed && row["outputFieldName"] != nil {
 					issues = append(issues, Unsupported{
 						Severity: SeverityLossy, Field: "fieldsToAggregate",
-						Reason: fmt.Sprintf("the list of %q was called %q in n8n, and this server's Aggregate names a list after its field; "+
-							"rename it in an Edit Fields node, or change what reads it", strings.TrimSpace(name), renamed),
+						Reason: fmt.Sprintf("the list of %q was called %s in n8n, and this server's Aggregate takes a fixed name without a comma; "+
+							"set Output field names, and change what reads it", strings.TrimSpace(name), shownText(textOf(row["outputFieldName"]))),
 					})
+					renamed = ""
 				}
+				renames = renames || renamed != ""
 			}
+			outputs = append(outputs, renamed)
 		}
 		if len(fields) == 0 && len(wrapper) > 0 {
 			issues = append(issues, Unsupported{
@@ -6716,73 +6714,85 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 		if len(fields) > 0 {
 			converted["fieldsToAggregate"] = joinedNames(fields)
 		}
-		if len(outputs) > 0 {
-			converted["outputFieldNames"] = strings.Join(outputs, ",")
-		}
-	}
-	if include := stringParameter(node.Parameters, "include"); include == "specifiedFields" {
-		converted["include"] = "specifiedFields"
-		if fields := namedList(node.Parameters["fieldsToInclude"], "field"); len(fields) > 0 {
-			converted["fieldsToInclude"] = strings.Join(fields, ",")
-		} else if fields := stringParameter(node.Parameters, "fieldsToInclude"); fields != "" {
-			converted["fieldsToInclude"] = fields
+		if renames {
+			converted["outputNames"] = strings.Join(outputs, ",")
 		}
 	}
 	if converted["aggregate"] == "aggregateAllItemData" {
-		if include := stringParameter(node.Parameters, "include"); include != "" && include != "allFields" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "include",
-				Reason: "this node gathered only some of each item's fields, and this server's Aggregate gathers whole items; " +
-					"put an Edit Fields node before it to keep the fields you want",
-			})
+		choice, key := "", ""
+		switch stringParameter(node.Parameters, "include") {
+		case "specifiedFields":
+			choice, key = "selectedFields", "fieldsToInclude"
+		case "allFieldsExcept":
+			choice, key = "allFieldsExcept", "fieldsToExclude"
+		}
+		if key != "" {
+			converted["itemFields"] = choice
+			if fields := namedList(node.Parameters[key], "field"); len(fields) > 0 {
+				converted["itemFieldNames"] = joinedNames(fields)
+			} else if fields := stringParameter(node.Parameters, key); fields != "" {
+				converted["itemFieldNames"] = constantOrMarker(fields)
+			}
 		}
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		for key, meaning := range map[string]string{
-			"mergeLists":  "merged the lists it gathered into one flat list; here each stays a list of its own",
-			"keepMissing": "kept an empty entry for an item without the field; here such an item adds nothing",
-			"includeBinaries": "put the files of all items on the one it gives; here it gives none of them, " +
-				"so read the files from the node before it",
-		} {
-			if options[key] == true {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "options." + key, Reason: "this node " + meaning,
-				})
-			}
+	options, _ := node.Parameters["options"].(map[string]any)
+	for key, own := range aggregateSwitches {
+		if value := constantOrMarker(options[key]); value == true || expression.IsExpression(value) {
+			converted[own] = value
 		}
-		for _, key := range []string{"mergeLists", "keepMissing", "disableDotNotation"} {
-			if value, present := options[key]; present && value != nil {
-				if carried, ok := converted["options"].(map[string]any); ok {
-					carried[key] = value
-				} else {
-					converted["options"] = map[string]any{key: value}
-				}
-			}
-		}
+	}
+	if options["disableDotNotation"] == true {
+		converted["dotNotation"] = false
+	}
+	if options["includeBinaries"] == true && options["keepOnlyUnique"] == true {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "options.keepOnlyUnique",
+			Reason: "this node left out a file that was the same as an earlier one; here every file is kept",
+		})
 	}
 	if name := stringParameter(node.Parameters, "destinationFieldName"); name != "" {
 		converted["destinationFieldName"] = constantOrMarker(name)
+	} else if node.Parameters["destinationFieldName"] == "" && converted["aggregate"] == "aggregateAllItemData" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "destinationFieldName",
+			Reason: "n8n put the list in a field without a name; here the field is called data",
+		})
 	}
 	return converted, issues
 }
 
+// aggregateSwitches are the options of n8n's Aggregate that are a switch of
+// this server's node, by its name for them.
+var aggregateSwitches = map[string]string{"mergeLists": "mergeLists", "keepMissing": "keepMissing", "includeBinaries": "includeFiles"}
+
 func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	options := map[string]any{}
 	written := map[string]any{
 		"aggregate": defaultString(stringParameter(node.Parameters, "aggregate"), "aggregateIndividualFields"),
-		"options":   map[string]any{},
+		"options":   options,
 	}
 	values := make([]any, 0, 2)
+	// An import from before this node had names for its lists kept them as
+	// `source>output` pairs, which only an export reads.
 	renames := map[string]string{}
 	for _, pair := range strings.Split(stringParameter(node.Parameters, "outputFieldNames"), ",") {
 		if source, output, found := strings.Cut(pair, ">"); found {
 			renames[strings.TrimSpace(source)] = strings.TrimSpace(output)
 		}
 	}
-	for _, field := range namesOf(node.Parameters["fieldsToAggregate"]) {
+	names := strings.Split(textOf(toN8NValue(node.Parameters["outputNames"])), ",")
+	if expression.IsExpression(node.Parameters["outputNames"]) {
+		names = []string{}
+	}
+	for position, field := range namesOf(node.Parameters["fieldsToAggregate"]) {
 		if trimmed := strings.TrimSpace(field); trimmed != "" {
 			row := map[string]any{"fieldToAggregate": trimmed}
-			if renamed, ok := renames[trimmed]; ok && renamed != "" {
-				row["outputFieldName"] = renamed
+			renamed := renames[trimmed]
+			if position < len(names) && strings.TrimSpace(names[position]) != "" {
+				renamed = strings.TrimSpace(names[position])
+			}
+			if renamed != "" {
+				row["renameField"], row["outputFieldName"] = true, renamed
 			}
 			values = append(values, row)
 		}
@@ -6799,8 +6809,23 @@ func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			written["fieldsToInclude"] = fields
 		}
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
-		written["options"] = options
+	fields := textOf(toN8NValue(node.Parameters["itemFieldNames"]))
+	switch stringParameter(node.Parameters, "itemFields") {
+	case "selectedFields":
+		written["include"], written["fieldsToInclude"] = "specifiedFields", fields
+	case "allFieldsExcept":
+		written["include"], written["fieldsToExclude"] = "allFieldsExcept", fields
+	}
+	if stored, ok := node.Parameters["options"].(map[string]any); ok {
+		maps.Copy(options, stored)
+	}
+	for key, own := range aggregateSwitches {
+		if value := node.Parameters[own]; value == true || expression.IsExpression(value) {
+			options[key] = toN8NValue(value)
+		}
+	}
+	if node.Parameters["dotNotation"] == false {
+		options["disableDotNotation"] = true
 	}
 	return written, nil
 }

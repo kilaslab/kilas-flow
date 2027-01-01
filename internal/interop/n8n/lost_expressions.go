@@ -61,7 +61,7 @@ var readsAsWritten = nodeTypeSet(
 var evaluatedOnce = map[string][]string{
 	nodes.LimitNodeType:            {"maxItems", "keep"},
 	nodes.LoopNodeType:             {"batchSize", "maxIterations"},
-	nodes.AggregateNodeType:        {"aggregate", "destinationFieldName"},
+	nodes.AggregateNodeType:        {"aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation", "destinationFieldName", "itemFields", "includeFiles"},
 	nodes.SplitOutNodeType:         {"include", "destinationFieldName"},
 	nodes.SortNodeType:             {"type"},
 	nodes.SummarizeNodeType:        {"separator"},

@@ -1,0 +1,23 @@
+{
+ "inputs": {
+  "aggregate": [{"a": 1, "b": {"c": "x"}, "l": [1, 2]}, {"a": null, "b": {"c": ""}, "l": [3]}, {"a": "", "l": "q"}, {"z": 1}]
+ },
+ "cases": [
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a"}]}}, "want": [{"a": [1, ""]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a"}]}, "options": {"keepMissing": true}}, "want": [{"a": [1, null, "", null]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a", "renameField": true, "outputFieldName": "q"}]}}, "want": [{"q": [1, ""]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "b.c"}]}}, "want": [{"c": ["x", ""]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "b.c", "renameField": true, "outputFieldName": "x.y"}]}}, "want": [{"x": {"y": ["x", ""]}}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "l"}]}}, "want": [{"l": [[1, 2], [3], "q"]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "l"}]}, "options": {"mergeLists": true}}, "want": [{"l": [1, 2, 3, "q"]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "b.c"}]}, "options": {"disableDotNotation": true}}, "want": [{"b.c": []}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a"}, {"fieldToAggregate": "b"}]}}, "want": [{"a": [1, ""], "b": [{"c": "x"}, {"c": ""}]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a", "renameField": true, "outputFieldName": "z"}, {"fieldToAggregate": "l", "renameField": true, "outputFieldName": "z"}]}}, "error": true},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "tak"}]}}, "want": [{"tak": []}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"aggregate": "aggregateAllItemData", "include": "specifiedFields", "fieldsToInclude": "a, b.c"}, "want": [{"data": [{"a": 1}, {"a": null}, {"a": ""}]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"aggregate": "aggregateAllItemData", "include": "allFieldsExcept", "fieldsToExclude": "a,l"}, "want": [{"data": [{"b": {"c": "x"}}, {"b": {"c": ""}}, {"z": 1}]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"aggregate": "aggregateAllItemData", "destinationFieldName": "x.y"}, "want": [{"x.y": [{"a": 1, "b": {"c": "x"}, "l": [1, 2]}, {"a": null, "b": {"c": ""}, "l": [3]}, {"a": "", "l": "q"}, {"z": 1}]}]},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"aggregate": "aggregateAllItemData", "destinationFieldName": ""}, "want": [{"": [{"a": 1, "b": {"c": "x"}, "l": [1, 2]}, {"a": null, "b": {"c": ""}, "l": [3]}, {"a": "", "l": "q"}, {"z": 1}]}], "differs": "a list without a name is called data here"},
+  {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"aggregate": "aggregateAllItemData", "include": "specifiedFields", "fieldsToInclude": "z"}, "want": [{"data": [{"z": 1}]}]}
+ ]
+}

@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
@@ -38,11 +40,20 @@ const (
 
 // --- Aggregate ---------------------------------------------------------------
 
+// Which fields of an item Aggregate puts in its list of whole items.
+const (
+	aggregateEveryField     = "allFields"
+	aggregateSelectedFields = "selectedFields"
+	aggregateFieldsExcept   = "allFieldsExcept"
+)
+
 // aggregateNode collapses a stream into one item.
 //
 // It is Split Out's inverse, and the two were written together so the round
 // trip is testable in one fixture.
 func aggregateNode() node.Definition {
+	individually := []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateIndividualFields"}}
+	wholeItems := []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateAllItemData"}}
 	return node.Definition{
 		Type:        AggregateNodeType,
 		Version:     workflow.V(1),
@@ -66,11 +77,54 @@ func aggregateNode() node.Definition {
 			{
 				Key: "fieldsToAggregate", Label: "Fields to aggregate", Kind: node.PropertyString,
 				Description: "Comma-separated field names. Each becomes a list on the single output item.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateIndividualFields"}},
+				VisibleWhen: individually,
+			},
+			{
+				Key: "outputNames", Label: "Output field names", Kind: node.PropertyString,
+				Description: "What to call each list: one name for each field, in the same order, with commas between them. " +
+					"A list without a name here is called after its field. `a.b` puts the list in the field b of an object a.",
+				VisibleWhen: individually,
+			},
+			{
+				Key: "mergeLists", Label: "Merge lists", Kind: node.PropertyBoolean, Default: false,
+				Description: "Where a field holds a list, put its elements in the output list, in place of the list itself.",
+				VisibleWhen: individually,
+			},
+			{
+				Key: "keepMissing", Label: "Keep missing values", Kind: node.PropertyBoolean, Default: false,
+				Description: "Put a null in the list for an item whose field is missing or null, so that every list is as long as the items. Off, such an item adds nothing.",
+				VisibleWhen: individually,
+			},
+			{
+				Key: "dotNotation", Label: "Support dot notation", Kind: node.PropertyBoolean, Default: true,
+				Description: "On, `a.b` is the field b of an object a. Off, it is a field whose name contains a dot.",
+				VisibleWhen: individually,
 			},
 			{
 				Key: "destinationFieldName", Label: "Put output in field", Kind: node.PropertyString, Default: "data",
-				VisibleWhen: []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateAllItemData"}},
+				VisibleWhen: wholeItems,
+			},
+			{
+				Key: "itemFields", Label: "Fields of each item", Kind: node.PropertyOptions, Default: aggregateEveryField,
+				Options: []node.PropertyOption{
+					{Label: "All fields", Value: aggregateEveryField},
+					{Label: "Selected fields", Value: aggregateSelectedFields},
+					{Label: "All fields except", Value: aggregateFieldsExcept},
+				},
+				Description: "Which fields of an item go into the list. An item with none of them is left out.",
+				VisibleWhen: wholeItems,
+			},
+			{
+				Key: "itemFieldNames", Label: "Field names", Kind: node.PropertyString,
+				Description: "Comma-separated names of the fields to take, or to leave out. Whole fields only: a name does not reach into an object.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "aggregate", Equals: "aggregateAllItemData"},
+					{Key: "itemFields", Equals: aggregateSelectedFields}, {Key: "itemFields", Equals: aggregateFieldsExcept},
+				},
+			},
+			{
+				Key: "includeFiles", Label: "Include files", Kind: node.PropertyBoolean, Default: false,
+				Description: "Put the files of all items on the output item. When several have the same name, the next ones are called data_1, data_2 and so on.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -93,6 +147,18 @@ func validateAggregateConfiguration(n workflow.Node) error {
 			return fmt.Errorf("aggregating individual fields needs at least one field name")
 		}
 	case "aggregateAllItemData":
+		switch fields := textOf(n.Parameters["itemFields"]); fields {
+		case "", aggregateEveryField:
+		case aggregateSelectedFields, aggregateFieldsExcept:
+			if err := refuseExpression("Field names", n.Parameters["itemFieldNames"]); err != nil {
+				return err
+			}
+			if len(splitFieldList(textOf(n.Parameters["itemFieldNames"]))) == 0 {
+				return fmt.Errorf("choosing the fields of each item needs at least one field name")
+			}
+		default:
+			return fmt.Errorf("fields of each item %q is not supported", fields)
+		}
 	default:
 		return fmt.Errorf("aggregate %q is not supported", mode)
 	}
@@ -103,37 +169,163 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ir, err := batchParameters(ir, input, request, aggregateNode, "aggregate", "destinationFieldName")
+	ir, err := batchParameters(ir, input, request, aggregateNode, "aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation",
+		"destinationFieldName", "itemFields", "includeFiles")
 	if err != nil {
 		return nil, err
 	}
 	items := input["main"]
 	built := workflow.Item{JSON: map[string]any{}}
+	if ir.Parameters["includeFiles"] == true {
+		if built.Binary, err = filesOfAll(ctx, items); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+	}
 
 	if textOf(ir.Parameters["aggregate"]) == "aggregateAllItemData" {
 		destination := defaultString(textOf(ir.Parameters["destinationFieldName"]), "data")
-		gathered := make([]any, 0, len(items))
-		for _, item := range items {
-			gathered = append(gathered, item.JSON)
+		gathered, err := aggregateItems(ctx, ir.Parameters, items)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		built.JSON[destination] = gathered
 		return workflow.NodeOutput{{built}}, nil
 	}
 
-	for _, field := range fieldNames(textOf(ir.Parameters["fieldsToAggregate"]), items) {
+	fields := fieldNames(textOf(ir.Parameters["fieldsToAggregate"]), items)
+	dotted := ir.Parameters["dotNotation"] != false
+	names, err := aggregateNames(fields, textOf(ir.Parameters["outputNames"]), dotted, items)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	keepMissing, mergeLists := ir.Parameters["keepMissing"] == true, ir.Parameters["mergeLists"] == true
+	gatherer := runmemory.Gatherer{Context: ctx}
+	for position, field := range fields {
 		gathered := make([]any, 0, len(items))
 		for _, item := range items {
-			// A field an item does not have contributes nothing rather than a
-			// null: a list with holes in it is worse than a shorter list.
-			if value := itemPath(item.JSON, field); value != nil {
-				gathered = append(gathered, value)
+			value := item.JSON[field]
+			if dotted {
+				value = itemPath(item.JSON, field)
 			}
+			// A field an item does not have contributes nothing rather than a
+			// null, unless the author asks for lists that stay side by side.
+			if value == nil && !keepMissing {
+				continue
+			}
+			if list, isList := value.([]any); isList && mergeLists {
+				if err := gatherer.Add(int64(len(list)) * anyBytes); err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+				gathered = append(gathered, list...)
+				continue
+			}
+			gathered = append(gathered, value)
 		}
-		built.JSON[producedName(field, items)] = gathered
+		if err := writeField(built.JSON, names[position].name, gathered, dotted && names[position].given); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 	}
 	// One item out of many: the correspondence is genuinely gone, and the
 	// runner's own rule says so when the counts differ.
 	return workflow.NodeOutput{{built}}, nil
+}
+
+// anyBytes is what one element of a list takes besides its value.
+const anyBytes = int64(unsafe.Sizeof(any(nil)))
+
+// aggregateName is what a list is called, and whether the author said so. Only
+// such a name may reach into an object: a column called "No. HP" stays one field.
+type aggregateName struct {
+	name  string
+	given bool
+}
+
+// aggregateNames is the name of each field's list. Two lists of one name are
+// refused when a name was given: the first would be gone without a word.
+func aggregateNames(fields []string, given string, dotted bool, items []workflow.Item) ([]aggregateName, error) {
+	own := strings.Split(given, ",")
+	names := make([]aggregateName, len(fields))
+	taken := make(map[string]bool, len(fields))
+	for position, field := range fields {
+		switch {
+		case position < len(own) && strings.TrimSpace(own[position]) != "":
+			names[position] = aggregateName{strings.TrimSpace(own[position]), true}
+		case dotted:
+			names[position].name = producedName(field, items)
+		default:
+			names[position].name = field
+		}
+		if name := names[position].name; taken[name] && strings.Trim(given, ", ") != "" {
+			return nil, fmt.Errorf("two lists are called %q: give each one a name of its own in Output field names", name)
+		}
+		taken[names[position].name] = true
+	}
+	return names, nil
+}
+
+// aggregateItems is the list of the items' data, whole or some of its fields.
+func aggregateItems(ctx context.Context, parameters map[string]any, items []workflow.Item) ([]any, error) {
+	gathered := make([]any, 0, len(items))
+	choice := textOf(parameters["itemFields"])
+	if choice != aggregateSelectedFields && choice != aggregateFieldsExcept {
+		for _, item := range items {
+			gathered = append(gathered, item.JSON)
+		}
+		return gathered, nil
+	}
+	names := fieldNames(textOf(parameters["itemFieldNames"]), items)
+	gatherer := runmemory.Gatherer{Context: ctx}
+	for _, item := range items {
+		kept := map[string]any{}
+		if choice == aggregateSelectedFields {
+			for _, name := range names {
+				if value, found := item.JSON[name]; found {
+					kept[name] = value
+				}
+			}
+		} else {
+			for name, value := range item.JSON {
+				if !slices.Contains(names, name) {
+					kept[name] = value
+				}
+			}
+		}
+		if len(kept) == 0 {
+			continue
+		}
+		if err := gatherer.Add(runmemory.ItemOf(len(kept))); err != nil {
+			return nil, err
+		}
+		gathered = append(gathered, kept)
+	}
+	return gathered, nil
+}
+
+// filesOfAll is the files of all the items in one list. A name that is taken
+// gets a number after it, so that no file is lost to another.
+func filesOfAll(ctx context.Context, items []workflow.Item) (map[string]workflow.BinaryRef, error) {
+	count := 0
+	for _, item := range items {
+		count += len(item.Binary)
+	}
+	if count == 0 {
+		return nil, nil
+	}
+	if err := runmemory.Gather(ctx, runmemory.FilesOf(count)); err != nil {
+		return nil, err
+	}
+	files, next := make(map[string]workflow.BinaryRef, count), map[string]int{}
+	for _, item := range items {
+		for _, key := range slices.Sorted(maps.Keys(item.Binary)) {
+			name := key
+			for _, taken := files[name]; taken; _, taken = files[name] {
+				next[key]++
+				name = fmt.Sprintf("%s_%d", key, next[key])
+			}
+			files[name] = item.Binary[key]
+		}
+	}
+	return files, nil
 }
 
 // --- Split Out ---------------------------------------------------------------

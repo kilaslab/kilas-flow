@@ -234,9 +234,9 @@ func TestATriggersAnswerIsCarriedOrNamed(t *testing.T) {
 // What Aggregate and Summarize do differently from n8n's is said.
 func TestAShapeTheDataNodesDoNotMakeIsNamed(t *testing.T) {
 	t.Parallel()
-	_, own := importOne(t, "n8n-nodes-base.aggregate", 1, `{"fieldsToAggregate":{"fieldToAggregate":[{"fieldToAggregate":"id","renameField":true,"outputFieldName":"ids"}]}}`)
-	if issue, found := issueOn(own, "fieldsToAggregate"); !found || !strings.Contains(issue.Reason, `"ids"`) {
-		t.Errorf("issues = %+v, want the renamed list named", own.Unsupported)
+	_, own := importOne(t, "n8n-nodes-base.aggregate", 1, `{"fieldsToAggregate":{"fieldToAggregate":[{"fieldToAggregate":"id","renameField":true,"outputFieldName":"a,b"}]}}`)
+	if issue, found := issueOn(own, "fieldsToAggregate"); !found || !strings.Contains(issue.Reason, `"a,b"`) {
+		t.Errorf("issues = %+v, want the name with a comma named", own.Unsupported)
 	}
 	joined, own := importOne(t, "n8n-nodes-base.summarize", 1, `{"fieldsToSummarize":{"values":[{"aggregation":"concatenate","field":"a","separateBy":"\n"}]}}`)
 	if joined.Parameters["separator"] != "\n" || len(own.Unsupported) > 0 {

@@ -23,6 +23,25 @@ import (
 // and answers with what each of its outputs gave, as JSON.
 func outputsOf(t *testing.T, imported workflow.Node, inputs ...string) []string {
 	t.Helper()
+	output, err := runImported(t, imported, inputs...)
+	if err != nil {
+		t.Fatalf("Execute(%s) error = %v", imported.Type, err)
+	}
+	written := make([]string, 0, len(output))
+	for _, fields := range output {
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		written = append(written, string(encoded))
+	}
+	return written
+}
+
+// runImported is outputsOf with the data as it is, and the error of a step that
+// stops.
+func runImported(t *testing.T, imported workflow.Node, inputs ...string) ([][]map[string]any, error) {
+	t.Helper()
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, nil, nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
@@ -54,21 +73,17 @@ func outputsOf(t *testing.T, imported workflow.Node, inputs ...string) []string 
 		Parameters: imported.Parameters, Definition: definition,
 	}, given, engine.Request{})
 	if err != nil {
-		t.Fatalf("Execute(%s) error = %v", imported.Type, err)
+		return nil, err
 	}
-	written := make([]string, 0, len(output))
+	gave := make([][]map[string]any, 0, len(output))
 	for _, items := range output {
 		fields := make([]map[string]any, 0, len(items))
 		for _, item := range items {
 			fields = append(fields, item.JSON)
 		}
-		encoded, err := json.Marshal(fields)
-		if err != nil {
-			t.Fatal(err)
-		}
-		written = append(written, string(encoded))
+		gave = append(gave, fields)
 	}
-	return written
+	return gave, nil
 }
 
 type sameResult struct {
