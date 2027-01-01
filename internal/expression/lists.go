@@ -3,6 +3,7 @@ package expression
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -302,7 +303,7 @@ func registerListTools() {
 		return joined, nil
 	})
 	registerE("renameKeys", arity{min: 2, max: -1}, renameKeys)
-	registerE("merge", arity{min: 1, max: -1}, merge)
+	registerE("merge", arity{min: 0, max: -1}, merge)
 	methods["mergeIntoObject"] = method{name: "mergeIntoObject", bounds: methods["merge"].bounds, withEval: merge}
 }
 
@@ -340,7 +341,12 @@ func pluck(e *evaluator, receiver any, args []any) (any, error) {
 				values = append(values, value)
 			}
 		}
-		if len(values) > 0 {
+		// An object with one of the fields gives its value, as n8n does.
+		switch len(values) {
+		case 0:
+		case 1:
+			plucked = append(plucked, values[0])
+		default:
 			plucked = append(plucked, values)
 		}
 	}
@@ -387,8 +393,9 @@ func renameKeys(e *evaluator, receiver any, args []any) (any, error) {
 	return renamed, nil
 }
 
-// merge is an object with the fields of others, or one object of all those in two
-// lists. Where several have a field, the last one counts.
+// merge is an object with the fields of others, the last of which counts where
+// several have a field. Of lists it is one object of what their entries hold,
+// pair by pair as far as both go, and there the first one counts, as in n8n.
 func merge(e *evaluator, receiver any, args []any) (any, error) {
 	merged := map[string]any{}
 	if _, isObject := receiver.(map[string]any); isObject {
@@ -406,19 +413,20 @@ func merge(e *evaluator, receiver any, args []any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	other, isList := args[0].([]any)
-	if !isList {
-		return nil, fmt.Errorf("merge() of a list needs another list of objects, not %s", describeValue(args[0]))
+	lists, pairs := [][]any{list}, len(list)
+	if len(args) > 0 {
+		other, isList := args[0].([]any)
+		if !isList {
+			return nil, fmt.Errorf("merge() of a list needs another list of objects, not %s", describeValue(args[0]))
+		}
+		lists, pairs = append(lists, other), min(len(list), len(other))
 	}
-	if err := e.charge(len(other)); err != nil {
+	if err := e.charge(pairs * len(lists)); err != nil {
 		return nil, err
 	}
-	// The first of each, then the second of each.
-	for index := range max(len(list), len(other)) {
-		for _, from := range [][]any{list, other} {
-			if index >= len(from) {
-				continue
-			}
+	// From the last to the first, so that what is written last is the first.
+	for index := pairs - 1; index >= 0; index-- {
+		for _, from := range slices.Backward(lists) {
 			if _, isObject := from[index].(map[string]any); !isObject {
 				return nil, fmt.Errorf("merge() needs lists of objects, and entry %d is %s", index, describeValue(from[index]))
 			}
@@ -479,9 +487,6 @@ func (e *evaluator) compacted(value any, depth int) (any, error) {
 			smaller, err := e.compacted(entry, depth+1)
 			return smaller, isEmptyValue(smaller), err
 		}
-		if entry == "nil" {
-			return nil, false, fmt.Errorf(`compact() would take the text "nil" for nothing; use filter()`)
-		}
 		return entry, isEmptyValue(entry), nil
 	}
 	if list, isList := value.([]any); isList {
@@ -497,7 +502,8 @@ func (e *evaluator) compacted(value any, depth int) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			if !isEmpty {
+			// What is left empty keeps its place, as in n8n.
+			if !isEmpty || !isEmptyValue(entry) {
 				kept = append(kept, smaller)
 			}
 		}

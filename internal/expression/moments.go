@@ -168,6 +168,12 @@ func registerMoments() {
 					return nil, fmt.Errorf("diffTo(): %w", err)
 				}
 			}
+			// How far this date is after the other, and for diffToNow how long ago
+			// it was.
+			at, from := other.at, date.at
+			if units == 1 {
+				at, from = date.at, other.at
+			}
 			var asked any = "days"
 			if len(args) > units && !isNullish(args[units]) {
 				asked = args[units]
@@ -175,7 +181,7 @@ func registerMoments() {
 			if several, isList := asked.([]any); isList && len(several) == 0 {
 				asked = "days"
 			} else if isList && len(several) > 1 {
-				return e.splitDifference(other.at, date.at, several)
+				return e.splitDifference(at, from, several)
 			} else if isList {
 				asked = several[0]
 			}
@@ -183,7 +189,7 @@ func registerMoments() {
 			if unit = durationUnit(unit); unit == "" {
 				return nil, fmt.Errorf("%s() does not know the unit %s", name, describeValue(asked))
 			}
-			return difference(other.at, date.at, unit), nil
+			return difference(at, from, unit), nil
 		})
 	}
 	moment("diffNow", spaces, func(e *evaluator, date dateValue, args []any) (any, error) {
@@ -252,8 +258,7 @@ func registerMoments() {
 	})
 	moment("toRelative", noneOrOne, func(e *evaluator, date dateValue, args []any) (any, error) { return e.relative(date, args, false) })
 	moment("toRelativeCalendar", noneOrOne, func(e *evaluator, date dateValue, args []any) (any, error) { return e.relative(date, args, true) })
-	// toDate is JavaScript's Date of a text. n8n starts a day alone at midnight here,
-	// where new Date() starts it in UTC.
+	// toDate is JavaScript's Date of a text, which starts a day alone in UTC.
 	registerE("toDate", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
 		switch typed := receiver.(type) {
 		case *jsDate:
@@ -261,9 +266,6 @@ func registerMoments() {
 		case dateValue, time.Time:
 			return e.newDate([]any{typed})
 		case string:
-			if at, _, err := isoDate(typed, e.ctx.location()); err == nil && !strings.Contains(typed, "T") {
-				return e.newDate([]any{dateValue{at: at}})
-			}
 			return e.newDate([]any{typed})
 		}
 		return nil, fmt.Errorf("toDate() needs a text such as '2026-02-01', not %s", describeValue(receiver))

@@ -230,10 +230,10 @@ nothing is stored. The CLI has it as [`kilasflow debug eval`](/reference/cli/).
 - `match` also takes a text, which it reads as a pattern in [Go's syntax](https://pkg.go.dev/regexp/syntax).
 - `hash()` is MD5. `hash('sha256')` and `sha1`, `sha224`, `sha384` and `sha512` are the others.
 - `.length` has no parentheses. It counts an emoji once.
-- `'quick a brown FOX'` is `Quick a Brown Fox` with `toTitleCase()`, `Quick a brown fox` with
+- `'quick a brown FOX'` is `Quick a Brown FOX` with `toTitleCase()`, `Quick a brown fox` with
   `toSentenceCase()`, `quick_a_brown_fox` with `toSnakeCase()` and `quickABrownFox` with `toCamelCase()`.
 - `replaceSpecialChars()` writes letters without their accents: `déjà` is `deja`.
-- `isUrl()` needs `http://` or `https://` in front. `extractUrlPath()` gives `/workflows` for
+- `isUrl()` needs the whole address, with `https://` or the like in front. `extractUrlPath()` gives `/workflows` for
   `https://example.com/workflows?sort=new`.
 
 ### Lists
@@ -254,10 +254,11 @@ nothing is stored. The CLI has it as [`kilasflow debug eval`](/reference/cli/).
   equal. With names, as in `unique('email')`, only these fields are compared.
 - `union`, `intersection` and `difference` take another list and compare in the same way. No entry of the
   answer comes twice.
-- `pluck('id')` gives the values of one field, and `pluck('id', 'name')` a list for each entry.
+- `pluck('id')` gives the values of one field, and `pluck('id', 'name')` a list for each entry that has both.
 - `smartJoin('key', 'value')` makes one object of a list with pairs, and `renameKeys('old', 'new')` gives
   fields another name.
-- `merge(other)` puts the objects of both lists into one object. The last value of a field wins.
+- `merge(other)` goes through both lists side by side, as far as the shorter one goes, and puts their objects into one
+  object. The first value of a field wins.
 - `pop()` and `shift()` give the last and the first entry of a list made in the expression, as in
   `$json.path.split('/').pop()`. For a list of the item use `.at(-1)` and `.at(0)`.
 - `.length` has no parentheses, and `count()` gives the same number.
@@ -290,7 +291,7 @@ That gives `Rp 15.000`. About 50 languages work. Any other one is an error.
 
 `toInt()` and `toFloat()` read the number a text starts with, so `'12.7kg'.toInt()` is `12`. A text with no
 number in front is an error. `toWholeNumber` and `toDecimalNumber` are their other names. `toDate()` gives
-[JavaScript's Date](#javascripts-date).
+[JavaScript's Date](#javascripts-date), and reads a day without a time as midnight in UTC.
 
 `toBoolean` reads the texts `false`, `no`, `0` and an empty one as `false`, and any other text as `true`.
 
@@ -331,7 +332,7 @@ These work on `$now`, `$today` and every other date:
 | `diff(other, unit)` | A number, in milliseconds without a unit. `diff(other, 'days').days` is the same number. |
 | `diff(other, ['months', 'days'])` | The difference spread over these units, as `{ months: 1, days: 3 }` |
 | `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. `setZone(zone, {keepLocalTime: true})` keeps the clock and moves the moment. |
-| `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00` |
+| `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00`, with `Z` in place of `+00:00` for a date in UTC |
 | `toISOString()` | The same in UTC, with `Z` |
 | `toISODate()`, `toISOTime()` | `2026-09-19`, `15:36:41.792+07:00` |
 | `toMillis()`, `valueOf()`, `toSeconds()`, `toUnixInteger()` | Time since 1970 |
@@ -343,7 +344,7 @@ These work on `$now`, `$today` and every other date:
 | `isBetween(a, b)` | Whether it is between two dates. They can be in either order, and neither counts as between. |
 | `isInLast(7, 'days')` | Whether it is in the last seven days. Without a unit the number is minutes. |
 | `equals(other)`, `hasSame(other, unit)` | Whether it is the same moment in the same zone, or the same day, month and so on |
-| `diffTo(other, unit)`, `diffToNow(unit)` | How long it is from this date to the other, or to now. The unit is days if you leave it out. |
+| `diffTo(other, unit)`, `diffToNow(unit)` | How long this date is after the other one, and how long ago it was. The unit is days if you leave it out. |
 | `until(other)` | An [`Interval`](#lengths-of-time) |
 | `extract(part)` | A part as a number: `'year'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'yearDayNumber'` and so on |
 | `beginningOf(unit)`, `endOfMonth()` | The start of a unit, a week if you leave it out, and the end of the month |

@@ -64,8 +64,7 @@ func TestMomentsAreLuxons(t *testing.T) {
 		}
 		written, _ := json.Marshal(value)
 		var got any
-		// Luxon writes UTC as Z.
-		_ = json.Unmarshal([]byte(strings.ReplaceAll(string(written), `+00:00"`, `Z"`)), &got)
+		_ = json.Unmarshal(written, &got)
 		if !reflect.DeepEqual(got, c[1]) {
 			t.Errorf("%s = %v, Luxon has %v", c[0], got, c[1])
 		}

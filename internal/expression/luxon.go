@@ -68,7 +68,7 @@ func isDate(value any) bool {
 }
 
 // isoMilliLayout is n8n's rendering of a DateTime: ISO 8601, milliseconds,
-// numeric offset.
+// numeric offset. See isoOffset for UTC.
 const isoMilliLayout = "2006-01-02T15:04:05.000-07:00"
 
 func (value dateValue) String() string {
@@ -83,7 +83,21 @@ const invalidText = "Invalid DateTime"
 
 // DateText is a date as text, the way an expression writes one into a longer
 // text. A node that puts a date it was handed into a text field uses it.
-func DateText(at time.Time) string { return at.Format(isoMilliLayout) }
+func DateText(at time.Time) string { return at.Format(isoOffset(at, isoMilliLayout)) }
+
+// isoOffset is a layout that ends in the offset, for this date. As in Luxon, one
+// in UTC itself ends in Z: the + of +00:00 is a space in an address, and some
+// services do not read it. A zone that is at UTC for now, as London in winter,
+// keeps the numbers.
+func isoOffset(at time.Time, layout string) string {
+	if _, offset := at.Zone(); offset != 0 || at.Location().String() != "UTC" && at.Location().String() != "" {
+		return layout
+	}
+	if cut, ends := strings.CutSuffix(layout, "-07:00"); ends {
+		return cut + "Z"
+	}
+	return layout
+}
 
 // DateOf is the moment of a date in an item or a parameter, and whether the value
 // is one. A date that is a whole field reaches a node as a time.Time. Inside an

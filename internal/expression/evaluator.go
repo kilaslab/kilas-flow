@@ -1514,6 +1514,8 @@ func encodeJSON(value any, special bool, indent string) (string, error) {
 	}
 	var text strings.Builder
 	encoder := json.NewEncoder(&text)
+	// As JSON.stringify: Tom & Jerry stays so in a message, and not \u0026.
+	encoder.SetEscapeHTML(false)
 	if indent != "" {
 		encoder.SetIndent("", indent)
 	}

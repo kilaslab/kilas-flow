@@ -1047,7 +1047,7 @@ func registerDates() {
 				layout = strings.TrimSuffix(layout, "-07:00")
 			}
 		}
-		return date.at.Format(layout), nil
+		return date.at.Format(isoOffset(date.at, layout)), nil
 	})
 	register("toISODate", fixed(0), func(receiver any, _ []any) (any, error) {
 		date, err := needDate(receiver, "toISODate")
@@ -1061,7 +1061,7 @@ func registerDates() {
 		if err != nil {
 			return nil, err
 		}
-		return date.at.Format("15:04:05.000-07:00"), nil
+		return date.at.Format(isoOffset(date.at, "15:04:05.000-07:00")), nil
 	})
 	// toISOString is JavaScript's Date method: UTC, milliseconds, `Z`.
 	register("toISOString", fixed(0), func(receiver any, _ []any) (any, error) {

@@ -325,7 +325,6 @@ func TestTheFunctionsN8nAdds(t *testing.T) {
 		"'{a'.parseJson()":           "could not read the text",
 		"'a'.hash('sha3')":           "hash() knows",
 		"'%'.base64Decode()":         "no text in Base64",
-		"[{ a: 'nil' }].compact()":   "use filter()",
 		"$json.missing.isNotEmpty()": "cannot read isNotEmpty() of undefined",
 		"'a'.keys()":                 "keys() needs an object",
 	})

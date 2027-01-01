@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -20,7 +21,7 @@ var (
 	// smallWords stay as they are inside a title.
 	smallWords  = regexp.MustCompile(`^(?:a|an|and|as|at|because|but|by|en|for|if|in|neither|nor|of|on|only|or|over|per|so|some|than|that|the|to|up|upon|v|versus|via|vs|when|with|without|yet)\.?$`)
 	wholeEmail  = regexp.MustCompile(`^[\t\r\n]*[A-Za-z0-9!#$%&'*+/=?^_{|}~` + "`" + `-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_{|}~` + "`" + `-]+)*@([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,})[\t\r\n]*$`)
-	wholeDomain = regexp.MustCompile(`^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}[\p{L}\p{N}-]*$`)
+	wholeDomain = regexp.MustCompile(`^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}[\p{L}\p{N}-]+(?::\d+)?(?:/\S*)?$|^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:/\S*)?$`)
 	urlHost     = regexp.MustCompile(`^(?i:(?:https?|ftp)://)?(?:[^\s/?#@]*@)?([^\s/?#:@]+)(?::\d+)?(?:[/?#]\S*)?$`)
 )
 
@@ -78,7 +79,8 @@ func registerTextCases() {
 	is("isDomain", func(text string) bool { return len(text) <= maxDomain && wholeDomain.MatchString(text) })
 	is("isUrl", func(text string) bool {
 		address, ok := webAddress(text)
-		return ok && (address.Scheme == "http" || address.Scheme == "https")
+		return ok && slices.Contains([]string{"http", "https", "ftp"}, address.Scheme) && wholeDomain.MatchString(address.Hostname()) &&
+			!strings.ContainsFunc(text, unicode.IsSpace)
 	})
 	registerE("extractUrlPath", fixed(0), stringMethod("extractUrlPath", func(e *evaluator, text string, _ []any) (any, error) {
 		if err := e.scan(len(text), patternRate); err != nil {
@@ -134,9 +136,9 @@ func readNumber(name string, read func(*evaluator, string, []any) float64, whole
 	}
 }
 
-// titleCase gives each word a capital, but for the small ones inside a title.
+// titleCase gives each word a capital, but for the small ones inside a title. A
+// word with a capital of its own keeps its letters, such as iPhone or KTP.
 func titleCase(text string) string {
-	text = strings.ToLower(text)
 	var made strings.Builder
 	made.Grow(len(text))
 	between := func(char rune) bool { return unicode.IsSpace(char) || strings.ContainsRune(":–—-", char) }
@@ -154,7 +156,7 @@ func titleCase(text string) string {
 		}
 		word := rest[:end]
 		last := at+end == len(text)
-		if dot := strings.IndexByte(word, '.'); dot > 0 && dot < len(word)-1 || at > 0 && !last && smallWords.MatchString(word) {
+		if dot := strings.IndexByte(word, '.'); dot > 0 && dot < len(word)-1 || at > 0 && !last && smallWords.MatchString(word) || hasCapital(word) {
 			// An address or a name such as node.js, or a small word.
 			made.WriteString(word)
 		} else {
@@ -164,6 +166,8 @@ func titleCase(text string) string {
 	}
 	return made.String()
 }
+
+func hasCapital(word string) bool { return strings.IndexFunc(word, unicode.IsUpper) >= 0 }
 
 // writeCapital writes a word with its first letter or digit a capital.
 func writeCapital(made *strings.Builder, word string) {
@@ -204,19 +208,13 @@ func sentenceCase(text string) string {
 func snakeCase(text string) string {
 	var made strings.Builder
 	made.Grow(len(text))
-	gap := false
 	for _, char := range strings.ToLower(text) {
 		switch {
 		case char == '-' || unicode.IsSpace(char):
-			if !gap {
-				made.WriteByte('_')
-			}
-			gap = true
-			continue
+			made.WriteByte('_')
 		case char == '_' || unicode.IsLetter(char) || unicode.IsDigit(char) || unicode.IsMark(char):
 			made.WriteRune(char)
 		}
-		gap = false
 	}
 	return made.String()
 }
