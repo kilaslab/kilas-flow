@@ -307,17 +307,14 @@ func (store *GORMIdempotencyStore) Sweep(ctx context.Context, now time.Time, bat
 	}
 	cutoff := now.UTC()
 
-	return sweepRows(ctx, store.db, batch, "expired idempotency keys",
+	// A stored response may be large.
+	return sweepLargeRows(ctx, store.db, newDataPace(store.db, batch), idempotencyData, "expired idempotency keys",
 		func(tx *gorm.DB, limit int) (ids []uint, err error) {
 			err = tx.Model(&idempotencyKeyModel{}).
 				Where("expires_at < ?", cutoff).
 				Order("expires_at ASC, id ASC").
 				Limit(limit).
 				Pluck("id", &ids).Error
-			if err == nil {
-				// A stored response may be large.
-				err = readAhead(tx.Model(&idempotencyKeyModel{}).Where("id IN ?", ids), "created_at")
-			}
 			return ids, err
 		},
 		// The age predicate is repeated rather than trusting the ids: a row
