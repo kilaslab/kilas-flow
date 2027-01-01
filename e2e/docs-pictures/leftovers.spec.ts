@@ -18,9 +18,8 @@ const output = async (app: App, id: string, name: string) => {
 
 test('lo empty', async ({ app, page, shop }) => {
 	await run(app, flow('New mail to Telegram', [start, node('mail', 'Look for new mail', 'httpRequest', 220, 0, { method: 'GET', url: `${shop.url}/new-mail` }), node('send', 'Send message', 'httpRequest', 440, 0, { method: 'POST', url: `${shop.url}/send` })], [wire('start', 'mail'), wire('mail', 'send')]));
-	await page.setViewportSize({ width: 900, height: 420 });
-	await fit(page, 1);
-	await shoot(page, 'lo-empty', { of: canvas(page), pad: 0 });
+	await fit(page, 2);
+	await shoot(page, 'lo-empty', { of: ['start', 'mail', 'send'].map((id) => tile(page, id)), pad: 60 });
 });
 
 test('lo sum', async ({ app }) => {
