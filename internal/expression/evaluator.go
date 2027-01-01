@@ -92,6 +92,8 @@ type scope struct {
 	parent *scope
 	params []string
 	args   []any
+	// origins is what a tracer knows of the names, and "" of those that are not there.
+	origins map[string]origin
 }
 
 // find is the value a name has here. The last of two parameters with one name
@@ -169,11 +171,6 @@ func (all *evaluation) value(body string) (any, error) {
 // `map[k:v]` syntax.
 func (all *evaluation) text(body string, written int) (text string, null bool, err error) {
 	value, err := all.run(body, written)
-	if err == nil && all.ctx.Missing != nil {
-		if tree, parseErr := parsed.get(body); parseErr == nil {
-			all.engine.lacks(value, tree)
-		}
-	}
 	if err != nil || isNullish(value) {
 		return "", value == nil, err
 	}
@@ -214,7 +211,13 @@ func (all *evaluation) run(body string, held int) (any, error) {
 func (e *evaluator) eval(expression node) (any, error) {
 	before := e.live
 	e.depth++
-	value, err := e.evalNode(expression)
+	var value any
+	var err error
+	if e.ctx.tracer == nil {
+		value, err = e.evalNode(expression)
+	} else {
+		value, err = e.traced(expression)
+	}
 	e.depth--
 	if err != nil {
 		return nil, err
@@ -321,7 +324,6 @@ func (e *evaluator) template(expression templateNode) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		e.lacks(value, expression.exprs[index])
 		if text, err = e.text(value); err != nil {
 			return nil, err
 		}
@@ -764,15 +766,25 @@ func (e *evaluator) enter(fn closure, args []any) (any, error) {
 		if limit := fn.builtin.bounds.max; limit >= 0 && len(args) > limit {
 			args = args[:limit]
 		}
-		return e.run(*fn.builtin, args)
+		value, err := e.run(*fn.builtin, args)
+		if err == nil && e.ctx.tracer != nil {
+			e.ctx.tracer.ran(args, value)
+		}
+		return value, err
 	}
 	if e.depth > maxCallDepth {
 		return nil, errCallDepth
 	}
 	saved := e.vars
 	e.vars = &scope{parent: fn.scope, params: fn.params, args: args}
+	if e.ctx.tracer != nil {
+		e.vars.origins = map[string]origin{"": e.ctx.tracer.given()}
+	}
 	value, err := e.eval(fn.body)
 	e.vars = saved
+	if err == nil && e.ctx.tracer != nil {
+		e.ctx.tracer.answered()
+	}
 	return value, err
 }
 
@@ -1077,14 +1089,12 @@ func (e *evaluator) sum(expression binaryNode) (any, error) {
 				total = left + right
 				continue
 			}
-			e.lacks(total, first)
 			text, err := e.text(total)
 			if err != nil {
 				return nil, err
 			}
 			pieces = append(pieces, text)
 		}
-		e.lacks(value, rest[index])
 		text, err := e.text(value)
 		if err != nil {
 			return nil, err

@@ -32,9 +32,13 @@ func TestASearchThatLacksAValueIsNotMade(t *testing.T) {
 		"a field of an object":    {"metadataFilter", map[string]any{"kind": "faq", "customer": asExpression("{{ $json.tenant }}")}, filter},
 		"an empty object":         {"metadataFilter", asExpression("{{ $json.nobody }}"), filter},
 		"an object with a null":   {"metadataFilter", asExpression("{{ $json.unset }}"), filter},
+		"an object that is gone":  {"metadataFilter", asExpression("{{ { region: $json.region, ...$json.filter } }}"), filter},
+		"empty as JSON":           {"metadataFilter", asExpression("{{ JSON.stringify($json.nobody) }}"), filter},
 		"no JSON":                 {"metadataFilter", asExpression(`{"customer": "{{ $json.quote }}"}`), "metadataFilter must be a JSON object"},
 
 		"one of two parts": {"collection", asExpression("docs-{{ $json.region }}-{{ $json.tenant }}"), place},
+		"made lower case":  {"collection", asExpression("{{ ('docs-' + $json.region + $json.tenant).toLowerCase() }}"), place},
+		"nothing of it":    {"collection", asExpression("docs-{{ $json.tenant || '' }}"), place},
 		"two texts":        {"collection", asExpression("{{ 'docs-' + $json.tenant }}"), place},
 		"backticks":        {"collection", asExpression("{{ `docs-${$json.tenant}` }}"), place},
 
@@ -43,11 +47,20 @@ func TestASearchThatLacksAValueIsNotMade(t *testing.T) {
 		"empty beside an expression": {"metadataFilter", asExpression(`{"region": "{{ $json.region }}", "any": []}`), `docs {"any":[],"region":"eu"}`},
 		"a part for some items":      {"collection", asExpression("docs{{ $json.region }}{{ $json.draft ? '-draft' : '' }}"), "docseu null"},
 		"something else instead":     {"collection", asExpression("{{ 'docs-' + ($json.tenant || 'none') }}"), "docs-none null"},
+		"nothing instead":            {"collection", asExpression("docs-{{ $json.region }}{{ $json.lang || '' }}"), "docs-eu null"},
+		"nothing instead, in one":    {"collection", asExpression("{{ 'docs-' + $json.region + ($json.lang ?? '') }}"), "docs-eu null"},
+		"nothing instead, by $if":    {"collection", asExpression("docs-{{ $json.region }}{{ $if($json.lang, '-' + $json.lang, '') }}"), "docs-eu null"},
+		"only for some items":        {"collection", asExpression("docs{{ $json.draft ? '-draft' : '' }}"), "docs null"},
+		"a choice by a text":         {"collection", asExpression("{{ String($json.plan) === 'pro' ? 'docs-pro' : 'docs-free' }}"), "docs-free null"},
+		"a filter for some items":    {"metadataFilter", asExpression("{{ $json.lang ? { lang: $json.lang } : {} }}"), "docs {}"},
+		"a null as written":          {"metadataFilter", asExpression("{{ { region: $json.region, deletedAt: null } }}"), `docs {"deletedAt":null,"region":"eu"}`},
+		"a null as written, JSON":    {"metadataFilter", asExpression(`{"region": "{{ $json.region }}", "deletedAt": null}`), `docs {"deletedAt":null,"region":"eu"}`},
+		"an empty list of the item":  {"metadataFilter", asExpression("{{ { region: $json.region, tags: $json.tags } }}"), `docs {"region":"eu","tags":[]}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			provider, store := newEmbeddingsServer(t, openAIShapedAnswer), &searchLog{}
-			item := map[string]any{"region": "eu", "nobody": map[string]any{}, "unset": map[string]any{"customer": nil}, "quote": `a"b`}
+			item := map[string]any{"region": "eu", "nobody": map[string]any{}, "unset": map[string]any{"customer": nil}, "quote": `a"b`, "tags": []any{}}
 			embeddings := workflow.Node{
 				ID: "embeddings", Name: "Embeddings", Type: nodes.EmbeddingsNodeType,
 				Parameters:  map[string]any{"mode": "cluster", "model": "m", "baseUrl": provider.server.URL},

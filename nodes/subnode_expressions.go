@@ -375,7 +375,7 @@ func namesItsPlace(written, resolved map[string]any, scope expression.Context) e
 			if !expression.IsExpression(authored) {
 				continue
 			}
-			if lacksPart(authored, scope) {
+			if lacksPart(originsIn(authored, scope)) {
 				return sharedKey(subNodePlaces[key], text)
 			}
 		}
