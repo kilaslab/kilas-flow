@@ -266,8 +266,8 @@ func TestTopKIsReadForEachItem(t *testing.T) {
 	}
 }
 
-// A call of a fixed MCP server uses one session for the whole step, and every session is closed:
-// that of the list, and that of the calls.
+// The calls of a fixed MCP server have a session for each item, also inside an agent that is a
+// tool, and every session is closed: that of the list, and those of the calls.
 func TestTheSessionsOfAFixedMCPServerAreClosed(t *testing.T) {
 	t.Parallel()
 	site := newMCPSite(t, "alpha")
@@ -289,10 +289,10 @@ func TestTheSessionsOfAFixedMCPServerAreClosed(t *testing.T) {
 		site.opened, site.called, site.methods = 0, nil, nil
 		site.mu.Unlock()
 		build(callsFirstTool(t)).items(map[string]any{}, map[string]any{}, map[string]any{}).run(t).outputs(t)
-		if want := slices.Repeat([]string{"alpha session-2"}, 3); !slices.Equal(site.calls(), want) {
+		if want := []string{"alpha session-2", "alpha session-3", "alpha session-4"}; !slices.Equal(site.calls(), want) {
 			t.Errorf("%s: called %q, want %q", name, site.calls(), want)
 		}
-		if site.count("tools/list") != 1 || site.count("close") != 2 || site.openSessions() != 0 {
+		if site.count("tools/list") != 1 || site.count("close") != 4 || site.most != 1 || site.openSessions() != 0 {
 			t.Errorf("%s: %q leaves %d sessions open", name, site.methods, site.openSessions())
 		}
 	}

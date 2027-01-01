@@ -576,8 +576,9 @@ func (tool *formTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 // a tool that runs another node's executor says in its request. A tool without
 // expressions is returned as it is.
 //
-// items are the agent's, or nil where only the one is known.
-func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int, items []workflow.Item) []ai.Tool {
+// items are the agent's, or nil where only the one is known. sessions are those
+// that the item's calls of MCP tools use.
+func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int, items []workflow.Item, sessions *mcpSessions) []ai.Tool {
 	bound := make([]ai.Tool, len(tools))
 	for position, tool := range tools {
 		switch typed := tool.(type) {
@@ -609,6 +610,11 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int, items []wor
 			copied.request.ToolItemIndex = index
 			bound[position] = &copied
 			continue
+		case *mcpTool:
+			copied := *typed
+			copied.sessions = sessions
+			bound[position] = &copied
+			continue
 		}
 		if form, isForm := tool.(*formTool); isForm {
 			copied := *form
@@ -620,13 +626,13 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int, items []wor
 		if review, isReview := tool.(*reviewedTool); isReview {
 			copied := *review
 			copied.item, copied.itemIndex = item, index
-			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item, index, items)[0]
+			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item, index, items, sessions)[0]
 			bound[position] = &copied
 			continue
 		}
 		if agent, isAgent := tool.(*agentTool); isAgent {
 			copied := *agent
-			copied.item, copied.itemIndex = item, index
+			copied.item, copied.itemIndex, copied.sessions = item, index, sessions
 			bound[position] = &copied
 			continue
 		}

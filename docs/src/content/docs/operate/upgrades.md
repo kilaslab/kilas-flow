@@ -253,6 +253,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   item.** They read them before the workflow had any data, so `docs-{{ $json.tenant }}` in *Collection*
   searched `docs-`. The agent fails now when such an expression comes to nothing. One that needs no item,
   such as `{{ $vars.mcpUrl }}`, gives what it gave.
+- [ ] **The MCP calls that an agent makes for one item share a session.** Each call had a session of its own.
 - [ ] **A tool's description and a Code Tool's *JSON example* read their expressions for each item.** The
   model saw the expression's text as the description, and was asked for an object with `mode` and `value`.
 - [ ] **A vector store that a data loader fills reads its fields for the item that went into the loader.**

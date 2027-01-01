@@ -96,8 +96,9 @@ An item whose value is missing fails and names the field, instead of searching a
 that belongs to everyone or giving the agent every tool of a server. Leave **Tool name**
 fixed: most tools do not read an expression there.
 
-An agent opens one connection to each MCP server for all its items, and closes it when
-it is done. An address from an expression may go only where a fixed one may: see
+An agent opens one session with an MCP server for each item and closes it when the item is
+done. All calls of the item share it, also those of an agent that is a tool. So a page or a
+login that the server keeps open is never another item's. An address from an expression may go only where a fixed one may: see
 [`outbound.allowed_private_endpoints`](/operate/configuration-reference/#outboundallowed_private_endpoints)
 and the allowed domains of the credential.
 

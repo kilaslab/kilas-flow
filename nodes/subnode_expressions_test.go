@@ -199,12 +199,12 @@ func TestEachItemUsesTheMCPServerItNames(t *testing.T) {
 			if want := []string{"alpha", "alpha", "bravo", "bravo", "alpha", "alpha"}; !slices.Equal(offered, want) {
 				t.Errorf("offered = %q, want %q", offered, want)
 			}
-			// One session for each server, which the two items of the first share, closed at the end.
-			if calls := first.calls(); !slices.Equal(calls, []string{"alpha session-1", "alpha session-1"}) {
+			// A session for each item, closed when the item is done. The list is asked for once.
+			if calls := first.calls(); !slices.Equal(calls, []string{"alpha session-1", "alpha session-2"}) {
 				t.Errorf("calls to the first server = %q", calls)
 			}
-			for _, site := range []*mcpSite{first, second} {
-				if site.count("initialize") != 1 || site.count("tools/list") != 1 || site.count("close") != 1 || site.openSessions() != 0 {
+			for site, items := range map[*mcpSite]int{first: 2, second: 1} {
+				if site.count("initialize") != items || site.count("tools/list") != 1 || site.count("close") != items || site.most != 1 || site.openSessions() != 0 {
 					t.Errorf("%s got %q and has %d sessions open", site.URL, site.methods, site.openSessions())
 				}
 				if slices.ContainsFunc(site.auth, func(header string) bool { return header != "Bearer sk-live-secret" }) {
@@ -279,8 +279,8 @@ func TestAnEndedMCPSessionIsOpenedAgain(t *testing.T) {
 	}
 }
 
-// A step with many servers does not stay connected to all of them.
-func TestTheSessionsOfAStepAreBounded(t *testing.T) {
+// A step with many servers is connected to those of one item at a time.
+func TestAStepIsConnectedToTheServersOfOneItem(t *testing.T) {
 	t.Parallel()
 	site := newMCPSite(t, "alpha")
 	rows := make([]any, 40)
@@ -289,7 +289,7 @@ func TestTheSessionsOfAStepAreBounded(t *testing.T) {
 	}
 	run := newAgentGraph(nodes.AgentNodeType, map[string]any{"prompt": "Go"}).items(rows...).
 		model("model", "gpt-test", callsFirstTool(t)).mcp(map[string]any{"serverUrl": asExpression("{{ $json.server }}")}).run(t)
-	if outputs := run.outputs(t); len(outputs) != 40 || len(site.calls()) != 40 || site.opened != 40 || site.most > 33 || site.openSessions() != 0 {
+	if outputs := run.outputs(t); len(outputs) != 40 || len(site.calls()) != 40 || site.opened != 40 || site.most != 1 || site.openSessions() != 0 {
 		t.Errorf("%d answers, %d calls, %d sessions of which %d at once and %d left open", len(outputs), len(site.calls()), site.opened, site.most, site.openSessions())
 	}
 }
@@ -302,7 +302,7 @@ func TestAFixedMCPServerIsListedBeforeTheAgentRuns(t *testing.T) {
 		model("model", "gpt-test", callsFirstTool(t)).mcp(map[string]any{"serverUrl": site.URL}).run(t)
 	run.outputs(t)
 	descriptor := run.descriptor(t, "mcp")
-	if descriptor["name"] != "alpha" || site.count("tools/list") != 1 || site.count("initialize") != 2 {
+	if descriptor["name"] != "alpha" || site.count("tools/list") != 1 || site.count("initialize") != 3 {
 		t.Errorf("descriptor = %v after %q", descriptor, site.methods)
 	}
 }

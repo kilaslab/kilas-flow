@@ -697,7 +697,8 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	if err != nil {
 		return nil, err
 	}
-	defer connected.close(ctx)
+	var sessions *mcpSessions
+	defer func() { sessions.close(ctx) }()
 	for index, item := range items {
 		calls.BeginItem(index)
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
@@ -716,12 +717,14 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 			var tools []ai.Tool
 			if connected != nil {
 				var sources map[string]string
-				if tools, sources, err = connected.forItem(ctx, item, input, index); err != nil {
+				sessions = connected.sessions()
+				if tools, sources, err = connected.forItem(ctx, item, input, index, sessions); err != nil {
 					return nil, err
 				}
 				nameSources(calls, sources)
 			}
 			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, tools, item)
+			sessions.close(ctx)
 			if err != nil {
 				return nil, err
 			}

@@ -23,7 +23,7 @@ func toolsOf(t *testing.T, executor *AgentExecutor, kind string, describe engine
 	if err != nil {
 		t.Fatal(err)
 	}
-	tools, sources, err := connected.forItem(context.Background(), workflow.Item{JSON: item}, nil, 0)
+	tools, sources, err := connected.forItem(context.Background(), workflow.Item{JSON: item}, nil, 0, connected.sessions())
 	if err != nil || len(tools) != 1 || sources[tools[0].Definition().Name] != ir.Name {
 		t.Fatalf("forItem() = %v from %v, %v", tools, sources, err)
 	}

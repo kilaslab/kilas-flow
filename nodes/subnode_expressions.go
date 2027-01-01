@@ -100,13 +100,13 @@ func portsReadItem(input workflow.NodeInput) bool {
 	return false
 }
 
-// subNodeReader reads the sub-nodes that were handed on as written. What it
-// holds open is closed with close.
+// subNodeReader reads the sub-nodes that were handed on as written.
 type subNodeReader struct {
 	// executor runs the kinds that an agent's own tools are made with. It is nil
 	// where only the others can be connected.
 	executor *AgentExecutor
 	request  engine.Request
+	// sessions are those of the item that the sub-nodes are read for.
 	sessions *mcpSessions
 }
 
@@ -512,6 +512,8 @@ type connectedTools struct {
 	// sources, when there is none, the node that each tool comes from.
 	readItem bool
 	sources  map[string]string
+	// lists are the tools of the MCP servers that items named.
+	lists mcpLists
 }
 
 // connectTools makes the connected tools ready. Two tools under one name are
@@ -520,7 +522,7 @@ func (executor *AgentExecutor) connectTools(ctx context.Context, ir workflow.IRN
 	build func(ctx context.Context, ir workflow.IRNode, descriptor map[string]any, request engine.Request) (ai.Tool, error),
 ) (*connectedTools, error) {
 	tools := &connectedTools{node: ir, build: build, descriptors: descriptorsFrom(items)}
-	tools.reader = subNodeReader{executor: executor, request: request, sessions: newMCPSessions(executor.mcp)}
+	tools.reader = subNodeReader{executor: executor, request: request}
 	if err := CheckDuplicateToolNames(tools.descriptors); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -533,7 +535,6 @@ func (executor *AgentExecutor) connectTools(ctx context.Context, ir workflow.IRN
 		if err != nil {
 			return nil, err
 		}
-		inSessions(tool, tools.reader.sessions)
 		tools.ready = append(tools.ready, tool)
 		tools.readItem = tools.readItem || writtenDescription(descriptor) != nil
 	}
@@ -551,24 +552,32 @@ func toolSources(tools []ai.Tool, descriptors []map[string]any) map[string]strin
 	return sources
 }
 
-// forItem are the tools for one item, bound to it, and the node that each tool
-// comes from.
-func (tools *connectedTools) forItem(ctx context.Context, item workflow.Item, input workflow.NodeInput, index int) ([]ai.Tool, map[string]string, error) {
+// sessions are new ones for the MCP servers of one item. The caller closes them
+// when the item is done.
+func (tools *connectedTools) sessions() *mcpSessions {
+	return newMCPSessions(tools.reader.executor.mcp, &tools.lists)
+}
+
+// forItem are the tools for one item, bound to it and to its sessions, and the
+// node that each tool comes from.
+func (tools *connectedTools) forItem(ctx context.Context, item workflow.Item, input workflow.NodeInput, index int, sessions *mcpSessions) ([]ai.Tool, map[string]string, error) {
 	// An agent that is a tool itself knows only the item it was called for.
 	items := input["main"]
 	if index >= len(items) {
 		items = nil
 	}
 	if !tools.readItem {
-		return bindToolsToItem(tools.ready, item, index, items), tools.sources, nil
+		return bindToolsToItem(tools.ready, item, index, items, sessions), tools.sources, nil
 	}
+	reader := tools.reader
+	reader.sessions = sessions
 	var descriptors []map[string]any
 	var made []ai.Tool
 	read := item
 	if read.JSON == nil {
 		read.JSON = map[string]any{}
 	}
-	scope := expressionContext(read, input, tools.reader.request, index)
+	scope := expressionContext(read, input, reader.request, index)
 	for position, descriptor := range tools.descriptors {
 		if tool := tools.ready[position]; tool != nil {
 			if written := writtenDescription(descriptor); written != nil {
@@ -583,16 +592,15 @@ func (tools *connectedTools) forItem(ctx context.Context, item workflow.Item, in
 			descriptors, made = append(descriptors, descriptor), append(made, tool)
 			continue
 		}
-		read, err := tools.reader.read(ctx, descriptor, scope)
+		read, err := reader.read(ctx, descriptor, scope)
 		if err != nil {
 			return nil, nil, err
 		}
 		for _, descriptor := range read {
-			tool, err := tools.build(ctx, tools.node, descriptor, tools.reader.request)
+			tool, err := tools.build(ctx, tools.node, descriptor, reader.request)
 			if err != nil {
 				return nil, nil, err
 			}
-			inSessions(tool, tools.reader.sessions)
 			descriptors, made = append(descriptors, descriptor), append(made, tool)
 		}
 	}
@@ -602,7 +610,7 @@ func (tools *connectedTools) forItem(ctx context.Context, item workflow.Item, in
 	if err := reviewedToolsExist(tools.descriptors, descriptors); err != nil {
 		return nil, nil, err
 	}
-	return bindToolsToItem(made, item, index, items), toolSources(made, descriptors), nil
+	return bindToolsToItem(made, item, index, items, sessions), toolSources(made, descriptors), nil
 }
 
 // pauses reports whether one of the tools can wait for a person.
@@ -616,30 +624,4 @@ func (tools *connectedTools) pauses() bool {
 		}
 	}
 	return false
-}
-
-// close ends what the tools held open for the step.
-func (tools *connectedTools) close(ctx context.Context) {
-	if tools == nil {
-		return
-	}
-	tools.reader.sessions.close(ctx)
-	for _, tool := range tools.ready {
-		for review, is := tool.(*reviewedTool); is; review, is = tool.(*reviewedTool) {
-			tool = review.tool
-		}
-		if agent, is := tool.(*agentTool); is {
-			agent.parts.tools.close(ctx)
-		}
-	}
-}
-
-// inSessions gives an MCP tool the sessions of the step it is called in.
-func inSessions(tool ai.Tool, sessions *mcpSessions) {
-	switch typed := tool.(type) {
-	case *mcpTool:
-		typed.sessions = sessions
-	case *reviewedTool:
-		inSessions(typed.tool, sessions)
-	}
 }

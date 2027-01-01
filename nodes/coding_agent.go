@@ -309,7 +309,6 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	defer attached.tools.close(ctx)
 	index := -1
 	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		index++
@@ -332,7 +331,9 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 			return fail(err)
 		}
 		asked.Skills = attached.skills
-		if err := attached.offer(ctx, &asked, ir, request, item, input, index); err != nil {
+		sessions := attached.tools.sessions()
+		defer sessions.close(ctx)
+		if err := attached.offer(ctx, &asked, ir, request, item, input, index, sessions); err != nil {
 			return fail(err)
 		}
 		// What the node adds is checked where the parameters were.
@@ -415,8 +416,8 @@ func (found *codingAgentAttached) shape(ctx context.Context, asked *codingagent.
 // are called and take; each call comes back here, to the tool the AI Agent node
 // would run, so a credential, an outbound address or another workflow is held to
 // the same rules and never leaves the server.
-func (found *codingAgentAttached) offer(ctx context.Context, asked *codingagent.Request, ir workflow.IRNode, request engine.Request, item workflow.Item, input workflow.NodeInput, index int) error {
-	tools, sources, err := found.tools.forItem(ctx, item, input, index)
+func (found *codingAgentAttached) offer(ctx context.Context, asked *codingagent.Request, ir workflow.IRNode, request engine.Request, item workflow.Item, input workflow.NodeInput, index int, sessions *mcpSessions) error {
+	tools, sources, err := found.tools.forItem(ctx, item, input, index, sessions)
 	if err != nil {
 		return err
 	}

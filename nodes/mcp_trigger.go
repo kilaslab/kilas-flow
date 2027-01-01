@@ -156,9 +156,10 @@ func (executor mcpTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	if err != nil {
 		return nil, err
 	}
-	defer connected.close(ctx)
+	sessions := connected.sessions()
+	defer sessions.close(ctx)
 	// The tools run on no item: a caller gives its values as arguments.
-	tools, sources, err := connected.forItem(ctx, workflow.Item{}, input, 0)
+	tools, sources, err := connected.forItem(ctx, workflow.Item{}, input, 0, sessions)
 	if err != nil {
 		return nil, err
 	}

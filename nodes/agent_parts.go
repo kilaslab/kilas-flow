@@ -68,8 +68,9 @@ func nameSources(calls *ai.CallRecorder, sources map[string]string) {
 
 // agentRequest is what the agent's runtime is asked to do for one item.
 // parameters are the node's, resolved for that item. Its calls are kept in
-// calls. Streaming is the caller's to add.
-func (executor *AgentExecutor) agentRequest(ctx context.Context, ir workflow.IRNode, parts *agentParts, parameters map[string]any, item workflow.Item, input workflow.NodeInput, request engine.Request, index int, calls *ai.CallRecorder) (ai.AgentRequest, error) {
+// calls, and its tools use sessions, which the caller closes. Streaming is the
+// caller's to add.
+func (executor *AgentExecutor) agentRequest(ctx context.Context, ir workflow.IRNode, parts *agentParts, parameters map[string]any, item workflow.Item, input workflow.NodeInput, request engine.Request, index int, calls *ai.CallRecorder, sessions *mcpSessions) (ai.AgentRequest, error) {
 	// systemPrompt stays as an alias for graphs saved before the system
 	// message existed; where both are set, the message wins.
 	systemPrompt := textValue(parameters["systemMessage"], "")
@@ -85,7 +86,7 @@ func (executor *AgentExecutor) agentRequest(ctx context.Context, ir workflow.IRN
 	if err != nil {
 		return ai.AgentRequest{}, err
 	}
-	tools, sources, err := parts.tools.forItem(ctx, item, input, index)
+	tools, sources, err := parts.tools.forItem(ctx, item, input, index, sessions)
 	if err != nil {
 		return ai.AgentRequest{}, err
 	}

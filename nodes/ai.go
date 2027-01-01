@@ -1519,7 +1519,8 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if err != nil {
 		return nil, err
 	}
-	defer parts.tools.close(ctx)
+	var sessions *mcpSessions
+	defer func() { sessions.close(ctx) }()
 	// One call log for the node run, whatever the number of items: its size
 	// budget is the run's. Everything it keeps goes through the request's
 	// scrub first, so a key pasted into a prompt or handed to a tool is
@@ -1554,7 +1555,8 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			}
 		}
 
-		agentRequest, err := executor.agentRequest(ctx, ir, parts, parameters, item, input, request, index, calls)
+		sessions = parts.tools.sessions()
+		agentRequest, err := executor.agentRequest(ctx, ir, parts, parameters, item, input, request, index, calls, sessions)
 		if err != nil {
 			return nil, err
 		}
@@ -1583,6 +1585,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		result, err := executor.runtime.Run(runCtx, agentRequest, stream.emit)
 		stream.flush()
 		cancel()
+		sessions.close(ctx)
 		if suspended, err := pauseAgent(err, index, out); suspended != nil || err != nil {
 			if err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -4449,7 +4452,7 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 		return writtenSubNode(ctx, ir, toolKindMCP, input)
 	}
 	// The list has a session of its own: the agent that calls the tools runs later.
-	sessions := newMCPSessions(executor)
+	sessions := newMCPSessions(executor, &mcpLists{})
 	defer sessions.close(ctx)
 	return executor.describe(ctx, ir, request, sessions)
 }
@@ -4485,7 +4488,7 @@ func (executor *MCPClientToolExecutor) describe(ctx context.Context, ir workflow
 		callCtx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	listed, err := sessions.to(ctx, ir, request, endpoint).tools(callCtx)
+	listed, err := sessions.to(ir, request, endpoint).tools(callCtx)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -4680,15 +4683,15 @@ func (executor *MCPClientToolExecutor) listToolsPage(ctx context.Context, ir wor
 	return listed, decoded.NextCursor, nil
 }
 
-// callTool runs one tools/call round trip in the session that the agent's step
-// holds with the server. A call outside a step has one of its own.
+// callTool runs one tools/call round trip in the session that the agent's item
+// has with the server. A call outside of an item has one of its own.
 func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow.IRNode, request engine.Request, sessions *mcpSessions, endpoint, name string, arguments map[string]any) (string, error) {
 	if sessions == nil {
-		sessions = newMCPSessions(executor)
+		sessions = newMCPSessions(executor, &mcpLists{})
 		defer sessions.close(ctx)
 	}
 	var raw json.RawMessage
-	err := sessions.to(ctx, ir, request, endpoint).use(ctx, func(session mcpSession) (err error) {
+	err := sessions.to(ir, request, endpoint).use(ctx, func(session mcpSession) (err error) {
 		raw, _, err = executor.mcpCall(ctx, ir, request, endpoint, session, "tools/call", map[string]any{
 			"name": name, "arguments": arguments,
 		})
@@ -4732,18 +4735,24 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 }
 
 // openSession runs the handshake: initialize, and the notification that ends it.
+// A session whose handshake fails is closed.
 func (executor *MCPClientToolExecutor) openSession(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) (mcpSession, error) {
 	session, err := executor.initialize(ctx, ir, request, endpoint)
+	if err == nil {
+		err = executor.mcpNotify(ctx, ir, request, endpoint, session)
+	}
 	if err != nil {
+		executor.endSession(ctx, ir, request, endpoint, session)
 		return mcpSession{}, err
 	}
-	return session, executor.mcpNotify(ctx, ir, request, endpoint, session)
+	return session, nil
 }
 
 // initialize opens a session. When the server refuses the
 // POST outright, it asks whether the URL is a legacy SSE endpoint, so the
 // failure names the transport mismatch rather than quoting the 404 page an
-// SSE server answers a POST with.
+// SSE server answers a POST with. The session comes with an error too, when the
+// server named one.
 func (executor *MCPClientToolExecutor) initialize(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) (mcpSession, error) {
 	raw, session, err := executor.mcpCall(ctx, ir, request, endpoint, mcpSession{}, "initialize", map[string]any{
 		"protocolVersion": mcpProtocolVersion,
@@ -4756,7 +4765,7 @@ func (executor *MCPClientToolExecutor) initialize(ctx context.Context, ir workfl
 			"use the server's streamable HTTP endpoint, usually /mcp, as the Server URL (initialize answered status %d)", refused.status)
 	}
 	if err != nil {
-		return mcpSession{}, err
+		return mcpSession{id: session}, err
 	}
 	var answer struct {
 		ProtocolVersion string `json:"protocolVersion"`
@@ -4832,7 +4841,8 @@ func (err *mcpStatusError) Error() string {
 	return fmt.Sprintf("MCP %s failed with status %d: %s", err.method, err.status, err.snippet)
 }
 
-// mcpCall posts one JSON-RPC request and returns its result. Authentication
+// mcpCall posts one JSON-RPC request and returns its result, and the session that
+// the answer named. Authentication
 // goes through the runtime's Authenticate, exactly as an HTTP Request node's
 // does: ownership, type and domain scope are checked before the secret
 // touches the request, and the token never appears in a log line here.
@@ -4865,17 +4875,17 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	next := response.Header.Get("mcp-session-id")
 	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, mcpMaxResponseBytes(executor.policy))))
 	if err != nil {
-		return nil, "", fmt.Errorf("MCP %s: read response: %w", method, err)
+		return nil, next, fmt.Errorf("MCP %s: read response: %w", method, err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, "", &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet([]byte(request.Scrub(string(body))))}
+		return nil, next, &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet([]byte(request.Scrub(string(body))))}
 	}
 	envelope, err := mcpEnvelopeFor(method, response, body)
 	if err != nil {
-		return nil, "", err
+		return nil, next, err
 	}
 	if envelope.Error != nil {
-		return nil, "", fmt.Errorf("MCP %s failed: %s", method, envelope.Error.Message)
+		return nil, next, fmt.Errorf("MCP %s failed: %s", method, envelope.Error.Message)
 	}
 	return envelope.Result, next, nil
 }
@@ -5067,7 +5077,7 @@ type mcpTool struct {
 	node        workflow.IRNode
 	timeout     time.Duration
 	request     engine.Request
-	// sessions are those of the step it is called in (connectedTools).
+	// sessions are those of the item it is called for (bindToolsToItem).
 	sessions *mcpSessions
 }
 

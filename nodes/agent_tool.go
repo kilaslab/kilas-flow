@@ -166,6 +166,8 @@ type agentTool struct {
 	// (bindToolsToItem).
 	item      workflow.Item
 	itemIndex int
+	// sessions are those of the calling agent for that item.
+	sessions *mcpSessions
 }
 
 var _ ai.PausingTool = (*agentTool)(nil)
@@ -226,7 +228,7 @@ func (tool *agentTool) run(ctx context.Context, arguments json.RawMessage, resum
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
 	calls, sink := ai.AgentInTool(ctx)
-	agentRequest, err := tool.executor.agentRequest(ctx, tool.node, tool.parts, parameters, item, input, tool.request, tool.itemIndex, calls)
+	agentRequest, err := tool.executor.agentRequest(ctx, tool.node, tool.parts, parameters, item, input, tool.request, tool.itemIndex, calls, tool.sessions)
 	if err != nil {
 		return "", err
 	}
