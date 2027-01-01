@@ -21,3 +21,4 @@ The app nodes of the 500 most viewed n8n templates, run with exactly the setting
 - [x] WhatsApp: someone without a phone number, which Meta allows since November 2026, can be answered: `TestWhatsAppWritesToAUserIDAsToANumber`
 - [x] Airtable: a number for a text column, a linked record's ID and a file's address are written: `TestAirtableSendsARefusedValueInTheFormOfItsColumn`
 - [x] Notion: a date without an offset is on the workflow's clocks, long text with emojis is taken, and an import gives dates and people as n8n does: `TestNotionReadsDatesOnTheWorkflowsClocks`, `TestNotionCutsLongTextAsNotionCountsIt`, `TestNotionGivesPropertyValuesWithDetails`, `TestNotionImportKeepsHowN8NGivesDates`
+- [x] Redis: a TTL that is no time is refused instead of storing a key for ever: `TestRedisRefusesATTLThatIsNoTime`
