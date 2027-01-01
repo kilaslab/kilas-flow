@@ -88,7 +88,8 @@ const maxChatMemoryWindow = managerReadCeiling / 2
 const sessionKeyDescription = "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. " +
 	"It can have a text in front: wa-{{ $json.phone }}. The step fails when the phone is missing, so that people without one don't share a conversation."
 
-const sharedSessionBefore = "With a text in front of an expression that comes to nothing, everyone without a value shares one conversation."
+const sharedSessionBefore = "With a text in front of an expression that comes to nothing, everyone without a value shares one conversation. " +
+	"So do two memory nodes whose names are as long as each other and not in Latin letters."
 
 // memorySessionParameters are the session-key fields every memory shares, in
 // n8n's names, so a key travels across an import unchanged.

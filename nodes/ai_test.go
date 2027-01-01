@@ -1825,6 +1825,29 @@ func TestMemorySessionKeyIsResolvedPerItem(t *testing.T) {
 	}
 }
 
+// Two memory nodes named in another script each keep their own conversation. A node saved
+// before 0.2.0 goes on with the key its conversations are under.
+func TestMemoryNodesNamedInAnotherScriptKeepApart(t *testing.T) {
+	t.Parallel()
+
+	keys := map[string]bool{}
+	for _, name := range []string{"記憶", "会話"} {
+		descriptor := memoryDescriptorFor(t, name, map[string]any{"sessionIdType": "fromInput", "sessionKey": "alice"})
+		for _, old := range []bool{false, true} {
+			descriptor["sharedKey"] = old
+			for key := range agentSessionsFor(t, descriptor, nil, workflow.Item{JSON: map[string]any{}}) {
+				if old != (key == "alice____") {
+					t.Errorf("%s, saved before 0.2.0 = %v: the conversation is under %q", name, old, key)
+				}
+				keys[key] = true
+			}
+		}
+	}
+	if len(keys) != 3 {
+		t.Errorf("keys = %v, want one for each node and the one they shared", keys)
+	}
+}
+
 // TestMemorySessionKeyCanReferenceAnUpstreamNode is the reported repro: a chat
 // trigger's id, read through $('Trigger'), reached the memory node before the
 // trigger had produced anything.

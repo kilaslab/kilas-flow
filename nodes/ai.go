@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -1135,6 +1136,9 @@ func resolveMemorySession(agentNode string, descriptor map[string]any, item work
 	if err := refuseSharedSession(descriptor, raw, resolved, context); err != nil {
 		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
 	}
+	if kept, _ := descriptor[sharedKeyKey].(bool); !kept {
+		memoryNode = memoryNodeInKey(memoryNode)
+	}
 	sessionID, err := resolveSessionKey(memoryNode, resolved)
 	if err != nil {
 		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
@@ -1143,6 +1147,18 @@ func resolveMemorySession(agentNode string, descriptor map[string]any, item work
 		MaxMessages: int(numberValue(resolved["maxMessages"])),
 		MaxAge:      time.Duration(numberValue(resolved["maxAgeMinutes"])) * time.Minute,
 	}, nil
+}
+
+// memoryNodeInKey is a memory node's name for its session keys. The key keeps only the
+// letters that every store takes, so two names in another script, such as 記憶 and 会話,
+// were the same key, and two agents read each other's conversation. Such a name brings a
+// digest of itself. One in Latin letters stays as it is, and so do its conversations.
+func memoryNodeInKey(name string) string {
+	if !strings.ContainsFunc(name, func(letter rune) bool { return letter > unicode.MaxASCII }) {
+		return name
+	}
+	digest := sha256.Sum256([]byte(name))
+	return name + "_" + hex.EncodeToString(digest[:6])
 }
 
 // resolveSessionKey computes the conversation key a memory node addresses.
