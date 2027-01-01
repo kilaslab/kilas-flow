@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // CredentialType is what MoveCredentials has to know of a credential type here.
@@ -142,6 +143,10 @@ func moveCredential(credential exportedCredential, data map[string]any, known ma
 		return moved
 	}
 	moved.Type = kind.ID
+	if moved.Name == "" {
+		moved.Problem = "it has no name: give it one in n8n and export again"
+		return moved
+	}
 
 	unused := map[string]bool{}
 	for control, fields := range unusedFields {
@@ -174,7 +179,9 @@ func moveCredential(credential exportedCredential, data map[string]any, known ma
 	}
 	lost = adjustCredential(credential.Type, kind, data, &moved, lost)
 	moveTokens(kind, data, &moved)
-	moveDomains(rule, data, &moved)
+	if !moveDomains(rule, data, &moved) {
+		expressions = append(expressions, "allowedDomains")
+	}
 
 	if len(expressions) > 0 {
 		moved.Notes = append(moved.Notes, "n8n read "+strings.Join(expressions, ", ")+" from an expression, such as an external secret: enter it here by hand")
@@ -285,8 +292,12 @@ func moveTokens(kind CredentialType, data map[string]any, moved *MovedCredential
 	}
 }
 
-// moveDomains takes over where a credential may be sent.
-func moveDomains(rule movedType, data map[string]any, moved *MovedCredential) {
+// moveDomains takes over where a credential may be sent. It reports false for a list
+// that n8n reads from an expression.
+//
+// A list with nothing in it lets a credential go nowhere in n8n and anywhere here, so
+// that it is said.
+func moveDomains(rule movedType, data map[string]any, moved *MovedCredential) bool {
 	if rule.host != "" {
 		host := rule.host
 		if address, _ := data["url"].(string); address != "" {
@@ -296,15 +307,23 @@ func moveDomains(rule movedType, data map[string]any, moved *MovedCredential) {
 		}
 		moved.AllowedDomains = []string{host}
 	}
-	switch which, _ := data["allowedHttpRequestDomains"].(string); which {
-	case "domains":
-		list, _ := data["allowedDomains"].(string)
-		for domain := range strings.FieldsFuncSeq(list, func(letter rune) bool { return letter == ',' || letter == ' ' || letter == '\n' }) {
-			moved.AllowedDomains = append(moved.AllowedDomains, domain)
-		}
-	case "none":
-		moved.Notes = append(moved.Notes, "n8n kept it out of HTTP Request nodes: here, fill in Allowed hosts")
+	which, _ := data["allowedHttpRequestDomains"].(string)
+	if which == "" || which == "all" {
+		return true
 	}
+	list, _ := data["allowedDomains"].(string)
+	expression := strings.HasPrefix(strings.TrimSpace(list), "=")
+	var domains []string
+	if which == "domains" && !expression {
+		domains = strings.FieldsFunc(list, func(letter rune) bool { return letter == ',' || unicode.IsSpace(letter) })
+	}
+	if len(domains) > 0 {
+		moved.AllowedDomains = domains
+	} else if rule.host == "" {
+		moved.Notes = append(moved.Notes, "n8n limited which hosts it may go to, and that limit did not come along: "+
+			"fill in Allowed hosts here, or it may go to any host that its type allows")
+	}
+	return which != "domains" || !expression
 }
 
 // credentialText is a field as the text this server keeps, or false for one that holds

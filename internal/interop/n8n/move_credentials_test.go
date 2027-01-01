@@ -135,15 +135,25 @@ func TestWhatACredentialLosesOnTheWayIsSaid(t *testing.T) {
 		"any certificate":    {"postgres", `{"host":"h","database":"d","user":"u","password":"PW","allowUnauthorizedCerts":true}`, "", map[string]string{"sslMode": "require"}},
 		"an organization":    {"openAiApi", `{"apiKey":"PW","organizationId":"org-HIDDEN"}`, "not taken over: organizationId", nil},
 		"a secret elsewhere": {"telegramApi", `{"accessToken":"={{ $secrets.vault.HIDDEN }}"}`, "enter it here by hand", nil},
-		"not for requests":   {"httpBearerAuth", `{"token":"PW","allowedHttpRequestDomains":"none"}`, "fill in Allowed hosts", nil},
+		"not for requests":   {"httpBearerAuth", `{"token":"PW","allowedHttpRequestDomains":"none"}`, "fill in Allowed hosts here, or it may go to any host", nil},
+		"no domain at all":   {"httpBearerAuth", `{"token":"PW","allowedHttpRequestDomains":"domains","allowedDomains":" , "}`, "fill in Allowed hosts here, or it may go to any host", nil},
+		"computed domains":   {"httpBearerAuth", `{"token":"PW","allowedHttpRequestDomains":"domains","allowedDomains":"={{ $secrets.HIDDEN }}"}`, "n8n read allowedDomains from an expression", nil},
+		"no name":            {"httpBearerAuth", `{"token":"PW"}`, "it has no name", nil},
 		"a key of its own":   {"httpBasicAuth", `{"user":"u","password":"=PW"}`, "password from an expression", nil},
 		"no impersonation":   {"googleApi", `{"privateKey":"PW","inpersonate":false,"delegatedEmail":"a@b.example"}`, "", map[string]string{"delegatedEmail": ""}},
 	} {
-		moved, err := n8n.MoveCredentials(fmt.Appendf(nil, `{"name":"One","type":%q,"data":%s}`, test.kind, test.data), credentialTypes(t))
+		called := "One"
+		if name == "no name" {
+			called = " "
+		}
+		moved, err := n8n.MoveCredentials(fmt.Appendf(nil, `{"name":%q,"type":%q,"data":%s}`, called, test.kind, test.data), credentialTypes(t))
 		if err != nil || len(moved) != 1 {
 			t.Fatalf("%s: %v, %v", name, moved, err)
 		}
 		shown := strings.Join(moved[0].Notes, "; ") + moved[0].Problem
+		if len(moved[0].AllowedDomains) > 0 {
+			t.Errorf("%s: allowed domains %q", name, moved[0].AllowedDomains)
+		}
 		if !strings.Contains(shown, test.note) || test.note == "" && shown != "" || strings.Contains(shown, "HIDDEN") || strings.Contains(shown, "PW") {
 			t.Errorf("%s: says %q, want %q", name, shown, test.note)
 		}

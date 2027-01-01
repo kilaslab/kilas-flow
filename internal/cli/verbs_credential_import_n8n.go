@@ -5,9 +5,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,6 +66,7 @@ type credentialImportReport struct {
 	Existing    int                     `json:"existing"`
 	Skipped     int                     `json:"skipped"`
 	Failed      int                     `json:"failed"`
+	Next        string                  `json:"next,omitempty"`
 	Credentials []credentialImportEntry `json:"credentials"`
 }
 
@@ -106,28 +110,42 @@ func runCredentialImportN8N(ctx *Context, _ []string) error {
 	if err != nil {
 		return err
 	}
+	inFile := map[credentialKey]int{}
+	for _, credential := range credentials {
+		inFile[credentialKey{credential.Type, credential.Name}]++
+	}
 
 	report := credentialImportReport{Preview: flags.preview, Found: len(credentials), Credentials: []credentialImportEntry{}}
 	ids := []string{}
 	for _, credential := range credentials {
 		entry := credentialImportEntry{Name: credential.Name, N8NType: credential.N8NType, Type: credential.Type, Notes: credential.Notes}
-		switch id, exists := here[credentialKey{credential.Type, credential.Name}]; {
+		key := credentialKey{credential.Type, credential.Name}
+		if len(here[key]) > 0 {
+			entry.Notes = nil // They were of use when it was stored.
+		}
+		if inFile[key] > 1 && credential.Problem == "" {
+			entry.Notes = append(entry.Notes, "another credential of the file has the same name and type: "+
+				"nodes find a credential by its name, so give this one a name of its own")
+		}
+		switch stored := here[key]; {
 		case credential.Problem != "":
 			entry.Status, entry.Reason = credentialSkipped, credential.Problem
 			report.Skipped++
-		case exists:
+		case len(stored) > 0:
 			// A second try after one that broke off must not store the first ones again.
-			entry.Status, entry.ID, entry.Notes = credentialExisting, id, nil
+			// Each one that is here stands for one of the file, which may have two alike.
+			entry.Status, entry.ID, here[key] = credentialExisting, stored[0], stored[1:]
 			report.Existing++
 		case flags.preview:
 			entry.Status = credentialCreated
 			report.Created++
 		default:
 			if entry.ID, err = createMovedCredential(ctx, credential); err != nil {
-				if !aboutOneCredential(err) {
-					return stoppedImport(err, report.Created)
+				refused := withoutValues(err, credential)
+				if !aboutOneCredential(refused) {
+					return stoppedImport(refused, report.Created)
 				}
-				entry.Status, entry.Reason = credentialFailed, withoutValues(err, credential)
+				entry.Status, entry.Reason = credentialFailed, refused.Message
 				report.Failed++
 
 				break
@@ -137,6 +155,10 @@ func runCredentialImportN8N(ctx *Context, _ []string) error {
 			ids = append(ids, entry.ID)
 		}
 		report.Credentials = append(report.Credentials, entry)
+	}
+	if !report.Preview {
+		report.Next = "The export holds every secret as plain text: delete it now.\n" +
+			"Import the workflows with workflow import-all --connect-by-name, and their nodes get these credentials."
 	}
 	ctx.Data, ctx.Primary = report, strings.Join(ids, "\n")
 
@@ -175,9 +197,9 @@ func credentialTypesHere(ctx *Context) ([]n8n.CredentialType, error) {
 
 type credentialKey struct{ kind, name string }
 
-// credentialsHere is the id of each stored credential by its type and name.
-func credentialsHere(ctx *Context) (map[credentialKey]string, error) {
-	here := map[credentialKey]string{}
+// credentialsHere is the ids of the stored credentials by their type and name.
+func credentialsHere(ctx *Context) (map[credentialKey][]string, error) {
+	here := map[credentialKey][]string{}
 	query := url.Values{"limit": {"500"}}
 	for {
 		page, err := ctx.listPage("/credentials", query)
@@ -185,7 +207,8 @@ func credentialsHere(ctx *Context) (map[credentialKey]string, error) {
 			return nil, err
 		}
 		for _, raw := range page.Items {
-			here[credentialKey{fieldValue(raw, "type"), fieldValue(raw, "name")}] = fieldValue(raw, "id")
+			key := credentialKey{fieldValue(raw, "type"), fieldValue(raw, "name")}
+			here[key] = append(here[key], fieldValue(raw, "id"))
 		}
 		if page.NextCursor == "" {
 			return here, nil
@@ -214,39 +237,120 @@ func createMovedCredential(ctx *Context, credential n8n.MovedCredential) (string
 
 // aboutOneCredential says whether the server refused what one credential holds. Anything
 // else, such as a key that may not store credentials, would meet the next one too.
-func aboutOneCredential(err error) bool {
-	var refused *ExitError
-
-	return errors.As(err, &refused) && (refused.Status == http.StatusUnprocessableEntity || refused.Status == http.StatusBadRequest)
+func aboutOneCredential(refused *ExitError) bool {
+	return refused.Status == http.StatusUnprocessableEntity || refused.Status == http.StatusBadRequest
 }
 
-func stoppedImport(err error, created int) error {
-	var refused *ExitError
-	if created > 0 && errors.As(err, &refused) {
-		stopped := *refused
-		stopped.Message = fmt.Sprintf("%s (%d credentials were stored before this; run it again and they are left alone)", refused.Message, created)
-
-		return &stopped
+func stoppedImport(refused *ExitError, created int) error {
+	if created > 0 {
+		refused.Message = fmt.Sprintf("%s (%d credentials were stored before this; run it again and they are left alone)", refused.Message, created)
 	}
 
-	return err
+	return refused
 }
 
-// withoutValues is why the server refused a credential, in its words less any value of
-// the credential that they repeat.
-func withoutValues(err error, credential n8n.MovedCredential) string {
-	reason := err.Error()
-	var refused *ExitError
-	if errors.As(err, &refused) {
-		reason = refused.Message
+// withoutValues is the failure of one credential, fit to be shown. A server, or a proxy
+// before it, may repeat what it was sent, whole or in part and in another form. So an
+// answer that holds a piece of a value is not shown at all: what is left is its status
+// and the fields it names.
+func withoutValues(err error, credential n8n.MovedCredential) *ExitError {
+	refused := &ExitError{Code: ExitFailure, ErrCode: "error", Message: err.Error()}
+	var answered *ExitError
+	if errors.As(err, &answered) {
+		shown := *answered
+		refused = &shown
 	}
-	for field, value := range credential.Fields {
-		if len(value) > 2 {
-			reason = strings.ReplaceAll(reason, value, "<"+field+">")
+	fields := refusedFields(refused.Problem, credential)
+	if repeatsValue(strings.Join([]string{refused.Message, string(refused.Problem), refused.Body}, "\n"), credential.Fields) {
+		refused.Message = "the server's answer is not shown, because it repeats what the credential holds"
+		if refused.Status != 0 {
+			refused.Message = fmt.Sprintf("the server answered %d, and its words are not shown, because they repeat what the credential holds", refused.Status)
+		}
+		refused.Problem, refused.Body = nil, ""
+	}
+	if len(fields) > 0 {
+		refused.Message += " (" + strings.Join(fields, ", ") + ")"
+	}
+
+	return refused
+}
+
+// refusedFields is which fields of a credential a problem document names.
+func refusedFields(problem json.RawMessage, credential n8n.MovedCredential) []string {
+	var document struct {
+		Errors []struct {
+			Location string `json:"location"`
+		} `json:"errors"`
+	}
+	if json.Unmarshal(problem, &document) != nil {
+		return nil
+	}
+	var fields []string
+	for _, one := range document.Errors {
+		field := strings.TrimPrefix(strings.TrimPrefix(one.Location, "body."), "fields.")
+		_, known := credential.Fields[field]
+		if (known || field == "name" || field == "type" || field == "allowedDomains") && !slices.Contains(fields, field) {
+			fields = append(fields, field)
 		}
 	}
 
-	return reason
+	return fields
+}
+
+// valuePiece is how long a piece of a value has to be to count as one. Shorter values
+// count whole.
+const valuePiece = 6
+
+// repeatsValue says whether a text holds a piece of a value, as it is or escaped for
+// JSON, HTML or a URL.
+func repeatsValue(text string, values map[string]string) bool {
+	texts := []string{text, html.UnescapeString(text)}
+	unquoted := text
+	for range 2 { // A document within a document is escaped twice.
+		unquoted = unescapedJSON(unquoted)
+		texts = append(texts, unquoted)
+	}
+	for _, escaped := range slices.Clone(texts) {
+		texts = append(texts, percentEncoded.ReplaceAllStringFunc(strings.ReplaceAll(escaped, "+", " "), func(code string) string {
+			letter, err := strconv.ParseUint(code[1:], 16, 8)
+			if err != nil {
+				return code
+			}
+
+			return string([]byte{byte(letter)})
+		}))
+	}
+	for _, value := range values {
+		if value = strings.TrimSpace(value); len(value) < 3 {
+			continue
+		}
+		size := min(len(value), valuePiece)
+		for start := 0; start+size <= len(value); start++ {
+			for _, one := range texts {
+				if strings.Contains(one, value[start:start+size]) {
+					return true
+				}
+			}
+		}
+	}
+
+	return false
+}
+
+var (
+	percentEncoded = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
+	jsonEscape     = regexp.MustCompile(`\\(?:u[0-9A-Fa-f]{4}|["\\/bfnrt])`)
+)
+
+func unescapedJSON(text string) string {
+	return jsonEscape.ReplaceAllStringFunc(text, func(escape string) string {
+		var letter string
+		if json.Unmarshal([]byte(`"`+escape+`"`), &letter) != nil {
+			return escape
+		}
+
+		return letter
+	})
 }
 
 func humanCredentialImportN8N(w io.Writer, data any) {
@@ -289,8 +393,7 @@ func humanCredentialImportN8N(w io.Writer, data any) {
 			fmt.Fprintf(w, "%s: %s\n", one.Name, note)
 		}
 	}
-	if !report.Preview {
-		fmt.Fprintln(w, "\nThe export holds every secret as plain text: delete it now.\n"+
-			"Import the workflows with workflow import-all --connect-by-name, and their nodes get these credentials.")
+	if report.Next != "" {
+		fmt.Fprintln(w, "\n"+report.Next)
 	}
 }

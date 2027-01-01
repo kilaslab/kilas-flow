@@ -61,7 +61,7 @@ n8n can write its credentials to a file, with every secret in plain text. Do thi
 else can read it, with the [CLI signed in](/reference/cli/) to your KilasFlow:
 
 ```sh
-n8n export:credentials --all --decrypted --output=credentials.json
+(umask 077; n8n export:credentials --all --decrypted --output=credentials.json)
 kilasflow credential import-n8n --file credentials.json --preview
 kilasflow credential import-n8n --file credentials.json --yes
 rm credentials.json
@@ -76,6 +76,8 @@ into KilasFlow's encrypted storage, and no output repeats one. Then import the w
   your app at the provider first.
 - **Let one server use a sign-in.** Microsoft, Slack and others replace its token at each renewal,
   so switch the workflows off in n8n before they run here.
+- **Fill in Allowed hosts** on header, bearer and basic credentials that list none. Until then they
+  may go to any host, and an AI agent's key with scopes can't run a workflow that uses them.
 - **Groq, DeepSeek and xAI keys** become a bearer token that may go to that service alone.
 - **A type KilasFlow doesn't have** is listed as `skipped`. Store its key as a header or bearer
   credential and use an HTTP Request.
