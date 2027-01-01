@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
@@ -42,6 +43,71 @@ func TestAProofIsTheWorkspacesOwnRecord(t *testing.T) {
 	if _, err := endpointaddr.ProofOf("broken.test", "k7m2").Found(t.Context(), dns); err == nil {
 		t.Error("a DNS that gives no answer is an error, not a record that is missing")
 	}
+}
+
+// slowDNS answers when it is told to, and counts who is asking.
+type slowDNS struct {
+	asking, most atomic.Int32
+	answer       chan struct{}
+}
+
+func (dns *slowDNS) LookupTXT(ctx context.Context, name string) ([]string, error) {
+	now := dns.asking.Add(1)
+	defer dns.asking.Add(-1)
+	for most := dns.most.Load(); now > most && !dns.most.CompareAndSwap(most, now); most = dns.most.Load() {
+	}
+	select {
+	case <-dns.answer:
+		return []string{name}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// One workspace that asks for a hundred names at once holds four places, and
+// another gets its answer meanwhile.
+func TestOneWorkspaceDoesNotTakeEveryLookUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dns := &slowDNS{answer: make(chan struct{})}
+		limited := endpointaddr.Limit(dns)
+		failed := atomic.Int32{}
+		for range 100 {
+			go func() {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				if _, err := limited.For("busy").LookupTXT(ctx, "a.test."); err != nil {
+					failed.Add(1)
+				}
+			}()
+		}
+		synctest.Wait()
+		if most := dns.most.Load(); most != 4 {
+			t.Errorf("one workspace looks up %d names at once, want 4", most)
+		}
+		go func() { _, _ = limited.For("other").LookupTXT(t.Context(), "b.test.") }()
+		synctest.Wait()
+		if most := dns.most.Load(); most != 5 {
+			t.Errorf("%d look-ups run, so the other workspace waits", most)
+		}
+		time.Sleep(6 * time.Second)
+		if got := failed.Load(); got != 100 {
+			t.Errorf("%d look-ups gave up with the time they had, want all 100", got)
+		}
+		for workspace := range 20 {
+			for range 4 {
+				go func() { _, _ = limited.For(string(rune('a'+workspace))).LookupTXT(t.Context(), "c.test.") }()
+			}
+		}
+		synctest.Wait()
+		if most := dns.most.Load(); most != 32 {
+			t.Errorf("all workspaces look up %d names at once, want 32", most)
+		}
+		close(dns.answer)
+		synctest.Wait()
+		if left := dns.asking.Load(); left != 0 {
+			t.Errorf("%d look-ups never ended", left)
+		}
+	})
 }
 
 // heldHosts is a store a test changes while it is read.

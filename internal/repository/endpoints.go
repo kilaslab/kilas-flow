@@ -174,22 +174,35 @@ func (store *GORMWorkflowStore) SetEndpointHost(ctx context.Context, tenant Tena
 	if claim.Proven {
 		row.ProvenAt = &now
 	}
-	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// One statement for both rows: two workspaces that take each other's
-		// host at once would wait for one another over two.
-		if err := tx.Where("tenant_id = ? OR (tenant_id = ? AND host = ?)", tenant.ID, claim.From, claim.Host).
-			Delete(&endpointHostModel{}).Error; err != nil {
-			return err
+	for {
+		err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			// One statement for both rows: two workspaces that take each other's
+			// host at once would wait for one another over two.
+			if err := tx.Where("tenant_id = ? OR (tenant_id = ? AND host = ?)", tenant.ID, claim.From, claim.Host).
+				Delete(&endpointHostModel{}).Error; err != nil {
+				return err
+			}
+			return tx.Create(&row).Error
+		})
+		if err == nil {
+			return nil
 		}
-		return tx.Create(&row).Error
-	})
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, gorm.ErrDuplicatedKey):
-		return ErrEndpointHostTaken
-	default:
-		return fmt.Errorf("record endpoint host: %w", err)
+		if !errors.Is(err, gorm.ErrDuplicatedKey) {
+			return fmt.Errorf("record endpoint host: %w", err)
+		}
+		// The row in the way is another workspace's, or one this workspace wrote
+		// in a request of the same moment. Another try deletes that one.
+		var others int64
+		if err := store.db.WithContext(ctx).Model(&endpointHostModel{}).
+			Where("host = ? AND tenant_id NOT IN ?", claim.Host, []string{tenant.ID, claim.From}).Count(&others).Error; err != nil {
+			return fmt.Errorf("read who has the endpoint host: %w", err)
+		}
+		if others > 0 {
+			return ErrEndpointHostTaken
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("record endpoint host: %w", err)
+		}
 	}
 }
 

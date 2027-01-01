@@ -7,7 +7,10 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/semaphore"
 )
 
 // A workspace proves that a host is its own with a DNS record, which only the
@@ -59,4 +62,79 @@ func (proof Proof) Found(ctx context.Context, resolver Resolver) (bool, error) {
 		return false, fmt.Errorf("look up %s: %w", proof.Name, err)
 	}
 	return slices.ContainsFunc(records, func(record string) bool { return strings.TrimSpace(record) == proof.Value }), nil
+}
+
+// Lookups of the DNS that run side by side, in all and for one workspace: a slow
+// DNS holds a request for lookupTimeout, and whoever asks for many names must not
+// take every place.
+const (
+	lookupsAtOnce          = 32
+	workspaceLookupsAtOnce = 4
+)
+
+// Limited is a resolver that looks up only so many names at once. A look-up
+// waits for its turn within its own time limit.
+type Limited struct {
+	resolver Resolver
+	places   *semaphore.Weighted
+
+	mu         sync.Mutex
+	workspaces map[string]*workspaceTurn
+}
+
+type workspaceTurn struct {
+	places *semaphore.Weighted
+	users  int
+}
+
+// Limit puts a limit on a resolver.
+func Limit(resolver Resolver) *Limited {
+	return &Limited{resolver: resolver, places: semaphore.NewWeighted(lookupsAtOnce), workspaces: map[string]*workspaceTurn{}}
+}
+
+// For is the resolver as one workspace uses it.
+func (limited *Limited) For(tenantID string) Resolver {
+	return workspaceResolver{limited: limited, tenantID: tenantID}
+}
+
+type workspaceResolver struct {
+	limited  *Limited
+	tenantID string
+}
+
+// LookupTXT waits for the workspace's place first, so that one with many
+// look-ups waiting holds none of the places the others need.
+func (workspace workspaceResolver) LookupTXT(ctx context.Context, name string) ([]string, error) {
+	limited := workspace.limited
+	turn := limited.enter(workspace.tenantID)
+	defer limited.leave(workspace.tenantID)
+	for _, places := range []*semaphore.Weighted{turn.places, limited.places} {
+		if err := places.Acquire(ctx, 1); err != nil {
+			return nil, fmt.Errorf("too many look-ups at once: %w", err)
+		}
+		defer places.Release(1)
+	}
+	return limited.resolver.LookupTXT(ctx, name)
+}
+
+func (limited *Limited) enter(tenantID string) *workspaceTurn {
+	limited.mu.Lock()
+	defer limited.mu.Unlock()
+	turn := limited.workspaces[tenantID]
+	if turn == nil {
+		turn = &workspaceTurn{places: semaphore.NewWeighted(workspaceLookupsAtOnce)}
+		limited.workspaces[tenantID] = turn
+	}
+	turn.users++
+	return turn
+}
+
+func (limited *Limited) leave(tenantID string) {
+	limited.mu.Lock()
+	defer limited.mu.Unlock()
+	if turn := limited.workspaces[tenantID]; turn != nil {
+		if turn.users--; turn.users == 0 {
+			delete(limited.workspaces, tenantID)
+		}
+	}
 }

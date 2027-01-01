@@ -3,11 +3,14 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -373,6 +376,26 @@ func TestDeactivatedEndpointsAreNotListed(t *testing.T) {
 
 // Two workspaces that take each other's host at the same moment both get it or
 // are told it is taken. PostgreSQL ended one of them as a deadlock.
+func TestOneWorkspaceSetsItsHostManyTimesAtOnce(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		t.Cleanup(func() { db.Exec(`DELETE FROM endpoint_hosts WHERE tenant_id LIKE 'drv-eh3-%'`) })
+		store := newEndpointStore(db)
+		tenant := repository.TenantScope{ID: "drv-eh3-a"}
+		for round := range 10 {
+			host := fmt.Sprintf("eh3-%d.example.test", round)
+			var group errgroup.Group
+			for range 8 {
+				group.Go(func() error {
+					return store.SetEndpointHost(t.Context(), tenant, repository.EndpointHostClaim{Host: host})
+				})
+			}
+			if err := group.Wait(); err != nil {
+				t.Fatalf("round %d: SetEndpointHost() = %v; nobody else has the host", round, err)
+			}
+		}
+	})
+}
+
 func TestTwoWorkspacesTakeEachOthersHost(t *testing.T) {
 	eachDriver(t, func(t *testing.T, db *database.DB) {
 		clean := func() { db.Exec(`DELETE FROM endpoint_hosts WHERE tenant_id LIKE 'drv-eh2-%'`) }

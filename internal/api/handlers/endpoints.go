@@ -50,6 +50,8 @@ type Endpoints struct {
 	// hosts keeps the workspace's own host. Nil answers 503 to setting one.
 	hosts      repository.EndpointHostRepository
 	hostPolicy HostPolicy
+	// dns is hostPolicy.DNS with a limit on look-ups side by side.
+	dns *endpointaddr.Limited
 }
 
 // HostPolicy is who may have a host of their own, and how they prove it.
@@ -75,7 +77,7 @@ func (handler *Endpoints) WithHosts(hosts repository.EndpointHostRepository, pol
 	if policy.DNS == nil {
 		policy.DNS = net.DefaultResolver
 	}
-	handler.hosts, handler.hostPolicy = hosts, policy
+	handler.hosts, handler.hostPolicy, handler.dns = hosts, policy, endpointaddr.Limit(policy.DNS)
 	return handler
 }
 

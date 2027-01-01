@@ -156,7 +156,7 @@ func (handler *Endpoints) proofOf(ctx context.Context, tenant repository.TenantS
 	}
 	record := endpointaddr.ProofOf(host, handle)
 	proof := &EndpointHostProofResource{Type: "TXT", Name: record.Name, Value: record.Value}
-	if proof.Found, err = record.Found(ctx, handler.hostPolicy.DNS); err != nil {
+	if proof.Found, err = record.Found(ctx, handler.dns.For(tenant.ID)); err != nil {
 		return proof, errNoDNS
 	}
 	return proof, nil
@@ -260,7 +260,7 @@ func (handler *Endpoints) holderWithoutProof(ctx context.Context, tenantID, host
 			return "", serverProblem(ctx, "could not read the workspaces' hosts", err)
 		}
 		// A DNS that gives no answer leaves the host where it is.
-		if found, err := endpointaddr.ProofOf(host, handle).Found(ctx, handler.hostPolicy.DNS); err == nil && !found {
+		if found, err := endpointaddr.ProofOf(host, handle).Found(ctx, handler.dns.For(tenantID)); err == nil && !found {
 			return holder.TenantID, nil
 		}
 	}
