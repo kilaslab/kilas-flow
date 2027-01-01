@@ -77,7 +77,7 @@ func TestAGoogleRateLimitAnsweredWith403IsWaitedOut(t *testing.T) {
 		return map[string]any{"error": map[string]any{"code": 403, "message": message,
 			"errors": []any{map[string]any{"domain": "usageLimits", "reason": reason, "message": message}}}}
 	}
-	for reason, waited := range map[string]bool{"userRateLimitExceeded": true, "quotaExceeded": false, "forbidden": false} {
+	for reason, waited := range map[string]bool{"userRateLimitExceeded": true, "rateLimitExceeded": true, "sharingRateLimitExceeded": false, "quotaExceeded": false, "forbidden": false} {
 		t.Run(reason, func(t *testing.T) {
 			fake := newFakeCalendar(t)
 			asked := 0

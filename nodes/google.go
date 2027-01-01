@@ -133,9 +133,12 @@ func (limits googleRateLimits) RoundTrip(request *http.Request) (*http.Response,
 }
 
 // googleRateLimited reads the reason of a refusal: rateLimitExceeded,
-// userRateLimitExceeded, or RATE_LIMIT_EXCEEDED in Google's newer errors.
+// userRateLimitExceeded, or RATE_LIMIT_EXCEEDED in Google's newer errors. Drive's
+// sharingRateLimitExceeded is none of them: that one is about the mails that
+// sharing sends, and a minute does not end it.
 func googleRateLimited(contents []byte) bool {
-	return bytes.Contains(contents, []byte("ateLimitExceeded")) || bytes.Contains(contents, []byte("RATE_LIMIT_EXCEEDED"))
+	return bytes.Contains(contents, []byte(`"rateLimitExceeded"`)) || bytes.Contains(contents, []byte(`"userRateLimitExceeded"`)) ||
+		bytes.Contains(contents, []byte("RATE_LIMIT_EXCEEDED"))
 }
 
 // googleAuth names how one Google call is signed: the credential type the
