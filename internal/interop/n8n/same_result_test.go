@@ -478,3 +478,34 @@ func TestVersionOneValuesLeftAtTheirDefaults(t *testing.T) {
 		})
 	}
 }
+
+// Every item leaves a Switch by the output it left by in n8n: one that matched
+// no rule by the output the node names, one of a Switch that works out the
+// number by that number, and a rule nobody filled in takes no other's wire.
+func TestSwitchOutputsStayWhereTheyAre(t *testing.T) {
+	t.Parallel()
+	items := `[{"id":0,"k":"a"},{"id":1,"k":"b"},{"id":2,"k":"c"}]`
+	a, b, c := `{"id":0,"k":"a"}`, `{"id":1,"k":"b"}`, `{"id":2,"k":"c"}`
+	is := func(value string) string {
+		return `{"conditions":{"options":{"typeValidation":"strict"},"combinator":"and","conditions":[{"leftValue":"={{ $json.k }}","rightValue":"` +
+			value + `","operator":{"type":"string","operation":"equals"}}]}}`
+	}
+	nothing := `{"conditions":{"options":{},"combinator":"and","conditions":[]}}`
+	for name, test := range map[string]sameResult{
+		"fallback to the first": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[` + is("a") + `,` + is("b") + `]},"options":{"fallbackOutput":0}}`,
+			[]string{items}, []string{`[` + a + `,` + c + `]`, `[` + b + `]`}},
+		"fallback to the second": {"n8n-nodes-base.switch", 1, `{"dataType":"string","value1":"={{ $json.k }}","rules":{"rules":[{"value2":"a"},{"value2":"b","output":1}]},"fallbackOutput":1}`,
+			[]string{items}, []string{`[` + a + `]`, `[` + b + `,` + c + `]`}},
+		"by expression": {"n8n-nodes-base.switch", 3.2, `{"mode":"expression","numberOutputs":3,"output":"={{ 2 - $json.id }}"}`,
+			[]string{items}, []string{`[` + c + `]`, `[` + b + `]`, `[` + a + `]`}},
+		"by expression, version 1": {"n8n-nodes-base.switch", 1, `{"mode":"expression","output":"={{ $json.id }}"}`,
+			[]string{items}, []string{`[` + a + `]`, `[` + b + `]`, `[` + c + `]`, `[]`}},
+		"an empty rule": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[` + is("a") + `,` + nothing + `,` + is("c") + `]},"options":{}}`,
+			[]string{items}, []string{`[` + a + `]`, `[]`, `[` + c + `]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test.run(t)
+		})
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -1240,9 +1241,17 @@ func filterNodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // moved would move every wire below it.
 func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
-	if mode := stringParameter(node.Parameters, "mode"); mode != "" && mode != "rules" {
-		// n8n's `expression` mode routes by evaluating an output index, which
-		// has no rules to import at all.
+	mode := stringParameter(node.Parameters, "mode")
+	if mode == "expression" {
+		if rules := switchExpressionRules(node); rules != nil {
+			return map[string]any{"rules": rules}, append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "mode",
+				Reason: "this Switch worked out the number of the output for each item, and here each output is a rule that compares that number. " +
+					"A number that no output has stops the run in n8n, and here the item is dropped",
+			})
+		}
+	}
+	if mode != "" && mode != "rules" {
 		return map[string]any{}, append(issues, Unsupported{
 			Field:  "mode",
 			Reason: fmt.Sprintf("this Switch routes by %q rather than by rules, which KilasFlow does not support; rebuild it with routing rules", mode),
@@ -1258,7 +1267,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		// back and the workflow failed with "switch rules must be a list".
 		return legacySwitchToKilas(node)
 	}
-	converted := make([]any, 0, len(values))
+	converted, unread := make([]any, 0, len(values)), 0
 	for index, entry := range values {
 		rule, ok := entry.(map[string]any)
 		if !ok {
@@ -1266,13 +1275,20 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		filter, ruleIssues := filterToKilas(rule["conditions"])
 		for _, issue := range ruleIssues {
-			issue.Field = fmt.Sprintf("rules[%d].%s", index, issue.Field)
+			if issue.Field == "" {
+				issue.Reason = "this rule has no readable conditions, so nothing leaves by its output until you set one"
+			}
+			issue.Field = strings.TrimSuffix(fmt.Sprintf("rules[%d].%s", index, issue.Field), ".")
 			issues = append(issues, issue)
 		}
-		if filter == nil {
-			continue
+		built := legacySwitchUnusedOutput()
+		if filter != nil {
+			built = map[string]any{"conditions": filter}
+		} else {
+			// Its output stays, and nothing leaves by it: without it every
+			// output below would move up to another wire.
+			unread++
 		}
-		built := map[string]any{"conditions": filter}
 		if name, _ := rule["outputKey"].(string); name != "" {
 			built["outputKey"] = name
 		} else if name, _ := rule["renameOutput"].(string); name != "" {
@@ -1280,7 +1296,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		converted = append(converted, built)
 	}
-	if len(converted) == 0 {
+	if len(converted) == unread {
 		return map[string]any{}, append(issues, Unsupported{
 			Reason: "this Switch has no readable rules; add one before running the workflow",
 		})
@@ -1288,34 +1304,21 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 
 	built := map[string]any{"rules": converted}
 	fallback, fallbackField := switchFallback(node)
-	if fallback != nil {
-		switch value := fallback.(type) {
-		case string:
-			if value == "extra" {
-				built["fallbackOutput"] = "extra"
-			} else if value != "none" && value != "" {
-				// A numeric string is the same case as a number: it names an
-				// existing output rather than the extra one.
-				index, err := strconv.Atoi(strings.TrimSpace(value))
-				if err == nil {
-					issues = append(issues, switchNumericFallback(fallbackField, index))
-					break
-				}
-				issues = append(issues, Unsupported{
-					Field:  fallbackField,
-					Reason: fmt.Sprintf("this Switch sent unmatched items to output %v; wire that rule's own output instead", value),
-				})
-			}
-		case float64:
-			issues = append(issues, switchNumericFallback(fallbackField, int(value)))
-		case int:
-			issues = append(issues, switchNumericFallback(fallbackField, value))
-		default:
-			issues = append(issues, Unsupported{
-				Field:  fallbackField,
-				Reason: fmt.Sprintf("this Switch sent unmatched items to output %v; wire that rule's own output instead", value),
-			})
+	switch fallback {
+	case nil, "", "none":
+	case "extra":
+		built["fallbackOutput"] = "extra"
+	default:
+		// The number of an output that a rule has too, as a number or as text.
+		index, readable := numberParameter(map[string]any{"index": fallback}, "index")
+		if readable && index == math.Trunc(index) && index >= 0 && int(index) < len(converted) {
+			built["fallbackOutput"], built["fallbackRule"] = "rule", index+1
+			break
 		}
+		issues = append(issues, Unsupported{
+			Field:  fallbackField,
+			Reason: fmt.Sprintf("this Switch sent unmatched items to output %v, which it does not have; they are dropped", fallback),
+		})
 	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
 		if all, _ := options["allMatchingOutputs"].(bool); all {
@@ -1325,21 +1328,31 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	return built, issues
 }
 
-// switchNumericFallback reports an n8n fallback that names an existing output.
-//
-// A numeric fallback means "send unmatched items to output N", which is one of
-// the rules' own branches. This server's Switch routes unmatched items to a new
-// "extra" output or not at all, so the index has no equivalent — and writing it
-// into `fallbackOutput` was worse than dropping it: the executor reads only
-// "none" and "extra", so the value was inert, the items were dropped, and the
-// import report said nothing at all. The index is named here instead.
-func switchNumericFallback(field string, index int) Unsupported {
-	return Unsupported{
-		Field: field,
-		Reason: fmt.Sprintf("this Switch sent unmatched items to output %d, one of the rules' own branches; "+
-			"this server routes unmatched items to a new output or not at all, so wire that branch from the rule itself "+
-			"or expect unmatched items to be dropped", index),
+// switchExpressionRules are the outputs of a Switch that routes by expression,
+// each as the rule that the expression gives the number of it. nil when how many
+// outputs it has is not known before a run.
+func switchExpressionRules(node Node) []any {
+	_, declared := firstPresent(node.Parameters, "numberOutputs", "outputsAmount")
+	outputs, readable := numberOrExpression(defaultValue(declared, float64(legacySwitchOutputs)))
+	count, fixed := outputs.(float64)
+	if !readable || !fixed || count < 1 || count > nodes.MaxSwitchOutputs {
+		return nil
 	}
+	rules := make([]any, 0, int(count))
+	for output := range int(count) {
+		rules = append(rules, map[string]any{
+			"outputKey": fmt.Sprintf("Output %d", output),
+			"conditions": map[string]any{
+				"conditions": []any{map[string]any{
+					"leftValue":  fromN8NValue(node.Parameters["output"]),
+					"rightValue": float64(output),
+					"operator":   map[string]any{"type": "number", "operation": "equals"},
+				}},
+				"options": map[string]any{"caseSensitive": true, "typeValidation": "loose"},
+			},
+		})
+	}
+	return rules
 }
 
 // switchFallback reads the fallback output, which the versions keep in
@@ -1462,7 +1475,7 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 		index := int(fallback)
 		switch {
 		case index < count:
-			issues = append(issues, switchNumericFallback("fallbackOutput", index))
+			built["fallbackOutput"], built["fallbackRule"] = "rule", float64(index+1)
 		case positional || index >= legacySwitchOutputs:
 			// v2 has an output per rule and no more, and v1 has four, so n8n
 			// itself refuses to route an unmatched item here.
@@ -1558,8 +1571,14 @@ func switchToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 
 	options := map[string]any{}
-	if node.Parameters["fallbackOutput"] == "extra" {
+	switch node.Parameters["fallbackOutput"] {
+	case "extra":
 		options["fallbackOutput"] = "extra"
+	case "rule":
+		options["fallbackOutput"] = 0.0
+		if rule, readable := numberParameter(node.Parameters, "fallbackRule"); readable {
+			options["fallbackOutput"] = rule - 1
+		}
 	}
 	if node.Parameters["allMatchingOutputs"] == true {
 		options["allMatchingOutputs"] = true
