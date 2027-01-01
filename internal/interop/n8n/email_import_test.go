@@ -72,6 +72,28 @@ func TestSendEmailImportsItsV1AndV2Spellings(t *testing.T) {
 	}
 }
 
+// What a node sends when it does not say depends on the version it was made at.
+func TestSendEmailImportsTheFormatOfItsVersion(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		version    float64
+		parameters string
+		want       any
+	}{
+		{1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi"}`, "text"},
+		{1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi","html":"<b>hi</b>"}`, "both"},
+		{1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","html":"<b>hi</b>"}`, nil},
+		{2, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi","html":"old"}`, "text"},
+		{2.1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"old","html":"<b>hi</b>"}`, nil},
+	} {
+		result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", test.version, test.parameters))
+		if got := nodeByName(result.Document, "Legacy").Parameters["emailFormat"]; got != test.want {
+			t.Errorf("version %v %s: emailFormat = %#v, want %#v", test.version, test.parameters, got, test.want)
+		}
+	}
+}
+
 // n8n's send and wait imports as this node's own, ready but for its credential,
 // and goes back out as it came. Imported as a plain send, which it once was, it
 // failed for want of a body, or mailed the one left over in the node.

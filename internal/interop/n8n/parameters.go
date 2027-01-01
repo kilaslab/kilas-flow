@@ -9711,6 +9711,17 @@ func emailSendToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["options"] = carried
 		return converted, issues
 	}
+	// Version 1 sends whatever bodies it has, version 2.0 text when it does not
+	// say, and the later ones HTML, which is this node's own default.
+	if _, chosen := node.Parameters["emailFormat"]; !chosen && node.TypeVersion <= 2 {
+		html := node.TypeVersion < 2 && stringParameter(node.Parameters, "html") != ""
+		switch {
+		case html && stringParameter(node.Parameters, "text") != "":
+			converted["emailFormat"] = "both"
+		case !html:
+			converted["emailFormat"] = "text"
+		}
+	}
 	if len(options) > 0 {
 		converted["options"] = deepFromN8NValue(options)
 	}

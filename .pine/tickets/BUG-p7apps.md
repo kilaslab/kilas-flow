@@ -22,3 +22,4 @@ The app nodes of the 500 most viewed n8n templates, run with exactly the setting
 - [x] Airtable: a number for a text column, a linked record's ID and a file's address are written: `TestAirtableSendsARefusedValueInTheFormOfItsColumn`
 - [x] Notion: a date without an offset is on the workflow's clocks, long text with emojis is taken, and an import gives dates and people as n8n does: `TestNotionReadsDatesOnTheWorkflowsClocks`, `TestNotionCutsLongTextAsNotionCountsIt`, `TestNotionGivesPropertyValuesWithDetails`, `TestNotionImportKeepsHowN8NGivesDates`
 - [x] Redis: a TTL that is no time is refused instead of storing a key for ever: `TestRedisRefusesATTLThatIsNoTime`
+- [x] Send Email: only the body of the chosen format goes out, and an import takes the format of its version: `TestSendEmailSendsTheFormatItShows`, `TestSendEmailImportsTheFormatOfItsVersion`
