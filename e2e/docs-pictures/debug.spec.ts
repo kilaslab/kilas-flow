@@ -103,3 +103,31 @@ test('node settings', async ({ app, page, shop }) => {
 	await shoot(page, 'node-settings', { of: await snug(panel(page)), pad: 0, marks: [tab] });
 	void canvas;
 });
+
+test('test run', async ({ app, page, shop }) => {
+	await app.open(orders(shop));
+	const flask = page.getByRole('button', { name: /^Test run/ });
+	await shoot(page, 'test-run', { of: [page.getByTestId('toolbar-save'), page.getByTestId('editor-active-switch')], pad: { top: 10, bottom: 14, left: 12, right: 20 }, marks: [flask] });
+});
+
+test('files of a run', async ({ app, page }) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
+	const { id } = await app.create(
+		flow(
+			'Order list',
+			[
+				node('start', 'Manual Trigger', 'manual', 0, 0),
+				node('load', 'Load orders', 'jsCode', 240, 0, { jsCode: `return ${JSON.stringify(ORDERS.map((json) => ({ json })))};` }),
+				node('file', 'Make CSV file', 'convertToFile', 480, 0, { operation: 'csv', binaryPropertyName: 'data', options: { fileName: 'orders.csv' } })
+			],
+			[wire('start', 'load'), wire('load', 'file')]
+		)
+	);
+	const run = await app.run(id);
+	await page.goto(`${APP}/executions/${run}`);
+	await page.locator('.svelte-flow__node').filter({ hasText: 'Make CSV file' }).click();
+	const heading = page.getByRole('heading', { name: 'Attachments' });
+	await heading.scrollIntoViewIfNeeded();
+	const buttons = [page.getByRole('button', { name: /^View/ }).first(), page.getByRole('button', { name: /^Download/ }).first()];
+	await shoot(page, 'run-files', { of: [heading, ...buttons, page.getByText('orders.csv').first()], pad: 24, marks: buttons });
+});

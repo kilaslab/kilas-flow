@@ -19,6 +19,8 @@ In **Settings**, under **API keys**, press **Connect an AI agent**. Leave ticked
 agent may do, and create the key. It is shown this once, with your server's address and the
 command for Claude Code, Hermes, OpenClaw, Codex or Grok.
 
+![The dialog that makes a key for an agent, with what the key may do and Create key marked](../../../assets/guides/agent-key-light.webp)
+
 The button is there on a server that asks people to sign in. A script can make the same key
 with [the API](/operate/tenants/#scoped-api-keys).
 

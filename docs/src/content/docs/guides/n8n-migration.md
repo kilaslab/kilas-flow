@@ -35,6 +35,10 @@ refuses it with a `422`. Rename one of the nodes in n8n and export again.
 Press **Import n8n** in the dashboard, then choose a file, enter a URL or paste the
 export. The dialog shows what would change. Press **Import workflow** to save it.
 
+![The Workflows page, with Import n8n marked beside New workflow](../../../assets/guides/import-button-light.webp)
+
+![The import dialog: 1, Choose file. 2, the field for a pasted export](../../../assets/guides/import-dialog-light.webp)
+
 If the workflow calls other workflows, [import those first](#5-connect-sub-workflows).
 
 You can also copy nodes on an n8n canvas and paste them on a KilasFlow canvas. Their
@@ -43,7 +47,11 @@ data, tags and workflow settings.
 
 ### 3. Read the report
 
-Open **Import report** in the editor's toolbar. Each entry names a node, says what
+Open **Import report** in the editor's toolbar.
+
+![The editor’s toolbar, with the Import report button and its number of entries marked](../../../assets/guides/import-report-button-light.webp)
+
+Each entry names a node, says what
 happened and has one of three severities:
 
 | Severity | Meaning | What to do |
@@ -78,6 +86,8 @@ The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks th
 An entry about a missing credential names its type and the name it had in n8n. Press
 **Attach credential** on the entry, then pick one of yours or create it there. Your choice
 goes on every node the entry names. Save the workflow to keep it.
+
+![The import report with two blocking entries, and Attach credential marked on the one about Telegram](../../../assets/guides/import-report-light.webp)
 
 If KilasFlow has no such type, the entry says so and names what you can use.
 
@@ -123,6 +133,8 @@ traffic.
 Select the placeholder. It shows the original type and settings, why it can't run and,
 where there is one, the node to use instead. Press **Replace node** and pick. The new node
 takes over the name, the note and the connections. You fill in its settings again.
+
+![The settings of a placeholder, with Replace node marked](../../../assets/guides/import-replace-light.webp)
 
 For a service KilasFlow has no node for, an [HTTP Request](/reference/n8n-nodes/#http-request)
 to the same API usually does the work. An operator can also install the n8n package of a

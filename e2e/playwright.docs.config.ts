@@ -18,6 +18,7 @@ export default defineConfig({
 	timeout: 60_000,
 	retries: process.env.CI ? 1 : 0,
 	workers: 1,
+	fullyParallel: true,
 	expect: { timeout: 10_000 },
 	use: {
 		viewport: { width: 1200, height: 760 },

@@ -149,7 +149,7 @@ test('transaction', async ({ app, page }) => {
 			'Take an order',
 			[
 				node('api', 'API Endpoint', 'apiEndpoint', 0, 0, { method: 'POST', version: 'v1', path: '/orders', responseMode: 'responseNode', authentication: 'none' }),
-				node('tx', 'Database Transaction', 'databaseTransaction', 240, 0, { database: 'postgres' }, { onError: 'continueErrorOutput' }),
+				node('tx', 'Database Transaction', 'databaseTransaction', 240, 0, { database: 'postgres' }, { settings: { onError: 'continueErrorOutput' } }),
 				query('take', 'Take from stock', 480, 220, 'UPDATE products SET stock = stock - 1 WHERE id = $1 AND stock > 0 RETURNING id'),
 				node('left', 'Any left?', 'if', 700, 220, { conditions: exists }),
 				query('write', 'Write the order', 940, 140, 'INSERT INTO orders (product_id, email) VALUES ($1, $2) RETURNING id'),

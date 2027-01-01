@@ -26,9 +26,17 @@ has an answer.
 Only the model is required. An **Output Parser** makes the answer an object with the
 fields you describe.
 
+![An AI Agent after a chat trigger, with a plus under each input: 1, Chat Model. 2, Memory. 3, Tools](../../../assets/guides/agent-slots-light.webp)
+
+![The finished agent, with a chat model, Simple Memory and an HTTP Request Tool connected below it](../../../assets/guides/agent-canvas-light.webp)
+
+![The test chat: 1, Chat opens it. 2, the message field. 3, the logs, with each model call and tool call](../../../assets/guides/agent-chat-light.webp)
+
 ## Options
 
 These are off until you add them under **Options**.
+
+![The settings of an AI Agent, with the list under Add option open](../../../assets/guides/agent-options-light.webp)
 
 | Option | What it does |
 | --- | --- |
@@ -58,6 +66,8 @@ Model** input. When the first model still fails after its **Max retries**, the f
 finishes that item. The output then has `usedFallbackModel: true`. The **Basic LLM
 Chain** has the same switch.
 
+![An AI Agent with two chat models: one on Chat Model, one on Fallback Model](../../../assets/guides/agent-fallback-light.webp)
+
 ## Choose the model for each item
 
 Put a **Model Selector** between several chat models and the node that asks one. Add
@@ -76,6 +86,8 @@ An agent with forty tools gets confused. Give each kind of work to a specialist:
 Agent Tool** node, connected to the **Tools** input of the agent that may call it. It
 has its own model, memory, tools and output parser.
 
+![An agent with two specialists connected to its Tools input](../../../assets/guides/agent-team-light.webp)
+
 - The specialist sees only the task the other agent writes and its own system message,
   not the conversation. Say in **Tool description** what it can do and what it needs to
   know.
@@ -93,9 +105,15 @@ Put a **Human Review** node between the agent and the tools that need a yes. Con
 tools to Human Review, and Human Review to the agent's **Tools** input. Other tools keep
 running without asking.
 
+![A Refund order tool connected to a Human Review node, and that node to the Tools input of the agent](../../../assets/guides/human-review-canvas-light.webp)
+
 When the model wants a reviewed tool, the run waits. After a yes, the tool runs with
 exactly the values the model asked for. After a no, the model reads that, with the
 reason if there is one.
+
+![A run that waits: it shows the tool and the values the model asked for, with Review marked](../../../assets/guides/human-review-waiting-light.webp)
+
+![The review page, with the values and the buttons to approve or reject](../../../assets/guides/human-review-page-light.webp)
 
 | Ask | Who is asked |
 | --- | --- |

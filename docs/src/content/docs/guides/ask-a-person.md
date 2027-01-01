@@ -73,6 +73,12 @@ After the question, the item is the answer. Read the order from the trigger, as
 Send an order of 1800. The manager gets a mail with a **Respond** button. Without a
 mailbox at hand, open the run and press **Review**: it is the same page.
 
+![The settings of the Send Email node: 1, Operation. 2, Response type, with the form’s fields under it](../../../assets/guides/ask-settings-light.webp)
+
+![The run while it waits, with Review marked](../../../assets/guides/ask-waiting-light.webp)
+
+![The page the manager sees: the question, Approve and Reject, and a field for the reason](../../../assets/guides/ask-page-light.webp)
+
 ### One press instead of a form
 
 *Response type* **Approval** puts an Approve button in the message and gives

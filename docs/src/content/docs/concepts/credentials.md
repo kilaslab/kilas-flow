@@ -19,6 +19,12 @@ somebody.
 3. Press **Test**. It calls the service with what you typed.
 4. Press **Save credential**.
 
+![The Credentials page: 1, Credentials in the menu. 2, New credential](../../../assets/guides/credentials-light.webp)
+
+![A new Bearer credential: 1, Allowed hosts. 2, Save credential](../../../assets/guides/credential-form-light.webp)
+
+![A Telegram node: 1, the credential picker. 2, New Telegram credential at the end of its list](../../../assets/guides/credential-picker-light.webp)
+
 :::caution[Fill in Allowed hosts]
 A generic HTTP or OAuth2 credential goes to any host a workflow names. Anyone who can
 edit a workflow could then send it to their own server and read it. [List the
@@ -38,13 +44,15 @@ In a workflow document, a node names it by type and ID:
 
 ### An API that has no node of its own
 
-On the HTTP Request node, set **Authentication** to *Predefined credential type* and
+On the HTTP Request node, set **Authentication** to *A service’s own credential* and
 pick the service under **Credential type**. The list has every type that can sign a
 request. A Notion or GitHub credential also works here, for the calls their nodes don't
 make.
 
-For any other service choose *Generic credential type*, then Basic, Header, Bearer,
-Query, Custom or OAuth2, and fill in **Allowed hosts**.
+![The settings of an HTTP Request node: 1, Authentication. 2, Credential type, here Notion](../../../assets/guides/credential-predefined-light.webp)
+
+For any other service pick Basic, Header, Bearer, Query, Custom or OAuth2 in the same
+list, and fill in **Allowed hosts** on the credential.
 
 ## Connect an account
 
@@ -82,6 +90,8 @@ If Connect fails:
 2. Set up the consent screen.
 3. Create an OAuth client of the type **Web application**, with the redirect URL. One
    client serves every Google type.
+
+![A new Google Sheets credential: 1, the OAuth redirect URL to give to Google. 2, the client ID and secret that Google gives you. 3, Connect](../../../assets/guides/credential-google-light.webp)
 
 | Credential | Enable in the project | Scopes it asks for |
 | --- | --- | --- |

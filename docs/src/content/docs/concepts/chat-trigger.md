@@ -16,6 +16,10 @@ somebody writes in a chat. To try one:
 Open the address and you have a chat page. To put the chat on your own site instead,
 follow [Chat widget](/guides/chat-widget/).
 
+![The settings of a public chat trigger: 1, Make chat public. 2, Copy URL beside its address](../../../assets/guides/node-when-chat-message-received-light.webp)
+
+![The hosted chat page, with a question and the answer of the workflow](../../../assets/guides/chat-hosted-light.webp)
+
 :::caution[A public chat is open to anyone]
 Whoever has the address can write to it and use your model, until you choose a sign-in
 under [Authentication](#authentication).

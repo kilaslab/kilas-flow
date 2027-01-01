@@ -22,6 +22,8 @@ sent as written. After a run, the line
 under the field shows the result for an item of that run, or the error. The arrows step
 through the items.
 
+![A field in Expression mode: 1, the switch between Fixed and Expression. 2, the result for an item of the last run](../../../assets/guides/expression-result-light.webp)
+
 ## What you can read
 
 | Name | What it reads |

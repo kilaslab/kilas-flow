@@ -51,6 +51,5 @@ test('predefined type', async ({ app, page }) => {
 	await app.credential('Notion', 'notionApi', { apiKey: 'sample' });
 	await app.open(flow('Read pages', [node('call', 'HTTP Request', 'httpRequest', 0, 0, { method: 'GET', url: 'https://api.notion.com/v1/users', authentication: 'predefinedCredentialType', nodeCredentialType: 'notionApi' })]));
 	await tile(page, 'call').click();
-	const fieldNamed = (name: string) => panel(page).locator('[data-field]').filter({ has: page.getByText(name, { exact: true }) }).first();
-	await shoot(page, 'credential-predefined', { of: await snug(panel(page), page.getByTestId('credential-select').first()), pad: 0, marks: [fieldNamed('Authentication'), fieldNamed('Credential type')] });
+	await shoot(page, 'credential-predefined', { of: await snug(panel(page), page.getByTestId('credential-select').first()), pad: 0, marks: [page.getByTestId('credential-auth-type'), field(page, 'nodeCredentialType')] });
 });

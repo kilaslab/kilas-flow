@@ -27,6 +27,8 @@ the new documents are ready.
 
 In a loop, leave **Clear store** off, or only the last batch stays.
 
+![Two workflows on one canvas: one fills the store from an uploaded PDF, the other lets an agent search it](../../../assets/guides/vector-canvas-light.webp)
+
 Use the same embeddings model to fill and to search, because vectors of two models can't
 be compared. A collection refuses only vectors of another size.
 

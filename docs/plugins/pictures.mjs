@@ -13,6 +13,11 @@ import { defineHastPlugin } from 'satteri';
  * like the other. The second puts both on the page, at the size they have in
  * the editor. The stylesheet shows the one of the reader's theme, and a browser
  * doesn't download a lazy picture that has no box.
+ *
+ * A picture with numbers on it says in its text what they mean, and the reader
+ * sees that below the picture:
+ *
+ *   ![The Credentials page: 1, Credentials in the menu. 2, New credential](…)
  */
 const LIGHT = /^(?:.*\/)?assets\/(.+)-light\.webp$/;
 const darkOf = (url) => url.replace(/-light\.webp$/, '-dark.webp');
@@ -27,6 +32,9 @@ const collect = {
 	},
 };
 
+const text = (value) => ({ type: 'text', value });
+const element = (tagName, className, children) => ({ type: 'element', tagName, properties: className ? { className: [className] } : {}, children });
+
 const both = defineHastPlugin({
 	name: 'kilasflow-pictures',
 	element: {
@@ -35,13 +43,15 @@ const both = defineHastPlugin({
 			const { src, alt, className } = node.properties ?? {};
 			const name = typeof src === 'string' ? LIGHT.exec(src)?.[1] : undefined;
 			if (!name || className) return;
+			const [, shows = alt, numbers] = /^(.*?)[:.] (1, .+)$/.exec(alt) ?? [];
+			const key = numbers ? [element('span', 'shot-key', numbers.split(/\.? (?=\d, )/).map((entry) => element('span', undefined, [element('b', undefined, [text(entry[0])]), text(` ${entry[3].toUpperCase()}${entry.slice(4)} `)])))] : [];
 			const one = (theme, url) => ({
 				type: 'element',
 				tagName: 'img',
-				properties: { src: url, alt, className: ['shot', `on-${theme}`], style: `--natural:${width(name, theme) / 2}px` },
+				properties: { src: url, alt: shows, className: ['shot', `on-${theme}`], style: `--natural:${width(name, theme) / 2}px` },
 				children: [],
 			});
-			ctx.replaceNode(node, [one('light', src), one('dark', darkOf(src))]);
+			ctx.replaceNode(node, [one('light', src), one('dark', darkOf(src)), ...key]);
 		},
 	},
 });

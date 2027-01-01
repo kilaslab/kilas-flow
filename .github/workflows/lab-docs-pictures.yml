@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         theme: [light, dark]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: bin
@@ -41,7 +42,7 @@ jobs:
           KILASFLOW_E2E_PREBUILT: '1'
         run: |
           set -o pipefail
-          cd e2e && pnpm exec playwright test -c playwright.docs.config.ts --project=${{ matrix.theme }} -g "$(cat docs-pictures/only.txt)" 2>&1 | tee /tmp/take.log
+          cd e2e && pnpm exec playwright test -c playwright.docs.config.ts --project=${{ matrix.theme }} --shard=${{ matrix.shard }}/4 -g "$(cat docs-pictures/only.txt)" 2>&1 | tee /tmp/take.log
       - name: Keep
         if: always()
         run: |
@@ -51,11 +52,12 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
           git clone --quiet --depth 1 --branch "$branch" "$remote" "$out" 2>/dev/null || { rm -rf "$out"; git init --quiet -b "$branch" "$out"; git -C "$out" remote add origin "$remote"; }
-          rm -rf "$out/failed"; mkdir -p "$out/pictures" "$out/failed"
-          cp /tmp/take.log "$out/take.log" || true
+          rm -rf "$out/failed" "$out/failed-${{ matrix.shard }}"; mkdir -p "$out/pictures" "$out/failed-${{ matrix.shard }}"
+          cp /tmp/take.log "$out/take-${{ matrix.shard }}.log" || true
           cp docs/src/assets/guides/*-${{ matrix.theme }}.webp "$out/pictures/" || true
-          for d in e2e/docs-pictures/test-results/*/; do for f in "$d"*.png "$d"error-context.md; do [ -f "$f" ] && cp "$f" "$out/failed/$(basename "$d")-$(basename "$f")" || true; done; done
-          cd "$out" && git add -A && git commit --quiet -m "pictures (${{ matrix.theme }}) from ${{ github.sha }}" && git push --quiet origin "$branch"
+          for d in e2e/docs-pictures/test-results/*/; do for f in "$d"*.png "$d"error-context.md; do [ -f "$f" ] && cp "$f" "$out/failed-${{ matrix.shard }}/$(basename "$d")-$(basename "$f")" || true; done; done
+          cd "$out" && git add -A && git commit --quiet -m "pictures (${{ matrix.theme }} ${{ matrix.shard }}) from ${{ github.sha }}"
+          for i in 1 2 3 4 5 6; do git push --quiet origin "$branch" && break; sleep $((i * 2)); git pull --quiet --rebase origin "$branch"; done
 
   pages:
     needs: take
@@ -83,10 +85,12 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          branch="lab-out/docs-pages"; out="$RUNNER_TEMP/out"; rm -rf "$out"; git init --quiet -b "$branch" "$out"
+          branch="lab-out/docs-pages"; out="$RUNNER_TEMP/out"; remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone --quiet --depth 1 --branch "$branch" "$remote" "$out" 2>/dev/null || { rm -rf "$out"; git init --quiet -b "$branch" "$out"; git -C "$out" remote add origin "$remote"; }
+          rm -rf "$out/pages"
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
           cp /tmp/build.log /tmp/look.log /tmp/preview.log "$out/" || true
           cp -r /tmp/pages "$out/" || true
           cd "$out" && git add -A && git commit --quiet -m "pages from ${{ github.sha }}"
-          git push --quiet --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:$branch"
+          git push --quiet origin "$branch"
