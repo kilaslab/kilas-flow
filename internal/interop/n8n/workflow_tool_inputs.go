@@ -172,7 +172,11 @@ func queryFromSchema(node Node) string {
 // scriptText is text as a JavaScript string that cannot end the {{ }} it
 // stands in.
 func scriptText(text string) string {
-	quoted := strings.NewReplacer(`\`, `\\`, `'`, `\'`, "\n", " ", "\r", " ", "{{", "{ {", "}}", "} }").Replace(text)
+	quoted := strings.NewReplacer(`\`, `\\`, `'`, `\'`, "\n", " ", "\r", " ").Replace(text)
+	// Twice, since three in a row leave two together the first time.
+	for range 2 {
+		quoted = strings.NewReplacer("{{", "{ {", "}}", "} }").Replace(quoted)
+	}
 	return "'" + quoted + "'"
 }
 

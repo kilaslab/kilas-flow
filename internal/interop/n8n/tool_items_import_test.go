@@ -56,6 +56,9 @@ func TestAnEarlyWorkflowToolSendsItsQuery(t *testing.T) {
 		"the fields of an example": {`{"name":"find","description":"d","workflowId":"={{ $workflow.id }}","specifyInputSchema":true,"jsonSchemaExample":"{\"city\":\"x\",\"count\":1}"}`, map[string]any{
 			"query": expressionMarker("{{ ({ 'city': $fromAI('city', '', 'string'), 'count': $fromAI('count', '', 'number') }) }}"),
 		}},
+		"a description with an example in it": {`{"name":"find","description":"d","workflowId":"={{ $workflow.id }}","specifyInputSchema":true,"schemaType":"manual","inputSchema":"{\"type\":\"object\",\"properties\":{\"filter\":{\"type\":\"string\",\"description\":\"like {{{\\\"a\\\":1}}}\"}}}"}`, map[string]any{
+			"query": expressionMarker("{{ ({ 'filter': $fromAI('filter', 'like { { {\"a\":1} } }', 'string') }) }}"),
+		}},
 		"the author's fields": {`{"name":"find","description":"d","workflowId":"={{ $workflow.id }}","fields":{"values":[{"name":"chat","stringValue":"={{ $json.chatId }}"},{"name":"limit","type":"numberValue","numberValue":5}]}}`, map[string]any{
 			"query": expressionMarker("{{ $fromAI('query', 'The input to the tool', 'string') }}"),
 			"chat":  expressionMarker("{{ $json.chatId }}"),
