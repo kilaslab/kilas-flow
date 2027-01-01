@@ -1,0 +1,80 @@
+
+Running 21 tests using 1 worker, shard 1 of 4
+
+[1/21] [dark] › docs-pictures/agents.spec.ts:35:1 › agent parts
+[2/21] [dark] › docs-pictures/agents.spec.ts:46:1 › agent workflow
+[3/21] [dark] › docs-pictures/agents.spec.ts:65:1 › agent chat
+[4/21] [dark] › docs-pictures/agents.spec.ts:84:1 › fallback model
+[5/21] [dark] › docs-pictures/agents.spec.ts:93:1 › agent team
+[6/21] [dark] › docs-pictures/agents.spec.ts:117:1 › human review
+[7/21] (retries) [dark] › docs-pictures/agents.spec.ts:117:1 › human review (retry #1)
+  1) [dark] › docs-pictures/agents.spec.ts:117:1 › human review ────────────────────────────────────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.addStyleTag: Test timeout of 60000ms exceeded.
+
+       at kit.ts:266
+
+      264 | export async function shoot(page: Page, name: string, { of, pad = 16, marks = [], settle = 400 }: Shot = {}): Promise<void> {
+      265 | 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    > 266 | 	await page.addStyleTag({ content: '[data-sonner-toaster],.svelte-flow__attribution{display:none!important}' });
+          | 	           ^
+      267 | 	await page.waitForTimeout(settle);
+      268 | 	const view = page.viewportSize()!;
+      269 | 	const room = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 16, right: 16, bottom: 16, left: 16, ...pad };
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:266:13)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:149:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-human-review-dark/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-human-review-dark/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-human-review-dark/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.addStyleTag: Test timeout of 60000ms exceeded.
+
+       at kit.ts:266
+
+      264 | export async function shoot(page: Page, name: string, { of, pad = 16, marks = [], settle = 400 }: Shot = {}): Promise<void> {
+      265 | 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    > 266 | 	await page.addStyleTag({ content: '[data-sonner-toaster],.svelte-flow__attribution{display:none!important}' });
+          | 	           ^
+      267 | 	await page.waitForTimeout(settle);
+      268 | 	const view = page.viewportSize()!;
+      269 | 	const room = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 16, right: 16, bottom: 16, left: 16, ...pad };
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:266:13)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:149:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-human-review-dark-retry1/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-human-review-dark-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-human-review-dark-retry1/error-context.md
+
+
+[8/21] [dark] › docs-pictures/agents.spec.ts:152:1 › public chat
+[9/21] [dark] › docs-pictures/credentials.spec.ts:5:1 › the list and the form
+[10/21] [dark] › docs-pictures/credentials.spec.ts:24:1 › Google
+[11/21] [dark] › docs-pictures/credentials.spec.ts:41:1 › on a node
+[12/21] [dark] › docs-pictures/credentials.spec.ts:50:1 › predefined type
+[13/21] [dark] › docs-pictures/data.spec.ts:16:1 › tables
+[14/21] [dark] › docs-pictures/data.spec.ts:34:1 › the node
+[15/21] [dark] › docs-pictures/debug.spec.ts:23:1 › toolbar
+[16/21] [dark] › docs-pictures/debug.spec.ts:32:1 › execute step
+[17/21] [dark] › docs-pictures/debug.spec.ts:41:1 › input and output
+[18/21] [dark] › docs-pictures/debug.spec.ts:52:1 › expression
+[19/21] [dark] › docs-pictures/debug.spec.ts:70:1 › executions
+[20/21] (retries) [dark] › docs-pictures/debug.spec.ts:70:1 › executions (retry #1)
