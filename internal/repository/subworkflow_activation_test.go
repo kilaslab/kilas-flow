@@ -385,7 +385,7 @@ func TestActivateStartsACircleOfCalls(t *testing.T) {
 	if _, err := workflows.Activate(ctx, tenant, "wf_outside", catalog); err == nil {
 		t.Error("a caller outside the ring was activated before it")
 	}
-	for _, id := range []string{"wf_a", "wf_b", "wf_c", "wf_outside"} {
+	for _, id := range []string{"wf_a", "wf_c", "wf_b", "wf_outside"} {
 		if _, err := workflows.Activate(ctx, tenant, id, catalog); err != nil {
 			t.Errorf("Activate(%s) = %v", id, err)
 		}

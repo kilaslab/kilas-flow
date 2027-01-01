@@ -336,3 +336,14 @@ func TestImportAllConnectsDataTablesByName(t *testing.T) {
 		t.Errorf("the node has %v, want the table here", locator)
 	}
 }
+
+// The import of one workflow says where a list of them goes.
+func TestImportPointsAListAtImportAll(t *testing.T) {
+	t.Parallel()
+	handler, _, _ := newWorkflowAPI(t)
+	problem := requestJSON[struct{ Detail string }](t, handler, http.MethodPost, "/api/v1/workflows/import",
+		map[string]any{"workflow": json.RawMessage(n8nWholeExport)}, http.StatusUnprocessableEntity)
+	if !strings.Contains(problem.Detail, "import-all") {
+		t.Errorf("detail = %q", problem.Detail)
+	}
+}

@@ -264,6 +264,10 @@ func (handler *Interop) Import(ctx context.Context, input *importWorkflowInput) 
 	if err != nil {
 		// A malformed file is the caller's problem and its message names the
 		// exact reason, so it is passed through rather than flattened.
+		if strings.HasPrefix(strings.TrimSpace(string(input.Body.Workflow)), "[") {
+			return nil, huma.Error422UnprocessableEntity("this is a list of workflows, and this import takes one: " +
+				"send the list to POST /workflows/import-all (kilasflow workflow import-all), which also connects the calls between them")
+		}
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	if name := input.Body.Name; name != "" {

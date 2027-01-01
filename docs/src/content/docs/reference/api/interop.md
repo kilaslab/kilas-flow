@@ -55,6 +55,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import" \
     {
       "method": "string",
       "nodeId": "string",
+      "nodeName": "string",
       "path": "string",
       "url": "https://flows.example"
     }
@@ -141,11 +142,11 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import-all" \
 
 | Body field | Type | Description |
 | --- | --- | --- |
+| `connectByName` | boolean | Also attach the credentials and use the data tables of this workspace that have the same name as in n8n. A credential needs a type that fits too, and there must be only one. |
 | `credentials` | array of object | Which credential of this workspace takes the place of an n8n credential. |
 | `credentials[].credentialId` | string, required | The credential of this workspace to attach instead. |
 | `credentials[].name` | string, required | The credential's name in n8n, as the report gives it. |
 | `credentials[].type` | string, required | The credential's type in n8n, as the report gives it. |
-| `credentialsByName` | boolean | Also attach a credential that has the same name as the one in n8n and a type that fits, if there is exactly one. |
 | `files` | array of object, required | What n8n exported. |
 | `files[].content` | any, required | The file as n8n wrote it: one workflow, a list of workflows, the answer of n8n's API or a template. Its text in a string works too. |
 | `files[].name` | string | The file's name, for the report. |
@@ -173,6 +174,16 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import-all" \
         }
       ],
       "type": "string",
+      "workflows": [
+        "string"
+      ]
+    }
+  ],
+  "dataTables": [
+    {
+      "connected": 0,
+      "name": "string",
+      "nodes": 0,
       "workflows": [
         "string"
       ]
@@ -207,6 +218,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import-all" \
   "workflows": [
     {
       "activeInN8n": false,
+      "archived": false,
       "blocking": 0,
       "dropped": 0,
       "file": "string",
@@ -236,6 +248,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import-all" \
         {
           "method": "string",
           "nodeId": "string",
+          "nodeName": "string",
           "path": "string",
           "url": "https://flows.example"
         }
@@ -250,6 +263,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import-all" \
 | --- | --- |
 | `blocked` | How many of those can't run before something is settled. |
 | `credentials` | The n8n credentials that the workflows use. Their secrets are not in an export. |
+| `dataTables` | The n8n data tables that the workflows use. An export doesn't hold them. |
 | `found` | The workflows that the files hold. |
 | `imported` | How many were saved as drafts, or would be. |
 | `missingWorkflows` | The workflows that are called but were not imported. |
