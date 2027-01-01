@@ -3,9 +3,11 @@ package n8n
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -117,11 +119,33 @@ func chatPublicity(parameters map[string]any) (public, known bool) {
 	return false, false
 }
 
+// chatFlagsRead has a flag that was written as the text "true" or "false" say so.
+func chatFlagsRead(parameters map[string]any) map[string]any {
+	read := maps.Clone(parameters)
+	flag := func(in map[string]any, prefix string) {
+		for key, value := range in {
+			if text, isText := value.(string); isText && chatFlags[prefix+key] {
+				if on, ok := property.ReadText(property.KindBoolean, text); ok {
+					in[key] = on
+				}
+			}
+		}
+	}
+	flag(read, "")
+	if options, isObject := read["options"].(map[string]any); isObject {
+		options = maps.Clone(options)
+		flag(options, "options.")
+		read["options"] = options
+	}
+	return read
+}
+
 // chatTriggerToKilas carries n8n's Chat Trigger, every published version,
 // onto this server's.
 func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	parameters := map[string]any{}
+	node.Parameters = chatFlagsRead(node.Parameters)
 	version := node.TypeVersion
 	if version == 0 {
 		version = 1

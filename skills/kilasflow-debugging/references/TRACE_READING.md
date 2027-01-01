@@ -34,7 +34,7 @@ The execution's `error.code` names the class of failure:
 | Code | Meaning |
 | --- | --- |
 | `execution.failed` | a node failed without tolerating it |
-| `execution.timeout` | a node run reported hitting the execution deadline |
+| `execution.timeout` | the run reached its time limit; the message names the limit and the setting to raise |
 | `execution.cancelled` | the context was cancelled |
 | `execution.crashed` | an expired worker lease was handed on twice, so the run was settled instead of given to a third worker |
 | `execution.unreadable` | the stored workflow of the run could not be read, so no step ran |

@@ -120,7 +120,7 @@ node's `settings`:
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
 | On error | `onError` | What to do when the last attempt failed, below. |
 | Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
-| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0. See [below](#when-a-step-finds-nothing). |
+| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0 whose results changed since. Its text says what the step still does. Switch it off for the results of a new step. |
 
 | On error | What happens |
 | --- | --- |
@@ -133,7 +133,8 @@ When a node continues, one failing item does not stop the others, and the run en
 message and the line.
 
 Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-workflow and Code
-in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
+in **Run Once for All Items** mode. There a failure is one for the whole call. On the **Error** output its item has
+the fields of the first input item, whichever of them was the cause. A Code node in
 that mode is not tried again when its own code failed.
 
 A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
@@ -216,8 +217,8 @@ no host.
   set no *Limit wait time*, and the run fails with `wait.expired`. At a limit you set, the run
   goes on with the items it had.
 - **A link works once, and for the next pause only.** In a workflow that pauses twice, send the
-  second link between the two pauses. A second call gets `409`, and a call after the deadline `410`. An
-  embed session gets `403`. **Whoever has the link can answer.**
+  second link between the two pauses. A second call gets `409`, as does a call
+  after the run was cancelled. A call after the deadline gets `410`, and an embed session `403`. **Whoever has the link can answer.**
 - **The posted body** may be as large as a webhook's. Credential headers such as
   `Authorization` and `Cookie` arrive as `[redacted]`.
 - **After a restart** a wait that ended meanwhile is picked up within 10 seconds
@@ -366,6 +367,9 @@ results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 Events can be missed, and one with more than 1 KB of data can come without it. It then has
 `dataOmitted: true`. Read the run itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
+
+For a run that waits, a stream opened after a restart of the server starts with
+`execution.waiting`, without an event id.
 
 ### The AI call log
 

@@ -5,6 +5,7 @@
 	import { cn } from '#lib/utils.js';
 	import { acceptCompletion, assistKey, assistPrefixAt, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
 	import { COLOURED_LENGTH, expressionPieces, templatePieces } from '#lib/workflow-editor/expression-highlight.js';
+	import { placeList } from '#lib/workflow-editor/list-place.js';
 	import { typeOver } from '#lib/workflow-editor/parameter.js';
 
 	import TemplateColours from './template-colours.svelte';
@@ -190,6 +191,43 @@
 		scrolled();
 	});
 
+	/** Puts the list at its box, which moves as the panel scrolls and grows with its text. */
+	function placed() {
+		if (!list || !control) return;
+		const edges = list.offsetHeight - list.clientHeight;
+		const at = placeList(control.getBoundingClientRect(), list.scrollHeight + edges, { width: window.innerWidth, height: window.innerHeight });
+		const px = (size: number | null) => (size === null ? 'auto' : `${size}px`);
+		Object.assign(list.style, { top: px(at.top), bottom: px(at.bottom), left: px(at.left), width: px(at.width), maxHeight: px(at.maxHeight) });
+	}
+
+	$effect(() => {
+		const box = control;
+		if (!list || !box) return;
+		const shownList = list;
+		// In the browser's top layer, or the panel it scrolls in cuts it off.
+		if (!shownList.matches(':popover-open')) shownList.showPopover();
+		const moved = (event: Event) => {
+			if (event.target !== shownList) placed();
+		};
+		// A box that was scrolled out of its panel takes the list with it.
+		const sight = new IntersectionObserver(([entry]) => {
+			if (!entry.isIntersecting) open = false;
+		});
+		sight.observe(box);
+		window.addEventListener('scroll', moved, true);
+		window.addEventListener('resize', moved);
+		return () => {
+			sight.disconnect();
+			window.removeEventListener('scroll', moved, true);
+			window.removeEventListener('resize', moved);
+		};
+	});
+
+	$effect(() => {
+		void [options, drawn];
+		placed();
+	});
+
 	$effect(() => {
 		if (!shown) return;
 		list?.querySelector(`#${optionID(active)}`)?.scrollIntoView({ block: 'nearest' });
@@ -238,7 +276,7 @@
 	{#if shown}
 		<!-- Over what is below rather than pushing it down, and as wide as the
 		     box it belongs to. -->
-		<div id={listID} bind:this={list} role="listbox" aria-label={m.properties_expression_suggestions_aria({ label: listLabel ?? '' })} class="absolute inset-x-0 top-full z-20 mt-1 max-h-48 min-w-56 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-(--kf-shadow-2)">
+		<div id={listID} bind:this={list} popover="manual" role="listbox" aria-label={m.properties_expression_suggestions_aria({ label: listLabel ?? '' })} class="fixed inset-auto m-0 max-h-48 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-(--kf-shadow-2)">
 			{#each options as candidate, index (candidate.insert)}
 				<button
 					type="button"

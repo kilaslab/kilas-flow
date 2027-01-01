@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
@@ -161,6 +162,7 @@ func valueBytes(value any) (int, bool) {
 
 // checkValues refuses a value the database cannot take, before any SQL is
 // composed: one past the byte bound, and text PostgreSQL has no way to store.
+// A date for PostgreSQL is cut to its column's milliseconds here.
 func (e *Engine) checkValues(values map[string]any) error {
 	if err := checkValueSizes(values, e.limits.MaxValueBytes); err != nil {
 		return err
@@ -172,8 +174,18 @@ func (e *Engine) checkValues(values map[string]any) error {
 		if err := checkPostgresText(name, values[name]); err != nil {
 			return err
 		}
+		values[name] = postgresDate(values[name])
 	}
 	return nil
+}
+
+// postgresDate cuts a date to the milliseconds of a TIMESTAMPTZ(3). PostgreSQL rounds,
+// so the last microsecond of a day became the next day.
+func postgresDate(value any) any {
+	if at, ok := value.(time.Time); ok {
+		return at.Truncate(time.Millisecond)
+	}
+	return value
 }
 
 // checkPostgresText refuses text PostgreSQL does not store: with a NUL

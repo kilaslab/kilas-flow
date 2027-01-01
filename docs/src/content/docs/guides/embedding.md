@@ -79,6 +79,7 @@ unsaved edits stay. Call `editor.unmount()` when the page is done with the edito
 | `executionId` | Opens [one past run](#show-the-run-history) in place of the editor. |
 | `workflowId` | The workflow to open. The session's own by default. |
 | `title`, `className` | Set on the iframe. |
+| `allowPopups` | `true` lets links in the editor and its chat open in a tab of their own, which is not sandboxed. Without it a click on one does nothing. Off by default, so an SDK update never lets the frame open windows on your page that it could not open before. Your own page cannot be navigated either way. |
 | `handshakeTimeoutMs` | How long the editor may take to answer before `onError` is called. 15 seconds. The iframe stays until you unmount it. |
 | `commandTimeoutMs` | How long a [command](#events-and-commands) may take. 15 seconds, and no limit for `run` unless you set one. |
 

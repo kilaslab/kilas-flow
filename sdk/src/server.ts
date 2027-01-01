@@ -489,6 +489,8 @@ export interface DatastoreImportOptions {
 	upsertOn?: string;
 	/** The file's format; a string defaults to csv, an array of rows to json. */
 	format?: DatastoreImportFormat;
+	/** The IANA time zone of a date without an offset. The server's default is UTC. */
+	timezone?: string;
 	/** Answer with an import job and write in the background. */
 	async?: boolean;
 	signal?: AbortSignal;
@@ -2065,8 +2067,8 @@ export class KilasFlowClient {
 	): Promise<CSVImportReport | DatastoreImportJobResource> {
 		// The third argument was the signal alone before upsertOn existed, and
 		// still may be.
-		const { upsertOn, format, async, signal } = isAbortSignal(options)
-			? { upsertOn: undefined, format: undefined, async: undefined, signal: options }
+		const { upsertOn, format, timezone, async, signal } = isAbortSignal(options)
+			? { upsertOn: undefined, format: undefined, timezone: undefined, async: undefined, signal: options }
 			: options;
 		const structured = typeof file !== 'string';
 		const chosen = format ?? (structured ? 'json' : 'csv');
@@ -2084,7 +2086,7 @@ export class KilasFlowClient {
 		return this.#transport.request('POST', `/datastores/${encodeURIComponent(datastoreId)}/rows/import`, {
 			body,
 			contentType: importMediaTypes[chosen],
-			query: { upsertOn, async: async || undefined },
+			query: { upsertOn, timezone, async: async || undefined },
 			signal
 		});
 	}

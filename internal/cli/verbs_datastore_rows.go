@@ -107,7 +107,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows import",
-			NotBlank:  []string{"upsert-on"},
+			NotBlank:  []string{"upsert-on", "timezone"},
 			Example:   `kilasflow datastore rows import "$DATASTORE_ID" --file orders.csv`,
 			Operation: "import-datastore-rows",
 			Summary: "write a file of rows, all of them or none (`--file <path>|-`: CSV, a JSON array of rows, or one JSON row per line); " +
@@ -377,6 +377,7 @@ type rowImportFlags struct {
 	file     string
 	format   string
 	upsertOn string
+	timezone string
 	async    bool
 }
 
@@ -385,6 +386,7 @@ func registerRowImportFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.file, "file", "", "rows to import: a path, or - for stdin")
 	fs.StringVar(&flags.format, "format", "", "what the file holds; the default is what its extension says, and json for stdin")
 	fs.StringVar(&flags.upsertOn, "upsert-on", "", "a unique column of the table: a row updates the one holding the same value there, or is inserted")
+	fs.StringVar(&flags.timezone, "timezone", "", "the time zone of a date without an offset, such as Asia/Jakarta; the default is UTC")
 	fs.BoolVar(&flags.async, "async", false, "answer with an import job at once and write the rows in the background; required over 5 MiB")
 
 	return flags
@@ -650,6 +652,9 @@ func runDatastoreRowsImport(ctx *Context, args []string) error {
 	query := url.Values{}
 	if column := strings.TrimSpace(flags.upsertOn); column != "" {
 		query.Set("upsertOn", column)
+	}
+	if zone := strings.TrimSpace(flags.timezone); zone != "" {
+		query.Set("timezone", zone)
 	}
 	if flags.async {
 		query.Set("async", "true")

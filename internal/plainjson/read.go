@@ -15,9 +15,10 @@ import (
 	"unicode/utf8"
 )
 
+const ordinaryDepth = 1000
+
 // Unmarshal is json.Unmarshal into an any that was nil.
 func Unmarshal(text []byte) (any, error) {
-	const ordinaryDepth = 1000
 	if value, ok := Read(text, ordinaryDepth); ok {
 		return value, nil
 	}
@@ -32,7 +33,11 @@ func Unmarshal(text []byte) (any, error) {
 // than depth. It reports false for a deeper one, and for one that encoding/json has to
 // read or refuse.
 func Read(text []byte, depth int) (value any, ok bool) {
-	reader := reader{text: text, names: map[string]any{}}
+	return read(text, depth, map[string]any{})
+}
+
+func read(text []byte, depth int, names map[string]any) (value any, ok bool) {
+	reader := reader{text: text, names: names}
 	reader.space()
 	if value, ok = reader.value(depth); !ok {
 		return nil, false

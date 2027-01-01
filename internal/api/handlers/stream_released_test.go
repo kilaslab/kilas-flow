@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,46 +59,72 @@ func streamThroughRelease(t *testing.T, live bool) {
 	}
 }
 
-// waitsForever is a runtime with one run, which waits.
-type waitsForever struct{ ExecutionController }
+// The engine is what answers this lookup in a real server.
+var _ activeWaiter = (*engine.Service)(nil)
 
-func (waitsForever) WaitingEvent(_ context.Context, tenant repository.TenantScope, record execution.Record) (events.Event, bool) {
-	return events.Event{TenantID: tenant.ID, ExecutionID: record.ID, NodeID: "ask", Type: engine.EventExecutionWaiting, Status: execution.StatusWaiting}, true
+type heldController struct {
+	waitingController
+	wait repository.Wait
 }
 
-// After a restart no event of a run that waits is left, and none comes until somebody
-// answers it. Whoever opens it is told that it waits, once.
-func TestAStreamOfAWaitingRunSaysThatItWaits(t *testing.T) {
+func (controller *heldController) ActiveWait(context.Context, repository.TenantScope, string) (repository.Wait, error) {
+	return controller.wait, nil
+}
+
+// A run that waits publishes nothing until it is answered, so a stream opened after
+// its history went (a restart, an hour without an event) says that it waits, and a
+// stream whose server still has the history does not say it twice.
+func TestStreamSaysThatARunWaitsWhenItsHistoryIsGone(t *testing.T) {
 	t.Parallel()
-	waiting := execution.Record{ID: "exec_1", TenantID: repository.DefaultTenantID, Status: execution.StatusWaiting}
-	for name, test := range map[string]struct {
-		from  string
-		held  bool
-		times int
-	}{
-		"nothing is left":          {times: 1},
-		"the event is still there": {held: true, times: 1},
-		"the reader was there":     {from: "7", times: 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			broker := events.NewBroker(events.BrokerOptions{})
-			handler := &Executions{events: broker, controller: waitsForever{}, tenants: defaultTenantResolver{}}
-			if test.held {
-				event, _ := waitsForever{}.WaitingEvent(t.Context(), repository.TenantScope{ID: repository.DefaultTenantID}, waiting)
-				broker.Publish(event)
+	limit := time.Date(2026, 9, 23, 10, 5, 0, 0, time.UTC)
+	open := func(mode string, links engine.ResumeLinks, resume uint64, before func(*events.Broker)) []sse.Message {
+		record := execution.Record{ID: "exec_1", TenantID: repository.DefaultTenantID, Status: execution.StatusWaiting}
+		broker := events.NewBroker(events.BrokerOptions{})
+		before(broker)
+		handler := &Executions{events: broker, tenants: defaultTenantResolver{}, controller: &heldController{
+			waitingController: waitingController{record: record, links: links},
+			wait:              repository.Wait{NodeID: "ask", Mode: mode, ExpiresAt: limit, ResumeToken: "secret-token"},
+		}}
+		ctx, cancel := context.WithTimeout(context.WithValue(t.Context(), streamRecordKey{}, record), 100*time.Millisecond)
+		defer cancel()
+		var sent []sse.Message
+		handler.StreamEvents(ctx, &executionEventsInput{ID: "exec_1", From: resume}, func(message sse.Message) error {
+			if message.Data != nil {
+				sent = append(sent, message)
 			}
-			ctx, cancel := context.WithTimeout(context.WithValue(t.Context(), streamRecordKey{}, waiting), 200*time.Millisecond)
-			defer cancel()
-			told := 0
-			handler.StreamEvents(ctx, &executionEventsInput{ID: "exec_1", LastEventID: test.from}, func(message sse.Message) error {
-				if event, waits := message.Data.(ExecutionWaitingEvent); waits && event.NodeID == "ask" {
-					told++
-				}
-				return nil
-			})
-			if told != test.times {
-				t.Errorf("the reader was told %d times, want %d", told, test.times)
-			}
+			return nil
 		})
+		return sent
+	}
+	nothing := func(*events.Broker) {}
+
+	for name, test := range map[string]struct {
+		mode  string
+		links engine.ResumeLinks
+		want  string
+	}{
+		"a webhook":                        {engine.WaitModeWebhook, engine.ResumeLinks{}, `{"expiresAt":"2026-09-23T10:05:00Z","mode":"webhook","nodeId":"ask"}`},
+		"a timer":                          {engine.WaitModeInterval, engine.ResumeLinks{ResumeAt: &limit}, `{"expiresAt":"2026-09-23T10:05:00Z","mode":"interval","nodeId":"ask"}`},
+		"a person, at most until a moment": {engine.WaitModeApproval, engine.ResumeLinks{ResumeAt: &limit}, `{"continuesAtLimit":true,"expiresAt":"2026-09-23T10:05:00Z","mode":"approval","nodeId":"ask"}`},
+	} {
+		sent := open(test.mode, test.links, 7, nothing)
+		if len(sent) != 1 {
+			t.Errorf("waiting for %s: %d events, want one", name, len(sent))
+			continue
+		}
+		event, ok := sent[0].Data.(ExecutionWaitingEvent)
+		if !ok || event.NodeID != "ask" || event.Status != "waiting" || string(event.Data) != test.want {
+			t.Errorf("waiting for %s: %+v with %s, want the wait at ask with %s", name, sent[0].Data, event.Data, test.want)
+		}
+		if sent[0].IDString != "" || !strings.HasPrefix(sent[0].Comment, lostEventsMarker) {
+			t.Errorf("waiting for %s: id %q and comment %q, want no id and the mark of lost events", name, sent[0].IDString, sent[0].Comment)
+		}
+	}
+
+	sent := open(engine.WaitModeWebhook, engine.ResumeLinks{}, 1, func(broker *events.Broker) {
+		broker.Publish(events.Event{TenantID: repository.DefaultTenantID, ExecutionID: "exec_1", Type: engine.EventExecutionWaiting})
+	})
+	if len(sent) != 0 {
+		t.Errorf("a client that has the event got %d more", len(sent))
 	}
 }
