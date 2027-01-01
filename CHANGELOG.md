@@ -35,6 +35,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `codingagent.subscription_unconfined` lets the Coding Agent use your own Claude,
+  ChatGPT or GitHub Copilot subscription on a Mac or on Windows, whose kernels cannot
+  confine an agent, with `codingagent.confine` off. It is for a laptop that is yours
+  alone; the server warns at every start while it is on.
 - `endpoints.public_url` gives the API your workflows serve a host of its own, such as
   `https://api.example.com/v1/products`, with no `/endpoints/<handle>` in front. It serves the
   server's own workspace, answers the API only, and the old address keeps working. `make
