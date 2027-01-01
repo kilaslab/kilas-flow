@@ -39,6 +39,8 @@ const frameProps = {
 	title: String,
 	/** Class for the iframe itself. The wrapper element takes `class` as usual. */
 	frameClass: String,
+	/** Lets links in the frame open in a tab of their own. Off by default: see `allowPopups` of the SDK. */
+	allowPopups: Boolean,
 	/**
 	 * Mints a replacement session; called on `session-expiring` and
 	 * `unauthorized`, and its result handed to the frame without a reload.
@@ -99,6 +101,7 @@ interface FrameProps {
 	locale?: string;
 	title?: string;
 	frameClass?: string;
+	allowPopups?: boolean;
 	refreshSession?: SessionRefresher;
 	handshakeTimeoutMs?: number;
 	executionId?: string;
@@ -117,6 +120,7 @@ function useFrame(kind: 'editor' | 'executions', props: FrameProps, emit: Emit) 
 		locale: props.locale,
 		title: props.title,
 		className: props.frameClass,
+		allowPopups: props.allowPopups,
 		filters: kind === 'executions' ? props.filters : undefined,
 		handshakeTimeoutMs: props.handshakeTimeoutMs,
 		commandTimeoutMs: kind === 'editor' ? props.commandTimeoutMs : undefined
@@ -239,6 +243,8 @@ export const KilasFlowDatastore = defineComponent({
 		title: String,
 		/** Class for the iframe itself. The wrapper element takes `class` as usual. */
 		frameClass: String,
+		/** Lets links in the frame open in a tab of their own. Off by default: see `allowPopups` of the SDK. */
+		allowPopups: Boolean,
 		/** Mints a replacement session; called on `session-expiring` and `unauthorized`. */
 		refreshSession: Function as PropType<SessionRefresher>,
 		/** How long to wait for the grid to announce itself. Default 15s. */
@@ -258,6 +264,7 @@ export const KilasFlowDatastore = defineComponent({
 			locale: props.locale,
 			title: props.title,
 			className: props.frameClass,
+			allowPopups: props.allowPopups,
 			handshakeTimeoutMs: props.handshakeTimeoutMs,
 			commandTimeoutMs: props.commandTimeoutMs
 		});
