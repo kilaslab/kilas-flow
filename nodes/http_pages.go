@@ -11,6 +11,7 @@ import (
 	"hash"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -342,8 +343,21 @@ type httpAnswer struct {
 	empty, done bool
 }
 
+// endsPages reports an answer that says there are no more pages. An error or a redirect
+// says nothing of the kind, also when it has no body.
+func (answer httpAnswer) endsPages(page *httpPage) bool {
+	return answer.done || answer.empty && page.endsEmpty && answer.status < http.StatusMultipleChoices
+}
+
+// redirects reports an answer that sends the step elsewhere, and was not followed.
+func (answer httpAnswer) redirects() bool {
+	return answer.status >= http.StatusMultipleChoices && answer.status < http.StatusBadRequest
+}
+
 // httpPage is the request for one page.
 type httpPage struct {
+	// number counts from 1.
+	number int
 	// next is its address, where the last answer gave one.
 	next *url.URL
 	// query and headers are its own parameters. Those for the body are in the
@@ -399,10 +413,24 @@ func (executor *HTTPExecutor) pages(ctx context.Context, ir workflow.IRNode, mod
 		if err != nil {
 			return 0, err
 		}
+		if number, ok := numberIn(value); ok && number > 0 {
+			// Half a page is one, and not 0, which means all of them.
+			value = math.Ceil(number)
+		}
 		return countParameter(settings, map[string]any{key: value}, key, label, 0, otherwise)
 	}
 
-	page := httpPage{wanted: readsTheRequest(settings)}
+	// What no answer changes is checked before anything is sent.
+	for key, label := range map[string]string{"maxPages": "Maximum pages", "pageIntervalMs": "Pause between pages (ms)"} {
+		if readsAny(map[string]any{key: settings[key]}, "$response", "$request", "$pageCount") {
+			continue
+		}
+		if _, err := count(key, label, 0); err != nil {
+			return nil, err
+		}
+	}
+
+	page := httpPage{wanted: readsAny(settings, "$request")}
 	var results []workflow.Item
 	var last [sha256.Size]byte
 	same := 0
@@ -433,17 +461,23 @@ func (executor *HTTPExecutor) pages(ctx context.Context, ir workflow.IRNode, mod
 			}
 		}
 
+		page.number = state.Count + 1
 		answer, err := executor.sendOne(ctx, ir, parameters, request, item, &page)
 		if err != nil {
 			return nil, err
 		}
 		state.Count++
-		if answer.done || answer.empty && page.endsEmpty {
+		if answer.endsPages(&page) {
 			return results, nil
 		}
 		results = append(results, answer.items...)
-		if answer.status >= http.StatusBadRequest {
-			// The step takes an error for an answer. It is no page, and has no next.
+		if answer.status >= http.StatusMultipleChoices {
+			// The step takes an error or a redirect for an answer. It is no page, and
+			// has no next.
+			if len(answer.items) == 0 {
+				// Its body is an empty list. Without an item nobody would see it.
+				results = append(results, workflow.Item{JSON: map[string]any{}})
+			}
 			return results, nil
 		}
 		state.Response, state.Request = answer.response, page.shown
@@ -584,7 +618,10 @@ func withPageInBody(resolved, fields map[string]any) (map[string]any, error) {
 // nextAddress is the address an answer gave for the next page, and nil for none. from is
 // the address that answered, to which a relative one belongs.
 func nextAddress(from *url.URL, value any) (*url.URL, error) {
-	if value == nil || expression.IsUndefined(value) {
+	if value == nil || value == false || expression.IsUndefined(value) {
+		return nil, nil
+	}
+	if number, ok := value.(float64); ok && number == 0 {
 		return nil, nil
 	}
 	text, isText := value.(string)
@@ -613,8 +650,9 @@ func isSo(value any) bool {
 		return typed
 	case string:
 		return typed != "" && !strings.EqualFold(strings.TrimSpace(typed), "false")
-	case float64:
-		return typed != 0
+	}
+	if number, ok := numberIn(value); ok {
+		return number != 0 && !math.IsNaN(number)
 	}
 	return !expression.IsUndefined(value)
 }
@@ -644,10 +682,10 @@ func sumWithStatus(sum hash.Hash, status int) (whole [sha256.Size]byte) {
 	return whole
 }
 
-// readsTheRequest reports whether a setting reads $request, which costs a copy of each.
-func readsTheRequest(settings map[string]any) bool {
+// readsAny reports whether a setting reads one of the roots. $request costs a copy of each.
+func readsAny(settings map[string]any, roots ...string) bool {
 	return slices.ContainsFunc(expression.ParameterExpressions(settings), func(site expression.ExpressionSite) bool {
-		return strings.Contains(site.Template, "$request")
+		return slices.ContainsFunc(roots, func(root string) bool { return strings.Contains(site.Template, root) })
 	})
 }
 
@@ -682,7 +720,7 @@ func (page *httpPage) sent(address string, request *http.Request, body any) {
 	for name, values := range request.Header {
 		headers[strings.ToLower(name)] = strings.Join(values, ", ")
 	}
-	page.shown = map[string]any{"url": address, "method": request.Method, "qs": firstValues(request.URL.Query()), "headers": headers, "body": body}
+	page.shown = map[string]any{"url": address, "method": request.Method, "qs": firstValues(safehttp.Query(request.URL)), "headers": headers, "body": body}
 }
 
 // firstValues is a query or a form as an object.
@@ -700,6 +738,45 @@ func firstValues(values url.Values) map[string]any {
 		fields[name] = all
 	}
 	return fields
+}
+
+// httpKeptHeaders are the headers that stay with the host they were typed for, as they
+// do when a redirect is followed.
+var httpKeptHeaders = []string{"Authorization", "Cookie", "Proxy-Authorization", "Www-Authenticate"}
+
+// leaves reports whether target, which an answer named, is not at the service of the
+// first page.
+func (page *httpPage) leaves(target *url.URL) bool {
+	return page != nil && page.next != nil && page.first != nil && !safehttp.SameService(page.first, target)
+}
+
+// notSentTo says that something of the step does not go to where the next page is.
+func (page *httpPage) notSentTo(target *url.URL, what, instead string) error {
+	if page.first.Hostname() == target.Hostname() {
+		return fmt.Errorf("the next page is at an http address, where %s would go unencrypted: "+
+			"change the address in the expression, as with .replace('http://', 'https://')", what)
+	}
+	return fmt.Errorf("the next page is at %s, and %s may go only to %s, where the first one was. %s", target.Hostname(), what, page.first.Hostname(), instead)
+}
+
+// notFollowed says that a page cannot be read, and so the list would not be whole.
+func (page *httpPage) notFollowed(status int, follows bool) error {
+	if follows {
+		return fmt.Errorf("page %d was answered with status %d, which leads to no page that this request may go to", page.number, status)
+	}
+	return fmt.Errorf("page %d was answered with status %d, and not with a list: turn on \"Follow redirects\", "+
+		"or \"Never fail on HTTP error status\" to get this answer as the last item", page.number, status)
+}
+
+// keepUser puts the user name and password of the step's own address into that of a next
+// page at the same scheme, host and port.
+func (page *httpPage) keepUser(target *url.URL) {
+	if page == nil || page.next == nil || page.first == nil || target.User != nil {
+		return
+	}
+	if strings.EqualFold(page.first.Scheme, target.Scheme) && strings.EqualFold(page.first.Host, target.Host) {
+		target.User = page.first.User
+	}
 }
 
 // keepsCredential refuses to send a credential where an answer sent the step, as a

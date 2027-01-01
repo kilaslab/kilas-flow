@@ -51,6 +51,10 @@ A credential stays with the host of the first page. If the next page is on anoth
 fails. To send the credential there too, add both hosts to its
 **Allowed hosts**.
 
+What you typed into the step stays there as well. `Authorization` and `Cookie` headers are left out
+on another host. The step fails if it has a body, or query parameters that the new address does not
+have. The same goes for a next page at `http` after one at `https`.
+
 ## What the settings can read
 
 | Name | What it reads |
@@ -64,7 +68,8 @@ settings, the three names are an error.
 
 ## When it stops
 
-- **The answer is empty**: it has no body, or an empty list or object. An answer such as
+- **The answer is empty**: it has no body, or an empty list or object. An error is never an empty
+  answer. An answer such as
   `{"results": []}` is not empty. Use the expression `{{ $response.body.results.length === 0 }}`.
 - **A status code**: one you list, such as `404`, ends the pages and does not fail the step.
 - **Maximum pages**: 100 unless you change it. The step stops there without an error, also when
@@ -72,6 +77,8 @@ settings, the three names are an error.
 - **The same answer five times in a row** fails the step. The service may not know the parameter.
 - **A page that fails** fails the step, and the pages before it are lost. With *Never fail on HTTP
   error status*, the error becomes the last item.
+- **A redirect** fails the step too, unless it follows redirects. With *Never fail on HTTP error
+  status* or *Include response headers and status*, it becomes the last item.
 
 A page that is a file gives one item with its file. A parameter in the body needs a JSON, form or
 multipart body.
