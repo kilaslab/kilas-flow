@@ -1455,8 +1455,9 @@ func (store *GORMExecutionStore) NodeResponsesAfter(ctx context.Context, tenant 
 
 // UpdateRuntime writes a claimed execution's outcome and releases its lease.
 //
-// The record it returns lists the node runs without their payloads (see
-// settledNodeRunColumns); Get reads those.
+// The record it returns is the one it was given, as it ended. Only that of a run that did
+// not succeed is read back with its node runs, without their payloads (see
+// settledNodeRunColumns), to say where it stopped.
 func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant TenantScope, record execution.Record) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -1494,6 +1495,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	// before is set for a run that ended so before: the answer to that write was lost
 	// on its way, and this is the same once more.
 	var before int64
+	succeeded := false
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
@@ -1537,6 +1539,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			output, errorPayload = []byte("null"), cancellationError
 			return recordUsage(tx, tenant.ID, record.ID)
 		}
+		succeeded = record.Status == execution.StatusSucceeded
 		// In this transaction, so the outcome and its event commit together:
 		// a worker that dies after the commit leaves the event for any
 		// dispatcher, and one that dies before it leaves neither.
@@ -1559,8 +1562,10 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	if before > 0 {
 		return store.Get(ctx, tenant, record.ID)
 	}
-	settled, err := store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...)
-	if err != nil {
+	settled := record
+	if succeeded {
+		settled.LeaseOwner, settled.StaticData = "", nil
+	} else if settled, err = store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...); err != nil {
 		return execution.Record{}, err
 	}
 	// The payloads as just stored; the input never changes after creation.

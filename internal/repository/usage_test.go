@@ -79,7 +79,7 @@ func TestUsageIsMeteredOnceWhenAnExecutionEnds(t *testing.T) {
 		}
 		// The same settle again, as after an answer that was lost, changes
 		// nothing, so it must meter nothing either. Another one lost its lease.
-		if again, err := executions.UpdateRuntime(ctx, tenant, claimed); err != nil || again.Status != settled.Status || string(again.Output) != string(settled.Output) || len(again.NodeRuns) != len(settled.NodeRuns) {
+		if again, err := executions.UpdateRuntime(ctx, tenant, claimed); err != nil || again.Status != settled.Status || string(again.Output) != string(settled.Output) {
 			t.Fatalf("UpdateRuntime() again = %q, %v, want the run as it was settled", again.Status, err)
 		}
 		later, ended := now.Add(time.Second), claimed
