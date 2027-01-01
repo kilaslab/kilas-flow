@@ -1,0 +1,75 @@
+
+Running 21 tests using 1 worker, shard 3 of 4
+
+[1/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node whatsapp-business-cloud
+[2/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node github
+[3/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node send-email
+[4/21] (retries) [dark] › docs-pictures/nodes.spec.ts:80:2 › node send-email (retry #1)
+  1) [dark] › docs-pictures/nodes.spec.ts:80:2 › node send-email ───────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"expected string","location":"body.fields.port"}]}
+
+
+       at kit.ts:128
+
+      126 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      127 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 128 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      129 | 		const text = await response.text();
+      130 | 		return (text ? JSON.parse(text) : undefined) as T;
+      131 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:128:29)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/nodes.spec.ts:84:47
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/nodes-node-send-email-dark/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/nodes-node-send-email-dark/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"expected string","location":"body.fields.port"}]}
+
+
+       at kit.ts:128
+
+      126 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      127 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 128 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      129 | 		const text = await response.text();
+      130 | 		return (text ? JSON.parse(text) : undefined) as T;
+      131 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:128:29)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/nodes.spec.ts:84:47
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/nodes-node-send-email-dark-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/nodes-node-send-email-dark-retry1/error-context.md
+
+
+[5/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node postgresql
+[6/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node http-request
+[7/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node form
+[8/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node schedule
+[9/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node if
+[10/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node filter
+[11/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node wait
+[12/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node respond-to-webhook
+[13/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node api-endpoint
+[14/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node simple-memory
+[15/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node human-review
+[16/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node ai-agent-tool
+[17/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node basic-llm-chain
+[18/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node structured-output-parser
+[19/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node text-classifier
+[20/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node openai
+[21/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node vector-store
+[22/21] [dark] › docs-pictures/nodes.spec.ts:80:2 › node extract-from-file
+  1 failed
+    [dark] › docs-pictures/nodes.spec.ts:80:2 › node send-email ────────────────────────────────────
+  20 passed (44.6s)
