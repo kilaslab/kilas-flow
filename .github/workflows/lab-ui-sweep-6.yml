@@ -1,0 +1,41 @@
+# Lab only, never merged: the browser suite over the editor work that waits for #739.
+name: Lab e2e
+on:
+  push:
+    branches: [lab/ui-sweep-6]
+permissions:
+  contents: write
+concurrency:
+  group: lab-ui-sweep-6
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: |
+          (cd web && pnpm install --frozen-lockfile)
+          cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium webkit
+      - continue-on-error: true
+        env:
+          KILASFLOW_E2E_WEBKIT: '1'
+        run: |
+          set -o pipefail
+          cd e2e && pnpm exec playwright test 2>&1 | tee /tmp/e2e.log
+      - name: Keep
+        if: always()
+        run: |
+          set -euo pipefail
+          branch="lab-out/ui-sweep-6"; out="$RUNNER_TEMP/out"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          git clone --quiet --depth 1 --branch "$branch" "$remote" "$out" 2>/dev/null || { rm -rf "$out"; git init --quiet -b "$branch" "$out"; git -C "$out" remote add origin "$remote"; }
+          cp /tmp/e2e.log "$out/"
+          [ -d e2e/test-results ] && (cd e2e/test-results && find . -name '*.png' -exec cp --parents {} "$out/" \;) || true
+          cd "$out" && git add -A && git commit --quiet --allow-empty -m "from ${{ github.sha }}" && git push --quiet origin "$branch"
