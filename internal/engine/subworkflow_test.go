@@ -942,7 +942,7 @@ func TestDollarItemAfterASubWorkflowReadsTheCallNotAChildNodeOfTheSameID(t *test
 	}
 }
 
-// TestDollarItemRefusesAChildsLineageUnderAParentNodesID covers a child that
+// TestDollarItemDoesNotReadAChildsLineageUnderAParentNodesID covers a child that
 // hands back exact pointers rather than lost stamps.
 //
 // The child's Copy turned Fan's lost stamps into pointers at Fan's items, and
@@ -950,9 +950,8 @@ func TestDollarItemAfterASubWorkflowReadsTheCallNotAChildNodeOfTheSameID(t *test
 // with those pointers, every call's items named "fan", so `$('Parent fan').item`
 // read the caller's Parent fan by the child's indices, whichever item had made
 // the call: six of the nine read another call's item. The Execute Workflow node
-// made nine items from three, and which call made which is not recorded on
-// them, so the only right answer is a refusal.
-func TestDollarItemRefusesAChildsLineageUnderAParentNodesID(t *testing.T) {
+// made nine items from three, and says itself which item each call was for.
+func TestDollarItemDoesNotReadAChildsLineageUnderAParentNodesID(t *testing.T) {
 	var tally pairingTally
 	setup := lineageComposition(t, "{{ $('Parent fan').item.json.p }}",
 		func(item workflow.Item) string { return fmt.Sprint(item.JSON["p"]) }, &tally)
@@ -995,8 +994,8 @@ func TestDollarItemRefusesAChildsLineageUnderAParentNodesID(t *testing.T) {
 	if len(tally.wrong) > 0 {
 		t.Errorf("$('Parent fan').item read another call's item: %s", strings.Join(tally.wrong, "; "))
 	}
-	if len(tally.paired) != 0 || tally.refused != 9 {
-		t.Errorf("$('Parent fan').item paired %v and refused %d, want all 9 refused", tally.paired, tally.refused)
+	if got, want := strings.Join(tally.paired, ","), "p0,p0,p0,p1,p1,p1,p2,p2,p2"; got != want || tally.refused != 0 {
+		t.Errorf("$('Parent fan').item paired [%s] and refused %d, want [%s] and none refused", got, tally.refused, want)
 	}
 }
 
