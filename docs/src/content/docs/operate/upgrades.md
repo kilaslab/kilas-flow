@@ -504,7 +504,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
 - [ ] **New If, Filter, Switch and Model Selector steps read Unix seconds in a date condition**, such as Stripe's `1767225600`.
   A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
-  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* reads seconds in both.
+  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* goes by *Null inside a text as before
+  0.2.0* in the workflow's settings.
 - [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
   `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
   *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns

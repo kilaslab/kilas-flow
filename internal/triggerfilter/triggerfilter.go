@@ -159,6 +159,8 @@ func check(ctx context.Context, declared any, scope expression.Context) Result {
 		return Result{Reason: fmt.Sprintf("the trigger filter is malformed: %v", err)}
 	}
 	filter.Options.Zone, filter.Options.Context = scope.Location(), ctx
+	// A workflow from before 0.2.0 read every number as milliseconds here too.
+	filter.Options.SecondsAreMillis = scope.Workflow.NullsAsText
 	matched, err := conditions.Evaluate(filter)
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter could not be evaluated: %v", err)}

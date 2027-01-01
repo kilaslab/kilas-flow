@@ -248,9 +248,13 @@ func ReadTexts(document Document, catalog Catalog) Document {
 
 // settleTexts sets the mark on the workflow, where it says that a null inside a text
 // is the word null. It is about the text of every node, so it is one setting for all.
+// It also says how the filter of a trigger, which has no such setting, reads a date
+// that is a number.
 func settleTexts(document *Document, value bool) {
 	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
-		!slices.ContainsFunc(document.Nodes, func(node Node) bool { return hasMixedTemplate(node.Parameters) }) {
+		!slices.ContainsFunc(document.Nodes, func(node Node) bool {
+			return hasMixedTemplate(node.Parameters) || comparesDates(map[string]any{"": node.Parameters["triggerFilter"]})
+		}) {
 		return
 	}
 	settings := maps.Clone(document.Settings)

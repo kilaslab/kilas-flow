@@ -219,6 +219,24 @@ func TestCheckAsksForTheZoneOnlyWhenItMayMatter(t *testing.T) {
 	}
 }
 
+// A filter saved before 0.2.0 reads a number as milliseconds, so 1767225600 is in 1970.
+func TestCheckReadsUnixSecondsAsTheWorkflowDoes(t *testing.T) {
+	t.Parallel()
+	parameters := map[string]any{ParameterKey: map[string]any{
+		"options": map[string]any{"typeValidation": "loose"},
+		"conditions": []any{map[string]any{
+			"leftValue": expr("{{ $json.created }}"), "rightValue": "2025-01-01", "operator": map[string]any{"type": "dateTime", "operation": "after"},
+		}},
+	}}
+	for _, saved := range []bool{true, false} {
+		clock := Clock{Workflow: func() (expression.WorkflowContext, error) { return expression.WorkflowContext{NullsAsText: saved}, nil }}
+		result, err := Check(parameters, workflow.Item{JSON: map[string]any{"created": 1767225600.0}}, clock)
+		if err != nil || result.Matched == saved {
+			t.Errorf("saved before 0.2.0 = %v: %+v, %v", saved, result, err)
+		}
+	}
+}
+
 // A filter saved before 0.2.0 was written against "order null", and goes on letting it in.
 func TestCheckWritesANullInATextAsTheWorkflowDoes(t *testing.T) {
 	t.Parallel()
