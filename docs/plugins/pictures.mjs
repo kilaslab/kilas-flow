@@ -40,15 +40,15 @@ const both = defineHastPlugin({
 	element: {
 		filter: ['img'],
 		visit(node, ctx) {
-			const { src, alt, className } = node.properties ?? {};
+			const { src, alt, className, class: known } = node.properties ?? {};
 			const name = typeof src === 'string' ? LIGHT.exec(src)?.[1] : undefined;
-			if (!name || className) return;
+			if (!name || className || known) return;
 			const [, shows = alt, numbers] = /^(.*?)[:.] (1, .+)$/.exec(alt) ?? [];
 			const key = numbers ? [element('span', 'shot-key', numbers.split(/\.? (?=\d, )/).map((entry) => element('span', undefined, [element('b', undefined, [text(entry[0])]), text(` ${entry[3].toUpperCase()}${entry.slice(4)} `)])))] : [];
 			const one = (theme, url) => ({
 				type: 'element',
 				tagName: 'img',
-				properties: { src: url, alt: shows, className: `shot on-${theme}`, style: `--natural:${width(name, theme) / 2}px` },
+				properties: { src: url, alt: shows, class: `shot on-${theme}`, style: `--natural:${width(name, theme) / 2}px` },
 				children: [],
 			});
 			ctx.replaceNode(node, [one('light', src), one('dark', darkOf(src)), ...key]);
