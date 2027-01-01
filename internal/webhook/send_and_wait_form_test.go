@@ -333,6 +333,21 @@ func TestASendAndWaitCustomFormExpiredPageIsGone(t *testing.T) {
 	}
 }
 
+// The link of a message says that nobody waits any more once its run was cancelled, and
+// not that somebody answered, also when that happens while the answer is on its way.
+func TestTheLinkOfACancelledRunSaysThatNobodyWaits(t *testing.T) {
+	form := webhook.Form{Fields: []webhook.FormField{{Label: "Name", Kind: "text"}}}
+	opened, answering, now := newCustomFormWaits(t, form), newCustomFormWaits(t, form), time.Now()
+	opened.wait.ConsumedAt, opened.wait.Outcome = &now, repository.WaitOutcomeCancelled
+	answering.resumeErr = repository.ErrWaitCancelled
+	for method, waits := range map[string]*customFormWaits{http.MethodGet: opened, http.MethodPost: answering} {
+		shown := customFormRequest(t, webhook.NewFormWaiting(waits, webhook.Limits{}), method, url.Values{"Name": {"Ada"}}, nil)
+		if shown.Code != http.StatusGone || !strings.Contains(shown.Body.String(), "no longer waiting for a response") {
+			t.Errorf("%s = %d %s, want 410 and that nobody waits", method, shown.Code, shown.Body)
+		}
+	}
+}
+
 // A form that nobody answered until its limit is over, and was not answered. One that
 // somebody answered reads like a wrong link once its time is over too.
 func TestAFormPastItsLimitSaysSo(t *testing.T) {

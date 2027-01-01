@@ -123,6 +123,10 @@ func (handler *Resume) info(writer http.ResponseWriter, request *http.Request, t
 	// Refused without consuming: the info call never marks anything, so each
 	// refusal is stable and asking again gets the same answer.
 	now := time.Now().UTC()
+	if wait.Outcome == repository.WaitOutcomeCancelled {
+		writeResumeRefusal(writer, repository.ErrWaitCancelled)
+		return
+	}
 	if wait.ConsumedAt != nil && !wait.TimedOut() {
 		writeResumeProblem(writer, http.StatusConflict, "wait.answered", engine.ErrWaitConsumed.Error())
 		return
@@ -294,13 +298,15 @@ func refuseWaitAnsweredElsewhere(writer http.ResponseWriter, wait repository.Wai
 }
 
 // writeResumeRefusal maps the durable-wait refusal vocabulary onto distinct
-// HTTP statuses: unknown (404), already-answered (409), expired (410),
+// HTTP statuses: unknown (404), already-answered or cancelled (409), expired (410),
 // embed-denied (403) and an output that cannot become items (400). Anything
 // else is a server fault, never a refusal.
 func writeResumeRefusal(writer http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrWaitNotFound) || errors.Is(err, engine.ErrWaitNotFound):
 		writeResumeProblem(writer, http.StatusNotFound, "wait.not_found", engine.ErrWaitNotFound.Error())
+	case errors.Is(err, repository.ErrWaitCancelled):
+		writeResumeProblem(writer, http.StatusConflict, "wait.cancelled", repository.ErrWaitCancelled.Error())
 	case errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, engine.ErrWaitConsumed):
 		writeResumeProblem(writer, http.StatusConflict, "wait.answered", engine.ErrWaitConsumed.Error())
 	case errors.Is(err, repository.ErrWaitExpired) || errors.Is(err, engine.ErrWaitExpired):
