@@ -630,6 +630,12 @@ func TestOnlyTheNewestRunsOfEachTenantAreKept(t *testing.T) {
 			}
 		}
 		prune(0, 0)
+		// Somebody may still wait for the answer of a run that ended just now.
+		prune(2, 0)
+		if err := db.Table("executions").Where("finished_at IS NOT NULL AND tenant_id LIKE 'drv-keep-%'").
+			Update("finished_at", time.Now().UTC().Add(-2*time.Minute)).Error; err != nil {
+			t.Fatal(err)
+		}
 		prune(7, 0)
 		prune(2, 4)
 		for index, run := range runs {

@@ -80,7 +80,7 @@ const expiredOrder = "finished_at ASC, id ASC"
 //
 // It counts for each tenant alone, so that a flood of calls to one cannot push
 // the history of another out. A run that is queued, at work or waiting counts
-// but always stays. Runs that began in the same instant as the last one kept
+// but always stays, and so does one that ended just now. Runs that began in the same instant as the last one kept
 // stay too: that way the count reads only the index (tenant_id, started_at).
 func (store *GORMExecutionStore) PruneBeyond(
 	ctx context.Context,
@@ -90,7 +90,7 @@ func (store *GORMExecutionStore) PruneBeyond(
 	if keep <= 0 {
 		return 0, nil
 	}
-	total, tenant := 0, ""
+	total, tenant, ended := 0, "", time.Now().UTC().Add(-answeredWithin)
 	for {
 		// One tenant after the other, each a step into the index, rather than a
 		// DISTINCT over every run there is.
@@ -111,7 +111,7 @@ func (store *GORMExecutionStore) PruneBeyond(
 		if len(oldest) == 0 {
 			continue
 		}
-		pruned, err := store.sweepExecutions(ctx, 0, olderThan(tenant, oldest[0]), "started_at ASC, id ASC", discard)
+		pruned, err := store.sweepExecutions(ctx, 0, olderThan(tenant, oldest[0], ended), "started_at ASC, id ASC", discard)
 		total += pruned
 		if err != nil {
 			return total, err
@@ -119,12 +119,16 @@ func (store *GORMExecutionStore) PruneBeyond(
 	}
 }
 
-// olderThan narrows a query to the finished runs of a tenant that began before
-// oldest.
-func olderThan(tenantID string, oldest time.Time) func(*gorm.DB) *gorm.DB {
+// answeredWithin is how long a run stays at least once it is over. Whoever waits for
+// its answer reads it from there, and so does the run of an error workflow.
+const answeredWithin = time.Minute
+
+// olderThan narrows a query to the runs of a tenant that began before oldest and are
+// over since ended.
+func olderThan(tenantID string, oldest, ended time.Time) func(*gorm.DB) *gorm.DB {
 	return func(query *gorm.DB) *gorm.DB {
-		return query.Where("tenant_id = ? AND started_at < ? AND finished_at IS NOT NULL AND status NOT IN ?",
-			tenantID, oldest, activeExecutionStatuses)
+		return query.Where("tenant_id = ? AND started_at < ? AND finished_at < ? AND status NOT IN ?",
+			tenantID, oldest, ended, activeExecutionStatuses)
 	}
 }
 
