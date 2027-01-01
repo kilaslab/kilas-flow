@@ -74,6 +74,13 @@ const (
 	TriggerSubworkflow Trigger = "subworkflow"
 )
 
+// EndedWait is an answered wait that nobody goes on from any more, or none when its ID is
+// zero. Left is what stays in the place of its run's data.
+type EndedWait struct {
+	ID   uint
+	Left []byte
+}
+
 // Record is a redaction-ready execution record pinned to one immutable
 // workflow revision. Input, output, and error must already be safe to persist.
 type Record struct {
@@ -158,6 +165,9 @@ type Record struct {
 	// nil when it changed nothing. It is set only to be stored with the end, unless
 	// the run was cancelled by then: whatever starts once the run is over finds it.
 	StaticData json.RawMessage `json:"-"`
+	// LastWait is the wait that a run which ends went on from last, and is set only to be
+	// stored with the end, as StaticData is.
+	LastWait EndedWait `json:"-"`
 	// LeaseOwner is an internal fencing token copied from durable storage when
 	// a worker claims a record. It is intentionally never part of the API.
 	LeaseOwner string `json:"-"`
