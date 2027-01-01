@@ -2724,6 +2724,7 @@ func formTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	if value, present := node.Parameters["appendAttribution"]; present && value != nil {
 		parameters["appendAttribution"] = fromN8NValue(value)
 	}
+	parameters["typedAnswers"] = true
 	options, _ := node.Parameters["options"].(map[string]any)
 	return parameters, append(issues, formTriggerOptionsToKilas(options, parameters)...)
 }
@@ -3144,6 +3145,14 @@ func formToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["options"] = carried
 		}
 	}
+	if operation == "page" {
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+			parameters["options"] = options
+		}
+		options["typedAnswers"] = true
+	}
 	return parameters, issues
 }
 
@@ -3171,9 +3180,13 @@ func formToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
 		written := map[string]any{}
 		for key, value := range options {
-			written[key] = toN8NValue(value)
+			if key != "typedAnswers" {
+				written[key] = toN8NValue(value)
+			}
 		}
-		parameters["options"] = written
+		if len(written) > 0 {
+			parameters["options"] = written
+		}
 	}
 	return parameters, nil
 }
@@ -4809,6 +4822,7 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, fieldIssues...)
 		if len(fields) > 0 {
 			parameters["formFields"] = map[string]any{"values": fields}
+			parameters["typedAnswers"] = true
 		} else {
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "resume",

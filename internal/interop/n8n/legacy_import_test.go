@@ -562,3 +562,30 @@ func TestMergeClashOptionIsReportedOnlyWhenItDiffers(t *testing.T) {
 		}
 	}
 }
+
+// A form of n8n's gives a number for a number field and a list for checkboxes.
+// The setting for it is this server's own, so it does not go back into a file.
+func TestImportedFormsReadAnswersByFieldType(t *testing.T) {
+	t.Parallel()
+	const fields = `"formFields":{"values":[{"fieldLabel":"Age","fieldType":"number"}]}`
+	for nodeType, parameters := range map[string]string{
+		"n8n-nodes-base.formTrigger": `{"formTitle":"T",` + fields + `}`,
+		"n8n-nodes-base.form":        `{` + fields + `}`,
+		"n8n-nodes-base.wait":        `{"resume":"form","formTitle":"T",` + fields + `}`,
+	} {
+		imported, _ := importOne(t, nodeType, 1, parameters)
+		options, _ := imported.Parameters["options"].(map[string]any)
+		if imported.Parameters["typedAnswers"] != true && options["typedAnswers"] != true {
+			t.Errorf("%s: parameters = %v, want the answers read by field type", nodeType, imported.Parameters)
+		}
+		exported, lossy := exportOf(t, registry(t), imported)
+		if written := asJSON(t, exported.Parameters); strings.Contains(written, "typedAnswers") {
+			t.Errorf("%s: exported %s, want no setting of this server's", nodeType, written)
+		}
+		for _, loss := range lossy {
+			if strings.Contains(loss.Field, "typedAnswers") {
+				t.Errorf("%s: %+v, want no word about it", nodeType, loss)
+			}
+		}
+	}
+}
