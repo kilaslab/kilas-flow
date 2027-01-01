@@ -106,8 +106,11 @@ test('a revision is tried on staging, promoted to production and taken back, fro
 	expect(await rows(table.id)).toEqual(['one']);
 
 	// The request log and the runs say which side answered.
-	await page.reload();
-	await expect(page.getByTestId('api-requests')).toContainText('/v1/orders');
+	// The log is written a second after the answer, and the page reads it once.
+	await expect(async () => {
+		await page.reload();
+		await expect(page.getByTestId('api-requests')).toContainText('/v1/orders', { timeout: 2_000 });
+	}).toPass();
 	await page.getByTestId('api-side').getByRole('button', { name: 'Production' }).click();
 	await expect(page.getByTestId('api-base-url')).toContainText(production);
 	await page.goto(`${server.baseURL}/executions`);
