@@ -4,7 +4,7 @@ title: An XML body in another character set or with text before a child loses da
 status: done
 priority: medium
 created: "2027-01-01T17:22:43Z"
-updated: "2027-01-01T17:23:00Z"
+updated: "2027-01-01T17:23:24Z"
 ---
 
 # Description
@@ -30,10 +30,12 @@ Closed by `pine close --evidence` on 2027-01-01.
 
 - Base: `6a0e7e7c` (last commit at or before ticket created 2027-01-01)
 - Commits (1):
-  - `53d02528` — fix(webhook): a query, a form and an XML body arrive whole
+  - `5fd5e0e3` — fix(webhook): a query, a form and an XML body arrive whole
 - Files changed (base → working tree):
 
 ```
+ .pine/tickets/BUG-9habkc.md                       |  61 +++++++++++++
+ .pine/tickets/BUG-b35f4f.md                       |  54 ++++++++++++
  docs/src/content/docs/concepts/execution-model.md |   4 +
  docs/src/content/docs/operate/upgrades.md         |   2 +
  internal/credentials/credentials_test.go          |  14 +++
@@ -44,11 +46,11 @@ Closed by `pine close --evidence` on 2027-01-01.
  internal/webhook/shape.go                         |  35 +++++---
  internal/webhook/shape_test.go                    |  34 +++++++
  internal/webhook/webhook.go                       |  21 +----
- nodes/http.go                                     |  78 +++++++++++++---
- nodes/http_body_options.go                        |  70 +++++++++++++++
+ nodes/http.go                                     |  81 ++++++++++++++---
+ nodes/http_body_options.go                        |  67 ++++++++++++++
  nodes/http_body_options_test.go                   |  70 +++++++++++++++
  nodes/http_decode_test.go                         |  23 +++++
  nodes/http_error_test.go                          |  29 ++++++
  nodes/http_test.go                                | 103 +++++++++++++++++++++-
- 16 files changed, 471 insertions(+), 52 deletions(-)
+ 18 files changed, 586 insertions(+), 52 deletions(-)
 ```
