@@ -1534,14 +1534,15 @@ export class KilasFlowClient {
 
 	/**
 	 * Serves the tenant's endpoints at the root of a host of its own, such as
-	 * `api.acme.com`, in place of the one it had. Point the name at the server
-	 * first. Refused with 409 when another tenant serves that host.
+	 * `api.acme.com`, in place of the one it had. Give the name without a
+	 * scheme, port or path, and point it at the server first. Needs a
+	 * tenant-wide key.
 	 */
 	setEndpointHost(host: EndpointHostBody, signal?: AbortSignal): Promise<EndpointHostResource> {
 		return this.#transport.request('PUT', '/endpoints/host', { body: host, signal });
 	}
 
-	/** Stops serving the endpoints at the tenant's own host. Their `/endpoints/<handle>` address keeps answering. */
+	/** Stops serving the endpoints at the tenant's own host. Its `/endpoints/<handle>` address keeps answering. */
 	deleteEndpointHost(signal?: AbortSignal): Promise<void> {
 		return this.#transport.request('DELETE', '/endpoints/host', { signal });
 	}
