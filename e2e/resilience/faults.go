@@ -309,6 +309,8 @@ func scenarios() []scenario {
 		},
 		{
 			name: "full-disk", breaks: "the disk under SQLite and the files is full for ten seconds, twice", root: true, starves: true,
+			// On 64 MB the server would delete the runs whose records are checked.
+			settings: map[string]object{"execution": {"make_room": "false"}},
 			prepare: func(ctx context.Context, bench *bench) error {
 				disk, err := newSmallDisk(ctx, bench.DataDir(), 64)
 				bench.disk = disk

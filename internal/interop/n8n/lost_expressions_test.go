@@ -376,3 +376,21 @@ func TestAnAgentsComputedCountsCross(t *testing.T) {
 		t.Errorf("maxMessages = %#v with %+v", memory.Parameters["maxMessages"], own.Unsupported)
 	}
 }
+
+// n8n puts no limit on a node's id, and PostgreSQL cannot store the runs of a
+// node whose id is long.
+func TestANodeIDThatCannotBeStoredIsReplaced(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 65)
+	result := importFixture(t, strings.NewReplacer(`%ONE%`, long, `%TWO%`, `a\u0000b`).Replace(`{"name":"Ids","nodes":[
+		{"id":"%ONE%","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+		{"id":"%TWO%","name":"Then","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[200,0],"parameters":{}}],
+		"connections":{"Start":{"main":[[{"node":"Then","type":"main","index":0}]]}},"settings":{}}`))
+	start, then := nodeByName(result.Document, "Start"), nodeByName(result.Document, "Then")
+	if start.ID != "n8n-1" || then.ID != "n8n-2" {
+		t.Errorf("ids = %q and %q", start.ID, then.ID)
+	}
+	if len(result.Document.Connections) != 1 || result.Document.Connections[0].Target.NodeID != then.ID {
+		t.Errorf("connections = %#v", result.Document.Connections)
+	}
+}

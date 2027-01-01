@@ -280,7 +280,21 @@ The server logs to standard output, as JSON in the Docker image and as text else
 ([`log.format`](/operate/configuration-reference/#logformat)). Each finished run is one
 line. `log.execution_level: warn` keeps only the failed ones.
 
-Runs and old workflow versions are kept forever until you set a limit:
+**A new server on SQLite makes room by itself.** When less than 1 GB of its disk is left, or
+less than two fifths of a disk smaller than 2.5 GB, it deletes the oldest finished runs until
+there is that much again. Runs that wait or are at work always stay. If the disk fills up all the
+same, webhooks, forms, chats and API endpoints answer `503` until there is room.
+
+Each workspace keeps its newest 100 runs. When the server has answered `503` for a minute and the
+runs are what fills the disk, newer ones go too, down to the last one. Files on another disk
+(`binary.root`) count the same way: when that disk runs low, the oldest runs go, with or without
+a file. `KILASFLOW_EXECUTION_MAKE_ROOM=false` switches all of this off.
+
+A server upgraded from 0.1.0 deletes nothing and warns in its log instead. `true` switches it on
+there. KilasFlow can't see the disk of a PostgreSQL server: set `execution.retention_runs` for
+that.
+
+Otherwise runs and old workflow versions are kept forever until you set a limit:
 
 - [`execution.retention`](/operate/configuration-reference/#executionretention), such as
   `720h`, deletes a run with its files that long after it finished.

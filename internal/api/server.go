@@ -351,6 +351,7 @@ func NewServer(deps Deps) *Server {
 		Sessions:  deps.AuthIssuer,
 		Users:     deps.AuthStore,
 		Cookies:   sessionCookies(deps.Config),
+		Names:     middleware.NewNames(deps.SignIn.NewDefaults, deps.Config.Server.PublicURL),
 		APIPrefix: APIPrefix,
 	}))
 	// Mounted for every request, but inert unless a request carries an embed

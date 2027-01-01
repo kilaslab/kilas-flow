@@ -266,7 +266,8 @@ The API and the editor show credentials as `[redacted]`. **The database and its 
 what a caller sent to a trigger as it arrived**, headers included. See
 [Security](/operate/security/).
 
-**Runs are kept for good by default.** Set
+**Runs are kept for good by default**, except that a new server on SQLite [deletes the oldest ones
+when its disk runs low](/operate/deployment/#logs-and-stored-runs). Set
 [`execution.retention`](/operate/configuration-reference/#executionretention) to delete them,
 with their files, once they have been finished that long, or
 [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs) to keep

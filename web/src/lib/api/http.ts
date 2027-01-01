@@ -171,6 +171,9 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 	if (jsonBody && !requestHeaders.has('Content-Type')) {
 		requestHeaders.set('Content-Type', 'application/json');
 	}
+	// Tells a change asked for here from one another site's page sends. The
+	// server only needs it over plain HTTP, where the browser does not say.
+	if ((init.method ?? 'GET').toUpperCase() !== 'GET') requestHeaders.set('X-KilasFlow-Dashboard', '1');
 
 	const response = await answered(
 		fetch(url, {
