@@ -38,7 +38,7 @@ func (service *Service) sooner(of repository.ClaimOf) (_ repository.ClaimOf, ove
 		return of, turns.over
 	}
 	of.Sooner = func(oldest repository.QueuedRun) (repository.ClaimOf, bool) {
-		if runs := turns.before(oldest.TenantID, oldest.ID); len(runs) > 0 {
+		if runs := turns.before(oldest, large); len(runs) > 0 {
 			return repository.ClaimOf{OneOf: runs}, true
 		}
 		now := time.Now()
