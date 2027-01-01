@@ -1,24 +1,5 @@
 
-Running 20 tests using 1 worker, shard 4 of 4
+Running 1 test using 1 worker, shard 4 of 4
 
-[1/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node convert-to-file
-[2/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node rss-read
-[3/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node remove-duplicates
-[4/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node split-out
-[5/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node aggregate
-[6/20] [dark] › docs-pictures/nodes.spec.ts:103:1 › node webhook
-[7/20] [dark] › docs-pictures/nodes.spec.ts:104:1 › node set
-[8/20] [dark] › docs-pictures/nodes.spec.ts:111:1 › node switch
-[9/20] [dark] › docs-pictures/nodes.spec.ts:112:1 › node loop over items
-[10/20] [dark] › docs-pictures/nodes.spec.ts:113:1 › node merge
-[11/20] [dark] › docs-pictures/nodes.spec.ts:114:1 › node code
-[12/20] [dark] › docs-pictures/start.spec.ts:8:2 › a new server › owner account @new-server
-[13/20] [dark] › docs-pictures/start.spec.ts:18:2 › a new server › new workflow
-[14/20] [dark] › docs-pictures/start.spec.ts:27:2 › a new server › api key
-[15/20] [dark] › docs-pictures/start.spec.ts:57:1 › first trigger
-[16/20] [dark] › docs-pictures/start.spec.ts:68:1 › webhook settings
-[17/20] [dark] › docs-pictures/start.spec.ts:79:1 › add a step
-[18/20] [dark] › docs-pictures/start.spec.ts:86:1 › fields and expressions
-[19/20] [dark] › docs-pictures/start.spec.ts:96:1 › run with a request
-[20/20] [dark] › docs-pictures/start.spec.ts:127:1 › switch it on
-  20 passed (39.8s)
+[1/1] [dark] › docs-pictures/more.spec.ts:114:1 › ask a person
+  1 passed (3.8s)
