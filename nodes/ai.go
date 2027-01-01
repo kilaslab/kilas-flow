@@ -108,6 +108,7 @@ const (
 	ModelOptionTimeout          = "timeout"
 	ModelOptionMaxRetries       = "maxRetries"
 	ModelOptionReasoningEffort  = "reasoningEffort"
+	ModelOptionResponseFormat   = "responseFormat"
 )
 
 // samplingOptionKeys are the options that go to the provider as sampling
@@ -126,6 +127,13 @@ var samplingOptionKeys = []string{
 // call holds a worker for as long as the provider cares to keep the socket
 // open.
 const DefaultModelTimeoutCeiling = 10 * time.Minute
+
+// DefaultModelTimeout is how long one model request may wait, for its answer or
+// between two parts of a streamed one, when the node names no timeout and the
+// deployment lets a request wait less. It is what the option starts at. A
+// reasoning model sends nothing while it thinks, which takes longer than the
+// calls that the deployment's own limit is meant for.
+const DefaultModelTimeout = 60 * time.Second
 
 // defaultModelMaxRetries is what a node that never set the option gets,
 // matching n8n's own default for its chat model nodes. Absent-means-two rather
@@ -340,6 +348,7 @@ func chatModelOptions(provider chatModelProvider) node.PropertyDefinition {
 				Description: "Positive values push the model towards topics it has not raised yet.",
 			},
 			reasoningEffortOption(),
+			responseFormatOption(),
 			{
 				Key: ModelOptionTemperature, Label: "Sampling temperature", Kind: node.PropertyNumber, Default: float64(0.7),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(2)},
@@ -381,12 +390,28 @@ func reasoningEffortOption() node.PropertyDefinition {
 	}
 }
 
-// copyReasoningEffort puts the Options collection's reasoning effort in the
-// descriptor. A word rather than a number, so it is copied as written; absent
-// stays absent and the provider keeps its own default.
-func copyReasoningEffort(descriptor, options map[string]any) {
+// ModelFormatJSON is the response format that holds a model to JSON.
+const ModelFormatJSON = "json_object"
+
+// responseFormatOption is the Response format member, sent as
+// `response_format`. Text is what a model answers in by itself.
+func responseFormatOption() node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: ModelOptionResponseFormat, Label: "Response format", Kind: node.PropertyOptions, Default: "text",
+		Options:     []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "JSON", Value: ModelFormatJSON}},
+		Description: "JSON makes the model answer with one JSON object. The prompt has to ask for JSON as well, or OpenAI refuses the request.",
+	}
+}
+
+// copyWordOptions puts the Options collection's reasoning effort and response
+// format in the descriptor. Words rather than numbers, so they are copied as
+// written; absent stays absent and the provider keeps its own default.
+func copyWordOptions(descriptor, options map[string]any) {
 	if effort := strings.TrimSpace(textValue(options[ModelOptionReasoningEffort], "")); effort != "" {
 		descriptor[ModelOptionReasoningEffort] = effort
+	}
+	if textValue(options[ModelOptionResponseFormat], "") == ModelFormatJSON {
+		descriptor[ModelOptionResponseFormat] = ModelFormatJSON
 	}
 }
 
@@ -472,6 +497,7 @@ func chatModelNode() node.Definition {
 					{Key: ModelOptionFrequencyPenalty, Label: "Frequency penalty", Kind: node.PropertyNumber},
 					{Key: ModelOptionPresencePenalty, Label: "Presence penalty", Kind: node.PropertyNumber},
 					reasoningEffortOption(),
+					responseFormatOption(),
 				},
 			},
 		},
@@ -513,6 +539,8 @@ func memoryNode() node.Definition {
 			{
 				Key: "sessionId", Label: "Session ID (legacy)", Kind: node.PropertyString,
 				Description: "Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session key instead.",
+				// Shown only where a workflow has one: nothing new is written here.
+				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "sessionId", Operator: property.OperatorExists}}},
 			},
 			{
 				Key: "maxMessages", Label: "Maximum messages", Kind: node.PropertyNumber, Default: 40,
@@ -556,7 +584,17 @@ func httpToolNode() node.Definition {
 			Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, Required: true,
 			Description: "What the tool does, written for the model.",
 		},
+		toolItemSourceProperty(),
 	}, definition.Parameters...)
+	// A model cannot follow a 3xx itself, and n8n's tool always follows, so the
+	// tool defaults to following where the request node does not.
+	for index := range definition.Parameters {
+		if definition.Parameters[index].Key == "followRedirects" {
+			definition.Parameters[index].Default = true
+			definition.Parameters[index].Description = "On, the request follows up to the deployment's redirect " +
+				"ceiling. Off, the model is handed the 3xx response as it is."
+		}
+	}
 	definition.Codex = toolCodex()
 	definition.Validate = validateHTTPToolConfiguration
 	return definition
@@ -624,6 +662,8 @@ func agentNode() node.Definition {
 			{
 				Key: "systemPrompt", Label: "System prompt (legacy)", Kind: node.PropertyString,
 				Description: "Kept for graphs saved before the system message existed. It is used only when no system message is set.",
+				// Shown only where a workflow has one: nothing new is written here.
+				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "systemPrompt", Operator: property.OperatorExists}}},
 			},
 			{Key: "maxIterations", Label: "Maximum tool iterations", Kind: node.PropertyNumber, Default: 10},
 			needsFallbackProperty(),
@@ -925,7 +965,7 @@ func executeChatModel(ctx context.Context, ir workflow.IRNode, _ workflow.NodeIn
 	// The transport options stay out of the request body: this server checks
 	// the timeout against the deployment's ceiling and performs the retries.
 	copyPresentOptions(descriptor, options, []string{ModelOptionTimeout, ModelOptionMaxRetries})
-	copyReasoningEffort(descriptor, options)
+	copyWordOptions(descriptor, options)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 }
 
@@ -957,7 +997,7 @@ func executeProviderChatModel(provider chatModelProvider) engine.ExecutorFunc {
 		// timeout is checked against the deployment's ceiling and the retries
 		// are performed here, so neither may reach the provider's request body.
 		copyPresentOptions(descriptor, options, []string{ModelOptionTimeout, ModelOptionMaxRetries})
-		copyReasoningEffort(descriptor, options)
+		copyWordOptions(descriptor, options)
 		return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 	}
 }
@@ -1233,8 +1273,7 @@ type modelBackend struct {
 	// policy is kept so a model's base URL gets the same pre-flight gate an
 	// HTTP Request node's URL does, before a socket is opened.
 	policy safehttp.Policy
-	// fallbackTimeout is what a model node that names none waits, so a node
-	// saved before the option existed behaves exactly as it did.
+	// fallbackTimeout is what a model node that names none waits.
 	fallbackTimeout time.Duration
 	// timeoutCeiling is the longest this deployment lets one model node wait.
 	timeoutCeiling time.Duration
@@ -1259,7 +1298,7 @@ func newModelBackend(policy safehttp.Policy) modelBackend {
 		// internal address the rest of the product refuses.
 		client:          safehttp.NewClient(modelPolicy),
 		policy:          policy,
-		fallbackTimeout: policy.Timeout,
+		fallbackTimeout: max(policy.Timeout, DefaultModelTimeout),
 		timeoutCeiling:  DefaultModelTimeoutCeiling,
 	}
 }
@@ -1278,6 +1317,7 @@ type resolvedModel struct {
 	frequencyPenalty *float64
 	presencePenalty  *float64
 	reasoningEffort  string
+	responseFormat   string
 	// choose is set on a Model Selector, which is no model itself, and on a
 	// model whose parameters hold expressions: it gives the one that answers an
 	// item (forItem).
@@ -1372,6 +1412,7 @@ func (backend *modelBackend) resolveModel(ctx context.Context, nodeName string, 
 		frequencyPenalty: presentNumber(descriptor, ModelOptionFrequencyPenalty),
 		presencePenalty:  presentNumber(descriptor, ModelOptionPresencePenalty),
 		reasoningEffort:  strings.TrimSpace(textValue(descriptor[ModelOptionReasoningEffort], "")),
+		responseFormat:   textValue(descriptor[ModelOptionResponseFormat], ""),
 	}, nil
 }
 
@@ -1451,7 +1492,7 @@ func (backend *modelBackend) modelTimeout(descriptor map[string]any) (time.Durat
 	milliseconds := numberValue(descriptor[ModelOptionTimeout])
 	if milliseconds <= 0 {
 		if backend.fallbackTimeout > 0 {
-			return backend.fallbackTimeout, nil
+			return min(backend.fallbackTimeout, ceiling), nil
 		}
 		return ceiling, nil
 	}
@@ -2314,6 +2355,14 @@ func (executor *AgentExecutor) httpToolFrom(ir workflow.IRNode, descriptor map[s
 		return nil, fmt.Errorf("node %q: a connected tool has no name", ir.Name)
 	}
 	parameters, _ := descriptor["parameters"].(map[string]any)
+	if _, set := parameters["followRedirects"]; !set {
+		// The tool's default, which the request executor it runs on does not share.
+		parameters = maps.Clone(parameters)
+		if parameters == nil {
+			parameters = map[string]any{}
+		}
+		parameters["followRedirects"] = true
+	}
 	credentials := map[string]string{}
 	if raw, ok := descriptor["credentials"].(map[string]any); ok {
 		for typeID, id := range raw {
@@ -2346,6 +2395,8 @@ type httpRequestTool struct {
 	description string
 	node        workflow.IRNode
 	request     engine.Request
+	// item is the agent's input item this call answers (bindToolsToItem).
+	item workflow.Item
 }
 
 func (tool *httpRequestTool) Definition() ai.ToolDefinition {
@@ -2357,6 +2408,10 @@ func (tool *httpRequestTool) Definition() ai.ToolDefinition {
 			Description: tool.description,
 			Parameters:  ai.FromAISchema(calls),
 		}
+	}
+	if readsAgentItem(tool.node.Parameters) {
+		// Nothing in the request reads what the model would send.
+		return ai.ToolDefinition{Name: tool.name, Description: tool.description, Parameters: ai.FromAISchema(nil)}
 	}
 	return ai.ToolDefinition{
 		Name:        tool.name,
@@ -2375,7 +2430,8 @@ func (tool *httpRequestTool) Definition() ai.ToolDefinition {
 
 // Invoke runs the configured HTTP request with the model's arguments exposed
 // as the item, so `{{ $json.city }}` in the URL resolves from what the model
-// supplied. It returns the whole response, not the first item of it.
+// supplied, or with the agent's item when the tool is set to read that
+// (toolCallItem). It returns the whole response, not the first item of it.
 func (tool *httpRequestTool) Invoke(ctx context.Context, arguments json.RawMessage) (string, error) {
 	argsMap := map[string]any{}
 	item := workflow.Item{JSON: map[string]any{}}
@@ -2407,6 +2463,7 @@ func (tool *httpRequestTool) Invoke(ctx context.Context, arguments json.RawMessa
 	// schema after the first call.
 	node := tool.node
 	node.Parameters = parameters
+	item = toolCallItem(tool.node.Parameters, tool.item, item.JSON)
 
 	output, err := tool.executor.execute(ctx, node, workflow.NodeInput{"main": {item}}, tool.request,
 		&toolFromAICall{arguments: fromAI, template: tool.node.Parameters})
@@ -2544,6 +2601,50 @@ func toolNameProperty() node.PropertyDefinition {
 	}
 }
 
+// ToolItemSourceKey is the parameter that says what `$json` is in a tool's
+// expressions. Unset, as it is in every document saved before it existed, it is
+// what the model sent.
+const (
+	// ToolItemSourceKey and ToolItemSourceAgent are what the n8n importer
+	// writes on the tools it makes.
+	ToolItemSourceKey   = "jsonSource"
+	ToolItemSourceAgent = "agentItem"
+
+	toolItemSourceModel = "model"
+)
+
+// toolItemSourceProperty lets a tool's expressions read the item the agent is
+// answering, which is what `$json` means in every n8n tool.
+func toolItemSourceProperty() node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: ToolItemSourceKey, Label: "$json in this tool is", Kind: node.PropertyOptions, Default: toolItemSourceModel,
+		Options: []node.PropertyOption{
+			{Label: "What the model sends", Value: toolItemSourceModel},
+			{Label: "The item the agent is answering", Value: ToolItemSourceAgent},
+		},
+		Description: "What {{ $json… }} reads in this tool's fields. A tool imported from n8n reads the agent's item, as it did there. " +
+			"{{ $fromAI('name', 'what it is') }} is a value from the model either way.",
+	}
+}
+
+// readsAgentItem says whether a tool's `$json` is the agent's item.
+func readsAgentItem(parameters map[string]any) bool {
+	return textValue(parameters[ToolItemSourceKey], "") == ToolItemSourceAgent
+}
+
+// toolCallItem is the item a tool's expressions are resolved for: the agent's
+// own, or one that holds what the model sent and comes from the agent's, so
+// that `$('Name').item` finds the same item in both.
+func toolCallItem(parameters map[string]any, agentItem workflow.Item, arguments map[string]any) workflow.Item {
+	if !readsAgentItem(parameters) {
+		return workflow.Item{JSON: arguments, Binary: agentItem.Binary, Paired: agentItem.Paired}
+	}
+	if agentItem.JSON == nil {
+		agentItem.JSON = map[string]any{}
+	}
+	return agentItem
+}
+
 // toolDescriptionProperty is the model-facing description every tool
 // requires: without it the model cannot know when to call the tool.
 func toolDescriptionProperty() node.PropertyDefinition {
@@ -2619,7 +2720,7 @@ func calculatorNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "expression", Label: "Expression", Kind: node.PropertyString, Required: true,
-				Description: "The arithmetic to evaluate, for example (19 - 32) * 5 / 9. Supports expressions; the incoming item is available as $json.",
+				Description: "The arithmetic to evaluate, for example round((19 - 32) * 5 / 9, 1). Operators + - * / % ^, pi and e, and abs, ceil, floor, round, sqrt, exp, log, log10, pow, min, max, sin, cos and tan. Supports expressions; the incoming item is available as $json.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -2927,15 +3028,20 @@ func (parser *calcParser) parsePrimary() (float64, error) {
 		nameStart := parser.pos
 		for parser.pos < len(parser.input) {
 			char := parser.input[parser.pos]
-			if char < 'a' || char > 'z' {
-				if char < 'A' || char > 'Z' {
-					break
-				}
+			letter := (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z')
+			if !letter && (parser.pos == nameStart || char < '0' || char > '9') {
+				break
 			}
 			parser.pos++
 		}
-		if name := parser.input[nameStart:parser.pos]; name != "" {
-			if constant, ok := calcConstants[strings.ToLower(name)]; ok {
+		written := parser.input[nameStart:parser.pos]
+		name := strings.ToLower(written)
+		if name != "" {
+			parser.skipSpaces()
+			if parser.pos < len(parser.input) && parser.input[parser.pos] == '(' {
+				return parser.parseCall(written, name)
+			}
+			if constant, ok := calcConstants[name]; ok {
 				return constant, nil
 			}
 		}
@@ -2946,6 +3052,107 @@ func (parser *calcParser) parsePrimary() (float64, error) {
 		return 0, fmt.Errorf("invalid number %q", parser.input[start:parser.pos])
 	}
 	return value, nil
+}
+
+// calcFunction is one function the calculator evaluates: how many arguments it
+// takes (most is -1 for any number) and what it does with them.
+type calcFunction struct {
+	least, most int
+	apply       func(arguments []float64) float64
+}
+
+// calcFunctions are the functions a model reaches for in arithmetic, under
+// the names mathjs (which n8n's Calculator tool runs) gives them. An agent
+// that wrote floor(35/20) was refused and had to guess the rest.
+var calcFunctions = map[string]calcFunction{
+	"abs":   {1, 1, func(a []float64) float64 { return math.Abs(a[0]) }},
+	"ceil":  {1, 1, func(a []float64) float64 { return math.Ceil(a[0]) }},
+	"floor": {1, 1, func(a []float64) float64 { return math.Floor(a[0]) }},
+	"round": {1, 2, calcRound},
+	"sqrt":  {1, 1, func(a []float64) float64 { return math.Sqrt(a[0]) }},
+	"exp":   {1, 1, func(a []float64) float64 { return math.Exp(a[0]) }},
+	"log":   {1, 1, func(a []float64) float64 { return math.Log(a[0]) }},
+	"log10": {1, 1, func(a []float64) float64 { return math.Log10(a[0]) }},
+	"pow":   {2, 2, func(a []float64) float64 { return math.Pow(a[0], a[1]) }},
+	"min":   {1, -1, func(a []float64) float64 { return slices.Min(a) }},
+	"max":   {1, -1, func(a []float64) float64 { return slices.Max(a) }},
+	"sin":   {1, 1, func(a []float64) float64 { return math.Sin(a[0]) }},
+	"cos":   {1, 1, func(a []float64) float64 { return math.Cos(a[0]) }},
+	"tan":   {1, 1, func(a []float64) float64 { return math.Tan(a[0]) }},
+}
+
+// calcFunctionNames lists calcFunctions for a message, in a stable order.
+func calcFunctionNames() string {
+	names := slices.Sorted(maps.Keys(calcFunctions))
+	return strings.Join(names, ", ")
+}
+
+// calcRound rounds to whole numbers, or to as many decimals as the second
+// argument says. The scaled value is settled to nine decimals first, so
+// round(2.345, 2) is 2.35 as written rather than 2.34 as 2.345 is stored.
+func calcRound(arguments []float64) float64 {
+	if len(arguments) == 1 {
+		return math.Round(arguments[0])
+	}
+	scale := math.Pow(10, math.Trunc(arguments[1]))
+	settled, _ := strconv.ParseFloat(strconv.FormatFloat(arguments[0]*scale, 'f', 9, 64), 64)
+	return math.Round(settled) / scale
+}
+
+// parseCall evaluates a function call whose name has been read and whose
+// opening bracket is next.
+func (parser *calcParser) parseCall(written, name string) (float64, error) {
+	function, known := calcFunctions[name]
+	if !known {
+		return 0, fmt.Errorf("%q is not a function this calculator knows; it knows %s, and the constants pi and e", written, calcFunctionNames())
+	}
+	parser.pos++ // the opening bracket
+	var arguments []float64
+	parser.skipSpaces()
+	if parser.pos < len(parser.input) && parser.input[parser.pos] == ')' {
+		parser.pos++
+	} else {
+		for {
+			value, err := parser.parseSum()
+			if err != nil {
+				return 0, err
+			}
+			arguments = append(arguments, value)
+			parser.skipSpaces()
+			if parser.pos >= len(parser.input) {
+				return 0, fmt.Errorf("missing closing parenthesis")
+			}
+			if parser.input[parser.pos] == ',' {
+				parser.pos++
+				continue
+			}
+			if parser.input[parser.pos] != ')' {
+				return 0, fmt.Errorf("unexpected %q at offset %d", parser.input[parser.pos:], parser.pos)
+			}
+			parser.pos++
+			break
+		}
+	}
+	switch {
+	case function.least == function.most && len(arguments) != function.least:
+		return 0, fmt.Errorf("%s takes %d argument%s, not %d", name, function.least, plural(function.least), len(arguments))
+	case len(arguments) < function.least:
+		return 0, fmt.Errorf("%s takes at least %d argument%s", name, function.least, plural(function.least))
+	case function.most >= 0 && len(arguments) > function.most:
+		return 0, fmt.Errorf("%s takes at most %d arguments, not %d", name, function.most, len(arguments))
+	}
+	result := function.apply(arguments)
+	if math.IsNaN(result) || math.IsInf(result, 0) {
+		return 0, fmt.Errorf("the result of %s is out of range", name)
+	}
+	return result, nil
+}
+
+func plural(count int) string {
+	if count == 1 {
+		return ""
+	}
+	return "s"
 }
 
 // workflowToolNode exposes another workflow of the same tenant as an agent
@@ -2998,6 +3205,7 @@ func workflowToolNode() node.Definition {
 					"A field you leave out stays the model's. Plain JSON written in this property by an earlier version still works: " +
 					"each key in it is fixed.",
 			},
+			toolItemSourceProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WorkflowToolExecutorID,
@@ -3049,6 +3257,10 @@ type workflowTool struct {
 	nodeName  string
 	agentNode string
 	request   engine.Request
+	// item is the agent's input item this call answers and itemIndex its
+	// place (bindToolsToItem).
+	item      workflow.Item
+	itemIndex int
 }
 
 // Definition offers the model the target's declared inputs and any $fromAI
@@ -3229,7 +3441,7 @@ func (tool *workflowTool) Invoke(ctx context.Context, arguments json.RawMessage)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
-	scope := expressionContext(item, nil, tool.request, 0)
+	scope := expressionContext(toolCallItem(tool.parameters, tool.item, item.JSON), nil, tool.request, tool.itemIndex)
 	scope.FromAIArguments = fromAI
 	target, err := workflowToolTarget(tool.agentNode, tool.rawWorkflow, parameters, scope)
 	if err != nil {
@@ -3386,6 +3598,10 @@ type calculatorTool struct {
 	nodeName    string
 	agentNode   string
 	request     engine.Request
+	// item is the agent's input item this call answers and itemIndex its
+	// place (bindToolsToItem).
+	item      workflow.Item
+	itemIndex int
 }
 
 func (tool *calculatorTool) Definition() ai.ToolDefinition {
@@ -3400,7 +3616,7 @@ func (tool *calculatorTool) Definition() ai.ToolDefinition {
 			"properties": map[string]any{
 				"expression": map[string]any{
 					"type":        "string",
-					"description": "The arithmetic to evaluate, for example (19 - 32) * 5 / 9.",
+					"description": "The arithmetic to evaluate, for example floor((19 - 32) * 5 / 9). Operators + - * / % ^, the constants pi and e, and the functions " + calcFunctionNames() + ". Numbers only: no dates or text.",
 				},
 			},
 			"required": []string{"expression"},
@@ -3425,7 +3641,7 @@ func (tool *calculatorTool) Invoke(ctx context.Context, arguments json.RawMessag
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
-	scope := expressionContext(item, nil, tool.request, 0)
+	scope := expressionContext(toolCallItem(tool.parameters, tool.item, item.JSON), nil, tool.request, tool.itemIndex)
 	scope.FromAIArguments = fromAI
 	resolved, err := expression.Resolve(parameters, scope)
 	if err != nil {

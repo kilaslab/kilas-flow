@@ -189,6 +189,45 @@ func TestAirtableCreateMapsColumnsByHandWithExpressionsAndTypes(t *testing.T) {
 	}
 }
 
+// A phone number that arrived as a number, a linked record's ID and a file's
+// address are what people map, and without typecast Airtable refuses each in
+// that form. What it takes stays as it is: the types are from when the node was
+// set up, and the column may have changed since.
+func TestAirtableSendsARefusedValueInTheFormOfItsColumn(t *testing.T) {
+	t.Parallel()
+	harness := newAirtableHarness(t)
+	schema, value := []any{}, map[string]any{}
+	for name, kind := range map[string]string{"Text phone": "string", "List company": "array", "List files": "array", "List tags": "array", "Changed": "string"} {
+		schema = append(schema, map[string]any{"id": name, "type": kind})
+		value[name] = "={{ $json['" + name + "'] }}"
+	}
+	columns := map[string]any{"mappingMode": "defineBelow", "value": value, "matchingColumns": []any{}, "schema": schema}
+	row := map[string]any{"Text phone": 628123456789.0, "List company": "recAAAAAAAAAAAAAA, recBBBBBBBBBBBBBB", "List files": "https://x.test/a.pdf", "List tags": "red", "Changed": "5"}
+	bad := map[string]any{"Text phone": "1", "List company": "recAAAAAAAAAAAAAA", "List files": "https://x.test/b.pdf", "List tags": "BAD", "Changed": "BAD"}
+	output, err := harness.run(airtableParameters("create", map[string]any{"columns": columns}), itemsOf(row, bad), true)
+	var outcomes engine.ItemOutcomes
+	if !errors.As(err, &outcomes) || outcomes[0].Err != nil || outcomes[1].Err == nil || !strings.Contains(outcomes[1].Err.Error(), "Changed") {
+		t.Fatalf("Execute() = %v, %v, want the first item written and the second refused for its own value", output, err)
+	}
+	want := map[string]any{
+		"Text phone": "628123456789", "List company": []any{"recAAAAAAAAAAAAAA", "recBBBBBBBBBBBBBB"},
+		"List files": []any{map[string]any{"url": "https://x.test/a.pdf"}}, "List tags": []any{"red"}, "Changed": "5",
+	}
+	if got := outcomes[0].Items[0].JSON["fields"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("fields = %#v, want %#v", got, want)
+	}
+
+	if _, err := harness.run(airtableParameters("create", map[string]any{"columns": map[string]any{
+		"mappingMode": "defineBelow", "value": map[string]any{"Changed": "={{ 5 }}"}, "matchingColumns": []any{}, "schema": schema,
+	}}), itemsOf(row), false); err != nil {
+		t.Fatal(err)
+	}
+	calls := harness.fake.received()
+	if got := fieldsOf(calls[len(calls)-1].records()[0]); got["Changed"] != 5.0 {
+		t.Errorf("fields = %#v, want the number that the column takes", got)
+	}
+}
+
 func TestAirtableSearchFollowsTheOffsetAcrossPages(t *testing.T) {
 	t.Parallel()
 	harness := newAirtableHarness(t)
@@ -598,6 +637,7 @@ func TestAirtableRefusesABadBaseOrTable(t *testing.T) {
 		{"not a base ID", airtableLocator("id", "Sales"), airtableLocator("id", "Contacts"), `the base "Sales" is not a base ID`, false},
 		{"empty base", airtableLocator("id", ""), airtableLocator("id", "Contacts"), "the base is not set", false},
 		{"table link without an ID", airtableLocator("id", fakeAirtableBase), airtableLocator("url", "https://airtable.com/"+fakeAirtableBase), "holds no table ID", false},
+		{"a table above", airtableLocator("id", fakeAirtableBase), airtableLocator("id", ".."), `".." is not a table`, false},
 		{"unknown table", airtableLocator("id", fakeAirtableBase), airtableLocator("id", "Nope"), "Airtable answered 404 TABLE_NOT_FOUND to search records: Could not find table Nope", true},
 	} {
 		before := len(harness.fake.received())

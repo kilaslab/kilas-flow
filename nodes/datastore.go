@@ -1974,6 +1974,8 @@ type datastoreTool struct {
 	// substitutes the model's $fromAI arguments into. Never written to.
 	parameters map[string]any
 	request    engine.Request
+	// item is the agent's input item this call answers (bindToolsToItem).
+	item workflow.Item
 }
 
 // writes reports whether the tool performs a write rather than the read.
@@ -2364,7 +2366,7 @@ func (tool *datastoreTool) invokeWrite(ctx context.Context, arguments json.RawMe
 		},
 	}
 	executor := &DatastoreExecutor{store: tool.store, fromAIArguments: fromAI, authored: tool.parameters}
-	output, err := executor.Execute(ctx, node, workflow.NodeInput{"main": {{JSON: item}}}, tool.request)
+	output, err := executor.Execute(ctx, node, workflow.NodeInput{"main": {{JSON: item, Paired: tool.item.Paired}}}, tool.request)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}

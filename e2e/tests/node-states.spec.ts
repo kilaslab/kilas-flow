@@ -506,6 +506,9 @@ test('a step runs alone on the last run’s data, P pins that data, and the edit
 	await expect(node(page, 'after')).toBeVisible();
 	const revision = async () => (await (await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}`)).json()).latestVersion.id;
 	const saved = await revision();
+	// The editor saves by itself once edits pause. This is about a canvas that
+	// is not saved yet, so here no save gets through.
+	await page.route('**/api/v1/workflows/*', (route) => (route.request().method() === 'PUT' ? route.abort() : route.fallback()));
 
 	await execute(page);
 	await expect(runState(canvas(page), 'after')).toHaveAttribute('data-run-state', 'success');

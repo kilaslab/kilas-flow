@@ -278,13 +278,33 @@ func Validate(expression string) error {
 //
 // It is exported so tests drive it directly with a controllable clock rather
 // than waiting on wall-clock sleeps.
+//
+// It claims again for as long as a tenant had more due than one claim takes, so that
+// every tenant has its turn between two claims of one that has thousands.
 func (service *Service) Tick(ctx context.Context) (int, error) {
-	due, err := service.schedules.ClaimDue(ctx, service.clock.Now(), Next)
-	if err != nil {
-		return 0, err
+	total := 0
+	for {
+		queued, more, err := service.claim(ctx)
+		total += queued
+		if err != nil || !more || ctx.Err() != nil {
+			return total, err
+		}
 	}
-	queued := 0
+}
+
+// claim queues what one claim takes, and reports whether a tenant may have more due.
+func (service *Service) claim(ctx context.Context) (queued int, more bool, err error) {
+	due, err := service.schedules.ClaimDue(ctx, service.clock.Now(), Next)
+	if err != nil && len(due) == 0 {
+		return 0, false, err
+	}
+	if err != nil {
+		service.logger.Error("schedules that could not be counted on", "error", err)
+	}
+	ofTenant := map[string]int{}
 	for _, item := range due {
+		ofTenant[item.Schedule.TenantID]++
+		more = more || ofTenant[item.Schedule.TenantID] == repository.SchedulesPerClaim
 		if item.WorkflowVersionID == "" {
 			service.logger.Warn("scheduled workflow has no active revision", "schedule", item.Schedule.ID)
 			continue
@@ -303,7 +323,7 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 		}
 		payload, err := json.Marshal(TriggerItem(item.Schedule.ID, dueAt, zone))
 		if err != nil {
-			return queued, fmt.Errorf("encode schedule payload: %w", err)
+			return queued, false, fmt.Errorf("encode schedule payload: %w", err)
 		}
 		if err := panics.Catch(service.logger, "queueing a scheduled run", func() error {
 			return service.queue(ctx, item.Schedule.TenantID, item.Schedule.WorkflowID, item.WorkflowVersionID, item.Schedule.NodeID, payload)
@@ -320,7 +340,7 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 		}
 		queued++
 	}
-	return queued, nil
+	return queued, more, nil
 }
 
 // Start runs Tick on an interval until the context is cancelled.

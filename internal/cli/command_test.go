@@ -215,6 +215,7 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"workflow get":                 "get-workflow",
 		"workflow create":              "create-workflow",
 		"workflow import":              "import-workflow",
+		"workflow import-all":          "import-workflows",
 		"workflow validate":            "validate-workflow-document",
 		"workflow duplicate":           "duplicate-workflow",
 		"workflow versions":            "list-workflow-versions",

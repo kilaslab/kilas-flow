@@ -291,6 +291,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Polling triggers follow their Poll times.** Daily, weekly, monthly and custom ones polled
   every minute. Choose *Every minute* to keep that. *Every X* without a unit now means hours. A
   time that cannot run is refused at the next activation.
+- [ ] **A Schedule trigger set to every 2 weeks or more leaves the weeks between out.** It started
+  every week. It counts from the last week it ran in. If an IF step after it skips every other week,
+  take that step out.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
@@ -306,6 +309,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
 - [ ] **A webhook's *Response headers* go with every answer**, also that of the last step or of a Respond
   to Webhook node, whose own headers win. They used to go only with an immediate answer.
+- [ ] **A trigger refuses access settings it cannot read.** *Authentication*, *IP allow-list* or
+  *Allowed origins* as an expression used to count as not set. Such a workflow cannot be activated
+  now, and one that is active answers `500`. Choose a fixed value.
+- [ ] **Some headers of a workflow's answer are left out**, such as `Strict-Transport-Security`. [Which
+  ones](/concepts/webhooks/#one-header-several-times). Set them on your proxy.
 - [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
   whose steps only read can be [missing from the history](/concepts/execution-model/#when-a-run-is-saved). A signed delivery, or one with an ID of its own,
   is queued first as before.
@@ -488,6 +496,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
+- [ ] **A browser page on another site or port gets `403`** when it changes something with the
+  dashboard's session, or on a server without a sign-in. Use an API key there.
 - [ ] **A run's input must be a JSON object.** Text, a number or a list answers `422`.
 - [ ] **A schedule's `cron` can begin with its time zone**: `TZ=Asia/Jakarta 0 9 * * *`. You can send it back
   as it is. Take the zone off before you split it.
@@ -545,6 +555,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
 | `000074_workflow_staging` | Adds columns to `workflows`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` and `execution_plans` for the [staging side of an API](/concepts/api-endpoints/#staging). Everything you have stays production. |

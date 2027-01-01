@@ -354,6 +354,27 @@
 						{/if}
 					</div>
 				</div>
+			{:else if waiting.kind === 'form' || waiting.kind === 'chat'}
+				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4" data-testid={`waiting-${waiting.kind}`}>
+					<h2 class="text-sm font-medium">{waiting.kind === 'form' ? m.executions_waiting_form() : m.executions_waiting_chat()}</h2>
+					{#if waiting.kind === 'chat' && waiting.question}
+						<p class="mt-2 max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm">{waiting.question}</p>
+					{/if}
+					<p class="mt-1 text-xs leading-5 text-muted-foreground">
+						{waiting.kind === 'form' ? m.executions_waiting_form_body() : m.executions_waiting_chat_body()}
+						{#if waiting.resumeAt}{m.executions_waiting_until({ time: formatTimestamp(waiting.resumeAt) })}.{/if}
+					</p>
+					<div class="mt-3 flex flex-wrap gap-2">
+						{#if waiting.kind === 'form'}
+							<Button href={waiting.url} target="_blank" rel="noopener">{m.executions_open_form()}</Button>
+						{/if}
+						{#if stoppable}
+							<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
+								{stopping ? m.executions_stopping() : m.executions_stop_waiting()}
+							</Button>
+						{/if}
+					</div>
+				</div>
 			{:else}
 				<div class="rounded-xl border border-border bg-muted/40 p-4">
 					<h2 class="text-sm font-medium">
@@ -363,6 +384,9 @@
 						{waiting.kind === 'timer' ? m.executions_waiting_until_body() : m.executions_waiting_resumes_body()}
 						{#if stoppable}{m.executions_waiting_cancel_note()}{/if}
 					</p>
+					{#if waiting.kind === 'call' && waiting.url}
+						<code class="mt-2 block rounded-lg border border-border bg-background px-2 py-1 font-mono text-xs leading-5 break-all select-all" data-testid="waiting-url">{waiting.url}</code>
+					{/if}
 					{#if stoppable}
 						<Button class="mt-3" variant="outline" onclick={() => void stop()} disabled={stopping}>
 							{stopping ? m.executions_stopping() : m.executions_stop_waiting()}

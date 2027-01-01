@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // The n8n OpenAI node's media operations: drawing a picture, speaking a text,
@@ -78,6 +79,21 @@ func openAiAppToKilas(node Node) (map[string]any, []Unsupported) {
 		converted, issues = openAiSpeechToKilas(node)
 	case "audio/transcribe", "audio/translate":
 		converted, issues = openAiSpeechRecognitionToKilas(node)
+	case "image/analyze":
+		converted, issues = appModelToKilas(node, false)
+		if input := stringParameter(node.Parameters, "inputType"); input == "" || input == "url" {
+			// n8n leaves its default, which is the address, out of the file.
+			if addresses := node.Parameters["imageUrls"]; strings.TrimSpace(textOf(addresses)) != "" {
+				converted["imageUrls"] = fromN8NValue(addresses)
+			}
+		}
+	case "text/message":
+		converted, issues = appModelToKilas(node, false)
+		// The steps after it read the answer where n8n's node puts it.
+		converted[nodes.AppAnswerKey] = nodes.AppAnswerMessage
+		if node.Parameters["simplify"] == false {
+			converted[nodes.AppAnswerKey] = nodes.AppAnswerChoices
+		}
 	default:
 		converted, issues = appModelToKilas(node, false)
 	}

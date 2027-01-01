@@ -257,6 +257,17 @@ describe('LiveRunFold counts', () => {
 });
 
 describe('RunLog', () => {
+	it('offers the page a waiting run is answered on, a form as well as a question', () => {
+		const log = new RunLog();
+		const waiting = (fields: object) => ({ id: 'exec_1', status: 'waiting', ...fields }) as unknown as ExecutionResource;
+		log.watch(waiting({ resumeUrl: '/form-waiting/tok' }));
+		expect(log.asking).toEqual({ url: '/form-waiting/tok' });
+		log.watch(waiting({ waitingQuestion: 'Refund?', resumeUrl: '/form-waiting/tok' }));
+		expect(log.asking).toEqual({ question: 'Refund?', url: '/form-waiting/tok' });
+		log.watch(waiting({ resumeUrl: '/resume/tok' }));
+		expect(log.asking).toBeNull();
+	});
+
 	it('lists the run as its events arrive', () => {
 		const log = new RunLog();
 		log.apply(event('node.started', 'chat', '2026-12-21T10:00:00.000Z'));

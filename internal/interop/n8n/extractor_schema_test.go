@@ -34,7 +34,12 @@ func extractorParameters(t *testing.T, mode, field, document string) string {
 // that list, in the order its author wrote.
 func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
 	t.Parallel()
-	row := func(name, kind string) map[string]any { return map[string]any{"name": name, "type": kind} }
+	row := func(name, kind string) map[string]any {
+		return map[string]any{"name": name, "type": kind, "required": true}
+	}
+	optional := func(name, kind string) map[string]any {
+		return map[string]any{"name": name, "type": kind, "required": false}
+	}
 	described := row("total", "number")
 	described["description"] = "with tax"
 	for name, test := range map[string]struct {
@@ -44,12 +49,12 @@ func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
 		lossy                 string
 	}{
 		"example":                    {1.2, "fromJson", "jsonSchemaExample", `{"name":"Ada","age":36,"active":true}`, []any{row("name", "string"), row("age", "number"), row("active", "boolean")}, ""},
-		"example, all were optional": {1.1, "fromJson", "jsonSchemaExample", `{"name":"Ada"}`, []any{row("name", "string")}, "leave out"},
+		"example, all were optional": {1.1, "fromJson", "jsonSchemaExample", `{"name":"Ada"}`, []any{optional("name", "string")}, ""},
 		"example under the mark":     {1.2, "fromJson", "jsonSchemaExample", `={"name":"Ada"}`, []any{row("name", "string")}, ""},
 		"schema": {1.2, "manual", "inputSchema", `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"total":{"type":"number","description":"with tax"},"id":{"type":"string"}},"required":["id","total"],"additionalProperties":false}`,
 			[]any{described, row("id", "string")}, ""},
 		"schema with an optional property": {1.2, "manual", "inputSchema", `{"type":"object","properties":{"id":{"type":"string"},"paid":{"type":"boolean"}},"required":["id"]}`,
-			[]any{row("id", "string"), row("paid", "boolean")}, "leave out"},
+			[]any{row("id", "string"), optional("paid", "boolean")}, ""},
 		"schema that describes the answer": {1.2, "manual", "inputSchema", `{"type":"object","description":"One invoice","properties":{"id":{"type":"string"}},"required":["id"]}`,
 			[]any{row("id", "string")}, "system prompt"},
 	} {
@@ -75,41 +80,29 @@ func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
 }
 
 // n8n leaves an attribute's Required out of the file while it is off, so a row
-// that says nothing about it is an optional one. Here every attribute is
-// required, and an export says so.
-func TestAnExtractorsOptionalAttributesAreReported(t *testing.T) {
+// that says nothing about it is an optional one, here and on the way back.
+func TestAnExtractorsOptionalAttributesStayOptional(t *testing.T) {
 	t.Parallel()
 	imported, own := importOne(t, extractorType, 1.2, `{"text":"x","attributes":{"attributes":[
 	  {"name":"id","required":true},{"name":"paid","type":"boolean"},{"name":"note","required":false}]}}`)
-	if len(own.Unsupported) != 1 || own.Unsupported[0].Severity != n8n.SeverityLossy || own.Unsupported[0].Field != "attributes.attributes[1].required" ||
-		!strings.Contains(own.Unsupported[0].Reason, `"paid"`) || !strings.Contains(own.Unsupported[0].Reason, `"note"`) ||
-		strings.Contains(own.Unsupported[0].Reason, `"id"`) {
-		t.Errorf("issues = %+v, want one lossy one that names paid and note", own.Unsupported)
+	if len(own.Unsupported) != 0 {
+		t.Errorf("issues = %+v, want none", own.Unsupported)
 	}
+	// A row written here before the choice existed is required.
+	held := imported.Parameters["attributes"].(map[string]any)
+	held["values"] = append(held["values"].([]any), map[string]any{"name": "old"})
 	exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{imported}}, registry(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, _ := exportedNode(t, exported.Document, imported.Name).Parameters["attributes"].(map[string]any)
-	rows, _ := held["attributes"].([]any)
-	if len(rows) != 3 {
-		t.Fatalf("attributes = %#v, want three rows", held)
-	}
-	// The note is about that setting alone: an expression lost beside it, or a
-	// date, still has a line of its own.
-	_, own = importOne(t, extractorType, 1.2, `{"text":"x","attributes":{"attributes":[{"name":"day","type":"date"},{"name":"={{ $json.n }}"}]}}`)
-	fields := map[string]n8n.IssueSeverity{}
-	for _, issue := range own.Unsupported {
-		fields[issue.Field] = issue.Severity
-	}
-	want := map[string]n8n.IssueSeverity{"attributes.attributes[0].type": n8n.SeverityLossy, "attributes.attributes[0].required": n8n.SeverityLossy, "attributes.attributes[1].name": n8n.SeverityBlocking}
-	if !reflect.DeepEqual(fields, want) {
-		t.Errorf("issues = %+v, want one on each of %v", own.Unsupported, want)
-	}
+	written, _ := exportedNode(t, exported.Document, imported.Name).Parameters["attributes"].(map[string]any)
+	rows, _ := written["attributes"].([]any)
+	required := map[string]any{}
 	for _, row := range rows {
-		if row.(map[string]any)["required"] != true {
-			t.Errorf("row = %#v, want it required, as it is here", row)
-		}
+		required[row.(map[string]any)["name"].(string)] = row.(map[string]any)["required"]
+	}
+	if want := map[string]any{"id": true, "paid": false, "note": false, "old": true}; !reflect.DeepEqual(required, want) {
+		t.Errorf("required = %v, want %v", required, want)
 	}
 }
 
@@ -160,7 +153,7 @@ func TestCategoriesAndAttributesAreFixedValues(t *testing.T) {
 	}{
 		"category":    {classifierType, `{"inputText":"x","categories":{"categories":[{"category":"={{ 'sales' }}","description":"=asks a price"},{"category":"={{ $json.c }}"}]}}`, "categories.categories[1].category", "categories", map[string]any{"category": "sales", "description": "asks a price"}},
 		"description": {classifierType, `{"inputText":"x","categories":{"categories":[{"category":"=sales"},{"category":"b","description":"={{ $json.d }}"}]}}`, "categories.categories[1].description", "categories", map[string]any{"category": "sales"}},
-		"attribute":   {extractorType, `{"text":"x","attributes":{"attributes":[{"name":"=city","type":"string","required":true},{"name":"={{ $json.n }}","required":true}]}}`, "attributes.attributes[1].name", "attributes", map[string]any{"name": "city", "type": "string"}},
+		"attribute":   {extractorType, `{"text":"x","attributes":{"attributes":[{"name":"=city","type":"string","required":true},{"name":"={{ $json.n }}","required":true}]}}`, "attributes.attributes[1].name", "attributes", map[string]any{"name": "city", "type": "string", "required": true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

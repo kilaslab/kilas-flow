@@ -899,6 +899,9 @@ type ClaimOf struct {
 	Except []string
 	// NotOf are workflows whose runs are left out.
 	NotOf []string
+	// NotFor are tenants whose queued runs are left out. A run of theirs whose worker
+	// died is not.
+	NotFor []string
 	// Text leaves out those with more bytes than that of input, or of what they go on
 	// with after a wait. 0 is without an end.
 	Text int64
@@ -911,7 +914,7 @@ type ClaimOf struct {
 
 // Any reports whether it is any run.
 func (of ClaimOf) Any() bool {
-	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
+	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && len(of.NotFor) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
 }
 
 func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
@@ -931,6 +934,11 @@ func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
 		query = query.Where("("+lightRun(query)+" OR status = ?)", of.Text, of.Text, string(execution.StatusCancelling))
 	}
 	return query
+}
+
+// notQueued is the tenants whose queued runs are left out, with those of a claim.
+func (of ClaimOf) notQueued(excluded []string) []string {
+	return slices.Concat(excluded, of.NotFor)
 }
 
 // PutBack undoes a claim whose run has not begun: it is queued again, where it was.
@@ -1075,7 +1083,7 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 			// already holds a slot. When every queued row of that tenant is
 			// locked by another claim, the global oldest-first select runs
 			// instead, so a claim never comes back empty while work is waiting.
-			preferred, fair, err := fairClaimTenant(tx, excluded)
+			preferred, fair, err := fairClaimTenant(tx, of.notQueued(excluded))
 			if err != nil {
 				return err
 			}
@@ -1611,7 +1619,8 @@ func (store *GORMExecutionStore) cancel(ctx context.Context, tenant TenantScope,
 			return execution.Record{}, false, err
 		}
 		record, err := store.read(ctx, tenant, executionID, withoutOutput, settledNodeRunColumns...)
-		return record, record.Status == execution.StatusQueued || record.Status == execution.StatusRunning, err
+		// Waiting again: it was answered meanwhile, and got to its next wait.
+		return record, record.Status == execution.StatusQueued || record.Status == execution.StatusRunning || record.Status == execution.StatusWaiting, err
 	case execution.StatusQueued:
 		updates["status"] = string(execution.StatusCancelled)
 		updates["finished_at"] = &now
@@ -2634,6 +2643,7 @@ func ownBytes(text []byte) json.RawMessage {
 // locked row would sit out every other claimer until this transaction ends,
 // and could leave one of them empty-handed with work waiting.
 func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool, of ClaimOf) (executionModel, bool, error) {
+	notQueued := of.notQueued(excluded)
 	first := func(query *gorm.DB) (executionModel, bool, error) {
 		var row candidateRow
 		err := withoutMuchInput(of.scope(query)).First(&row).Error
@@ -2662,9 +2672,9 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 	if fair {
 		tenant = preferred
 	}
-	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, excluded))); err != nil || ok {
+	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, notQueued))); err != nil || ok {
 		if ok && fair && of.Sooner != nil {
-			if sooner, goes, err := soonerThan(queued, tx, excluded, of, beforeHead); err != nil || goes {
+			if sooner, goes, err := soonerThan(queued, tx, notQueued, of, beforeHead); err != nil || goes {
 				return sooner, goes, err
 			}
 		}
@@ -2680,11 +2690,11 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 	// Nothing older is free, so any queued run: the preferred tenant's newer
 	// ones when an expired lease stood before them, then any tenant's.
 	if fair && haveHead {
-		if queued, ok, err := first(claimQueuedQuery(tx, preferred, excluded)); err != nil || ok {
+		if queued, ok, err := first(claimQueuedQuery(tx, preferred, notQueued)); err != nil || ok {
 			return queued, ok, err
 		}
 	}
-	return first(claimQueuedQuery(tx, "", excluded))
+	return first(claimQueuedQuery(tx, "", notQueued))
 }
 
 // claimedInput is how much input is read with the run that a worker claims. A worker

@@ -17,6 +17,7 @@
 	import { formatDuration, runState, statusLabel, type RunState } from '#lib/workflow-editor/execution.js';
 	import { logsColumnLayout } from '#lib/workflow-editor/logs-dock.svelte.js';
 	import { nodeVisual } from '#lib/workflow-editor/node-visual.js';
+	import type { RunAsking } from '#lib/workflow-editor/run-log.svelte.js';
 	import { stepRows, type RunRow, type StepRow } from '#lib/workflow-editor/run-overview.js';
 
 	import AiCallBrowser from './ai-call-browser.svelte';
@@ -66,8 +67,8 @@
 		onSelectNode: (id: string) => void;
 		/** What the AI logs say once a run is over and made no call. */
 		emptyText: string;
-		/** What the run waits for somebody to decide, and the page they do it on. */
-		asking?: { question: string; url?: string } | null;
+		/** What the run waits for somebody to do, and the page they do it on. */
+		asking?: RunAsking | null;
 	} = $props();
 
 	const byId = $derived(new Map(nodes.map((node) => [node.id, node])));
@@ -126,11 +127,11 @@
 		<div class="flex shrink-0 items-start gap-3 border-b border-info/30 bg-(--kf-info-subtle) px-3 py-2" role="status" data-testid="run-question">
 			<Clock aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-(--kf-info)" />
 			<div class="min-w-0 flex-1 text-xs leading-5">
-				<p class="font-medium">{m.executions_waiting_question()}</p>
-				<p class="max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-muted-foreground">{asking.question}</p>
+				<p class="font-medium">{asking.question === undefined ? m.executions_waiting_form() : m.executions_waiting_question()}</p>
+				<p class="max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-muted-foreground">{asking.question ?? m.executions_waiting_form_body()}</p>
 			</div>
 			{#if asking.url}
-				<Button size="xs" href={asking.url} target="_blank" rel="noopener">{m.executions_open_review_page()}</Button>
+				<Button size="xs" href={asking.url} target="_blank" rel="noopener">{asking.question === undefined ? m.executions_open_form() : m.executions_open_review_page()}</Button>
 			{/if}
 		</div>
 	{/if}

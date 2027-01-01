@@ -150,7 +150,7 @@ func drainMail(t *testing.T) (host, port string) {
 // makes, before it reads it. times is how often it has the file, and the largest file
 // that a server with some memory for runs can send follows from it.
 func TestStepsAskForTheFilesTheySend(t *testing.T) {
-	const size = 6 << 20
+	const size, outlook = 6 << 20, 3 << 20
 	contents, random := make([]byte, size), rand.New(rand.NewPCG(1, 2))
 	for index := range contents {
 		contents[index] = byte(random.Uint32())
@@ -233,6 +233,27 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				Parameters: map[string]any{"postAs": "person", "person": "abc123", "text": "hi", "shareMediaCategory": "IMAGE", "binaryPropertyName": "data"}}, workflow.NodeInput{"main": items}, request)
 			return err
 		}},
+		"Outlook, two files": {3.5, []float64{3.5}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			// A message carries 3 MB, so its files are parts of the one that the others send.
+			for index := range items {
+				files := map[string]workflow.BinaryRef{}
+				for _, name := range []string{"a", "b"} {
+					file, err := store.Put(name, "application/pdf", bytes.NewReader(contents[:outlook/2]))
+					if err != nil {
+						return err
+					}
+					files[name] = file
+				}
+				items[index].Binary = files
+			}
+			_, err := nodes.NewMicrosoftOutlookExecutorAt(allowing(google), google.URL).Execute(ctx, chatIR(nodes.MicrosoftOutlookNodeType, nodes.MicrosoftOutlookCredentialType, map[string]any{
+				"resource": "message", "operation": "send", "toRecipients": "b@example.test", "subject": "s", "bodyContent": "t",
+				"additionalFields": map[string]any{"attachments": map[string]any{"attachments": []any{map[string]any{"binaryPropertyName": "a, b"}}}},
+			}), workflow.NodeInput{"main": items}, engine.Request{Binaries: store, Credentials: chatCredentials{"cred": engine.Credential{
+				Name: "Outlook", Type: nodes.MicrosoftOutlookCredentialType, Fields: map[string]string{"access_token": "t"}, AllowedDomains: []string{httptestHost(google.URL)},
+			}}})
+			return err
+		}},
 		"Transcribe audio": {1, []float64{1}, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"}, items, store)
 		}},
@@ -241,12 +262,16 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			files, err := binary.NewFileStore(t.TempDir(), 2*size)
+			size := float64(size)
+			if strings.HasPrefix(name, "Outlook") {
+				size = outlook
+			}
+			files, err := binary.NewFileStore(t.TempDir(), int64(2*size))
 			if err != nil {
 				t.Fatal(err)
 			}
 			store := binary.For(files, "tenant-1", "exec-1")
-			reference, err := store.Put("file.bin", test.mediaType, strings.NewReader(string(contents)))
+			reference, err := store.Put("file.bin", test.mediaType, bytes.NewReader(contents[:int(size)]))
 			if err != nil {
 				t.Fatal(err)
 			}

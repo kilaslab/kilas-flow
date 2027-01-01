@@ -43,7 +43,7 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 124 under `/api/v1` that a
+One thin, typed method per API operation — all 125 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
@@ -66,7 +66,7 @@ the writes that can be retried safely, which take an
 | Host events | `publishEvent`, `listEventSubscriptions` |
 | Tools | `listTools`, `callTool` |
 | Node catalogue | `listNodeTypes`, `nodeIconUrl`, `loadNodePropertyOptions`, `loadNodePropertySchema`, `getExpressionGrammar` |
-| Interop | `importWorkflow`, `convertWorkflowFragment`, `exportWorkflow` |
+| Interop | `importWorkflow`, `importWorkflows`, `convertWorkflowFragment`, `exportWorkflow` |
 | Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `getDatastoreEndpointWorkflow`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `uploadDatastoreFile`, `downloadDatastoreFile`, `clearDatastoreFile`, `datastoreFilter`, `paginateCursor` |
 | Tenants and accounts | `listTenants`, `createTenant`, `getTenant`, `updateTenant`, `deleteTenant`, `listTenantUsers`, `createTenantUser`, `disableTenantUser`, `enableTenantUser`, `setTenantUserPassword`, `createTenantApiKey`, `getTenantUsage` |
 | Embed | `createEmbedSession` |

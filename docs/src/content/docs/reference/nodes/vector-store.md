@@ -24,6 +24,7 @@ Guide: [Vector search](/guides/vector-search/).
 | Tool description<br />`toolDescription` | string<br />What the vector store tool retrieves, written for the model. |
 | Top K<br />`topK` | number, default `4`<br />How many matches a similarity search or retrieve-as-tool call returns. |
 | Rerank results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Top K is how many candidates are reranked. |
+| Results<br />`resultsAs` | options, default `matches`<br />One item per document gives each as document.pageContent and document.metadata, with its score. One of `matches` or `documents`. |
 | Query<br />`query` | string<br />The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | Clear store<br />`clearStore` | boolean, default `false`<br />Empty the collection before an insert writes its documents. |
 | Collection<br />`collection` | string, required<br />The caller-named collection, scoped to this tenant. Insert creates it with the dimension, distance and index type below when it does not exist yet. |

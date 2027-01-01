@@ -131,7 +131,16 @@ func (r *Runtime) math_log1p(call FunctionCall) Value {
 }
 
 func (r *Runtime) math_log10(call FunctionCall) Value {
-	return floatToValue(math.Log10(call.Argument(0).ToFloat()))
+	return floatToValue(log10(call.Argument(0).ToFloat()))
+}
+
+// log10 is Math.log10. math.Log10 is a little off for 1e15.
+func log10(x float64) float64 {
+	log := math.Log10(x)
+	if n := math.Round(log); n != log && math.Abs(n-log) < 1e-9 && math.Pow10(int(n)) == x {
+		return n
+	}
+	return log
 }
 
 func (r *Runtime) math_log2(call FunctionCall) Value {
@@ -197,15 +206,16 @@ func pow(x, y Value) Value {
 			}
 		}
 	}
-	xf := x.ToFloat()
-	yf := y.ToFloat()
-	if math.Abs(xf) == 1 && math.IsInf(yf, 0) {
-		return _NaN
+	return floatToValue(floatPow(x.ToFloat(), y.ToFloat()))
+}
+
+// floatPow is Math.pow. Unlike C, 1 to the power of NaN is NaN, and so are 1 and -1 to the
+// power of an infinity.
+func floatPow(x, y float64) float64 {
+	if math.Abs(x) == 1 && math.IsInf(y, 0) || x == 1 && math.IsNaN(y) {
+		return math.NaN()
 	}
-	if xf == 1 && math.IsNaN(yf) {
-		return _NaN
-	}
-	return floatToValue(math.Pow(xf, yf))
+	return fdPow(x, y)
 }
 
 func (r *Runtime) math_pow(call FunctionCall) Value {

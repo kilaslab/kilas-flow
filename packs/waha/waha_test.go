@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -1064,6 +1065,49 @@ func TestAMediaBearingDeliveryAttachesAReferenceRatherThanBytes(t *testing.T) {
 	}
 	if untyped := output[latest.Trigger.PortIndex("message")][0].Binary["data"]; untyped.MediaType != "audio/ogg" {
 		t.Errorf("reference = %#v, want the type its name says", untyped)
+	}
+}
+
+// A link with http to a server whose credential says https goes over https, or the
+// key would be on the wire in the clear for whoever sent the link.
+func TestMediaIsFetchedTheWayTheCredentialSays(t *testing.T) {
+	t.Parallel()
+
+	var plain, secure atomic.Int32
+	answer := func(calls *atomic.Int32) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { calls.Add(1); _, _ = w.Write([]byte("x")) })
+	}
+	open := httptest.NewServer(answer(&plain))
+	defer open.Close()
+	closed := httptest.NewTLSServer(answer(&secure))
+	defer closed.Close()
+
+	policy := safehttp.DefaultPolicy()
+	policy.AllowPrivateNetworks = true
+	set := install(t, policy)
+	packs := triggerPacks(t)
+	latest := packs[len(packs)-1]
+	executor, _ := set.executors.Lookup(nodepack.TriggerExecutorID)
+	store, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	_, err = executor.Execute(context.Background(),
+		triggerNode(t, set, latest.Version, map[string]any{"path": "waha", "downloadMedia": true}),
+		workflow.NodeInput{}, engine.Request{
+			Input: workflow.Item{JSON: map[string]any{
+				"event":   "message",
+				"payload": map[string]any{"media": map[string]any{"url": open.URL + "/photo.jpg"}},
+			}},
+			Binaries:    binary.For(store, "tenant-a", "exec-1"),
+			Credentials: stubCredential{baseURL: closed.URL},
+		})
+	// The test server's certificate is nobody's, so the download fails there.
+	if err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Errorf("Execute() error = %v, want the other server's certificate refused", err)
+	}
+	if plain.Load() != 0 {
+		t.Error("the key went out without TLS")
 	}
 }
 

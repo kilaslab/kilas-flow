@@ -179,6 +179,8 @@ func postgresV2Node() node.Definition {
 				Kind: node.PropertyNumber, Default: 30,
 			},
 			{Key: "maxRows", Label: "Maximum rows", Kind: node.PropertyNumber, Default: 10000},
+			sqlJSONColumnsProperty("How json, jsonb and array columns come. As text: as the database writes them. " +
+				"As values: objects and lists, so {{ $json.meta.city }} reads inside one."),
 			sqlSortCollection(),
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
@@ -363,6 +365,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			continue
 		}
 		options := readSQLOptions(parameters["options"])
+		options.JSONValues = parameters["jsonColumns"] == SQLJSONColumnsValues
 		if index == 0 {
 			batching = options
 			limits, clamped = executor.ceiling.Apply(sqlnode.Limits{

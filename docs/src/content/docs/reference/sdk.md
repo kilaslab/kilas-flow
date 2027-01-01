@@ -795,6 +795,14 @@ importWorkflow(document: ImportWorkflowInputBody): Promise<ImportedWorkflowResou
 
 Imports an n8n workflow as a KilasFlow draft.
 
+#### `importWorkflows`
+
+```ts
+importWorkflows(input: ImportWorkflowsInputBody): Promise<ImportAllResource>
+```
+
+Imports every workflow of one or more n8n export files in one go, as drafts, with the calls between them connected.
+
 #### `convertWorkflowFragment`
 
 ```ts

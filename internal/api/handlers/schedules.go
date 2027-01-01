@@ -20,6 +20,7 @@ type ScheduleResource struct {
 	WorkflowID string     `json:"workflowId"`
 	NodeID     string     `json:"nodeId,omitempty"`
 	Cron       string     `json:"cron"`
+	EveryWeeks int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
 	Active     bool       `json:"active"`
 	LastRunAt  *time.Time `json:"lastRunAt,omitempty"`
 	NextRunAt  *time.Time `json:"nextRunAt,omitempty"`
@@ -332,9 +333,13 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 // in front of it, which is how a caller writes one. Without it, 09:00 in Jakarta
 // read as 09:00 UTC, and became that when the caller sent the schedule back.
 func scheduleResource(schedule repository.Schedule) ScheduleResource {
+	everyWeeks := 0
+	if schedule.Weeks > 1 {
+		everyWeeks = schedule.Weeks
+	}
 	return ScheduleResource{
 		ID: schedule.ID, WorkflowID: schedule.WorkflowID, NodeID: schedule.NodeID,
-		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Active: schedule.Active,
+		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), EveryWeeks: everyWeeks, Active: schedule.Active,
 		LastRunAt: schedule.LastRunAt, NextRunAt: schedule.NextRunAt,
 		CreatedAt: schedule.CreatedAt, UpdatedAt: schedule.UpdatedAt,
 	}

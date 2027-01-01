@@ -195,8 +195,11 @@ type scheduleModel struct {
 	// Timezone is the IANA zone the cron expression is read in. Empty means
 	// UTC. It is stored beside the expression rather than folded into it as a
 	// TZ= prefix so the user's own cron reads back as they wrote it.
-	Timezone  string `gorm:"not null;size:64;default:''"`
-	Active    bool   `gorm:"not null;default:false"`
+	Timezone string `gorm:"not null;size:64;default:''"`
+	// Weeks is how many weeks lie between the weeks the expression counts in,
+	// and 0 in a row from before the column: see weeksOf.
+	Weeks     int  `gorm:"not null;default:0"`
+	Active    bool `gorm:"not null;default:false"`
 	LastRunAt *time.Time
 	// NextRunAt is indexed because the scheduler's only hot query is "what is
 	// due now".

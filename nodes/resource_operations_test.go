@@ -99,7 +99,7 @@ func TestGmailShowsOnlyWhatAnOperationReads(t *testing.T) {
 			[]string{"resource", "operation", "to", "subject", "message", "emailType", "options"},
 			[]string{"attachmentsUi", "ccList", "bccList", "senderName", "fromAlias", "replyTo"}},
 		{"get many", map[string]any{"resource": "message", "operation": "getAll", "returnAll": true},
-			[]string{"resource", "operation", "simple", "returnAll", "q", "filters", "options"},
+			[]string{"resource", "operation", "simple", "messageFields", "returnAll", "q", "filters", "options"},
 			[]string{"downloadAttachments", "dataPropertyAttachmentsPrefixName"}},
 		{"create a label", map[string]any{"resource": "label", "operation": "create"},
 			[]string{"resource", "operation", "name", "options"},

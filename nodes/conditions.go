@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
@@ -19,9 +20,9 @@ func comparisonContext(item workflow.Item, input workflow.NodeInput, request eng
 }
 
 // filterPasses evaluates a filter whose values were resolved in scope, reading
-// its dates in the same time zone as the expressions did.
-func filterPasses(filter conditions.Filter, scope *expression.Context) (bool, error) {
-	filter.Options.Zone = scope.Location()
+// its dates in the same time zone as the expressions did. A long one stops with ctx.
+func filterPasses(ctx context.Context, filter conditions.Filter, scope *expression.Context) (bool, error) {
+	filter.Options.Zone, filter.Options.Context = scope.Location(), ctx
 	return conditions.Evaluate(filter)
 }
 

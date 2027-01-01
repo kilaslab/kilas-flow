@@ -70,6 +70,7 @@ func TestAScopedKeyIsRefusedActivationOnTheRealSurface(t *testing.T) {
 		reason string
 	}{
 		{http.MethodDelete, "/api/v1/workflows/" + workflowID, nil, "cannot delete a workflow"},
+		{http.MethodPost, "/api/v1/workflows/import-all", map[string]any{}, "cannot import workflows"},
 		{http.MethodPost, "/api/v1/workflows/import", map[string]any{}, "cannot import workflows"},
 		{http.MethodPost, "/api/v1/api-keys", map[string]any{"label": "escalation"}, "cannot use this endpoint"},
 		{http.MethodGet, "/api/v1/tenants", nil, "cannot use this endpoint"},
