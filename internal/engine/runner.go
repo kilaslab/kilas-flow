@@ -2460,7 +2460,9 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			var failedItem workflow.NodeOutput
 			kept := cause
 			if policy.goesOn(cause) {
-				failedItem, kept = state.memory.keepFailed(ctx, itemInput, state.otherEnds(graph, node.ID), func(bool) int64 { return 0 }, func(withInput bool) workflow.NodeOutput {
+				failedItem, kept = state.memory.keepFailed(ctx, itemInput, state.otherEnds(graph, node.ID), func(withInput bool) int64 {
+					return failedItems(node, itemInput[mainPortName], withInput && policy.onError == errorBranch)
+				}, func(withInput bool) workflow.NodeOutput {
 					return workflow.NodeOutput{{errorItem(node, item, cause, withInput && policy.onError == errorBranch)}}
 				})
 			}

@@ -22,6 +22,7 @@ Places that the memory guard of large runs did not see, or saw too late. The wor
 - [x] What an expression may read of an item's files is made when one does: `TestTheFilesOfItemsAreDescribedWhenTheyAreRead`
 - [x] Merge by position counts while it works: `TestWhatANodeMakesOfALittleIsCountedWhileItIsMade`
 - [x] What stands in for failed items is asked for before it is made: `TestWhatFailedItemsTurnIntoIsAskedForFirst`
+- [x] A run that is full goes on past a few failed items and not past thousands, which ended a server of 256 MB with 60,000 rows: `TestAFullRunGoesOnPastAFewFailures`
 - [x] A list of many small rows after a long text grows its JSON once: `TestALongTextGrowsOnce`
 
 # Notes

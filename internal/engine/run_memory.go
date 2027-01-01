@@ -33,6 +33,8 @@ type runMemory struct {
 	measured []measuredItems
 	// items is set while a node is resolved item by item.
 	items *itemRow
+	// unasked is what stands in for failed items that there was no room for.
+	unasked int64
 }
 
 func runMemoryOf(ctx context.Context) *runMemory {
@@ -339,26 +341,30 @@ func (policy retry) goesOn(cause error) bool {
 // may hold all that those had. Where there would never be room for that, they
 // say what went wrong and leave it out. size is what making them takes.
 func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInput, others func() int64, size func(withInput bool) int64, items func(withInput bool) workflow.NodeOutput) (workflow.NodeOutput, error) {
+	var err error
 	for _, withInput := range []bool{true, false} {
 		making, step := memory.step(ctx)
-		err := runmemory.Gather(making, size(withInput))
-		if err == nil {
+		if err = runmemory.Gather(making, size(withInput)); err == nil {
 			output := items(withInput)
 			if err = memory.keep(ctx, input, output, others, step); err == nil {
 				return output, nil
 			}
 		}
 		step.End()
-		if !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy) || !withInput && size(false) > manyErrors {
+		if !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy) {
 			return nil, err
 		}
+	}
+	// A run that is full goes on past a few failures all the same.
+	if memory.unasked += size(false); memory.unasked > mostUnasked {
+		return nil, err
 	}
 	return items(false), nil
 }
 
-// manyErrors is when what stands in for failed items is too much to have without room
-// for it.
-const manyErrors = 1 << 20
+// mostUnasked is what a run may have without room for it, for the items that stand in for
+// failed ones.
+const mostUnasked = 1 << 20
 
 // failedItems is what the items take that errorItem makes of some: a few thousand
 // pictures that could not be read take more than what they failed on.

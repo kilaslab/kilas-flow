@@ -181,3 +181,24 @@ func TestWhatFailedItemsTurnIntoIsAskedForFirst(t *testing.T) {
 		t.Errorf("%v with %d bytes held, want too much data", err, account.Data())
 	}
 }
+
+// A full run goes on past a few failed items, and not past thousands of them.
+func TestAFullRunGoesOnPastAFewFailures(t *testing.T) {
+	pool := runmemory.New(8<<20, true)
+	account := pool.Account()
+	defer account.Close()
+	account.Hold(8 << 20)
+	memory := &runMemory{ctx: t.Context(), account: account}
+	failing := workflow.IRNode{ID: "a", Name: "Read the picture", Definition: workflow.NodeDefinition{Outputs: []workflow.Port{{Name: "main"}}}}
+	input := workflow.NodeInput{mainPortName: {{JSON: map[string]any{"id": 1.0}}}}
+	past, err := 0, error(nil)
+	for ; err == nil && past < 20_000; past++ {
+		_, err = memory.keepFailed(t.Context(), input, nil, func(withInput bool) int64 { return failedItems(failing, input[mainPortName], withInput) },
+			func(withInput bool) workflow.NodeOutput {
+				return toleratedOutput(failing, input, errors.New("no picture"), errorRegular, withInput)
+			})
+	}
+	if past < 100 || past > 2000 || !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy) {
+		t.Errorf("it went on past %d failures and ended with %v", past, err)
+	}
+}
