@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  js-yaml@>=4.0.0 <4.3.3: ^4.3.3
   minimatch@>=7.0.0 <11.0.25: ^11.0.25
 
 importers:
@@ -2007,8 +2008,8 @@ packages:
   js-base64@3.9.11:
     resolution: {integrity: sha512-5reCJYPiIOJl+K3uUO/++s/Rylw+aoMSHur11GZ2vN85gJ0/gYyNxUU6Zi6oKABmrmvJTwpme3Z8pCGLcOVu9A==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   jsesc@3.1.0:
@@ -5035,7 +5036,7 @@ snapshots:
 
   js-base64@3.9.11: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -5515,7 +5516,7 @@ snapshots:
       execa: 9.6.1
       get-tsconfig: 4.14.8
       jiti: 2.7.0
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       json5: 2.2.3
       string-argv: 0.3.2
     optionalDependencies:
