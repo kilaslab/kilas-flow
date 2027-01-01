@@ -417,6 +417,7 @@
         "kilasflow workflow export",
         "kilasflow workflow get",
         "kilasflow workflow import",
+        "kilasflow workflow import-all",
         "kilasflow workflow versions"
       ],
       "operations": [
@@ -424,6 +425,7 @@
         "export-workflow",
         "get-workflow",
         "import-workflow",
+        "import-workflows",
         "list-workflow-versions",
         "workflow-diagnostics"
       ],

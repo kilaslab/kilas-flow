@@ -702,6 +702,52 @@ func TestWorkflowDeactivateAllChangesEveryActiveWorkflow(t *testing.T) {
 	}
 }
 
+// A workflow that calls another is refused until that one is active, whichever
+// the listing names first.
+func TestWorkflowActivateAllComesBackToACaller(t *testing.T) {
+	for name, test := range map[string]struct {
+		broken bool
+		code   int
+		want   string
+	}{
+		"the other follows":       {false, ExitOK, "wf_called\nwf_caller\n"},
+		"the other can't be made": {true, ExitUsage, "wf_caller"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			active := false
+			refuse := func(w http.ResponseWriter, detail string) {
+				jsonBody(http.StatusUnprocessableEntity, `{"status":422,"detail":"`+detail+`"}`)(w, nil)
+			}
+			routes := tenantWideKey()
+			routes[apiPrefix+"/workflows"] = jsonBody(http.StatusOK,
+				"["+workflowSummaryRow("wf_caller", "Orders", false)+","+workflowSummaryRow("wf_called", "Customer", false)+"]")
+			routes[apiPrefix+"/workflows/wf_caller/activate"] = func(w http.ResponseWriter, r *http.Request) {
+				if !active {
+					refuse(w, "activate the other first")
+					return
+				}
+				jsonBody(http.StatusOK, workflowBody)(w, r)
+			}
+			routes[apiPrefix+"/workflows/wf_called/activate"] = func(w http.ResponseWriter, r *http.Request) {
+				if test.broken {
+					refuse(w, "it has no trigger")
+					return
+				}
+				active = true
+				jsonBody(http.StatusOK, workflowBody)(w, r)
+			}
+			srv := stubAPI(t, routes)
+			code, _, stdout, stderr := runCLI(t, Env{
+				Args:   []string{"workflow", "activate", "--all", "--yes", "--url", srv.URL, "--quiet"},
+				Getenv: homeEnv(t.TempDir(), nil),
+			})
+			if code != test.code || !strings.Contains(stdout+stderr, test.want) {
+				t.Errorf("exit = %d, stdout=%q stderr=%q, want exit %d with %q", code, stdout, stderr, test.code, test.want)
+			}
+		})
+	}
+}
+
 // TestWorkflowActivateAllStillNeedsTheConfirmation: the bulk form is the same
 // guarded verb, so a missing --yes sends nothing at all.
 func TestWorkflowActivateAllStillNeedsTheConfirmation(t *testing.T) {

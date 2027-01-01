@@ -5,12 +5,13 @@
 
 	import { message } from '#lib/api/http.js';
 	import { convertWorkflowFragment, importWorkflow } from '#lib/api/generated/interop/interop.js';
-	import type { ConvertedFragmentResource, ImportedWorkflowResource } from '#lib/api/generated/models/index.js';
+	import type { ConvertedFragmentResource, ImportedWorkflowResource, ImportFile } from '#lib/api/generated/models/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { fetchImportText, ImportUrlError, parseImportUrl } from '#lib/dashboard/import-url.js';
+	import { holdsSeveral, importFile } from '#lib/dashboard/import-several.js';
 	import { unwrapTemplate } from '#lib/dashboard/template-envelope.js';
 	import { withoutLargePins } from '#lib/workflow-editor/large-pins.js';
 	import {
@@ -29,6 +30,7 @@
 	// Read when somebody opens the dialog: the report brings the node
 	// catalogue's looks along, a quarter of what the workflow list would
 	// otherwise load before it shows anything.
+	const loadSeveral = () => import('./import-several.svelte');
 	const loadReport = () => import('#lib/components/workflow-editor/import-report.svelte');
 
 	/**
@@ -51,6 +53,9 @@
 	 * the map is previewed again as it changes and sent with the import as
 	 * `workflowIds`. A document the preview cannot read shows no section: the
 	 * import itself is what reports why.
+	 *
+	 * Several files, or a file that holds a list of workflows, are imported
+	 * together (./import-several), which connects the calls between them.
 	 */
 	let {
 		onImported,
@@ -70,6 +75,8 @@
 	let error = $state<string | null>(null);
 	let importing = $state(false);
 	let result = $state<ImportedWorkflowResource | null>(null);
+	// What is imported together, once the source turns out to hold several.
+	let several = $state.raw<ImportFile[] | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let choices = $state<WorkflowIdChoices>({});
 	let preview = $state<ConvertedFragmentResource | null>(null);
@@ -80,11 +87,14 @@
 	let fetchedUrl: { url: string; text: string } | null = null;
 	type PreviewAnswer =
 		| { result: ConvertedFragmentResource | null }
+		| { several: ImportFile[] }
 		| { failure: unknown; mapped: boolean };
 	const scheduler = new PreviewScheduler<PreviewAnswer>(350, (outcome) => {
 		previewing = false;
 		const answer: PreviewAnswer = 'value' in outcome ? outcome.value : { failure: outcome.error, mapped: false };
-		if ('result' in answer) {
+		if ('several' in answer) {
+			several = answer.several;
+		} else if ('result' in answer) {
 			preview = answer.result;
 			previewProblem = null;
 		} else if (answer.mapped) {
@@ -123,7 +133,7 @@
 		if (result) dialogScroll?.scrollTo({ top: 0 });
 	});
 
-	/** The document as the importer would get it, or null when there is none to read. */
+	/** The source's value, or null when there is none to read. */
 	async function previewDocument(source: { file: string | null; url: string; pasted: string }): Promise<unknown> {
 		let raw: string;
 		if (source.file !== null) {
@@ -139,7 +149,7 @@
 		}
 		if (!raw.trim()) return null;
 		try {
-			return withoutLargePins(unwrapTemplate(JSON.parse(raw)).workflow);
+			return JSON.parse(raw);
 		} catch {
 			return null;
 		}
@@ -155,7 +165,7 @@
 
 	// Previews the document again whenever it or the map changes.
 	$effect(() => {
-		if (!open || result) return;
+		if (!open || result || several) return;
 		const source = { file: fileText, url, pasted };
 		const picked = { ...choices };
 		if (source.file === null && !source.url.trim() && !source.pasted.trim()) {
@@ -178,6 +188,8 @@
 				return { failure, mapped: false };
 			}
 			if (workflow == null) return { result: null };
+			if (holdsSeveral(workflow)) return { several: [{ ...(fileName ? { name: fileName } : {}), content: workflow }] };
+			workflow = withoutLargePins(unwrapTemplate(workflow).workflow);
 			try {
 				const response = await convertWorkflowFragment({ ...request, workflow });
 				if (response.status !== 200) throw new Error(m.workflows_unexpected_import());
@@ -206,6 +218,7 @@
 		previewing = false;
 		previewProblem = null;
 		fetchedUrl = null;
+		several = null;
 		scheduler.cancel();
 		if (fileInput) fileInput.value = '';
 	}
@@ -217,8 +230,17 @@
 
 	async function onFileChange(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
+		const files = [...(input.files ?? [])];
+		const file = files[0];
 		error = null;
+		if (files.length > 1) {
+			try {
+				several = await Promise.all(files.map(async (one) => importFile(one.name, await one.text())));
+			} catch {
+				error = m.workflows_error_file_read();
+			}
+			return;
+		}
 		if (!file) {
 			fileName = null;
 			fileText = null;
@@ -279,6 +301,10 @@
 						: m.workflows_error_invalid_json();
 				return;
 			}
+			if (holdsSeveral(document)) {
+				several = [{ ...(fileName ? { name: fileName } : {}), content: document }];
+				return;
+			}
 			const template = unwrapTemplate(document);
 			const chosenName = name.trim() || template.name;
 			const response = await importWorkflow(
@@ -315,9 +341,20 @@
 	<Dialog.Content
 		aria-describedby="import-n8n-description"
 		bind:ref={dialogScroll}
-		size={result ? 'lg' : 'md'}
+		size={result || several ? 'lg' : 'md'}
 		class="max-h-[85vh] overflow-y-auto"
 	>
+		{#if several}
+			{#await loadSeveral() then { default: ImportSeveral }}
+				<ImportSeveral
+					files={several}
+					onBack={reset}
+					onClose={() => onOpenChange(false)}
+					{onImported}
+					onDone={() => dialogScroll?.scrollTo({ top: 0 })}
+				/>
+			{/await}
+		{:else}
 		<Dialog.Header>
 			<Dialog.Title>{result ? m.workflows_imported_title({ name: result.workflow.name }) : m.workflows_import_title()}</Dialog.Title>
 			<Dialog.Description id="import-n8n-description">
@@ -355,6 +392,7 @@
 						<FilePicker
 							id="import-file"
 							accept="application/json,.json"
+							multiple
 							class="flex-1"
 							bind:ref={fileInput}
 							{fileName}
@@ -418,6 +456,7 @@
 					<Button type="submit" disabled={importing}>{importing ? m.workflows_importing() : m.workflows_import_submit()}</Button>
 				</Dialog.Footer>
 			</form>
+		{/if}
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
