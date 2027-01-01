@@ -1,5 +1,6 @@
 
-Running 1 test using 1 worker, shard 4 of 4
+Running 2 tests using 1 worker, shard 4 of 4
 
-[1/1] [dark] › docs-pictures/more.spec.ts:114:1 › ask a person
-  1 passed (3.8s)
+[1/2] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-drive-trigger
+[2/2] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-tasks
+  2 passed (4.1s)
