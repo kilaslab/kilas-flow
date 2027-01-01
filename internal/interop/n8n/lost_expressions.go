@@ -64,7 +64,7 @@ var evaluatedOnce = map[string][]string{
 	nodes.AggregateNodeType:        {"aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation", "destinationFieldName", "itemFields", "includeFiles"},
 	nodes.SplitOutNodeType:         {"include", "destinationFieldName", "objects", "includeFiles"},
 	nodes.SortNodeType:             {"type", "textOrder"},
-	nodes.SummarizeNodeType:        {"separator"},
+	nodes.SummarizeNodeType:        {"separator", "fieldNames", "emptyGroups", "skipEmptyGroups", "stopOnMissing", "output"},
 	nodes.CompareDatasetsNodeType:  {"resolve"},
 	nodes.RemoveDuplicatesNodeType: {"operation", "compare", "logic", "scope", "historySize", "dedupeValue", "incrementalDedupeValue", "dateDedupeValue"},
 	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch"},

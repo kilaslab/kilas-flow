@@ -186,6 +186,16 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case SplitOutNodeType + " objects":
 		// n8n's only way.
 		return text(field) == nodes.SplitOutObjectsValues
+	case SummarizeNodeType + " separator":
+		// Nothing is joined.
+		return !slices.ContainsFunc(groupedRows(exported.Parameters["fieldsToSummarize"]), func(row any) bool {
+			column, _ := row.(map[string]any)
+			return column["aggregation"] == "concatenate"
+		})
+	case SummarizeNodeType + " fieldNames":
+		return text(field) == nodes.SummarizeNamesPath
+	case SummarizeNodeType + " emptyGroups":
+		return text(field) == nodes.SummarizeEmptyApart
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":

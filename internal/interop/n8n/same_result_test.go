@@ -355,11 +355,9 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 func TestSummarizeSettingsWithoutAnEqualAreNamed(t *testing.T) {
 	t.Parallel()
 	for field, parameters := range map[string]string{
-		"options.outputFormat":                     `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"outputFormat":"singleItem"}}`,
-		"options.skipEmptySplitFields":             `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"skipEmptySplitFields":true}}`,
-		"fieldsToSummarize.values[1].includeEmpty": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":true}]},"options":{}}`,
-		"": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":false}]},"fieldsToSplitBy":"g",
-		  "options":{"outputFormat":"separateItems","skipEmptySplitFields":false,"continueIfFieldNotFound":true}}`,
+		"options.disableDotNotation": `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"a, b.c","options":{"disableDotNotation":true}}`,
+		"": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v.w","includeEmpty":true}]},"fieldsToSplitBy":"g",
+		  "options":{"outputFormat":"singleItem","skipEmptySplitFields":true,"continueIfFieldNotFound":true}}`,
 	} {
 		for _, nodeType := range []string{"n8n-nodes-base.summarize", "n8n-nodes-base.itemLists"} {
 			version := 1.0

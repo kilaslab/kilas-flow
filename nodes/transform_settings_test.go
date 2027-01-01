@@ -228,3 +228,46 @@ func TestSplitOutLeavesItsInputAndCarriesFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarizeSettings(t *testing.T) {
+	t.Parallel()
+	sales := `[{"city":"Jakarta","o":{"n":1},"v":5},{"city":null,"o":{"n":2},"v":"12"},{"o":{"n":4},"v":""},{"city":"","o":{"n":8}},{"city":"Jakarta","o":{"n":16},"v":"x"},{"city":5,"v":null}]`
+	sum := func(more string) string {
+		return `{"fieldsToSummarize":[{"aggregation":"sum","field":"o.n"}],"fieldsToSplitBy":"city"` + more + `}`
+	}
+	column := func(aggregation, field, more string) string {
+		return `{"fieldsToSummarize":[{"aggregation":"` + aggregation + `","field":"` + field + `","includeEmpty":true},{"aggregation":"` + aggregation + `","field":"o.n"}]` + more + `}`
+	}
+	runShapeCases(t, nodes.SummarizeNodeType, nodes.SummarizeExecutorID, []string{sales}, map[string]shapeCase{
+		"as it always was": {sum(``), `[{"city":"Jakarta","sum_n":17},{"city":null,"sum_n":6},{"city":"","sum_n":8},{"city":5,"sum_n":0}]`},
+		"null apart":       {sum(`,"emptyGroups":"apart"`), `[{"city":"Jakarta","sum_n":17},{"city":null,"sum_n":2},{"sum_n":4},{"city":"","sum_n":8},{"city":5,"sum_n":0}]`},
+		"by text":          {sum(`,"emptyGroups":"text","fieldNames":"wholePath"`), `[{"city":"Jakarta","sum_o_n":17},{"city":"null","sum_o_n":2},{"city":"undefined","sum_o_n":4},{"city":"","sum_o_n":8},{"city":"5","sum_o_n":0}]`},
+		"skip empty":       {sum(`,"skipEmptyGroups":true`), `[{"city":"Jakarta","sum_n":17},{"city":5,"sum_n":0}]`},
+		"skip empty, by text": {sum(`,"skipEmptyGroups":true,"emptyGroups":"text"`),
+			`[{"city":"Jakarta","sum_n":17},{"city":"null","sum_n":2},{"city":"undefined","sum_n":4},{"city":"5","sum_n":0}]`},
+		"one item":                 {sum(`,"output":"singleItem","skipEmptyGroups":true`), `[{"Jakarta":{"sum_n":17},"5":{"sum_n":0}}]`},
+		"one item, without groups": {`{"fieldsToSummarize":[{"aggregation":"sum","field":"o.n"}],"output":"singleItem"}`, `[{"sum_n":31}]`},
+		"one item, two fields": {`{"fieldsToSummarize":[{"field":"o.n"}],"fieldsToSplitBy":"o.n,city","output":"singleItem","emptyGroups":"apart"}`,
+			`[{"1":{"Jakarta":{"count_n":1}},"2":{"null":{"count_n":1}},"4":{"undefined":{"count_n":1}},"8":{"":{"count_n":1}},"16":{"Jakarta":{"count_n":1}},"undefined":{"5":{"count_n":0}}}]`},
+		"count":                         {column("count", "v", ``), `[{"count_v":6,"count_n":5}]`},
+		"count, different ones":         {column("countUnique", "v", ``), `[{"unique_count_v":6,"unique_count_n":5}]`},
+		"append":                        {column("append", "v", ``), `[{"appended_v":[5,"12","",null,"x",null],"appended_n":[1,2,4,8,16]}]`},
+		"concatenate":                   {column("concatenate", "v", `,"separator":"-"`), `[{"concatenated_v":"5-12--undefined-x-null","concatenated_n":"1-2-4-8-16"}]`},
+		"an empty text counts":          {`{"fieldsToSummarize":[{"field":"v"}]}`, `[{"count_v":4}]`},
+		"and does not with whole paths": {`{"fieldsToSummarize":[{"field":"v"}],"fieldNames":"wholePath"}`, `[{"count_v":3}]`},
+		"a missing field":               {`{"fieldsToSummarize":[{"field":"zip"}]}`, `[{"count_zip":0}]`},
+		"stop on a missing field":       {`{"fieldsToSummarize":[{"field":"v"},{"field":"zip"}],"stopOnMissing":true}`, `error:no item has a field called "zip"`},
+		"the most of numbers and texts": {`{"fieldsToSummarize":[{"aggregation":"max","field":"v"}]}`, `[{"max_v":"12"}]`},
+		"the least of them":             {`{"fieldsToSummarize":[{"aggregation":"min","field":"v"}]}`, `[{"min_v":5}]`},
+		"the least text":                {`{"fieldsToSummarize":[{"aggregation":"min","field":"city"},{"aggregation":"max","field":"none"}],"fieldNames":"wholePath","fieldsToSplitBy":"v"}`, `[{"v":5,"min_city":"Jakarta","max_none":null},{"v":"12","min_city":null,"max_none":null},{"v":"","min_city":null,"max_none":null},{"v":null,"min_city":5,"max_none":null},{"v":"x","min_city":"Jakarta","max_none":null}]`},
+		"an unknown choice":             {sum(`,"output":"rows"`), `error:"rows" is not supported`},
+	})
+	runShapeCases(t, nodes.SummarizeNodeType, nodes.SummarizeExecutorID, []string{`[{"Order Total":15000},{"Order Total":"700"},{"Order Total":"1000"},{"Order Total":5000.5}]`}, map[string]shapeCase{
+		"a name with a space": {`{"fieldsToSummarize":[{"aggregation":"max","field":"Order Total"},{"aggregation":"min","field":"Order Total"}],"fieldNames":"wholePath"}`, `[{"max_Order_Total":15000,"min_Order_Total":"700"}]`},
+	})
+	for _, output := range []string{"separateItems", "singleItem"} {
+		runShapeCases(t, nodes.SummarizeNodeType, nodes.SummarizeExecutorID, []string{`[]`}, map[string]shapeCase{
+			"no items, " + output: {sum(`,"stopOnMissing":true,"output":"` + output + `"`), `[]`},
+		})
+	}
+}

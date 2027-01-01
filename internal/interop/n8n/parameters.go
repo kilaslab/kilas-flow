@@ -7013,11 +7013,12 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
-	converted := map[string]any{}
+	converted := map[string]any{"fieldNames": nodes.SummarizeNamesPath}
+	var names []string
 	if wrapper, ok := node.Parameters["fieldsToSummarize"].(map[string]any); ok {
 		entries, _ := wrapper["values"].([]any)
 		columns := make([]any, 0, len(entries))
-		for index, entry := range entries {
+		for _, entry := range entries {
 			row, _ := entry.(map[string]any)
 			if row == nil {
 				continue
@@ -7026,16 +7027,14 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 			if field == "" {
 				continue
 			}
-			if row["includeEmpty"] == true {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: fmt.Sprintf("fieldsToSummarize.values[%d].includeEmpty", index),
-					Reason: fmt.Sprintf("this column kept the empty values of %q; here they are left out", field),
-				})
-			}
-			columns = append(columns, map[string]any{
+			column := map[string]any{
 				"aggregation": defaultString(stringText(row["aggregation"]), "count"),
 				"field":       constantOrMarker(field),
-			})
+			}
+			if value := constantOrMarker(row["includeEmpty"]); value == true || expression.IsExpression(value) {
+				column["includeEmpty"] = value
+			}
+			columns, names = append(columns, column), append(names, field)
 		}
 		converted["fieldsToSummarize"] = columns
 		separator, separatorIssues := summarizeSeparator(entries)
@@ -7046,8 +7045,10 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if fields := namedList(node.Parameters["fieldsToSplitBy"], "fieldName"); len(fields) > 0 {
 		converted["fieldsToSplitBy"] = joinedNames(fields)
+		names = append(names, fields...)
 	} else if fields := stringParameter(node.Parameters, "fieldsToSplitBy"); fields != "" {
 		converted["fieldsToSplitBy"] = constantOrMarker(fields)
+		names = append(names, strings.Split(fields, ",")...)
 	}
 	// The concatenate separator: n8n's default is a bare comma, and the
 	// author may set a custom one. Dropped, every concatenation joins with
@@ -7057,39 +7058,43 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	} else if separator := stringParameter(node.Parameters, "customSeparator"); separator != "" {
 		converted["separator"] = separator
 	}
-	if outputFormat := stringParameter(node.Parameters, "outputFormat"); outputFormat != "" {
-		converted["outputFormat"] = outputFormat
+	// The first version wrote every group's value as a text, and the next one
+	// tells null from a field that is not there.
+	converted["emptyGroups"] = nodes.SummarizeEmptyApart
+	if node.TypeVersion < 1.1 || strings.HasSuffix(node.Type, ".itemLists") {
+		converted["emptyGroups"] = nodes.SummarizeEmptyText
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		if stringParameter(options, "outputFormat") == "singleItem" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.outputFormat",
-				Reason: "this node put all groups into one item, each under its value; here each group is an item of its own, so change the steps that read it",
-			})
-		}
-		if options["skipEmptySplitFields"] == true {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.skipEmptySplitFields",
-				Reason: "this node left out the items without a value to group by; here they are a group too. Put a Filter node before it to leave them out",
-			})
-		}
-		for key, value := range options {
-			if _, carried := converted[key]; !carried && value != nil {
-				if carriedOptions, ok := converted["options"].(map[string]any); ok {
-					carriedOptions[key] = value
-				} else {
-					converted["options"] = map[string]any{key: value}
-				}
-			}
-		}
-		if separateBy, _ := options["separateBy"].(string); separateBy != "" {
-			converted["separator"] = separateBy
-		}
-		if custom, _ := options["customSeparator"].(string); custom != "" {
-			converted["separator"] = custom
-		}
+	options, _ := node.Parameters["options"].(map[string]any)
+	converted["stopOnMissing"] = options["continueIfFieldNotFound"] != true
+	format := constantOrMarker(options["outputFormat"])
+	if format == nil {
+		format = constantOrMarker(node.Parameters["outputFormat"])
+	}
+	if format == nodes.SummarizeSingleItem || expression.IsExpression(format) {
+		converted["output"] = format
+	}
+	if value := constantOrMarker(options["skipEmptySplitFields"]); value == true || expression.IsExpression(value) {
+		converted["skipEmptyGroups"] = value
+	}
+	if options["disableDotNotation"] == true {
+		issues = append(issues, dotNotationIssue(names)...)
+	}
+	if separateBy, _ := options["separateBy"].(string); separateBy != "" {
+		converted["separator"] = separateBy
+	}
+	if custom, _ := options["customSeparator"].(string); custom != "" {
+		converted["separator"] = custom
 	}
 	return converted, issues
+}
+
+// summarizeVersionFor is the version of n8n's node that groups as this one does:
+// the first one groups by text.
+func summarizeVersionFor(node workflow.Node, _ float64) float64 {
+	if stringParameter(node.Parameters, "emptyGroups") == nodes.SummarizeEmptyText {
+		return 1
+	}
+	return 1.1
 }
 
 // summarizeSeparator is what a Concatenate joins with. n8n keeps it on each
@@ -7136,24 +7141,48 @@ func summarizeSeparator(entries []any) (any, []Unsupported) {
 func summarizeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	columns := groupedRows(node.Parameters["fieldsToSummarize"])
 	values := make([]any, 0, len(columns))
+	nested := strings.Contains(textOf(toN8NValue(node.Parameters["fieldsToSplitBy"])), ".")
 	for _, entry := range columns {
 		row, _ := entry.(map[string]any)
 		if row == nil {
 			continue
 		}
-		values = append(values, map[string]any{"aggregation": row["aggregation"], "field": toN8NValue(row["field"])})
+		column := map[string]any{"aggregation": row["aggregation"], "field": toN8NValue(row["field"])}
+		if value := row["includeEmpty"]; value == true || expression.IsExpression(value) {
+			column["includeEmpty"] = toN8NValue(value)
+		}
+		if separator := textOf(toN8NValue(node.Parameters["separator"])); separator != "" && row["aggregation"] == "concatenate" {
+			column["separateBy"], column["customSeparator"] = "other", separator
+		}
+		nested = nested || strings.Contains(textOf(column["field"]), ".")
+		values = append(values, column)
 	}
+	options := map[string]any{}
 	written := map[string]any{
 		"fieldsToSummarize": map[string]any{"values": values},
-		"options":           map[string]any{},
+		"options":           options,
 	}
 	if fields := textOf(toN8NValue(node.Parameters["fieldsToSplitBy"])); fields != "" {
 		written["fieldsToSplitBy"] = fields
 	}
-	if separator := stringParameter(node.Parameters, "separator"); separator != "" {
-		written["options"] = map[string]any{"separateBy": separator}
+	if output := node.Parameters["output"]; output == nodes.SummarizeSingleItem || expression.IsExpression(output) {
+		options["outputFormat"] = toN8NValue(output)
 	}
-	return written, nil
+	if skip := node.Parameters["skipEmptyGroups"]; skip == true || expression.IsExpression(skip) {
+		options["skipEmptySplitFields"] = toN8NValue(skip)
+	}
+	if node.Parameters["stopOnMissing"] != true {
+		// n8n's node stops unless it is told to go on.
+		options["continueIfFieldNotFound"] = true
+	}
+	var lossy []Lossy
+	if nested && stringParameter(node.Parameters, "fieldNames") != nodes.SummarizeNamesPath {
+		lossy = append(lossy, Lossy{
+			Severity: SeverityLossy, Field: "fieldNames",
+			Reason: "the sum of order.total is called sum_total here, and n8n calls it sum_order_total: change what reads it",
+		})
+	}
+	return written, lossy
 }
 
 // removeDuplicatesToKilas carries all three operations: within one input,

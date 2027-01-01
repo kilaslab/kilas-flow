@@ -481,7 +481,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.summarize", kilasType: SummarizeNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
+		exportTypeVersion: 1.1, exportVersionFor: summarizeVersionFor, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.removeDuplicates", kilasType: RemoveDuplicatesNodeType, kilasVersion: workflow.V(1),

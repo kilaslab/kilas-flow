@@ -1034,6 +1034,20 @@ func numericValue(value any) (float64, bool) {
 
 // --- Summarize ----------------------------------------------------------------
 
+// How a summary names and reads its fields, what it does with a group that has no
+// value, and how it gives the groups.
+const (
+	SummarizeNamesLast = "lastPart"
+	SummarizeNamesPath = "wholePath"
+
+	SummarizeEmptyTogether = "together"
+	SummarizeEmptyApart    = "apart"
+	SummarizeEmptyText     = "text"
+
+	SummarizeSeparateItems = "separateItems"
+	SummarizeSingleItem    = "singleItem"
+)
+
 // summarizeAggregations are the operations one summary column may use.
 var summarizeAggregations = []node.PropertyOption{
 	{Label: "Append", Value: "append"},
@@ -1066,6 +1080,14 @@ func summarizeNode() node.Definition {
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Field", Fields: []node.PropertyDefinition{
 					{Key: "aggregation", Label: "Aggregation", Kind: node.PropertyOptions, Default: "count", Options: summarizeAggregations},
 					{Key: "field", Label: "Field", Kind: node.PropertyString, Required: true, Description: "The field's name, such as total or order.total."},
+					{
+						Key: "includeEmpty", Label: "Include empty values", Kind: node.PropertyBoolean, Default: false,
+						Description: "Also take the items whose field is empty, null or missing.",
+						VisibleWhen: []node.VisibilityCondition{
+							{Key: "aggregation", Equals: "append"}, {Key: "aggregation", Equals: "concatenate"},
+							{Key: "aggregation", Equals: "count"}, {Key: "aggregation", Equals: "countUnique"},
+						},
+					},
 				}}},
 			},
 			{
@@ -1075,6 +1097,41 @@ func summarizeNode() node.Definition {
 			{
 				Key: "separator", Label: "Separator", Kind: node.PropertyString,
 				Description: "What stands between the values a Concatenate joins. A comma unless set.",
+			},
+			{
+				Key: "fieldNames", Label: "Names of nested fields", Kind: node.PropertyOptions, Default: SummarizeNamesLast, Initial: SummarizeNamesPath,
+				Options: []node.PropertyOption{
+					{Label: "The whole path", Value: SummarizeNamesPath},
+					{Label: "The last part", Value: SummarizeNamesLast},
+				},
+				Description: "The whole path: the sum of order.total is called sum_order_total, a space becomes an underscore too, and an empty text is no value to count or compare. " +
+					"The last part: it is called sum_total, and an empty text is a value.",
+			},
+			{
+				Key: "emptyGroups", Label: "Items without a value to group by", Kind: node.PropertyOptions, Default: SummarizeEmptyTogether,
+				Options: []node.PropertyOption{
+					{Label: "One group", Value: SummarizeEmptyTogether},
+					{Label: "Null apart from missing", Value: SummarizeEmptyApart},
+					{Label: "Group by text", Value: SummarizeEmptyText},
+				},
+				Description: "One group: null and a field that is missing are one group, whose value is null. Null apart from missing: they are two groups, and the second one has no such field. " +
+					"Group by text: every value is written as a text, null as \"null\", a missing one as \"undefined\" and 5 as \"5\".",
+			},
+			{
+				Key: "skipEmptyGroups", Label: "Skip empty groups", Kind: node.PropertyBoolean, Default: false,
+				Description: "Leave out the items without a value in a field to split by. With Group by text only an empty text is left out.",
+			},
+			{
+				Key: "stopOnMissing", Label: "Stop when a field is missing", Kind: node.PropertyBoolean, Default: false, Initial: true,
+				Description: "Fail when no item has a field to summarize, such as one with a typing error. Off, a count of it is 0 and a list is empty.",
+			},
+			{
+				Key: "output", Label: "Output", Kind: node.PropertyOptions, Default: SummarizeSeparateItems,
+				Options: []node.PropertyOption{
+					{Label: "An item for each group", Value: SummarizeSeparateItems},
+					{Label: "All groups in one item", Value: SummarizeSingleItem},
+				},
+				Description: "All groups in one item: each group is a field called after its value, such as Jakarta, and one inside of it for the next field to split by.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -1089,8 +1146,9 @@ func summarizeNode() node.Definition {
 
 // summarizeColumn is one summary column.
 type summarizeColumn struct {
-	aggregation string
-	field       string
+	aggregation  string
+	field        string
+	includeEmpty bool
 }
 
 // summarizeOutputName is n8n's output key for one aggregation: count_ and
@@ -1127,8 +1185,9 @@ func summarizeColumns(parameters map[string]any) ([]summarizeColumn, error) {
 			return nil, fmt.Errorf("summary column %d is not an object", index)
 		}
 		column := summarizeColumn{
-			aggregation: defaultString(textOf(declared["aggregation"]), "count"),
-			field:       textOf(declared["field"]),
+			aggregation:  defaultString(textOf(declared["aggregation"]), "count"),
+			field:        textOf(declared["field"]),
+			includeEmpty: declared["includeEmpty"] == true,
 		}
 		if !knownAggregation(column.aggregation) {
 			return nil, fmt.Errorf("aggregation %q is not supported", column.aggregation)
@@ -1157,6 +1216,15 @@ func knownAggregation(name string) bool {
 }
 
 func validateSummarizeConfiguration(n workflow.Node) error {
+	for key, choices := range map[string][]string{
+		"fieldNames":  {"", SummarizeNamesLast, SummarizeNamesPath},
+		"emptyGroups": {"", SummarizeEmptyTogether, SummarizeEmptyApart, SummarizeEmptyText},
+		"output":      {"", SummarizeSeparateItems, SummarizeSingleItem},
+	} {
+		if choice := textOf(n.Parameters[key]); !slices.Contains(choices, choice) {
+			return fmt.Errorf("%s %q is not supported", key, choice)
+		}
+	}
 	_, err := summarizeColumns(n.Parameters)
 	return err
 }
@@ -1180,7 +1248,8 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ir, err := batchParameters(ir, input, request, summarizeNode, "fieldsToSummarize", "separator")
+	ir, err := batchParameters(ir, input, request, summarizeNode, "fieldsToSummarize", "separator",
+		"fieldNames", "emptyGroups", "skipEmptyGroups", "stopOnMissing", "output")
 	if err != nil {
 		return nil, err
 	}
@@ -1192,64 +1261,158 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	splitBy := fieldNames(textOf(ir.Parameters["fieldsToSplitBy"]), input["main"])
+	wholePath := textOf(ir.Parameters["fieldNames"]) == SummarizeNamesPath
+	nameOf := func(field string) string {
+		if wholePath {
+			return pathAsName.Replace(field)
+		}
+		return producedName(field, input["main"])
+	}
 	names := make([]string, len(splitBy))
 	for position, field := range splitBy {
-		names[position] = producedName(field, input["main"])
+		names[position] = nameOf(field)
 	}
 	produced := make([]string, len(columns))
 	for position, column := range columns {
-		produced[position] = summarizeOutputName(column.aggregation, producedName(column.field, input["main"]))
+		produced[position] = summarizeOutputName(column.aggregation, nameOf(column.field))
+		if ir.Parameters["stopOnMissing"] == true && len(input["main"]) > 0 && !anyHas(column.field, [][]workflow.Item{input["main"]}) {
+			return nil, fmt.Errorf("node %q: no item has a field called %q to summarize", ir.Name, column.field)
+		}
 	}
 
 	// Groups are kept in first-seen order rather than sorted, so the output is
 	// deterministic and reads the way the input did.
 	order := make([]string, 0, 8)
 	groups := map[string][]workflow.Item{}
-	keys := map[string]map[string]any{}
+	values := map[string][]any{}
+	emptyGroups, oneItem := textOf(ir.Parameters["emptyGroups"]), textOf(ir.Parameters["output"]) == SummarizeSingleItem
 	for _, item := range input["main"] {
-		key, values := summarizeKey(item, splitBy, names)
+		value, empty := summarizeGroup(item, splitBy, emptyGroups)
+		if empty && ir.Parameters["skipEmptyGroups"] == true {
+			continue
+		}
+		if oneItem {
+			// Each is the name of a field, which is a text.
+			for position := range value {
+				value[position] = groupText(value[position])
+			}
+		}
+		key := groupKey(value)
 		if _, seen := groups[key]; !seen {
 			order = append(order, key)
-			keys[key] = values
+			values[key] = value
 		}
 		groups[key] = append(groups[key], item)
 	}
 
 	items := make([]workflow.Item, 0, len(order))
+	single := map[string]any{}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for _, key := range order {
-		built := workflow.Item{JSON: map[string]any{}}
-		for field, value := range keys[key] {
-			built.JSON[field] = cloneValue(value)
+		built := map[string]any{}
+		if oneItem {
+			if built, err = groupWithin(&gatherer, single, values[key]); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else {
+			for position, value := range values[key] {
+				if value != (missingGroup{}) {
+					built[names[position]] = cloneValue(value)
+				}
+			}
 		}
 		for position, column := range columns {
-			built.JSON[produced[position]] = summarize(ir.Parameters, column, groups[key])
+			built[produced[position]] = summarize(ir.Parameters, column, groups[key], wholePath)
 		}
-		items = append(items, built)
+		if !oneItem {
+			items = append(items, workflow.Item{JSON: built})
+		}
+	}
+	if oneItem && len(order) > 0 {
+		items = append(items, workflow.Item{JSON: single})
 	}
 	return workflow.NodeOutput{items}, nil
 }
 
-func summarizeKey(item workflow.Item, splitBy, names []string) (string, map[string]any) {
-	if len(splitBy) == 0 {
-		return "", map[string]any{}
-	}
-	values := make(map[string]any, len(splitBy))
-	parts := make([]string, 0, len(splitBy))
+// pathAsName writes a path, or a column with spaces, as one plain name.
+var pathAsName = strings.NewReplacer(".", "_", " ", "_", "[", "", "]", "", `"`, "")
+
+// missingGroup stands for the value of a field that the items of a group do not
+// have, where that is another group than null.
+type missingGroup struct{}
+
+// summarizeGroup is the values an item is grouped by, and whether one of them is
+// empty.
+func summarizeGroup(item workflow.Item, splitBy []string, emptyGroups string) (values []any, empty bool) {
+	values = make([]any, len(splitBy))
 	for position, field := range splitBy {
-		value := itemPath(item.JSON, field)
-		values[names[position]] = value
-		encoded, _ := json.Marshal(value)
-		parts = append(parts, string(encoded))
+		value, found := lookupPath(item.JSON, field)
+		if !found && emptyGroups != "" && emptyGroups != SummarizeEmptyTogether {
+			value = missingGroup{}
+		}
+		if emptyGroups == SummarizeEmptyText {
+			value = groupText(value)
+		}
+		empty = empty || value == nil || value == "" || value == (missingGroup{})
+		values[position] = value
 	}
-	return strings.Join(parts, "\x00"), values
+	return values, empty
 }
 
-func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item) any {
+// groupText is the value of a group as the text it is called by.
+func groupText(value any) string {
+	switch value.(type) {
+	case nil:
+		return "null"
+	case missingGroup:
+		return "undefined"
+	}
+	return textValue(value, "")
+}
+
+func groupKey(values []any) string {
+	parts := make([]string, len(values))
+	for position, value := range values {
+		if value == (missingGroup{}) {
+			continue
+		}
+		encoded, _ := json.Marshal(value)
+		parts[position] = string(encoded)
+	}
+	return strings.Join(parts, "\x00")
+}
+
+// groupWithin is the object a group's columns go in: the one at the end of its
+// values, each the name of a field inside the one before.
+func groupWithin(gatherer *runmemory.Gatherer, within map[string]any, values []any) (map[string]any, error) {
+	for _, value := range values {
+		name := textOf(value)
+		next, made := within[name].(map[string]any)
+		if !made {
+			next = map[string]any{}
+			if err := gatherer.Add(runmemory.ItemOf(1)); err != nil {
+				return nil, err
+			}
+			within[name] = next
+		}
+		within = next
+	}
+	return within, nil
+}
+
+// summarize is one column over the items of a group. emptyIsNone says that an
+// empty text is no value, as null and a missing field are.
+func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item, emptyIsNone bool) any {
+	// hasValue is whether the item counts for the column, and its value.
+	hasValue := func(item workflow.Item) (any, bool) {
+		value := itemPath(item.JSON, column.field)
+		return value, value != nil && !(emptyIsNone && value == "")
+	}
 	switch column.aggregation {
 	case "count":
 		count := 0
 		for _, item := range items {
-			if itemPath(item.JSON, column.field) != nil {
+			if _, has := hasValue(item); has || column.includeEmpty {
 				count++
 			}
 		}
@@ -1257,12 +1420,16 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 	case "countUnique":
 		seen := map[string]bool{}
 		for _, item := range items {
-			value := itemPath(item.JSON, column.field)
-			if value == nil {
+			value, has := hasValue(item)
+			if !has && !column.includeEmpty {
 				continue
 			}
-			encoded, _ := json.Marshal(value)
-			seen[string(encoded)] = true
+			key := ""
+			if _, found := lookupPath(item.JSON, column.field); found {
+				encoded, _ := json.Marshal(value)
+				key = string(encoded)
+			}
+			seen[key] = true
 		}
 		return float64(len(seen))
 	case "sum", "average":
@@ -1284,18 +1451,28 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 		return total / float64(counted)
 	case "min", "max":
 		var best any
+		// Beside numbers a text of a number is that number, and any other text is
+		// neither more nor less than they are.
+		numbers, bestNumber := readsNumbers(items, column.field), 0.0
 		for _, item := range items {
-			value := itemPath(item.JSON, column.field)
-			if value == nil {
+			value, has := hasValue(item)
+			number, readable := 0.0, false
+			if numbers {
+				number, readable = numberIn(value)
+			}
+			if !has || numbers && !readable {
 				continue
 			}
 			if best == nil {
-				best = value
+				best, bestNumber = value, number
 				continue
 			}
-			order := compareValues(value, best)
+			order := cmp.Compare(number, bestNumber)
+			if !numbers {
+				order = compareValues(value, best)
+			}
 			if (column.aggregation == "min" && order < 0) || (column.aggregation == "max" && order > 0) {
-				best = value
+				best, bestNumber = value, number
 			}
 		}
 		return best
@@ -1308,20 +1485,33 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 		}
 		parts := make([]string, 0, len(items))
 		for _, item := range items {
-			if value := itemPath(item.JSON, column.field); value != nil && textValue(value, "") != "" {
-				parts = append(parts, textValue(value, ""))
+			value, found := lookupPath(item.JSON, column.field)
+			if text := textValue(value, ""); text != "" {
+				parts = append(parts, text)
+			} else if column.includeEmpty && !found {
+				parts = append(parts, groupText(missingGroup{}))
+			} else if column.includeEmpty {
+				parts = append(parts, groupText(value))
 			}
 		}
 		return strings.Join(parts, separator)
 	default: // append
 		gathered := make([]any, 0, len(items))
 		for _, item := range items {
-			if value := itemPath(item.JSON, column.field); value != nil && textValue(value, "") != "" {
+			if value := itemPath(item.JSON, column.field); column.includeEmpty || value != nil && textValue(value, "") != "" {
 				gathered = append(gathered, cloneValue(value))
 			}
 		}
 		return gathered
 	}
+}
+
+// readsNumbers is whether a field is one of numbers: one of its values is a number.
+func readsNumbers(items []workflow.Item, field string) bool {
+	return slices.ContainsFunc(items, func(item workflow.Item) bool {
+		_, isNumber := numericValue(itemPath(item.JSON, field))
+		return isNumber
+	})
 }
 
 // --- Remove Duplicates ---------------------------------------------------------

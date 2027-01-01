@@ -38,6 +38,8 @@ var leftOutOfExports = map[string][]string{
 	"kilasflow.stopAndError": {"errorObject"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// A transaction's values are in its statements.
 	"kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
+	// Only a column that joins its values has a separator.
+	"kilasflow.summarize": {"separator"},
 	// The original is what goes back.
 	"kilasflow.unsupported": {"originalType"},
 	// This server's own setting for repeated deliveries.
@@ -241,8 +243,8 @@ var changesNothing = map[string][]string{
 	// n8n's forms always read their answers so.
 	"kilasflow.form": {"options.typedAnswers"}, "kilasflow.formTrigger": {"typedAnswers"}, "kilasflow.wait": {"typedAnswers"},
 	// The other choice is what n8n's node does, and what an import is set to.
-	"kilasflow.splitOut": {"objects"},
-	"kilasflow.notion":   {"propertyValues"}, "kilasflow.extractFromFile": {"dates", "base64As"}, "kilasflow.postgresTool": {"jsonColumns"},
+	"kilasflow.splitOut": {"objects"}, "kilasflow.summarize": {"fieldNames", "emptyGroups", "separator"},
+	"kilasflow.notion": {"propertyValues"}, "kilasflow.extractFromFile": {"dates", "base64As"}, "kilasflow.postgresTool": {"jsonColumns"},
 	"kilasflow.rssFeedRead": {"entryText"}, "kilasflow.rssFeedReadTool": {"entryText"}, "kilasflow.rssFeedReadTrigger": {"entryText"},
 }
 
