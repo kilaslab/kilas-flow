@@ -1056,7 +1056,7 @@ func managerOutput(messages []ai.Message, simplify, group bool) []workflow.Item 
 		for _, value := range values {
 			list = append(list, value)
 		}
-		return []workflow.Item{{JSON: map[string]any{"messages": list}}}
+		return []workflow.Item{{JSON: map[string]any{"messages": list, "messagesCount": float64(len(list))}}}
 	}
 	items := make([]workflow.Item, 0, len(values))
 	for _, value := range values {
