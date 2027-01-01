@@ -123,18 +123,12 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.lmOpenHuggingFaceInference": {"stream"},
 	"kilasflow.memoryBuffer":               {"maxAgeMinutes"},
 	"kilasflow.mysql":                      {"maxRows", "statementTimeoutSeconds"},
-	// n8n always gives them with details, as an import does.
-	"kilasflow.notion": {"propertyValues"},
-	"kilasflow.openAi": {"options.maxRetries"},
+	"kilasflow.openAi":                     {"options.maxRetries"},
 	// How often, where n8n has whether.
 	"kilasflow.outputParser": {"maxRetries"},
 	"kilasflow.postgres":     {"maxRows", "statementTimeoutSeconds"},
 	"kilasflow.postgresTool": {"maxRows", "statementTimeoutSeconds"},
-	// n8n gives an entry's texts as the feed has them, as an import does.
-	"kilasflow.rssFeedRead":        {"entryText"},
-	"kilasflow.rssFeedReadTool":    {"entryText"},
-	"kilasflow.rssFeedReadTrigger": {"entryText"},
-	"kilasflow.vectorStore":        {"indexType"},
+	"kilasflow.vectorStore":  {"indexType"},
 	// Only where documents are put in: a search has it in n8n too.
 	"kilasflow.vectorStorePGVector": {"distanceStrategy"},
 	"kilasflow.webhook":             {"deliveryIdHeader", "triggerFilter"},
@@ -234,12 +228,15 @@ var changesNothing = map[string][]string{
 	"kilasflow.mcpClientTool": {"excludeTools"}, "kilasflow.outputParser": {"exampleJson"}, "kilasflow.webhook": {"multipleMethods", "options.receiveFiles"},
 	"kilasflow.foreignCode": {"language", "mode", "jsCode", "pythonCode"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// The mode says what the store does, and a transaction's values are in its statements.
-	"kilasflow.vectorStore": {"queryVector", "ids", "indexType"}, "kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
+	"kilasflow.vectorStore": {"queryVector", "ids", "indexType"}, "kilasflow.postgres": {"parameters", "jsonColumns"}, "kilasflow.mysql": {"parameters", "jsonColumns"},
 	// The report says that the whole choice has no equal.
 	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	// n8n's tool follows redirects, and one copy of an item is the item.
 	"kilasflow.httpTool": {"followRedirects"},
 	"kilasflow.set":      {"duplicateItem"},
+	// The other choice is what n8n's node does, and what an import is set to.
+	"kilasflow.notion": {"propertyValues"}, "kilasflow.postgresTool": {"jsonColumns"},
+	"kilasflow.rssFeedRead": {"entryText"}, "kilasflow.rssFeedReadTool": {"entryText"}, "kilasflow.rssFeedReadTrigger": {"entryText"},
 }
 
 // otherValues are values for a field that are not its default.

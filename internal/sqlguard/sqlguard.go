@@ -54,9 +54,10 @@ func check(dialect Dialect, text string, backslashEscapes bool) error {
 	if len(statements) > 1 {
 		// The count is the finding, and the message says so plainly: this is
 		// the shape an injected semicolon takes, and a user who genuinely
-		// wanted two statements has the transaction operation for it.
+		// wanted two has the transaction operation where the node has one, and
+		// a step for each where it does not.
 		return fmt.Errorf("%w: this is %d statements and only one may be sent; "+
-			"use the transaction operation to run several, and bind values with parameters "+
+			"give each a step of its own, or use the transaction operation where the node has one, and bind values with parameters "+
 			"rather than writing them into the text", ErrRefused, len(statements))
 	}
 	return admit(dialect, statements[0])

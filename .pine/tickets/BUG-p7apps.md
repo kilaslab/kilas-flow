@@ -26,3 +26,4 @@ The app nodes of the 500 most viewed n8n templates, run with exactly the setting
 - [x] LinkedIn: asks for version 202611, served until November 2027; 202604 would end in April
 - [x] YouTube: an update of a video or playlist keeps the description and tags it does not set: `TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor`, `TestYouTubePlaylistWritesSendTheSnippetAndStatusTheyHave`
 - [x] RSS Read and its trigger: an entry's own title and link, podcasts' enclosure and itunes, dates in PST and RSS 1.0; an import gives the texts as n8n does, the snippet whole: `TestRSSReadReadsExtensionsBesideTheEntrysOwnElements`, `TestRSSReadReadsRSS1`
+- [x] PostgreSQL and MySQL: an import says that a query with {{ }} or several statements does not run, binds a list of replacements as the values, and gives JSON and arrays as values: `TestAQueryWithBracesIsTheExpressionThatN8NRuns`, `TestAListOfReplacementsIsTheBoundValues`, `TestSQLRowsGiveJSONAndArraysAsTextOrValues`

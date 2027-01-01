@@ -480,6 +480,8 @@ Not in the report:
 
 - Query Replacement becomes **Query parameters**, split at every comma as n8n does it. A
   value with a comma in it was two values in n8n too. Write the values as a JSON array.
+- A query with `{{ }}` in it is `blocking`, and so is one with several statements. Put the
+  values in **Query parameters**, and give each statement a step of its own.
 - A write that maps its columns automatically is `blocking` when the file doesn't list
   them. Attach the credential, open **Columns** and load them.
 

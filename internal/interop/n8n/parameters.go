@@ -5130,13 +5130,13 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 	// query needs a query" at activation, for a node that was written to insert
 	// rows. The MySQL translator already patches the same default.
 	operation := defaultString(stringParameter(node.Parameters, "operation"), "insert")
-	parameters := map[string]any{"operation": operation}
+	parameters := map[string]any{"operation": operation, "jsonColumns": nodes.SQLJSONColumnsValues}
 
 	switch operation {
 	case "executeQuery":
 		// Settled first: `=SELECT 1` is fixed text, and SQL under an
 		// expression marker is refused whatever it holds.
-		parameters["query"] = constantOrMarker(node.Parameters["query"])
+		parameters["query"] = sqlQueryText(node)
 		issues = append(issues, sqlQueryIssue(node, parameters["query"])...)
 	case "deleteTable", "insert", "upsert", "select", "update":
 		parameters["schema"] = locatorFromN8N(node.Parameters["schema"], "public")
@@ -5280,6 +5280,10 @@ func queryReplacementToKilas(value any, perSegment bool) (any, []Unsupported) {
 		if template, isExpression := strings.CutPrefix(typed, "="); isExpression {
 			template = strings.TrimLeft(template, "=")
 			if bodies, err := expression.Bodies(template); err == nil && len(bodies) > 0 {
+				if list := strings.TrimSpace(bodies[0]); len(bodies) == 1 && strings.HasPrefix(list, "[") && strings.HasSuffix(list, "]") {
+					// A list is the values themselves, at every version.
+					return expressionValue("{{ " + list + " }}"), nil
+				}
 				bound := make([]any, 0, len(bodies))
 				for _, body := range bodies {
 					bound = append(bound, expressionValue("{{ "+strings.TrimSpace(body)+" }}"))
@@ -5478,6 +5482,9 @@ func sqlOptionsToN8N(parameters map[string]any) (map[string]any, []Lossy) {
 // silently become two values on arrival, so the export names it as lossy.
 func queryReplacementToN8N(value any) (string, []Lossy) {
 	if expression.IsExpression(value) {
+		if bodies, err := expression.Bodies(textOf(value.(map[string]any)["value"])); err == nil && len(bodies) == 1 && strings.HasPrefix(strings.TrimSpace(bodies[0]), "[") {
+			return "={{ " + strings.TrimSpace(bodies[0]) + " }}", nil
+		}
 		return "", []Lossy{{
 			Severity: SeverityBlocking, Field: "queryParameters",
 			Reason: "the values of this query come from one expression, and n8n takes them one by one; enter them under " +
