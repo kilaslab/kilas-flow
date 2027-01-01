@@ -117,6 +117,38 @@ func TestRemoveDuplicatesKeepsOnlyHigherIncrementalValues(t *testing.T) {
 	}
 }
 
+// An ID longer than a float64 holds is compared as it is, whether it is a number or
+// text. Rounded, it was the same as the ones next to it, and those were dropped.
+func TestRemoveDuplicatesTellsLongNumbersApart(t *testing.T) {
+	t.Parallel()
+	store := engine.NewMemoryDedupeStore()
+	parameters := map[string]any{
+		"operation": "removeItemsSeenInPreviousExecutions", "logic": "removeItemsUpToStoredIncrementalKey",
+		"incrementalDedupeValue": "{{ $json.key }}",
+	}
+	for _, test := range []struct {
+		input workflow.NodeInput
+		want  string
+	}{
+		{dedupeItems("1234567890123456789"), "[1234567890123456789]"},
+		{dedupeItems("1234567890123456789", "1234567890123456790"), "[1234567890123456790]"},
+		{dedupeItems(int64(1234567890123456790), int64(1234567890123456791)), "[1234567890123456791]"},
+		{dedupeItems("1234567890123456791.5", 1e18), "[1234567890123456791.5]"},
+		{dedupeItems(2e18), "[2e+18]"},
+	} {
+		if got := runDedupe(t, store, "n1", parameters, test.input); fmt.Sprint(got) != test.want {
+			t.Errorf("kept %v, want %s", got, test.want)
+		}
+	}
+	tenant := repository.TenantScope{ID: "tenant-a"}
+	if swapped, err := store.SwapDedupeMark(context.Background(), tenant, "wf-1", "node:old", "incremental", "", false, "1.2345678901234568e+18"); !swapped || err != nil {
+		t.Fatalf("SwapDedupeMark() = %v, %v", swapped, err)
+	}
+	if got := runDedupe(t, store, "old", parameters, dedupeItems(1e18, 3e18)); fmt.Sprint(got) != "[3e+18]" {
+		t.Errorf("against a mark as 0.1.0 wrote it, kept %v", got)
+	}
+}
+
 // A date key keeps only items dated after the latest one let through.
 func TestRemoveDuplicatesKeepsOnlyLaterDates(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -550,6 +551,12 @@ func compareValues(left, right any) int {
 			return leftDate.Compare(rightDate)
 		}
 	}
+	if leftWhole, isWhole := left.(int64); isWhole {
+		if rightWhole, isWhole := right.(int64); isWhole {
+			// Past 2^53, where neighbours are the same float64.
+			return cmp.Compare(leftWhole, rightWhole)
+		}
+	}
 	leftNumber, leftIsNumber := numericValue(left)
 	rightNumber, rightIsNumber := numericValue(right)
 	if leftIsNumber && rightIsNumber {
@@ -570,6 +577,10 @@ func numericValue(value any) (float64, bool) {
 	case float64:
 		return typed, true
 	case int:
+		return float64(typed), true
+	case int64:
+		return float64(typed), true
+	case uint64:
 		return float64(typed), true
 	case json.Number:
 		number, err := typed.Float64()

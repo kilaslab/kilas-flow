@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -255,9 +258,12 @@ func dedupeNewKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 	return isNew, failures, nil
 }
 
-// dedupeMark is a value a mark orders: a number or an instant.
+// dedupeMark is a value a mark orders: a number or an instant. The number is exact,
+// as the IDs of some services are longer than a float64 holds: read as one, two that
+// follow each other were the same, and the second was dropped.
 type dedupeMark struct {
-	number  float64
+	number  *big.Rat
+	text    string
 	instant time.Time
 	isTime  bool
 }
@@ -266,24 +272,33 @@ func (mark dedupeMark) after(other dedupeMark) bool {
 	if mark.isTime {
 		return mark.instant.After(other.instant)
 	}
-	return mark.number > other.number
+	return mark.number.Cmp(other.number) > 0
 }
 
 func (mark dedupeMark) String() string {
 	if mark.isTime {
 		return mark.instant.UTC().Format(time.RFC3339Nano)
 	}
-	return strconv.FormatFloat(mark.number, 'g', -1, 64)
+	return mark.text
 }
 
+// plainNumber is a number written with its digits alone.
+var plainNumber = regexp.MustCompile(`^[+-]?[0-9]{1,100}(\.[0-9]{1,100})?$`)
+
 func parseDedupeNumber(value any) (dedupeMark, error) {
-	if number, ok := numericValue(value); ok && !math.IsNaN(number) && !math.IsInf(number, 0) {
-		return dedupeMark{number: number}, nil
+	text, isNumber := strings.TrimSpace(textValue(value, "")), false
+	switch value.(type) {
+	case string, float64, int, int64, uint64, json.Number:
+		isNumber = true
 	}
-	if text, ok := value.(string); ok {
-		number, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-		if err == nil && !math.IsNaN(number) && !math.IsInf(number, 0) {
-			return dedupeMark{number: number}, nil
+	if isNumber && !plainNumber.MatchString(text) {
+		number, err := strconv.ParseFloat(text, 64)
+		isNumber = err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
+		text = strconv.FormatFloat(number, 'f', -1, 64)
+	}
+	if isNumber {
+		if number, ok := new(big.Rat).SetString(text); ok {
+			return dedupeMark{number: number, text: text}, nil
 		}
 	}
 	return dedupeMark{}, fmt.Errorf("%v is not a number", value)
