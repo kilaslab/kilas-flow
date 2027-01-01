@@ -58,6 +58,9 @@ type fastSlots struct {
 	// an overload costs the server a refusal and not a queue. It is for the largeOnes,
 	// the requests that wait and whose workflow had large runs lately.
 	maxWaiting, largeOnes int
+	// maxAnswered is how many runs may wait whose callers have their answer, and
+	// answeredOnes how many do or are about to. No caller holds back the next ones.
+	maxAnswered, answeredOnes int
 	// maxLine is how many may wait in all, if that is more, and longest how many times
 	// as long as they asked for.
 	maxLine, longest int
@@ -130,8 +133,9 @@ type fastWaiter struct {
 	out, service bool
 	// small and large are what was known of its workflow when it got into the line.
 	small, large bool
-	// answered is set for a run whose caller does not wait for it.
-	answered bool
+	// answered is set for a run whose caller does not wait for it, and brief for a
+	// request that has to be stored in time.
+	answered, brief bool
 	// settled is closed when the request got a place or lost its turn.
 	settled chan struct{}
 	// given and lost say which. They are set under the lock, so a request that
@@ -148,11 +152,16 @@ func newFastSlots(places int) *fastSlots {
 // its body, which are there wherever it waits.
 const lineMemory = 4 << 10
 
+// answeredMemory is how many times as much a run holds whose caller has its answer: all
+// that it needs to begin.
+const answeredMemory = 8
+
 // longerLine lets as many requests wait as a sixteenth of the server's memory holds, and
 // for up to longest times as long as they asked for, until ending is closed.
 func (slots *fastSlots) longerLine(longest int, ending <-chan struct{}) {
 	slots.longest, slots.ending = longest, ending
 	slots.maxLine = int(min(debug.SetMemoryLimit(-1)/16/lineMemory, 10_000))
+	slots.maxAnswered = slots.maxLine / answeredMemory
 }
 
 // acquire takes a place for a run of one of tenant's workflows, waiting at most
@@ -165,14 +174,21 @@ func (slots *fastSlots) acquire(ctx context.Context, tenant, workflow string, li
 	return slots.take(ctx, tenant, workflow, most, wait)
 }
 
-// acquireAnswered is acquire for a run whose caller has its answer already.
+// acquireAnswered is acquire for a run whose caller has its answer already, and which
+// reserve made room for.
 func (slots *fastSlots) acquireAnswered(ctx context.Context, tenant, workflow string, wait time.Duration) error {
+	defer slots.unreserve()
 	return slots.takeFor(ctx, tenant, &fastWaiter{workflow: workflow, answered: true}, slots.share, wait)
 }
 
-// hasRoomFor reports whether acquireAnswered would get a run of the workflow into the
-// line now.
-func (slots *fastSlots) hasRoomFor(workflow string) bool {
+// acquireBriefly is acquire for a request that is to be stored while it has a place.
+func (slots *fastSlots) acquireBriefly(ctx context.Context, tenant, workflow string, wait time.Duration) error {
+	return slots.takeFor(ctx, tenant, &fastWaiter{workflow: workflow, brief: true}, slots.share, wait)
+}
+
+// reserve makes room in the line for a run of the workflow that is to be stored and
+// answered first, if there is any. acquireAnswered or unreserve follows.
+func (slots *fastSlots) reserve(workflow string) bool {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
 	select {
@@ -180,11 +196,23 @@ func (slots *fastSlots) hasRoomFor(workflow string) bool {
 		return false
 	default:
 	}
-	return slots.hasRoom(&fastWaiter{large: slots.hadLarge(workflow)})
+	if slots.answeredOnes >= max(slots.maxWaiting, slots.maxAnswered) || !slots.hasRoom(&fastWaiter{large: slots.hadLarge(workflow)}) {
+		return false
+	}
+	slots.answeredOnes++
+	return true
+}
+
+// unreserve gives the room back.
+func (slots *fastSlots) unreserve() {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	slots.answeredOnes--
 }
 
 // longestWait is how many times as long as it asked for a request stays in the line. A
-// fast run has to be refused before its request is out of time.
+// fast run has to be refused before its request is out of time, and a run that is stored
+// before it is answered has to have time left for that.
 const (
 	longestWait     = 10
 	longestWaitFast = 4
@@ -261,7 +289,7 @@ func (slots *fastSlots) takeFor(ctx context.Context, tenant string, waiter *fast
 	}
 	inTurns := state.waiting() > 0
 	waiter.settled, waiter.small, waiter.large = make(chan struct{}), slots.small(workflow), slots.hadLarge(workflow)
-	if !state.patient && !slots.hasRoom(waiter) && !slots.dropFor(state, waiter) {
+	if !state.patient && !waiter.answered && !slots.hasRoom(waiter) && !slots.dropFor(state, waiter) {
 		slots.forget(state)
 		slots.mu.Unlock()
 		return ErrFastBusy
@@ -275,6 +303,10 @@ func (slots *fastSlots) takeFor(ctx context.Context, tenant string, waiter *fast
 	slots.lookLater()
 	slots.mu.Unlock()
 
+	longest := slots.longest
+	if waiter.brief {
+		longest = min(longest, longestWaitFast)
+	}
 	var over <-chan time.Time
 	if wait != forever {
 		timer := time.NewTicker(wait)
@@ -289,7 +321,7 @@ func (slots *fastSlots) takeFor(ctx context.Context, tenant string, waiter *fast
 		case <-ctx.Done():
 			cause = context.Cause(ctx)
 		case <-over:
-			if !slots.stays(state, waiter, wait*time.Duration(slots.longest-waits)) {
+			if !slots.stays(state, waiter, wait*time.Duration(longest-waits)) {
 				cause = ErrFastBusy
 			}
 		}

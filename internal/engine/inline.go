@@ -164,7 +164,8 @@ func (run *inlineRun) count() {
 //
 // accepted is for a caller that is answered as soon as the run is taken, and
 // does not ask again: the run is stored before this returns. With no place free it
-// waits for one after that, and goes to the queue if its turn is not near.
+// waits for one after that, and goes to the queue if its turn is not near. With too
+// many that wait like that the caller waits for a moment before it is answered.
 func (service *Service) StartInline(ctx context.Context, binding repository.WebhookBinding, payload Payload, accepted bool) (*FastRun, error) {
 	inline := service.inline
 	if inline == nil {
@@ -197,11 +198,15 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	}
 	var place *runPlace
 	err = service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait)
+	placeless := accepted && errors.Is(err, ErrFastBusy) && service.places.reserve(binding.WorkflowID)
+	if accepted && errors.Is(err, ErrFastBusy) && !placeless {
+		err = service.places.acquireBriefly(ctx, binding.TenantID, binding.WorkflowID, inline.options.Wait)
+	}
 	switch {
 	case err == nil:
 		place = service.places.placeOf(binding.TenantID, binding.WorkflowID)
 		place.text = len(record.Input)
-	case accepted && errors.Is(err, ErrFastBusy) && service.places.hasRoomFor(binding.WorkflowID):
+	case placeless:
 	default:
 		finish()
 		if errors.Is(err, ErrFastBusy) {
@@ -210,8 +215,11 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		return nil, err
 	}
 	release := func() {
-		if place != nil {
+		switch {
+		case place != nil:
 			place.free()
+		case placeless:
+			service.places.unreserve()
 		}
 		finish()
 	}
@@ -229,7 +237,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		release()
 		return nil, ErrNotInline
 	}
-	run := &inlineRun{service: service, record: record, accepted: accepted, placeless: place == nil,
+	run := &inlineRun{service: service, record: record, accepted: accepted, placeless: placeless,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
 	runCtx = storesUntil(runCtx, nil)
@@ -254,11 +262,13 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		release()
 	}
 	work := func() { run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, over) }
-	if place != nil {
+	if !placeless {
 		go work()
 		return run.FastRun, nil
 	}
 	go func() {
+		// The room in the line goes back with the wait for a place.
+		placeless = false
 		if place = run.awaitPlace(runCtx); place == nil {
 			over()
 			return

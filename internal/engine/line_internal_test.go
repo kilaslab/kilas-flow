@@ -186,6 +186,9 @@ func TestAnsweredRunsHaveEveryOtherTurn(t *testing.T) {
 			synctest.Wait()
 		}
 		for range 5 {
+			if !slots.reserve("w") {
+				t.Fatal("there is no room")
+			}
 			wait("answered", func(ctx context.Context) error { return slots.acquireAnswered(ctx, "a", "w", time.Minute) })
 		}
 		for range 3 {
@@ -219,6 +222,9 @@ func TestAFullLineGivesUpAnsweredRunsFirst(t *testing.T) {
 		var lost atomic.Int64
 		var asking sync.WaitGroup
 		for range 4 {
+			if !slots.reserve("w") {
+				t.Fatal("there is no room for four")
+			}
 			asking.Go(func() {
 				if slots.acquireAnswered(context.Background(), "a", "w", time.Minute) != nil {
 					lost.Add(1)
@@ -226,11 +232,8 @@ func TestAFullLineGivesUpAnsweredRunsFirst(t *testing.T) {
 			})
 		}
 		synctest.Wait()
-		if slots.hasRoomFor("w") {
+		if slots.reserve("w") {
 			t.Error("a full line has room for another answered run")
-		}
-		if err := slots.acquireAnswered(context.Background(), "a", "w", time.Minute); !errors.Is(err, ErrFastBusy) {
-			t.Errorf("another answered run got %v", err)
 		}
 		var refused atomic.Int64
 		for range 5 {
@@ -249,5 +252,43 @@ func TestAFullLineGivesUpAnsweredRunsFirst(t *testing.T) {
 			synctest.Wait()
 		}
 		asking.Wait()
+	})
+}
+
+// Only so many answered runs wait: each holds all it needs, and its sender comes back with
+// the next at once. A sender beyond them waits itself, for a second at the most.
+func TestTooManyAnsweredRunsHoldTheirSendersBack(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(1, nil)
+		slots.maxAnswered = 3
+		slots.maxWaiting = 3
+		if err := slots.acquire(context.Background(), "a", "w", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		var group sync.WaitGroup
+		for range 3 {
+			if !slots.reserve("w") {
+				t.Fatal("there is no room for three")
+			}
+			group.Go(func() {
+				if slots.acquireAnswered(context.Background(), "a", "w", time.Minute) == nil {
+					slots.release("a")
+				}
+			})
+			synctest.Wait()
+		}
+		if slots.reserve("w") {
+			t.Error("there is room for a fourth")
+		}
+		began := time.Now()
+		if err := slots.acquireBriefly(context.Background(), "a", "w", time.Second); !errors.Is(err, ErrFastBusy) || time.Since(began) != time.Second {
+			t.Errorf("a sender got %v after %s, want it sent to the queue after 1s", err, time.Since(began))
+		}
+		slots.release("a")
+		group.Wait()
+		if slots.answeredOnes != 0 || slots.waiting != 0 || len(slots.tenants) != 0 {
+			t.Errorf("%d answered, %d waiting and %d tenants are left", slots.answeredOnes, slots.waiting, len(slots.tenants))
+		}
 	})
 }
