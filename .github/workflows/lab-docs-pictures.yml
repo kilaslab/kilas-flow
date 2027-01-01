@@ -1,0 +1,58 @@
+# Lab only, never merged: takes the docs pictures and keeps them on lab-out/docs-pictures-<theme>.
+name: Lab docs pictures
+on:
+  push:
+    branches: [lab/docs-pictures]
+permissions:
+  contents: write
+concurrency:
+  group: lab-docs-pictures
+  cancel-in-progress: true
+jobs:
+  take:
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [light, dark]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: bin
+        uses: actions/cache@v4
+        with:
+          path: bin/kilasflow
+          key: docs-pictures-bin-${{ hashFiles('go.sum', 'web/src/**', 'web/messages/**', 'internal/**/*.go', 'nodes/**', 'packs/**', 'cmd/**') }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.bin.outputs.cache-hit != 'true'
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - name: Build
+        if: steps.bin.outputs.cache-hit != 'true'
+        run: |
+          (cd web && pnpm install --frozen-lockfile)
+          make build-all
+      - name: Install
+        run: cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+      - name: Take
+        continue-on-error: true
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          cd e2e && pnpm exec playwright test -c playwright.docs.config.ts --project=${{ matrix.theme }} -g "$(cat docs-pictures/only.txt)" 2>&1 | tee /tmp/take.log
+      - name: Keep
+        if: always()
+        run: |
+          set -euo pipefail
+          branch="lab-out/docs-pictures-${{ matrix.theme }}"; out="$RUNNER_TEMP/out"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          git clone --quiet --depth 1 --branch "$branch" "$remote" "$out" 2>/dev/null || { rm -rf "$out"; git init --quiet -b "$branch" "$out"; git -C "$out" remote add origin "$remote"; }
+          rm -rf "$out/failed"; mkdir -p "$out/pictures" "$out/failed"
+          cp /tmp/take.log "$out/take.log" || true
+          cp docs/src/assets/guides/*-${{ matrix.theme }}.webp "$out/pictures/" || true
+          for d in e2e/docs-pictures/test-results/*/; do for f in "$d"*.png "$d"error-context.md; do [ -f "$f" ] && cp "$f" "$out/failed/$(basename "$d")-$(basename "$f")" || true; done; done
+          cd "$out" && git add -A && git commit --quiet -m "pictures (${{ matrix.theme }}) from ${{ github.sha }}" && git push --quiet origin "$branch"
