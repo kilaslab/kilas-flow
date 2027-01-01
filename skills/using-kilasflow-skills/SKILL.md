@@ -168,6 +168,9 @@ kilasflow workflow restore              restore-workflow-version               a
 kilasflow workflow publish              publish-workflow-version [guarded]     make one revision the version production traffic runs, activating the workflow if it was not (--reason, guarded)
 kilasflow workflow webhooks             list-workflow-webhooks                 list the public address of every webhook trigger in the workflow; an address answers once the workflow is active
 kilasflow workflow triggers             list-workflow-triggers                 list how the triggers that poll a service or hold a connection open are doing, and why one does not work
+kilasflow workflow listen               listen-for-webhook-request             let a webhook trigger of a workflow that is not active take one real request, without running anything (--wait to stay until it comes, --seconds, --restart for another one)
+kilasflow workflow listen-status        get-webhook-listen                     say whether the trigger still waits for its test request, and print the request once it came
+kilasflow workflow listen-stop          stop-webhook-listen                    stop waiting for a test request, and delete the one that came
 kilasflow workflow run-draft            run-workflow-draft                     run a document as this workflow without saving it (--file <path>|-, --wait to watch it finish)
 kilasflow workflow convert              convert-workflow-fragment              translate n8n nodes or a whole n8n export into canonical nodes and connections, saving nothing (--file <path>|-)
 kilasflow workflow contract             get-workflow-contract                  read the input and output schemas a workflow declares to its callers

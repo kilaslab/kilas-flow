@@ -42,6 +42,10 @@ type WebhookBinding struct {
 	// Endpoint is set when the binding is an API endpoint, served under its
 	// tenant's handle rather than at /webhook/<route>.
 	Endpoint *EndpointRoute
+	// ListenID is set when the workflow is not active and its trigger waits for
+	// one request all the same: see WebhookListen. The request is kept under it,
+	// and no run starts.
+	ListenID uint
 }
 
 // EndpointRoute is where an API endpoint answers within its tenant's API.

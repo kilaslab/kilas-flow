@@ -113,6 +113,12 @@ var mcpAgentTools = []agentTool{
 		properties: []string{"workflow_id", "wait", "input", "trigger"},
 	},
 	{
+		path: "workflow listen",
+		description: "Get one real request for a webhook trigger while the workflow is switched off. Nothing runs. The first call answers " +
+			"with the url the sender has to call; call again to read the request once state is received, and give it to run as input.",
+		properties: []string{"workflow_id", "node_id", "restart"},
+	},
+	{
 		path:        "exec list",
 		description: "List runs, newest first, for example status: [\"failed\"] to see what went wrong lately.",
 		properties:  []string{"workflow", "status", "started_after", "started_before", "limit", "cursor"},

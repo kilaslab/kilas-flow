@@ -70,7 +70,10 @@ type Workflows struct {
 	// triggerStatus knows how polling and consuming triggers are doing, and
 	// consumersPerTenant is how many of the latter a workspace may have.
 	// Optional: without it no trigger is listed.
-	triggerStatus      repository.TriggerStatusReader
+	triggerStatus repository.TriggerStatusReader
+	// listens are the windows in which a webhook trigger takes one test request.
+	listens            repository.WebhookListenRepository
+	canListen          func(nodeType string) bool
 	consumersPerTenant int
 }
 
@@ -600,6 +603,7 @@ func (handler *Workflows) Register(api huma.API) {
 		Tags:        []string{"Workflows"},
 	}, handler.ListWebhooks)
 	handler.registerTriggers(api)
+	handler.registerListens(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow-version", Method: http.MethodGet, Path: "/workflows/{id}/versions/{versionId}",
 		Summary: "Get one workflow revision", Description: "Returns an immutable revision by ID, so an execution inspector can replay the exact graph that ran.", Tags: []string{"Workflows"},

@@ -65,6 +65,26 @@ There is no separate test address. To try a workflow without a sender, press
 **Execute** and type a sample request as JSON. The workflow does not have to be
 active.
 
+### Try it with a real request
+
+Before the workflow is active, its trigger can take one request from the real sender,
+so you build with the data it really sends:
+
+1. Press **Execute**, then **Wait for a real request**.
+2. Send the request within 5 minutes, for example with the test button of the other
+   service. The sender gets a `200`, and nothing runs.
+3. The request is now your sample. Press **Run** to try the workflow with it.
+
+The request is checked as on an active workflow: the method, the sign-in, the IP
+allow-list and the filter. It is kept for 15 minutes, without its files, and secrets in
+it read `[redacted]`. Once the workflow is active, every request runs it, so there is
+nothing to wait for. Forms, chats, MCP servers and API endpoints do not have this.
+
+The same from a terminal is [`kilasflow workflow
+listen`](/reference/cli/#get-a-real-request-while-you-build), in the API `POST
+/api/v1/workflows/{id}/webhooks/{nodeId}/listen`, and for an agent over MCP
+`workflow_listen`.
+
 ## Shapes: what the trigger emits
 
 The Webhook node puts out one item:

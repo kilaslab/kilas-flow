@@ -153,6 +153,30 @@ listWorkflowWebhooks(workflowId: string): Promise<WebhookRouteResource[]>
 
 Lists every webhook trigger's public address: the URL a sender is configured with, minted on the first read (or the first import) and reused forever, so it is known before activation and unchanged by it.
 
+#### `listenForWebhookRequest`
+
+```ts
+listenForWebhookRequest(workflowId: string, nodeId: string, options: { seconds?: number; restart?: boolean } = {}): Promise<WebhookListenResource>
+```
+
+Lets a webhook trigger of a workflow that is not active take one real request, for five minutes or `seconds`, without running anything.
+
+#### `getWebhookListen`
+
+```ts
+getWebhookListen(workflowId: string, nodeId: string): Promise<WebhookListenResource>
+```
+
+Says whether a trigger still waits for its test request, with the request once it came.
+
+#### `stopWebhookListen`
+
+```ts
+stopWebhookListen(workflowId: string, nodeId: string): Promise<void>
+```
+
+Stops waiting for a test request, and deletes the one that came.
+
 #### `listWorkflowTriggers`
 
 ```ts

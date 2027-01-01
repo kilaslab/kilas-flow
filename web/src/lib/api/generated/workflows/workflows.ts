@@ -27,7 +27,9 @@ import type {
   ListWorkflowVersionsParams,
   ListWorkflowsParams,
   SetWorkflowMetadataInputBody,
+  StartWebhookListenInputBody,
   ValidateWorkflowResource,
+  WebhookListenResource,
   WebhookRouteResource,
   WorkflowContract,
   WorkflowCreateInput,
@@ -1299,3 +1301,299 @@ export function createListWorkflowWebhooks<TData = Awaited<ReturnType<typeof lis
 
 
 
+export type stopWebhookListenResponse204 = {
+  data: void
+  status: 204
+}
+
+export type stopWebhookListenResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type stopWebhookListenResponseSuccess = (stopWebhookListenResponse204) & {
+  headers: Headers;
+};
+export type stopWebhookListenResponseError = (stopWebhookListenResponseDefault) & {
+  headers: Headers;
+};
+
+export type stopWebhookListenResponse = (stopWebhookListenResponseSuccess | stopWebhookListenResponseError)
+
+export const getStopWebhookListenUrl = (id: string,
+    nodeId: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/webhooks/${nodeId}/listen`
+}
+
+/**
+ * Closes the window and deletes the request it got. Does nothing when there is none.
+ * @summary Stop waiting for a test request
+ */
+export const stopWebhookListen = async (id: string,
+    nodeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<stopWebhookListenResponse> => {
+
+  return apiFetch<stopWebhookListenResponse>(getStopWebhookListenUrl(id,nodeId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getStopWebhookListenMutationKey = () => ['stopWebhookListen'] as const;
+
+export const getStopWebhookListenMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof stopWebhookListen>>, TError,StopWebhookListenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof stopWebhookListen>>, TError,StopWebhookListenMutationVariables, TContext> => {
+
+const mutationKey = getStopWebhookListenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof stopWebhookListen>>, StopWebhookListenMutationVariables> = (props) => {
+          const {id,nodeId} = props ?? {};
+
+          return  stopWebhookListen(id,nodeId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StopWebhookListenMutationResult = NonNullable<Awaited<ReturnType<typeof stopWebhookListen>>>
+
+    export type StopWebhookListenMutationError = ErrorType<ErrorModel>
+    export type StopWebhookListenMutationVariables = {id: string;nodeId: string}
+
+    /**
+ * Closes the window and deletes the request it got. Does nothing when there is none.
+ * @summary Stop waiting for a test request
+ */
+export const createStopWebhookListen = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof stopWebhookListen>>, TError,StopWebhookListenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof stopWebhookListen>>,
+        TError,
+        StopWebhookListenMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getStopWebhookListenMutationOptions(options?.()) }), queryClient);
+    }
+    export type getWebhookListenResponse200 = {
+  data: WebhookListenResource
+  status: 200
+}
+
+export type getWebhookListenResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getWebhookListenResponseSuccess = (getWebhookListenResponse200) & {
+  headers: Headers;
+};
+export type getWebhookListenResponseError = (getWebhookListenResponseDefault) & {
+  headers: Headers;
+};
+
+export type getWebhookListenResponse = (getWebhookListenResponseSuccess | getWebhookListenResponseError)
+
+export const getGetWebhookListenUrl = (id: string,
+    nodeId: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/webhooks/${nodeId}/listen`
+}
+
+/**
+ * Says whether the trigger still waits for a test request, and returns the request once it came. Ask every second or two while you wait.
+ * @summary Read the test request a webhook got
+ */
+export const getWebhookListen = async (id: string,
+    nodeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<getWebhookListenResponse> => {
+
+  return apiFetch<getWebhookListenResponse>(getGetWebhookListenUrl(id,nodeId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWebhookListenQueryKey = (id: string,
+    nodeId: string,) => {
+    const queryKey = [
+    `/api/v1/workflows/${id}/webhooks/${nodeId}/listen`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getWebhookListen>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetWebhookListenQueryOptions = <TData = Awaited<ReturnType<typeof getWebhookListen>>, TError = ErrorType<ErrorModel>>(id: string,
+    nodeId: string, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getWebhookListen>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWebhookListenQueryKey(id,nodeId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWebhookListen>>> = ({ signal }) => getWebhookListen(id,nodeId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && nodeId !== null && nodeId !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getWebhookListen>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWebhookListen>>, TError> }
+}
+
+export type GetWebhookListenQueryResult = NonNullable<Awaited<ReturnType<typeof getWebhookListen>>>
+export type GetWebhookListenQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Says whether the trigger still waits for a test request, and returns the request once it came. Ask every second or two while you wait.
+ * @summary Read the test request a webhook got
+ */
+export function createGetWebhookListen<TData = Awaited<ReturnType<typeof getWebhookListen>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string,
+    nodeId: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getWebhookListen>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWebhookListen>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetWebhookListenQueryOptions(id(),
+    nodeId(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWebhookListen>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type listenForWebhookRequestResponse200 = {
+  data: WebhookListenResource
+  status: 200
+}
+
+export type listenForWebhookRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listenForWebhookRequestResponseSuccess = (listenForWebhookRequestResponse200) & {
+  headers: Headers;
+};
+export type listenForWebhookRequestResponseError = (listenForWebhookRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type listenForWebhookRequestResponse = (listenForWebhookRequestResponseSuccess | listenForWebhookRequestResponseError)
+
+export const getListenForWebhookRequestUrl = (id: string,
+    nodeId: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/webhooks/${nodeId}/listen`
+}
+
+/**
+ * Lets a webhook trigger of a workflow that is not active take the next request to its address, for 5 minutes or as many seconds as you say. The request is checked as it is on an active workflow, kept for 15 minutes, and starts no run. While the trigger waits, and once the request came, a second call answers how it stands, like get-webhook-listen. Send restart to wait for another one. The trigger is taken from the latest saved revision. Answers 409 while the workflow is active, because a request then runs it, and 422 for a trigger that has no address of this kind: a form, a chat, an MCP server and an API endpoint.
+ * @summary Wait for one test request
+ */
+export const listenForWebhookRequest = async (id: string,
+    nodeId: string,
+    startWebhookListenInputBody?: NonReadonly<StartWebhookListenInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<listenForWebhookRequestResponse> => {
+
+  return apiFetch<listenForWebhookRequestResponse>(getListenForWebhookRequestUrl(id,nodeId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(startWebhookListenInputBody)
+  }
+);}
+
+
+
+
+
+export const getListenForWebhookRequestMutationKey = () => ['listenForWebhookRequest'] as const;
+
+export const getListenForWebhookRequestMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof listenForWebhookRequest>>, TError,ListenForWebhookRequestMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof listenForWebhookRequest>>, TError,ListenForWebhookRequestMutationVariables, TContext> => {
+
+const mutationKey = getListenForWebhookRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof listenForWebhookRequest>>, ListenForWebhookRequestMutationVariables> = (props) => {
+          const {id,nodeId,data} = props ?? {};
+
+          return  listenForWebhookRequest(id,nodeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ListenForWebhookRequestMutationResult = NonNullable<Awaited<ReturnType<typeof listenForWebhookRequest>>>
+    export type ListenForWebhookRequestMutationBody = NonReadonly<StartWebhookListenInputBody> | undefined
+    export type ListenForWebhookRequestMutationError = ErrorType<ErrorModel>
+    export type ListenForWebhookRequestMutationVariables = {id: string;nodeId: string;data?: NonReadonly<StartWebhookListenInputBody>}
+
+    /**
+ * Lets a webhook trigger of a workflow that is not active take the next request to its address, for 5 minutes or as many seconds as you say. The request is checked as it is on an active workflow, kept for 15 minutes, and starts no run. While the trigger waits, and once the request came, a second call answers how it stands, like get-webhook-listen. Send restart to wait for another one. The trigger is taken from the latest saved revision. Answers 409 while the workflow is active, because a request then runs it, and 422 for a trigger that has no address of this kind: a form, a chat, an MCP server and an API endpoint.
+ * @summary Wait for one test request
+ */
+export const createListenForWebhookRequest = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof listenForWebhookRequest>>, TError,ListenForWebhookRequestMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof listenForWebhookRequest>>,
+        TError,
+        ListenForWebhookRequestMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getListenForWebhookRequestMutationOptions(options?.()) }), queryClient);
+    }

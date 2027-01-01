@@ -33,6 +33,7 @@ func TestTableNamesSurviveTheNamerRoundTrip(t *testing.T) {
 		"webhook_bindings":        webhookBindingModel{}.TableName,
 		"webhook_routes":          webhookRouteModel{}.TableName,
 		"webhook_deliveries":      webhookDeliveryModel{}.TableName,
+		"webhook_listens":         webhookListenModel{}.TableName,
 		"endpoint_handles":        endpointHandleModel{}.TableName,
 		"endpoint_keys":           endpointKeyModel{}.TableName,
 		"schedules":               scheduleModel{}.TableName,

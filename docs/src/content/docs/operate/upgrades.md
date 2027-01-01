@@ -601,6 +601,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
+| `000077_webhook_listens` | Adds `webhook_listens`, the [test requests](/concepts/webhooks/#try-it-with-a-real-request) that webhooks wait for, each kept for 15 minutes. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 
 On PostgreSQL nobody can write to a table while its index is built.

@@ -28,6 +28,8 @@ until the server surface it targets is considered stable; see `README.md`.
   they start carries, such as the customer or the order.
 - **Additive**: `activateWorkflow` and `publishWorkflowVersion` answer the workflow with
   `notices`, what to look at in a version that is now live.
+- **Additive**: `listenForWebhookRequest`, `getWebhookListen` and `stopWebhookListen` let a
+  webhook trigger take one real request while its workflow is being built.
 - **Additive**: `listWorkflowTriggers` says how the triggers of an active workflow
   that poll or hold a connection open are doing, and what is wrong with one that
   starts nothing. `listWorkflows` counts those as `failingTriggers`.

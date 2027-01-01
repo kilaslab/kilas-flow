@@ -116,6 +116,7 @@ import type {
 	WorkflowResource,
 	WorkflowSummary,
 	WorkflowTriggerResource,
+	WebhookListenResource,
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
 } from './generated/models.js';
@@ -889,6 +890,36 @@ export class KilasFlowClient {
 	 */
 	listWorkflowWebhooks(workflowId: string, signal?: AbortSignal): Promise<WebhookRouteResource[]> {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/webhooks`, { signal });
+	}
+
+	/**
+	 * Lets a webhook trigger of a workflow that is not active take one real
+	 * request, for five minutes or `seconds`, without running anything. While it
+	 * waits, and once the request came, another call answers how it stands;
+	 * `restart` waits for the next one. Pass the answer's `request` to
+	 * `runWorkflow` as its input. Rejects with a `409` while the workflow is
+	 * active, because a request then runs it.
+	 */
+	listenForWebhookRequest(
+		workflowId: string,
+		nodeId: string,
+		options: { seconds?: number; restart?: boolean } = {},
+		signal?: AbortSignal
+	): Promise<WebhookListenResource> {
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/webhooks/${encodeURIComponent(nodeId)}/listen`, {
+			body: options,
+			signal
+		});
+	}
+
+	/** Says whether a trigger still waits for its test request, with the request once it came. */
+	getWebhookListen(workflowId: string, nodeId: string, signal?: AbortSignal): Promise<WebhookListenResource> {
+		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/webhooks/${encodeURIComponent(nodeId)}/listen`, { signal });
+	}
+
+	/** Stops waiting for a test request, and deletes the one that came. */
+	stopWebhookListen(workflowId: string, nodeId: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/workflows/${encodeURIComponent(workflowId)}/webhooks/${encodeURIComponent(nodeId)}/listen`, { signal });
 	}
 
 	/**

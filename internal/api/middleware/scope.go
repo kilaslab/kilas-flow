@@ -306,6 +306,11 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// minted with it is held to the workflows it made; the handler
 			// asks that, because it takes the workflow's history to know.
 			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot change activation")
+		case strings.HasPrefix(action, "webhooks/") && r.Method != http.MethodGet:
+			// Waiting for one test request at a trigger's address. It changes
+			// nothing in the workflow and starts nothing, and it is part of
+			// trying a workflow out, so it needs what a test run needs.
+			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
 		case action == "metadata":
 			// Host metadata is the host's own labelling of its workflows, and
 			// a host may route its traffic by it ("this workflow takes over

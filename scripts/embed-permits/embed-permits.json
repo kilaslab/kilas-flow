@@ -3328,6 +3328,51 @@
         }
       }
     },
+    "get-webhook-listen": {
+      "method": "GET",
+      "path": "/api/v1/workflows/{id}/webhooks/{nodeId}/listen",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:activate": {
+          "allow": true
+        },
+        "workflow:publish": {
+          "allow": true
+        },
+        "workflow:read": {
+          "allow": true
+        },
+        "workflow:run": {
+          "allow": true
+        },
+        "workflow:write": {
+          "allow": true
+        }
+      },
+      "requires": "workflow:read",
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "get-workflow": {
       "method": "GET",
       "path": "/api/v1/workflows/{id}",
@@ -4919,6 +4964,59 @@
         }
       }
     },
+    "listen-for-webhook-request": {
+      "method": "POST",
+      "path": "/api/v1/workflows/{id}/webhooks/{nodeId}/listen",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:run": {
+          "allow": true
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        }
+      },
+      "requires": "workflow:run",
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "load-node-property-options": {
       "method": "POST",
       "path": "/api/v1/node-types/{type}/load-options",
@@ -5893,6 +5991,59 @@
           "detail": "This embed session cannot manage credentials."
         }
       },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
+    "stop-webhook-listen": {
+      "method": "DELETE",
+      "path": "/api/v1/workflows/{id}/webhooks/{nodeId}/listen",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:run": {
+          "allow": true
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        }
+      },
+      "requires": "workflow:run",
+      "ownWorkflowOnly": true,
       "workspace": {
         "workflow:read": {
           "allow": false,

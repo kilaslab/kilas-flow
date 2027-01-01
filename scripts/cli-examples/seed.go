@@ -67,6 +67,8 @@ type needs struct {
 	user        bool
 	apiKey      bool
 	endpointKey bool
+	// webhook is a workflow of its own that a webhook starts.
+	webhook bool
 }
 
 // provided are the variables every example already has: the environment the
@@ -115,6 +117,8 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.apiKey = true
 			case "ENDPOINT_KEY_ID":
 				needed.endpointKey = true
+			case "WEBHOOK_WORKFLOW_ID", "NODE_ID":
+				needed.webhook = true
 			default:
 				if !provided[name] {
 					unknown = append(unknown, name)
@@ -160,6 +164,13 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 		if _, err := r.cli("workflow", "update", id, "--file", "workflow.json"); err != nil {
 			return nil, err
 		}
+	}
+	if needed.webhook {
+		id, err := r.cli("workflow", "create", "--file", "webhook.json", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["WEBHOOK_WORKFLOW_ID"], vars["NODE_ID"] = id, "webhook"
 	}
 	if needed.version {
 		out, err := r.cli("workflow", "versions", vars["WORKFLOW_ID"], "--json")

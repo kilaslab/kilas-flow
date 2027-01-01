@@ -123,6 +123,7 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		// tenant holds no allowance to spend.
 		{table: "rate_limit_buckets", model: &ratelimit.BucketModel{}},
 		{table: "webhook_deliveries", model: &webhookDeliveryModel{}},
+		{table: "webhook_listens", model: &webhookListenModel{}},
 		{table: "webhook_routes", model: &webhookRouteModel{}},
 		{table: "webhook_bindings", model: &webhookBindingModel{}},
 		// The handle the tenant's API was served under. Removing it means a
