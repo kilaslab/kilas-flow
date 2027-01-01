@@ -13,4 +13,4 @@ description: "Evaluates an arithmetic expression per item."
 
 | Field | What it takes |
 | --- | --- |
-| Expression<br />`expression` | string, required<br />The arithmetic to evaluate, for example (19 - 32) \* 5 / 9. Supports expressions; the incoming item is available as $json. |
+| Expression<br />`expression` | string, required<br />The arithmetic to evaluate, for example round((19 - 32) \* 5 / 9, 1). Operators + - \* / % ^, pi and e, and abs, ceil, floor, round, sqrt, exp, log, log10, pow, min, max, sin, cos and tan. Supports expressions; the incoming item is available as $json. |
