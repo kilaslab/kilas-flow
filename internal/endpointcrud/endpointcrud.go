@@ -349,27 +349,69 @@ func (b *builder) idSchema() string {
 }
 
 // bodySchema describes a row as a caller writes it: every user column a row
-// write may set, nullable, none required, nothing else. A PATCH must name at
-// least one. A file column is left out: its cell is written by uploading to
-// it, and the engine refuses a row write that names it, so the endpoint
-// answers such a field 400 rather than running a write that cannot succeed.
+// write may set, nothing else. A PATCH must name at least one. A required
+// column follows the engine's rule (checkRequired): it is never null, and a
+// create must name it unless it has a default. A file column is left out: its
+// cell is written by uploading to it, and the engine refuses a row write that
+// names it, so the endpoint answers such a field 400 rather than running a
+// write that cannot succeed.
 func (b *builder) bodySchema(partial bool) string {
 	properties := map[string]any{}
+	required := []string{}
 	for _, column := range b.plan.table.Columns {
 		if column.Type == datastore.ColumnFile {
 			continue
 		}
-		properties[column.Name] = columnSchema(column)
+		schema := columnSchema(column)
+		if column.Required {
+			schema = notNull(schema)
+			if !partial && column.Default == nil {
+				required = append(required, column.Name)
+			}
+		}
+		properties[column.Name] = schema
 	}
 	schema := map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
 		"properties":           properties,
 	}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
 	if partial {
 		schema["minProperties"] = 1
 	}
 	return mustJSON(schema)
+}
+
+// notNull narrows a column's schema so null is refused: null leaves a cell
+// empty, which a required column may never be. A column with no type of its
+// own (JSON, or a type this generator does not know) takes every JSON type
+// but null.
+func notNull(schema map[string]any) map[string]any {
+	types, typed := schema["type"].([]string)
+	if !typed {
+		schema["type"] = []string{"string", "number", "boolean", "object", "array"}
+		return schema
+	}
+	kept := make([]string, 0, len(types))
+	for _, kind := range types {
+		if kind != "null" {
+			kept = append(kept, kind)
+		}
+	}
+	schema["type"] = kept
+	if allowed, ok := schema["enum"].([]any); ok {
+		values := make([]any, 0, len(allowed))
+		for _, value := range allowed {
+			if value != nil {
+				values = append(values, value)
+			}
+		}
+		schema["enum"] = values
+	}
+	return schema
 }
 
 // columnSchema is what the data table takes for one column, so a value it

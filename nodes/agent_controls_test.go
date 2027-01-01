@@ -375,7 +375,9 @@ func TestAnAgentWithNoOptionsIsUnchanged(t *testing.T) {
 			keys = append(keys, key)
 		}
 		slices.Sort(keys)
-		if want := []string{"iterations", "output", "toolCalls", "usage"}; !slices.Equal(keys, want) {
+		// finishReason is the provider's, beside the answer, on every run
+		// whose provider gives one; no option adds or removes it.
+		if want := []string{"finishReason", "iterations", "output", "toolCalls", "usage"}; !slices.Equal(keys, want) {
 			t.Errorf("%s: output has %v, want %v", name, keys, want)
 		}
 		for _, sent := range server.Requests() {
@@ -404,6 +406,15 @@ func TestAgentOptionsAreChecked(t *testing.T) {
 		"options in one expression":  {map[string]any{"mode": "expression", "value": "{{ $json.options }}"}, ""},
 		"a limit in an expression":   {map[string]any{"maxTotalTokens": map[string]any{"mode": "expression", "value": "{{ 5 }}"}}, ""},
 		"a negative number of calls": {map[string]any{"maxToolCalls": float64(-1)}, "Tool call limit"},
+	}
+	for value, accepted := range map[any]bool{
+		float64(1): true, float64(100): true, "5": true,
+		float64(0): false, float64(-1): false, 1.5: false, "abc": false, float64(101): false,
+	} {
+		err := definition.Validate(workflow.Node{Type: nodes.AgentNodeType, Parameters: map[string]any{"prompt": "Go", "maxIterations": value}})
+		if accepted != (err == nil) || (err != nil && !strings.Contains(err.Error(), "maxIterations must be a whole number from 1 to 100")) {
+			t.Errorf("maxIterations %v: Validate() = %v, want accepted %v", value, err, accepted)
+		}
 	}
 	for name, test := range cases {
 		parameters := map[string]any{"prompt": "Go"}

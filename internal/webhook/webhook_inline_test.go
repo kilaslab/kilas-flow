@@ -49,27 +49,172 @@ func TestAWebhookIsStoredBeforeItIsAcknowledged(t *testing.T) {
 		if h.queuedCount() != 0 {
 			t.Error("the run passed the queue")
 		}
-		// With both taken nobody waits: the queue is as good.
-		began, deliveries := time.Now(), 1
-		for ; deliveries < 3 && h.queuedCount() == 0; deliveries++ {
+		// With both taken the others are stored and acknowledged all the same. Where
+		// their turn does not come soon, they go to the queue.
+		began := time.Now()
+		const deliveries = 4
+		for delivery := 2; delivery <= deliveries; delivery++ {
 			if next := h.deliver(t, active); next.Code != http.StatusOK {
-				t.Errorf("delivery %d was answered %d %s", deliveries+1, next.Code, next.Body)
+				t.Errorf("delivery %d was answered %d %s", delivery, next.Code, next.Body)
 			}
-		}
-		if h.queuedCount() != 1 {
-			t.Errorf("with no place free %d were queued, want 1", h.queuedCount())
 		}
 		if took := time.Since(began); took > 500*time.Millisecond {
 			t.Errorf("the sender waited %v for a place", took)
 		}
+		if rows := h.rows(t, active.ID); len(rows) != deliveries {
+			t.Errorf("when they were acknowledged %d runs were stored, want %d", len(rows), deliveries)
+		}
+		eventually(t, "those without a place are in the queue", func() bool {
+			queued := 0
+			for _, row := range h.rows(t, active.ID) {
+				if row.Status == "queued" && row.LeaseOwner == "" && row.LeaseExpiresAt == nil {
+					queued++
+				}
+			}
+			return queued == deliveries-2
+		})
 		close(release)
 		for _, record := range h.stored(t, active.ID, deliveries) {
 			if record.Status != "succeeded" || len(record.NodeRuns) != 2 {
 				t.Errorf("run %s ended as %s with %d steps", record.ID, record.Status, len(record.NodeRuns))
 			}
 		}
-		if acts.calls.Load() != int64(deliveries) {
+		if acts.calls.Load() != deliveries {
 			t.Errorf("the node ran %d times for %d deliveries", acts.calls.Load(), deliveries)
+		}
+	})
+}
+
+// Webhooks that come faster than there are places are worked off without the queue,
+// beside callers that wait, and each once.
+func TestManyWebhooksWaitForAPlaceWithoutTheQueue(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 3})
+		h.reading(t)
+		hook := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
+		h.activate(t, endpointDocument("Look", automaticEndpoint("/look", nil), readingNode("look"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		var senders sync.WaitGroup
+		const deliveries = 100
+		for range deliveries {
+			senders.Go(func() {
+				if response := h.deliver(t, hook); response.Code != http.StatusOK {
+					t.Errorf("a delivery was answered %d %s", response.Code, response.Body)
+				}
+			})
+			senders.Go(func() {
+				if response := call(router, base+"/v1/look"); response.Code != http.StatusOK {
+					t.Errorf("a caller was answered %d %s", response.Code, response.Body)
+				}
+			})
+		}
+		senders.Wait()
+		for _, record := range h.stored(t, hook.ID, deliveries) {
+			if record.Status != execution.StatusSucceeded || len(record.NodeRuns) != 2 {
+				t.Errorf("run %s ended as %s with %d steps", record.ID, record.Status, len(record.NodeRuns))
+			}
+		}
+		if acts.calls.Load() != deliveries || h.queuedCount() != 0 {
+			t.Errorf("the node ran %d times for %d deliveries, and %d were queued", acts.calls.Load(), deliveries, h.queuedCount())
+		}
+	})
+}
+
+// A stop leaves an acknowledged webhook that waits for a place to the queue, where the
+// next process finds it, and is not held up by it.
+func TestAWebhookThatWaitsForAPlaceOutlivesAStop(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 2, Wait: 300 * time.Millisecond})
+		entered := make(chan struct{}, 8)
+		acts.do = func(ctx context.Context, _ workflow.NodeInput) (workflow.NodeOutput, error) {
+			entered <- struct{}{}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
+		const deliveries = 5
+		for range deliveries {
+			if response := h.deliver(t, active); response.Code != http.StatusOK {
+				t.Fatalf("answered %d %s", response.Code, response.Body)
+			}
+		}
+		<-entered
+		bounded, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := h.runtime.Drain(bounded); err != nil {
+			t.Errorf("Drain() error = %v", err)
+		}
+		// No waiting: Drain has returned.
+		states := map[string]int{}
+		for _, row := range h.rows(t, active.ID) {
+			if row.LeaseOwner != "" {
+				t.Errorf("run %s is %s and still held", row.ID, row.Status)
+			}
+			states[row.Status]++
+		}
+		if begun := int(acts.calls.Load()); states["cancelled"] != begun || states["queued"] != deliveries-begun || begun > 2 {
+			t.Errorf("%d runs began, and after the stop they are %v", begun, states)
+		}
+	})
+}
+
+// takesThePlace has a request take the only place, until free is called.
+func (h harness) takesThePlace(t *testing.T) (free func()) {
+	t.Helper()
+	inside, hold, over := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	h.reading(t).do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+		close(inside)
+		<-hold
+		return workflow.NodeOutput{input["main"]}, nil
+	}
+	h.activate(t, endpointDocument("Busy", automaticEndpoint("/busy", nil), readingNode("look"), respondNode(`{"ok":true}`, 200)))
+	router, base := h.endpointServer(t)
+	go func() { defer close(over); call(router, base+"/v1/busy") }()
+	<-inside
+	return func() { close(hold); <-over }
+}
+
+// One that is cancelled while it waits for a place does nothing, and is over at once.
+func TestAWebhookIsCancelledWhileItWaitsForAPlace(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+		free := h.takesThePlace(t)
+		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
+		if response := h.deliver(t, active); response.Code != http.StatusOK {
+			t.Fatalf("answered %d %s", response.Code, response.Body)
+		}
+		if _, err := h.runtime.Cancel(context.Background(), h.tenant, h.rows(t, active.ID)[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		record := h.stored(t, active.ID, 1)[0]
+		free()
+		if record.Status != execution.StatusCancelled || acts.calls.Load() != 0 {
+			t.Errorf("it ended as %s and the node ran %d times", record.Status, acts.calls.Load())
+		}
+	})
+}
+
+// A webhook with much input does not wait in memory: the queue has it in the database.
+func TestAWebhookWithMuchInputWaitsInTheQueue(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+		h = h.roomy(t)
+		free := h.takesThePlace(t)
+		defer free()
+		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
+		for body, queued := range map[string]int{
+			`{"text":"` + strings.Repeat("x", 1000) + `"}`:   0,
+			`{"text":"` + strings.Repeat("x", 40_000) + `"}`: 1,
+			`{"list":[` + strings.Repeat("1,", 5000) + `1]}`: 1,
+		} {
+			request := httptest.NewRequest(http.MethodPost, h.url(t, active), strings.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			before, began := h.queuedCount(), time.Now()
+			h.handler.ServeHTTP(response, request)
+			if response.Code != http.StatusOK || h.queuedCount()-before != queued || time.Since(began) > 500*time.Millisecond {
+				t.Errorf("%.20s... of %d bytes: answered %d after %s, and %d were queued, want %d", body, len(body), response.Code, time.Since(began), h.queuedCount()-before, queued)
+			}
 		}
 	})
 }
@@ -379,38 +524,50 @@ func TestReadingTheHistoryDoesNotHangWithTheDatabase(t *testing.T) {
 
 // A run whose sender was answered at once is over when its nodes are, but what
 // it did waits in memory for the database. Only so much waits: past that a run
-// keeps its place, and the next ones stay in the queue.
+// keeps its place, and the next ones stay in the queue. One that may have had an
+// effect always keeps it, for it has that again if the server dies first.
 func TestFewAcknowledgedRunsWaitForASlowDatabase(t *testing.T) {
-	onEachDatabase(t, func(t *testing.T, h harness) {
-		const places, all, large, most = 3, 40, 64 << 10, 1 << 20
-		hang := make(chan struct{})
-		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
-			deps.Executions = &hangingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore), until: hang}
-			deps.Memory = runmemory.New(8*most, false)
-		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: places})
-		acts.do = func(context.Context, workflow.NodeInput) (workflow.NodeOutput, error) {
-			return workflow.NodeOutput{{{JSON: map[string]any{"text": strings.Repeat("x", large)}}}}, nil
-		}
-		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook", "responseMode": "immediate"}, acts.node("act")))
-		for delivery := range all {
-			if response := h.deliver(t, active); response.Code != http.StatusOK {
-				t.Fatalf("delivery %d was answered %d %s", delivery+1, response.Code, response.Body)
-			}
-		}
-		settled()
-		if ran := acts.calls.Load(); ran < places || ran > places+most/large {
-			t.Errorf("%d of %d runs were made while none could be written", ran, all)
-		}
-		close(hang)
-		for _, record := range h.stored(t, active.ID, all) {
-			if record.Status != "succeeded" || len(record.NodeRuns) != 2 {
-				t.Errorf("run %s ended as %s with %d steps", record.ID, record.Status, len(record.NodeRuns))
-			}
-		}
-		if ran := acts.calls.Load(); ran != all {
-			t.Errorf("the node ran %d times for %d deliveries", ran, all)
-		}
-	})
+	const places, all, large, most = 3, 40, 64 << 10, 1 << 20
+	for name, test := range map[string]struct {
+		acts bool
+		most int64
+	}{"that read": {false, places + most/large}, "that act": {true, places}} {
+		t.Run(name, func(t *testing.T) {
+			onEachDatabase(t, func(t *testing.T, h harness) {
+				hang := make(chan struct{})
+				h, driven := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+					deps.Executions = &hangingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore), until: hang}
+					deps.Memory = runmemory.New(8*most, false)
+				}), engine.FastOptions{}, engine.InlineOptions{Concurrency: places})
+				step := driven.node("act")
+				if !test.acts {
+					driven, step = h.reading(t), readingNode("look")
+				}
+				driven.do = func(context.Context, workflow.NodeInput) (workflow.NodeOutput, error) {
+					return workflow.NodeOutput{{{JSON: map[string]any{"text": strings.Repeat("x", large)}}}}, nil
+				}
+				active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook", "responseMode": "immediate"}, step))
+				for delivery := range all {
+					if response := h.deliver(t, active); response.Code != http.StatusOK {
+						t.Fatalf("delivery %d was answered %d %s", delivery+1, response.Code, response.Body)
+					}
+				}
+				settled()
+				if ran := driven.calls.Load(); ran == 0 || ran > test.most {
+					t.Errorf("%d of %d runs were made while none could be written, want at most %d", ran, all, test.most)
+				}
+				close(hang)
+				for _, record := range h.stored(t, active.ID, all) {
+					if record.Status != "succeeded" || len(record.NodeRuns) != 2 {
+						t.Errorf("run %s ended as %s with %d steps", record.ID, record.Status, len(record.NodeRuns))
+					}
+				}
+				if ran := driven.calls.Load(); ran != all {
+					t.Errorf("the node ran %d times for %d deliveries", ran, all)
+				}
+			})
+		})
+	}
 }
 
 type hangingStore struct {

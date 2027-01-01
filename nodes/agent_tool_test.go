@@ -419,6 +419,7 @@ func TestAnAgentToolIsConfigured(t *testing.T) {
 		"no description":        {"toolDescription": ""},
 		"no task":               {"prompt": ""},
 		"an option too small":   {"options": map[string]any{"maxToolCalls": float64(0)}},
+		"no iterations":         {"maxIterations": float64(0)},
 		"one key in two types":  {"systemMessage": map[string]any{"mode": "expression", "value": "{{ $fromAI('task', 'x', 'number') }}"}},
 	} {
 		if _, err := workflow.Compile(bossGraph(server, nil).specialist("agent", "librarian", server, change).document, aiRegistry(t)); err == nil {

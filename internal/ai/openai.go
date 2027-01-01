@@ -531,10 +531,7 @@ func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.
 	// is the last point at which nothing has been consumed yet: a stream that
 	// has already emitted chunks to the caller cannot be replayed, and a
 	// retry loop one level up would duplicate half an answer.
-	attempts := request.MaxRetries + 1
-	if attempts < 1 {
-		attempts = 1
-	}
+	attempts := min(max(request.MaxRetries, 0), MaxModelRetries) + 1
 	var lastErr error
 	for attempt := range attempts {
 		if err := ctx.Err(); err != nil {
@@ -656,6 +653,12 @@ func (body cancelOnClose) Close() error {
 // three requests a millisecond apart spend the user's quota to collect the
 // same answer again.
 const (
+	// MaxModelRetries is the most a model request is sent again, whatever the
+	// node asks for: a retry waits up to ten seconds, so ten outlast a throttle
+	// of over a minute, and a mistyped number does not keep a run at a provider
+	// that is down.
+	MaxModelRetries = 10
+
 	retryBackoffBase = 250 * time.Millisecond
 	retryBackoffCap  = 10 * time.Second
 )

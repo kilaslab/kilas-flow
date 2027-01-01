@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Connection, Definition, Document, Node } from '#lib/api/generated/models/index.js';
+import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { canConnect, connectTargets, connectionFromCanvas, connectionToNode, portLabel, removeNodesReconnecting, resolvedPorts } from './ports';
+import { acceptsAnother, canConnect, connectTargets, connectionFromCanvas, connectionToNode, portLabel, removeNodesReconnecting, resolvedPorts } from './ports';
 
 const manual: Definition = {
 	type: 'kilasflow.manual',
@@ -161,6 +161,18 @@ describe('canConnect port limits', () => {
 				existing
 			)
 		).toBe(false);
+	});
+
+	// The slot's `+` stays while the port can take one more: a full single
+	// slot loses it, the Tools port keeps it after its first tool.
+	it('says whether a port takes another connection', () => {
+		const model: Port = { name: 'model', kind: 'ai_languageModel', maxConnections: 1 };
+		const tools: Port = { name: 'tools', kind: 'ai_tool' };
+		expect(acceptsAnother(model, 0)).toBe(true);
+		expect(acceptsAnother(model, 1)).toBe(false);
+		expect(acceptsAnother(tools, 0)).toBe(true);
+		expect(acceptsAnother(tools, 3)).toBe(true);
+		expect(acceptsAnother({ ...tools, maxConnections: 0 }, 5)).toBe(true);
 	});
 });
 describe('portLabel', () => {

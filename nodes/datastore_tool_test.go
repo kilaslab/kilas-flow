@@ -474,11 +474,11 @@ func TestDatastoreToolValidation(t *testing.T) {
 	})
 	writes := datastoreManualColumns(map[string]any{"score": datastoreToolFromAI(`$fromAI('score', 'the score', 'number')`)})
 
-	// A tool acts on rows. The table operations, and the row operations that
-	// belong to the step — a counter and the two branches — are refused.
-	for _, operation := range []string{"create", "list", "rename", "deleteTable", "clear", "increment", "ifExists", "ifNotExists"} {
+	// A tool acts on rows. The table operations, and the two branches that
+	// belong to the step, are refused.
+	for _, operation := range []string{"create", "list", "rename", "deleteTable", "clear", "ifExists", "ifNotExists"} {
 		if err := validate(bound(map[string]any{"operation": operation, "name": "T", "filters": byTitle, "counterColumn": "score"})); err == nil {
-			t.Errorf("Validate(operation %s) = nil, want a tool refused anything but get, insert, update, upsert and delete", operation)
+			t.Errorf("Validate(operation %s) = nil, want a tool refused anything but get, insert, update, upsert, increment and delete", operation)
 		}
 	}
 	if err := validate(bound(map[string]any{"resource": "table", "operation": "get"})); err == nil {
@@ -1149,8 +1149,8 @@ func TestDatastoreToolOperationsAreTheRowOperationsAndDefaultToGet(t *testing.T)
 	if tool.Default != "get" {
 		t.Errorf("tool operation default = %v, want get: an insert default would start writing where a tool always read", tool.Default)
 	}
-	if got := strings.Join(values(tool), ","); got != "insert,get,update,upsert,delete" {
-		t.Errorf("tool operations = %s, want exactly the five row operations a tool performs", got)
+	if got := strings.Join(values(tool), ","); got != "insert,get,update,upsert,increment,delete" {
+		t.Errorf("tool operations = %s, want exactly the six row operations a tool performs", got)
 	}
 	if got := strings.Join(values(property(nodes.DatastoreToolNodeType, "resource")), ","); got != "row" {
 		t.Errorf("tool resources = %s, want row alone", got)
@@ -1297,6 +1297,90 @@ func TestAgentUpdatesAndDeletesRowsThroughTheDatastoreTool(t *testing.T) {
 	}
 	if len(plans) != 3 || plans["Andi"] != "free" || plans["Rina"] != "pro" || plans["Sari"] != "pro" {
 		t.Errorf("plans = %v, want Andi updated, Rina inserted and Sari untouched", plans)
+	}
+
+	// A column the model does not send keeps its value, on update and on the
+	// rows an upsert matches. Every column used to be required, so a model
+	// changing one of them made up the others.
+	values := datastoreManualColumns(map[string]any{
+		"name": datastoreToolFromAI(`$fromAI('name', 'the customer to change')`),
+		"city": datastoreToolFromAI(`$fromAI('city', 'the city')`),
+		"plan": "$fromAI('plan', 'the plan')",
+	})
+	for operation, required := range map[string]string{"update": "[name]", "upsert": "[name]"} {
+		store := datastoreToolCustomers()
+		partial := datastoreToolDescriptor(t, store, datastoreToolIR(t, "change", datastoreToolParams(operation, map[string]any{
+			"filters": byName, "columns": values,
+		})), "tenant-a")
+		events, schema := runDatastoreToolAgent(t, store, partial, `{"name":"Sari","plan":"pro"}`)
+		if failure, failed := datastoreToolEvent(events, ai.EventToolFailed); failed {
+			t.Fatalf("the partial %s failed: %s", operation, failure)
+		}
+		if got := fmt.Sprint(schema["required"]); got != required {
+			t.Errorf("%s required = %s, want %s", operation, got, required)
+		}
+		properties, _ := schema["properties"].(map[string]any)
+		if city, _ := properties["city"].(map[string]any); !strings.Contains(fmt.Sprint(city["description"]), "keep") {
+			t.Errorf("%s city = %#v, want it to say that leaving it out keeps the value", operation, city)
+		}
+		row := store.rowsOf("tenant-a", "ds_customers")[1]
+		if row["city"] != "Bandung" || row["plan"] != "pro" {
+			t.Errorf("%s row = %#v, want the plan changed and the city kept", operation, row)
+		}
+	}
+
+	// A call that sends no value at all is refused, not reported as a write.
+	store = datastoreToolCustomers()
+	empty := datastoreToolDescriptor(t, store, datastoreToolIR(t, "change_plan", datastoreToolParams("update", map[string]any{
+		"filters": byName,
+		"columns": datastoreManualColumns(map[string]any{"plan": datastoreToolFromAI(`$fromAI('plan', 'the new plan')`)}),
+	})), "tenant-a")
+	events, _ = runDatastoreToolAgent(t, store, empty, `{"name":"Sari"}`)
+	if failure, failed := datastoreToolEvent(events, ai.EventToolFailed); !failed || !strings.Contains(failure, "no value") {
+		t.Errorf("update with nothing sent = %q, want it refused", failure)
+	}
+}
+
+// The tool adds to a number column through the step node's atomic increment,
+// against the real engine because the stub has none.
+func TestAgentIncrementsARowThroughTheDatastoreTool(t *testing.T) {
+	t.Parallel()
+
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Stock")
+	runDatastore(t, store, datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationInsert, map[string]any{
+		"columns": datastoreManualColumns(map[string]any{"title": "apple", "score": 10.0}),
+	}), nil), workflow.NodeInput{})
+	parameters := map[string]any{
+		"toolDescription": "Changes stock.", "resource": "row", "operation": "increment",
+		"dataTableId":   datastoreLocator("id", id),
+		"counterColumn": "score",
+		"amount":        datastoreToolFromAI(`$fromAI('amount', 'the change', 'number')`),
+		"filters": datastoreConditions(map[string]any{
+			"keyName": "title", "condition": "eq", "keyValue": datastoreToolFromAI(`$fromAI('item')`),
+		}),
+	}
+	ir := datastoreToolIR(t, "change_stock", parameters)
+	if err := ir.Definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+	descriptor := datastoreToolDescriptor(t, store, ir, "tenant-a")
+	events, schema := runDatastoreToolAgent(t, store, descriptor, `{"item":"apple","amount":-3}`)
+	if failure, failed := datastoreToolEvent(events, ai.EventToolFailed); failed {
+		t.Fatalf("the increment failed: %s", failure)
+	}
+	if got := fmt.Sprint(schema["required"]); got != "[amount item]" {
+		t.Errorf("required = %s, want amount and item", got)
+	}
+	rows := runDatastore(t, store, datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationGet, map[string]any{"returnAll": true}), nil), workflow.NodeInput{})
+	if rows[0][0].JSON["score"] != 7.0 {
+		t.Errorf("score = %v, want 10 - 3", rows[0][0].JSON["score"])
+	}
+
+	// The column stays the author's.
+	parameters["counterColumn"] = "$fromAI('column')"
+	if err := ir.Definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
+		t.Error("Validate() accepted a model-chosen counter column")
 	}
 }
 
