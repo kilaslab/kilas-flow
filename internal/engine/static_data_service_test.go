@@ -25,8 +25,24 @@ import (
 type staticSetup struct {
 	composition
 	static     *repository.GORMStaticDataStore
+	suspending *suspendingStore
 	workflowID string
 	versionID  string
+}
+
+// suspendingStore calls suspended, when it is set, as soon as a wait is stored
+// and before the worker that stored it goes on.
+type suspendingStore struct {
+	*repository.GORMExecutionStore
+	suspended func(repository.Wait)
+}
+
+func (store *suspendingStore) SuspendExecution(ctx context.Context, tenant repository.TenantScope, params repository.SuspendWaitParams) (repository.Wait, execution.Record, error) {
+	wait, record, err := store.GORMExecutionStore.SuspendExecution(ctx, tenant, params)
+	if err == nil && store.suspended != nil {
+		store.suspended(wait)
+	}
+	return wait, record, err
 }
 
 // holdType is a node that parks its run until an approval resumes it, and
@@ -63,9 +79,10 @@ func newStaticSetup(t *testing.T, steps ...workflow.Node) staticSetup {
 		},
 	})
 	executionStore := repository.NewExecutionStore(db.DB)
+	suspending := &suspendingStore{GORMExecutionStore: executionStore}
 	static := repository.NewStaticDataStore(db.DB)
 	service, err := engine.NewService(engine.ServiceDeps{
-		Executions: executionStore, Catalog: catalog, StaticData: static,
+		Executions: suspending, Catalog: catalog, StaticData: static,
 		Runner: engine.NewRunner(executors), WorkerID: "test-worker",
 		DefaultTimeout: 30 * time.Second, Logger: logger,
 	})
@@ -77,7 +94,7 @@ func newStaticSetup(t *testing.T, steps ...workflow.Node) staticSetup {
 			executions: executionStore, workflows: repository.NewWorkflowStore(db.DB),
 			catalog: catalog, service: service, tenant: repository.TenantScope{ID: "tenant-a"},
 		},
-		static: static,
+		static: static, suspending: suspending,
 	}
 	document := workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion, Name: "Keeps static data",
@@ -283,6 +300,38 @@ func TestStaticDataChangedBeforeAWaitIsSavedAndSeenAfterIt(t *testing.T) {
 	}
 	if got := setup.stored(t); got != `{"global":{"before":true,"after":true}}` {
 		t.Fatalf("stored after the resumed run = %s", got)
+	}
+}
+
+// A wait can be answered the moment it is stored, and another worker then goes
+// on with the run before the first has come back from storing it. The second
+// half still finds what the first one changed, and keeps what it changes itself.
+func TestStaticDataIsThereForARunThatGoesOnAtOnce(t *testing.T) {
+	setup := newStaticSetup(t,
+		codeStep("before", "Before", "$getWorkflowStaticData('global').before = true", "return $input.all()"),
+		workflow.Node{ID: "hold", Name: "Hold", Type: holdType, TypeVersion: workflow.V(1)},
+		codeStep("after", "After",
+			"const global = $getWorkflowStaticData('global')",
+			"const sawBefore = global.before === true",
+			"global.after = true",
+			"return [{ json: { sawBefore } }]"),
+	)
+	ctx := context.Background()
+	queued := setup.queue(t, execution.TriggerWebhook, `{}`)
+	setup.suspending.suspended = func(wait repository.Wait) {
+		if _, _, err := setup.service.ResumePassthrough(ctx, setup.tenant.ID, wait.ResumeToken, false); err != nil {
+			t.Errorf("ResumePassthrough() error = %v", err)
+		}
+		if worked, err := setup.service.RunOnce(ctx); err != nil || !worked {
+			t.Errorf("the second worker found a run: %v, error = %v", worked, err)
+		}
+	}
+	record := setup.work(t, queued)
+	if record.Status != execution.StatusSucceeded || !strings.Contains(string(record.Output), `"sawBefore":true`) {
+		t.Errorf("the resumed run ended %s with %s, want it to see the first half's data", record.Status, record.Output)
+	}
+	if got := setup.stored(t); got != `{"global":{"before":true,"after":true}}` {
+		t.Errorf("stored = %s, want what both halves changed", got)
 	}
 }
 

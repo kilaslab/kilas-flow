@@ -13,6 +13,12 @@ In the dashboard, open **Data tables**, press **New data table**, then **Add col
 for each column. **Add row** and a click on a cell edit the rows. **Import** and
 **Export** take and give CSV.
 
+![The Data tables page: 1, Data tables in the menu. 2, New data table](../../../assets/guides/data-tables-light.webp)
+
+![An orders table with three rows: 1, Add column. 2, Add row. 3, Create REST API](../../../assets/guides/data-table-light.webp)
+
+![The Add column dialog, with the list of column types open](../../../assets/guides/data-column-light.webp)
+
 A column's name starts with a letter and holds letters, digits and underscores, at most
 63. KilasFlow fills in `id`, `createdAt` and `updatedAt` itself.
 
@@ -67,6 +73,8 @@ An AI agent uses a **Data table Tool**. You choose the table and the one operati
 may do, and the model fills in the rest.
 
 ### Which field fills which column
+
+![The settings of a Data table node: 1, Operation. 2, the table. 3, a value for each column](../../../assets/guides/node-data-table-light.webp)
 
 **Columns** fills the row for Insert, Update and Upsert. Set to manual, you give each
 column a value or an expression: type `{{` in a column, or use its **Fixed/Expression**

@@ -12,6 +12,8 @@ description: "Send messages, media and chat actions through a Telegram bot."
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.telegram` |
 | The service's own documentation | [core.telegram.org](https://core.telegram.org/bots/api) |
 
+![The settings of the Telegram node in the editor](../../../../assets/guides/node-telegram-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

@@ -13,6 +13,8 @@ Guide: [Forms](/concepts/webhooks/#form).
 | Credentials | [HTTP Basic Auth](/reference/credential-types/#http-basic-auth), [HTTP Header Auth](/reference/credential-types/#http-header-auth) |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-base.formTrigger`, `n8n-nodes-base.formTrigger` |
 
+![The settings of the Form node in the editor](../../../../assets/guides/node-form-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
