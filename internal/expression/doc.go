@@ -78,6 +78,13 @@
 //	{{ $json.tags[5] }}           → nil
 //	name: {{ $json.missing }}!    → "name: !"
 //
+// A null inside text is nothing as well, but for a text that is JSON, where it
+// stays null outside quotes:
+//
+//	name: {{ $json.null }}!       → "name: !"
+//	{"a": {{ $json.null }}}       → `{"a": null}`
+//	{"a": "{{ $json.null }}"}     → `{"a": ""}`
+//
 // Everything structurally wrong still fails loudly and names the path: an
 // unsupported root, a call to a name that is not on the allowlist, a syntax
 // error, or a read of a value that carries no lineage.

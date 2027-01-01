@@ -389,7 +389,8 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 // given, and each expression's value in its place.
 func (all *evaluation) render(segments []segment, literal func(string) string) (string, error) {
 	var builder strings.Builder
-	for _, segment := range segments {
+	nulls := nullsIn{segments: segments}
+	for index, segment := range segments {
 		if !segment.isExpression {
 			if literal != nil {
 				segment.text = literal(segment.text)
@@ -399,9 +400,12 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 			}
 			continue
 		}
-		text, err := all.text(segment.text, builder.Len())
+		text, null, err := all.text(segment.text, builder.Len())
 		if err != nil {
 			return "", err
+		}
+		if null && nulls.written(index) {
+			text = "null"
 		}
 		if err := all.refusal(); err != nil {
 			return "", err
@@ -411,6 +415,46 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 		}
 	}
 	return builder.String(), all.kept(builder.Len())
+}
+
+// nullsIn is where in a template a null is written as such. In a text for people it is
+// nothing, as in n8n, and no customer is greeted as "null". A JSON text needs it: one
+// that begins with { or [ and ends with } or ], as the author wrote it. There it is a
+// value, unless it stands between quotes, which is a text again.
+type nullsIn struct {
+	segments []segment
+	// looked says whether json is known, and quoted whether a quote is open before
+	// the segment at.
+	looked, json, quoted bool
+	at                   int
+}
+
+func (nulls *nullsIn) written(index int) bool {
+	if !nulls.looked {
+		first, last := nulls.segments[0], nulls.segments[len(nulls.segments)-1]
+		start, end := strings.TrimSpace(first.text), strings.TrimSpace(last.text)
+		nulls.looked = true
+		nulls.json = !first.isExpression && !last.isExpression &&
+			(strings.HasPrefix(start, "{") && strings.HasSuffix(end, "}") || strings.HasPrefix(start, "[") && strings.HasSuffix(end, "]"))
+	}
+	if !nulls.json {
+		return false
+	}
+	for ; nulls.at < index; nulls.at++ {
+		if nulls.segments[nulls.at].isExpression {
+			continue
+		}
+		text := nulls.segments[nulls.at].text
+		for at := 0; at < len(text); at++ {
+			switch text[at] {
+			case '"':
+				nulls.quoted = !nulls.quoted
+			case '\\':
+				at++
+			}
+		}
+	}
+	return !nulls.quoted
 }
 
 // write puts text behind what is written already. That moves where there is no room
