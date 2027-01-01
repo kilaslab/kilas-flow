@@ -174,7 +174,9 @@ that wait count as well. Set it if a service of yours cannot take many calls at 
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. On a busy server, small runs go [before older ones with much
-data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
+data](/operate/limits/#runs-with-much-data). A run whose caller waits for the answer goes before older
+ones of its tenant that nobody waits for, every other time. This works in a process that takes the
+requests and runs workflows too, which is the default. An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming
 

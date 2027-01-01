@@ -319,6 +319,8 @@ type Service struct {
 	hurry        chan struct{}
 	// shortage is set while a run waits in the queue for memory.
 	shortage shortage
+	// awaited are the queued runs that a request to this process waits for.
+	awaited awaitedRuns
 	// turnedAway has the runs that found no memory once they had begun.
 	turnedAway turnedAway
 	// settling has a place for each timer that settles its wait right now.
@@ -568,7 +570,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	claim := service.executions.ClaimNext
-	if of := service.smallFirst(of); !of.Any() {
+	if of := service.sooner(of); !of.Any() {
 		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
 			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
 		}
@@ -581,6 +583,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		place.workflow, place.text, place.document = record.WorkflowID, len(record.Input)+int(record.InputLeftOut), &document
 		place.standIn = service.standIn
 	}
+	service.awaited.over(record.TenantID, record.ID)
 	defer func() {
 		if value := recover(); value != nil {
 			// Outside the graph, which guarded covers. Left running, the
