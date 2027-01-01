@@ -232,7 +232,7 @@
 	"editor_settings_timeout_invalid": "Enter a number of seconds above zero.",
 	"editor_settings_no_timeout": "No time limit",
 	"editor_settings_old_texts": "Null inside a text as before 0.2.0",
-	"editor_settings_old_texts_hint": "This workflow was saved before 0.2.0: an empty value inside a text is written as the word null, as in \"Hello null!\". Switch it off to write nothing there.",
+	"editor_settings_old_texts_hint": "This workflow was saved before 0.2.0: an empty value inside a text is written as the word null, as in \"Hello null!\", and the filter of a trigger reads a number as milliseconds. Switch it off for the new rules.",
 	"editor_settings_error_workflow_label": "Error workflow",
 	"editor_settings_error_workflow_none": "None",
 	"editor_settings_error_workflow_hint": "Started from its Error Trigger when a run of this workflow fails.",
