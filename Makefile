@@ -603,6 +603,27 @@ interleavings: ## Try every order the goroutines of the scenarios can run in (ne
 vulncheck: ## Report reachable known vulnerabilities in the Go code (needs govulncheck v1.11.0)
 	govulncheck ./...
 
+# osv-scanner looks the locked versions up in a database of known faults. Install it with
+#   go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+.PHONY: known-faults known-faults-all known-faults-images
+known-faults: ## Fail on a locked dependency that ships with a fault a newer version fixes (needs osv-scanner v2.8.1)
+	node --test scripts/known-faults.test.mjs
+	node scripts/known-faults.mjs
+
+known-faults-all: ## The same for development tools, docs and examples too
+	node scripts/known-faults.mjs --all
+
+known-faults-images: docker ## The same for the packages in the release image and the two that are built on it
+	docker build -f Dockerfile.commands --build-arg KILASFLOW_IMAGE=$(APP_NAME):latest -t $(APP_NAME)-commands:faults .
+	docker build -f Dockerfile.agent-runner --build-arg KILASFLOW_IMAGE=$(APP_NAME):latest -t $(APP_NAME)-agent-runner:faults .
+	mkdir -p .tmp
+	docker save -o .tmp/server.tar $(APP_NAME):latest
+	docker save -o .tmp/commands.tar $(APP_NAME)-commands:faults
+	docker save -o .tmp/agent-runner.tar $(APP_NAME)-agent-runner:faults
+	failed=0; for image in server commands agent-runner; do \
+		node scripts/known-faults.mjs --image .tmp/$$image.tar || failed=1; \
+	done; exit $$failed
+
 # People develop KilasFlow on macOS and Windows, and every other check runs on
 # Linux: a file for the other systems that no longer fits the one beside it fails
 # nowhere else.

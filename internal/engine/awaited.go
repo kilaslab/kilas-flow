@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
@@ -14,6 +15,10 @@ import (
 // long ago, until its caller gave up. So every other run that is claimed of a tenant may be
 // one of them before older ones. The others still get half of the claims at least, however
 // many callers there are, and the tenants take turns as they do without this.
+//
+// Large ones pass nobody by this until they waited for long (see sooner). The callers of
+// small runs would wait until those of large ones have theirs. And large runs whose callers
+// gave up would stay behind, until they all go before the small ones at once.
 //
 // Only this process knows of them: where others run what it queues, runs go in the order
 // in which they came.
@@ -31,10 +36,12 @@ type awaitedTenant struct {
 	other bool
 }
 
-// awaitedRun is a run that somebody waits for. begun is set while a worker has it.
+// awaitedRun is a run that somebody waits for, since then. workflow is empty where the
+// caller doesn't know it. begun is set while a worker has it.
 type awaitedRun struct {
-	id    string
-	begun bool
+	id, workflow string
+	since        time.Time
+	begun        bool
 }
 
 // has is which of them is the run, or -1.
@@ -45,8 +52,41 @@ func (runs *awaitedTenant) has(id string) int {
 // mostAwaited is how many of them a claim looks for.
 const mostAwaited = 100
 
-// Awaited notes that somebody waits for a queued run, until over is called.
-func (service *Service) Awaited(tenant repository.TenantScope, executionID string) (over func()) {
+// next is which of the runs that no worker has may go before older ones: all in their
+// order, but while a large one is next that may wait only the small ones, and these once
+// one of them waited in its turn.
+func (runs *awaitedTenant) next(large []string, now time.Time) (waiting []string) {
+	first, smallOnly := true, false
+	for _, run := range runs.runs {
+		if run.begun {
+			continue
+		}
+		isLarge := slices.Contains(large, run.workflow)
+		if first {
+			first, smallOnly = false, isLarge && now.Sub(run.since) < largeWaits
+			if smallOnly && !runs.smallWait(large, now) {
+				return nil
+			}
+		}
+		if !smallOnly || !isLarge {
+			waiting = append(waiting, run.id)
+		}
+		if len(waiting) == mostAwaited {
+			break
+		}
+	}
+	return waiting
+}
+
+// smallWait reports whether a small one waited for as long as it does in its turn.
+func (runs *awaitedTenant) smallWait(large []string, now time.Time) bool {
+	return slices.ContainsFunc(runs.runs, func(run awaitedRun) bool {
+		return !run.begun && now.Sub(run.since) >= smallWaits && !slices.Contains(large, run.workflow)
+	})
+}
+
+// Awaited notes that somebody waits for a queued run of the workflow, until over is called.
+func (service *Service) Awaited(tenant repository.TenantScope, workflowID, executionID string) (over func()) {
 	awaited := &service.awaited
 	awaited.mu.Lock()
 	defer awaited.mu.Unlock()
@@ -58,7 +98,7 @@ func (service *Service) Awaited(tenant repository.TenantScope, executionID strin
 		runs = &awaitedTenant{}
 		awaited.tenants[tenant.ID] = runs
 	}
-	runs.runs = append(runs.runs, awaitedRun{id: executionID})
+	runs.runs = append(runs.runs, awaitedRun{id: executionID, workflow: workflowID, since: time.Now()})
 	return func() { awaited.over(tenant.ID, executionID) }
 }
 
@@ -120,21 +160,17 @@ type awaitedTurns struct {
 }
 
 // before is which runs go before the oldest one of the tenant now: none if somebody waits
-// for that one too, or if it is its turn.
-func (turns *awaitedTurns) before(tenant, oldest string) []string {
+// for that one too, or if it is its turn. large are the workflows with large runs.
+func (turns *awaitedTurns) before(oldest repository.QueuedRun, large []string) []string {
+	tenant := oldest.TenantID
 	awaited := turns.awaited
 	awaited.mu.Lock()
 	defer awaited.mu.Unlock()
 	runs := awaited.tenants[tenant]
-	if runs == nil || runs.has(oldest) >= 0 {
+	if runs == nil || runs.has(oldest.ID) >= 0 {
 		return nil
 	}
-	var waiting []string
-	for _, run := range runs.runs {
-		if !run.begun && len(waiting) < mostAwaited {
-			waiting = append(waiting, run.id)
-		}
-	}
+	waiting := runs.next(large, time.Now())
 	if !runs.other && len(waiting) == 0 {
 		return nil
 	}
