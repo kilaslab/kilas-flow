@@ -6463,6 +6463,10 @@
       "OverviewFailure": {
         "additionalProperties": false,
         "properties": {
+          "error": {
+            "description": "Why it failed, in one sentence, as get-execution gives it in error.message; cut off after 500 characters",
+            "type": "string"
+          },
           "finishedAt": {
             "format": "date-time",
             "type": "string"
@@ -7507,6 +7511,43 @@
         ],
         "type": "object"
       },
+      "SecurityFaultResource": {
+        "additionalProperties": false,
+        "properties": {
+          "fixedIn": {
+            "description": "The first version without it",
+            "examples": [
+              "0.2.1"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "GHSA-xxxx-xxxx-xxxx"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "examples": [
+              "high"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "severity",
+          "summary",
+          "url"
+        ],
+        "type": "object"
+      },
       "SetDatastoreColumnUniqueInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8074,6 +8115,76 @@
             "type": "object"
           }
         },
+        "type": "object"
+      },
+      "UpdatesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/UpdatesOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "automatic": {
+            "description": "Whether the server looks once a day (updates.check). Off, it asks only when somebody calls check-updates",
+            "type": "boolean"
+          },
+          "changelog": {
+            "examples": [
+              "https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md"
+            ],
+            "type": "string"
+          },
+          "checkedAt": {
+            "description": "When GitHub answered last. Absent if it was not asked since the server started",
+            "format": "date-time",
+            "type": "string"
+          },
+          "faults": {
+            "description": "Published security faults of the version that runs",
+            "items": {
+              "$ref": "#/components/schemas/SecurityFaultResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "newer": {
+            "description": "Whether newest is newer than version",
+            "type": "boolean"
+          },
+          "newest": {
+            "description": "The newest release",
+            "examples": [
+              "v0.2.1"
+            ],
+            "type": "string"
+          },
+          "release": {
+            "description": "Whether that is a release. Nothing is known about the faults of any other build, and newer is false",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version that runs",
+            "examples": [
+              "v0.2.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "release",
+          "automatic",
+          "newer",
+          "faults",
+          "changelog"
+        ],
         "type": "object"
       },
       "UpsertRowInputBody": {
@@ -15733,6 +15844,70 @@
         "summary": "Call a tool",
         "tags": [
           "Tools"
+        ]
+      }
+    },
+    "/api/v1/updates": {
+      "get": {
+        "description": "What the last look at GitHub found: the newest release, and the published security faults of the version that runs. Contacts nobody. Only for the server's own workspace and the operator.",
+        "operationId": "get-updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether there is a newer version, as far as known",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/updates/check": {
+      "post": {
+        "description": "Asks api.github.com for the newest release and for published security faults, and answers with what it finds. The question names neither this server nor its version. It installs nothing. Only for the server's own workspace and the operator.",
+        "operationId": "check-updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Look for a newer version now",
+        "tags": [
+          "System"
         ]
       }
     },

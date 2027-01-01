@@ -511,6 +511,21 @@ func TestComposeStopGraceOutlastsTheShutdownDrain(t *testing.T) {
 	}
 }
 
+func TestExecutionRetentionRuns(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil || cfg.Execution.RetentionRuns != 0 {
+		t.Fatalf("Execution.RetentionRuns = %d, %v, want 0 meaning keep every run", cfg.Execution.RetentionRuns, err)
+	}
+	t.Setenv("KILASFLOW_EXECUTION_RETENTION_RUNS", "500")
+	if cfg, err = Load(""); err != nil || cfg.Execution.RetentionRuns != 500 {
+		t.Errorf("Execution.RetentionRuns = %d, %v, want the environment's 500", cfg.Execution.RetentionRuns, err)
+	}
+	t.Setenv("KILASFLOW_EXECUTION_RETENTION_RUNS", "-1")
+	if _, err = Load(""); err == nil || !strings.Contains(err.Error(), "retention_runs") {
+		t.Errorf("a negative number loads: %v", err)
+	}
+}
+
 // An operator who has never configured execution retention keeps every run.
 func TestExecutionRetentionDefaultsToKeepingEverything(t *testing.T) {
 	cfg, err := Load(filepath.Join(t.TempDir(), "absent.yaml"))

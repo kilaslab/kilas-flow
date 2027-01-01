@@ -207,7 +207,13 @@ func (policy Policy) CheckEndpointAddress(host, port string, ip net.IP) error {
 	if policy.allowsPrivateEndpoint(host, port) {
 		return nil
 	}
-	return policy.CheckAddress(ip)
+	if err := policy.CheckAddress(ip); err != nil {
+		// The way out is named with the refusal: whoever meets it is often
+		// calling a service they run beside KilasFlow, and nothing else tells
+		// them which setting lets it through.
+		return fmt.Errorf("%w: this server keeps workflows away from its own machine and network; whoever runs it can allow this one by adding %q to outbound.allowed_private_endpoints", err, net.JoinHostPort(host, port))
+	}
+	return nil
 }
 
 // allowsPrivateEndpoint reports whether this exact host and port were named.

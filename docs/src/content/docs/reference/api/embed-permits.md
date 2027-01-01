@@ -151,6 +151,8 @@ No scope opens these.
 | [`POST /api/v1/embed-sessions`](/reference/api/embed/) | `403` This embed session cannot use this endpoint. |
 | [`GET /api/v1/health`](/reference/api/system/) | `403` This embed session cannot use this endpoint. |
 | [`GET /api/v1/ready`](/reference/api/system/) | `403` This embed session cannot use this endpoint. |
+| [`GET /api/v1/updates`](/reference/api/system/) | `403` This embed session cannot use this endpoint. |
+| [`POST /api/v1/updates/check`](/reference/api/system/) | `403` This embed session cannot use this endpoint. |
 
 ## Workspace sessions
 

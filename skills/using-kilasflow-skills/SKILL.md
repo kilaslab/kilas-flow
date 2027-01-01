@@ -140,6 +140,8 @@ kilasflow serve                         local                                  r
 kilasflow version                       local                                  print this binary's version and, when a server is reachable, its version
 kilasflow health                        get-health                             report that the process is up (does not check dependencies)
 kilasflow ready                         get-ready                              report whether the instance can serve; exits 6 when it cannot
+kilasflow updates                       get-updates                            show the newest version the server knows of and the published security faults of its own, without asking anybody
+kilasflow updates check                 check-updates                          have the server ask GitHub for a newer version and for published security faults now; installs nothing
 kilasflow help                          local                                  list the verbs this binary implements
 kilasflow context                       local                                  read-only briefing for a first turn: server, identity, workflows, datastores, credentials, node types, skills
 kilasflow api                           local                                  call any operation the running server serves, by operation id (--list to enumerate)

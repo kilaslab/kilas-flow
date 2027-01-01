@@ -29,6 +29,10 @@ const (
 	// is room, so new requests are refused and no record is dropped.
 	fastBacklogBytes = 64 << 20
 	fastBacklogRuns  = 10_000
+	// fastStoredRuns bounds the ones among them that have a row already. A crash has
+	// those run again, and with them what they did, so they are few: a run past that
+	// keeps its place until others are written.
+	fastStoredRuns   = 50
 	fastRetryPause   = time.Second
 	fastWriteTimeout = 30 * time.Second
 )
@@ -64,6 +68,8 @@ type fastRecorder struct {
 	flying  [][]*pendingRun
 	// held is how many runs are in either, and bytes what they hold.
 	held, bytes int
+	// stored is how many of those have a row already.
+	stored int
 	// prompt is how many of the pending ones were stored while they ran. They are
 	// written at once, with whatever waits beside them: until then a crash would
 	// have them run again.
@@ -141,6 +147,7 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	recorder.mu.Lock()
 	// A withdrawal holds nothing, and a sender waits for its no.
 	for !recorder.closed && !run.Withdrawn && ctx.Err() == nil && (recorder.held >= fastBacklogRuns ||
+		(entry.prompt() && recorder.stored >= fastStoredRuns) ||
 		(recorder.bytes > 0 && recorder.bytes+entry.size > recorder.most)) {
 		recorder.room.Wait()
 	}
@@ -151,6 +158,7 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	recorder.bytes += entry.size
 	if entry.prompt() {
 		recorder.prompt++
+		recorder.stored++
 	}
 	full := len(recorder.pending) >= fastBatchRuns || recorder.bytes >= fastBatchBytes || entry.prompt()
 	recorder.mu.Unlock()
@@ -348,6 +356,9 @@ func (recorder *fastRecorder) settle(batch []*pendingRun, settled int) {
 	for _, entry := range batch[:settled] {
 		recorder.held--
 		recorder.bytes -= entry.size
+		if entry.prompt() {
+			recorder.stored--
+		}
 		if entry.written != nil {
 			close(entry.written)
 		}
