@@ -7,218 +7,405 @@
 # Test info
 
 - Name: agents.spec.ts >> human review
-- Location: docs-pictures/agents.spec.ts:115:1
+- Location: docs-pictures/agents.spec.ts:117:1
 
 # Error details
 
 ```
-Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+Test timeout of 60000ms exceeded.
+```
 
+```
+Error: page.addStyleTag: Test timeout of 60000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=f1e2]:
+  - generic [ref=f1e3]:
+    - button "Skip to content" [ref=f1e4]
+    - generic [ref=f1e5]:
+      - complementary [ref=f1e6]:
+        - generic [ref=f1e7]:
+          - link "KilasFlow" [ref=f1e8] [cursor=pointer]:
+            - /url: /app/workflows
+            - generic [aria-hidden] [ref=f1e9]: K
+          - button "Collapse sidebar" [expanded] [ref=f1e11]
+        - navigation "Workspace navigation" [ref=f1e14]:
+          - link "Overview" [ref=f1e15] [cursor=pointer]:
+            - /url: /overview
+          - link "Workflows" [ref=f1e17] [cursor=pointer]:
+            - /url: /app/workflows
+          - link "Executions" [ref=f1e19] [cursor=pointer]:
+            - /url: /executions
+          - link "Schedules" [ref=f1e21] [cursor=pointer]:
+            - /url: /schedules
+          - link "Credentials" [ref=f1e23] [cursor=pointer]:
+            - /url: /credentials
+          - link "Data tables" [ref=f1e25] [cursor=pointer]:
+            - /url: /datastores
+          - link "API" [ref=f1e27] [cursor=pointer]:
+            - /url: /apis
+          - link "Settings" [ref=f1e29] [cursor=pointer]:
+            - /url: /settings
+        - generic [ref=f1e31]:
+          - button "Help" [ref=f1e32]
+          - 'button "Theme: Dark" [ref=f1e34]':
+            - generic [ref=f1e36]: Theme
+            - generic [ref=f1e37]: Dark
+          - combobox "Language" [ref=f1e38]:
+            - generic "English" [ref=f1e39]
+      - generic [ref=f1e40]:
+        - navigation "Breadcrumb" [ref=f1e42]:
+          - list [ref=f1e43]:
+            - listitem [ref=f1e44]: Executions
+            - listitem [aria-hidden] [ref=f1e45]: /
+            - listitem "Shop assistant" [ref=f1e46]
+        - main [ref=f1e47]:
+          - generic [ref=f1e48]:
+            - link "All executions" [ref=f1e50] [cursor=pointer]:
+              - /url: /executions
+            - generic [ref=f1e52]:
+              - generic [ref=f1e53]:
+                - generic [ref=f1e54]:
+                  - heading "Shop assistant" [level=1] [ref=f1e55]
+                  - generic [ref=f1e56]:
+                    - generic [ref=f1e57]: Waiting
+                    - generic [ref=f1e60]:
+                      - generic [ref=f1e61]:
+                        - term [ref=f1e62]: Started
+                        - definition [ref=f1e63]: Jan 1, 12:59:08 PM
+                      - generic [ref=f1e64]:
+                        - term [ref=f1e65]: Duration
+                        - definition [ref=f1e66]: —
+                      - generic [ref=f1e67]:
+                        - term [ref=f1e68]: Trigger
+                        - definition [ref=f1e69]: Manual
+                    - link "Open workflow" [ref=f1e70] [cursor=pointer]:
+                      - /url: /app/workflows/wf_01a2cfd4-9c80-7aa4-910e-36f66025fcc3
+                    - button "exec_01a2cfd4-a33b-7554-b7c2-6ec13b1ea096" [ref=f1e71]
+                - button "Stop" [ref=f1e75]
+              - generic [ref=f1e76]:
+                - heading "Waiting for a decision" [level=2] [ref=f1e77]
+                - paragraph [ref=f1e78]: "The agent wants to use refund_order: {\"amount\":420000,\"order\":\"KK2041\"}"
+                - paragraph [ref=f1e79]: Nothing goes on until somebody answers. The page can be answered once.
+                - generic [ref=f1e80]:
+                  - link "Review" [active] [ref=f1e81] [cursor=pointer]:
+                    - /url: /form-waiting/zBzhURoVc0mjYEPZMkFBKg
+                  - button "Stop waiting run" [ref=f1e82]
+              - generic [ref=f1e84]:
+                - generic [ref=f1e85]:
+                  - generic [ref=f1e87]:
+                    - application [ref=f1e88]:
+                      - generic [ref=f1e90]:
+                        - generic:
+                          - generic:
+                            - img:
+                              - group "Manual Trigger main to AI Agent main, 1 item" [ref=f1e91]
+                            - img:
+                              - group "OpenAI Chat Model model to AI Agent model, 1 item" [ref=f1e94]
+                            - img:
+                              - group "Human Review tool to AI Agent tools, 1 item" [ref=f1e97]
+                            - img:
+                              - group "Refund order tool to Human Review tools, 1 item" [ref=f1e100]
+                          - generic:
+                            - generic [ref=f1e103]: 1 item
+                            - generic [ref=f1e104]: 1 item
+                            - generic [ref=f1e105]: 1 item
+                            - generic [ref=f1e106]: 1 item
+                          - generic:
+                            - 'group "Manual Trigger: Succeeded, 1 item" [ref=f1e107] [cursor=pointer]':
+                              - generic [ref=f1e108]:
+                                - img "Succeeded, 1 item" [ref=f1e112]:
+                                  - generic [ref=f1e114]: "1"
+                                - generic:
+                                  - paragraph: Manual Trigger
+                                - button "Manual Trigger output main"
+                            - 'group "AI Agent: Waiting" [ref=f1e115] [cursor=pointer]':
+                              - generic [ref=f1e116]:
+                                - generic [ref=f1e117]: AI Agent
+                                - img "Waiting" [ref=f1e121]
+                                - button "AI Agent input main"
+                                - button "AI Agent output main"
+                                - button "AI Agent model attachment"
+                                - generic "Chat Model"
+                                - button "AI Agent memory attachment"
+                                - generic "Memory"
+                                - button "AI Agent tools attachment"
+                                - generic "Tools"
+                                - button "AI Agent outputParser attachment"
+                                - generic "Output Parser"
+                            - 'group "OpenAI Chat Model: Succeeded, 1 item" [ref=f1e123] [cursor=pointer]':
+                              - generic [ref=f1e124]:
+                                - img "Succeeded, 1 item" [ref=f1e129]:
+                                  - generic [ref=f1e131]: "1"
+                                - generic:
+                                  - paragraph: OpenAI Chat Model
+                                - button "OpenAI Chat Model provides model"
+                            - 'group "Human Review: Succeeded, 1 item" [ref=f1e132] [cursor=pointer]':
+                              - generic [ref=f1e133]:
+                                - generic [ref=f1e134]: Human Review
+                                - img "Succeeded, 1 item" [ref=f1e138]:
+                                  - generic [ref=f1e140]: "1"
+                                - button "Human Review tools attachment"
+                                - generic "Tools"
+                                - button "Human Review provides tool"
+                            - 'group "Refund order: Succeeded, 1 item" [ref=f1e141] [cursor=pointer]':
+                              - generic [ref=f1e142]:
+                                - img "Succeeded, 1 item" [ref=f1e146]:
+                                  - generic [ref=f1e148]: "1"
+                                - generic:
+                                  - paragraph: Refund order
+                                  - paragraph: GET ƒx
+                                - button "Refund order provides tool"
+                      - generic "Control Panel" [ref=f1e150]:
+                        - button "Zoom In" [ref=f1e151] [cursor=pointer]
+                        - button "Zoom Out" [disabled]
+                        - button "Fit View" [ref=f1e154] [cursor=pointer]
+                    - paragraph: Read-only replay
+                  - region "AI logs" [ref=f1e157]:
+                    - 'button "AI logs Calls: 2" [expanded] [ref=f1e158]':
+                      - generic [ref=f1e160]: AI logs
+                      - generic [ref=f1e161]: "Calls: 2"
+                    - generic [ref=f1e163]:
+                      - tree "Model and tool calls of AI Agent" [ref=f1e165]:
+                        - 'treeitem "Model call: gpt-5-mini Step 1 3 ms Completed" [expanded] [level=1] [selected] [ref=f1e166]':
+                          - generic [ref=f1e170]: "Model call:"
+                          - generic "gpt-5-mini" [ref=f1e171]
+                          - generic [ref=f1e172]: Step 1
+                          - generic [ref=f1e173]:
+                            - generic [ref=f1e174]: 3 ms
+                            - generic [ref=f1e176]: Completed
+                        - 'treeitem "Tool call: refund_order Waiting" [level=2] [ref=f1e177]':
+                          - generic [ref=f1e180]: "Tool call:"
+                          - generic "refund_order" [ref=f1e181]
+                          - generic [ref=f1e182]: Waiting
+                      - region "Details of gpt-5-mini" [ref=f1e185]:
+                        - generic [ref=f1e186]:
+                          - generic [ref=f1e187]:
+                            - heading "gpt-5-mini" [level=2] [ref=f1e188]
+                            - generic [ref=f1e189]:
+                              - generic [ref=f1e190]:
+                                - term [ref=f1e191]: Duration
+                                - definition [ref=f1e192]: 3 ms
+                              - generic [ref=f1e193]:
+                                - term [ref=f1e194]: Tokens
+                                - definition [ref=f1e195]: 253 (212 in, 41 out)
+                              - generic [ref=f1e196]:
+                                - term [ref=f1e197]: Finish reason
+                                - definition [ref=f1e198]: tool_calls
+                              - generic [ref=f1e199]:
+                                - term [ref=f1e200]: Started
+                                - definition [ref=f1e201]: Jan 1, 12:59:08 PM · Item 1
+                          - generic [ref=f1e202]:
+                            - heading "Messages" [level=3] [ref=f1e203]
+                            - generic [ref=f1e204]:
+                              - paragraph [ref=f1e205]: System
+                              - generic [ref=f1e206]: You answer questions for a small coffee roaster. Check the stock before you promise anything.
+                            - generic [ref=f1e208]:
+                              - paragraph [ref=f1e209]: User
+                              - generic [ref=f1e210]: The bag from order KK2041 arrived torn. I want my money back.
+                          - generic [ref=f1e212]:
+                            - heading "Response" [level=3] [ref=f1e213]
+                            - generic [ref=f1e214]:
+                              - paragraph [ref=f1e215]: Assistant
+                              - generic [ref=f1e217]:
+                                - paragraph [ref=f1e218]: Asked for tools
+                                - list [ref=f1e219]:
+                                  - listitem [ref=f1e220]:
+                                    - paragraph [ref=f1e221]: refund_order
+                                    - generic [ref=f1e222]: "{ \"amount\": 420000, \"order\": \"KK2041\" }"
+                - complementary "Node data" [ref=f1e224]:
+                  - separator "Resize panel" [ref=f1e225]
+                  - paragraph [ref=f1e226]: Select a node on the canvas to inspect the data it received and produced.
+  - region "Notifications alt+T"
 ```
 
 # Test source
 
 ```ts
-  21  | type Json = Record<string, unknown>;
-  22  | 
-  23  | export const node = (id: string, name: string, type: string, x: number, y: number, parameters: Json = {}, extra: Json = {}) => ({
-  24  | 	id,
-  25  | 	name,
-  26  | 	type: `kilasflow.${type}`,
-  27  | 	typeVersion: 1,
-  28  | 	position: { x, y },
-  29  | 	parameters,
-  30  | 	...extra
-  31  | });
-  32  | export const wire = (source: string, target: string, port = 'main', into = 'main', kind = 'main') => ({
-  33  | 	id: `${source}-${port}-${target}`,
-  34  | 	kind,
-  35  | 	source: { nodeId: source, port },
-  36  | 	target: { nodeId: target, port: into }
-  37  | });
-  38  | export const expr = (value: string) => ({ mode: 'expression', value });
-  39  | export const flow = (name: string, nodes: unknown[], connections: unknown[] = [], settings: Json = {}) => ({ schemaVersion: 1, name, nodes, connections, settings });
-  40  | /** The values of a Set node. */
-  41  | export const fields = (...rows: [name: string, type: string, value: unknown][]) => ({
-  42  | 	assignments: { assignments: rows.map(([name, type, value], index) => ({ id: `f${index}`, name, type, value })) }
-  43  | });
-  44  | 
-  45  | export const ORDERS = [
-  46  | 	{ order: 'KK2041', customer: 'Warung Sari', item: 'Toraja 1 kg', total: 420000 },
-  47  | 	{ order: 'KK2042', customer: 'Kopi Senja', item: 'Flores 250 g', total: 95000 },
-  48  | 	{ order: 'KK2043', customer: 'Batik Lestari', item: 'House blend 2 kg', total: 610000 }
-  49  | ];
-  50  | 
-  51  | /** A chat model and a small shop API in one: what the model answers is the test's. */
-  52  | export interface Shop {
-  53  | 	port: number;
-  54  | 	url: string;
-  55  | 	answer: (body: Json) => Json;
-  56  | }
-  57  | /** Asks for a tool first, then says `text`. */
-  58  | export const callThenSay =
-  59  | 	(tool: string, input: Json, text: string) =>
-  60  | 	(body: Json): Json => {
-  61  | 		const messages = (body.messages ?? []) as { role?: string }[];
-  62  | 		return messages.at(-1)?.role === 'tool'
-  63  | 			? { role: 'assistant', content: text }
-  64  | 			: { role: 'assistant', content: '', tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: tool, arguments: JSON.stringify(input) } }] };
-  65  | 	};
-  66  | 
-  67  | async function startShop(): Promise<{ shop: Shop; close: () => Promise<void> }> {
-  68  | 	const shop: Shop = { port: 0, url: '', answer: () => ({ role: 'assistant', content: 'Yes, we deliver to Ubud every day.' }) };
-  69  | 	const server: Server = createServer((request, response) => {
-  70  | 		const chunks: Buffer[] = [];
-  71  | 		request.on('data', (chunk: Buffer) => chunks.push(chunk));
-  72  | 		request.on('end', () => {
-  73  | 			const path = new URL(request.url ?? '/', 'http://shop').pathname;
-  74  | 			const json = (value: unknown) => {
-  75  | 				response.writeHead(200, { 'content-type': 'application/json' });
-  76  | 				response.end(JSON.stringify(value));
-  77  | 			};
-  78  | 			if (!path.endsWith('/chat/completions')) {
-  79  | 				json(path.endsWith('/orders') ? ORDERS : path.endsWith('/stock') ? { product: 'Toraja', size: '250 g', bags: 18 } : { ok: true });
-  80  | 				return;
-  81  | 			}
-  82  | 			const body = JSON.parse(Buffer.concat(chunks).toString('utf-8') || '{}') as Json;
-  83  | 			const message = shop.answer(body);
-  84  | 			const finish = message.tool_calls ? 'tool_calls' : 'stop';
-  85  | 			const usage = { prompt_tokens: 212, completion_tokens: 41, total_tokens: 253 };
-  86  | 			if (body.stream !== true) {
-  87  | 				json({ choices: [{ message, finish_reason: finish }], usage });
-  88  | 				return;
-  89  | 			}
-  90  | 			response.writeHead(200, { 'content-type': 'text/event-stream' });
-  91  | 			const frame = (payload: unknown) => response.write(`data: ${JSON.stringify(payload)}\n\n`);
-  92  | 			frame({ choices: [{ index: 0, delta: message }] });
-  93  | 			frame({ choices: [{ index: 0, delta: {}, finish_reason: finish }], usage });
-  94  | 			response.end('data: [DONE]\n\n');
-  95  | 		});
-  96  | 	});
-  97  | 	server.listen(0, '127.0.0.1');
-  98  | 	await once(server, 'listening');
-  99  | 	shop.port = (server.address() as { port: number }).port;
-  100 | 	shop.url = `http://127.0.0.1:${shop.port}`;
-  101 | 	return {
-  102 | 		shop,
-  103 | 		close: async () => {
-  104 | 			server.closeAllConnections();
-  105 | 			server.close();
-  106 | 			await once(server, 'close').catch(() => undefined);
-  107 | 		}
-  108 | 	};
-  109 | }
-  110 | 
-  111 | // ---------- The app under the camera ----------
-  112 | 
-  113 | /** One server with the shop as the only private address it may call. */
-  114 | export class App {
-  115 | 	constructor(
-  116 | 		readonly server: E2EServer,
-  117 | 		readonly page: Page
-  118 | 	) {}
-  119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-  120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
-> 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
-      |                             ^ Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
-  122 | 		const text = await response.text();
-  123 | 		return (text ? JSON.parse(text) : undefined) as T;
-  124 | 	}
-  125 | 	create(document: Json): Promise<{ id: string }> {
-  126 | 		return this.api('POST', '/workflows', document);
-  127 | 	}
-  128 | 	credential(name: string, type: string, values: Json): Promise<{ id: string }> {
-  129 | 		return this.api('POST', '/credentials', { name, type, fields: values });
-  130 | 	}
-  131 | 	async table(name: string, columns: Json[], rows: Json[] = []): Promise<{ id: string }> {
-  132 | 		const table = await this.api<{ id: string }>('POST', '/datastores', { name, columns });
-  133 | 		for (const values of rows) await this.api('POST', `/datastores/${table.id}/rows`, { values });
-  134 | 		return table;
-  135 | 	}
-  136 | 	/** Saves a workflow and opens it in the editor. */
-  137 | 	async open(document: Json): Promise<string> {
-  138 | 		const { id } = await this.create(document);
-  139 | 		await this.edit(id);
-  140 | 		return id;
-  141 | 	}
-  142 | 	async edit(id: string): Promise<void> {
-  143 | 		await this.page.goto(`${APP}/app/workflows/${id}`);
-  144 | 		await expect(canvas(this.page)).toBeVisible();
-  145 | 		await expect(this.page.locator('[aria-busy="true"]')).toHaveCount(0);
-  146 | 	}
-  147 | 	async run(id: string, until: string[] = ['succeeded', 'failed'], input?: unknown): Promise<string> {
-  148 | 		const run = await this.api<{ id: string }>('POST', `/workflows/${id}/run`, input === undefined ? {} : { input });
-  149 | 		await expect.poll(async () => (await this.api('GET', `/executions/${run.id}`)).status, { timeout: 30_000 }).toEqual(expect.stringMatching(until.join('|')));
-  150 | 		return run.id;
-  151 | 	}
-  152 | }
-  153 | 
-  154 | export const canvas = (page: Page) => page.getByTestId('workflow-canvas');
-  155 | export const tile = (page: Page, id: string) => canvas(page).locator(`.svelte-flow__node[data-id="${id}"]`);
-  156 | export const panel = (page: Page) => page.getByTestId('node-inspector');
-  157 | /** A field of the open node, by its key. */
-  158 | export const field = (page: Page, key: string) => panel(page).locator(`[data-field="${key}"]`).first();
-  159 | export const fit = async (page: Page) => {
-  160 | 	await canvas(page).focus();
-  161 | 	await page.keyboard.press('1');
-  162 | 	await page.waitForTimeout(500);
-  163 | };
-  164 | 
-  165 | // What a run cannot make the same twice, so a picture changes only when the
-  166 | // editor does: the random part of a webhook's address.
-  167 | const ROUTE = '9f2c1ae0b41d6c8e5a7f30b2d4e19c86';
-  168 | 
-  169 | export const test = base.extend<{ shop: Shop; serverOptions: E2EServerOptions; app: App }>({
-  170 | 	serverOptions: [{}, { option: true }],
-  171 | 	shop: async ({}, use) => {
-  172 | 		const { shop, close } = await startShop();
-  173 | 		await use(shop);
-  174 | 		await close();
-  175 | 	},
-  176 | 	app: async ({ page, shop, serverOptions }, use, testInfo) => {
-  177 | 		const server = await startServer({ stubEndpoint: `127.0.0.1:${shop.port}`, allowedOrigin: APP, pickPort: async () => PORT, ...serverOptions });
-  178 | 		const theme = testInfo.project.name;
-  179 | 		await page.addInitScript((value) => {
-  180 | 			localStorage.setItem('kilasflow.theme', value);
-  181 | 			localStorage.setItem('kilasflow.embed-theme', value);
-  182 | 		}, theme);
-  183 | 		await page.route(/\/api\/v1\/(workflows|endpoints)/, async (route) => {
-  184 | 			if (route.request().method() !== 'GET' || (route.request().headers().accept ?? '').includes('event-stream')) return route.fallback();
-  185 | 			const response = await route.fetch();
-  186 | 			const body = (await response.text()).replace(/\/webhook\/[0-9a-f]{32}/g, `/webhook/${ROUTE}`);
-  187 | 			await route.fulfill({ response, body });
-  188 | 		});
-  189 | 		const app = new App(server, page);
-  190 | 		if (serverOptions.signIn === 'auto' && !testInfo.tags.includes('@new-server')) {
-  191 | 			await app.api('POST', '/setup/owner', { email: 'you@example.com', password: 'correct horse battery' });
-  192 | 		}
-  193 | 		await use(app);
-  194 | 		await server.close();
-  195 | 	}
-  196 | });
-  197 | 
-  198 | // ---------- The camera ----------
-  199 | 
-  200 | type Box = { x: number; y: number; width: number; height: number };
-  201 | /** What to point at. With more than one, each gets a number, in order. */
-  202 | export type Mark = Locator | { at: Locator | Locator[]; pad?: number; badge?: 'left' | 'right' | 'above' | 'below'; number?: number | false };
-  203 | export interface Shot {
-  204 | 	/** What the picture shows: the area around these, or a box. All of the window without it. */
-  205 | 	of?: Locator | Locator[] | Box;
-  206 | 	/** Room around `of`. */
-  207 | 	pad?: number | { top?: number; right?: number; bottom?: number; left?: number };
-  208 | 	marks?: Mark[];
-  209 | 	/** Wait this long first, for a transition no locator can tell. */
-  210 | 	settle?: number;
-  211 | }
-  212 | 
-  213 | const isBox = (value: unknown): value is Box => typeof (value as Box)?.width === 'number';
-  214 | const unite = (boxes: Box[]): Box => {
-  215 | 	const x = Math.min(...boxes.map((box) => box.x));
-  216 | 	const y = Math.min(...boxes.map((box) => box.y));
-  217 | 	return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y };
-  218 | };
-  219 | async function boxOf(target: Locator | Locator[]): Promise<Box> {
-  220 | 	const all = Array.isArray(target) ? target : [target];
-  221 | 	return unite(
+  166 | export const fit = async (page: Page) => {
+  167 | 	await canvas(page).focus();
+  168 | 	await page.keyboard.press('1');
+  169 | 	await page.waitForTimeout(500);
+  170 | };
+  171 | 
+  172 | /** A panel or a dialog without the empty space below its last line, or only down to `until`. */
+  173 | export async function snug(target: Locator, until?: Locator): Promise<Box> {
+  174 | 	const box = await boxOf(target);
+  175 | 	const last = until
+  176 | 		? await boxOf(until).then((end) => end.y + end.height)
+  177 | 		: await target.first().evaluate((root) => {
+  178 | 				const ends = [...root.querySelectorAll('*')].filter((one) => !one.children.length).map((one) => one.getBoundingClientRect());
+  179 | 				return Math.max(...ends.filter((end) => end.width && end.height).map((end) => end.bottom));
+  180 | 			});
+  181 | 	return { ...box, height: Math.min(box.height, last + 12 - box.y) };
+  182 | }
+  183 | 
+  184 | // What a run cannot make the same twice, so a picture changes only when the
+  185 | // editor does: the random part of a webhook's address, and the shop's port.
+  186 | const SHOP = 'https://api.kopikilas.example';
+  187 | const ROUTE = '9f2c1ae0b41d6c8e5a7f30b2d4e19c86';
+  188 | 
+  189 | export const test = base.extend<{ shop: Shop; serverOptions: E2EServerOptions; app: App }>({
+  190 | 	serverOptions: [{}, { option: true }],
+  191 | 	shop: async ({}, use) => {
+  192 | 		const { shop, close } = await startShop();
+  193 | 		await use(shop);
+  194 | 		await close();
+  195 | 	},
+  196 | 	app: async ({ page, shop, serverOptions }, use, testInfo) => {
+  197 | 		const server = await startServer({ stubEndpoint: `127.0.0.1:${shop.port}`, allowedOrigin: APP, pickPort: async () => PORT, ...serverOptions });
+  198 | 		const theme = testInfo.project.name;
+  199 | 		await page.addInitScript((value) => {
+  200 | 			localStorage.setItem('kilasflow.theme', value);
+  201 | 			localStorage.setItem('kilasflow.embed-theme', value);
+  202 | 		}, theme);
+  203 | 		await page.route(/\/api\/v1\/(workflows|endpoints|executions)/, async (route) => {
+  204 | 			const request = route.request();
+  205 | 			if ((request.headers().accept ?? '').includes('event-stream')) return route.fallback();
+  206 | 			const response = await route.fetch({ postData: request.postData()?.replaceAll(SHOP, shop.url) });
+  207 | 			const body = (await response.text()).replace(/\/webhook\/[0-9a-f]{32}/g, `/webhook/${ROUTE}`).replaceAll(shop.url, SHOP);
+  208 | 			await route.fulfill({ response, body });
+  209 | 		});
+  210 | 		const app = new App(server, page);
+  211 | 		if (serverOptions.signIn === 'auto' && !testInfo.tags.includes('@new-server')) {
+  212 | 			await app.api('POST', '/setup/owner', { email: 'you@example.com', password: 'correct horse battery' });
+  213 | 		}
+  214 | 		await use(app);
+  215 | 		await server.close();
+  216 | 	}
+  217 | });
+  218 | 
+  219 | // ---------- The camera ----------
+  220 | 
+  221 | type Box = { x: number; y: number; width: number; height: number };
+  222 | /** What to point at. With more than one, each gets a number, in order. */
+  223 | export type Mark = Locator | { at: Locator | Locator[]; pad?: number; badge?: 'corner' | 'label' | 'above' | 'under'; number?: number | false };
+  224 | export interface Shot {
+  225 | 	/** What the picture shows: the area around these, or a box. All of the window without it. */
+  226 | 	of?: Locator | Locator[] | Box;
+  227 | 	/** Room around `of`. */
+  228 | 	pad?: number | { top?: number; right?: number; bottom?: number; left?: number };
+  229 | 	marks?: Mark[];
+  230 | 	/** Wait this long first, for a transition no locator can tell. */
+  231 | 	settle?: number;
+  232 | }
+  233 | 
+  234 | // Where the words of a field's name end, so its number covers none of them.
+  235 | const nameEnd = (target: Locator) =>
+  236 | 	target.first().evaluate((one) => {
+  237 | 		const name = one.matches('[data-field]') ? one.querySelector('label, [id^="property-label-"]') : null;
+  238 | 		if (!name) return null;
+  239 | 		const words = document.createRange();
+  240 | 		words.selectNodeContents(name);
+  241 | 		const { right, top, height } = words.getBoundingClientRect();
+  242 | 		return { x: right, y: top + height / 2 };
+  243 | 	});
+  244 | const isBox = (value: unknown): value is Box => typeof (value as Box)?.width === 'number';
+  245 | const unite = (boxes: Box[]): Box => {
+  246 | 	const x = Math.min(...boxes.map((box) => box.x));
+  247 | 	const y = Math.min(...boxes.map((box) => box.y));
+  248 | 	return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y };
+  249 | };
+  250 | async function boxOf(target: Locator | Locator[]): Promise<Box> {
+  251 | 	const all = Array.isArray(target) ? target : [target];
+  252 | 	return unite(
+  253 | 		await Promise.all(
+  254 | 			all.map(async (one) => {
+  255 | 				const box = await one.first().boundingBox();
+  256 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+  257 | 				return box;
+  258 | 			})
+  259 | 		)
+  260 | 	);
+  261 | }
+  262 | 
+  263 | /** Takes one picture, in the theme of the running project. */
+  264 | export async function shoot(page: Page, name: string, { of, pad = 16, marks = [], settle = 400 }: Shot = {}): Promise<void> {
+  265 | 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+> 266 | 	await page.addStyleTag({ content: '[data-sonner-toaster],.svelte-flow__attribution{display:none!important}' });
+      |             ^ Error: page.addStyleTag: Test timeout of 60000ms exceeded.
+  267 | 	await page.waitForTimeout(settle);
+  268 | 	const view = page.viewportSize()!;
+  269 | 	const room = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 16, right: 16, bottom: 16, left: 16, ...pad };
+  270 | 	const around = of ? (isBox(of) ? of : await boxOf(of)) : { x: 0, y: 0, ...view };
+  271 | 	const left = of ? Math.max(0, Math.floor(around.x - room.left)) : 0;
+  272 | 	const top = of ? Math.max(0, Math.floor(around.y - room.top)) : 0;
+  273 | 	const clip = {
+  274 | 		x: left,
+  275 | 		y: top,
+  276 | 		width: Math.min(view.width, Math.ceil(around.x + around.width + (of ? room.right : 0))) - left,
+  277 | 		height: Math.min(view.height, Math.ceil(around.y + around.height + (of ? room.bottom : 0))) - top
+  278 | 	};
+  279 | 	const rings = await Promise.all(
+  280 | 		marks.map(async (mark, index) => {
+  281 | 			const given = 'at' in mark ? mark : { at: mark };
+  282 | 			const box = await boxOf(given.at);
+  283 | 			const number = given.number === undefined ? (marks.length > 1 ? index + 1 : false) : given.number;
+  284 | 			const name = Array.isArray(given.at) || given.badge ? null : await nameEnd(given.at);
+  285 | 			return { box, pad: given.pad ?? 4, badge: given.badge ?? (name ? 'label' : 'corner'), name, number };
+  286 | 		})
+  287 | 	);
+  288 | 	await page.evaluate(
+  289 | 		({ rings, clip, dark }) => {
+  290 | 			document.querySelector('[data-docs-marks]')?.remove();
+  291 | 			const layer = document.createElement('div');
+  292 | 			layer.dataset.docsMarks = '';
+  293 | 			layer.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none';
+  294 | 			const colour = dark ? '#4c8dff' : '#1b62e0';
+  295 | 			const halo = dark ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.9)';
+  296 | 			for (const { box, pad, badge, name, number } of rings) {
+  297 | 				const x = Math.max(clip.x + 3, box.x - pad);
+  298 | 				const y = Math.max(clip.y + 3, box.y - pad);
+  299 | 				const right = Math.min(clip.x + clip.width - 3, box.x + box.width + pad);
+  300 | 				const bottom = Math.min(clip.y + clip.height - 3, box.y + box.height + pad);
+  301 | 				const ring = document.createElement('div');
+  302 | 				ring.style.cssText = `position:absolute;box-sizing:border-box;left:${x}px;top:${y}px;width:${right - x}px;height:${bottom - y}px;border:2.5px solid ${colour};border-radius:9px;box-shadow:0 0 0 2px ${halo},inset 0 0 0 1px ${halo}`;
+  303 | 				layer.append(ring);
+  304 | 				if (number === false) continue;
+  305 | 				const size = 22;
+  306 | 				const centre = (x + right) / 2 - size / 2;
+  307 | 				const spot = {
+  308 | 					corner: [right - size / 2, y - size / 2],
+  309 | 					label: name ? [name.x + 6, name.y - size / 2] : [x, y],
+  310 | 					above: [centre, y - size / 2],
+  311 | 					under: [centre, bottom + 3]
+  312 | 				}[badge]!;
+  313 | 				const dot = document.createElement('div');
+  314 | 				dot.textContent = String(number);
+  315 | 				const dotX = Math.min(Math.max(spot[0]!, clip.x + 3), clip.x + clip.width - size - 3);
+  316 | 				const dotY = Math.min(Math.max(spot[1]!, clip.y + 3), clip.y + clip.height - size - 3);
+  317 | 				dot.style.cssText = `position:absolute;left:${dotX}px;top:${dotY}px;width:${size}px;height:${size}px;border-radius:50%;background:${colour};color:#fff;font:700 13px/22px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px ${halo}`;
+  318 | 				layer.append(dot);
+  319 | 			}
+  320 | 			document.documentElement.append(layer);
+  321 | 		},
+  322 | 		{ rings, clip, dark: test.info().project.name === 'dark' }
+  323 | 	);
+  324 | 	const png = await page.screenshot({ clip, animations: 'disabled' });
+  325 | 	await page.evaluate(() => document.querySelector('[data-docs-marks]')?.remove());
+  326 | 	await mkdir(OUTPUT, { recursive: true });
+  327 | 	await writeFile(join(OUTPUT, `${name}-${test.info().project.name}.webp`), await webp(page, png));
+  328 | }
+  329 | 
+  330 | // The browser is the encoder, so the pictures need no other tool.
+  331 | async function webp(page: Page, png: Buffer): Promise<Buffer> {
+  332 | 	const encoder = await page.context().newPage();
+  333 | 	try {
+  334 | 		const data = await encoder.evaluate(async (source) => {
+  335 | 			const image = await createImageBitmap(await (await fetch(source)).blob());
+  336 | 			const sheet = document.createElement('canvas');
+  337 | 			sheet.width = image.width;
+  338 | 			sheet.height = image.height;
+  339 | 			sheet.getContext('2d')!.drawImage(image, 0, 0);
+  340 | 			return sheet.toDataURL('image/webp', 0.86);
+  341 | 		}, `data:image/png;base64,${png.toString('base64')}`);
+  342 | 		return Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
+  343 | 	} finally {
+  344 | 		await encoder.close();
+  345 | 	}
+  346 | }
+  347 | 
 ```
