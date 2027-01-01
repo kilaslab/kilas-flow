@@ -1,15 +1,19 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
@@ -76,7 +80,7 @@ func aggregateNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AggregateExecutorID,
 		Validate:       validateAggregateConfiguration,
-		ValidateNew:    takesNames("Fields to aggregate", "fieldsToAggregate", "aggregate", "", "aggregateIndividualFields"),
+		ValidateNew:    validateAggregateNames,
 		// Aggregate folds its batch into one item: split into one-item calls
 		// to tolerate failures item by item, it would fold each item alone.
 		WholeBatch: true,
@@ -155,7 +159,7 @@ func splitOutNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "fieldToSplitOut", Label: "Fields to split out", Kind: node.PropertyString, Required: true,
-				Description: "The list field to split, or several with commas between them, which are split side by side. Dot notation reaches into nested objects.",
+				Description: "The list field to split, or several with commas between them, which are split side by side. Of an object, its values are split. Dot notation reaches into nested objects.",
 			},
 			{
 				Key: "include", Label: "Include", Kind: node.PropertyOptions, Default: "noOtherFields",
@@ -175,7 +179,7 @@ func splitOutNode() node.Definition {
 				Description: "Where a non-object element lands on the output item: one name for each field to split. Empty uses the source field's own name.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("An object in the field to split is one element, and not the list of its values."),
 		ExecutorID:     SplitOutExecutorID,
 		Validate:       validateSplitOutConfiguration,
 		ValidateNew:    validateSplitOutNames,
@@ -188,7 +192,17 @@ func validateSplitOutNames(n workflow.Node) error {
 	if err := refuseExpression("Fields to split out", n.Parameters["fieldToSplitOut"]); err != nil {
 		return err
 	}
-	return takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(n)
+	if err := takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(n); err != nil {
+		return err
+	}
+	return refuseBraces("Destination field name", n.Parameters["destinationFieldName"])
+}
+
+func validateAggregateNames(n workflow.Node) error {
+	if textOf(n.Parameters["aggregate"]) == "aggregateAllItemData" {
+		return refuseBraces("Put output in field", n.Parameters["destinationFieldName"])
+	}
+	return refuseExpression("Fields to aggregate", n.Parameters["fieldsToAggregate"])
 }
 
 func validateSplitOutConfiguration(n workflow.Node) error {
@@ -213,6 +227,10 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	for position, field := range fields {
 		own[position] = producedName(field, input["main"])
 	}
+	if err := takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(workflow.Node{Parameters: ir.Parameters}); err != nil {
+		// Of a workflow from before this was refused. It has run without them since.
+		warnOnRun(ir, request, err.Error()+". Until then these fields are left out.")
+	}
 	// Each item is split by itself, so an expression is about that item.
 	authored, perItem := ir, holdsExpression(ir.Parameters["include"]) || holdsExpression(ir.Parameters["destinationFieldName"])
 	destination := textOf(ir.Parameters["destinationFieldName"])
@@ -235,7 +253,7 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		// element of each, and a list that ends sooner is not in the rest.
 		lists, rows := make([][]any, len(fields)), 0
 		for position, field := range fields {
-			lists[position] = splitOutElements(item.JSON, field)
+			lists[position] = splitOutElements(item.JSON, field, workflow.KeepsOldResults(ir.Settings))
 			rows = max(rows, len(lists[position]))
 		}
 		for row := range rows {
@@ -295,16 +313,25 @@ func splitOutNames(own []string, destination string) []string {
 
 // splitOutElements reads the list a field holds.
 //
-// A field that is not a list is one element, not an error: an API that returns
-// a single object where it usually returns an array is ordinary, and failing
-// there would break the workflow on the one-result case.
-func splitOutElements(item map[string]any, field string) []any {
+// An object is the list of its values, as in n8n, in the order of their names: an
+// item does not keep the order they were written in. Up to 0.1.0 it was one
+// element. So is anything else that is no list.
+func splitOutElements(item map[string]any, field string, whole bool) []any {
 	value := itemPath(item, field)
 	switch typed := value.(type) {
 	case []any:
 		return typed
 	case nil:
 		return nil
+	case map[string]any:
+		if whole {
+			return []any{typed}
+		}
+		values := make([]any, 0, len(typed))
+		for _, name := range slices.Sorted(maps.Keys(typed)) {
+			values = append(values, typed[name])
+		}
+		return values
 	default:
 		return []any{typed}
 	}
@@ -404,7 +431,7 @@ func sortNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "code"}},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A text with a capital letter comes before one without: Zoe, adam."),
 		ExecutorID:     SortExecutorID,
 		Validate:       validateSortConfiguration,
 		ValidateNew:    takesNames("Fields to sort by", "sortFieldsUI", "type", "", "simple"),
@@ -514,12 +541,16 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("node %q: a simple sort needs at least one field name", ir.Name)
 	}
+	compareText := compareIgnoringCase
+	if workflow.KeepsOldResults(ir.Settings) {
+		compareText = strings.Compare
+	}
 	// SliceStable, so items the sort cannot tell apart keep the order they
 	// arrived in — an unstable sort makes a workflow's output vary run to run
 	// for no reason a reader can see.
 	sort.SliceStable(items, func(left, right int) bool {
 		for _, key := range keys {
-			order := compareValues(itemPath(items[left].JSON, key.field), itemPath(items[right].JSON, key.field))
+			order := compareValuesBy(compareText, itemPath(items[left].JSON, key.field), itemPath(items[right].JSON, key.field))
 			if order == 0 {
 				continue
 			}
@@ -540,7 +571,10 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 // 10 before 9. Two dates an expression or a query wrote are still time.Time
 // here and compare by their instant: their text drops trailing zeros of the
 // second and keeps its own offset, so it does not sort in time order.
-func compareValues(left, right any) int {
+func compareValues(left, right any) int { return compareValuesBy(strings.Compare, left, right) }
+
+// compareValuesBy is compareValues with another order of texts.
+func compareValuesBy(compareText func(left, right string) int, left, right any) int {
 	if leftDate, isDate := left.(time.Time); isDate {
 		if rightDate, isDate := right.(time.Time); isDate {
 			return leftDate.Compare(rightDate)
@@ -558,7 +592,23 @@ func compareValues(left, right any) int {
 			return 0
 		}
 	}
-	return strings.Compare(textValue(left, ""), textValue(right, ""))
+	return compareText(textValue(left, ""), textValue(right, ""))
+}
+
+// compareIgnoringCase is strings.Compare of both texts in lower case, without making
+// them: a sort asks it many times for each text.
+func compareIgnoringCase(left, right string) int {
+	for left != "" && right != "" {
+		first, size := utf8.DecodeRuneInString(left)
+		second, other := utf8.DecodeRuneInString(right)
+		if first != second {
+			if order := cmp.Compare(unicode.ToLower(first), unicode.ToLower(second)); order != 0 {
+				return order
+			}
+		}
+		left, right = left[size:], right[other:]
+	}
+	return cmp.Compare(len(left), len(right))
 }
 
 func numericValue(value any) (float64, bool) {

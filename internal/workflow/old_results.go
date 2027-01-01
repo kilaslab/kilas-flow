@@ -3,6 +3,7 @@ package workflow
 import (
 	"maps"
 	"slices"
+	"strings"
 )
 
 // OldResultsSetting makes a node give the results that it gave up to version
@@ -12,14 +13,41 @@ import (
 // before, and the Settings tab shows it there so that it can be switched off.
 const OldResultsSetting = "resultsBefore020"
 
-// changedNodes are the node types whose results changed. What changed is said
-// where each is defined, in package nodes.
-var changedNodes = map[string]bool{
-	"kilasflow.httpRequest": true,
-	"kilasflow.gmail":       true,
-	"kilasflow.googleDrive": true,
-	"kilasflow.postgres":    true,
-	"kilasflow.mysql":       true,
+// changedNodes are the node types whose results changed, each with the settings
+// that the change is about: a step with others has nothing to keep. What changed
+// is said where each is defined, in package nodes.
+var changedNodes = map[string]func(parameters map[string]any) bool{
+	"kilasflow.httpRequest": always,
+	"kilasflow.gmail":       always,
+	"kilasflow.googleDrive": always,
+	"kilasflow.postgres":    always,
+	"kilasflow.mysql":       always,
+	"kilasflow.splitOut":    always,
+	"kilasflow.merge":       unless("mode", "", "append", "chooseBranch"),
+	"kilasflow.sort":        unless("type", "random", "code"),
+	"kilasflow.html":        unless("operation", "", "generateHtmlTemplate", "convertToHtmlTable"),
+	"kilasflow.set": func(parameters map[string]any) bool {
+		return unless("include", "", "all", "none")(parameters) &&
+			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"]))
+	},
+}
+
+func always(map[string]any) bool { return true }
+
+// unless is true but for these values. An expression may come to any.
+func unless(key string, values ...string) func(map[string]any) bool {
+	return func(parameters map[string]any) bool {
+		if parameters[key] == nil {
+			return !slices.Contains(values, "")
+		}
+		value, fixed := parameters[key].(string)
+		return !fixed || !slices.Contains(values, value)
+	}
+}
+
+func mayHaveDot(names any) bool {
+	text, fixed := names.(string)
+	return names != nil && (!fixed || strings.Contains(text, "."))
 }
 
 // KeepOldResults marks the nodes of a document from before their results
@@ -54,7 +82,8 @@ func SayNewResults(document *Document) {
 func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || !changedNodes[node.Type] {
+		about := changedNodes[node.Type]
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || about == nil || !about(node.Parameters) {
 			continue
 		}
 		value, set := choose(node)

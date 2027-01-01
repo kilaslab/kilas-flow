@@ -480,3 +480,27 @@ func TestBothSpellingsOfTheCountComparisonsRun(t *testing.T) {
 		})
 	}
 }
+
+// The first version of n8n's If and Filter took a list with nothing in it for an
+// empty text, which a filter imported from one asks for.
+func TestAnEmptyListIsAnEmptyTextWhereTheFilterSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		value      any
+		emptyLists bool
+		empty      bool
+	}{{[]any{}, true, true}, {[]any{}, false, false}, {[]any{"a"}, true, false}, {"", true, true}, {"a", true, false}, {nil, true, true}} {
+		for operation, want := range map[string]bool{"empty": test.empty, "notEmpty": !test.empty} {
+			filter, err := conditions.Parse(map[string]any{
+				"conditions": []any{map[string]any{"leftValue": test.value, "operator": map[string]any{"type": "string", "operation": operation}}},
+				"options":    map[string]any{"emptyLists": test.emptyLists},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := conditions.Match(filter.Conditions[0], filter.Options); err != nil || got != want {
+				t.Errorf("%#v %s with emptyLists %v = %v, %v, want %v", test.value, operation, test.emptyLists, got, err, want)
+			}
+		}
+	}
+}

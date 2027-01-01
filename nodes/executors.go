@@ -436,6 +436,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	if declared, present := options["dotNotation"].(bool); present {
 		dotted = declared
 	}
+	nested := dotted && !workflow.KeepsOldResults(node.Settings)
 
 	built := workflow.Item{JSON: map[string]any{}, Paired: item.Paired}
 	if textOf(resolved["mode"]) == "raw" {
@@ -445,7 +446,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		for key, value := range includedFields(resolved, item) {
+		for key, value := range includedFields(resolved, item, nested) {
 			built.JSON[key] = value
 		}
 		for key, value := range body {
@@ -466,7 +467,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				break
 			}
 		}
-		for key, value := range includedFields(resolved, item) {
+		for key, value := range includedFields(resolved, item, nested) {
 			built.JSON[key] = place(value)
 		}
 		ignoreErrors, _ := options["ignoreConversionErrors"].(bool)
@@ -509,35 +510,67 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	return built, nil
 }
 
-// includedFields is the part of the incoming item that survives.
-func includedFields(resolved map[string]any, item workflow.Item) map[string]any {
+// includedFields is the part of the incoming item that survives. With nested, a
+// name such as a.b is a field inside another one, and not only one whose own name
+// has the dot.
+func includedFields(resolved map[string]any, item workflow.Item, nested bool) map[string]any {
+	streams := []workflow.Item{item}
 	switch textOf(resolved["include"]) {
 	case "none":
 		return map[string]any{}
 	case "selected":
-		wanted := fieldNames(textOf(resolved["includeFields"]), []workflow.Item{item})
+		wanted := fieldNames(textOf(resolved["includeFields"]), streams)
 		kept := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value, present := item.JSON[name]; present {
 				kept[name] = value
+			} else if value, present := lookupPath(item.JSON, name); present && nested {
+				placeNested(kept, strings.Split(name, "."), value)
 			}
 		}
 		return kept
 	case "except":
-		dropped := map[string]bool{}
-		for _, name := range fieldNames(textOf(resolved["excludeFields"]), []workflow.Item{item}) {
-			dropped[name] = true
-		}
-		kept := make(map[string]any, len(item.JSON))
-		for key, value := range item.JSON {
-			if !dropped[key] {
-				kept[key] = value
+		kept := maps.Clone(item.JSON)
+		for _, name := range fieldNames(textOf(resolved["excludeFields"]), streams) {
+			if _, own := kept[name]; own || !nested {
+				delete(kept, name)
+			} else if _, present := lookupPath(kept, name); present {
+				kept = withoutNested(kept, strings.Split(name, "."))
 			}
 		}
 		return kept
 	default:
 		return item.JSON
 	}
+}
+
+// placeNested writes a value at a path into an object that is being made. The
+// objects on the way are its own, unless one was put there whole: that one has the
+// value already.
+func placeNested(into map[string]any, path []string, value any) {
+	for _, name := range path[:len(path)-1] {
+		next, there := into[name].(map[string]any)
+		if !there {
+			next = map[string]any{}
+			into[name] = next
+		}
+		into = next
+	}
+	if _, there := into[path[len(path)-1]]; !there {
+		into[path[len(path)-1]] = value
+	}
+}
+
+// withoutNested is an object less what is at a path, with new objects on the way:
+// other items share these.
+func withoutNested(object map[string]any, path []string) map[string]any {
+	object = maps.Clone(object)
+	if len(path) == 1 {
+		delete(object, path[0])
+	} else if next, ok := object[path[0]].(map[string]any); ok {
+		object[path[0]] = withoutNested(next, path[1:])
+	}
+	return object
 }
 
 // rawSetBody reads the JSON mode's whole-object body.
@@ -644,6 +677,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 	}
 	streams := mergeStreams(ir, input)
 	mode := textOf(ir.Parameters["mode"])
+	nested := !workflow.KeepsOldResults(ir.Settings)
 
 	switch mode {
 	case "", MergeAppend:
@@ -673,10 +707,10 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{streams[branch-1]}, nil
 
 	case MergeByPosition:
-		return workflow.NodeOutput{mergeByPosition(streams, ir.Parameters["includeUnpaired"] == true)}, nil
+		return workflow.NodeOutput{mergeByPosition(streams, ir.Parameters["includeUnpaired"] == true, nested)}, nil
 
 	case MergeCombineAll:
-		combined, err := mergeCombineAll(ctx, streams)
+		combined, err := mergeCombineAll(ctx, streams, nested)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -687,7 +721,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		if len(fields) == 0 {
 			return nil, fmt.Errorf("node %q: combining by fields needs at least one field to match on", ir.Name)
 		}
-		combined, err := mergeByFields(ctx, streams, fields, textOf(ir.Parameters["joinMode"]), textOf(ir.Parameters["outputDataFrom"]))
+		combined, err := mergeByFields(ctx, streams, fields, textOf(ir.Parameters["joinMode"]), textOf(ir.Parameters["outputDataFrom"]), nested)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -704,7 +738,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 // stream with nothing would produce an item that claims a correspondence
 // nobody established. unpaired asks for the rest of the longer ones too, each
 // item on its own.
-func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
+func mergeByPosition(streams [][]workflow.Item, unpaired, nested bool) []workflow.Item {
 	shortest, longest := -1, 0
 	for _, stream := range streams {
 		if shortest < 0 || len(stream) < shortest {
@@ -729,7 +763,7 @@ func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
 			combined = append(combined, row[0])
 			continue
 		}
-		merged, _ := mergeItems(row)
+		merged, _ := mergeItems(row, nested)
 		combined = append(combined, merged)
 	}
 	return combined
@@ -737,7 +771,7 @@ func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
 
 // mergeCombineAll is the cross join: every item of each stream with every item
 // of the next.
-func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow.Item, error) {
+func mergeCombineAll(ctx context.Context, streams [][]workflow.Item, nested bool) ([]workflow.Item, error) {
 	gatherer := runmemory.Gatherer{Context: ctx}
 	combined := []workflow.Item{}
 	for index, stream := range streams {
@@ -750,7 +784,7 @@ func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow
 		var crossed []workflow.Item
 		for _, left := range combined {
 			for _, right := range stream {
-				merged, bytes := mergeItems([]workflow.Item{left, right})
+				merged, bytes := mergeItems([]workflow.Item{left, right}, nested)
 				if err := gatherer.Add(bytes); err != nil {
 					return nil, err
 				}
@@ -770,7 +804,7 @@ func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow
 // The join is left to right: input 1 against input 2, then that result against
 // input 3. That is what n8n does and it is what makes a three-way join mean
 // something rather than depending on which pair happened to be compared first.
-func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []string, joinMode, from string) ([]workflow.Item, error) {
+func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []string, joinMode, from string, nested bool) ([]workflow.Item, error) {
 	if len(streams) == 0 {
 		return []workflow.Item{}, nil
 	}
@@ -790,7 +824,7 @@ func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []stri
 			combined = itemsByMatch(combined, right, fields, joinMode != "keepNonMatches")
 			continue
 		}
-		joined, err := joinOnFields(ctx, combined, right, fields, joinMode)
+		joined, err := joinOnFields(ctx, combined, right, fields, joinMode, nested)
 		if err != nil {
 			return nil, err
 		}
@@ -799,7 +833,7 @@ func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []stri
 	return combined, nil
 }
 
-func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []string, joinMode string) ([]workflow.Item, error) {
+func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []string, joinMode string, nested bool) ([]workflow.Item, error) {
 	index := make(map[string][]workflow.Item, len(right))
 	for _, item := range right {
 		key, ok := matchKey(item, fields)
@@ -850,7 +884,7 @@ func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []str
 		}
 		matchedRight[key] = true
 		for _, partner := range partners {
-			merged, bytes := mergeItems([]workflow.Item{item, partner})
+			merged, bytes := mergeItems([]workflow.Item{item, partner}, nested)
 			if err := gatherer.Add(bytes); err != nil {
 				return nil, err
 			}
@@ -909,13 +943,18 @@ func matchKey(item workflow.Item, fields []string) (string, bool) {
 // mergeItems folds several items into one.
 //
 // Later fields win, which is what "combine" means everywhere else in this
-// product. Binary attachments are carried the same way, so an item that had a
+// product. With nested, an object that both have is combined the same way, and
+// not replaced. Binary attachments are carried the same way, so an item that had a
 // photo keeps it through a join. bytes is the memory the new item takes besides
 // what it shares with them.
-func mergeItems(items []workflow.Item) (merged workflow.Item, bytes int64) {
+func mergeItems(items []workflow.Item, nested bool) (merged workflow.Item, bytes int64) {
 	merged.JSON = map[string]any{}
 	for _, item := range items {
-		maps.Copy(merged.JSON, item.JSON)
+		if nested {
+			bytes += mergeObjects(merged.JSON, item.JSON)
+		} else {
+			maps.Copy(merged.JSON, item.JSON)
+		}
 		if len(item.Binary) == 0 {
 			continue
 		}
@@ -946,6 +985,25 @@ func mergeItems(items []workflow.Item) (merged workflow.Item, bytes int64) {
 		merged.Paired = &workflow.PairedItem{Lost: true, From: from}
 	}
 	return merged, bytes + int64(len(from))*itemRefBytes
+}
+
+// mergeObjects adds what an object has to one that is being made, and answers what
+// that takes besides its fields. What both items hold is shared with other items, so
+// an object in both is a new one. A list is replaced: its places say nothing about
+// which of them belong together.
+func mergeObjects(into, from map[string]any) (bytes int64) {
+	for name, value := range from {
+		later, isObject := value.(map[string]any)
+		earlier, wasObject := into[name].(map[string]any)
+		if !isObject || !wasObject {
+			into[name] = value
+			continue
+		}
+		both := maps.Clone(earlier)
+		bytes += mergeObjects(both, later) + runmemory.MapOf(len(both))
+		into[name] = both
+	}
+	return bytes
 }
 
 // itemRefBytes is one of the places an item comes from, with room for the list to grow.
