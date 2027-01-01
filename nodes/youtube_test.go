@@ -1211,3 +1211,28 @@ func TestYouTubeCallsOnlyTheCredentialsHosts(t *testing.T) {
 		t.Errorf("%d requests reached the stub", len(fake.recorded()))
 	}
 }
+
+// The IDs of a playlist and a video are asked for only where they are read: a
+// playlist item is got and deleted by its own.
+func TestYouTubeAsksOnlyForTheIDsAnOperationReads(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		parameters map[string]any
+		lacks      string
+	}{
+		{map[string]any{"resource": "playlistItem", "operation": "get", "playlistItemId": "i"}, ""},
+		{map[string]any{"resource": "playlistItem", "operation": "delete", "playlistItemId": "i"}, ""},
+		{map[string]any{"resource": "playlist", "operation": "getAll"}, ""},
+		{map[string]any{"resource": "playlistItem", "operation": "getAll"}, "playlistId"},
+		{map[string]any{"resource": "playlistItem", "operation": "add", "playlistId": "p"}, "videoId"},
+		{map[string]any{"resource": "video", "operation": "get"}, "videoId"},
+		{map[string]any{"resource": "video", "operation": "get", "videoId": map[string]any{"mode": "expression", "value": "{{ $json.id }}"}}, ""},
+	} {
+		graph := newAgentGraph(nodes.YouTubeNodeType, test.parameters)
+		graph.document.Nodes[1].Credentials = map[string]string{nodes.YouTubeCredentialType: "c"}
+		_, err := workflow.Compile(graph.document, aiRegistry(t))
+		if lacks := err != nil && test.lacks != "" && strings.Contains(err.Error(), test.lacks+" is required"); lacks != (test.lacks != "") || test.lacks == "" && err != nil {
+			t.Errorf("%v: %v, want %q asked for", test.parameters, err, test.lacks)
+		}
+	}
+}
