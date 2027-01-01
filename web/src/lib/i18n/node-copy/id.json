@@ -6,6 +6,7 @@
 		"This step was saved before 0.2.0 and goes on as it did then. An empty list as the answer gives one empty item. Switch it off for the results of a new step.": "Langkah ini disimpan sebelum 0.2.0 dan tetap jalan seperti waktu itu. Jawaban berupa daftar kosong tetap memberi satu item kosong. Matikan kalau mau hasil seperti langkah baru.",
 		"This step was saved before 0.2.0 and goes on as it did then. A search that finds nothing gives one empty item. Switch it off for the results of a new step.": "Langkah ini disimpan sebelum 0.2.0 dan tetap jalan seperti waktu itu. Pencarian yang tidak menemukan apa-apa tetap memberi satu item kosong. Matikan kalau mau hasil seperti langkah baru.",
 		"This step was saved before 0.2.0 and goes on as it did then. A Select without a row gives one item with rowsAffected 0. Switch it off for the results of a new step.": "Langkah ini disimpan sebelum 0.2.0 dan tetap jalan seperti waktu itu. Select tanpa baris tetap memberi satu item dengan rowsAffected 0. Matikan kalau mau hasil seperti langkah baru.",
+		"This step was saved before 0.2.0 and goes on as it did then. Date reads a text that is no date, such as \"0812-3456-7890\", as some day. Switch it off for the results of a new step.": "Langkah ini disimpan sebelum 0.2.0 dan tetap jalan seperti waktu itu. Date tetap membaca teks yang bukan tanggal, misalnya \"0812-3456-7890\", sebagai suatu tanggal. Matikan kalau mau hasil seperti langkah baru.",
 		"Analytics": "Analitik",
 		"Annotation": "Catatan",
 		"Communication": "Komunikasi",

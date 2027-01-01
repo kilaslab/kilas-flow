@@ -671,6 +671,7 @@ func TestAPanicDuringAJobStopsItsWorkerAndFreesItsPlace(t *testing.T) {
 }
 
 func TestAWorkerReadsDatesAsBeforeForAJobThatAsks(t *testing.T) {
+	gojaOnly(t, "Node.js never read them otherwise")
 	pool := newTestPool(t, Options{})
 	for loose, want := range map[bool]any{true: float64(7890), false: nil} {
 		result, err := pool.Run(context.Background(), jsrun.Task{LooseDates: loose, Source: `return [{ year: new Date("0812-3456-7890").getFullYear() }]`})
