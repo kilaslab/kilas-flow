@@ -195,7 +195,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
   is no number.
 - [ ] **A row limit of 0 from an expression reads nothing**, in PostgreSQL, MySQL and Get of a data table.
-  It read every row, or 50. After a Select without a row the next step still runs once: put an IF before
+  It read every row, or 50. In a saved workflow the step after a Select without a row still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
@@ -322,6 +322,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Steps**
 
+- [ ] **A new step that finds nothing ends its branch**: HTTP Request with an empty list as its answer,
+  a search in Gmail or Google Drive, and the *Select* of PostgreSQL and MySQL. They put out one item.
+  Steps in saved workflows still do, until you switch *Results as before 0.2.0* off in their
+  **Settings**. Saving from an open tab, the API or the CLI keeps that too: only
+  `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
+  import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
+  run.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
@@ -560,6 +567,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
+| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 
 On PostgreSQL nobody can write to a table while its index is built.

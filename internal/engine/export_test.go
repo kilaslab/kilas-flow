@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -79,6 +81,26 @@ func (service *Service) PutBackForTest() int {
 	service.shortage.mu.Lock()
 	defer service.shortage.mu.Unlock()
 	return len(service.shortage.runs)
+}
+
+// StandsForTest says which runs it put back and what it knows of them, and who has places.
+func (service *Service) StandsForTest() string {
+	var said strings.Builder
+	service.shortage.mu.Lock()
+	for id, run := range service.shortage.runs {
+		told := "not told of room"
+		if !run.told.IsZero() {
+			told = fmt.Sprintf("told of room %s ago", time.Since(run.told).Round(time.Millisecond))
+		}
+		fmt.Fprintf(&said, "%s was put back %s ago, needs %d KB, %s. ", id, time.Since(run.since).Round(time.Millisecond), run.need>>10, told)
+	}
+	service.shortage.mu.Unlock()
+	if service.places != nil {
+		service.places.mu.Lock()
+		fmt.Fprintf(&said, "%d places are free, %d are kept for none. ", service.places.free, service.places.away)
+		service.places.mu.Unlock()
+	}
+	return said.String()
 }
 
 // SetTimerForTest replaces the scheduler wait suspensions arm their exact

@@ -20,6 +20,12 @@ describe('unwrapTemplate', () => {
 		expect(result.name).toBeNull();
 	});
 
+	it('takes the workflow out of a list of one, and leaves a longer list', () => {
+		expect(unwrapTemplate([{ name: 'Mine', ...inner }])).toEqual({ workflow: { name: 'Mine', ...inner }, name: 'Mine' });
+		const two = [inner, inner];
+		expect(unwrapTemplate(two).workflow).toBe(two);
+	});
+
 	it('takes the workflow out of a template record and keeps the template title', () => {
 		const result = unwrapTemplate({ id: 2462, name: 'Telegram AI bot', workflow: inner });
 		expect(result.workflow).toBe(inner);

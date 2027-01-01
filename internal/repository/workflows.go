@@ -278,12 +278,7 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 		}
 	}
 
-	definition, err := json.Marshal(document)
-	if err != nil {
-		return workflow.StoredWorkflow{}, fmt.Errorf("marshal workflow document: %w", err)
-	}
-
-	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var model workflowModel
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, document.ID).
@@ -318,7 +313,18 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			}
 		}
 
-		version, err := appendVersion(tx, tenant, model, definition, document, extras.diagnostics, nil, ActorFrom(ctx))
+		if model.LatestRevision > 0 {
+			before, err := latestDocument(tx, tenant, model)
+			if err != nil {
+				return err
+			}
+			workflow.CarryOldResults(&document, before)
+		}
+		definition, err := json.Marshal(document)
+		if err != nil {
+			return fmt.Errorf("marshal workflow document: %w", err)
+		}
+		version, err := appendVersion(tx, tenant, model, definition, currentDefaults, document, extras.diagnostics, nil, ActorFrom(ctx))
 		if err != nil {
 			return err
 		}
@@ -795,6 +801,13 @@ func refuseInactiveSubworkflows(tx *gorm.DB, tenant TenantScope, workflowID stri
 			continue
 		}
 		if !model.Active {
+			circle, err := callsBack(tx, tenant, model, workflowID, extract)
+			if err != nil {
+				return err
+			}
+			if circle {
+				continue
+			}
 			refusal.WorkflowName = model.Name
 			refused = append(refused, refusal)
 		}
@@ -803,6 +816,50 @@ func refuseInactiveSubworkflows(tx *gorm.DB, tenant TenantScope, workflowID stri
 		return nil
 	}
 	return &SubworkflowRefusalError{Refusals: refused}
+}
+
+// callsBack reports whether a workflow that is not active calls the one with this
+// ID, itself or through others that are not active either. Of such a circle none
+// can be activated last, so the first that is asked for starts it. Until the
+// others follow, a call to one of them fails and says why.
+func callsBack(tx *gorm.DB, tenant TenantScope, from workflowModel, workflowID string, extract SubworkflowExtractor) (bool, error) {
+	seen, open := map[string]bool{from.ID: true}, []workflowModel{from}
+	for len(open) > 0 {
+		model := open[0]
+		open = open[1:]
+		var version workflowVersionModel
+		err := tx.Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, model.ID, model.LatestRevision).First(&version).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("read the workflow %q that is called: %w", model.Name, err)
+		}
+		stored, err := versionFromModel(version)
+		if err != nil {
+			return false, err
+		}
+		for _, call := range extract(stored.Document) {
+			target := strings.TrimSpace(call.WorkflowID)
+			if target == workflowID {
+				return true, nil
+			}
+			if target == "" || seen[target] {
+				continue
+			}
+			seen[target] = true
+			var next workflowModel
+			err := tx.Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, target, false).First(&next).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				continue
+			}
+			if err != nil {
+				return false, fmt.Errorf("look up a workflow that is called: %w", err)
+			}
+			open = append(open, next)
+		}
+	}
+	return false, nil
 }
 
 // SubworkflowRefusalError is the refusal of an activation whose document calls
@@ -1113,10 +1170,27 @@ func (store *GORMWorkflowStore) activeDocument(tx *gorm.DB, tenant TenantScope, 
 	return version.Document, nil
 }
 
+// latestDocument is the newest revision of a workflow as it reads today.
+func latestDocument(tx *gorm.DB, tenant TenantScope, model workflowModel) (workflow.Document, error) {
+	var latest workflowVersionModel
+	if err := tx.Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, model.ID, model.LatestRevision).
+		First(&latest).Error; err != nil {
+		return workflow.Document{}, mapNotFound(err, "workflow version")
+	}
+	version, err := versionFromModel(latest)
+	if err != nil {
+		return workflow.Document{}, err
+	}
+	return version.Document, nil
+}
+
 func versionFromModel(model workflowVersionModel) (workflow.Version, error) {
 	var document workflow.Document
 	if err := json.Unmarshal(model.Definition, &document); err != nil {
 		return workflow.Version{}, fmt.Errorf("decode persisted workflow version %q: %w", model.ID, err)
+	}
+	if model.DefaultsVersion < defaults020 {
+		workflow.KeepOldResults(&document)
 	}
 	return workflow.Version{
 		ID:            model.ID,

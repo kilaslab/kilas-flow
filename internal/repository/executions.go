@@ -401,6 +401,8 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		if run.Draft != nil {
 			document = *run.Draft
 			document.ID = parent.ID
+			// As saving the draft would.
+			workflow.CarryOldResults(&document, storedVersion.Document)
 		}
 		// Only a manual run replays pinned data. A retry of a webhook or
 		// schedule run stays that kind of run, and executes its nodes.

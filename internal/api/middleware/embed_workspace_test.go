@@ -76,6 +76,7 @@ func TestAWorkspaceSessionIsRefusedEverythingElse(t *testing.T) {
 		{http.MethodPost, "/api/v1/workflows/convert", outside},
 		{http.MethodDelete, "/api/v1/workflows", outside},
 		{http.MethodGet, "/api/v1/workflows/", outside},
+		{http.MethodPost, "/api/v1/workflows/import-all", "This embed session cannot import workflows."},
 		{http.MethodPost, "/api/v1/workflows/import", "This embed session cannot import workflows."},
 		{http.MethodPut, "/api/v1/workflows/wf_any/metadata", "This embed session cannot set host metadata."},
 		// The routes a workflow session or an unbound key may use, and an
