@@ -1,13 +1,13 @@
 ---
 id: FEAT-j1e4a1
 title: Keep the editor's test chat across a page reload
-status: doing
+status: done
 priority: medium
 labels:
     - editor
     - chat
 created: "2027-01-01T07:26:03Z"
-updated: "2027-01-01T07:26:03Z"
+updated: "2027-01-01T07:42:03Z"
 ---
 
 # Description
@@ -48,3 +48,32 @@ agent's memory of the old session was still on the server.
 - web/src/lib/workflow-editor/chat.ts
 - web/src/lib/workflow-editor/chat-stream.ts
 - web/src/lib/components/workflow-editor/logs-dock.svelte
+
+## Work Evidence
+
+Recorded from commits by `pine close --evidence --commit` on 2027-01-01.
+
+- Commits (1):
+  - `a8790a7d` — feat(editor): keep the test chat across a page reload (FEAT-j1e4a1)
+- Files changed:
+
+```
+a8790a7d feat(editor): keep the test chat across a page reload (FEAT-j1e4a1)
+
+ .pine/memory/web-editor.md                         |   2 +-
+ .pine/tickets/FEAT-j1e4a1.md                       |  50 ++++
+ docs/src/content/docs/concepts/chat-trigger.md     |   4 +
+ web/messages/en/editor.json                        |   5 +
+ web/messages/id/editor.json                        |   5 +
+ .../components/workflow-editor/chat-column.svelte  |   6 +-
+ .../components/workflow-editor/logs-dock.svelte    |  37 ++-
+ .../workflow-editor/workflow-editor.svelte         |  38 ++-
+ web/src/lib/workflow-editor/chat-kept.ts           |  50 ++++
+ web/src/lib/workflow-editor/chat-session.svelte.ts | 210 +++++++++++++---
+ web/src/lib/workflow-editor/chat-session.test.ts   | 277 +++++++++++++++++++++
+ web/src/lib/workflow-editor/chat-stream.ts         |  31 +++
+ web/src/lib/workflow-editor/chat.test.ts           |  19 +-
+ web/src/lib/workflow-editor/chat.ts                |  76 ++++++
+ .../(dashboard)/app/workflows/[id]/+page.svelte    |  13 +-
+ 15 files changed, 764 insertions(+), 59 deletions(-)
+```
