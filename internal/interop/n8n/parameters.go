@@ -1901,7 +1901,11 @@ func httpCurrentToKilas(node Node) (map[string]any, []Unsupported) {
 	} else {
 		if query, ok := httpCollection(node.Parameters, "sendQuery", "queryParameters", "parametersQuery"); ok {
 			parameters["sendQuery"] = true
-			parameters["queryParameters"] = query
+			if repeated := httpRepeatedQuery(node); repeated != nil {
+				parameters["specifyQuery"], parameters["jsonQuery"] = nodes.HTTPSpecifyJSON, repeated
+			} else {
+				parameters["queryParameters"] = query
+			}
 		}
 		issues = append(issues, computedNameIssues(node.Parameters, "sendQuery", "queryParameters", "parametersQuery")...)
 	}
@@ -1955,8 +1959,12 @@ func httpCurrentToKilas(node Node) (map[string]any, []Unsupported) {
 					parameters["body"] = fromN8NValue(body)
 				}
 			} else {
-				carried := httpBodyFields(node, parameters, issues)
-				issues = carried
+				issues = httpBodyFields(node, parameters, issues)
+				if nested := httpNestedBody(node); nested != nil {
+					delete(parameters, "bodyFields")
+					parameters["body"] = nested
+					break
+				}
 				if _, present := parameters["bodyFields"]; !present {
 					// No key/value body was stored either, so the node has an
 					// empty body: `jsonBody` may still be there in every shape.
