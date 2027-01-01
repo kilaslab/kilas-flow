@@ -67,6 +67,16 @@ export function showsMinimap(nodeCount: number, narrow: boolean): boolean {
 export type Viewport = { x: number; y: number; zoom: number };
 export type Box = { x: number; y: number; width: number; height: number };
 
+/** Whether all of a box (flow coordinates) is inside a canvas of `area`'s size. */
+export function showsBox(box: Box, { x, y, zoom }: Viewport, area: { width: number; height: number }): boolean {
+	return box.x * zoom + x >= 0 && box.y * zoom + y >= 0 && (box.x + box.width) * zoom + x <= area.width && (box.y + box.height) * zoom + y <= area.height;
+}
+
+/** Whether two views are the same to the eye. */
+export function sameView(one: Viewport, other: Viewport): boolean {
+	return Math.abs(one.x - other.x) < 1 && Math.abs(one.y - other.y) < 1 && Math.abs(one.zoom - other.zoom) < 0.005;
+}
+
 /**
  * The viewport that brings `node` (flow coordinates) fully into a canvas of
  * `area`'s size, or null when it is already there.

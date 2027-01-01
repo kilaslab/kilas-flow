@@ -168,7 +168,7 @@
 	import { connectTargets, mainOutputCount, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, sameView, showsBox, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
 	import { createCanvasWalk, flowOrder } from '#lib/workflow-editor/keyboard-walk.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { boxOf, createTidyViews } from '#lib/workflow-editor/tidy-view.js';
@@ -684,6 +684,8 @@
 	let runRefused = $state(false);
 	/** The refused run was the chat's, which lists the problems in the conversation: they are not listed twice. */
 	let refusedInChat = $state(false);
+	/** The run on the canvas was started by a message in the chat. */
+	let runInChat = $state(false);
 	// One list, over the canvas. Closed with its cross it stays away until it
 	// has something else to say, or the same refusal is asked for again.
 	const problems = $derived(issues.map((issue) => issue.message).join('\n'));
@@ -2254,16 +2256,51 @@
 	 * the view at the next edit instead.
 	 */
 	function showWhole() {
-		const box = boxOf(
+		const box = wholeBox();
+		if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
+		void flow.setViewport(viewOf(box), { duration: canvasDuration() });
+	}
+	/** The box around every step as it is drawn. */
+	function wholeBox(): Box | null {
+		return boxOf(
 			nodes.map((node) => {
 				const drawn = flow?.getInternalNode(node.id);
 				const at = drawn?.internals?.positionAbsolute ?? node.position;
 				return { x: at.x, y: at.y, width: drawn?.measured?.width ?? TILE_CENTRE * 2, height: drawn?.measured?.height ?? TILE_CENTRE * 2 };
 			})
 		);
-		if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
-		void flow.setViewport(viewOf(box), { duration: canvasDuration() });
 	}
+
+	// The chat and the logs open under the canvas and take half its height: an
+	// agent's model, memory and tools, the lowest steps there are, were gone
+	// behind them. Where all of the workflow was on screen, all of it stays so,
+	// and the view goes back when they close, unless it was moved meanwhile.
+	// Plain variables on purpose, read and written by the timer alone.
+	const DOCK_MOVES = 80;
+	let settledHeight = 0;
+	let dockView: { before: Viewport; fitted: Viewport } | null = null;
+	$effect(() => {
+		const height = canvasHeight;
+		if (height <= 0) return;
+		const timer = setTimeout(() => {
+			const was = settledHeight;
+			settledHeight = height;
+			if (was === 0 || Math.abs(height - was) < DOCK_MOVES || !flow || preview) return;
+			const now = flow.getViewport();
+			if (height > was) {
+				const kept = dockView;
+				dockView = null;
+				if (kept && sameView(now, kept.fitted)) void flow.setViewport(kept.before, { duration: canvasDuration() });
+				return;
+			}
+			const box = wholeBox();
+			if (!box || !showsBox(box, now, { width: canvasWidth, height: was }) || showsBox(box, now, { width: canvasWidth, height })) return;
+			const fitted = getViewportForBounds(box, canvasWidth, height, MIN_ZOOM, now.zoom, fitPadding());
+			dockView = { before: now, fitted };
+			void flow.setViewport(fitted, { duration: canvasDuration() });
+		}, 60);
+		return () => clearTimeout(timer);
+	});
 	/** What a Tidy up did to the view, for the way back. */
 	const tidyViews = createTidyViews();
 
@@ -2996,6 +3033,7 @@
 		clearRun();
 		runRefused = false;
 		refusedInChat = false;
+		runInChat = selection.chat === true;
 		const session = runSession;
 		// A run executes what is on the canvas. With unsaved edits that is the
 		// draft, which the host runs without saving it; otherwise it is the
@@ -3057,7 +3095,9 @@
 	// What the last run came to, over the canvas until it is dismissed. The
 	// key is the text itself, so the end of a run shows again after its start
 	// was dismissed.
-	const runNote = $derived(runRefused ? null : (runError ?? runMessage));
+	// The chat tells how its own run went, beside the message that started it. A
+	// failure is said here too once the chat is closed.
+	const runNote = $derived(runRefused || (runInChat && (chatShown || !runError)) ? null : (runError ?? runMessage));
 	let dismissedRunNote = $state<string | null>(null);
 	const runNoteShown = $derived(Boolean(runNote) && dismissedRunNote !== runNote);
 	$effect(() => {
@@ -3747,7 +3787,7 @@
 						<button
 							type="button"
 							data-testid="workflow-chat-button"
-							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {chatOnly
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {chatOnly && !chatShown
 								? 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)'
 								: 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'}"
 							aria-expanded={chatShown}
@@ -3874,6 +3914,7 @@
 				chatMemoryMinutes={chatMemoryMinutes(displayed.nodes, displayed.connections)}
 				chatResponseNodes={chatRespondsWithNodes(chatTrigger)}
 				{dirty}
+				unsaved={asksForSave}
 				{running}
 				onSendChat={sendChat}
 				onLoadChatRun={loadChatRun}

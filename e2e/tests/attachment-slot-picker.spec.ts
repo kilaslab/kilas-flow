@@ -23,7 +23,7 @@ test('the + under an Agent’s empty Chat Model slot lists chat models and wires
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await expect(page.locator('[data-testid="workflow-canvas"]')).toBeVisible();
 
-	const add = page.getByRole('button', { name: 'Add a Chat Model to Agent' });
+	const add = page.getByRole('button', { name: 'Add Chat Model to Agent' });
 	await add.click();
 
 	// The list is the providers of a language model, not every node and not nothing.

@@ -10,7 +10,7 @@
 	"canvas_node_add_after_port_aria": "Add a step after {name} on {port}",
 	"canvas_node_attachment_aria": "{name} {port} attachment",
 	"canvas_node_attachment_required_aria": "{name} {port} attachment, required and empty",
-	"canvas_node_attachment_add_aria": "Add a {port} to {name}",
+	"canvas_node_attachment_add_aria": "Add {port} to {name}",
 	"canvas_node_attachment_provides_aria": "{name} provides {port}",
 	"canvas_node_port_required_title": "{port} (required)",
 	"canvas_node_pinned_title": "Pinned: a manual run replays this node's pinned data instead of executing it. Production runs execute it. Press P to unpin.",
