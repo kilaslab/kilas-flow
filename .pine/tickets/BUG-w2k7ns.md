@@ -17,7 +17,7 @@ Publishing also took the wrong schedules away. Deleting one of two Schedule trig
 
 # Decision
 
-The number of weeks is kept beside the expression (`schedules.weeks`, migration 71) and counted from the week of the last run, by weeks that begin on Sunday. The last run is carried over when the workflow is published again or switched off and on. A row from before has 0 there: the scheduler reads the rule from the live version once, when the row comes due.
+The number of weeks is kept beside the expression (`schedules.weeks`, migration 72) and counted from the week of the last run, by weeks that begin on Sunday. The last run is carried over when the workflow is published again or switched off and on. A row from before has 0 there: the scheduler reads the rule from the live version once, when the row comes due.
 
 # Acceptance Criteria
 - [x] 1, 2, 3 and 8 weeks over a year, in Jakarta and New York: `TestEveryNWeeksLeavesTheWeeksBetweenOut`

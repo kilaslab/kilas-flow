@@ -3,10 +3,13 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // What scheduleModel.Weeks says besides a number of weeks to count in.
@@ -134,4 +137,14 @@ func weeklyLastRuns(tx *gorm.DB, tenantID, workflowID string) (map[scheduleKey]*
 		}
 	}
 	return lastRuns, nil
+}
+
+// switchedOn is a document with every step on, to find the triggers among those
+// that are off.
+func switchedOn(document workflow.Document) workflow.Document {
+	document.Nodes = slices.Clone(document.Nodes)
+	for index := range document.Nodes {
+		document.Nodes[index].Disabled = false
+	}
+	return document
 }

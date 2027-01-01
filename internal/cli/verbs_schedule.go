@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -355,11 +356,16 @@ func humanSchedule(w io.Writer, data any) {
 
 		return
 	}
-	printKV(w, [][2]string{
+	lines := [][2]string{
 		{"id", fieldText(raw, "id")},
 		{"workflow", fieldText(raw, "workflowId")},
 		{"cron", fieldText(raw, "cron")},
 		{"active", strconv.FormatBool(fieldActive(raw))},
 		{"next run", fieldText(raw, "nextRunAt")},
-	})
+	}
+	if weeks, _ := fieldOf(raw, "everyWeeks").(float64); weeks > 1 {
+		// The expression alone reads as every week.
+		lines = slices.Insert(lines, 3, [2]string{"every", fmt.Sprintf("%v weeks", weeks)})
+	}
+	printKV(w, lines)
 }

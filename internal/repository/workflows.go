@@ -726,7 +726,7 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 		}
 		if store.schedules != nil {
 			if err := syncSchedules(tx, tenant.ID, model.ID, storedVersion.Document,
-				store.schedules(storedVersion.Document), store.schedules(before), store.next); err != nil {
+				store.schedules(storedVersion.Document), append(store.schedules(before), store.schedules(switchedOn(storedVersion.Document))...), store.next); err != nil {
 				return err
 			}
 		}

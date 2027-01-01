@@ -318,7 +318,29 @@ func (store *GORMScheduleStore) Delete(ctx context.Context, tenant TenantScope, 
 // from now, as the poller does.
 const maximumCatchUpSteps = 512
 
+// dueAfter is when a schedule that was due at dueAt runs next.
+//
+// It skips past anything already in the past. A schedule finer than the
+// scheduler's tick, or one whose process was down for a day, would otherwise
+// accumulate a backlog and spend hours firing stale occurrences — which is never
+// what "every five minutes" meant. One run now, then the ordinary cadence.
+func dueAfter(next func(string, time.Time) (time.Time, error), spec string, dueAt, now time.Time) (time.Time, error) {
+	following, err := next(spec, dueAt)
+	for guard := 0; err == nil && guard < maximumCatchUpSteps && !following.After(now); guard++ {
+		following, err = next(spec, following)
+	}
+	if err == nil && !following.After(now) {
+		// Left in the past, it would be due again on the next tick, and one
+		// outage would start a run for every 512 it skipped.
+		following, err = next(spec, now)
+	}
+	return following, err
+}
+
 // ClaimDue advances every due schedule and returns what to run.
+//
+// A schedule whose next run can't be counted stays as it is, and the error says
+// which. The others are claimed and returned beside that error.
 //
 // The read, the due check, and the advance all happen inside one transaction
 // holding a row lock, so a due time fires exactly once even if two ticks
@@ -335,6 +357,7 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 	}
 	now = now.UTC()
 	claimed := make([]DueSchedule, 0, 4)
+	var failed []error
 
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var models []scheduleModel
@@ -394,7 +417,7 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 			next := func(spec string, after time.Time) (time.Time, error) {
 				return nextInWeeks(next, spec, model.Weeks, counted, after)
 			}
-			following, err := next(spec, dueAt)
+			following, err := dueAfter(next, spec, dueAt, now)
 			if errors.Is(err, ErrNeverFires) {
 				// The cron matched dueAt but has no occurrence after it — the
 				// same "never fires" fact Next now refuses at save time, just
@@ -407,26 +430,10 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 				continue
 			}
 			if err != nil {
-				return fmt.Errorf("schedule %q cron: %w", model.ID, err)
-			}
-			// Skip past anything already in the past. A schedule finer than
-			// the scheduler's tick, or one whose process was down for a day,
-			// would otherwise accumulate a backlog and spend hours firing
-			// stale occurrences — which is never what "every five minutes"
-			// meant. One run now, then the ordinary cadence.
-			for guard := 0; guard < maximumCatchUpSteps && !following.After(now); guard++ {
-				skipped, err := next(spec, following)
-				if err != nil {
-					return fmt.Errorf("schedule %q cron: %w", model.ID, err)
-				}
-				following = skipped
-			}
-			if !following.After(now) {
-				// Left in the past, it would be due again on the next tick, and
-				// one outage would start a run for every 512 it skipped.
-				if following, err = next(spec, now); err != nil {
-					return fmt.Errorf("schedule %q cron: %w", model.ID, err)
-				}
+				// What can't be counted, such as a zone that this machine does not
+				// know, is this schedule's trouble. The others go on.
+				failed = append(failed, fmt.Errorf("schedule %q cron: %w", model.ID, err))
+				continue
 			}
 			if err := tx.Model(&scheduleModel{}).Where("id = ?", model.ID).
 				Updates(map[string]any{"weeks": model.Weeks, "last_run_at": counted, "next_run_at": following, "updated_at": now}).Error; err != nil {
@@ -448,7 +455,7 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 	if err != nil {
 		return nil, err
 	}
-	return claimed, nil
+	return claimed, errors.Join(failed...)
 }
 
 // syncSchedules makes a workflow's schedule rows match its document.
@@ -464,9 +471,10 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 // Without it every publish would begin the count again, and a payment made this
 // Monday would be made again the next.
 //
-// before holds the triggers of the version that was live until now. A schedule
-// made over the API belongs to neither and stays.
-func syncSchedules(tx *gorm.DB, tenantID, workflowID string, document workflow.Document, triggers, before []ScheduleTrigger, next func(string, time.Time) (time.Time, error)) error {
+// owned holds the triggers whose rows go: those of the version that was live
+// until now, and this one's that are switched off. A schedule made over the API
+// belongs to neither and stays.
+func syncSchedules(tx *gorm.DB, tenantID, workflowID string, document workflow.Document, triggers, owned []ScheduleTrigger, next func(string, time.Time) (time.Time, error)) error {
 	lastRuns, err := weeklyLastRuns(tx, tenantID, workflowID)
 	if err != nil {
 		return err
@@ -479,7 +487,7 @@ func syncSchedules(tx *gorm.DB, tenantID, workflowID string, document workflow.D
 	// which the API can't make, and a row of a node that is gone.
 	leftBehind := tx.Where("weeks > ?", everyWeek).Or(tx.Where("node_id <> '' AND node_id NOT IN ?", nodeIDs))
 	if err := removeSchedules(tx, tenantID, workflowID,
-		tx.Where("node_id IN ?", triggerNodes(triggers, before)).Or(leftBehind)); err != nil {
+		tx.Where("node_id IN ?", triggerNodes(triggers, owned)).Or(leftBehind)); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
