@@ -362,3 +362,17 @@ func TestTheImapTriggerRoundTripsItsKeys(t *testing.T) {
 		}
 	}
 }
+
+// The node always waits for the message a webhook posted, so an import that asks
+// for it is no placeholder.
+func TestADiscordWebhookThatWaitsImports(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.discord", 2,
+		`{"authentication":"webhook","content":"hi","options":{"wait":true,"username":"Bot"}}`))
+	node := nodeByName(result.Document, "Legacy")
+	options, _ := node.Parameters["options"].(map[string]any)
+	if node.Type != "kilasflow.discord" || options["username"] != "Bot" || options["wait"] != nil {
+		t.Errorf("imported as %s with %#v", node.Type, node.Parameters)
+	}
+}
