@@ -96,8 +96,9 @@ type fastWaiter struct {
 	// workflow is whose run is to begin, or empty if that is not known, or one of
 	// anyRun, smallRuns, roomyRun and othersRun for a worker.
 	workflow string
-	// tenant is set for a run that comes back, owner if a worker claimed it, and out if it does from a wait for
-	// another service. service is set for one that waited for a service, out or not.
+	// tenant is set for a run that comes back, owner if a worker claimed it, and out if
+	// it does from a wait for another service. service is set for one that waited for a
+	// service, out or not.
 	tenant       *fastTenant
 	owner        string
 	out, service bool
