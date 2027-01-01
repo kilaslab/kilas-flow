@@ -81,6 +81,9 @@ func validateCodeConfiguration(n workflow.Node) error {
 	default:
 		return fmt.Errorf("mode %q is not supported", mode)
 	}
+	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
+		return err
+	}
 	return runcode.ValidateSource(source)
 }
 

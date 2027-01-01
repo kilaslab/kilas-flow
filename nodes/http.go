@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -371,6 +372,9 @@ func validateHTTPConfiguration(node workflow.Node) error {
 	if method != "" && !knownHTTPMethod(method) {
 		return fmt.Errorf("method %q is not supported", method)
 	}
+	if err := checkTimeoutSeconds(node.Parameters, "requestTimeoutSeconds"); err != nil {
+		return err
+	}
 	raw, err := stringParameter(node.Parameters, "url")
 	if err != nil {
 		return err
@@ -662,6 +666,18 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		requestCtx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
+	// explain names the limit and who set it, when it is this request's own
+	// timeout that ended the call and not the run's context.
+	explain := func(err error) error {
+		if err == nil || ctx.Err() != nil || !errors.Is(requestCtx.Err(), context.DeadlineExceeded) {
+			return err
+		}
+		remedy := "raise Request timeout (seconds) in the node's options"
+		if timeout == executor.policy.Timeout {
+			remedy = "it is this deployment's outbound timeout, which a node cannot raise"
+		}
+		return fmt.Errorf("the request took longer than its timeout of %s (%s): %w", timeout, remedy, err)
+	}
 
 	httpRequest, err := http.NewRequestWithContext(requestCtx, method, target.String(), body)
 	if err != nil {
@@ -718,7 +734,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err != nil {
 		// The transport error prints the URL, and an httpQueryAuth credential
 		// was just written into its query: only the scheme and host go on.
-		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, explain(safehttp.RedactError(err)))
 	}
 	defer response.Body.Close()
 
@@ -740,24 +756,24 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
 		if page == nil {
 			answer.items, err = executor.storeFile(ctx, ir, request, parameters, target, response, item)
-			return answer, err
+			return answer, explain(err)
 		}
 		answer.response = responseEnvelope(response, nil, "")
 		file, err := newHTTPPageFile(response)
 		if err != nil {
-			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
+			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, explain(safehttp.RedactError(err)))
 		}
 		if answer.empty = file.empty; answer.endsPages(page) {
 			return answer, nil
 		}
 		answer.items, err = executor.storeFile(ctx, ir, request, parameters, target, response, item)
 		answer.sum = file.sum(response.StatusCode)
-		return answer, err
+		return answer, explain(err)
 	}
 
 	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
-		return httpAnswer{}, fmt.Errorf("node %q: read response: %w", ir.Name, err)
+		return httpAnswer{}, fmt.Errorf("node %q: read response: %w", ir.Name, explain(err))
 	}
 	if failed {
 		// The body read above is what the service said went wrong, so the

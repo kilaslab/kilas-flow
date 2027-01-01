@@ -106,10 +106,10 @@ func dedupeTarget(ir workflow.IRNode, request engine.Request) (engine.DedupeStor
 func dedupeItemValue(ir workflow.IRNode, key string, item workflow.Item, input workflow.NodeInput, request engine.Request, index int) (any, error) {
 	value, err := resolveDedupeParameter(ir.Parameters[key], expressionContext(item, input, request, index))
 	if err != nil {
-		return nil, fmt.Errorf("item %d: %w", index, err)
+		return nil, fmt.Errorf("item %d: %w", request.ItemOffset+index, err)
 	}
 	if value == nil || value == "" {
-		return nil, fmt.Errorf("item %d has no value to dedupe on", index)
+		return nil, fmt.Errorf("item %d has no value to dedupe on", request.ItemOffset+index)
 	}
 	return value, nil
 }
@@ -292,7 +292,7 @@ func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			return nil, err
 		}
 		if values[index], err = parse(raw); err != nil {
-			return nil, fmt.Errorf("item %d: %w", index, err)
+			return nil, fmt.Errorf("item %d: %w", request.ItemOffset+index, err)
 		}
 	}
 	for attempt := 0; attempt < dedupeMarkAttempts; attempt++ {

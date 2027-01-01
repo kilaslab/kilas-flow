@@ -280,6 +280,39 @@ func TestPineconeInsertDescribesTheIndexThenUpsertsInBatches(t *testing.T) {
 	}
 }
 
+// A record takes the id a data loader keeps in the metadata, each later chunk
+// numbered, so a re-run upserts over what it wrote. Not a case of the test
+// above, whose documents carry no id.
+func TestPineconeRecordsTakeTheDocumentsID(t *testing.T) {
+	t.Parallel()
+	fake := newFakePinecone(t)
+	executor, _ := fake.executor(t)
+	if _, err := executor.Execute(context.Background(), pineconeIR(map[string]any{
+		"mode": "insert", "pineconeIndex": "docs", "pineconeNamespace": "handbook",
+	}), workflow.NodeInput{
+		"document": {
+			{JSON: map[string]any{"pageContent": "one", "metadata": map[string]any{"id": "file-1"}}},
+			{JSON: map[string]any{"pageContent": "two", "metadata": map[string]any{"id": "file-1"}}},
+		},
+		"embedding": {fake.embeddingsItem()},
+	}, fake.request()); err != nil {
+		t.Fatalf("Execute = %v", err)
+	}
+	upserts := dataCalls(fake.received(), "/index-host/vectors/upsert")
+	if len(upserts) != 1 {
+		t.Fatalf("upserts = %d, want 1", len(upserts))
+	}
+	var ids []string
+	vectors, _ := upserts[0].Body["vectors"].([]any)
+	for _, vector := range vectors {
+		record, _ := vector.(map[string]any)
+		ids = append(ids, fmt.Sprint(record["id"]))
+	}
+	if fmt.Sprint(ids) != "[file-1 file-1#1]" {
+		t.Errorf("record ids = %v, want the document's id and its numbered second chunk", ids)
+	}
+}
+
 func TestPineconeInsertClearsTheNamespaceOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {

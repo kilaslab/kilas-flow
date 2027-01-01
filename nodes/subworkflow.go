@@ -320,7 +320,7 @@ func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow
 	}
 	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), mode, index)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 	}
 	if mode == subworkflowFireAndForget || mode == subworkflowDetached {
 		return []workflow.Item{item}, nil
@@ -332,7 +332,7 @@ func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow
 		size += runmemory.Size(item.JSON)
 	}
 	if err := runmemory.Gather(ctx, size); err != nil {
-		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 	}
 	return produced, nil
 }

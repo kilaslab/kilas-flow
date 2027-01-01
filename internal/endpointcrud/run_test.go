@@ -3,6 +3,7 @@ package endpointcrud_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -330,6 +331,42 @@ func TestTheGeneratedAPIRefusesBadWrites(t *testing.T) {
 	}
 	if got := api.call(t, http.MethodGet, path("/v1/products/{id}", idOf(t, other)), "", http.StatusOK).object(t); got["sku"] != "B-2" {
 		t.Errorf("a refused change altered the row: %v", got)
+	}
+}
+
+// A required column is refused by the schema, not by the table: leaving it out
+// of a create, or sending null, is a 400 naming the field. A required column
+// with a default may be left out, and a change need not name any. Not folded
+// into TestTheGeneratedAPIRefusesBadWrites: that test's table has no required
+// column, and adding one would change every create it makes.
+func TestTheGeneratedAPIRefusesAnEmptyRequiredColumn(t *testing.T) {
+	api := serveTable(t, endpointcrud.Options{Authentication: endpointcrud.AuthNone}, []datastore.ColumnInput{
+		{Name: "sku", Type: "string", Unique: true, Required: true},
+		{Name: "stage", Type: "options", Options: []string{"open", "closed"}, Required: true, Default: "open"},
+		{Name: "meta", Type: "json", Required: true, Default: map[string]any{}},
+		{Name: "qty", Type: "number"},
+	}, nil)
+
+	for _, attempt := range []struct{ method, path, body, field string }{
+		{http.MethodPost, "/v1/products", `{"qty":1}`, "body.sku"},
+		{http.MethodPost, "/v1/products", `{"sku":null}`, "body.sku"},
+		{http.MethodPost, "/v1/products", `{"sku":"A-1","stage":null}`, "body.stage"},
+		{http.MethodPost, "/v1/products", `{"sku":"A-1","meta":null}`, "body.meta"},
+	} {
+		problem := expectProblem(t, api.call(t, attempt.method, attempt.path, attempt.body, http.StatusBadRequest), 400)
+		if !strings.Contains(fmt.Sprint(problem["errors"]), attempt.field) {
+			t.Errorf("%s %s: errors = %v, want one at %s", attempt.method, attempt.body, problem["errors"], attempt.field)
+		}
+	}
+
+	row := api.call(t, http.MethodPost, "/v1/products", `{"sku":"A-1"}`, http.StatusCreated).object(t)
+	if row["stage"] != "open" {
+		t.Errorf("created = %v, want the default stage", row)
+	}
+	id := idOf(t, row)
+	expectProblem(t, api.call(t, http.MethodPatch, path("/v1/products/{id}", id), `{"sku":null}`, http.StatusBadRequest), 400)
+	if changed := api.call(t, http.MethodPatch, path("/v1/products/{id}", id), `{"qty":3}`, http.StatusOK).object(t); changed["sku"] != "A-1" || changed["qty"] != float64(3) {
+		t.Errorf("patched = %v, want qty 3 and sku kept", changed)
 	}
 }
 

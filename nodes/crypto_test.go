@@ -185,6 +185,15 @@ func TestCryptoSignRefusesAMissingOrUnreadableKey(t *testing.T) {
 			t.Errorf("%s: want an error, got none", name)
 		}
 	}
+
+	// The runner hands over one item at a time, so the error counts from the
+	// item's place in the node's whole input (Request.ItemOffset).
+	_, err := flowExecutor(t, nodes.CryptoExecutorID).Execute(context.Background(),
+		flowNode(t, nodes.CryptoNodeType, map[string]any{"action": "sign", "algorithm": "RSA-SHA256", "value": "x"}),
+		workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{ItemOffset: 2})
+	if err == nil || !strings.Contains(err.Error(), "item 3:") {
+		t.Errorf("error = %v, want it to name item 3", err)
+	}
 }
 
 func TestCryptoGeneratesUUIDsAndRandomStrings(t *testing.T) {

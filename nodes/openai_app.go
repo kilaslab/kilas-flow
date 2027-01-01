@@ -344,7 +344,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       validateAppModelNode(provider, fullSurface),
+		Validate:       withModelOptionChecks(validateAppModelNode(provider, fullSurface)),
 	}
 }
 

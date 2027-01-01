@@ -78,6 +78,14 @@ func TestDocumentLoaderNamesTheItemWhoseTextIsEmpty(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "item 2 carries no text") {
 		t.Errorf("error = %v, want the second item named", err)
 	}
+	// Under continue-on-error each item is run alone, and is still named by
+	// where it stands.
+	_, err = nodes.ExecuteDocumentLoaderForTest(context.Background(), workflow.IRNode{
+		ID: "load", Name: "Loader", Type: nodes.DocumentLoaderNodeType, TypeVersion: workflow.V(1),
+	}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{ItemOffset: 2})
+	if err == nil || !strings.Contains(err.Error(), "item 3 carries no text") {
+		t.Errorf("error = %v, want the third item named", err)
+	}
 }
 
 func TestDocumentLoaderAddsItsMetadataToTheItems(t *testing.T) {

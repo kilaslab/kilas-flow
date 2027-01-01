@@ -1016,6 +1016,9 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 A JSON example and a JSON schema cross as they are, with lists, objects and expressions in
 them. These differ:
 
+- **Required** of an attribute carries across. One imported from n8n is optional unless it was
+  switched on there. One added here is required until you switch it off. An optional attribute
+  is `null` in the output, or left out, when the text does not state it.
 - Before version 1.2 the model could leave any field of an example out. Such an example
   becomes a JSON schema in which nothing is required.
 - A schema with `$ref` in it is `blocking`. Write the shared part out where it is used.
@@ -1026,6 +1029,10 @@ them. These differ:
 
 With **Allow Multiple Classes To Be True** on, it becomes a placeholder. An item leaves
 on one output here.
+
+**Discard Item** and **Output on Extra 'Other' Branch** work as in n8n. KilasFlow also
+has **Pick the closest category**. n8n has no such option, so on export that node
+discards the item instead, and the report says so.
 
 ### App nodes as tools
 

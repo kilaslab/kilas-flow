@@ -1358,6 +1358,11 @@ func mergeClashToN8N(node workflow.Node) map[string]any {
 // --- Flow control -----------------------------------------------------------
 
 func filterNodeToKilas(node Node) (map[string]any, []Unsupported) {
+	// A Filter with no condition passes every item, in n8n as here. It is
+	// carried as an empty list, because the node requires the parameter.
+	if emptyFilter(node.Parameters["conditions"]) {
+		return map[string]any{"conditions": map[string]any{"combinator": "and", "conditions": []any{}}}, nil
+	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
 		return map[string]any{}, issues
@@ -9418,13 +9423,13 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 			Reason: fmt.Sprintf("this node ran operation %q, which this server does not implement", operation),
 		})
 	case tool && !dataTableToolOperations[mapped]:
-		// This server's tool gets, inserts, updates, upserts and deletes rows.
+		// This server's tool gets, inserts, updates, upserts, increments and deletes rows.
 		// The row-exists branches fork, which a tool's one output cannot, and a
 		// tool never manages tables — so any of those arrives as a read.
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
 			Reason: fmt.Sprintf("this tool ran the %s operation %q, which this server's data table tool does not perform: "+
-				"it gets, inserts, updates, upserts or deletes rows. It was imported as a get: set the operation before activating.",
+				"it gets, inserts, updates, upserts, increments or deletes rows. It was imported as a get: set the operation before activating.",
 				resource, operation),
 		})
 		resource, mapped = "row", "get"
@@ -10924,10 +10929,24 @@ func textClassifierToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if categories, present := node.Parameters["categories"]; present {
 		parameters["categories"] = fixedCollectionToN8N(categories, "values", "categories")
 	}
+	var lossy []Lossy
 	if options, present := node.Parameters["options"]; present {
-		parameters["options"] = toN8NValue(options)
+		exported := toN8NValue(options)
+		// n8n's classifier has no "pick the closest category": its default,
+		// Discard Item, is the nearest, and the report says so.
+		if collection, isCollection := exported.(map[string]any); isCollection && collection["fallback"] == nodes.ClassifierFallbackClosest {
+			collection = maps.Clone(collection)
+			delete(collection, "fallback")
+			exported = collection
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "options.fallback",
+				Reason: "this classifier picks the closest category for a text that fits none; n8n has no such choice, " +
+					"so it discards that item instead",
+			})
+		}
+		parameters["options"] = exported
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // refuseMultiClassClassification refuses the one classifier shape with no

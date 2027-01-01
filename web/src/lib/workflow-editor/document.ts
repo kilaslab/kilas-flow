@@ -584,8 +584,13 @@ function sameJSON(left: unknown, right: unknown): boolean {
 	}
 	const before = left as Record<string, unknown>;
 	const after = right as Record<string, unknown>;
-	const keys = Object.keys(before);
-	return keys.length === Object.keys(after).length && keys.every((key) => Object.hasOwn(after, key) && sameJSON(before[key], after[key]));
+	const keys = writtenKeys(before);
+	return keys.length === writtenKeys(after).length && keys.every((key) => Object.hasOwn(after, key) && after[key] !== undefined && sameJSON(before[key], after[key]));
+}
+
+/** The keys JSON writes out: one holding undefined is dropped, as if absent. */
+function writtenKeys(object: Record<string, unknown>): string[] {
+	return Object.keys(object).filter((key) => object[key] !== undefined);
 }
 
 /**
@@ -966,7 +971,7 @@ export function stableJSON(value: unknown): string {
 	if (Array.isArray(value)) return `[${value.map(stableJSON).join(',')}]`;
 	if (value !== null && typeof value === 'object') {
 		const object = value as Record<string, unknown>;
-		return `{${Object.keys(object)
+		return `{${writtenKeys(object)
 			.sort()
 			.map((key) => `${JSON.stringify(key)}:${stableJSON(object[key])}`)
 			.join(',')}}`;

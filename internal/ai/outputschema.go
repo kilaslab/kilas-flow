@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -320,10 +321,18 @@ func schemaText(value any) (string, error) {
 // checkSchemaShape enforces the shape of every keyword the validator below
 // reads, naming the offending path. A keyword it would misread is refused at
 // save, because a constraint that silently stops applying is how an
-// out-of-range answer passes as success. Keywords it does not read ($ref,
-// format, descriptions) are ignored rather than refused: a schema authored
-// for a fuller validator still constrains what this one checks.
+// out-of-range answer passes as success. A reference is refused for the same
+// reason: what it points at would constrain nothing. So are bounds and values
+// that no answer can meet, which would spend every retry and then fail the run.
+// Keywords it does not read (format, descriptions) are ignored rather than
+// refused: a schema authored for a fuller validator still constrains what this
+// one checks.
 func checkSchemaShape(schema map[string]any, path string) error {
+	for _, keyword := range []string{"$ref", "$dynamicRef", "$recursiveRef"} {
+		if _, present := schema[keyword]; present {
+			return fmt.Errorf("%s.%s: is not supported in an output schema; write the referenced schema in its place", path, keyword)
+		}
+	}
 	if schemaType, present := schema["type"]; present {
 		if _, err := schemaTypes(schemaType); err != nil {
 			return fmt.Errorf("%s.type %s", path, err)
@@ -446,6 +455,48 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			}
 		}
 	}
+	return checkSatisfiable(schema, path)
+}
+
+// checkSatisfiable refuses keywords of one schema that no value can meet
+// together. It reads a schema whose keywords already have the right shape.
+func checkSatisfiable(schema map[string]any, path string) error {
+	for _, pair := range [][2]string{{"minLength", "maxLength"}, {"minItems", "maxItems"}, {"minProperties", "maxProperties"}} {
+		low, hasLow := schema[pair[0]].(float64)
+		high, hasHigh := schema[pair[1]].(float64)
+		if hasLow && hasHigh && low > high {
+			return fmt.Errorf("%s.%s %v is above %s %v, so no value can match", path, pair[0], low, pair[1], high)
+		}
+	}
+	for _, low := range []string{"minimum", "exclusiveMinimum"} {
+		floor, hasFloor := schema[low].(float64)
+		for _, high := range []string{"maximum", "exclusiveMaximum"} {
+			roof, hasRoof := schema[high].(float64)
+			if !hasFloor || !hasRoof {
+				continue
+			}
+			// Draft 4 writes an exclusive bound as a boolean beside it.
+			open := low == "exclusiveMinimum" || schema["exclusiveMinimum"] == true ||
+				high == "exclusiveMaximum" || schema["exclusiveMaximum"] == true
+			if floor > roof || open && floor == roof {
+				return fmt.Errorf("%s.%s %v and %s %v leave no number between them", path, low, floor, high, roof)
+			}
+		}
+	}
+	var names []string
+	if declared, present := schema["type"]; present {
+		names, _ = schemaTypes(declared)
+		if schema["nullable"] == true {
+			names = append(names, "null")
+		}
+	}
+	fits := func(value any) bool { return len(names) == 0 || matchesAnyType(names, value) }
+	if options, present := schema["enum"].([]any); present && !slices.ContainsFunc(options, fits) {
+		return fmt.Errorf("%s.enum holds no value the schema's type accepts", path)
+	}
+	if constant, present := schema["const"]; present && !fits(constant) {
+		return fmt.Errorf("%s.const is not a value the schema's type accepts", path)
+	}
 	return nil
 }
 
@@ -546,7 +597,8 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 
 // inferJSONSchema derives a schema from an example document: objects
 // constrain their observed properties, arrays their first element, and
-// scalars their own type.
+// scalars their own type. A null says nothing about the type, so it takes any
+// value.
 func inferJSONSchema(example any) map[string]any {
 	switch typed := example.(type) {
 	case map[string]any:
@@ -576,8 +628,6 @@ func inferJSONSchema(example any) map[string]any {
 		// A whole number in an example says that a number belongs there, not that
 		// 10.5 would be wrong.
 		return map[string]any{"type": "number"}
-	case nil:
-		return map[string]any{"type": "null"}
 	default:
 		return map[string]any{}
 	}
@@ -653,7 +703,7 @@ func fencedJSON(raw string) (any, bool) {
 // carries: type (one name or a nullable list), enum, const, the numeric
 // ranges, string length and pattern, array and object bounds, required,
 // properties, additionalProperties, and allOf/anyOf/oneOf/not. It ignores
-// the rest ($ref, format).
+// the rest ($ref, which an authored schema is refused for, and format).
 //
 // Every violation is reported, not just the first, so one repair turn can
 // fix them all instead of spending a retry per mistake. Past maxViolations the

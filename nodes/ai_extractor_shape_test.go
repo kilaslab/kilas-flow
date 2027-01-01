@@ -143,7 +143,7 @@ func TestInformationExtractorValidationNamesTheShapesSetting(t *testing.T) {
 		"inputSchema must be a JSON Schema object, and it is a JSON array":               {"schemaType": "manual", "inputSchema": "[]"},
 		"inputSchema is empty":                                                           {"schemaType": "manual", "inputSchema": "null"},
 		`inputSchema.properties.a.type "text" is not a known JSON type`:                  {"schemaType": "manual", "inputSchema": `{"type":"object","properties":{"a":{"type":"text"}}}`},
-		"inputSchema uses $ref (#/$defs/item), which is not supported": {"schemaType": "manual",
+		"inputSchema.properties.a.items.$ref: is not supported in an output schema": {"schemaType": "manual",
 			"inputSchema": `{"type":"object","properties":{"a":{"type":"array","items":{"$ref":"#/$defs/item"}}},"$defs":{"item":{"type":"string"}}}`},
 		`schemaType must be "fromAttributes", "fromJson" or "manual"`: {"schemaType": "other"},
 	} {

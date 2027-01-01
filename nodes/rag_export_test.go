@@ -25,6 +25,15 @@ func ExecuteTextSplitterForTest(ctx context.Context, ir workflow.IRNode, input w
 	return executeTextSplitter(ctx, ir, input, request)
 }
 
+// DocumentIDsForTest is the id an upserting store writes each document under.
+func DocumentIDsForTest(items []workflow.Item) []string {
+	var ids []string
+	for _, draft := range documentsFromItems(items) {
+		ids = append(ids, draft.DocumentID)
+	}
+	return ids
+}
+
 func VectorStoreToolFromForTest(executor *AgentExecutor, ir workflow.IRNode, descriptor map[string]any, request engine.Request) (ai.Tool, error) {
 	return executor.vectorStoreToolFrom(ir, descriptor, request)
 }

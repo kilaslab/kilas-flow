@@ -254,7 +254,7 @@ func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.W
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
 	tenant := repository.TenantScope{ID: binding.TenantID}
-	defer Awaits(handler.runner, tenant, record.ID, record.Status)()
+	defer Awaits(handler.runner, tenant, record.WorkflowID, record.ID, record.Status)()
 	for {
 		var stream <-chan events.Event
 		if subscription != nil {

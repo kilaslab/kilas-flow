@@ -21,7 +21,8 @@ has an answer.
 5. Connect **Simple Memory** to **Memory**, so the agent remembers the conversation.
    Postgres and Redis memories keep it in a database of yours.
 6. Press **Open chat** under the canvas and talk to it. The logs beside it show every
-   model call and tool call.
+   model call and tool call. Under the agent, they list what it used, in order. On the
+   canvas only those are marked, and a tool the model did not call stays unmarked.
 
 Only the model is required. An **Output Parser** makes the answer an object with the
 fields you describe.

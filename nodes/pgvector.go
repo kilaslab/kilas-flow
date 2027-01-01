@@ -865,6 +865,12 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		if strings.TrimSpace(textValue(n.Parameters["collection"], "")) == "" {
 			return fmt.Errorf("collection is required")
 		}
+		// Only a mode that retrieves reads Top K.
+		if mode == VectorModeGetMany || mode == VectorModeRetrieveAsTool {
+			if _, err := vectorStoreTopK(n.Parameters["topK"]); err != nil {
+				return err
+			}
+		}
 		if raw, present := n.Parameters["distance"]; present && raw != nil && strings.TrimSpace(textValue(raw, "")) != "" {
 			if err := checkVectorDistance(textValue(raw, "")); err != nil {
 				return err
@@ -877,6 +883,15 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		}
 		return nil
 	}
+}
+
+// vectorStoreTopK is the store's Top K, held to the bound the Vector Store
+// Retriever and Tool have. An expression is checked once it has been read.
+func vectorStoreTopK(raw any) (int, error) {
+	if unwritten(raw) {
+		return DefaultVectorTopK, nil
+	}
+	return wholeInRange(raw, "topK", 1, MaxVectorTopK)
 }
 
 // EmbeddingsExecutor calls an OpenAI-compatible embeddings API through the
@@ -1484,9 +1499,9 @@ func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workf
 	if len(query) == 0 {
 		return nil, fmt.Errorf("node %q: queryVector must be a JSON array of numbers, for example {{ $json.embedding }} from an Embeddings node", ir.Name)
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if _, present := ir.Parameters["topK"]; !present || ir.Parameters["topK"] == nil {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	filter, err := vectorObject(ir.Parameters["metadataFilter"])
 	if err != nil {
@@ -1517,9 +1532,9 @@ func (executor *VectorStoreExecutor) executeRetrieveAsTool(ir workflow.IRNode, c
 	if description == "" {
 		description = "Retrieve relevant documents from the " + collection + " vector store."
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if topK <= 0 {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	descriptor := executor.sourceFields(ir, collection, input)
 	if err := withStoreReranker(ir, input, descriptor); err != nil {

@@ -169,6 +169,28 @@ func TestParseOutputSchemaAcceptsNullableAndUnionTypes(t *testing.T) {
 			t.Errorf("%s: error = %q, want it to name %s", name, err, test.path)
 		}
 	}
+
+	// A null in an example says nothing about the field's type, so it takes
+	// any value, null included. It is still a field the answer must carry.
+	inferred, _, err := ai.ParseOutputSchema(map[string]any{
+		ai.OutputParserSchemaTypeKey: ai.OutputSchemaExample,
+		ai.OutputParserExampleKey:    `{"name":"x","email":null,"tags":[null]}`,
+	})
+	if err != nil {
+		t.Fatalf("ParseOutputSchema() error = %v", err)
+	}
+	for _, value := range []string{
+		`{"name":"Bo","email":"bo@x.test","tags":["a"]}`,
+		`{"name":"Bo","email":null,"tags":[]}`,
+		`{"name":"Bo","email":7,"tags":[1]}`,
+	} {
+		if err := ai.ValidateValue(inferred, decode(t, value), "output"); err != nil {
+			t.Errorf("ValidateValue(%s) against a null example = %v", value, err)
+		}
+	}
+	if err := ai.ValidateValue(inferred, decode(t, `{"name":"Bo","tags":[]}`), "output"); err == nil {
+		t.Error("an answer without the example's null field was accepted")
+	}
 }
 
 func TestParseOutputSchemaRejectsMalformedKeywords(t *testing.T) {
@@ -185,6 +207,21 @@ func TestParseOutputSchemaRejectsMalformedKeywords(t *testing.T) {
 		"maxLength negative":       {`{"maxLength":-1}`, "jsonSchema.maxLength"},
 		"pattern does not compile": {`{"pattern":"(["}`, "jsonSchema.pattern"},
 		"enum not a list":          {`{"enum":"a"}`, "jsonSchema.enum"},
+
+		"a reference":         {`{"$ref":"#/$defs/a","$defs":{"a":{"type":"string"}}}`, "jsonSchema.$ref: is not supported"},
+		"a nested reference":  {`{"type":"object","properties":{"a":{"$ref":"#/definitions/a"}}}`, "jsonSchema.properties.a.$ref: is not supported"},
+		"minimum over max":    {`{"type":"number","minimum":10,"maximum":1}`, "jsonSchema.minimum"},
+		"empty open range":    {`{"type":"number","exclusiveMinimum":1,"maximum":1}`, "jsonSchema.exclusiveMinimum"},
+		"draft 4 empty range": {`{"type":"number","minimum":1,"exclusiveMinimum":true,"maximum":1}`, "jsonSchema.minimum"},
+		"minLength over max":  {`{"type":"string","minLength":5,"maxLength":1}`, "jsonSchema.minLength"},
+		"minItems over max":   {`{"type":"array","minItems":2,"maxItems":1}`, "jsonSchema.minItems"},
+		"minProps over max":   {`{"type":"object","minProperties":2,"maxProperties":1}`, "jsonSchema.minProperties"},
+		"enum of other type":  {`{"type":"integer","enum":["x"]}`, "jsonSchema.enum"},
+		"const of other type": {`{"type":"string","const":1}`, "jsonSchema.const"},
+		"empty enum":          {`{"enum":[]}`, "jsonSchema.enum"},
+		"nested impossible": {
+			`{"type":"object","properties":{"n":{"type":"integer","minimum":10,"maximum":1}}}`, "jsonSchema.properties.n.minimum",
+		},
 	} {
 		_, _, err := ai.ParseOutputSchema(map[string]any{
 			ai.OutputParserSchemaTypeKey: ai.OutputSchemaJSONSchema,
@@ -197,6 +234,23 @@ func TestParseOutputSchemaRejectsMalformedKeywords(t *testing.T) {
 		if !strings.Contains(err.Error(), test.path) {
 			t.Errorf("%s: error = %q, want it to name %s", name, err, test.path)
 		}
+	}
+}
+
+// The edges of the ranges that still admit a value stay accepted.
+// Beside TestParseOutputSchemaRejectsMalformedKeywords, which only refuses.
+func TestParseOutputSchemaAcceptsRangesThatAdmitAValue(t *testing.T) {
+	t.Parallel()
+
+	for _, text := range []string{
+		`{"type":"number","minimum":1,"maximum":1}`,
+		`{"type":"string","minLength":1,"maxLength":1}`,
+		`{"type":"integer","enum":[1,"none"]}`,
+		`{"type":["string","null"],"enum":[null]}`,
+		`{"type":"string","nullable":true,"enum":[null]}`,
+		`{"type":"object","properties":{"$ref":{"type":"string"}}}`,
+	} {
+		parseSchema(t, text)
 	}
 }
 
