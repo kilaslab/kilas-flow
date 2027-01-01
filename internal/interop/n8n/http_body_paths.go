@@ -23,6 +23,13 @@ type jsonMember struct {
 	value   any
 }
 
+// No body that a person fills in row by row is deeper than this, or has more
+// places in its lists. The names of one that is stay as they are written.
+const (
+	maximumPathSteps  = 32
+	maximumListPlaces = 20_000
+)
+
 // namedRow is one row of a `{parameters: [{name, value}]}` list.
 type namedRow struct {
 	name  string
@@ -52,12 +59,21 @@ func httpNestedBody(node Node) any {
 		return nil
 	}
 	rows := namedRows(node.Parameters, "bodyParameters")
-	nested := false
+	nested, places := false, 0
 	root := &jsonMember{}
 	for _, row := range rows {
 		path := memberPath(row.name)
 		nested = nested || len(path) > 1
-		root.at(path).value = row.value
+		for _, step := range path {
+			if index, isIndex := step.(int); isIndex {
+				places += index
+			}
+		}
+		if len(path) > maximumPathSteps || places > maximumListPlaces {
+			return nil
+		}
+		// A later row takes the place of what an earlier one put there.
+		*root.at(path) = jsonMember{value: row.value}
 	}
 	if !nested {
 		return nil

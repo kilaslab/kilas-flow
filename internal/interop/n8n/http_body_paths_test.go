@@ -3,11 +3,13 @@ package n8n_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -36,6 +38,7 @@ func TestHTTPRowsAreSentAsN8NSendsThem(t *testing.T) {
 			{"name":"none.here","value":"={{ $json.missing }}"}]}`, "",
 			`{"customer":{"name":"Ana \"A\"","note":"Hi a\n\"b\", 3"},"lines":[{"id":3},{"id":"fixed {{ text }}"}],"none":{"here":null},"tags":["x"]}`},
 		"plain names":     {4.2, `"sendBody":true,"bodyParameters":{"parameters":[{"name":"a","value":"={{ $json.n }}"}]}`, "", `{"a":3}`},
+		"a later row":     {4.2, `"sendBody":true,"bodyParameters":{"parameters":[{"name":"a.b","value":"1"},{"name":"a","value":"2"},{"name":"c.d","value":"3"}]}`, "", `{"a":"2","c":{"d":"3"}}`},
 		"before 4":        {3, `"sendBody":true,"bodyParameters":{"parameters":[{"name":"a.b","value":"1"}]}`, "", `{"a.b":"1"}`},
 		"repeated query":  {4.3, `"sendQuery":true,"queryParameters":{"parameters":[{"name":"id","value":"={{ $json.n }}"},{"name":"q","value":"z"},{"name":"id","value":"2"}]}`, "id[0]=3&id[1]=2&q=z", ""},
 		"repeated, plain": {4.4, `"sendQuery":true,"queryParameters":{"parameters":[{"name":"id","value":"1"},{"name":"id","value":"2"}]},"options":{"queryParameterArrays":"repeat"}`, "id=1&id=2", ""},
@@ -72,6 +75,31 @@ func TestHTTPRowsAreSentAsN8NSendsThem(t *testing.T) {
 				t.Errorf("body = %s, want %s", body, test.body)
 			}
 		})
+	}
+}
+
+// A name with more steps than a body has, or places far down a list, stays as it
+// is written, and the JSON of an import stays near the size of its file.
+func TestHTTPRowNamesPastAnyBodyStayAsWritten(t *testing.T) {
+	t.Parallel()
+	for name, row := range map[string]string{
+		"many steps":  strings.Repeat("a.", 400) + "b",
+		"many places": "a" + strings.Repeat("[99]", 300),
+	} {
+		imported, _ := importOne(t, "n8n-nodes-base.httpRequest", 4.2,
+			`{"method":"POST","url":"https://example.com","sendBody":true,"bodyParameters":{"parameters":[{"name":"`+row+`","value":"1"}]}}`)
+		if kept, _ := json.Marshal(imported.Parameters); len(kept) > 3*len(row) || !strings.Contains(string(kept), row) {
+			t.Errorf("%s: %d bytes of a name of %d, want the name as it is", name, len(kept), len(row))
+		}
+	}
+	rows := make([]string, 400)
+	for index := range rows {
+		rows[index] = fmt.Sprintf(`{"name":"r%d[99]","value":"1"}`, index)
+	}
+	imported, _ := importOne(t, "n8n-nodes-base.httpRequest", 4.2,
+		`{"method":"POST","url":"https://example.com","sendBody":true,"bodyParameters":{"parameters":[`+strings.Join(rows, ",")+`]}}`)
+	if kept, _ := json.Marshal(imported.Parameters); !strings.Contains(string(kept), "r399[99]") {
+		t.Errorf("rows far down many lists became %d bytes, want the names as they are", len(kept))
 	}
 }
 
