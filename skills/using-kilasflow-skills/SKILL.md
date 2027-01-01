@@ -189,7 +189,7 @@ kilasflow event publish                 publish-event                          p
 kilasflow event subscriptions           list-event-subscriptions               list the event types at least one active workflow listens for
 kilasflow tool list                     list-tools                             list the tools active workflows publish: their names, descriptions and input schemas
 kilasflow tool call                     call-tool                              run the workflow that publishes a tool and print its answer (--input, --context)
-kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
+kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>), or as a step after it would (--output <n>)
 kilasflow node list                     list-node-types                        list the node catalogue the server will run
 kilasflow node search                   list-node-types                        find node types by what they do (--category, --limit), best match first
 kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue

@@ -404,6 +404,25 @@ func TestEvaluateExpressionAtANodeAnswersWhatItsParametersSaw(t *testing.T) {
 			t.Errorf("run %d item %d answered %v, want what the run saw: %v", run, item, got, want)
 		}
 	}
+	// Behind Left's output the answers are those Tag got from it, before any
+	// step has to be connected there: Left ran once, as Tag's run 0 was.
+	// Behind Right's they are run 1's, all but $runIndex.
+	first := 0
+	for _, behind := range []struct {
+		node string
+		run  int
+		item int
+	}{{"left", 0, 0}, {"left", 0, 1}, {"left", 0, 2}, {"right", 1, 0}} {
+		want := slices.Clone(saw[position{behind.run, behind.item}])
+		want[1] = "0"
+		if got := answer(engine.ExpressionTarget{NodeID: behind.node, Item: &behind.item, Output: &first}); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("behind %s, item %d answered %v, want what Tag saw: %v", behind.node, behind.item, got, want)
+		}
+	}
+	// The node itself is one of the earlier ones there.
+	if got, err := service.EvaluateExpression(t.Context(), record, document, "{{ $('Tag').item.json.tagged + $json.tagged }}", engine.ExpressionTarget{NodeID: "tag", Run: &first, Output: &first}); err != nil || string(got.Value) != `"aa"` {
+		t.Errorf("behind Tag = %s, %v; want it to read Tag's own item", got.Value, err)
+	}
 	// No run and no item: the last run that received items, at its first
 	// item. The pruned delivery after it received nothing and decides nothing.
 	if got, want := answer(evalTarget("tag")), saw[position{1, 0}]; fmt.Sprint(got) != fmt.Sprint(want) {
@@ -449,6 +468,9 @@ func TestEvaluateExpressionRefusesARunOrItemTheNodeDidNotHave(t *testing.T) {
 	}{
 		{"a run past the last", engine.ExpressionTarget{NodeID: "sum", Run: &one}, "ran 1 time"},
 		{"an item past the last", engine.ExpressionTarget{NodeID: "sum", Item: &two}, "received 1 item"},
+		{"an item past the last it put out", engine.ExpressionTarget{NodeID: "sum", Item: &two, Output: new(int)}, "no item 2"},
+		{"an output it has not", engine.ExpressionTarget{NodeID: "sum", Output: &two}, "no items on output 2"},
+		{"an output without a node", engine.ExpressionTarget{Output: &one}, "a node"},
 		{"a run without a node", engine.ExpressionTarget{Run: &one}, "a node"},
 		{"an item without a node", engine.ExpressionTarget{Item: &one}, "a node"},
 	} {

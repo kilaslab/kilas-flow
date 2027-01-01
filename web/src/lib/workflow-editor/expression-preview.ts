@@ -24,7 +24,7 @@ export type PreviewEvaluator = (template: string, item: number, signal?: AbortSi
 /**
  * What an expression field can preview against.
  *
- * `not-run` is a node the last run never reached (or no run yet): the field
+ * `not-run` is a node neither the last run nor the one before it reached: the field
  * says so rather than showing nothing, because "nothing" reads as broken.
  */
 export type ExpressionPreviewSource = { items: number; evaluate: PreviewEvaluator } | 'not-run';
@@ -44,21 +44,13 @@ export function previewItemCount(input: unknown): number {
 
 /**
  * `$json` field paths to complete, from the first items a node received, or,
- * for a node the run did not reach, from what its direct parents put out.
- * Merged across a few items so a field missing from the first still shows.
+ * before it ran, from those it would receive (expectedInput). Merged across a
+ * few items so a field missing from the first still shows.
  */
-export function previewFieldPaths(input: unknown, parentOutputs: readonly unknown[] = []): string[] {
+export function previewFieldPaths(input: unknown): string[] {
 	const paths = new Set<string>();
-	const take = (items: { json: unknown }[]) => {
-		for (const item of items.slice(0, 5)) for (const path of fieldPathsFromValue(item.json)) paths.add(path);
-	};
-	for (const branch of runBranches(input, 'in') ?? []) take(branch.items);
-	if (paths.size === 0) {
-		for (const output of parentOutputs) {
-			const branches = runBranches(output, 'out') ?? [];
-			// Only the first stream: for an IF that is "true", the usual way on.
-			if (branches[0]) take(branches[0].items);
-		}
+	for (const branch of runBranches(input, 'in') ?? []) {
+		for (const item of branch.items.slice(0, 5)) for (const path of fieldPathsFromValue(item.json)) paths.add(path);
 	}
 	return [...paths].slice(0, 40);
 }
@@ -147,14 +139,15 @@ export function evaluationRunNumber(
 }
 
 /**
- * The evaluator for one node run of a stored execution. A refusal (an unknown
+ * The evaluator for one node run of a stored execution, or, with `output`, for
+ * a step behind that output of it, which need not have run. A refusal (an unknown
  * node, a syntax error, a field the budget stopped) comes back as the
  * server's own reason, which is what the Result line shows.
  */
-export function runEvaluator(executionId: string, nodeId: string, run: number): PreviewEvaluator {
+export function runEvaluator(executionId: string, nodeId: string, run: number, output?: number): PreviewEvaluator {
 	return async (template, item, signal) => {
 		try {
-			const answer = await evalExpression(executionId, { expression: template, nodeId, run, item }, { signal });
+			const answer = await evalExpression(executionId, { expression: template, nodeId, run, item, ...(output === undefined ? {} : { output }) }, { signal });
 			if (answer.status !== 200) return { state: 'error', text: answer.data.detail || answer.data.title || '' };
 			return { state: 'value', text: previewText(answer.data.value) };
 		} catch (error) {
