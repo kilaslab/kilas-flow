@@ -686,3 +686,24 @@ func TestVarsReadTheTenantVariables(t *testing.T) {
 		t.Fatalf("$vars read %v, want the tenant's API_BASE and undefined for an unset key", got)
 	}
 }
+
+// .context is how far a Loop Over Items is, and empty for a node that is none.
+func TestTheContextOfAnotherNode(t *testing.T) {
+	roots := jsrun.Roots{Node: func(name string) (jsrun.NodeView, bool) {
+		switch name {
+		case "Loop":
+			return jsrun.NodeView{Context: map[string]any{"noItemsLeft": true, "currentRunIndex": 2.0}}, true
+		case "Set":
+			return jsrun.NodeView{}, true
+		}
+		return jsrun.NodeView{}, false
+	}}
+	result := mustRun(t, newRunner(), jsrun.Task{Roots: roots, Items: numbered(1), Source: `const { noItemsLeft } = $node['Loop'].context
+return [{ json: { noItemsLeft, at: $('Loop').context['currentRunIndex'], other: JSON.stringify($('Set').context) + $node['Set'].context.done } }]`})
+	if got := fmt.Sprint(result.Items[0].JSON); got != "map[at:2 noItemsLeft:true other:{}undefined]" {
+		t.Errorf("read %s", got)
+	}
+	if _, err := runTask(t, jsrun.Task{Roots: roots, Items: numbered(1), Source: "return [{ json: { left: $('Later').context.noItemsLeft } }]"}); err == nil || !strings.Contains(err.Error(), `node "Later" has not run in this execution`) {
+		t.Errorf("a node that did not run: %v", err)
+	}
+}

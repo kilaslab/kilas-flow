@@ -51,6 +51,7 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 	"kilasflow.summarize":          always,
 	"kilasflow.jsCode":             readsAnotherStep,
 	"kilasflow.foreignCode":        readsAnotherStep,
+	"kilasflow.loop":               startsAgain,
 }
 
 func always(map[string]any) bool { return true }
@@ -117,6 +118,11 @@ func namesAPlace(assignments any) bool {
 func readsAnotherStep(parameters map[string]any) bool {
 	source, _ := parameters["jsCode"].(string)
 	return strings.Contains(source, "$(") || strings.Contains(source, "$items") || strings.Contains(source, "$node")
+}
+
+// startsAgain finds a loop with n8n's reset option, which an import kept and no loop read.
+func startsAgain(parameters map[string]any) bool {
+	return parameters["reset"] != nil && parameters["reset"] != false
 }
 
 func mayHaveDot(names any) bool {

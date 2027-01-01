@@ -111,7 +111,7 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 		template = "{{ " + template + " }}"
 	}
 
-	roots, err := service.traceExpressionContext(record, document, target)
+	roots, err := service.traceExpressionContext(record, document, target, strings.Contains(template, "context"))
 	if err != nil {
 		return ExpressionEvaluation{}, err
 	}
@@ -219,7 +219,7 @@ func (service *Service) evaluationDeadline(ctx context.Context, document workflo
 // A node nothing ran under is ErrExpressionNodeUnknown. That is separate from
 // a node that ran and received nothing, which is an answer, while a name
 // nothing ran under is a mistake the caller should be told about.
-func (service *Service) traceExpressionContext(record execution.Record, document workflow.Document, target ExpressionTarget) (expression.Context, error) {
+func (service *Service) traceExpressionContext(record execution.Record, document workflow.Document, target ExpressionTarget, readsContext bool) (expression.Context, error) {
 	names := make(map[string]string, len(document.Nodes))
 	for _, node := range document.Nodes {
 		names[node.ID] = node.Name
@@ -248,7 +248,7 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 
 	nodes := make(map[string]map[string]any, len(trace))
 	items := make(map[string]expression.NodeItem, len(trace))
-	outputs := tracedOutputs{}
+	outputs, loops := tracedOutputs{}, service.tracedLoops(document)
 	// In sequence order, so a node that ran more than once — a loop, a retry —
 	// is exposed as it last left things, which is the same row the trace view
 	// shows last.
@@ -263,6 +263,7 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 		// builder here would be a second reader of the same semantics.
 		outputs.keep(run.NodeID, run.RunIndex, output)
 		entry := nodeItemFor(revision.node(run.NodeID, key(run.NodeID)), output, run.RunIndex)
+		loops.take(run, output, &entry, readsContext)
 		if len(entry.Items) == 0 {
 			continue
 		}

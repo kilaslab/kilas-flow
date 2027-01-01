@@ -93,6 +93,9 @@ type NodeView struct {
 	// RunIndex is which run of the node Items are: its latest, the only one
 	// kept. A read may name that run, and no earlier one.
 	RunIndex int `json:"runIndex"`
+	// Context is how far a Loop Over Items is, backing .context. It is empty for any
+	// other node.
+	Context map[string]any `json:"context,omitempty"`
 }
 
 // PreviousNode backs $prevNode: a node, and which of its outputs and runs.

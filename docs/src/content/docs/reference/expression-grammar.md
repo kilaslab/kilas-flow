@@ -140,6 +140,7 @@ that cannot be read is an error. The [JavaScript Code node](/guides/code-javascr
 | `$('Name').first(branch?, run?)`, `.last(…)`, `.all(…)` | Its first item, its last, or all |
 | `$('Name').params` | The node's own settings |
 | `$('Name').isExecuted` | Whether it ran |
+| `$('Name').context` | How far a Loop Over Items is: [`currentRunIndex`, `maxRunIndex`, `noItemsLeft`, `done`](/concepts/execution-model/#loops). For any other node it is empty. |
 | `$items('Name', output?, run?)` | Its items as a list, from output 0 unless you name another. `$items()` is this node's input. |
 | `$node["Name"].json.field`, `$node["Name"].field` | A field of the matching item: the one this item came from, or else the one at the same position |
 

@@ -457,6 +457,7 @@ sample.nativeError.message string
 sample.nativeError.stack string
 sample.node object
 sample.node.all function
+sample.node.context get
 sample.node.first function
 sample.node.isExecuted boolean
 sample.node.item get
@@ -465,6 +466,7 @@ sample.node.last function
 sample.node.params null
 sample.nodeItem object
 sample.nodeItem.binary get
+sample.nodeItem.context object
 sample.nodeItem.isExecuted boolean
 sample.nodeItem.json object
 sample.nodeItem.json.from string

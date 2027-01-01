@@ -1542,6 +1542,8 @@
         isExecuted: !!data,
       };
       defineProperty(view, 'item', { get: function () { return paired(current); }, enumerable: true });
+      var context = data && data.context ? data.context : {};
+      defineProperty(view, 'context', { get: function () { executed(); return context; }, enumerable: true });
       views.set(name, view);
       return view;
     }
@@ -1572,7 +1574,7 @@
         var answer = host.pair(name, current);
         var all = joined.get(String(name));
         chosen = typeof answer === 'number' ? all[answer] : (all[current] || all[0]);
-        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, isExecuted: true };
+        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, context: view.context, isExecuted: true };
         defineProperty(item, 'binary', { get: function () { return chosen ? binaryOf(chosen) : {}; }, enumerable: true });
         return item;
       },

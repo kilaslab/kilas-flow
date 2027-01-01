@@ -76,7 +76,7 @@ export const CODE_NODE_GLOBALS: readonly Completion[] = [
 	{ label: '$json', type: 'variable', detail: 'item JSON', info: "The current item's JSON." },
 	{ label: '$binary', type: 'variable', detail: 'item binary', info: "The current item's binary attachments." },
 	{ label: '$itemIndex', type: 'variable', detail: 'item index' },
-	{ label: '$node', type: 'variable', detail: 'earlier nodes by name', info: "$node['Name'].json reads a node that ran earlier." },
+	{ label: '$node', type: 'variable', detail: 'earlier nodes by name', info: "$node['Name'].json reads a node that ran earlier, and $node['Loop'].context.noItemsLeft how far a loop is." },
 	{ label: '$items', type: 'function', detail: '(name, output?, run?)', info: "n8n's older way to read a node's items." },
 	{ label: '$prevNode', type: 'variable', detail: 'name, outputIndex, runIndex', info: 'The node that handed the current item over.' },
 	{ label: '$jmespath', type: 'function', detail: '(data, query)', info: "Picks data with a JMESPath query: $jmespath($json, 'rows[*].name')." },

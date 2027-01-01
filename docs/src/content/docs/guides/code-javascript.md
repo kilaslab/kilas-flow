@@ -53,7 +53,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 
 | Name | What it is |
 | --- | --- |
-| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, [files](#read-and-make-files) included. |
+| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)`, `.params` and, for a Loop Over Items, [`.context`](/concepts/execution-model/#loops). They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, [files](#read-and-make-files) included. |
 | `$items('Name', output, run)` | n8n's older form. It reads output 0 unless you name another. |
 | `$prevNode` | `.name`, `.outputIndex` and `.runIndex` of the node that handed the item over. In the first mode it is that of the first item. |
 | `$jmespath(data, query)` | Picks data with a [JMESPath](/reference/expression-grammar/#jmespath) query, as in an expression. The answer is a copy: a change to it leaves the item as it was. |

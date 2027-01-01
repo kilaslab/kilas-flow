@@ -2035,9 +2035,8 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	sentimentTrimmed := trimSentimentTrailingBlanks(&source)
 	// And a reranker wire n8n ignores is dropped, as n8n treats it.
 	rerankerIssues := rerankerWireIssues(&source)
-	// A Split In Batches v1/v2 whose context another node reads cannot be
-	// carried; one whose context nobody reads can.
-	rerankerIssues = append(rerankerIssues, splitInBatchesContextIssues(&source)...)
+	// Code that gathers the batches of an older loop run by run finds the last only.
+	rerankerIssues = append(rerankerIssues, splitInBatchesRunIssues(&source)...)
 	// And a tool wired to an OpenAI node that hides its tools input is one
 	// n8n never called.
 	rerankerIssues = append(rerankerIssues, openAiHiddenToolWireIssues(&source)...)

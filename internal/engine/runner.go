@@ -1442,7 +1442,8 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	// stamped its lineage, so a fan-out is recognised once, for all of them.
 	anchorFanOuts(node, output, len(state.runs[node.ID]))
 	state.memory.hold(output)
-	if _, loops := graph.scopes[node.ID]; loops {
+	_, loops := graph.scopes[node.ID]
+	if loops {
 		again := state.onBatch(graph, node.ID)
 		if again && graph.joins[node.ID] {
 			state.turnBatch(graph, node.ID)
@@ -1462,6 +1463,9 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	}
 	item := nodeItemFor(node, output, run.RunIndex)
 	item.Executions = state.executions[node.ID]
+	if loops {
+		item.Context, _ = request.NodeState[node.ID][LoopContextKey].(map[string]any)
+	}
 	request.NodeItems[node.Name] = item
 	state.record(run, request)
 	if len(graph.outgoing[node.ID]) == 0 {
@@ -2686,13 +2690,7 @@ const (
 // portHasItems reports whether one of a node's declared output ports carried
 // items in this run.
 func portHasItems(node workflow.IRNode, output workflow.NodeOutput, port string) bool {
-	for index, declared := range node.Definition.Outputs {
-		if declared.Name != port || index >= len(output) {
-			continue
-		}
-		return len(output[index]) > 0
-	}
-	return false
+	return len(portItems(node, output, port)) > 0
 }
 
 // errorPortName is the extra output a node that continues on a separate error

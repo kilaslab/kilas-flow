@@ -79,6 +79,9 @@ const fileKey = "binary"
 // data it always was.
 const itemFilesKey = "item\x00files"
 
+// contextKey is what a node remembers of its rounds, which only a loop does.
+const contextKey = "context"
+
 // Lists keeps the lists `$input.all()` and `$('Name').all()` have made, for
 // every item one node is evaluated for. Each item reads the same list, and
 // making it again for each took the square of its length: a node that divides
@@ -224,6 +227,11 @@ func member(object map[string]any, name string) (any, bool) {
 	if !found && name == fileKey {
 		value, found = object[itemFilesKey]
 	}
+	if !found && name == contextKey {
+		if _, isNode := nodeReadOf(object); isNode {
+			return map[string]any{}, true
+		}
+	}
 	return value, found
 }
 
@@ -302,6 +310,11 @@ type NodeItem struct {
 	// Parameters is the node's own resolved configuration, backing
 	// `$('X').params`. Nil when the runtime did not supply it.
 	Parameters map[string]any
+	// Context is how far a Loop Over Items is, `$('Loop').context`. Nil for any other
+	// node, whose context reads as empty.
+	Context map[string]any `json:",omitempty"`
+	// ContextReason is why the context of a loop is not known, as of a stored run.
+	ContextReason string `json:",omitempty"`
 }
 
 // FilesAt is the metadata of the files of one of Items, or nil.
@@ -904,6 +917,12 @@ func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[strin
 	}
 	if item.Parameters != nil {
 		value["params"] = item.Parameters
+	}
+	switch {
+	case item.Context != nil:
+		value[contextKey] = item.Context
+	case item.ContextReason != "":
+		value[contextKey] = lineageError{reason: item.ContextReason}
 	}
 	value["isExecuted"] = true
 	return value

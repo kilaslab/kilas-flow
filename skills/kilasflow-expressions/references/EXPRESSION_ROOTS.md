@@ -52,6 +52,7 @@ editor offers them.
 | `$('Name').item` | the paired item, or a refusal naming the reason |
 | `$('Name').first()` / `.last()` / `.all()` | its first, last, or every item |
 | `$('Name').params` / `.isExecuted` | that node's resolved configuration, and whether it produced output |
+| `$('Name').context` | how far a Loop Over Items is: `currentRunIndex`, `maxRunIndex`, `noItemsLeft`, `done`; empty for any other node |
 
 `$node["Name"].json` is the **corresponding** item — the paired item when the
 runtime established lineage, otherwise the item at the same position — never the
