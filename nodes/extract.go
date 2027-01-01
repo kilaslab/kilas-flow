@@ -43,6 +43,12 @@ const (
 	// from the file's media type and name.
 	ExtractOperationAuto     = "auto"
 	ExtractOperationToBinary = "binaryToProperty"
+
+	// How Binary to JSON property writes the file: as the base64 text, or as
+	// an object with that text and the file's type, which is what a step
+	// without the setting has always given.
+	ExtractBase64Text   = "text"
+	ExtractBase64Object = "object"
 )
 
 // extractMaxFileBytes is the largest input file the node reads.
@@ -106,6 +112,16 @@ func extractFromFileNode() node.Definition {
 				Description: "How a workbook's dates come out. As text: 2026-02-01, with a time 2026-02-01T09:30:00, and a time alone 09:30:00. As the workbook's number: the days since 30 December 1899, such as 46054; ODS gives it with RAW data only. Dates typed as text and dates in a CSV file stay as they are.",
 			},
 			{
+				// Without a value the step gives what it always gave: the object.
+				Key: "base64As", Label: "Write the file as", Kind: node.PropertyOptions, Default: ExtractBase64Object, Initial: ExtractBase64Text,
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationToBinary}},
+				Options: []node.PropertyOption{
+					{Label: "Base64 text", Value: ExtractBase64Text},
+					{Label: "Object with the text and the file's type", Value: ExtractBase64Object},
+				},
+				Description: "What the destination key holds. Base64 text: the file's content as one base64 text, which is what an AI model's or another service's API usually asks for. Object: that text in dataBase64 and the file's type in mimeType. Binary to JSON property only.",
+			},
+			{
 				Key: "replaceJson", Label: "Replace item data", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationJSON}},
 				Description: "Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only.",
@@ -115,6 +131,17 @@ func extractFromFileNode() node.Definition {
 		ExecutorID:     ExtractFromFileExecutorID,
 		Validate:       validateExtractFromFile,
 	}
+}
+
+// extractBase64Text reads the setting Write the file as.
+func extractBase64Text(raw any) (bool, error) {
+	switch strings.TrimSpace(textValue(raw, ExtractBase64Object)) {
+	case "", ExtractBase64Object:
+		return false, nil
+	case ExtractBase64Text:
+		return true, nil
+	}
+	return false, fmt.Errorf("base64As must be %s or %s", ExtractBase64Text, ExtractBase64Object)
 }
 
 // extractDatesISO reads the setting Dates.
@@ -161,6 +188,11 @@ func validateExtractFromFile(n workflow.Node) error {
 	}
 	if raw, set := n.Parameters["dates"]; set && raw != nil && !expression.IsExpression(raw) {
 		if _, err := extractDatesISO(raw); err != nil {
+			return err
+		}
+	}
+	if raw, set := n.Parameters["base64As"]; set && raw != nil && !expression.IsExpression(raw) {
+		if _, err := extractBase64Text(raw); err != nil {
 			return err
 		}
 	}
@@ -236,13 +268,17 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	base64Text, err := extractBase64Text(ir.Parameters["base64As"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	var output []workflow.Item
 	// What was read of the files is let go of where there is no room for the rest, so
 	// that runs with large files take turns, and none waits for another that waits for it.
 	memory := &stepMemory{ctx: ctx, unknown: true}
 	err = memory.holding(func() (err error) {
 		output, err = extractItems(memory, ir, input, request, extraction{
-			operation: operation, propertyName: propertyName, destination: destination, replace: replace, raw: raw, isoDates: isoDates,
+			operation: operation, propertyName: propertyName, destination: destination, replace: replace, raw: raw, isoDates: isoDates, base64Text: base64Text,
 		})
 		return err
 	})
@@ -255,7 +291,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 // extraction is what an Extract From File step does with each file.
 type extraction struct {
 	operation, propertyName, destination string
-	replace, raw, isoDates               bool
+	replace, raw, isoDates, base64Text   bool
 }
 
 func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, wanted extraction) ([]workflow.Item, error) {
@@ -347,6 +383,14 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 			}
 			if destination = strings.TrimSpace(textValue(resolved["destinationKey"], "")); destination == "" {
 				return nil, fmt.Errorf("node %q: item %d: the destination key came out empty", ir.Name, index+1)
+			}
+		}
+		if object, isObject := extracted.(map[string]any); isObject && itemOperation == ExtractOperationToBinary {
+			if wanted.base64Text {
+				extracted = object["dataBase64"]
+			} else {
+				// The store knows the bytes and their size; the item knows the type.
+				object["mimeType"] = firstNonEmpty(meta.MediaType, ref.MediaType)
 			}
 		}
 		fields[destination] = extracted

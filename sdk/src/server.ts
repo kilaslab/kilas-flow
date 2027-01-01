@@ -58,7 +58,9 @@ import type {
 	GetUsageParams,
 	HealthOutputBody,
 	ImportedWorkflowResource,
+	ImportAllResource,
 	ImportWorkflowInputBody,
+	ImportWorkflowsInputBody,
 	IncrementRowsInputBody,
 	IncrementRowsOutputBody,
 	InsertDatastoreRow201,
@@ -1645,6 +1647,18 @@ export class KilasFlowClient {
 	 */
 	importWorkflow(document: ImportWorkflowInputBody, signal?: AbortSignal): Promise<ImportedWorkflowResource> {
 		return this.#transport.request('POST', '/workflows/import', { body: document, signal });
+	}
+
+	/**
+	 * Imports every workflow of one or more n8n export files in one go, as
+	 * drafts, with the calls between them connected.
+	 *
+	 * A workflow that can't be imported is listed with its reason and the others
+	 * are imported all the same, so check `failed` and `workflows`, which comes in
+	 * the order they need attention. With `preview` nothing is saved.
+	 */
+	importWorkflows(input: ImportWorkflowsInputBody, signal?: AbortSignal): Promise<ImportAllResource> {
+		return this.#transport.request('POST', '/workflows/import-all', { body: input, signal });
 	}
 
 	/**

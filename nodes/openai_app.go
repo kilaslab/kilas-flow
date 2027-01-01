@@ -890,6 +890,7 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 		// flag alone.
 		messages = append(messages, ai.Message{Role: ai.RoleSystem, Content: "Respond with a single JSON object and nothing else."})
 	}
+	said := false
 	for rowIndex, row := range rows {
 		role, known := appMessageRole(row.Role)
 		if !known {
@@ -897,9 +898,15 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 				ir.Name, rowIndex+1, row.Role)
 		}
 		if strings.TrimSpace(row.Content) == "" {
-			return workflow.Item{}, fmt.Errorf("node %q: message %d has empty content", ir.Name, rowIndex+1)
+			// An expression can come out empty, such as the earlier messages
+			// of a new chat. The rest of the conversation still goes out.
+			continue
 		}
+		said = true
 		messages = append(messages, ai.Message{Role: role, Content: row.Content})
+	}
+	if !said {
+		return workflow.Item{}, fmt.Errorf("node %q: every message came out empty, so there is nothing to send", ir.Name)
 	}
 	if len(tools) > 0 {
 		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, tools, jsonOutput)

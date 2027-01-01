@@ -132,7 +132,8 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 - **A run that ends without reaching the node** answers `200` with an empty body. The
   usual cause is a branch that put out no items, such as a data table lookup that
   found nothing. Turn on *Always output data* on that lookup and the Respond node answers
-  `{}`. A PostgreSQL or MySQL query without a row puts out `{"rowsAffected": 0}`.
+  `{}`. An *Execute query* without a row, on PostgreSQL or MySQL, puts out
+  `{"rowsAffected": 0}`.
 - **A binary file** is sent as a download under its own name, unless you set
   `Content-Disposition`. The server needs
   [`binary.root`](/operate/configuration-reference/#binaryroot). If API and workers
@@ -483,6 +484,9 @@ seconds first. Your backend can also schedule a workflow through
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
   when the workflow has none.
+- **Every 2 weeks or more** is counted from the week of the first run, and publishing
+  again keeps the count. To start in another week, use a new trigger. Weeks begin on
+  Sunday.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

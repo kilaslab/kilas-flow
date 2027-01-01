@@ -36,7 +36,7 @@ Your code is the body of an async function, so `await` works.
 
 | Mode | It reads the input from | It returns |
 | --- | --- | --- |
-| Run once for all items, the default | `items`, `$input.all()`, `$input.first()`, `$input.last()` | A list of items, or one object |
+| Run once for all items, the default | `items`, `$input.all()`, `$input.first()`, `$input.last()` | A list of items, one object, or `null` for no items |
 | Run once for each item | `$json`, `$binary`, `$itemIndex`, `item`, `$input.item` | One item, or `null` to drop it. A list is refused. |
 
 An item is `{ json: { … } }`. If you return a plain object, it becomes the item's

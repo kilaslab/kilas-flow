@@ -350,7 +350,7 @@ func TestDatesAndWorkflowIdentityResolve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v", err)
 	}
-	if mixed != "at 2026-09-05T14:30:00.000+00:00" {
+	if mixed != "at 2026-09-05T14:30:00.000Z" {
 		t.Errorf("value = %#v, want an ISO timestamp with milliseconds and an offset", mixed)
 	}
 

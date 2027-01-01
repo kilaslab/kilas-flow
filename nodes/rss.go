@@ -18,6 +18,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -574,6 +575,9 @@ func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any 
 			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
 			}
+			if asFeed {
+				dropEmpty(entry)
+			}
 			carryCustomFields(entry, item.Nodes, customFields)
 			entries = append(entries, entry)
 		}
@@ -606,11 +610,23 @@ func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any 
 			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
 			}
+			if asFeed {
+				dropEmpty(entry)
+			}
 			carryCustomFields(entry, item.Extras, customFields)
 			entries = append(entries, entry)
 		}
 	}
 	return entries
+}
+
+// dropEmpty takes out what the feed does not say of an entry, so that a check
+// for whether a field is there, and a table's columns, go by the feed.
+func dropEmpty(entry map[string]any) {
+	maps.DeleteFunc(entry, func(_ string, value any) bool {
+		list, isList := value.([]any)
+		return value == "" || isList && len(list) == 0
+	})
 }
 
 func atomAuthor(item atomEntry) string {

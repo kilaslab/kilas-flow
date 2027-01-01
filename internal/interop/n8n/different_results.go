@@ -23,10 +23,6 @@ func differentResultIssues(nodes []workflow.Node, sourceByID map[string]Node) []
 		}
 		var field, reason string
 		switch candidate.Type {
-		case SortNodeType:
-			field, reason = sortCaseDifference(candidate)
-		case HTMLNodeType:
-			field, reason = htmlMatchesDifference(source)
 		case "kilasflow.if", FilterNodeType:
 			field, reason = emptyTextDifference(source)
 		case CompareDatasetsNodeType:
@@ -43,44 +39,6 @@ func differentResultIssues(nodes []workflow.Node, sourceByID map[string]Node) []
 		}
 	}
 	return issues
-}
-
-func sortCaseDifference(sorted workflow.Node) (field, reason string) {
-	if textOf(sorted.Parameters["sortFieldsUI"]) == "" || textOf(sorted.Parameters["type"]) != "simple" {
-		return "", ""
-	}
-	return "sortFieldsUi", "texts are sorted with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe). " +
-		"Numbers and dates sort alike. For n8n's order, sort by a field that holds the text in lower case"
-}
-
-// htmlMatchesDifference is about n8n's 1.2, which reads one element where its
-// earlier versions, and this server, read the text of all that match.
-func htmlMatchesDifference(source Node) (field, reason string) {
-	if source.TypeVersion < 1.2 || stringParameter(source.Parameters, "operation") != "extractHtmlContent" {
-		return "", ""
-	}
-	wrapper, _ := source.Parameters["extractionValues"].(map[string]any)
-	rows, _ := wrapper["values"].([]any)
-	for _, entry := range rows {
-		row, _ := entry.(map[string]any)
-		selector := textOf(row["cssSelector"])
-		if returned := textOf(row["returnValue"]); returned != "" && returned != "text" || row["returnArray"] == true || selectsOneElement(selector) {
-			continue
-		}
-		return "extractionValues", "where a selector matches several elements, the text of all of them is joined here, and n8n takes the first. " +
-			"For the first alone, make the selector match one element, or turn on Return Array and use [0]"
-	}
-	return "", ""
-}
-
-// selectsOneElement reports a selector that names something a page has once.
-func selectsOneElement(selector string) bool {
-	parts := strings.Fields(selector)
-	if len(parts) == 0 {
-		return true
-	}
-	last := strings.ToLower(parts[len(parts)-1])
-	return strings.Contains(last, "#") || strings.Contains(last, ":first") || last == "title" || last == "body" || last == "html" || last == "head"
 }
 
 // emptyTextDifference is about version 1's text conditions, which took a list

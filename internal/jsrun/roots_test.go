@@ -277,6 +277,22 @@ func TestReturningNullInPerItemModeDropsTheItem(t *testing.T) {
 	}
 }
 
+// Code over the whole list says "no items" with null, as it does with [].
+// A null inside the list is not an item.
+func TestReturningNullForAllItemsGivesNoItems(t *testing.T) {
+	for _, source := range []string{"return null", "if (items.length > 0) return null\nreturn items"} {
+		if result := mustRun(t, newRunner(), jsrun.Task{Source: source, Items: numbered(2)}); len(result.Items) != 0 {
+			t.Errorf("%q: items = %#v, want none", source, result.Items)
+		}
+	}
+	for source, want := range map[string]string{"const a = 1": "returned nothing", "return undefined": "returned nothing", "return [null]": "item 0 is null"} {
+		_, err := runTask(t, jsrun.Task{Source: source, Items: numbered(2)})
+		if !errors.Is(err, jsrun.ErrInvalidReturn) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error = %v, want ErrInvalidReturn saying %q", source, err, want)
+		}
+	}
+}
+
 func TestExplicitPairedItemWinsOverInference(t *testing.T) {
 	result := mustRun(t, newRunner(), jsrun.Task{
 		Source: "return [{ json: {}, pairedItem: 2 }, { json: {}, pairedItem: { item: 0 } }, { json: {}, pairedItem: [{ item: 1 }, { item: 2 }] }, items[1]]",

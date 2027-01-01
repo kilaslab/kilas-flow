@@ -155,10 +155,10 @@ trigger.
 ### Merge
 
 - The SQL Query mode is `blocking`.
-- Where two inputs have a field of the same name, the last input's value stays, as n8n does it
-  by default. Another choice is `lossy`.
-- A join on two fields with different names uses the first name for both inputs. Rename
-  one of the fields before the Merge.
+- Combining by position with *Include Any Unpaired Items* and *Always Add Input Number* is
+  `lossy`: the fields of an unpaired item get no number here.
+- A match on fields with a number on every clashing name takes two inputs, no more.
+- Version 1's *Merge By Index* with a left join is `lossy`.
 
 ### Switch
 
@@ -248,6 +248,10 @@ Not in the report:
 
 ### Sort
 
+An import sets **Order of texts** to ignore case, with items without the field last, as in n8n.
+One difference is left: in a field that has numbers and texts such as `"10"` and `"2"`, the
+texts sort as numbers here.
+
 A comparator you wrote in **Code** runs as it is, with two differences. Neither is in
 the report:
 
@@ -257,6 +261,8 @@ the report:
 
 ### Date & Time
 
+- The difference between dates in several units, and the result without the input fields,
+  come in as n8n has them.
 - Version 1 formats with Moment. Its tokens become Luxon's: `YYYY-MM-DD[T]HH:mm` is
   `yyyy-MM-dd'T'HH:mm` here. Luxon has nothing for `Do`, `dd` or a small `am`, so the
   report says what they write instead.
@@ -277,10 +283,20 @@ the report:
 Not in the report: what n8n remembered from earlier executions stays in n8n. The first
 run lets every item through once.
 
+### Split Out
+
+An object splits into its values, in the order of their names. n8n takes them in the order
+they were added.
+
+### Summarize
+
+The fields of the result keep n8n's names, such as `sum_order_total` for `order.total`. Columns
+that join texts with different separators get the first one, and the report says so.
+
 ### Rename Keys
 
-Renaming by regular expression is `blocking`, and yet the workflow activates. Until you
-handle those fields some other way, they keep their names.
+Renames by regular expression become **Patterns**. A pattern that looks ahead or back, such
+as `a(?=b)`, is `blocking`: the step stops until you write it another way.
 
 ### Compare Datasets
 
@@ -979,12 +995,14 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 
 ### Information Extractor
 
-A JSON example or a JSON schema becomes a list of attributes when it is flat: texts,
-numbers and true or false. A list, an object, a whole number or a fixed set of
-choices in it is `blocking`. Add that attribute by hand.
+A JSON example and a JSON schema cross as they are, with lists, objects and expressions in
+them. These differ:
 
-Every attribute is required here, so the model is asked for all of them. In n8n it may
-leave out one that is not marked **Required**.
+- Before version 1.2 the model could leave any field of an example out. Such an example
+  becomes a JSON schema in which nothing is required.
+- A schema with `$ref` in it is `blocking`. Write the shared part out where it is used.
+- n8n's own built-in example or schema is not in the file, so it is `blocking`. Write
+  yours.
 
 ### Text Classifier
 

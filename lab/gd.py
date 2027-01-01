@@ -45,7 +45,7 @@ class Drive:
             a, op, b = toks[i:i + 3]; i += 3
             if op == 'in' and b == 'parents': v = (un(a) if un(a) != 'root' else 'ROOT') in f.get('parents', [])
             elif a == 'trashed': v = f['trashed'] == (b == 'true') if op == '=' else None
-            elif a in ('name', 'fullText') and op == 'contains': v = un(b).lower() in f['name'].lower()
+            elif a in ('name', 'fullText') and op == 'contains': v = un(b).lower() in f['name'].lower() or not un(b)
             elif a in ('name', 'mimeType'): v = {'=': f[a] == un(b), '!=': f[a] != un(b)}.get(op) if op != 'contains' else un(b) in f[a]
             elif a in ('createdTime', 'modifiedTime'):
                 p = lambda z: datetime.datetime.fromisoformat(z.replace('Z', '+00:00')); x, y = p(f[a]), p(un(b)); v = {'>': x > y, '<': x < y, '>=': x >= y, '<=': x <= y}[op]

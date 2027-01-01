@@ -869,8 +869,8 @@ func registerLists() {
 		return total, nil
 	})
 	// removeDuplicates and unique are n8n's names for the same idea.
-	registerE("removeDuplicates", fixed(0), removeDuplicates)
-	registerE("unique", fixed(0), removeDuplicates)
+	registerE("removeDuplicates", anyArguments, removeDuplicates)
+	registerE("unique", anyArguments, removeDuplicates)
 	register("count", fixed(0), func(receiver any, _ []any) (any, error) {
 		list, err := needList(receiver, "count")
 		if err != nil {
@@ -922,53 +922,6 @@ func (e *evaluator) sortByText(list []any) (any, error) {
 		sorted[index] = row.entry
 	}
 	return sorted, nil
-}
-
-// removeDuplicates keeps the first of the entries that are the same by
-// sameValueZero, which no two lists or objects ever are.
-func removeDuplicates(e *evaluator, receiver any, _ []any) (any, error) {
-	list, err := needList(receiver, "removeDuplicates")
-	if err != nil {
-		return nil, err
-	}
-	// The entries, and as much again for what was seen.
-	if err := e.hold(collectionSize + times(len(list), entrySize+fieldSize)); err != nil {
-		return nil, err
-	}
-	type notANumber struct{}
-	type instant float64
-	seen := make(map[any]struct{}, len(list))
-	unique := make([]any, 0, len(list))
-	for _, entry := range list {
-		var key any
-		switch typed := entry.(type) {
-		case nil, undefinedValue, bool:
-			key = typed
-		case string:
-			// Counted first: to look it up is to read it.
-			if err := e.scan(len(typed), copyRate); err != nil {
-				return nil, err
-			}
-			key = typed
-		case float64, int, int64:
-			number, _ := numberValue(typed)
-			if key = number; number != number {
-				// NaN is the same as itself here, but not as a key.
-				key = notANumber{}
-			}
-		case dateValue, time.Time:
-			millis, _ := toNumber(typed)
-			key = instant(millis)
-		default:
-			unique = append(unique, entry)
-			continue
-		}
-		if _, found := seen[key]; !found {
-			seen[key] = struct{}{}
-			unique = append(unique, entry)
-		}
-	}
-	return unique, nil
 }
 
 func listPredicate(want bool) func(*evaluator, any, []any) (any, error) {
@@ -1040,7 +993,11 @@ func needed(name string, items itemList) itemList {
 
 func registerDates() {
 	for _, name := range []string{"format", "toFormat"} {
-		registerE(name, fixed(1), func(e *evaluator, receiver any, args []any) (any, error) {
+		registerE(name, spaces, func(e *evaluator, receiver any, args []any) (any, error) {
+			if number, isNumber := numberValue(receiver); isNumber && name == "format" {
+				// n8n has it for a number too, where it is toLocaleString.
+				return e.localNumber(number, args)
+			}
 			if date, isJSDate := receiver.(*jsDate); isJSDate && date.valid() && name == "format" {
 				// n8n has it for both, and toFormat only for its own dates.
 				receiver = date.local()
@@ -1049,8 +1006,14 @@ func registerDates() {
 			if err != nil {
 				return nil, err
 			}
+			if len(args) == 0 {
+				return nil, fmt.Errorf("%s() of a date needs a pattern, such as %s('yyyy-MM-dd')", name, name)
+			}
 			pattern, err := e.argument(args[0])
 			if err != nil {
+				return nil, err
+			}
+			if date, err = date.inLocaleOf(args, 1); err != nil {
 				return nil, err
 			}
 			if len(pattern) > maxWrittenPattern {
@@ -1059,7 +1022,7 @@ func registerDates() {
 			if err := e.charge(len(pattern) / 2); err != nil {
 				return nil, err
 			}
-			written := luxonFormat(date.at, pattern)
+			written := luxonFormat(date.at, pattern, date.in())
 			return written, e.holdText(len(written))
 		})
 	}
@@ -1069,12 +1032,22 @@ func registerDates() {
 	register("minusDays", fixed(1), dayShift(-1))
 	registerE("startOf", noneOrOne, dateBound("startOf", false))
 	registerE("endOf", noneOrOne, dateBound("endOf", true))
-	register("toISO", fixed(0), func(receiver any, _ []any) (any, error) {
+	register("toISO", noneOrOne, func(receiver any, args []any) (any, error) {
 		date, err := needDate(receiver, "toISO")
 		if err != nil {
 			return nil, err
 		}
-		return date.String(), nil
+		layout := isoMilliLayout
+		if len(args) > 0 {
+			options, _ := args[0].(map[string]any)
+			if truthy(options["suppressMilliseconds"]) && date.at.Nanosecond()/int(time.Millisecond) == 0 {
+				layout = strings.Replace(layout, ".000", "", 1)
+			}
+			if offset, given := options["includeOffset"]; given && !truthy(offset) {
+				layout = strings.TrimSuffix(layout, "-07:00")
+			}
+		}
+		return date.at.Format(isoOffset(date.at, layout)), nil
 	})
 	register("toISODate", fixed(0), func(receiver any, _ []any) (any, error) {
 		date, err := needDate(receiver, "toISODate")
@@ -1088,7 +1061,7 @@ func registerDates() {
 		if err != nil {
 			return nil, err
 		}
-		return date.at.Format("15:04:05.000-07:00"), nil
+		return date.at.Format(isoOffset(date.at, "15:04:05.000-07:00")), nil
 	})
 	// toISOString is JavaScript's Date method: UTC, milliseconds, `Z`.
 	register("toISOString", fixed(0), func(receiver any, _ []any) (any, error) {
@@ -1144,7 +1117,7 @@ func registerDates() {
 		}
 		return float64(date.at.Unix()), nil
 	})
-	register("toObject", fixed(0), func(receiver any, _ []any) (any, error) {
+	register("toObject", noneOrOne, func(receiver any, _ []any) (any, error) {
 		if split, isObject := receiver.(map[string]any); isObject {
 			// What diff() gives for several units.
 			return split, nil
@@ -1176,7 +1149,7 @@ func registerDates() {
 			return nil, err
 		}
 		_ = args
-		return dateValue{at: date.at.UTC()}, nil
+		return date.moved(date.at.UTC()), nil
 	})
 	registerE("setZone", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		date, err := needDate(receiver, "setZone")
@@ -1195,10 +1168,10 @@ func registerDates() {
 			options, _ := args[1].(map[string]any)
 			if truthy(options["keepLocalTime"]) || truthy(options["keepCalendarTime"]) {
 				at := date.at
-				return dateValue{at: dateOnWall(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond(), location)}, nil
+				return date.moved(dateOnWall(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond(), location)), nil
 			}
 		}
-		return dateValue{at: date.at.In(location)}, nil
+		return date.moved(date.at.In(location)), nil
 	})
 	registerE("diff", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		date, err := needDate(receiver, "diff")
@@ -1283,6 +1256,14 @@ func registerCommon() {
 			return dateInFormat(e, receiver, format)
 		}
 		date, err := parseDate(receiver, e.ctx.location())
+		if text, isText := receiver.(string); isText && err != nil {
+			if date, read := e.mailDate(text); read {
+				return date, nil
+			}
+			if len(text) > 10 && len(text) < 17 && digitsInRadix(text, 10) == len(text) {
+				return dateOnClock(time.UnixMilli(int64(decimalNumber(text))), e.ctx.location()), nil
+			}
+		}
 		if err != nil {
 			return nil, fmt.Errorf("toDateTime() needs a date, an ISO string or epoch milliseconds: %w", err)
 		}
@@ -1316,7 +1297,20 @@ func registerCommon() {
 		return false, nil
 	})
 	registerE("extractEmail", fixed(0), firstMatch(emailPattern, "extractEmail"))
-	registerE("extractDomain", fixed(0), firstMatch(domainPattern, "extractDomain"))
+	// A text that is an address as a whole says which part is the domain. In any
+	// other one it is the first thing that looks like one.
+	firstDomain := firstMatch(domainPattern, "extractDomain")
+	registerE("extractDomain", fixed(0), func(e *evaluator, receiver any, args []any) (any, error) {
+		if text, isText := receiver.(string); isText {
+			if err := e.scan(len(text), patternRate); err != nil {
+				return nil, err
+			}
+			if domain, whole := domainOf(text); whole {
+				return e.part(domain, text)
+			}
+		}
+		return firstDomain(e, receiver, args)
+	})
 	registerE("extractUrl", fixed(0), firstMatch(urlPattern, "extractUrl"))
 	extractNumber := firstMatch(numberPattern, "extractNumber")
 	registerE("extractNumber", fixed(0), func(e *evaluator, receiver any, args []any) (any, error) {
@@ -1378,6 +1372,9 @@ func needClosure(value any, name string) (closure, error) {
 func needDate(receiver any, name string) (dateValue, error) {
 	switch typed := receiver.(type) {
 	case dateValue:
+		if typed.invalid != nil {
+			return dateValue{}, typed.invalid
+		}
 		return typed, nil
 	case time.Time:
 		return dateValue{at: typed}, nil
@@ -1398,6 +1395,9 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if length, isDuration := args[0].(*duration); isDuration {
+			return date.moved(length.from(date.at, sign)), nil
+		}
 		duration, ok := args[0].(map[string]any)
 		if !ok {
 			amount, _ := toNumber(args[0])
@@ -1409,7 +1409,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			var total dateDuration
 			total.add(float64(sign)*amount, unit)
-			return dateValue{at: total.from(date.at)}, nil
+			return date.moved(total.from(date.at)), nil
 		}
 		// The largest units go first whatever order they are written in, as in
 		// Luxon: a month and a day after 31 January is 1 March.
@@ -1427,7 +1427,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			total.add(float64(sign)*amount, unit)
 		}
-		return dateValue{at: total.from(date.at)}, nil
+		return date.moved(total.from(date.at)), nil
 	}
 }
 
@@ -1445,7 +1445,7 @@ func dayShift(sign int) func(any, []any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a number of days", name)
 		}
-		return dateValue{at: date.at.AddDate(0, 0, sign*int(amount))}, nil
+		return date.moved(date.at.AddDate(0, 0, sign*int(amount))), nil
 	}
 }
 
@@ -1517,7 +1517,7 @@ func dateBound(name string, end bool) func(*evaluator, any, []any) (any, error) 
 				return nil, err
 			}
 		}
-		return dateValue{at: boundOf(date.at, unit, end)}, nil
+		return date.moved(boundOf(date.at, unit, end)), nil
 	}
 }
 
@@ -1588,6 +1588,9 @@ var durationUnits = []string{"year", "quarter", "month", "week", "day", "hour", 
 
 // durationUnit is the unit a name such as `days` or `Day` stands for, or "".
 func durationUnit(name string) string {
+	if len(name) > len("milliseconds") {
+		return ""
+	}
 	unit := strings.TrimSuffix(strings.ToLower(name), "s")
 	if slices.Contains(durationUnits, unit) {
 		return unit
@@ -1676,15 +1679,21 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 		text, _ := name.(string)
 		unit := durationUnit(text)
 		if unit == "" {
-			return nil, fmt.Errorf("diff() does not know the unit %q", text)
+			return nil, fmt.Errorf("diff() does not know the unit %q", brief(text))
 		}
 		asked[unit] = true
 	}
+	return differenceIn(at, from, asked).object(), nil
+}
+
+// differenceIn is how long it is from one date to another in these units, of
+// which all but the smallest are whole.
+func differenceIn(at, from time.Time, asked map[string]bool) *duration {
 	sign := 1.0
 	if at.Before(from) {
 		at, from, sign = from, at, -1
 	}
-	split := map[string]any{}
+	split := map[string]float64{}
 	left := len(asked)
 	for _, unit := range durationUnits {
 		if !asked[unit] {
@@ -1699,9 +1708,25 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 			from = reached.from(from)
 		}
 		// Adding zero turns a negative zero, which JSON writes as -0, into one.
-		split[unit+"s"] = sign*amount + 0
+		split[unit] = sign*amount + 0
 	}
-	return split, nil
+	return &duration{split}
+}
+
+// DifferenceIn is how long it is from one date to another, spread over units such
+// as days and hours as an expression's diff() does it: by the units' names, and as
+// the text ISO 8601 has for it.
+func DifferenceIn(from, at time.Time, units []string) (amounts map[string]any, text string, err error) {
+	asked := map[string]bool{}
+	for _, name := range units {
+		unit := durationUnit(name)
+		if unit == "" {
+			return nil, "", fmt.Errorf("%q is not a unit of time", brief(name))
+		}
+		asked[unit] = true
+	}
+	length := differenceIn(at, from, asked)
+	return length.object(), length.String(), nil
 }
 
 // differenceMember reads a unit off a difference that is asked for right there:
@@ -1709,11 +1734,7 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 // that it can be compared, and the unit it was asked in reads as that number.
 // Any other one is zero, as in Luxon.
 func (e *evaluator) differenceMember(call callNode, amount float64, name string) (any, error) {
-	args, err := e.arguments(call)
-	if err != nil {
-		return nil, err
-	}
-	unit, err := e.differenceUnit(args)
+	unit, err := e.unitOfDifference(call)
 	if err != nil {
 		return nil, err
 	}
@@ -1721,6 +1742,19 @@ func (e *evaluator) differenceMember(call callNode, amount float64, name string)
 		return amount, nil
 	}
 	return 0.0, nil
+}
+
+// unitOfDifference is the unit that a call of diff() or diffNow() asks for.
+func (e *evaluator) unitOfDifference(call callNode) (string, error) {
+	args, err := e.arguments(call)
+	if err != nil {
+		return "", err
+	}
+	if callee, _ := call.callee.(memberNode); callee.name == "diffNow" {
+		// It has no other date in front.
+		args = append([]any{nil}, args...)
+	}
+	return e.differenceUnit(args)
 }
 
 // sameValueZero is the comparison Array.prototype.includes uses: strict
@@ -1901,8 +1935,10 @@ func FunctionNames() []string {
 	for name := range methods {
 		add(name)
 	}
-	for name := range builtins {
-		add(name)
+	for name, function := range builtins {
+		if function.refusal == nil {
+			add(name)
+		}
 	}
 	// Namespace members are part of the accepted surface too — JSON.stringify,
 	// Object.keys, Math.max, DateTime.fromISO — so a client that validates

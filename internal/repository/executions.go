@@ -401,6 +401,8 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		if run.Draft != nil {
 			document = *run.Draft
 			document.ID = parent.ID
+			// As saving the draft would.
+			workflow.CarryOldResults(&document, storedVersion.Document)
 		}
 		// Only a manual run replays pinned data. A retry of a webhook or
 		// schedule run stays that kind of run, and executes its nodes.
@@ -1601,7 +1603,8 @@ func (store *GORMExecutionStore) cancel(ctx context.Context, tenant TenantScope,
 			return execution.Record{}, false, err
 		}
 		record, err := store.read(ctx, tenant, executionID, withoutOutput, settledNodeRunColumns...)
-		return record, record.Status == execution.StatusQueued || record.Status == execution.StatusRunning, err
+		// Waiting again: it was answered meanwhile, and got to its next wait.
+		return record, record.Status == execution.StatusQueued || record.Status == execution.StatusRunning || record.Status == execution.StatusWaiting, err
 	case execution.StatusQueued:
 		updates["status"] = string(execution.StatusCancelled)
 		updates["finished_at"] = &now

@@ -547,6 +547,9 @@ type Request struct {
 	// `.last()` read when not told another: n8n's default. A node missing
 	// from it reads its first output. The runner sets it per invocation.
 	NodeBranches map[string]int
+	// previous is the node that leads to the one being executed, for an item that
+	// does not say where it came from.
+	previous *expression.PreviousNode
 	// ParameterLabel names a place in the parameters of the node being
 	// executed the way the editor labels it, so an expression that fails
 	// there names the field (`Fields to Set → x`) rather than its stored path.
@@ -2244,6 +2247,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// Which output of each earlier node `$('X').all()` reads is this
 		// node's, so it is set here rather than kept on the shared request.
 		execution.NodeBranches = state.connectedOutputsFor(graph, node.ID)
+		execution.previous = connectedNode(graph, execution.NodeItems, node.ID)
 		execution.ParameterLabel = graph.plans[node.ID].label
 		if resumed != nil {
 			execution.Resumed = &resumed.call

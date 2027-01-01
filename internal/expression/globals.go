@@ -35,6 +35,10 @@ var globals = map[string]any{
 	"Array":    namespaceValue{name: "Array"},
 	"Math":     namespaceValue{name: "Math"},
 	"DateTime": namespaceValue{name: "DateTime"},
+	"Duration": namespaceValue{name: "Duration"},
+	"Interval": namespaceValue{name: "Interval"},
+	"NaN":      math.NaN(),
+	"Infinity": math.Inf(1),
 	// Number, String and Boolean are both a namespace (`Number.isInteger`) and
 	// a function (`Number(x)`). A call is dispatched to the builtin before this
 	// map is consulted, so both spellings work.
@@ -175,9 +179,32 @@ func registerBuiltins() {
 			return callRoot(fromAIRoot, e.ctx, args)
 		})
 	}
-	builtins["$jmespath"] = builtinFunc{
-		bounds:  arity{min: 1, max: 2},
-		refusal: fmt.Errorf("$jmespath is not available in this runtime; read the field directly or use Object.keys/map/filter"),
+	// $item(0).$node["Name"].json is how older workflows read another item. The run
+	// it may name second is this one.
+	define("$item", oneOrTwo, func(e *evaluator, args []any) (any, error) {
+		index, ok := wholeIndex(args[0])
+		if !ok {
+			return nil, fmt.Errorf("$item() needs the number of an item, counted from 0, not %s", describeValue(args[0]))
+		}
+		if len(args) > 1 && !isNullish(args[1]) && args[1] != float64(e.ctx.RunIndex) && args[1] != float64(-1) {
+			return nil, fmt.Errorf("$item() reads this run, %d, and not run %s", e.ctx.RunIndex, describeValue(args[1]))
+		}
+		e.shareLists()
+		return e.itemAt(index)
+	})
+	// n8n has both spellings.
+	for _, spelling := range []string{"$jmespath", "$jmesPath"} {
+		define(spelling, fixed(2), func(e *evaluator, args []any) (any, error) {
+			query, isText := args[1].(string)
+			if !isText {
+				return nil, fmt.Errorf("%s() needs the data and then a query as text: %s($json, 'rows[*].name')", spelling, spelling)
+			}
+			return e.jmesPath(args[0], query)
+		})
+	}
+	builtins["$evaluateExpression"] = builtinFunc{
+		bounds:  oneOrTwo,
+		refusal: fmt.Errorf("$evaluateExpression is not available in this runtime, which never runs data as code; write the expression itself"),
 	}
 }
 
@@ -456,30 +483,8 @@ func registerNamespaces() {
 		name  string
 		apply func([]float64) float64
 	}{
-		{name: "min", apply: func(values []float64) float64 {
-			if len(values) == 0 {
-				return math.Inf(1)
-			}
-			smallest := values[0]
-			for _, value := range values[1:] {
-				if value < smallest {
-					smallest = value
-				}
-			}
-			return smallest
-		}},
-		{name: "max", apply: func(values []float64) float64 {
-			if len(values) == 0 {
-				return math.Inf(-1)
-			}
-			largest := values[0]
-			for _, value := range values[1:] {
-				if value > largest {
-					largest = value
-				}
-			}
-			return largest
-		}},
+		{name: "min", apply: smallestOf},
+		{name: "max", apply: largestOf},
 	} {
 		bounds := arity{min: 0, max: -1}
 		entry := entry
@@ -521,12 +526,6 @@ func registerNamespaces() {
 	dateConstructor("now", fixed(0), func(e *evaluator, _ []any) (dateValue, error) {
 		return dateValue{at: e.ctx.clock()}, nil
 	})
-	dateConstructor("local", fixed(0), func(e *evaluator, _ []any) (dateValue, error) {
-		return dateValue{at: e.ctx.clock().In(e.ctx.location())}, nil
-	})
-	dateConstructor("utc", fixed(0), func(e *evaluator, _ []any) (dateValue, error) {
-		return dateValue{at: e.ctx.clock().UTC()}, nil
-	})
 	// from is a constructor that takes one value and then Luxon's options. What
 	// it makes is on the workflow's clock, whatever offset the value named: the
 	// hour of 02:30Z is 9 in a workflow in Jakarta.
@@ -537,18 +536,30 @@ func registerNamespaces() {
 				return dateValue{}, fmt.Errorf("DateTime.%s(): %w", name, err)
 			}
 			at, ownOffset, err := read(args[0], options)
+			if none := (*notADate)(nil); errors.As(err, &none) {
+				// Something to ask .isValid, and an error anywhere else it goes.
+				return dateValue{invalid: none}, nil
+			}
 			if err != nil {
 				return dateValue{}, err
 			}
-			return options.date(at, ownOffset), nil
+			return options.date(at, ownOffset).inLocaleOf(args, 1)
 		})
 	}
 	from("fromISO", func(value any, options dateOptions) (time.Time, bool, error) {
 		text, ok := storedText(value).(string)
 		if !ok {
-			return time.Time{}, false, fmt.Errorf("DateTime.fromISO() needs an ISO string")
+			err := errors.New("DateTime.fromISO() needs an ISO string")
+			if isNullish(value) {
+				return time.Time{}, false, unparsable(err).invalid
+			}
+			return time.Time{}, false, err
 		}
-		return isoDate(text, options.zone)
+		at, ownOffset, err := isoDate(text, options.zone)
+		if err != nil {
+			err = unparsable(err).invalid
+		}
+		return at, ownOffset, err
 	})
 	from("fromMillis", func(value any, _ dateOptions) (time.Time, bool, error) {
 		millis, ok := toCount(value)
@@ -581,8 +592,41 @@ func registerNamespaces() {
 		if err != nil {
 			return dateValue{}, err
 		}
-		return fromFormat(e, text, pattern, options)
+		date, err := fromFormat(e, text, pattern, options)
+		if errors.Is(err, errDateRead) {
+			return unparsable(err), nil
+		}
+		if err != nil {
+			return date, err
+		}
+		return date.inLocaleOf(args, 2)
 	})
+}
+
+func smallestOf(values []float64) float64 {
+	if len(values) == 0 {
+		return math.Inf(1)
+	}
+	smallest := values[0]
+	for _, value := range values[1:] {
+		if value < smallest {
+			smallest = value
+		}
+	}
+	return smallest
+}
+
+func largestOf(values []float64) float64 {
+	if len(values) == 0 {
+		return math.Inf(-1)
+	}
+	largest := values[0]
+	for _, value := range values[1:] {
+		if value > largest {
+			largest = value
+		}
+	}
+	return largest
 }
 
 func isDigitInRadix(char byte, radix int) bool {

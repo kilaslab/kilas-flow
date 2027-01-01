@@ -487,7 +487,10 @@ type summarySettings struct {
 
 // readSummarySettings reads the settings an item's parameters resolved to,
 // refusing a choice or prompt that would not run.
-func readSummarySettings(resolved map[string]any) (summarySettings, error) {
+//
+// authored holds them as they were written: a prompt made by an expression can
+// hold the text itself, {{ $json.text }} in place of {text}, and goes as it is.
+func readSummarySettings(resolved, authored map[string]any) (summarySettings, error) {
 	settings := summarySettings{
 		method:    strings.TrimSpace(textValue(resolved["summarizationMethod"], SummaryMethodMapReduce)),
 		outputKey: strings.TrimSpace(textValue(resolved["outputKey"], SummaryOutputResponse)),
@@ -517,8 +520,10 @@ func readSummarySettings(resolved map[string]any) (summarySettings, error) {
 		if strings.TrimSpace(template) == "" {
 			template = defaults[requirement.key]
 		}
-		if err := summaryPromptComplete(template, requirement.label, requirement.variables); err != nil {
-			return summarySettings{}, err
+		if !expression.IsExpression(authored[requirement.key]) {
+			if err := summaryPromptComplete(template, requirement.label, requirement.variables); err != nil {
+				return summarySettings{}, err
+			}
 		}
 		*prompts[requirement.key] = template
 	}
@@ -684,7 +689,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		if err != nil {
 			return nil, err
 		}
-		settings, err := readSummarySettings(resolved)
+		settings, err := readSummarySettings(resolved, ir.Parameters)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}

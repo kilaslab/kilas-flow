@@ -304,6 +304,9 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	// the origin the item carries; the stored input carries the same one.
 	roots.NodeItems = PairNodeItems(items, current, itemIndex)
 	roots.NodeBranches = revision.branches(target.NodeID)
+	if revision.compiled {
+		roots.Previous = previousNode(revision.graph, items, current, connectedNode(revision.graph, items, target.NodeID))
+	}
 	if target.Output != nil && roots.NodeBranches != nil {
 		roots.NodeBranches[key(target.NodeID)] = *target.Output
 	}

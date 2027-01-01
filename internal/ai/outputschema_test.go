@@ -440,3 +440,16 @@ func TestAnswerInAFenceIsFound(t *testing.T) {
 		t.Errorf("error = %v, want the field that is wrong", err)
 	}
 }
+
+// A popular template describes its fields as {"name": "string"}, which n8n
+// runs, and the whole workflow was refused.
+func TestParseOutputSchemaReadsAFieldWrittenAsAText(t *testing.T) {
+	schema := parseSchema(t, `{"type":"object","properties":{"name":"string","city":"where the customer lives","more":{"type":"object","properties":{"n":"number"}}}}`)
+	want := map[string]any{
+		"name": map[string]any{"type": "string"}, "city": map[string]any{"description": "where the customer lives"},
+		"more": map[string]any{"type": "object", "properties": map[string]any{"n": map[string]any{"type": "number"}}},
+	}
+	if got := schema["properties"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("properties = %v, want %v", got, want)
+	}
+}

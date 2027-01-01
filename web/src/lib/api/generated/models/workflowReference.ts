@@ -8,6 +8,8 @@
 import type { WorkflowReferenceNode } from './workflowReferenceNode';
 
 export interface WorkflowReference {
+  /** Whether the workflow's settings name it as the error workflow */
+  errorWorkflow?: boolean;
   /** The n8n workflow ID, as a workflowIds key takes it */
   n8nWorkflowId: string;
   /**

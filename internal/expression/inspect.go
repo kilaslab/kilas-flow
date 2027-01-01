@@ -203,6 +203,11 @@ type nameWalker struct {
 // readsNodeRoot reports whether tree is the `$node` root itself, rather than
 // an arrow parameter spelled the same.
 func (walker nameWalker) readsNodeRoot(tree node) bool {
+	if member, ok := tree.(memberNode); ok && member.name == "$node" {
+		// $item(0).$node["Name"]
+		call, isCall := member.object.(callNode)
+		return isCall && callName(call.callee) == "$item"
+	}
 	root, ok := tree.(identNode)
 	return ok && root.name == "$node" && walker.bound["$node"] == 0
 }

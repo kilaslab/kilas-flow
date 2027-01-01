@@ -88,7 +88,7 @@ A new server has these **165 nodes**. [Node packs](/guides/build-nodes-for-your-
 | <a id="kilasflowjwt"></a>[JWT](/reference/nodes/jwt/) | Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with. |
 | <a id="kilasflowmarkdown"></a>[Markdown](/reference/nodes/markdown/) | Converts Markdown to HTML, or HTML to Markdown, and writes the result to a field. |
 | <a id="kilasflowremoveduplicates"></a>[Remove Duplicates](/reference/nodes/remove-duplicates/) | Drops items that repeat within this run, or that earlier runs of the workflow already let through. |
-| <a id="kilasflowrenamekeys"></a>[Rename Keys](/reference/nodes/rename-keys/) | Renames fields on each item. |
+| <a id="kilasflowrenamekeys"></a>[Rename Keys](/reference/nodes/rename-keys/) | Renames fields on each item, by name or by a pattern. |
 | <a id="kilasflowsort"></a>[Sort](/reference/nodes/sort/) | Reorders items by one or more fields, with a JavaScript comparator, or at random. |
 | <a id="kilasflowsplitout"></a>[Split Out](/reference/nodes/split-out/) | Turns a list field into one item per element. |
 | <a id="kilasflowsummarize"></a>[Summarize](/reference/nodes/summarize/) | Groups items and reduces each group to one row, like a pivot table. |
@@ -122,7 +122,7 @@ A new server has these **165 nodes**. [Node packs](/guides/build-nodes-for-your-
 | <a id="kilasflowcodingagent"></a>[Coding Agent](/reference/nodes/coding-agent/) | Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed. |
 | <a id="kilasflowembeddings"></a>[Embeddings](/reference/nodes/embeddings/) | Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. |
 | <a id="kilasflowgooglegemini"></a>[Google Gemini](/reference/nodes/google-gemini/) | Messages a Gemini model through Google's OpenAI-compatible endpoint. |
-| <a id="kilasflowinformationextractor"></a>[Information Extractor](/reference/nodes/information-extractor/) | Extracts the attributes you name from text, as a JSON object the model fills in. |
+| <a id="kilasflowinformationextractor"></a>[Information Extractor](/reference/nodes/information-extractor/) | Extracts information from text as JSON. |
 | <a id="kilasflowopenai"></a>[OpenAI](/reference/nodes/openai/) | Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio. |
 | <a id="kilasflowvectorstorepinecone"></a>[Pinecone Vector Store](/reference/nodes/pinecone-vector-store/) | Inserts documents into and retrieves them from a Pinecone index you own. |
 | <a id="kilasflowvectorstorepgvector"></a>[Postgres PGVector Store](/reference/nodes/postgres-pgvector-store/) | Inserts and retrieves vectors in a PostgreSQL database you own. |

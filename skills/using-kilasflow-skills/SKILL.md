@@ -150,6 +150,7 @@ kilasflow workflow list                 list-workflows                         l
 kilasflow workflow get                  get-workflow                           read one workflow by id
 kilasflow workflow create               create-workflow                        create a workflow from a canonical document (--file <path>|-)
 kilasflow workflow import               import-workflow [guarded]              import n8n workflow JSON as a draft (--file <path>|-, or --dir <directory>) (guarded)
+kilasflow workflow import-all           import-workflows [guarded]             import every workflow of an n8n export as drafts and connect their calls with each other (--file <path>|- or --dir <directory>; --preview saves nothing) (guarded)
 kilasflow workflow validate             validate-workflow-document             check a draft document the way the API would, saving nothing (--file <path>|-)
 kilasflow workflow duplicate            duplicate-workflow                     copy a workflow (--name <name> to rename the copy)
 kilasflow workflow versions             list-workflow-versions                 list a workflow's revisions (--limit, --cursor)

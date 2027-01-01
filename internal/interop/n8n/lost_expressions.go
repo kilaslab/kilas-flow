@@ -61,13 +61,13 @@ var readsAsWritten = nodeTypeSet(
 var evaluatedOnce = map[string][]string{
 	nodes.LimitNodeType:            {"maxItems", "keep"},
 	nodes.LoopNodeType:             {"batchSize", "maxIterations"},
-	nodes.AggregateNodeType:        {"aggregate", "destinationFieldName"},
-	nodes.SplitOutNodeType:         {"include", "destinationFieldName"},
-	nodes.SortNodeType:             {"type"},
-	nodes.SummarizeNodeType:        {"separator"},
+	nodes.AggregateNodeType:        {"aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation", "destinationFieldName", "itemFields", "includeFiles"},
+	nodes.SplitOutNodeType:         {"include", "destinationFieldName", "objects", "includeFiles"},
+	nodes.SortNodeType:             {"type", "textOrder"},
+	nodes.SummarizeNodeType:        {"separator", "fieldNames", "emptyGroups", "skipEmptyGroups", "stopOnMissing", "output"},
 	nodes.CompareDatasetsNodeType:  {"resolve"},
 	nodes.RemoveDuplicatesNodeType: {"operation", "compare", "logic", "scope", "historySize", "dedupeValue", "incrementalDedupeValue", "dateDedupeValue"},
-	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch"},
+	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch", "multipleMatches", "fuzzyCompare", "clash", "mergeNested", "skipEmpty", "matchesFirst", "markSource"},
 }
 
 func nodeTypeSet(types ...string) map[string]bool {

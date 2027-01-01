@@ -40,10 +40,10 @@ func TestAnImportNamesResultsThatDiffer(t *testing.T) {
 		parameters, extra  string
 		next, field, words string
 	}{
-		"sort":                         {sorting, 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"name"}]}}`, "", set, "sortFieldsUi", "ignores case"},
-		"sort, random":                 {sorting, 1, `{"type":"random"}`, "", set, "", ""},
-		"sort, switched off":           {sorting, 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"name"}]}}`, `,"disabled":true`, set, "", ""},
-		"html":                         {html, 1.2, extract("a", ""), "", set, "extractionValues", "takes the first"},
+		"sort":                         {sorting, 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"name"}]}}`, "", set, "", ""},
+		"sort, a name with a dot":      {sorting, 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"a.b","order":"descending"}]},"options":{"disableDotNotation":true}}`, "", set, "options.disableDotNotation", `"a.b"`},
+		"sort, a name without one":     {sorting, 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"b","order":"descending"}]},"options":{"disableDotNotation":true}}`, "", set, "", ""},
+		"html":                         {html, 1.2, extract("a", ""), "", set, "", ""},
 		"html, a list":                 {html, 1.2, extract("a", `,"returnArray":true`), "", set, "", ""},
 		"html, an attribute":           {html, 1.2, extract("a", `,"returnValue":"attribute","attribute":"href"`), "", set, "", ""},
 		"html, one element":            {html, 1.2, extract("div #price", ""), "", set, "", ""},

@@ -33,6 +33,7 @@ func TestEveryFunctionCountsItsWork(t *testing.T) {
 	values := map[string]any{
 		"a text": plain, "spaces": spaces, "digits": digits, "a wide text": wide, "long names": names, "one long name": one,
 		"a list": many, "texts": []any{plain, plain}, "pairs": []any{[]any{plain, 1.0}, []any{digits, 2.0}}, "a date": date, "a number": 3.0,
+		"a length of time": &duration{map[string]float64{"day": 1.5}}, "a stretch of time": &interval{date, date.moved(date.at.AddDate(1, 0, 0))},
 		"JSON": `{"` + plain + `": 1}`, "short": "ab", "a function": self,
 	}
 	// check calls something until it was quick once, or too long for its steps

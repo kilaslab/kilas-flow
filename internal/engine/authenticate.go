@@ -255,6 +255,28 @@ type inputView struct {
 	ports map[string][]map[string]any
 	files map[string][]map[string]any
 	lists expression.Lists
+	// another makes the context of one of the items by its index.
+	another func(int) expression.Context
+}
+
+func (view *inputView) contextOfAnother() func(int) expression.Context {
+	if view == nil {
+		return nil
+	}
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	return view.another
+}
+
+// keepAnother remembers it for the other items of the same list. To make it
+// copies the request.
+func (view *inputView) keepAnother(another func(int) expression.Context) func(int) expression.Context {
+	if view != nil {
+		view.mu.Lock()
+		defer view.mu.Unlock()
+		view.another = another
+	}
+	return another
 }
 
 // shared is the lists the items' expressions make, for all of them.
@@ -279,6 +301,7 @@ func (view *inputView) of(input workflow.NodeInput) (ports, files map[string][]m
 	}
 	if view.ports == nil || !maps.EqualFunc(view.from, input, same) {
 		view.from, view.ports, view.files = maps.Clone(input), inputPorts(input), inputFiles(input)
+		view.another = nil
 	}
 	return view.ports, view.files
 }
@@ -310,6 +333,26 @@ func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
 	return ports
 }
 
+// anotherItem is what `$item(index)` reads: the context of another item of the
+// node, with the items of other nodes that it descends from.
+func (request Request) anotherItem(input workflow.NodeInput) func(int) expression.Context {
+	return func(index int) expression.Context {
+		items := input["main"]
+		if index < 0 || index >= len(items) {
+			return expression.Context{}
+		}
+		return request.ExpressionContext(items[index], input, index)
+	}
+}
+
+// previousNode is `$prevNode` for one of the node's items.
+func (request Request) previousNode(item workflow.Item) *expression.PreviousNode {
+	if request.lineage == nil {
+		return request.previous
+	}
+	return previousNode(request.lineage.graph, request.NodeItems, item, request.previous)
+}
+
 // ExpressionContext assembles the approved roots for one item.
 //
 // Shared by every executor that resolves parameters, so a `{{ }}` in an HTTP
@@ -318,6 +361,10 @@ func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
 // roots on top of this; it does not build a different context.
 func (request Request) ExpressionContext(item workflow.Item, input workflow.NodeInput, index int) expression.Context {
 	ports, files := request.inputs.of(input)
+	another := request.inputs.contextOfAnother()
+	if another == nil {
+		another = request.inputs.keepAnother(request.anotherItem(input))
+	}
 	return expression.Context{
 		JSON:       item.JSON,
 		Binary:     item.FileMetadata(),
@@ -333,6 +380,8 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// `$node["X"].json` from the wrong item, silently.
 		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, index),
 		NodeBranches: request.NodeBranches,
+		Previous:     request.previousNode(item),
+		At:           another,
 		Workflow:     request.Workflow,
 		Env:          request.Env,
 		Vars:         request.Vars,

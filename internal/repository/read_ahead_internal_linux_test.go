@@ -329,6 +329,8 @@ func TestReadingAheadLeavesConnectionsForOthers(t *testing.T) {
 			}
 			defer done()
 		}
+		// A run that is to wait does not wait for them.
+		NewExecutionStore(db.DB).readWaitAhead(context.Background(), 1)
 		cancel()
 		if _, err := NewExecutionStore(db.DB).readAhead(ctx, []string{"run"}); !errors.Is(err, context.Canceled) {
 			t.Errorf("who gave up while it waited got %v", err)

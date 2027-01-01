@@ -3,6 +3,7 @@ package engine
 import (
 	"sort"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -87,4 +88,36 @@ func (state *runState) connectedOutputsFor(graph preparedGraph, nodeID string) m
 	outputs := connectedOutputs(graph, nodeID)
 	state.branches[nodeID] = outputs
 	return outputs
+}
+
+// previousNode is `$prevNode` for an item: the node, the output and the run that
+// handed it over. An item that does not say where it was is from the first node
+// that is connected, which is what usual holds.
+func previousNode(graph preparedGraph, nodes map[string]expression.NodeItem, item workflow.Item, usual *expression.PreviousNode) *expression.PreviousNode {
+	if item.Paired == nil || len(item.Paired.From) == 0 {
+		return usual
+	}
+	from := item.Paired.From[0]
+	name := graph.nodes[from.NodeID].Name
+	if name == "" {
+		return usual
+	}
+	run := from.Run
+	if node, found := nodes[name]; found && node.RunIndex == run {
+		// The trace also counts the runs that a skipped branch made.
+		run = node.LatestRun()
+	}
+	return &expression.PreviousNode{Name: name, OutputIndex: from.Output, RunIndex: run}
+}
+
+// connectedNode is the first node that leads to another one, or nil.
+func connectedNode(graph preparedGraph, nodes map[string]expression.NodeItem, nodeID string) *expression.PreviousNode {
+	for _, edge := range inputOrder(graph, nodeID) {
+		if name := graph.nodes[edge.Source.NodeID].Name; edge.Kind == workflow.ConnectionMain && name != "" {
+			if node, ran := nodes[name]; ran {
+				return &expression.PreviousNode{Name: name, OutputIndex: edge.SourceOutputIndex, RunIndex: node.LatestRun()}
+			}
+		}
+	}
+	return nil
 }

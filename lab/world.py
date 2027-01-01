@@ -147,8 +147,9 @@ def google(r):
     return generic(r)
 def telegram(r):
     k = r['path'].rsplit('/', 1)[-1]; b = r['body'] if isinstance(r['body'], dict) else r['q']
+    if r['path'].endswith('.oga'): return 200, b'OggS' + b'\0' * 60, {'content-type': 'application/octet-stream'}
     if r['path'].startswith('/file/'): return 200, PNG, {'content-type': 'application/octet-stream'}
-    if k == 'getFile': return dict(ok=True, result=dict(file_id='f', file_unique_id='u', file_size=len(PNG), file_path='photos/a.jpg'))
+    if k == 'getFile': return dict(ok=True, result=dict(file_id='f', file_unique_id='u', file_size=len(PNG), file_path='voice/a.oga' if 'voice' in str((b or {}).get('file_id')) else 'photos/a.jpg'))
     if k.startswith(('send', 'edit')):
         if k == 'sendMessage' and not (b or {}).get('text') and b is not None and not r['raw'].startswith(b'--'): return 400, dict(ok=False, error_code=400, description='Bad Request: message text is empty'), {}
         return dict(ok=True, result=dict(message_id=7, date=1798700000, chat=dict(id=(b or {}).get('chat_id', 1), type='private', first_name='Budi'), text=(b or {}).get('text', '')))
@@ -192,7 +193,7 @@ def generic(r):
     if p.endswith('.pdf'): return 200, PDF, {'content-type': 'application/pdf'}
     if p.endswith('.csv'): return 200, b'id,name\n1,Budi\n2,Ani\n', {'content-type': 'text/csv'}
     if re.search(r'rss|feed|atom|\.xml$', r['host'] + p): return 200, RSS, {'content-type': 'application/rss+xml'}
-    if re.search(r'^(www\.)?[a-z0-9-]+\.(com|org|net|io|id)$', r['host']) and r['m'] == 'GET' and '/api' not in p and 'json' not in p: return 200, HTML, {'content-type': 'text/html; charset=utf-8'}
+    if re.search(r'^(www\.)?[a-z0-9-]+\.(com|org|net|io|id)$', r['host']) and r['m'] == 'GET' and '/api' not in p and 'json' not in p or r['m'] == 'GET' and not re.search(r'api|json|/v\d|graphql|webhook|status|task|result', r['host'] + p) and 'application/json' != a.strip(): return 200, HTML, {'content-type': 'text/html; charset=utf-8'}
     one = dict(id=1, name='Budi', title='Judul satu', email='budi@x.id', url='https://example.com/a', link='https://example.com/a', text='isi', content='isi', description='ket', price=10.5, status='active', date='2027-01-01', created_at='2026-12-30T00:00:00Z')
     two = dict(one, id=2, name='Ani', title='Judul dua', email='ani@x.id')
     return dict(one, success=True, data=[one, two], results=[one, two], items=[one, two], result='ok', message='ok', task_id='t1', status='completed', output='https://example.com/a.png')

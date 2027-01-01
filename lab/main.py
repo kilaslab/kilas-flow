@@ -111,10 +111,16 @@ for i, (w, info) in T:
                     l = '%s %s ours=%s n8n=%s' % ((re.sub(r'^(\[\])+', '', p), kind) + tuple(mask(z) for z in where(u, v)))
                     if l not in lines: lines.append(l)
         if lines:
+            if not OWN and not stop:
+                plain = lambda v: {q: plain(z) for q, z in v.items() if z not in ({}, [], '')} if isinstance(v, dict) else [plain(z) for z in v][:3] if isinstance(v, list) else v if v in (None, True, False) or isinstance(v, (int, float)) or re.fullmatch(r'[a-zA-Z_]{1,24}', str(v)) else '=' if str(v).startswith('=') else 'str'
+                lines.append('SET ' + short(json.dumps(plain({x['name']: x['parameters'] for x in w['nodes']}.get(nm)), ensure_ascii=False), 420))
+            if not OWN and any(re.search('lineage|^ran [0-9]+ times', l) for l in lines):
+                num = {n['name']: j for j, n in enumerate(w['nodes'])}
+                lines.append('GRAPH at %d: ' % num[nm] + ' '.join('%d:%s' % (num[n['name']], types[n['name']].split('@')[0]) for n in w['nodes'] if 'sticky' not in n['type']) + ' | ' + ' '.join('%d.%d>%d.%s' % (num[f], o, num[c['node']], c.get('index', 0)) for f, outs in w['connections'].items() if f in num for o, l in enumerate(outs.get('main') or []) for c in l or [] if c['node'] in num)[:900])
             k = (t, tuple(re.sub(r'ours=.*', '', l)[:60] for l in lines[:3])); seen[k] += 1
             tot['differs ' + t.split('@')[0]] += 1
             if seen[k] <= (999 if OWN else 3):
-                print('  DIFF', t, json.dumps({x['name']: x['parameters'] for x in w['nodes']}.get(nm), ensure_ascii=False)[:420] if OWN else '', '(after an earlier difference)' if stop else ''); [print('     ', l) for l in lines[:10]]
+                print('  DIFF', t, json.dumps({x['name']: x['parameters'] for x in w['nodes']}.get(nm), ensure_ascii=False)[:420] if OWN else '', '(after an earlier difference)' if stop else ''); [print('     ', l) for l in lines[:10] + [l for l in lines[10:] if l.startswith(('SET', 'GRAPH'))]]
             stop = True
     ca, cb = a['calls'], b['calls']; A, B = collections.defaultdict(list), collections.defaultdict(list)
     [A[key(c)].append(c) for c in ca]; [B[key(c)].append(c) for c in cb]

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -347,7 +349,7 @@ func httpRequestNode() node.Definition {
 				Key: "requestTimeoutSeconds", Label: "Request timeout (seconds)", Kind: node.PropertyNumber, Default: 30,
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
 	}
@@ -387,7 +389,7 @@ func validateHTTPConfiguration(node workflow.Node) error {
 	if strings.TrimSpace(raw) == "" {
 		return fmt.Errorf("url is required")
 	}
-	target, parseErr := url.Parse(raw)
+	target, parseErr := url.Parse(withScheme(raw))
 	if parseErr != nil {
 		return fmt.Errorf("url is not a valid URL")
 	}
@@ -521,7 +523,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, fmt.Errorf("node %q: method %q is not supported", ir.Name, method)
 	}
 
-	target, err := url.Parse(encodeURL(strings.TrimSpace(textValue(parameters["url"], ""))))
+	target, err := url.Parse(encodeURL(withScheme(textValue(parameters["url"], ""))))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: url is not a valid URL", ir.Name)
 	}
@@ -623,7 +625,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	responseType := response.Header.Get("Content-Type")
 	failed := !boolValue(parameters["neverError"]) && response.StatusCode >= 400
 	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
-		return executor.storeFile(ctx, ir, request, parameters, target, response)
+		return executor.storeFile(ctx, ir, request, parameters, target, response, item)
 	}
 
 	contents, truncated, err := executor.policy.ReadResponse(response)
@@ -645,11 +647,11 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return decodeItems(response, contents, format, responseType, parameters), nil
+	return decodeItems(ir, response, contents, format, responseType, parameters), nil
 }
 
 // storeFile stores the answer as it arrives, so a large file is never in memory.
-func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response) ([]workflow.Item, error) {
+func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response, item workflow.Item) ([]workflow.Item, error) {
 	if request.Binaries == nil {
 		// The shared error names the setting and its environment variable,
 		// because the node that needed storage is rarely where the mistake was
@@ -669,11 +671,14 @@ func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode,
 	awaiting.Got(ctx, -reference.Size)
 	// The payload itself never enters the item, the execution record or a log
 	// line — only the reference does.
-	stored := workflow.Item{
-		JSON: map[string]any{},
-		Binary: map[string]workflow.BinaryRef{
-			textValue(parameters["outputPropertyName"], "data"): reference,
-		},
+	//
+	// The item goes on with the file, as in n8n: the steps after a download need
+	// to know whose file it is.
+	stored := workflow.Item{JSON: maps.Clone(item.JSON), Binary: map[string]workflow.BinaryRef{
+		textValue(parameters["outputPropertyName"], "data"): reference,
+	}}
+	if stored.JSON == nil {
+		stored.JSON = map[string]any{}
 	}
 	if boolValue(parameters["fullResponse"]) {
 		// n8n keeps the envelope beside the file when both were asked for, so
@@ -805,7 +810,7 @@ func (err *HTTPStatusError) ItemErrorFields() map[string]any {
 // fullResponse asks for the envelope instead, and then the shape is exactly
 // n8n's: {body, headers, statusCode, statusMessage} with lower-case header
 // names.
-func decodeItems(response *http.Response, contents []byte, format, contentType string, parameters map[string]any) []workflow.Item {
+func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, format, contentType string, parameters map[string]any) []workflow.Item {
 	body := decodeBody(contents, format, contentType)
 	if boolValue(parameters["fullResponse"]) {
 		// The envelope carries the body as it was decoded, not as the text it
@@ -837,7 +842,7 @@ func decodeItems(response *http.Response, contents []byte, format, contentType s
 			items = append(items, workflow.Item{JSON: map[string]any{"data": entry}})
 		}
 		if len(items) == 0 {
-			return []workflow.Item{{JSON: map[string]any{}}}
+			return nothingFound(ir, workflow.Item{})
 		}
 		return items
 	case nil:
@@ -1077,6 +1082,34 @@ func encodeURL(raw string) string {
 	}
 	target.RawQuery = escapeKeepingEscapes(target.RawQuery)
 	return target.String()
+}
+
+// withScheme is an address as people type and paste it, example.com/data or
+// with spaces around it, as one a request can be sent to. It gets https://, and
+// http:// where the host is this computer or a bare IP address, which seldom
+// have a certificate. Anything that does not begin with a host stays as it is,
+// for the check that follows to name.
+func withScheme(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if strings.Contains(raw, "://") && !strings.ContainsAny(raw[:strings.Index(raw, "://")], "/?#") {
+		return raw
+	}
+	rest := strings.TrimPrefix(raw, "//")
+	host := rest[:len(rest)-len(strings.TrimLeftFunc(rest, func(letter rune) bool { return !strings.ContainsRune("/?#", letter) }))]
+	name := host
+	if at, port, err := net.SplitHostPort(host); err == nil {
+		if _, err := strconv.Atoi(port); err != nil {
+			return raw
+		}
+		name = at
+	}
+	switch {
+	case name == "localhost" || net.ParseIP(strings.Trim(name, "[]")) != nil:
+		return "http://" + rest
+	case strings.Contains(strings.Trim(name, "."), ".") && !strings.ContainsAny(name, " @:\\{}"):
+		return "https://" + rest
+	}
+	return raw
 }
 
 // escapeKeepingEscapes percent-encodes the bytes a URL component may not carry,

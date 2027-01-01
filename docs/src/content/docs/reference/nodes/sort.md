@@ -16,6 +16,7 @@ description: "Reorders items by one or more fields, with a JavaScript comparator
 | --- | --- |
 | Sort type<br />`type` | options, default `simple`<br />Simple sorts by fields; Code sorts with a JavaScript comparator, run on the server's own engine as a Code (JavaScript) node is. One of `simple`, `random` or `code`. |
 | Fields to sort by<br />`sortFieldsUI` | string<br />Comma-separated field names, each optionally suffixed with `:desc`. |
+| Order of texts<br />`textOrder` | options, default `exact`<br />A and a are the same: adam, Budi, citra. An item without a value comes last, or first in descending order, and null is 0 among numbers. The step stops when no item has the field. Capital letters first: Budi, adam, citra, and an item without a value comes before them. One of `ignoreCase` or `exact`. |
 | Comparator<br />`code` | string, default below<br />The body of a function of two items, a and b, that returns a number: below 0 puts a first, above 0 puts b first, 0 keeps their order. `items` is the whole list. It runs as a Code (JavaScript) node's code does, with the same limits. Left out, items are sorted by `myField`. |
 
 The default of `code`:

@@ -389,6 +389,14 @@ func ifNode() node.Definition {
 }
 
 func mergeNode() node.Definition {
+	// Where items are made of several, and where that is by a match.
+	combining := []node.VisibilityCondition{
+		{Key: "mode", Equals: MergeByFields}, {Key: "mode", Equals: MergeByPosition}, {Key: "mode", Equals: MergeCombineAll},
+	}
+	paired := []node.VisibilityCondition{
+		{Key: "mode", Equals: MergeByFields}, {Key: "joinMode", Equals: "keepMatches"}, {Key: "joinMode", Equals: "keepEverything"},
+		{Key: "joinMode", Equals: "enrichInput1"}, {Key: "joinMode", Equals: "enrichInput2"},
+	}
 	return node.Definition{
 		Type:        "kilasflow.merge",
 		Group:       []node.NodeGroup{node.GroupTransform},
@@ -428,6 +436,16 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
+				Key: "secondFieldsToMatch", Label: "Fields of input 2", Kind: node.PropertyString,
+				Description: "What input 2 calls those fields, in the same order, when it has other names for them. Empty, the names are the same.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
+			},
+			{
+				Key: "fuzzyCompare", Label: "Compare loosely", Kind: node.PropertyBoolean, Default: false,
+				Description: "Take the number 1 and the text \"1\" for the same, and true and \"true\".",
+				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
+			},
+			{
 				Key: "joinMode", Label: "Output type", Kind: node.PropertyOptions, Default: "keepMatches",
 				Options: []node.PropertyOption{
 					{Label: "Keep matches", Value: "keepMatches"},
@@ -452,9 +470,54 @@ func mergeNode() node.Definition {
 				},
 			},
 			{
+				Key: "markSource", Label: "Say where an item is from", Kind: node.PropertyBoolean, Default: false,
+				Description: "Add a field _source to each item, with input1 or input2 in it.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "mode", Equals: MergeByFields}, {Key: "joinMode", Equals: "keepNonMatches"}, {Key: "outputDataFrom", Equals: "both"},
+				},
+			},
+			{
+				Key: "multipleMatches", Label: "When there are several matches", Kind: node.PropertyOptions, Default: MergeMatchesAll,
+				Options: []node.PropertyOption{
+					{Label: "An item for each match", Value: MergeMatchesAll},
+					{Label: "Take the first one", Value: MergeMatchesFirst},
+					{Label: "Take the last one", Value: MergeMatchesLast},
+				},
+				VisibleWhen: paired,
+			},
+			{
+				Key: "matchesFirst", Label: "Matches first", Kind: node.PropertyBoolean, Default: false,
+				Description: "Give the combined items first, in the order of input 1, and the items without a match after them. Off, each item stays in its place.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "mode", Equals: MergeByFields},
+					{Key: "joinMode", Equals: "keepEverything"}, {Key: "joinMode", Equals: "enrichInput1"}, {Key: "joinMode", Equals: "enrichInput2"},
+				},
+			},
+			{
 				Key: "includeUnpaired", Label: "Include unpaired items", Kind: node.PropertyBoolean, Default: false,
 				Description: "Also passes on the items of a longer input that have no counterpart.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByPosition}},
+			},
+			{
+				Key: "clash", Label: "When both have the same field", Kind: node.PropertyOptions, Default: MergeClashUsual,
+				Options: []node.PropertyOption{
+					{Label: "Usual", Value: MergeClashUsual},
+					{Label: "The first input's value stays", Value: MergeClashFirst},
+					{Label: "The last input's value stays", Value: MergeClashLast},
+					{Label: "Keep both, by the number of the input", Value: MergeClashSuffix},
+				},
+				Description: "Usual: the last input's value stays, and with Enrich Input 2 that of input 1. Keep both: every field gets the number of its input, such as name_1 and name_2.",
+				VisibleWhen: combining,
+			},
+			{
+				Key: "mergeNested", Label: "Merge nested fields", Kind: node.PropertyBoolean, Default: false,
+				Description: "Where both have an object in the same field, merge the two objects too. Off, one of them stays whole.",
+				VisibleWhen: combining,
+			},
+			{
+				Key: "skipEmpty", Label: "Fill empty fields", Kind: node.PropertyBoolean, Default: false,
+				Description: "Where the value that stays is null or an empty text, take the other input's.",
+				VisibleWhen: combining,
 			},
 			{
 				Key: "chooseBranch", Label: "Branch to keep", Kind: node.PropertyNumber, Default: 1,
@@ -465,7 +528,7 @@ func mergeNode() node.Definition {
 		SharedSettings:    sharedSettings(),
 		ExecutorID:        "core.merge",
 		Validate:          validateMergeConfiguration,
-		ValidateNew:       takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields),
+		ValidateNew:       validateMergeNames,
 		PortsFor:          mergePorts,
 		RequiredInputsFor: mergeRequiredInputs,
 	}
@@ -498,6 +561,26 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 		return numberValue(value)
 	}
 	return numberValue(parameters[legacyTimeoutKey])
+}
+
+// settingsSince020 are the shared settings of a node whose results changed in
+// 0.2.0. before says what they were. The last setting shows only on a node that
+// has it: see workflow.OldResultsSetting.
+func settingsSince020(before string) []node.PropertyDefinition {
+	return append(sharedSettings(), node.PropertyDefinition{
+		Key: workflow.OldResultsSetting, Label: "Results as before 0.2.0", Kind: node.PropertyBoolean, Default: false,
+		Description: "This step was saved before 0.2.0 and goes on as it did then. " + before + " Switch it off for the results of a new step.",
+		VisibleWhen: []node.VisibilityCondition{{Key: workflow.OldResultsSetting, Equals: true}},
+	})
+}
+
+// nothingFound is what a search puts out without a result: nothing, which ends
+// the branch, or an empty item on a node that keeps its old results.
+func nothingFound(ir workflow.IRNode, item workflow.Item) []workflow.Item {
+	if !workflow.KeepsOldResults(ir.Settings) {
+		return nil
+	}
+	return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}
 }
 
 func sharedSettings() []node.PropertyDefinition {

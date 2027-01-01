@@ -106,15 +106,30 @@ them wait. When a server is nearly out of memory, it stops the runs whose expres
 | `$workflow` | `.id`, `.name`, `.active` |
 | `$itemIndex` | The current item's position, from 0 |
 | `$runIndex` | The current run of this node, from 0 |
+| `$prevNode` | `.name`, `.outputIndex` and `.runIndex` of the node that handed this item over |
+| `$item(i)` | Another item of this node's input, from 0: `$item(0).$json.id`, `$item(0).$node["Name"].json.id` |
 | `$now`, `$today` | This moment, and the start of today. Both stay the same within one node. |
 | `$fromAI('name')` | What an AI agent fills in. It is an error outside an agent's tool. `$fromai` and `$fromAi` work too. |
 | `$tool.name`, `$tool.parameters` | The tool an agent wants to use. It is an error outside a [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs). |
 
-`$input.params` is undefined. `$jmespath()` always fails, because it is not implemented. `$parameter`,
-`$value` and `$credentials` work only in the requests of a [node pack](/reference/node-packs/).
+`$input.params` is undefined. `$parameter`, `$value` and `$credentials` work only in the requests of a
+[node pack](/reference/node-packs/). `$evaluateExpression()` always fails, because it runs data as code.
 
-`$if(test, yes, no)`, `$ifEmpty(value, instead)`, `$max(…)` and `$min(…)` are functions. `$ifEmpty`
-counts `null`, `undefined`, `''`, `[]` and `{}` as empty.
+`$if(test, yes, no)`, `$ifEmpty(value, instead)`, `$max(…)`, `$min(…)`, `$average(…)` and `$not(value)` are
+functions. `$ifEmpty` counts `null`, `undefined`, `''`, `[]` and `{}` as empty.
+
+### JMESPath
+
+`$jmespath(data, query)` picks data with a [JMESPath](https://jmespath.org) query. The data comes first.
+`$jmesPath` is the same:
+
+```
+{{ $jmespath($json, 'people[?age > `20`].name') }}
+{{ $jmespath($json.body, 'orders[*].{id: id, total: sum(lines[].price)}') }}
+```
+
+A query has at most 10,000 bytes and 200 levels. A path that does not exist gives `null`, and a query
+that cannot be read is an error. The Code nodes do not have this function.
 
 ### Earlier nodes
 
@@ -179,7 +194,7 @@ Set them under **Settings → Variables**, or with `GET`, `POST`, `PUT` and `DEL
 The editor marks an unclosed `{{`, text that is not a JavaScript expression, an unknown `$name` and an
 unknown node name. `kilasflow workflow validate` (`POST /workflows/validate`) reports expressions that
 do not parse, unknown functions, unknown node names, and names that never have a value, such as
-`{{ $foo.x }}`, `{{ foo }}` or `{{ $jmespath($json, 'a') }}`. A name like that in a part only some items
+`{{ $foo.x }}`, `{{ foo }}` or `{{ $evaluateExpression('1') }}`. A name like that in a part only some items
 reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid.
 
 Neither stops you from saving, activating or running. A mistake fails the node when a run reaches it:
@@ -206,7 +221,8 @@ nothing is stored. The CLI has it as [`kilasflow debug eval`](/reference/cli/).
 `startsWith`, `endsWith`, `includes`, `indexOf`, `lastIndexOf`, `slice`, `substring`, `charAt`, `at`,
 `padStart`, `padEnd`, `repeat`, `match`, `matchAll`, `search`, `concat`, `substr`, `charCodeAt`, `codePointAt`,
 `toLocaleUpperCase`, `toLocaleLowerCase`, `urlEncode`, `urlDecode`, `base64Encode`, `base64Decode`, `hash`,
-`parseJson`, `removeTags`, `quote`.
+`parseJson`, `removeTags`, `quote`, `toTitleCase`, `toSentenceCase`, `toSnakeCase`, `toCamelCase`,
+`replaceSpecialChars`, `removeMarkdown`, `isEmail`, `isUrl`, `isDomain`, `extractUrlPath`.
 
 - `replace` changes the **first** match, and `replaceAll` every one. With a
   [regular expression](#regular-expressions), the flag `g` decides.
@@ -214,37 +230,68 @@ nothing is stored. The CLI has it as [`kilasflow debug eval`](/reference/cli/).
 - `match` also takes a text, which it reads as a pattern in [Go's syntax](https://pkg.go.dev/regexp/syntax).
 - `hash()` is MD5. `hash('sha256')` and `sha1`, `sha224`, `sha384` and `sha512` are the others.
 - `.length` has no parentheses. It counts an emoji once.
+- `'quick a brown FOX'` is `Quick a Brown FOX` with `toTitleCase()`, `Quick a brown fox` with
+  `toSentenceCase()`, `quick_a_brown_fox` with `toSnakeCase()` and `quickABrownFox` with `toCamelCase()`.
+- `replaceSpecialChars()` writes letters without their accents: `déjà` is `deja`.
+- `isUrl()` needs the whole address, with `https://` or the like in front. `extractUrlPath()` gives `/workflows` for
+  `https://example.com/workflows?sort=new`.
 
 ### Lists
 
 `join`, `includes`, `indexOf`, `lastIndexOf`, `slice`, `concat`, `sort`, `map`, `filter`, `find`,
 `findIndex`, `some`, `every`, `reduce`, `flat`, `flatMap`, `reverse`, `first`, `last`, `all`, `sum`,
-`count`, `removeDuplicates`, `unique`, `toSorted`, `toReversed`, `fill`, `chunk`, `compact`, `randomItem`, `pop`,
-`shift`.
+`count`, `average`, `max`, `min`, `removeDuplicates`, `unique`, `union`, `intersection`, `difference`,
+`append`, `merge`, `pluck`, `renameKeys`, `smartJoin`, `toSorted`, `toReversed`, `fill`, `chunk`, `compact`,
+`randomItem`, `pop`, `shift`.
 
 - `includes` compares type and value, so `[1, 2].includes('2')` is `false`.
 - `sort()` compares as text and gives `[1, 10, 9]`. For numbers use `sort((a, b) => a - b)`. The list
   itself does not change.
 - `join()` puts `,` between the entries.
-- `chunk(2)` cuts a list into lists of two. `compact()` drops empty entries.
+- `chunk(2)` cuts a list into lists of two. `compact()` drops `null`, `''`, `{}` and `[]`, also inside the
+  entries, and keeps `0` and `false`.
+- `removeDuplicates()` and `unique()` keep the first of equal entries. Two objects with the same fields are
+  equal. With names, as in `unique('email')`, only these fields are compared.
+- `union`, `intersection` and `difference` take another list and compare in the same way. No entry of the
+  answer comes twice.
+- `pluck('id')` gives the values of one field, and `pluck('id', 'name')` a list for each entry that has both.
+- `smartJoin('key', 'value')` makes one object of a list with pairs, and `renameKeys('old', 'new')` gives
+  fields another name.
+- `merge(other)` goes through both lists side by side, as far as the shorter one goes, and puts their objects into one
+  object. The first value of a field wins.
 - `pop()` and `shift()` give the last and the first entry of a list made in the expression, as in
   `$json.path.split('/').pop()`. For a list of the item use `.at(-1)` and `.at(0)`.
 - `.length` has no parentheses, and `count()` gives the same number.
 
 ### Objects and numbers
 
-- Objects: `keys`, `values`, `hasField`, `hasOwnProperty` and `removeField`. `removeField` gives a copy.
-- Numbers: `toFixed`, `toLocaleString`, `abs`, `ceil`, `floor`, `round`, `isEven` and `isOdd`.
+- Objects: `keys`, `values`, `hasField`, `hasOwnProperty`, `removeField`, `removeFieldsContaining`,
+  `keepFieldsContaining`, `compact`, `merge` and `urlEncode`. Each gives a copy.
+- Numbers: `toFixed`, `toLocaleString`, `format`, `abs`, `ceil`, `floor`, `round`, `isEven`, `isOdd` and `isInteger`.
   `(2.567).round(1)` is `2.6`.
 
-`toLocaleString()` writes `1,234.5`. It takes `minimumFractionDigits`, `maximumFractionDigits`, `useGrouping`,
-`style: 'percent'` and `style: 'currency'` with `USD`, `EUR` or `GBP`. American English is the only language for
-numbers.
+`removeFieldsContaining('x')` and `keepFieldsContaining('x')` look for a text in the values.
+`({ name: 'Ana', id: 1 }).urlEncode()` is `id=1&name=Ana`, in the order of the names.
+
+`toLocaleString()` and `format()` write a number in a language: `(1234.5).toLocaleString()` is `1,234.5`, and
+`(1234.5).toLocaleString('id-ID')` is `1.234,5`. The options are `minimumFractionDigits`, `maximumFractionDigits`,
+`useGrouping`, `style: 'percent'`, and `style: 'currency'` with a `currency`:
+
+```
+{{ $json.total.toLocaleString('id-ID', { style: 'currency', currency: 'IDR' }) }}
+```
+
+That gives `Rp 15.000`. About 50 languages work. Any other one is an error.
 
 ### Any value
 
 `toString`, `toNumber`, `toBoolean`, `toJsonString`, `toDateTime`, `isEmpty`, `isNotEmpty`, `isNumeric`,
-`extractEmail`, `extractDomain`, `extractUrl`, `extractNumber`.
+`extractEmail`, `extractDomain`, `extractUrl`, `extractNumber`, `toInt`, `toFloat`, `toWholeNumber`,
+`toDecimalNumber`, `toDate`.
+
+`toInt()` and `toFloat()` read the number a text starts with, so `'12.7kg'.toInt()` is `12`. A text with no
+number in front is an error. `toWholeNumber` and `toDecimalNumber` are their other names. `toDate()` gives
+[JavaScript's Date](#javascripts-date), and reads a day without a time as midnight in UTC.
 
 `toBoolean` reads the texts `false`, `no`, `0` and an empty one as `false`, and any other text as `true`.
 
@@ -262,7 +309,9 @@ In text, an object appears as JSON and a list as its entries with commas. Count 
 | `Number` | `isInteger`, `isFinite`, `isNaN`, `parseInt`, `parseFloat` |
 | `String` | `fromCharCode` |
 | `Date` | `now`, `parse`, `UTC` |
-| `DateTime` | `now`, `local`, `utc`, `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat`, `fromJSDate`, and layouts for `toLocaleString`: `DATE_SHORT`, `DATE_MED`, `DATE_FULL`, `DATE_HUGE`, `DATETIME_SHORT`, `DATETIME_MED`, `TIME_SIMPLE` |
+| `DateTime` | `now`, `local`, `utc`, `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat`, `fromJSDate`, `fromObject`, `fromSQL`, `fromRFC2822`, `fromHTTP`, `max`, `min`, `isDateTime`, and layouts for `toLocaleString`: `DATE_SHORT`, `DATE_MED`, `DATE_FULL`, `DATE_HUGE`, `DATETIME_SHORT`, `DATETIME_MED`, `TIME_SIMPLE` |
+| `Duration` | `fromObject`, `fromMillis`, `fromISO`, `isDuration`: see [lengths of time](#lengths-of-time) |
+| `Interval` | `fromDateTimes`, `after`, `before` |
 
 `parseInt`, `parseFloat`, `Number`, `String`, `Boolean`, `isNaN`, `encodeURIComponent`, `encodeURI`,
 `decodeURIComponent` and `decodeURI` work as in JavaScript. A list method takes them, and the members
@@ -283,15 +332,29 @@ These work on `$now`, `$today` and every other date:
 | `diff(other, unit)` | A number, in milliseconds without a unit. `diff(other, 'days').days` is the same number. |
 | `diff(other, ['months', 'days'])` | The difference spread over these units, as `{ months: 1, days: 3 }` |
 | `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. `setZone(zone, {keepLocalTime: true})` keeps the clock and moves the moment. |
-| `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00` |
+| `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00`, with `Z` in place of `+00:00` for a date in UTC |
 | `toISOString()` | The same in UTC, with `Z` |
 | `toISODate()`, `toISOTime()` | `2026-09-19`, `15:36:41.792+07:00` |
 | `toMillis()`, `valueOf()`, `toSeconds()`, `toUnixInteger()` | Time since 1970 |
 | `toObject()` | The parts as an object |
 | `toJSDate()` | The date itself |
 | `isValid()` | `true` or `false` |
-| `isWeekend()` | `true` on Saturday and Sunday |
-| `toLocaleString(options)` | `9/19/2026`, or what the options or a layout such as `DateTime.DATE_MED` ask for |
+| `isWeekend()`, `isDst()`, `inFuture()` | `true` or `false` |
+| `isToday()`, `isTomorrow()`, `isYesterday()` | `true` or `false`, in the date's zone |
+| `isBetween(a, b)` | Whether it is between two dates. They can be in either order, and neither counts as between. |
+| `isInLast(7, 'days')` | Whether it is in the last seven days. Without a unit the number is minutes. |
+| `equals(other)`, `hasSame(other, unit)` | Whether it is the same moment in the same zone, or the same day, month and so on |
+| `diffTo(other, unit)`, `diffToNow(unit)` | How long this date is after the other one, and how long ago it was. The unit is days if you leave it out. |
+| `until(other)` | An [`Interval`](#lengths-of-time) |
+| `extract(part)` | A part as a number: `'year'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'yearDayNumber'` and so on |
+| `beginningOf(unit)`, `endOfMonth()` | The start of a unit, a week if you leave it out, and the end of the month |
+| `set({hour: 9, minute: 0})` | The same date with other parts |
+| `toLocal()` | The same moment in the workflow's zone |
+| `setLocale('id')` | The same date in a language, for names and `toLocaleString()` |
+| `toRelative()`, `toRelativeCalendar()` | `2 hours ago`, `yesterday`. Both take `{locale, unit, base}`. |
+| `toSQL()`, `toSQLDate()`, `toSQLTime()` | `2026-09-19 15:36:41.792 +07:00` and its two parts |
+| `toRFC2822()`, `toHTTP()` | The forms of mail and HTTP headers |
+| `toLocaleString(options)` | `9/19/2026`, or what the options, `dateStyle` and `timeStyle`, or a layout such as `DateTime.DATE_MED` ask for |
 
 Read parts without parentheses: `.year`, `.month`, `.day`, `.hour`, `.minute`, `.second`,
 `.millisecond`, `.weekday` (Monday is 1), `.zoneName`, `.offset` (minutes), `.isValid`, `.quarter`,
@@ -306,6 +369,10 @@ JavaScript Code node, `==` between two dates is always `false`.
 {{ $today.plus({days: 14}).toISODate() }}
 {{ DateTime.fromMillis($json.ts).toFormat('d. MMM. y') }}
 ```
+
+**A date that cannot be read can be asked.** `DateTime.fromISO($json.due).isValid` is `false` for a text that
+is not ISO, and so it is with the other `from…` of `DateTime`. Its parts are `NaN`, and `toISO()` gives
+`null`. To write such a date out is an error.
 
 **Text is not a date.** Convert it first: `{{ $now > $json.due.toDateTime() }}`. `toDateTime()` and
 `fromISO()` read ISO 8601, such as `2026-12-31` or `2026-12-31T09:00:00+07:00`. Without an offset, the
@@ -324,6 +391,21 @@ The clock follows the workflow's `settings.timezone`, or else
 [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone). A zone the
 server does not know counts as UTC.
 
+#### Lengths of time
+
+`Duration.fromObject({ hours: 1, minutes: 30 })`, `Duration.fromMillis(5400000)` and `Duration.fromISO('PT1H30M')`
+make a length of time. It has `as(unit)`, `toMillis`, `toFormat`, `toISO`, `toObject`, `toHuman`, `shiftTo`, `normalize`,
+`plus`, `minus`, `negate`, `get` and a property for each unit, such as `.hours`. `plus` and `minus` of a date take it too.
+
+`Interval.fromDateTimes(start, end)` is the time between two dates. It has `length(unit)`, `contains(date)`,
+`overlaps(other)`, `isEmpty`, `toDuration`, `toISO`, `.start` and `.end`. The start is in it, and the end is not.
+
+```
+{{ Duration.fromMillis($json.ms).toFormat('hh:mm:ss') }}
+{{ Interval.fromDateTimes($json.start, $json.end).length('hours') }}
+{{ DateTime.fromISO($json.end).diff(DateTime.fromISO($json.start), ['hours', 'minutes']).toFormat('h:mm') }}
+```
+
 #### JavaScript's Date
 
 `new Date()`, `new Date(text)`, `new Date(milliseconds)` and `new Date(2026, 0, 31)` make JavaScript's own date.
@@ -340,8 +422,7 @@ and `format` write it.
 - Days and hours are those of the workflow's time zone, as with `$now`.
 - It reads ISO 8601 and texts such as `Mar 5, 2026 10:20`, `3/5/2026` (the month first) and
   `Thu, 05 Mar 2026 10:20:30 GMT`. Any other text is an error: read it with `DateTime.fromFormat`.
-- `toLocaleString` and its two siblings write `en-US`, the usual dates in `en-GB`, and plain dates in `en-CA` and
-  `sv-SE`. For another language use `.toDateTime().toFormat(…)`.
+- `toLocaleString` and its two siblings write the same languages as numbers do, such as `en-GB`, `id-ID` and `de-DE`.
 - In text, say how it is written. `{{ new Date() }}` on its own is `2026-03-05T10:20:30.000Z`.
 - Saved to a `DATE` column it is the day in UTC, so before 07:00 in Jakarta it is the day before. Write
   `{{ $now.toISODate() }}` there.
@@ -380,7 +461,7 @@ Text inside `'…'` or `[…]` stays as it is. In the Date & Time node, only `'�
 not in this table is printed as you wrote it.
 
 `DateTime.fromFormat(text, pattern)` reads only `y yy yyyy M MM MMM MMMM d dd H HH h hh m mm s ss S SSS a
-Z ZZ ZZZ`. It fails on any other, and names the pattern. A larger unit that is not in the pattern is
+Z ZZ ZZZ`. It fails on any other, and names the pattern. Names of months are English, or those of `{locale: 'id'}`. A larger unit that is not in the pattern is
 today's, so `HH:mm` is a time today.
 
 ## Missing values

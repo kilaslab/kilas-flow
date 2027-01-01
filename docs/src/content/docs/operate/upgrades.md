@@ -195,7 +195,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
   is no number.
 - [ ] **A row limit of 0 from an expression reads nothing**, in PostgreSQL, MySQL and Get of a data table.
-  It read every row, or 50. After a Select without a row the next step still runs once: put an IF before
+  It read every row, or 50. In a saved workflow the step after a Select without a row still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
@@ -291,6 +291,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Polling triggers follow their Poll times.** Daily, weekly, monthly and custom ones polled
   every minute. Choose *Every minute* to keep that. *Every X* without a unit now means hours. A
   time that cannot run is refused at the next activation.
+- [ ] **A Schedule trigger set to every 2 weeks or more leaves the weeks between out.** It started
+  every week. It counts from the last week it ran in. If an IF step after it skips every other week,
+  take that step out.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
@@ -319,12 +322,21 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Steps**
 
+- [ ] **A new step that finds nothing ends its branch**: HTTP Request with an empty list as its answer,
+  a search in Gmail or Google Drive, and the *Select* of PostgreSQL and MySQL. They put out one item.
+  Steps in saved workflows still do, until you switch *Results as before 0.2.0* off in their
+  **Settings**. Saving from an open tab, the API or the CLI keeps that too: only
+  `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
+  import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
+  run.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
   match. It kept the items of input 1.
 - [ ] **Split Out splits every field you name**, not only the first. With several, an object stays under
   the name of its field.
+- [ ] **Summarize's Max and Min read `"10"` as the number 10** in a field that also has numbers, and leave
+  out other texts there. Beside a text, a number was compared as text, so `"9"` was more than 10.
 - [ ] **Execute Once takes the first item of each input**, on a step with several, such as Merge. It took
   all of them.
 - [ ] **Columns with a dot in their name are found**, such as `No. HP`. If you worked around that in Sort,
@@ -358,6 +370,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message came back.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
+- [ ] **An HTML step that reads markup writes `<br>`** and `<img …>`, where it wrote `<br/>` and
+  `<img …/>`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
@@ -552,6 +566,8 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
+| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 
 On PostgreSQL nobody can write to a table while its index is built.

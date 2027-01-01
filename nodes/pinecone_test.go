@@ -704,7 +704,7 @@ func TestPineconeMetadataKeepsWhatPineconeAccepts(t *testing.T) {
 		"nested": map[string]any{"deep": map[string]any{"value": "x"}}, "missing": nil, "text": "overwritten",
 		"loadedAt": time.UnixMilli(0).UTC(), "seen": []any{time.UnixMilli(0).UTC()},
 	})
-	const day = "1970-01-01T00:00:00.000+00:00"
+	const day = "1970-01-01T00:00:00.000Z"
 	want := map[string]any{"title": "Guide", "pages": float64(3), "draft": false, "nested.deep.value": "x", "text": "body", "loadedAt": day}
 	for key, value := range want {
 		if got[key] != value {

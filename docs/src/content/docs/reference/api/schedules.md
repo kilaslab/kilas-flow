@@ -35,6 +35,7 @@ curl "$KILASFLOW_HOST/api/v1/schedules" \
     "active": false,
     "createdAt": "2026-01-02T15:04:05Z",
     "cron": "string",
+    "everyWeeks": 0,
     "id": "string",
     "lastRunAt": "2026-01-02T15:04:05Z",
     "nextRunAt": "2026-01-02T15:04:05Z",
@@ -45,7 +46,11 @@ curl "$KILASFLOW_HOST/api/v1/schedules" \
 ]
 ```
 
-Can be missing: `lastRunAt`, `nextRunAt`, `nodeId`.
+Can be missing: `everyWeeks`, `lastRunAt`, `nextRunAt`, `nodeId`.
+
+| Field | Description |
+| --- | --- |
+| `everyWeeks` | How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. |
 
 ## Create a schedule
 

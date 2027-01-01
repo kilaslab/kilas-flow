@@ -481,7 +481,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.summarize", kilasType: SummarizeNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
+		exportTypeVersion: 1.1, exportVersionFor: summarizeVersionFor, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.removeDuplicates", kilasType: RemoveDuplicatesNodeType, kilasVersion: workflow.V(1),
@@ -523,7 +523,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.html", kilasType: HTMLNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.2, toKilas: htmlToKilas, toN8N: htmlToN8N,
+		exportTypeVersion: 1.2, exportVersionFor: htmlVersionFor, toKilas: htmlToKilas, toN8N: htmlToN8N,
 		refuseKilas: refuseUnsupportedHTMLOption,
 	},
 	{
@@ -1341,7 +1341,8 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.informationExtractor", kilasType: InformationExtractorType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, publishedVersions: []float64{1, 1.1, 1.2},
-		toKilas: informationExtractorToKilas, toN8N: informationExtractorToN8N,
+		minimumExportVersion: extractorExportVersion,
+		toKilas:              informationExtractorToKilas, toN8N: informationExtractorToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textClassifier", kilasType: TextClassifierType, kilasVersion: workflow.V(1),
@@ -3562,7 +3563,7 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// retry policy. A workflow whose HTTP node retried three times and
 		// continued on failure returned to n8n as one that fails the whole run
 		// on the first error.
-		applyErrorHandling(&exported, node.Settings)
+		applyErrorHandling(&exported, node)
 		applyNotes(&exported, node.Settings)
 		// A node the author switched off goes back switched off.
 		exported.Disabled = node.Disabled
@@ -4323,7 +4324,8 @@ func applyNotes(exported *Node, settings map[string]any) {
 // two read and write the same four keys, and a rename in one that missed the
 // other would lose a retry policy silently — which is the defect this pair
 // exists to close.
-func applyErrorHandling(exported *Node, settings map[string]any) {
+func applyErrorHandling(exported *Node, node workflow.Node) {
+	settings := node.Settings
 	if settings == nil {
 		return
 	}
@@ -4340,7 +4342,8 @@ func applyErrorHandling(exported *Node, settings map[string]any) {
 			exported.OnError = "continueRegularOutput"
 		}
 	}
-	if flag, _ := settings["alwaysOutputData"].(bool); flag {
+	// The setting nearest to a step from before 0.2.0 that goes on with nothing.
+	if flag, _ := settings["alwaysOutputData"].(bool); flag || goesOnWithNothing(node) {
 		exported.AlwaysOutputData = true
 	}
 	if flag, _ := settings["executeOnce"].(bool); flag {
@@ -4355,6 +4358,30 @@ func applyErrorHandling(exported *Node, settings map[string]any) {
 	if wait := numberSetting(settings["waitBetweenTries"]); wait > 0 {
 		exported.WaitBetweenTries = wait
 	}
+}
+
+// goesOnWithNothing reports a step that keeps its results from before 0.2.0 and
+// does something that can find nothing. The rest of its type, sending a mail or
+// running a statement, puts out an item either way.
+func goesOnWithNothing(node workflow.Node) bool {
+	if !workflow.KeepsOldResults(node.Settings) {
+		return false
+	}
+	operation, _ := node.Parameters["operation"].(string)
+	operation = strings.ToLower(strings.TrimSpace(operation))
+	switch node.Type {
+	case "kilasflow.httpRequest":
+		return true
+	case "kilasflow.gmail":
+		options, _ := node.Parameters["options"].(map[string]any)
+		messages, _ := options["returnOnlyMessages"].(bool)
+		return operation == "getall" || operation == "getmany" || messages
+	case "kilasflow.googleDrive":
+		return operation == "" || operation == "search" || operation == "list"
+	case "kilasflow.postgres", "kilasflow.mysql":
+		return operation == "select"
+	}
+	return false
 }
 
 // numberSetting reads a stored number whatever shape JSON left it in.

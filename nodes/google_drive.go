@@ -48,7 +48,7 @@ func googleDriveNode() node.Definition {
 		Outputs:        mainOutput(),
 		Credentials:    []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
 		Parameters:     googleDriveParameters(),
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
 		ExecutorID:     GoogleDriveExecutorID,
 	}
 }
@@ -353,7 +353,7 @@ func (executor *GoogleDriveExecutor) search(ctx context.Context, ir workflow.IRN
 		items = append(items, workflow.Item{JSON: file, Paired: item.Paired})
 	}
 	if len(items) == 0 {
-		return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
+		return nothingFound(ir, item), nil
 	}
 	return items, nil
 }
@@ -869,7 +869,7 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 			items = append(items, workflow.Item{JSON: drive, Paired: item.Paired})
 		}
 		if len(items) == 0 {
-			return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
+			return nothingFound(ir, item), nil
 		}
 		return items, nil
 	default:

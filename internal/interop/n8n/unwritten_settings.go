@@ -183,6 +183,30 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case ExtractFromFileNodeType + " dates":
 		// What an import is set to, as the nearest to n8n's way.
 		return text(field) == nodes.ExtractDatesISO
+	case SplitOutNodeType + " objects":
+		// n8n's only way.
+		return text(field) == nodes.SplitOutObjectsValues
+	case SummarizeNodeType + " separator":
+		// Nothing is joined.
+		return !slices.ContainsFunc(groupedRows(exported.Parameters["fieldsToSummarize"]), func(row any) bool {
+			column, _ := row.(map[string]any)
+			return column["aggregation"] == "concatenate"
+		})
+	case SummarizeNodeType + " fieldNames":
+		return text(field) == nodes.SummarizeNamesPath
+	case SummarizeNodeType + " emptyGroups":
+		return text(field) == nodes.SummarizeEmptyApart
+	case "kilasflow.merge matchesFirst", "kilasflow.merge markSource":
+		// n8n's only way.
+		return true
+	case DateTimeNodeType + " milliseconds", DateTimeToolNodeType + " milliseconds":
+		// n8n always writes them.
+		return true
+	case DateTimeNodeType + " difference", DateTimeToolNodeType + " difference":
+		return text(field) == nodes.DateDifferenceSplit
+	case DateTimeToolNodeType + " includeInputFields":
+		// A tool answers with the result alone.
+		return true
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":

@@ -23,6 +23,25 @@ import (
 // and answers with what each of its outputs gave, as JSON.
 func outputsOf(t *testing.T, imported workflow.Node, inputs ...string) []string {
 	t.Helper()
+	output, err := runImported(t, imported, inputs...)
+	if err != nil {
+		t.Fatalf("Execute(%s) error = %v", imported.Type, err)
+	}
+	written := make([]string, 0, len(output))
+	for _, fields := range output {
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		written = append(written, string(encoded))
+	}
+	return written
+}
+
+// runImported is outputsOf with the data as it is, and the error of a step that
+// stops.
+func runImported(t *testing.T, imported workflow.Node, inputs ...string) ([][]map[string]any, error) {
+	t.Helper()
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, nil, nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
@@ -54,21 +73,17 @@ func outputsOf(t *testing.T, imported workflow.Node, inputs ...string) []string 
 		Parameters: imported.Parameters, Definition: definition,
 	}, given, engine.Request{})
 	if err != nil {
-		t.Fatalf("Execute(%s) error = %v", imported.Type, err)
+		return nil, err
 	}
-	written := make([]string, 0, len(output))
+	gave := make([][]map[string]any, 0, len(output))
 	for _, items := range output {
 		fields := make([]map[string]any, 0, len(items))
 		for _, item := range items {
 			fields = append(fields, item.JSON)
 		}
-		encoded, err := json.Marshal(fields)
-		if err != nil {
-			t.Fatal(err)
-		}
-		written = append(written, string(encoded))
+		gave = append(gave, fields)
 	}
-	return written
+	return gave, nil
 }
 
 type sameResult struct {
@@ -210,14 +225,19 @@ func TestAMergeKeepsTheItemsItsSettingsName(t *testing.T) {
 		parameters string
 		want       string
 	}{
-		"matches of input 1":      {2, combine + `,"outputDataFrom":"input1"}`, `[{"a":"l2","id":2,"x":"L"}]`},
-		"matches of input 2":      {2, combine + `,"outputDataFrom":"input2"}`, `[{"b":"r2","id":2,"x":"R"}]`},
-		"matches of both":         {2, combine + `,"outputDataFrom":"both"}`, `[{"a":"l2","b":"r2","id":2,"x":"R"}]`},
-		"only in input 1":         {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input1"}`, `[{"a":"l1","id":1,"x":"L"}]`},
-		"only in input 2":         {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input2"}`, `[{"b":"r3","id":3,"x":"R"}]`},
-		"enrich input 1":          {2, combine + `,"joinMode":"enrichInput1"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
-		"enrich input 2":          {2, combine + `,"joinMode":"enrichInput2"}`, `[{"a":"l2","b":"r2","id":2,"x":"L"},{"b":"r3","id":3,"x":"R"}]`},
-		"version 1 by key":        {1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"matches of input 1": {2, combine + `,"outputDataFrom":"input1"}`, `[{"a":"l2","id":2,"x":"L"}]`},
+		"matches of input 2": {2, combine + `,"outputDataFrom":"input2"}`, `[{"b":"r2","id":2,"x":"R"}]`},
+		"matches of both":    {2, combine + `,"outputDataFrom":"both"}`, `[{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"only in input 1":    {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input1"}`, `[{"a":"l1","id":1,"x":"L"}]`},
+		"only in input 2":    {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input2"}`, `[{"b":"r3","id":3,"x":"R"}]`},
+		"enrich input 1":     {2, combine + `,"joinMode":"enrichInput1"}`, `[{"a":"l2","b":"r2","id":2,"x":"R"},{"a":"l1","id":1,"x":"L"}]`},
+		"enrich input 2":     {2, combine + `,"joinMode":"enrichInput2"}`, `[{"a":"l2","b":"r2","id":2,"x":"L"},{"b":"r3","id":3,"x":"R"}]`},
+		"version 1 by key":   {1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"version 1 by key, keep what is there": {1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id","overwrite":"undefined"}`,
+			`[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"L"}]`},
+		"version 1 keep by key": {1, `{"mode":"keepKeyMatches","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l2","id":2,"x":"L"}]`},
+		"other names": {3, `{"mode":"combine","advanced":true,"mergeByFields":{"values":[{"field1":"a","field2":"b"},{"field1":"id","field2":"id"}]},"joinMode":"enrichInput1","options":{}}`,
+			`[{"a":"l1","id":1,"x":"L"},{"a":"l2","id":2,"x":"L"}]`},
 		"version 1 remove by key": {1, `{"mode":"removeKeyMatches","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"}]`},
 		"version 1 multiplex": {1, `{"mode":"multiplex"}`,
 			`[{"a":"l1","b":"r2","id":2,"x":"R"},{"a":"l1","b":"r3","id":3,"x":"R"},{"a":"l2","b":"r2","id":2,"x":"R"},{"a":"l2","b":"r3","id":3,"x":"R"}]`},
@@ -228,6 +248,19 @@ func TestAMergeKeepsTheItemsItsSettingsName(t *testing.T) {
 			t.Parallel()
 			sameResult{"n8n-nodes-base.merge", test.version, test.parameters, []string{left, right}, []string{test.want}}.run(t)
 		})
+	}
+
+	// The first version takes the last match, and a text of a number for the number.
+	people := `[{"id":3,"n":"Citra"},{"id":1,"n":"ani"},{"id":2,"n":""}]`
+	words := `[{"id":1,"w":"satu","n":"lain"},{"id":"2","w":"dua","n":"Dua"},{"id":1,"w":"uno"}]`
+	for parameters, want := range map[string]string{
+		`{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id","overwrite":"always"}`: `[{"id":3,"n":"Citra"},{"id":1,"n":"ani","w":"uno"},{"id":"2","n":"Dua","w":"dua"}]`,
+		`{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id","overwrite":"blank"}`:  `[{"id":3,"n":"Citra"},{"id":1,"n":"ani","w":"uno"},{"id":2,"n":"Dua","w":"dua"}]`,
+		`{"mode":"removeKeyMatches","propertyName1":"id","propertyName2":"id"}`:                `[{"id":3,"n":"Citra"}]`,
+	} {
+		if own := (sameResult{"n8n-nodes-base.merge", 1, parameters, []string{people, words}, []string{want}}).run(t); len(own.Unsupported) > 0 {
+			t.Errorf("%s: issues = %+v, want none", parameters, own.Unsupported)
+		}
 	}
 
 	longer := `[{"b":1},{"b":2},{"b":3}]`
@@ -257,6 +290,11 @@ func TestAnExportedMergeIsOneN8nRuns(t *testing.T) {
 				"mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "id"}, map[string]any{"field1": "k", "field2": "k"}}}}},
 		"by position": {map[string]any{"mode": "combineByPosition", "includeUnpaired": true},
 			map[string]any{"mode": "combine", "combineBy": "combineByPosition", "options": map[string]any{"includeUnpaired": true}}},
+		"by other rules": {map[string]any{"mode": "combineByFields", "fieldsToMatch": "id", "secondFieldsToMatch": "nr", "fuzzyCompare": true, "multipleMatches": "first",
+			"clash": "first", "skipEmpty": true},
+			map[string]any{"mode": "combine", "combineBy": "combineByFields", "advanced": true, "mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "nr"}}},
+				"options": map[string]any{"fuzzyCompare": true, "multipleMatches": "first",
+					"clashHandling": map[string]any{"values": map[string]any{"resolveClash": "preferInput1", "overrideEmpty": true, "mergeMode": "shallowMerge"}}}}},
 		"a branch": {map[string]any{"mode": "chooseBranch", "chooseBranch": 2.0},
 			map[string]any{"mode": "chooseBranch", "useDataOfInput": 2.0, "options": map[string]any{}}},
 	} {
@@ -315,9 +353,8 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 		"item lists":                {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"b,a","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
 		"as an expression names it": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"$json.a, $json.b","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
 		"one list":                  {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","options":{}}`, []string{items}, []string{`[{"q":1},{"q":2}]`}},
-		// n8n takes the list out of body as well, and here it stays there.
 		"beside a namesake": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","include":"allOtherFields","options":{}}`,
-			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{"rows":[{"q":1}]},"body.rows":{"q":1},"rows":"kept"}]`}},
+			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{},"body.rows":{"q":1},"rows":"kept"}]`}},
 		"inside a field": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","options":{}}`,
 			[]string{`[{"body":{"rows":[{"q":1}]}}]`}, []string{`[{"q":1}]`}},
 		// Beside other fields an object stays under the name of its list, so that
@@ -330,8 +367,8 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			own := test.run(t)
-			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == "fieldToSplitOut"; named != (name == "inside a field") {
-				t.Errorf("issues = %+v, want one for a list inside another field, whose values have another name here", own.Unsupported)
+			if len(own.Unsupported) > 0 {
+				t.Errorf("issues = %+v, want none", own.Unsupported)
 			}
 		})
 	}
@@ -341,11 +378,9 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 func TestSummarizeSettingsWithoutAnEqualAreNamed(t *testing.T) {
 	t.Parallel()
 	for field, parameters := range map[string]string{
-		"options.outputFormat":                     `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"outputFormat":"singleItem"}}`,
-		"options.skipEmptySplitFields":             `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"skipEmptySplitFields":true}}`,
-		"fieldsToSummarize.values[1].includeEmpty": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":true}]},"options":{}}`,
-		"": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":false}]},"fieldsToSplitBy":"g",
-		  "options":{"outputFormat":"separateItems","skipEmptySplitFields":false,"continueIfFieldNotFound":true}}`,
+		"options.disableDotNotation": `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"a, b.c","options":{"disableDotNotation":true}}`,
+		"": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v.w","includeEmpty":true}]},"fieldsToSplitBy":"g",
+		  "options":{"outputFormat":"singleItem","skipEmptySplitFields":true,"continueIfFieldNotFound":true}}`,
 	} {
 		for _, nodeType := range []string{"n8n-nodes-base.summarize", "n8n-nodes-base.itemLists"} {
 			version := 1.0
@@ -368,9 +403,11 @@ func TestImportNamesTheExpressionsThatCannotRun(t *testing.T) {
 		`={{ $json.a.replace(/a(?=b)/g, 'b') }}`: n8n.SeverityBlocking,
 		`={{ new URL($json.a).hostname }}`:       n8n.SeverityBlocking,
 		`={{ [1].map(x => { x++ }) }}`:           n8n.SeverityBlocking,
-		`=Hi {{ $json.a.toTitleCase() }}`:        n8n.SeverityBlocking,
-		`={{ $jmespath($json, 'a') }}`:           n8n.SeverityBlocking,
-		`={{ $json.a || $prevNode.name }}`:       n8n.SeverityLossy,
+		`=Hi {{ $json.a.localeCompare('b') }}`:   n8n.SeverityBlocking,
+		`={{ $evaluateExpression($json.a) }}`:    n8n.SeverityBlocking,
+		`={{ $json.a || $secrets.name }}`:        n8n.SeverityLossy,
+		`=Hi {{ $json.a.toTitleCase() }}`:        "",
+		`={{ $jmespath($json, 'a') }}`:           "",
 		`={{ $json.a.toUpperCase() }}`:           "",
 		`={{ $now.minus(1, 'day').toISO() }}`:    "",
 		`={{ $json.a.replace(/a/g, 'b') }}`:      "",
@@ -409,24 +446,6 @@ func TestImportNamesTheExpressionsThatCannotRun(t *testing.T) {
 	}
 }
 
-// n8n moves a file into a field as base64 text, and here the field holds an
-// object with that text in it.
-func TestFileMovedAsBase64SaysWhereTheTextIs(t *testing.T) {
-	t.Parallel()
-	for parameters, field := range map[string]string{
-		`{"operation":"binaryToPropery","options":{}}`:                         "data",
-		`{"operation":"binaryToPropery","destinationKey":"file","options":{}}`: "file",
-	} {
-		imported, own := importOne(t, "n8n-nodes-base.extractFromFile", 1, parameters)
-		if imported.Parameters["destinationKey"] != field {
-			t.Errorf("destinationKey = %v, want %s", imported.Parameters["destinationKey"], field)
-		}
-		if len(own.Unsupported) != 1 || !strings.Contains(own.Unsupported[0].Reason, "$json."+field+".dataBase64") {
-			t.Errorf("issues = %+v, want one that names $json.%s.dataBase64", own.Unsupported, field)
-		}
-	}
-}
-
 // Where the item is another one here and nothing else tells, the report does.
 func TestImportNamesWhatComesOutInAnotherShape(t *testing.T) {
 	t.Parallel()
@@ -441,7 +460,7 @@ func TestImportNamesWhatComesOutInAnotherShape(t *testing.T) {
 		"http file":                  {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"file"}}}}`, "options.response.responseFormat"},
 		"http file, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"file","options":{}}`, "responseFormat"},
 		"http text, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"string","dataPropertyName":"q","options":{}}`, "dataPropertyName"},
-		"time between":               {"n8n-nodes-base.dateTime", 2, `{"operation":"getTimeBetweenDates","startDate":"2026-01-01","endDate":"2026-01-02","options":{}}`, "units"},
+		"time between":               {"n8n-nodes-base.dateTime", 2, `{"operation":"getTimeBetweenDates","startDate":"2026-01-01","endDate":"2026-01-02","options":{}}`, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

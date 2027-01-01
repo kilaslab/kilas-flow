@@ -123,6 +123,10 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 		"file": {mcpPathValue, "pass the n8n workflow inline as document"},
 		"dir":  {mcpPathValue, "import one workflow per call, inline as document"},
 	},
+	"workflow import-all": {
+		"file": {mcpPathValue, "pass the n8n workflows inline as document, a list"},
+		"dir":  {mcpPathValue, "pass the n8n workflows inline as document, a list"},
+	},
 	"workflow update":   {"file": {mcpPathValue, "pass the workflow document inline as document"}},
 	"workflow validate": {"file": {mcpPathValue, "pass the workflow document inline as document"}},
 	"workflow convert":  {"file": {mcpPathValue, "pass the n8n JSON inline as document"}},
