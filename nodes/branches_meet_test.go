@@ -326,6 +326,20 @@ func TestAMergeGetsEveryBranchThatANodeBeforeItRanFor(t *testing.T) {
 	}
 }
 
+// Of several Merges that wait, the one that leads to the others runs first, also
+// over a step that leads to both.
+func TestAMergeWaitsForTheOneBeforeIt(t *testing.T) {
+	bench := newMeeting(t)
+	runs := bench.run(bench.graph("start>numbers", "numbers>merge1.input1", "numbers>a", "a>merge1.input2", "merge1>b", "b>c", "b>merge2.input1",
+		"numbers>merge2.input2", "merge2>c", "c>x", "numbers>x", "x>merge.input1", "numbers>merge.input2", "merge>end"), 1.0)
+	if got, want := ran(runs), "start numbers a x merge1 b c x merge2 c x merge end"; got != want {
+		t.Errorf("ran %s, want %s", got, want)
+	}
+	if got, want := outputs(runs, "merge2", 0), "[1:b 1:a>b 1]"; got != want {
+		t.Errorf("the second Merge put out %s, want %s", got, want)
+	}
+}
+
 // Switched off, a Merge passes its first input on, as every node does.
 func TestBranchesMeetInAMergeThatIsSwitchedOff(t *testing.T) {
 	bench := newMeeting(t)

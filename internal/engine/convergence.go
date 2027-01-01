@@ -444,6 +444,7 @@ func (graph preparedGraph) upstream(waiting []string, chosen string) string {
 	for _, nodeID := range waiting {
 		among[nodeID] = true
 	}
+	delete(among, chosen)
 	seen := map[string]bool{chosen: true}
 	queue := []string{chosen}
 	for len(queue) > 0 {
@@ -460,7 +461,10 @@ func (graph preparedGraph) upstream(waiting []string, chosen string) string {
 			}
 			seen[source] = true
 			if among[source] {
-				chosen, queue = source, []string{source}
+				// From here the way begins anew: what was passed beside it may lead to
+				// this one too.
+				chosen, queue, seen = source, []string{source}, map[string]bool{source: true}
+				delete(among, source)
 				break
 			}
 			queue = append(queue, source)
