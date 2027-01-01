@@ -16,15 +16,17 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 )
 
-// Prefix is where every tenant's API is served.
-const Prefix = "/endpoints"
+// Prefix is where every tenant's API is served on the instance.
+const Prefix = endpointaddr.Prefix
 
 // Pipeline serves a request already matched to a binding. *webhook.Handler is
 // the implementation; the interface keeps this package free of it.
@@ -51,6 +53,12 @@ type Router struct {
 	fast      fastRoutes
 	// follows is whether the routes in fast are dropped when one changes.
 	follows bool
+	// address is the API host, if the instance has one, and the hosts
+	// workspaces named for themselves.
+	address endpointaddr.Address
+	// hostHandles is the handle of each workspace served at a host, tenant to
+	// handle: a handle never changes once minted, so the first answer is kept.
+	hostHandles sync.Map
 }
 
 // NewRouter builds the router. cors may be nil, in which case a preflight is
@@ -65,6 +73,28 @@ func (router *Router) WithLogger(logger *slog.Logger) *Router {
 		router.logger = logger
 	}
 	return router
+}
+
+// WithAddress serves each workspace that has a host at that host's root, the
+// API host's workspace among them, beside /endpoints/<handle>, and names the
+// host in its published reference.
+func (router *Router) WithAddress(address endpointaddr.Address) *Router {
+	router.address = address
+	return router
+}
+
+// hostHandle is the handle of a workspace served at a host.
+func (router *Router) hostHandle(ctx context.Context, tenantID string) (string, error) {
+	if cached, ok := router.hostHandles.Load(tenantID); ok {
+		return cached.(string), nil
+	}
+	handle, err := router.store.EndpointHandle(ctx, repository.TenantScope{ID: tenantID})
+	if err != nil {
+		return "", err
+	}
+	handle = strings.ToLower(handle)
+	router.hostHandles.Store(tenantID, handle)
+	return handle, nil
 }
 
 // WithPublicDocs serves /endpoints/<handle>/openapi.json and
@@ -95,8 +125,13 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusServiceUnavailable, "API endpoints are not available on this instance.")
 		return
 	}
+	hostTenant, onHost, err := router.address.Tenant(r)
+	if err != nil {
+		router.refuse(w, err, "read the workspace hosts")
+		return
+	}
 	rest, found := strings.CutPrefix(r.URL.EscapedPath(), Prefix+"/")
-	if !found {
+	if !onHost && !found {
 		problem(w, http.StatusNotFound, "No endpoint answers this path.")
 		return
 	}
@@ -120,7 +155,20 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	r = r.WithContext(unstopped)
 
-	handle, path, _ := strings.Cut(rest, "/")
+	var handle, path string
+	if onHost {
+		// The host serves one workspace at its root: the whole path is the
+		// endpoint's, and the handle is that workspace's own, so no path on
+		// it reaches another workspace.
+		minted, err := router.hostHandle(r.Context(), hostTenant)
+		if err != nil {
+			router.refuse(w, err, "read the host's endpoint handle")
+			return
+		}
+		handle, path = minted, strings.TrimPrefix(r.URL.EscapedPath(), "/")
+	} else {
+		handle, path, _ = strings.Cut(rest, "/")
+	}
 	method := strings.ToUpper(r.Method)
 	lookup := method
 	if method == http.MethodHead {

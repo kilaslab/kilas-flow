@@ -113,7 +113,7 @@ func (executor *SidecarExecutor) Execute(ctx context.Context, ir workflow.IRNode
 			// Attachments are refused rather than dropped: a package that gets
 			// an item without the file it was told about would send something
 			// the user did not write.
-			return nil, fmt.Errorf("node %q: item %d carries a binary attachment, which the JavaScript sidecar does not support", ir.Name, index)
+			return nil, fmt.Errorf("node %q: item %d carries a binary attachment, which the JavaScript sidecar does not support", ir.Name, request.ItemOffset+index)
 		}
 		json := item.JSON
 		if json == nil {

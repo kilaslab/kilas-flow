@@ -329,7 +329,7 @@ func (executor *DatabaseExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	}
 
 	if everyItemExecutes(perItem) {
-		out, err := executor.runExecuteBatch(ctx, ir, connection, perItem)
+		out, err := executor.runExecuteBatch(ctx, ir, connection, perItem, request.ItemOffset)
 		if err != nil {
 			return nil, err
 		}
@@ -378,14 +378,14 @@ func everyItemExecutes(resolved []map[string]any) bool {
 // a maximum that varied per item inside a shared transaction would be a
 // fiction. The first item is the honest choice because it is the one whose
 // values an author reading the node would expect to apply.
-func (executor *DatabaseExecutor) runExecuteBatch(ctx context.Context, ir workflow.IRNode, connection *sqlnode.Connection, resolved []map[string]any) ([]workflow.Item, error) {
+func (executor *DatabaseExecutor) runExecuteBatch(ctx context.Context, ir workflow.IRNode, connection *sqlnode.Connection, resolved []map[string]any, itemOffset int) ([]workflow.Item, error) {
 	limits, clamped := executor.limitsFor(resolved[0])
 
 	statements := make([]sqlnode.Statement, 0, len(resolved))
 	for index, parameters := range resolved {
 		bound, err := boundParameters(parameters["parameters"], executor.driver)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, itemOffset+index+1, err)
 		}
 		statements = append(statements, sqlnode.Statement{
 			SQL:        textValue(parameters["executeStatement"], ""),
