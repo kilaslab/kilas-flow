@@ -22,7 +22,7 @@ func TestAStepThatKeepsItsEmptyItemExportsAsAlwaysOutputData(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := exported.Workflow.Nodes[0].AlwaysOutputData; got != before {
+		if got := exported.Document.Nodes[0].AlwaysOutputData; got != before {
 			t.Errorf("alwaysOutputData = %v, want %v", got, before)
 		}
 	}
