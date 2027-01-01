@@ -14,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -67,15 +68,23 @@ func calendarShownFor(operations ...string) []node.VisibilityCondition {
 	return conditions
 }
 
-// calendarLocator is n8n's "which calendar" locator. The list mode has no
-// loader here, so a calendar is named by ID; "primary" is the signed-in
-// account's own calendar.
+// calendarLocator is n8n's "which calendar" locator: one of the account's
+// calendars, or an ID; "primary" is the signed-in account's own calendar.
 func calendarLocator(key string) node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: key, Label: "Calendar", Kind: node.PropertyResourceLocator, Required: true,
 		Default:     map[string]any{"__rl": true, "mode": "id", "value": "primary"},
 		Description: "The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own.",
 		Modes: []node.PropertyMode{
+			{
+				Name: "list", Label: "From list", Kind: node.PropertyOptions, Placeholder: "Choose…",
+				LoadOptions: &node.OptionsLoader{
+					Source: property.LoaderHTTP, Method: http.MethodGet,
+					Endpoint:  googleCalendarAPIBase + "/users/me/calendarList?maxResults=250",
+					ItemsPath: "items", LabelTemplate: "{{ summary }}", ValueField: "id",
+					CredentialType: GoogleCalendarCredentialType,
+				},
+			},
 			{Name: "id", Label: "By ID", Kind: node.PropertyString, Placeholder: "primary or name@example.com"},
 		},
 	}
@@ -157,7 +166,7 @@ func googleCalendarNode() node.Definition {
 		Type:        GoogleCalendarNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Google Calendar",
-		Description: "Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability. Calendars are named by ID.",
+		Description: "Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability.",
 		Category:    "Productivity",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "builtin:calendar-days"},

@@ -19,7 +19,9 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -921,6 +923,27 @@ func TestGoogleCalendarTriggerReportsEventsThatStartedOrEndedInTheWindow(t *test
 		items, _ := pollCalendar(t, fake, map[string]any{"calendarId": "primary", "triggerOn": event}, string(baseline), start.Add(time.Minute))
 		if got := idsOf(items); len(got) != 1 || got[0] != want {
 			t.Errorf("%s = %v, want %s", event, got, want)
+		}
+	}
+}
+
+// A shared calendar's ID is long and hidden in Google's settings, and a workflow
+// from n8n names its calendar in the list's mode.
+func TestACalendarIsChosenFromAList(t *testing.T) {
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	for nodeType, key := range map[string]string{
+		nodes.GoogleCalendarNodeType: "calendar", nodes.GoogleCalendarTriggerNodeType: "calendarId", nodes.GoogleCalendarToolNodeType: "calendar",
+	} {
+		definition, found := registry.Get(nodeType, workflow.V(1))
+		if !found {
+			t.Fatalf("%s is not registered", nodeType)
+		}
+		calendar := property.Find(definition.Parameters, key)
+		if calendar == nil || len(calendar.Modes) != 2 || calendar.Modes[0].Name != "list" || calendar.Modes[0].LoadOptions == nil || calendar.Modes[1].Name != "id" {
+			t.Errorf("%s: %s = %+v, want a list and an ID", nodeType, key, calendar)
 		}
 	}
 }

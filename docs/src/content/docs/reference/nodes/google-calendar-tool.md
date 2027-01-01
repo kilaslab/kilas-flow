@@ -26,7 +26,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
 | Resource<br />`resource` | options, default `event`<br />One of `event` or `calendar`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll`, `update` or `availability`. |
-| Calendar<br />`calendar` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Mode: `id`. |
+| Calendar<br />`calendar` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `list` and `id`. |
 | Event ID<br />`eventId` | string, required |
 | Start<br />`start` | dateTime, required<br />When the event starts. A time without an offset is read in the workflow's time zone. |
 | End<br />`end` | dateTime, required<br />When the event ends. |
