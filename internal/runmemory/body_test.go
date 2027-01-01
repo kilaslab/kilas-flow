@@ -170,6 +170,76 @@ func TestAWorkspaceOverItsPartHoldsUpNobody(t *testing.T) {
 	pool.idle(t)
 }
 
+// Of a workspace's bodies, smaller ones go ahead of one that waits, but never have
+// more than a quarter of its part together: with a smaller one always at hand, the
+// older one would never find room. Another workspace waits for none of them.
+func TestSmallerBodiesLeaveRoomForOlderOnes(t *testing.T) {
+	waitFor(t, 10*time.Second, time.Hour)
+	for name, test := range map[string]struct {
+		take func(*Body, int64) error
+		unit int64
+	}{
+		"arriving": {func(body *Body, bytes int64) error { return body.Arrive(t.Context(), bytes) }, mb / 4},
+		"reading":  {func(body *Body, bytes int64) error { return body.Read(t.Context(), bytes) }, mb},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The workspace may hold 30 units.
+			pool := New(160*mb, false)
+			waiting := func() int {
+				pool.mu.Lock()
+				defer pool.mu.Unlock()
+				return len(pool.bodies.waiting)
+			}
+			send := func(tenant string, units int64) (*Body, chan error) {
+				before, body, answered := waiting(), pool.Body(tenant, nil), make(chan error, 1)
+				go func() { answered <- test.take(body, units*test.unit) }()
+				for waiting() == before && len(answered) == 0 {
+					time.Sleep(time.Millisecond)
+				}
+				return body, answered
+			}
+			had := func(what string, answered chan error) {
+				t.Helper()
+				select {
+				case err := <-answered:
+					if err != nil {
+						t.Errorf("%s got %v", what, err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatalf("%s had no turn", what)
+				}
+			}
+			first, answered := send("one", 20)
+			had("the first body", answered)
+			older, olderAnswered := send("one", 12)
+			large, largeAnswered := send("one", 10)
+			small, answered := send("one", 5)
+			had("a small body", answered)
+			next, nextAnswered := send("one", 5)
+			other, answered := send("other", 10)
+			had("another workspace's body", answered)
+			if len(olderAnswered) > 0 || len(largeAnswered) > 0 || len(nextAnswered) > 0 {
+				t.Errorf("turns: the older body %t, one a little smaller %t, a second small one %t, want none",
+					len(olderAnswered) > 0, len(largeAnswered) > 0, len(nextAnswered) > 0)
+			}
+			small.Close()
+			had("the next small body", nextAnswered)
+			first.Close()
+			had("the older body", olderAnswered)
+			had("the one a little smaller", largeAnswered)
+			for _, body := range []*Body{older, large, next, other} {
+				body.Close()
+			}
+			for at := range places {
+				if len(pool.bodies.tenants[at]) > 0 || len(pool.bodies.ahead[at]) > 0 {
+					t.Errorf("left behind: %v, of which went ahead %v", pool.bodies.tenants[at], pool.bodies.ahead[at])
+				}
+			}
+			pool.idle(t)
+		})
+	}
+}
+
 // What a body holds is the run's once that has started, which is not asked again
 // for as much. It starts when there is room for its steps too.
 func TestARunHasWhatItsBodyHad(t *testing.T) {

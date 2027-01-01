@@ -1,0 +1,9 @@
+# Known faults in our dependencies that stay for now. `make known-faults` leaves them out
+# until their date, and fails again after it.
+#
+# Each needs the reason why it can wait: what of it is reachable here, and what guards that.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-02-01
+# reason = "..."
