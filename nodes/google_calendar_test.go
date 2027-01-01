@@ -224,6 +224,34 @@ func TestGoogleCalendarCreatesAnAllDayRepeatingEvent(t *testing.T) {
 	}
 }
 
+// An end date is the last day that a repeating event is on: its rule ends on a
+// day when the event has days, and at the end of that day when it has times.
+func TestGoogleCalendarRepeatsUntilTheEndOfADay(t *testing.T) {
+	for name, test := range map[string]struct {
+		fields map[string]any
+		want   string
+	}{
+		"all day":        {map[string]any{"allday": "yes", "repeatUntil": "2027-01-26"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126"},
+		"all day, time":  {map[string]any{"allday": "yes", "repeatUntil": "2027-01-26T00:00:00"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126"},
+		"a day":          {map[string]any{"repeatUntil": "2027-01-26"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126T165959Z"},
+		"a day and time": {map[string]any{"repeatUntil": "2027-01-26T12:00:00"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126T050000Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeCalendar(t)
+			fake.on("POST /calendar/v3/calendars/primary/events", echoEvent("evt"))
+			test.fields["repeatFrecuency"] = "weekly"
+			if _, err := runCalendar(t, fake, "Asia/Jakarta", map[string]any{
+				"operation": "create", "calendar": "primary", "start": "2027-01-05T10:00:00", "end": "2027-01-05T11:00:00", "additionalFields": test.fields,
+			}); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if got := fake.recorded()[0].Body["recurrence"].([]any)[0]; got != test.want {
+				t.Errorf("recurrence = %v, want %s", got, test.want)
+			}
+		})
+	}
+}
+
 func TestGoogleCalendarRefusesAnUnreadableTimeAndAnUnknownZone(t *testing.T) {
 	fake := newFakeCalendar(t)
 	_, err := runCalendar(t, fake, "", map[string]any{"operation": "create", "calendar": "primary", "start": "next tuesday", "end": "2026-12-24"})

@@ -477,7 +477,7 @@ func eventTime(raw any, allDay bool, location *time.Location, zoneName string) (
 // eventBody writes the event fields a collection holds into body, and returns
 // the query parameters they ask for: a conference needs conferenceDataVersion=1
 // on the call, and Send Updates and Max Attendees are query parameters.
-func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, location *time.Location, creating bool) (url.Values, error) {
+func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, location *time.Location, allDay, creating bool) (url.Values, error) {
 	query := url.Values{}
 	for _, key := range []string{"summary", "description", "location", "visibility"} {
 		if value := textValue(fields[key], ""); value != "" {
@@ -514,7 +514,7 @@ func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, lo
 	if attendees := calendarAttendees(fields["attendees"]); len(attendees) > 0 {
 		body["attendees"] = attendees
 	}
-	recurrence, err := calendarRecurrence(fields, location)
+	recurrence, err := calendarRecurrence(fields, location, allDay)
 	if err != nil {
 		return nil, run.errorf("%v", err)
 	}
@@ -577,7 +577,7 @@ func calendarAttendees(raw any) []any {
 
 // calendarRecurrence is the event's RRULE: the rule as written, or one built
 // from the repeat fields.
-func calendarRecurrence(fields map[string]any, location *time.Location) (string, error) {
+func calendarRecurrence(fields map[string]any, location *time.Location, allDay bool) (string, error) {
 	if rule := strings.TrimSpace(textValue(fields["rrule"], "")); rule != "" {
 		if !strings.HasPrefix(strings.ToUpper(rule), "RRULE:") {
 			rule = "RRULE:" + rule
@@ -608,7 +608,15 @@ func calendarRecurrence(fields map[string]any, location *time.Location) (string,
 	if count > 0 {
 		rule += ";COUNT=" + strconv.Itoa(count)
 	}
-	if hasUntil {
+	if hasUntil && allDay {
+		// The rule of an event that has days for its start ends on a day too.
+		rule += ";UNTIL=" + until.In(location).Format("20060102")
+	} else if hasUntil {
+		if isPlainDate(fields["repeatUntil"]) {
+			// A day without a time is the last one that the event is on, and not
+			// the moment that the day begins.
+			until = until.AddDate(0, 0, 1).Add(-time.Second)
+		}
 		rule += ";UNTIL=" + until.UTC().Format("20060102T150405Z")
 	}
 	return rule, nil
@@ -655,7 +663,7 @@ func (run *calendarRun) create(calendarID string) ([]workflow.Item, error) {
 	if allDay {
 		body["end"] = allDayEnd(body["start"], body["end"])
 	}
-	query, err := run.eventBody(fields, body, location, true)
+	query, err := run.eventBody(fields, body, location, allDay, true)
 	if err != nil {
 		return nil, err
 	}
@@ -676,6 +684,12 @@ func allDayEnd(start, end any) map[string]any {
 		endDate = nextDay(startDate)
 	}
 	return map[string]any{"date": endDate}
+}
+
+// isPlainDate is true for a day written without a time.
+func isPlainDate(raw any) bool {
+	_, err := time.Parse("2006-01-02", strings.TrimSpace(textValue(raw, "")))
+	return err == nil
 }
 
 func nextDay(date string) string {
@@ -936,7 +950,7 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 			value["date"] = nil
 		}
 	}
-	query, err := run.eventBody(fields, body, location, false)
+	query, err := run.eventBody(fields, body, location, allDay, false)
 	if err != nil {
 		return nil, err
 	}
