@@ -283,7 +283,8 @@ func (fake *fakeAirtable) list(table *fakeTable, query url.Values) (int, any) {
 
 // refuseWrite applies Airtable's limits on a write's records: ten at most, and
 // a field holding "BAD" is a value the column refuses, which fails the whole
-// request as Airtable does.
+// request as Airtable does. A column whose name starts with Text takes text
+// only, and one that starts with List a list.
 func refuseWrite(records []map[string]any) (int, any, bool) {
 	if len(records) > 10 {
 		return http.StatusUnprocessableEntity, airtableRefusal("INVALID_RECORDS", "You may only send up to 10 records"), true
@@ -291,7 +292,9 @@ func refuseWrite(records []map[string]any) (int, any, bool) {
 	for _, record := range records {
 		fields, _ := record["fields"].(map[string]any)
 		for name, value := range fields {
-			if value == "BAD" {
+			_, isText := value.(string)
+			_, isList := value.([]any)
+			if value == "BAD" || (strings.HasPrefix(name, "Text") && !isText) || (strings.HasPrefix(name, "List") && !isList) {
 				return http.StatusUnprocessableEntity, airtableRefusal("INVALID_VALUE_FOR_COLUMN",
 					fmt.Sprintf("Field %q cannot accept the provided value", name)), true
 			}

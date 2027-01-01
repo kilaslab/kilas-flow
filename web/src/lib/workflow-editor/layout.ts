@@ -19,6 +19,8 @@ export const DEFAULT_MARGIN_Y = 48;
  * tile that is selected (document.ts, SLOT_ROW).
  */
 export const DEFAULT_ATTACHMENT_GAP = 128;
+/** From one attached tile to the next, at least: the band its name is written in (`w-32`), and a little air. */
+const NAME_PITCH = 136;
 /** Clearance put between two tiles the layout left on top of each other. */
 const OVERLAP_GAP = 32;
 
@@ -153,7 +155,7 @@ export function layoutGraph(
 			if (placedClusters.has(child)) continue;
 			placedClusters.add(child);
 			positions.set(child, { x, y });
-			x += sizeOf(child).width + nodeSep;
+			x += Math.max(sizeOf(child).width + nodeSep, NAME_PITCH);
 		}
 		for (const child of attachedTo.get(rootID) ?? []) placeCluster(child);
 	};

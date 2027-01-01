@@ -40,7 +40,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Include done tasks<br />`additionalFields.showCompleted` | boolean, default `true`<br />Get many: list the tasks marked done. |
 | Include hidden tasks<br />`additionalFields.showHidden` | boolean, default `false`<br />Get many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
 | Include deleted tasks<br />`additionalFields.showDeleted` | boolean, default `false`<br />Get many: list the tasks marked deleted. |
-| Due on or after<br />`additionalFields.dueMin` | dateTime<br />Get many: the earliest due date listed. |
+| Due on or after<br />`additionalFields.dueMin` | dateTime<br />Get many: the earliest due date listed. Give a day without a time, or `{{ $today }}`. |
 | Due before<br />`additionalFields.dueMax` | dateTime<br />Get many: list only tasks due before this. |
 | Done on or after<br />`additionalFields.completedMin` | dateTime<br />Get many: the earliest completion listed. |
 | Done before<br />`additionalFields.completedMax` | dateTime<br />Get many: list only tasks done before this. |

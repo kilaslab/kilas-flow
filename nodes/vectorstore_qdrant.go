@@ -111,6 +111,7 @@ func vectorStoreQdrantNode() node.Definition {
 				Description: fmt.Sprintf("How many documents a search returns, from 1 to %d.", MaxVectorTopK),
 			},
 			useRerankerProperty("Limit"),
+			vectorResultsProperty(),
 			{Key: "toolName", Label: "Tool name", Kind: node.PropertyString},
 			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}},
 			{

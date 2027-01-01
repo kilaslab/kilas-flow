@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"mime"
 	"net/http"
 	"net/mail"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +41,10 @@ const (
 	// gmailAttachmentPrefix is n8n's default binary property prefix for a
 	// downloaded attachment (attachment_0, attachment_1, …).
 	gmailAttachmentPrefix = "attachment_"
+	// gmailDeleteScope is the only scope of Gmail's that deletes mail for good,
+	// past the trash. A credential does not ask for it by itself: it is all that
+	// an account can do with its mail.
+	gmailDeleteScope = "https://mail.google.com/"
 )
 
 // gmailMessageID is the message (or draft) the operation acts on: the
@@ -68,18 +74,12 @@ func gmailOptions(ir workflow.IRNode) map[string]any {
 }
 
 // gmailLimit is how many results a Get Many collects.
-func gmailLimit(ir workflow.IRNode) int {
+func gmailLimit(ir workflow.IRNode) (int, error) {
 	if boolValue(ir.Parameters["returnAll"]) {
-		return gmailMaxListed
+		return gmailMaxListed, nil
 	}
-	limit := int(numberValue(ir.Parameters["limit"]))
-	if _, present := ir.Parameters["limit"]; !present || limit <= 0 {
-		limit = gmailDefaultLimit
-	}
-	if limit > gmailMaxListed {
-		limit = gmailMaxListed
-	}
-	return limit
+	limit, err := googleLimit(ir, gmailDefaultLimit)
+	return min(limit, gmailMaxListed), err
 }
 
 // gmailListParams builds a messages or threads list request from the
@@ -141,27 +141,44 @@ func gmailFilterLabels(filters map[string]any) (ids, names []string) {
 
 // gmailFilterTime reads n8n's receivedAfter/receivedBefore (a date or a
 // date-time) as the epoch seconds Gmail's after:/before: terms take.
-func gmailFilterTime(raw any, location *time.Location) (int64, bool) {
+func gmailFilterTime(raw any, location *time.Location) (seconds int64, set bool, err error) {
 	text := strings.TrimSpace(textValue(raw, ""))
-	if text == "" {
-		return 0, false
-	}
 	if seconds, err := strconv.ParseInt(text, 10, 64); err == nil {
 		if seconds > 1e12 {
 			seconds /= 1000
 		}
-		return seconds, true
+		return seconds, true, nil
 	}
-	if parsed, set, err := parseGoogleTime(text, location); err == nil && set {
-		return parsed.Unix(), true
+	// As Gmail's own search box writes a day.
+	if day, err := time.ParseInLocation("2006/1/2", text, location); err == nil {
+		return day.Unix(), true, nil
 	}
-	return 0, false
+	parsed, set, err := parseGoogleTime(text, location)
+	if err != nil || !set {
+		return 0, false, err
+	}
+	return parsed.Unix(), true, nil
+}
+
+// checkGmailFilterTimes refuses a date that cannot be read. Left out, as it is
+// in a search, it would let all mail through to the steps that follow.
+func checkGmailFilterTimes(ir workflow.IRNode) error {
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	for _, filter := range []struct{ key, label string }{{"receivedAfter", "Received after"}, {"receivedBefore", "Received before"}} {
+		if _, _, err := gmailFilterTime(filters[filter.key], time.UTC); err != nil {
+			return fmt.Errorf("node %q: %s: %w", ir.Name, filter.label, err)
+		}
+	}
+	return nil
 }
 
 // collect pages through a Gmail list endpoint and returns up to the node's
 // limit of entries under key.
 func (executor *GmailExecutor) collect(ctx context.Context, ir workflow.IRNode, request engine.Request, path string, params url.Values, key string) ([]map[string]any, error) {
-	limit := gmailLimit(ir)
+	limit, err := gmailLimit(ir)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]map[string]any, 0)
 	pageToken := ""
 	for len(out) < limit {
@@ -211,10 +228,7 @@ func (executor *GmailExecutor) fetchRawMessage(ctx context.Context, ir workflow.
 // messageItem is one message as an output item: simplified or Gmail's own
 // shape, with its attachments as binary properties when the options ask.
 func (executor *GmailExecutor) messageItem(ctx context.Context, ir workflow.IRNode, request engine.Request, raw map[string]any, item workflow.Item) (workflow.Item, error) {
-	out := workflow.Item{JSON: raw, Paired: item.Paired}
-	if gmailSimple(ir.Parameters) {
-		out.JSON = simplifyGmailMessage(raw)
-	}
+	out := workflow.Item{JSON: shapeGmailMessage(raw, ir.Parameters), Paired: item.Paired}
 	options := gmailOptions(ir)
 	if !boolValue(options["downloadAttachments"]) {
 		return out, nil
@@ -343,12 +357,14 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	var out bytes.Buffer
 	out.Grow(attachmentsText(outgoing.attachments))
 	write := func(format string, arguments ...any) {
-		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
+		_, _ = out.WriteString(foldMailHeader(fmt.Sprintf(format, arguments...)) + "\r\n")
 	}
 	if outgoing.from != "" {
 		write("From: %s", gmailEncodeAddresses(outgoing.from))
 	}
-	write("To: %s", gmailEncodeAddresses(outgoing.to))
+	if outgoing.to != "" {
+		write("To: %s", gmailEncodeAddresses(outgoing.to))
+	}
 	if outgoing.cc != "" {
 		write("Cc: %s", gmailEncodeAddresses(outgoing.cc))
 	}
@@ -371,6 +387,14 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	contentType := "text/plain"
 	if outgoing.html {
 		contentType = "text/html"
+	}
+	if len(outgoing.attachments) == 0 && longestLine(outgoing.body) > mailLineLimit {
+		// HTML often is one long line, which a mail may not hold.
+		write("Content-Type: %s; charset=utf-8", contentType)
+		write("Content-Transfer-Encoding: base64")
+		write("")
+		err := writeBase64(&out, []byte(outgoing.body))
+		return out.Bytes(), err
 	}
 	if len(outgoing.attachments) == 0 {
 		// Gmail's API takes the 8-bit body as written.
@@ -404,6 +428,46 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	}
 	write("--%s--", boundary)
 	return out.Bytes(), nil
+}
+
+// mailLineLimit is how long a line of a mail may be (RFC 5322, 2.1.1).
+const mailLineLimit = 998
+
+// longestLine is how many bytes the longest line of a text has.
+func longestLine(text string) int {
+	longest := 0
+	for line := range strings.Lines(text) {
+		longest = max(longest, len(line))
+	}
+	return longest
+}
+
+// foldMailHeader breaks a header that is too long for one line, such as To with
+// many addresses, where it has a space or a comma. A reader joins it again.
+func foldMailHeader(header string) string {
+	const most = 900
+	if len(header) <= most {
+		return header
+	}
+	var out strings.Builder
+	start, candidate := 0, 0
+	for index := range len(header) {
+		if header[index] == ' ' {
+			candidate = index
+		} else if index > 0 && header[index-1] == ',' {
+			candidate = index
+		}
+		if index-start < most || candidate <= start {
+			continue
+		}
+		out.WriteString(header[start:candidate] + "\r\n")
+		if header[candidate] != ' ' {
+			out.WriteByte(' ')
+		}
+		start = candidate
+	}
+	out.WriteString(header[start:])
+	return out.String()
 }
 
 // gmailEncodeHeader leaves an ASCII value as it is and encodes any other as
@@ -459,9 +523,9 @@ func (executor *GmailExecutor) composeMail(ctx context.Context, ir workflow.IRNo
 		subject: subject,
 		body:    body,
 		html:    strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["emailType"], "")), "html"),
-		cc:      strings.TrimSpace(textValue(options["ccList"], "")),
-		bcc:     strings.TrimSpace(textValue(options["bccList"], "")),
-		replyTo: strings.TrimSpace(textValue(options["replyTo"], "")),
+		cc:      gmailAddressText(options["ccList"]),
+		bcc:     gmailAddressText(options["bccList"]),
+		replyTo: gmailAddressText(options["replyTo"]),
 	}
 	if alias := strings.TrimSpace(textValue(options["fromAlias"], "")); alias != "" {
 		outgoing.from = alias
@@ -483,6 +547,15 @@ func (executor *GmailExecutor) composeMail(ctx context.Context, ir workflow.IRNo
 	}
 	outgoing.attachments = attachments
 	return outgoing, nil
+}
+
+// gmailAddressText reads addresses as a header holds them: text as it is, and a
+// list, which an expression or a model may give, with commas.
+func gmailAddressText(raw any) string {
+	if list, isList := raw.([]any); isList {
+		return strings.Join(stringList(list), ", ")
+	}
+	return strings.TrimSpace(textValue(raw, ""))
 }
 
 // ownAddress is the mailbox's own address, from its Gmail profile.
@@ -611,6 +684,10 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 		copies = gmailWithout(gmailAddressList(textValue(headers["cc"], "")), own)
 	}
 	if len(recipients) == 0 {
+		// Mail that this mailbox sent to itself is answered to itself.
+		recipients = gmailAddressList(sender)
+	}
+	if len(recipients) == 0 {
 		return nil, fmt.Errorf("node %q: the message being answered names no sender to reply to", ir.Name)
 	}
 	subject := strings.TrimSpace(textValue(headers["subject"], ""))
@@ -627,7 +704,7 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 	}
 	if originalID := strings.TrimSpace(textValue(headers["message-id"], "")); originalID != "" {
 		outgoing.inReplyTo = originalID
-		outgoing.references = strings.Join(append(strings.Fields(textValue(headers["references"], "")), originalID), " ")
+		outgoing.references = gmailReferences(headers, originalID)
 	}
 	raw, err := outgoing.raw(ir)
 	if err != nil {
@@ -705,6 +782,11 @@ func gmailDedupe(addresses []string) []string {
 func gmailLabelIDs(raw any) []string {
 	switch typed := raw.(type) {
 	case string:
+		// A list that a model wrote into a text.
+		var list []any
+		if strings.HasPrefix(strings.TrimSpace(typed), "[") && json.Unmarshal([]byte(typed), &list) == nil {
+			return stringList(list)
+		}
 		return splitBinaryList(typed)
 	default:
 		return stringList(raw)
@@ -762,6 +844,10 @@ func (executor *GmailExecutor) remove(ctx context.Context, ir workflow.IRNode, i
 	}
 	path := gmailAPIRoot + "/users/me/" + collection + "/" + url.PathEscape(id)
 	if _, _, err := executor.google.do(ctx, request, ir, GmailCredentialType, http.MethodDelete, path, nil, nil); err != nil {
+		if (collection == "messages" || collection == "threads") && googleAPIStatus(err, http.StatusForbidden) {
+			return nil, fmt.Errorf("%w. Deleting mail for good needs the scope %s: add it to Scope in the credential and press Connect again, "+
+				"or put the mail in the trash, by adding the label TRASH", err, gmailDeleteScope)
+		}
 		return nil, err
 	}
 	return []workflow.Item{{JSON: map[string]any{"success": true}, Paired: item.Paired}}, nil
@@ -814,6 +900,9 @@ func (executor *GmailExecutor) getThread(ctx context.Context, ir workflow.IRNode
 }
 
 func (executor *GmailExecutor) listThreads(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+	if err := checkGmailFilterTimes(ir); err != nil {
+		return nil, err
+	}
 	listed, err := executor.collect(ctx, ir, request, "/users/me/threads", gmailListParams(ir, request), "threads")
 	if err != nil {
 		return nil, err
@@ -835,19 +924,26 @@ func (executor *GmailExecutor) listThreads(ctx context.Context, ir workflow.IRNo
 // in a thread.
 func (executor *GmailExecutor) createDraft(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	options := gmailOptions(ir)
-	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(options["sendTo"], "")))
+	to := gmailAddressText(ir.Parameters["to"])
+	if to == "" {
+		to = gmailAddressText(options["sendTo"])
+	}
 	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], ""))
 	body := textValue(ir.Parameters["message"], "")
 	outgoing, err := executor.composeMail(ctx, ir, item, request, to, subject, body)
 	if err != nil {
 		return nil, err
 	}
+	threadID := strings.TrimSpace(textValue(options["threadId"], ""))
+	if threadID != "" {
+		outgoing.inReplyTo, outgoing.references = executor.lastInThread(ctx, ir, request, threadID)
+	}
 	raw, err := outgoing.raw(ir)
 	if err != nil {
 		return nil, err
 	}
 	message := map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}
-	if threadID := strings.TrimSpace(textValue(options["threadId"], "")); threadID != "" {
+	if threadID != "" {
 		message["threadId"] = threadID
 	}
 	var payload map[string]any
@@ -855,6 +951,38 @@ func (executor *GmailExecutor) createDraft(ctx context.Context, ir workflow.IRNo
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
+}
+
+// lastInThread is what a mail names to answer the last message of a thread: its
+// Message-ID, and the references up to it. Gmail files a mail in a thread by
+// these headers as well as by the thread's ID, and the recipient's mail program
+// has only them. They are empty when the thread cannot be read: a credential
+// that may only write drafts still writes one.
+func (executor *GmailExecutor) lastInThread(ctx context.Context, ir workflow.IRNode, request engine.Request, threadID string) (inReplyTo, references string) {
+	query := url.Values{"format": {"metadata"}, "metadataHeaders": {"Message-ID", "References"}}
+	var thread struct {
+		Messages []map[string]any `json:"messages"`
+	}
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/threads/"+url.PathEscape(threadID), query, nil, &thread); err != nil {
+		return "", ""
+	}
+	for _, message := range thread.Messages {
+		if slices.Contains(stringList(message["labelIds"]), "DRAFT") {
+			continue
+		}
+		payload, _ := message["payload"].(map[string]any)
+		headers := gmailHeaderMap(payload)
+		if id := gmailUnfold(textValue(headers["message-id"], "")); id != "" {
+			inReplyTo, references = id, gmailReferences(headers, id)
+		}
+	}
+	return inReplyTo, references
+}
+
+// gmailReferences are the References of an answer to a message: those it has
+// itself, and its own ID.
+func gmailReferences(headers map[string]any, messageID string) string {
+	return strings.Join(append(strings.Fields(textValue(headers["references"], "")), messageID), " ")
 }
 
 func (executor *GmailExecutor) getDraft(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, draftID string) ([]workflow.Item, error) {
@@ -941,13 +1069,16 @@ func (executor *GmailExecutor) getLabel(ctx context.Context, ir workflow.IRNode,
 }
 
 func (executor *GmailExecutor) listLabels(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+	limit, err := gmailLimit(ir)
+	if err != nil {
+		return nil, err
+	}
 	var payload struct {
 		Labels []map[string]any `json:"labels"`
 	}
 	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/labels", nil, nil, &payload); err != nil {
 		return nil, err
 	}
-	limit := gmailLimit(ir)
 	items := make([]workflow.Item, 0, len(payload.Labels))
 	for _, label := range payload.Labels {
 		if len(items) >= limit {

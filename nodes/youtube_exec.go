@@ -509,6 +509,11 @@ func (run youTubeRun) playlist() ([]map[string]any, error) {
 		return nil, err
 	}
 	body["id"] = id
+	current, err := run.current("playlists.list (reading the playlist before the update)", "/playlists", "playlist", id, []string{"snippet"}, fields)
+	if err != nil {
+		return nil, err
+	}
+	keepYouTubeFields(snippet, fields, mapValue(current["snippet"]), youTubePlaylistSnippetFields)
 	return run.written("playlists.update", http.MethodPut, "/playlists", query, body)
 }
 
@@ -767,9 +772,9 @@ var youTubeVideoStatusFields = []string{
 
 // updateVideo sends the parts the update has something for. A status or
 // recording-details part it has nothing for is left out rather than sent
-// empty, which would reset the video's privacy. A status part it does send
-// is completed with the video's current values for the fields the update
-// does not name, read first, so changing one setting keeps the others.
+// empty, which would reset the video's privacy. YouTube clears or resets what
+// a part it is sent leaves out, so each is completed with the video's current
+// values for the fields the update does not name, read first.
 func (run youTubeRun) updateVideo() ([]map[string]any, error) {
 	id, err := run.required("videoId", "the video's ID")
 	if err != nil {
@@ -781,35 +786,67 @@ func (run youTubeRun) updateVideo() ([]map[string]any, error) {
 		return nil, err
 	}
 	body["id"] = id
-	if status, sends := body["status"].(map[string]any); sends {
-		if err := run.keepVideoStatus(id, fields, status); err != nil {
-			return nil, err
-		}
+	status, sends := body["status"].(map[string]any)
+	reads := []string{"snippet"}
+	if sends {
+		reads = append(reads, "status")
+	}
+	current, err := run.current("videos.list (reading the video before the update)", "/videos", "video", id, reads, fields)
+	if err != nil {
+		return nil, err
+	}
+	keepYouTubeFields(mapValue(body["snippet"]), fields, mapValue(current["snippet"]), youTubeVideoSnippetFields)
+	if sends {
+		keepVideoStatus(status, mapValue(current["status"]))
 	}
 	query := url.Values{"part": {strings.Join(parts, ",")}}
 	youTubeContentOwner(fields, query)
 	return run.written("videos.update", http.MethodPut, "/videos", query, body)
 }
 
-// keepVideoStatus reads the video's status and fills in every status field
-// the update does not set. A scheduled publishAt is not kept when the update
-// makes the video anything but private, since YouTube schedules only private
-// videos.
-func (run youTubeRun) keepVideoStatus(id string, fields map[string]any, status map[string]any) error {
-	query := url.Values{"part": {"status"}, "id": {id}}
+// youTubeVideoSnippetFields and youTubePlaylistSnippetFields are the snippet
+// fields an update clears when it is sent without them.
+var (
+	youTubeVideoSnippetFields    = []string{"description", "tags", "defaultLanguage", "defaultAudioLanguage"}
+	youTubePlaylistSnippetFields = []string{"description", "defaultLanguage"}
+)
+
+// current reads the given parts of a video or playlist that is about to be
+// updated.
+func (run youTubeRun) current(action, path, kind, id string, parts []string, fields map[string]any) (map[string]any, error) {
+	query := url.Values{"part": {strings.Join(parts, ",")}, "id": {id}}
 	youTubeContentOwner(fields, query)
 	var answer struct {
-		Items []struct {
-			Status map[string]any `json:"status"`
-		} `json:"items"`
+		Items []map[string]any `json:"items"`
 	}
-	if err := run.call("videos.list (reading the video's status before the update)", http.MethodGet, "/videos", query, nil, &answer); err != nil {
-		return err
+	if err := run.call(action, http.MethodGet, path, query, nil, &answer); err != nil {
+		return nil, err
 	}
-	if len(answer.Items) == 0 || answer.Items[0].Status == nil {
-		return run.errorf("video %q was not found, or its status could not be read; it was not updated, since sending its status without its current privacy would reset it", id)
+	for _, part := range parts {
+		if len(answer.Items) == 0 || mapValue(answer.Items[0][part]) == nil {
+			return nil, run.errorf("%s %q was not found, or its %s could not be read; it was not updated, since YouTube would have cleared what the update does not set", kind, id, part)
+		}
 	}
-	current := answer.Items[0].Status
+	return answer.Items[0], nil
+}
+
+// keepYouTubeFields fills in the current value of every field the update does
+// not name. One that it names and leaves empty is cleared.
+func keepYouTubeFields(sent, named, current map[string]any, keys []string) {
+	for _, key := range keys {
+		if _, set := named[key]; set {
+			continue
+		}
+		if value, found := current[key]; found && value != nil && value != "" {
+			sent[key] = value
+		}
+	}
+}
+
+// keepVideoStatus fills in every status field the update does not set. A
+// scheduled publishAt is not kept when the update makes the video anything but
+// private, since YouTube schedules only private videos.
+func keepVideoStatus(status, current map[string]any) {
 	for _, key := range youTubeVideoStatusFields {
 		if _, set := status[key]; set {
 			continue
@@ -825,7 +862,6 @@ func (run youTubeRun) keepVideoStatus(id string, fields map[string]any, status m
 		}
 		status[key] = value
 	}
-	return nil
 }
 
 // --- Upload ------------------------------------------------------------------------

@@ -27,5 +27,6 @@ Guide: [Vector search](/guides/vector-search/).
 | Tool description<br />`toolDescription` | string<br />What the tool retrieves, written for the model. |
 | Limit<br />`topK` | number, default `4`<br />How many matches Get many or a tool call returns, from 1 to 100. |
 | Rerank results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Limit is how many candidates are reranked. |
+| Results<br />`resultsAs` | options, default `matches`<br />One item per document gives each as document.pageContent and document.metadata, with its score. One of `matches` or `documents`. |
 | Prompt<br />`query` | string<br />The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | Include metadata<br />`includeDocumentMetadata` | boolean, default `true`<br />Return each match's metadata beside its text. |

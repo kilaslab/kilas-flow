@@ -75,7 +75,8 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "queryParameters", Label: "Query parameters", Kind: node.PropertyString,
-				Description: "JSON array bound to the query's placeholders, in order. Supports expressions.",
+				Description: "JSON array bound to the query's placeholders, in order. Supports expressions. A date is sent in UTC: " +
+					"for a DATE column write {{ $today.toISODate() }}, which is the workflow's own day.",
 				VisibleWhen: shownFor(PostgresOperationExecuteQuery),
 			},
 			{

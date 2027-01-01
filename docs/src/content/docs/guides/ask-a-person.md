@@ -127,8 +127,8 @@ Switching the workflow off does not end a wait.
 ## See what is waiting
 
 Under **Executions**, set the status filter to **Waiting**. Open a run to read the
-question. Answer it with **Review** (**Open approval page** for a Wait node with no
-fields), or end it with **Stop waiting run**.
+question. Answer it with **Review**. For a Wait node that is **Open form**, or **Open approval
+page** when its form has no fields. End the run with **Stop waiting run**.
 
 Over the API, `GET /api/v1/executions?status=waiting` lists the runs.
 `GET /api/v1/executions/{id}` gives `waitingQuestion`, `resumeAt` when the wait has a
