@@ -3145,6 +3145,13 @@ func formToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["options"] = carried
 		}
 	}
+	if limited, _ := node.Parameters["limitWaitTime"].(bool); limited && operation == "page" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "limitWaitTime",
+			Reason: "this form page went on without an answer after a time of its own; here it waits for as long as a run may wait, " +
+				"and the run then fails. Use a Wait node that waits for a form and has a limit instead",
+		})
+	}
 	if operation == "page" {
 		options, _ := parameters["options"].(map[string]any)
 		if options == nil {
@@ -4836,6 +4843,9 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["resume"] = "timeInterval"
 	}
 
+	if resume == "webhook" || resume == "form" {
+		issues = append(issues, waitAnswerIssues(node.Parameters, resume)...)
+	}
 	// n8n's own bound on how long the wait may last, which only a wait for a
 	// call or a form has.
 	if resume == "webhook" || resume == "form" {
@@ -4868,6 +4878,43 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// waitAnswerIssues names what an address that resumes a run does not do here:
+// ask who calls, or keep the caller until the workflow has an answer.
+func waitAnswerIssues(source map[string]any, resume string) []Unsupported {
+	var issues []Unsupported
+	if authentication := defaultString(stringParameter(source, "incomingAuthentication"), "none"); authentication != "none" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "incomingAuthentication",
+			Reason: "this Wait asked who calls for a name and a password or a key; here the address alone lets a caller resume the run, " +
+				"so send it only to whom it is for",
+		})
+	}
+	if resume != "webhook" {
+		return issues
+	}
+	if method := defaultString(stringParameter(source, "httpMethod"), "GET"); method != "POST" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "httpMethod",
+			Reason: fmt.Sprintf("this Wait went on when its address was called with %s, such as from a link in a mail; here only a POST resumes it. "+
+				"For a person's answer, have the Wait wait for a form, or use a node that sends a message and waits for the response", method),
+		})
+	}
+	if mode := defaultString(stringParameter(source, "responseMode"), "onReceived"); mode != "onReceived" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "responseMode",
+			Reason: "this Wait answered its caller with what the workflow made; here the caller is answered at once, " +
+				"with no data of the workflow",
+		})
+	}
+	if code, present := source["responseCode"]; present && code != nil && textOf(code) != "200" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "responseCode",
+			Reason: fmt.Sprintf("this Wait answered its caller with the status %s; the status of the address that resumes a run is fixed here", shownText(textOf(code))),
+		})
+	}
+	return issues
 }
 
 // waitLimitToKilas carries the limit of a wait for a call or a form.
@@ -4948,6 +4995,10 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
 		parameters["formFields"] = map[string]any{"values": values}
+	}
+	if parameters["resume"] == "webhook" {
+		// The address resumes on a POST, where n8n's default is a GET.
+		parameters["httpMethod"] = "POST"
 	}
 	// A form wait's page options live in n8n's options with the limit.
 	formOptions := map[string]any{}
@@ -6507,6 +6558,8 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 		for key, meaning := range map[string]string{
 			"mergeLists":  "merged the lists it gathered into one flat list; here each stays a list of its own",
 			"keepMissing": "kept an empty entry for an item without the field; here such an item adds nothing",
+			"includeBinaries": "put the files of all items on the one it gives; here it gives none of them, " +
+				"so read the files from the node before it",
 		} {
 			if options[key] == true {
 				issues = append(issues, Unsupported{
@@ -6582,18 +6635,25 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 			converted["destinationFieldName"] = constantOrMarker(name)
 		}
 	}
+	issues := make([]Unsupported, 0)
+	if options, _ := node.Parameters["options"].(map[string]any); options["includeBinary"] == true {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "options.includeBinary",
+			Reason: "this node kept the item's files on every item it gave; here it gives none of them, " +
+				"so read the files from the node before it",
+		})
+	}
 	fields, _ := converted["fieldToSplitOut"].(string)
 	if _, named := converted["destinationFieldName"]; named {
-		return converted, nil
+		return converted, issues
 	}
 	if converted["include"] != "noOtherFields" && fields != "" && !strings.Contains(fields, ",") {
 		// Beside other fields n8n keeps an element under the name of its list,
 		// where this node makes an object's fields the item's unless the
 		// element has a name of its own.
 		converted["destinationFieldName"] = strings.TrimSpace(fields)
-		return converted, nil
+		return converted, issues
 	}
-	issues := make([]Unsupported, 0)
 	for _, field := range strings.Split(fields, ",") {
 		path := strings.TrimSpace(field)
 		dot := strings.LastIndex(path, ".")
@@ -6878,6 +6938,13 @@ func removeDuplicatesToKilas(node Node) (map[string]any, []Unsupported) {
 			if fields := stringParameter(node.Parameters, key); fields != "" {
 				converted[key] = constantOrMarker(fields)
 			}
+		}
+		if options, _ := node.Parameters["options"].(map[string]any); options["removeOtherFields"] == true && converted["compare"] != nil && converted["compare"] != "allFields" {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.removeOtherFields",
+				Reason: "this node gave only the fields it compared, and here an item keeps all of its fields; " +
+					"put an Edit Fields node after it to keep the ones you want",
+			})
 		}
 		return converted, issues
 	case "removeItemsSeenInPreviousExecutions", "clearDeduplicationHistory":

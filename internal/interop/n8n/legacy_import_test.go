@@ -589,3 +589,48 @@ func TestImportedFormsReadAnswersByFieldType(t *testing.T) {
 		}
 	}
 }
+
+// A setting that does nothing here is named, and one that is off or at n8n's
+// default is not.
+func TestSettingsThatDoNothingHereAreNamed(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		nodeType   string
+		parameters string
+		want       string
+	}{
+		{"n8n-nodes-base.wait", `{"resume":"webhook"}`, "httpMethod"},
+		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"none","responseMode":"onReceived","responseCode":200}`, ""},
+		{"n8n-nodes-base.wait", `{"resume":"webhook","httpMethod":"POST","incomingAuthentication":"basicAuth","responseMode":"lastNode","responseCode":201}`, "incomingAuthentication responseMode responseCode"},
+		{"n8n-nodes-base.wait", `{"resume":"timeInterval","httpMethod":"GET","incomingAuthentication":"basicAuth"}`, ""},
+		{"n8n-nodes-base.wait", `{"resume":"form","incomingAuthentication":"basicAuth","formFields":{"values":[{"fieldLabel":"A"}]}}`, "incomingAuthentication"},
+		{"n8n-nodes-base.form", `{"limitWaitTime":true,"formFields":{"values":[{"fieldLabel":"A"}]}}`, "limitWaitTime"},
+		{"n8n-nodes-base.form", `{"limitWaitTime":false,"formFields":{"values":[{"fieldLabel":"A"}]}}`, ""},
+		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":true}}`, "options.includeBinaries"},
+		{"n8n-nodes-base.aggregate", `{"aggregate":"aggregateAllItemData","options":{"includeBinaries":false}}`, ""},
+		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","options":{"includeBinary":true}}`, "options.includeBinary"},
+		{"n8n-nodes-base.splitOut", `{"fieldToSplitOut":"a","include":"allOtherFields","options":{"includeBinary":true}}`, "options.includeBinary"},
+		{"n8n-nodes-base.removeDuplicates", `{"compare":"selectedFields","fieldsToCompare":"a","options":{"removeOtherFields":true}}`, "options.removeOtherFields"},
+		{"n8n-nodes-base.removeDuplicates", `{"options":{"removeOtherFields":true}}`, ""},
+	} {
+		_, own := importOne(t, test.nodeType, 1, test.parameters)
+		var named []string
+		for _, issue := range own.Unsupported {
+			named = append(named, issue.Field)
+		}
+		if got := strings.Join(named, " "); got != test.want {
+			t.Errorf("%s %s: named %q, want %q", test.nodeType, test.parameters, got, test.want)
+		}
+	}
+}
+
+// The address of a wait takes a POST here, and n8n's own default is a GET.
+func TestAWaitForACallIsExportedToTakeAPost(t *testing.T) {
+	t.Parallel()
+	exported, _ := exportOf(t, registry(t), workflow.Node{
+		ID: "a", Name: "Wait", Type: n8n.WaitNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"resume": "webhook"},
+	})
+	if exported.Parameters["httpMethod"] != "POST" {
+		t.Errorf("parameters = %v, want the method POST", exported.Parameters)
+	}
+}
