@@ -6061,8 +6061,6 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
-	if readsSpreadsheet && !readsCSV {
-	}
 	// n8n defaults a missing operation to its CSV reader; fmt.Sprint of an
 	// absent key prints "<nil>", so presence is checked before the text form.
 	raw, present := converted["operation"]

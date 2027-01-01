@@ -571,11 +571,13 @@ func includedFields(ctx context.Context, resolved map[string]any, item workflow.
 // objects on the way are its own, unless one was put there whole: that one has the
 // value already.
 func placeNested(ctx context.Context, into map[string]any, path string, value any) error {
-	current, there := any(into), true
+	current := any(into)
 	for _, name := range splitPath(path) {
-		if current, there = stepInto(current, name); !there {
+		next, there := stepInto(current, name)
+		if !there {
 			return writePath(ctx, into, path, value)
 		}
+		current = next
 	}
 	if current == nil && value != nil {
 		// A place that a later one in the same list has left empty.
