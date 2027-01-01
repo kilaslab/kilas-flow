@@ -365,7 +365,7 @@ func humanSchedule(w io.Writer, data any) {
 	}
 	if weeks, _ := fieldOf(raw, "everyWeeks").(float64); weeks > 1 {
 		// The expression alone reads as every week.
-		lines = slices.Insert(lines, 3, [2]string{"every", fmt.Sprintf("%v weeks", weeks)})
+		lines = slices.Insert(lines, 3, [2]string{"every", strconv.Itoa(int(weeks)) + " weeks"})
 	}
 	printKV(w, lines)
 }
