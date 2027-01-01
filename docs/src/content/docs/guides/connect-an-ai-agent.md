@@ -66,6 +66,14 @@ hermes mcp add kilasflow --url https://flows.example.com/mcp --auth header
 Another agent takes the same two things as a remote MCP server with the *streamable HTTP*
 transport and an `Authorization: Bearer` header.
 
+### Every command
+
+The agent gets the tools a job needs, which keeps its list short. One that also looks after
+your workflows can have every command its key may use: schedules, variables, earlier
+versions, rows of data tables, the API's request log and more. Put `?tools=all` after the
+address, as in `https://flows.example.com/mcp?tools=all`. It works with a key, not with an
+app that signs in, and the key may do no more than before.
+
 ### Add the plugin
 
 It teaches the agent which jobs to hand to KilasFlow and how to build them.
@@ -148,6 +156,8 @@ server {
 | Read, make and change workflows in your workspace | Switch your workflows on or off, or delete one |
 | Run a workflow and read the results | Read a saved credential, or save one |
 | Use your saved credentials in a workflow | Use Execute Command or a coding agent node |
+| Bring in an n8n workflow, and make a REST API of a data table | Make a key for that API, or a data table and its columns |
+| Read your data tables, when you tick that for the key | Read them through an app that signed in |
 
 What the agent reads goes to its model, and that includes the data in your runs, such as
 customers' messages. A workflow it builds can send a credential to the hosts you allow
