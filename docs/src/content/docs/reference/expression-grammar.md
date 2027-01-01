@@ -111,6 +111,7 @@ them wait. When a server is nearly out of memory, it stops the runs whose expres
 | `$now`, `$today` | This moment, and the start of today. Both stay the same within one node. |
 | `$fromAI('name')` | What an AI agent fills in. It is an error outside an agent's tool. `$fromai` and `$fromAi` work too. |
 | `$tool.name`, `$tool.parameters` | The tool an agent wants to use. It is an error outside a [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs). |
+| `$response`, `$request`, `$pageCount` | The last answer, the last request and the number of pages so far. They are an error outside the settings of an HTTP Request for [more pages](/guides/lists-in-pages/#what-the-settings-can-read). |
 
 `$input.params` is undefined. `$parameter`, `$value` and `$credentials` work only in the requests of a
 [node pack](/reference/node-packs/). `$evaluateExpression()` always fails, because it runs data as code.

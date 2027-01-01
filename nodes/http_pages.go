@@ -77,11 +77,6 @@ func ReadsPages(nodeType, key string) bool {
 	return (nodeType == "kilasflow.httpRequest" || nodeType == HTTPToolNodeType) && slices.Contains(httpPageKeys, key)
 }
 
-// PageRootElsewhere says why an expression that reads one of those fails anywhere else.
-func PageRootElsewhere(root string) string {
-	return fmt.Sprintf("%s has a value only in the settings of an HTTP Request for more pages", root)
-}
-
 // httpPageProperties are the settings for more than one page.
 func httpPageProperties() []node.PropertyDefinition {
 	when := func(key string, value any) []node.VisibilityCondition {
@@ -143,7 +138,7 @@ func httpPageProperties() []node.PropertyDefinition {
 			DisplayOptions: paged,
 		},
 		{
-			Key: "pagesDoneStatusCodes", Label: "Status codes of the end", Kind: node.PropertyString, Required: true,
+			Key: "pagesDoneStatusCodes", Label: "Status codes of the last page", Kind: node.PropertyString, Required: true,
 			Description:    "One or more, with a comma between them, such as 404,410. They do not fail the step.",
 			DisplayOptions: done(HTTPPagesDoneCodes),
 		},
@@ -153,7 +148,7 @@ func httpPageProperties() []node.PropertyDefinition {
 			DisplayOptions: done(HTTPPagesDoneExpression),
 		},
 		{
-			Key: "maxPages", Label: "Most pages", Kind: node.PropertyNumber, Default: HTTPDefaultPages, TypeOptions: &node.TypeOptions{MinValue: &least},
+			Key: "maxPages", Label: "Maximum pages", Kind: node.PropertyNumber, Default: HTTPDefaultPages, TypeOptions: &node.TypeOptions{MinValue: &least},
 			Description: "The step stops after this many pages for each item, also when there are more. With 0 it gets all of them, and fails if there are more than " +
 				strconv.Itoa(HTTPMaxPages) + ".",
 			DisplayOptions: paged,
@@ -463,7 +458,7 @@ func (executor *HTTPExecutor) pages(ctx context.Context, ir workflow.IRNode, mod
 				return results, err
 			}
 		}
-		most, err := count("maxPages", "Most pages", HTTPDefaultPages)
+		most, err := count("maxPages", "Maximum pages", HTTPDefaultPages)
 		if err != nil {
 			return nil, err
 		}
@@ -471,7 +466,7 @@ func (executor *HTTPExecutor) pages(ctx context.Context, ir workflow.IRNode, mod
 			return results, nil
 		}
 		if state.Count >= HTTPMaxPages {
-			return nil, fmt.Errorf("there are more than %d pages, the most one item gets. Ask the service for larger pages, or set \"Most pages\" to stop earlier", HTTPMaxPages)
+			return nil, fmt.Errorf("there are more than %d pages, the most one item gets. Ask the service for larger pages, or set \"Maximum pages\" to stop earlier", HTTPMaxPages)
 		}
 		if answer.sum != last {
 			same = 0
@@ -717,7 +712,7 @@ func (page *httpPage) keepsCredential(request *http.Request) error {
 		return fmt.Errorf("the next page is at an http address, where the credential would go unencrypted: " +
 			"change the address in the expression, as with .replace('http://', 'https://')")
 	}
-	return fmt.Errorf("the next page is at %s, and the credential was used for %s: add both to the credential's allowed domains to send it there too",
+	return fmt.Errorf("the next page is at %s, and the credential was used for %s: add both to its Allowed hosts to send it there too",
 		request.URL.Hostname(), page.first.Hostname())
 }
 

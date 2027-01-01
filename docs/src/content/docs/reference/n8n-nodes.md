@@ -504,8 +504,8 @@ split the read.
 
 - Sign in with a Basic, Header, Bearer, Query, Custom or OAuth2 credential, or with a
   service's own type that KilasFlow has. Digest and OAuth1 are `blocking`.
-- Pagination and batching are dropped. The node sends one request for each item, without
-  pauses. Build a loop to read more pages or to slow it down.
+- [Pagination](/guides/lists-in-pages/) and batching are kept. Without a limit in n8n, the step
+  gets at most 1,000 pages for each item, and fails if there are more. A tool has no batches.
 - Certificates are always checked. A server with a private or self-signed one fails.
 
 Not in the report:

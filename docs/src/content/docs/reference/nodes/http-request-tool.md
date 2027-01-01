@@ -18,6 +18,8 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
+The editor shows a field when it applies, and a field is required only then.
+
 | Field | What it takes |
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
@@ -50,3 +52,11 @@ Guide: [AI agents](/guides/ai-agents/).
 | Follow redirects<br />`followRedirects` | boolean, default `false`<br />Off, a 3xx response is returned to the workflow as it is, so a link that redirects gives no file. On, the request follows up to the deployment's redirect ceiling. |
 | Never fail on HTTP error status<br />`neverError` | boolean, default `false`<br />Return 4xx and 5xx responses as items instead of failing the node. |
 | Request timeout (seconds)<br />`requestTimeoutSeconds` | number, default `30` |
+| More pages<br />`pagination` | options, default `off`<br />For a service that gives a long list in pages. The step asks for one page after the other and puts out the items of all of them. The fields below can read the last answer with $response.body, $response.headers and $response.statusCode, the last request with $request, and how many pages have come with $pageCount. One of `off`, `parameter` or `nextUrl`. |
+| Parameters of each page<br />`pageParameters` | fixedCollection, required<br />What changes from page to page. $pageCount is 0 in the first request, so `{{ $pageCount + 1 }}` asks for page 1 first. A value that comes to nothing is left out, as `{{ $response.body.next_cursor }}` is in the first request. |
+| Address of the next page<br />`nextPageUrl` | string, required<br />An expression that reads the address from the last answer, such as `{{ $response.body.next }}`. The step ends when it comes to nothing. An address without a host belongs to the last one. Query parameters of this step that the address does not have are added to it. |
+| Last page<br />`pagesDoneWhen` | options, default `empty`<br />Empty is an answer without a body, or with an empty list or object. For an answer that is never empty, such as one with an empty list inside it, use an expression. An empty answer and one with such a status code give no items. The one for which the expression is true does. One of `empty`, `statusCodes` or `expression`. |
+| Status codes of the last page<br />`pagesDoneStatusCodes` | string, required<br />One or more, with a comma between them, such as 404,410. They do not fail the step. |
+| Done when this is true<br />`pagesDoneExpression` | string, required<br />An expression that is worked out after each page, such as `{{ !$response.body.has_more }}` or `{{ $response.body.items.length === 0 }}`. |
+| Maximum pages<br />`maxPages` | number, default `100`<br />The step stops after this many pages for each item, also when there are more. With 0 it gets all of them, and fails if there are more than 1000. At least 0. |
+| Pause between pages (ms)<br />`pageIntervalMs` | number, default `0`<br />For a service that limits how fast it is called. At least 0. |

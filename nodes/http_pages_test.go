@@ -335,7 +335,7 @@ func TestHTTPPagesStopAtTheMost(t *testing.T) {
 		"all of them":        {0.0, nodes.HTTPMaxPages, "more than 1000 pages"},
 		"above the limit":    {5000.0, nodes.HTTPMaxPages, "more than 1000 pages"},
 		"read of the answer": {expr("{{ $response.body[0].id + 1 }}"), nodes.HTTPMaxPages, "more than 1000 pages"},
-		"no number":          {expr("{{ $json.most }}"), 1, `"Most pages" must be a number`},
+		"no number":          {expr("{{ $json.most }}"), 1, `"Maximum pages" must be a number`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -575,5 +575,23 @@ func TestHTTPToolHasPagesAndNoBatches(t *testing.T) {
 	}
 	if !has["pagination"] || !has["maxPages"] || has["batchSize"] || has["batchIntervalMs"] {
 		t.Errorf("parameters = %v", has)
+	}
+}
+
+// The model reads every page, and its value goes into each request.
+func TestHTTPToolGetsEveryPage(t *testing.T) {
+	t.Parallel()
+	server := servePages(t, lists("[]"))
+	tool := httpProbe(server.URL+"/rows", nil)
+	tool["parameters"] = byPage(server.URL+"/rows", map[string]any{"pageParameters": map[string]any{"parameters": []any{
+		map[string]any{"type": "query", "name": "page", "value": expr("{{ $pageCount + 1 }}")},
+		map[string]any{"type": "query", "name": "q", "value": expr("{{ $fromAI('q', 'what to look for') }}")},
+	}}})
+	outcome := probeTool(t, tool, map[string]any{"q": "{{ $execution.id }}"}, nil)
+	if outcome.failed || !strings.Contains(fmt.Sprint(outcome.result), "3") {
+		t.Errorf("outcome = %+v, want the rows of both pages", outcome)
+	}
+	if got := server.addresses(); len(got) != 3 || got[2] != "/rows?page=3&q=%7B%7B+%24execution.id+%7D%7D" {
+		t.Errorf("requests = %v", got)
 	}
 }

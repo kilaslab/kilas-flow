@@ -19,8 +19,8 @@ An expression reads the fields as `$json.sku`. The files are in the server's fil
 and the item only names them.
 
 A node runs once and gets the whole list. Most nodes then do their work for each item:
-an HTTP Request with three items sends three requests. **Wait** waits once for all of
-them.
+an HTTP Request with three items sends three requests, or more when it
+[gets more pages](/guides/lists-in-pages/). **Wait** waits once for all of them.
 
 ## Find the item this one came from
 

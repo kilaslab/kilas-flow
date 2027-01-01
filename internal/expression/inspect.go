@@ -28,10 +28,11 @@ type Inspection struct {
 	// calls, that fail whatever item and node they are evaluated for, in the
 	// order written and each once.
 	Unresolved []UnresolvedName
-	// PageRoot is a root the template reads that only the page settings of an
-	// HTTP Request have (see Context.Page), or "". The caller knows whether the
-	// template is one of those.
-	PageRoot string
+	// PageNames are those among the names it reads that have a value only in the
+	// page settings of an HTTP Request (see Context.Page). The caller knows
+	// whether the template is one of those, and otherwise they are as unresolved
+	// as the others.
+	PageNames []UnresolvedName
 }
 
 // UnresolvedName is a name no evaluation can give a value to.
@@ -78,18 +79,17 @@ func Inspect(template string) (Inspection, error) {
 				inspection.NodeNames = append(inspection.NodeNames, name)
 			}
 		}
-		walker.page = func(root string) {
-			if inspection.PageRoot == "" {
-				inspection.PageRoot = root
-			}
-		}
 		walker.unresolved = func(found UnresolvedName) {
+			list := &inspection.Unresolved
+			if slices.Contains(pageRoots, found.Name) {
+				list = &inspection.PageNames
+			}
 			if at, listed := unresolved[found.Name]; listed {
-				inspection.Unresolved[at].Always = inspection.Unresolved[at].Always || found.Always
+				(*list)[at].Always = (*list)[at].Always || found.Always
 				return
 			}
-			unresolved[found.Name] = len(inspection.Unresolved)
-			inspection.Unresolved = append(inspection.Unresolved, found)
+			unresolved[found.Name] = len(*list)
+			*list = append(*list, found)
 		}
 		walker.walk(parsed)
 	}
@@ -152,15 +152,14 @@ func sortedKeys(values map[string]any) []string {
 }
 
 // anywhere is an evaluation in the most permissive place a workflow has: a
-// Human Review node, asked about a tool call, in a parameter an agent fills, and
-// the page settings of an HTTP Request.
+// Human Review node, asked about a tool call, in a parameter an agent fills.
 // What fails even here fails in every node. The roots of a node pack's own
 // templates (AllowRouting) are left out, because an author's parameters are
 // never evaluated with them, not even a pack node's.
 //
 // Asking the evaluator itself is the point: a root, a global or a function
 // added there is known here with no second list to keep.
-var anywhere = Context{AllowFromAI: true, Tool: map[string]any{}, Page: &Page{}}
+var anywhere = Context{AllowFromAI: true, Tool: map[string]any{}}
 
 // unresolvable is why a name that is read never has a value, or "".
 func unresolvable(name string) string {
@@ -205,7 +204,6 @@ func unresolvable(name string) string {
 type nameWalker struct {
 	found      func(string)
 	unresolved func(UnresolvedName)
-	page       func(string)
 	// always is whether every evaluation reaches the part being walked.
 	always bool
 	// bound counts the enclosing arrows binding each parameter name.
@@ -266,9 +264,6 @@ func (walker nameWalker) walkCallee(callee node) {
 func (walker nameWalker) walk(tree node) {
 	switch typed := tree.(type) {
 	case identNode:
-		if slices.Contains(pageRoots, typed.name) && !walker.binds(typed.name) {
-			walker.page(typed.name)
-		}
 		walker.report(typed.name, unresolvable(typed.name))
 	case nodeRefNode:
 		if name, ok := literalText(typed.name); ok {

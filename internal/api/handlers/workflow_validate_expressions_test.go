@@ -250,6 +250,24 @@ func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
 	}
 }
 
+// What only the page settings of an HTTP Request can read is fine there and
+// nowhere else, its own address included.
+func TestValidateKnowsWhereThePagesAreRead(t *testing.T) {
+	parameters := map[string]any{
+		"method": "GET", "url": "https://x.example", "pagination": "nextUrl", "nextPageUrl": expressionMarker("{{ $response.body.next }}"),
+		"pagesDoneWhen": "expression", "pagesDoneExpression": expressionMarker("{{ $pageCount > 3 && $request.qs.a }}"),
+	}
+	output, err := validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument("kilasflow.httpRequest", parameters))
+	if err != nil || !output.Body.Valid || len(output.Body.Warnings) != 0 {
+		t.Errorf("validate = %#v, %v, want it valid", output.Body, err)
+	}
+	parameters["url"] = expressionMarker("https://x.example/{{ $pageCount }}")
+	output, err = validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument("kilasflow.httpRequest", parameters))
+	if err != nil || output.Body.Valid || len(output.Body.Diagnostics) != 1 || output.Body.Diagnostics[0].Field != "/nodes/2/parameters/url" {
+		t.Errorf("validate = %#v, %v, want the address refused", output.Body, err)
+	}
+}
+
 // A disabled node never evaluates its parameters, so it is not reported; and
 // a node the compiler also refuses keeps both of its problems.
 func TestValidateExpressionChecksSkipOnlyNodesThatNeverRun(t *testing.T) {

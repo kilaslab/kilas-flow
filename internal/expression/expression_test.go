@@ -830,12 +830,9 @@ func TestPageRootsReadTheLastAnswer(t *testing.T) {
 		}
 	}
 
-	for template, want := range map[string]string{
-		"{{ $response.body }}": "$response", "a {{ $json.a }} {{ $json.b && $pageCount }}": "$pageCount",
-		"{{ $json.list.map($request => $request.a) }}": "", "{{ $json.response }}": "",
-	} {
-		if read, err := expression.Inspect(template); err != nil || read.PageRoot != want || len(read.Unresolved) != 0 {
-			t.Errorf("Inspect(%s) = %+v, %v, want the page root %q", template, read, err, want)
-		}
+	read, err := expression.Inspect("{{ $response.body }} {{ $json.b && $pageCount }} {{ $json.list.map($request => $request.a) }}")
+	if err != nil || len(read.Unresolved) != 0 || len(read.PageNames) != 2 || read.PageNames[0].Name != "$response" || !read.PageNames[0].Always ||
+		read.PageNames[1].Name != "$pageCount" || read.PageNames[1].Always || !strings.Contains(read.PageNames[1].Reason, "HTTP Request") {
+		t.Errorf("Inspect() = %+v, %v, want $response always and $pageCount at times", read, err)
 	}
 }

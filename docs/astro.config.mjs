@@ -68,6 +68,7 @@ const sidebar = [
 			{ label: 'Items between steps', slug: 'concepts/items-and-lineage' },
 			{ label: 'Credentials', slug: 'concepts/credentials' },
 			{ label: 'Work with files', slug: 'guides/files' },
+			{ label: 'Lists that come in pages', slug: 'guides/lists-in-pages' },
 			{ label: 'Data tables', slug: 'guides/data-tables' },
 			{ label: 'Transactions', slug: 'guides/transactions' },
 			{ label: 'JavaScript code', slug: 'guides/code-javascript' },

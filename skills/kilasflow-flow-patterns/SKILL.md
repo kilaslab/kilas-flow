@@ -35,7 +35,7 @@ kilasflow_not_shipped:
 
 ## Non-negotiables
 
-1. Every node already runs once per incoming item, so a Set, an HTTP Request or a datastore node after a node that returned fifty items runs on fifty items with no loop at all. Add `kilasflow.loop` only for batching or pagination: a body that must see several items at once, or a call that has to be made in groups.
+1. Every node already runs once per incoming item, so a Set, an HTTP Request or a datastore node after a node that returned fifty items runs on fifty items with no loop at all. Add `kilasflow.loop` only for a body that must see several items at once, or for several steps that have to run in groups. One HTTP Request needs no loop for a list in pages (`pagination`, docs: guides/lists-in-pages) or for a pause after every few items (`batchSize`, `batchIntervalMs`).
 2. A loop is declared and bounded. The loop node's `loop` output carries the current batch into the body, the body's last node is wired back into the loop's own `main` input, and whatever should happen once afterwards hangs off `done`. `maxIterations` fails the run rather than letting a loop that never converges report success, and any cycle that does not close on a loop node is refused as an invalid topology.
 3. An item carries binary metadata, never the bytes (docs: concepts/items-and-lineage). A file is a reference — `id`, `fileName`, `mediaType`, `size` — under a binary property name, and a node reads it by that name. Do not look for content in `json`, in a trace or in `exec get`; the bytes are written and read only by the nodes that handle files.
 4. A child workflow begins with `kilasflow.executeWorkflowTrigger`, and the parent names it by id in `workflowId`, stored as the resource locator `{"__rl": true, "mode": "id", "value": "<childWorkflowId>"}` (docs: concepts/execution-model). The child must be active when the parent runs: a sub-workflow run is pinned to the called workflow's active revision, and activation is the user's decision.
@@ -106,6 +106,6 @@ what is the data doing?
 
 | File | Read when |
 | --- | --- |
-| EXAMPLE.md | you need to batch items or paginate and want a validated loop with its back edge and its `done` branch |
+| EXAMPLE.md | you need to batch items and want a validated loop with its back edge and its `done` branch |
 | BINARY_DATA.md | a file is downloaded, read or produced, and you need the reference an item carries and the Extract operations |
 | SUB_WORKFLOWS.md | one workflow calls another and you need the child's trigger, the parent's call and the activation order |

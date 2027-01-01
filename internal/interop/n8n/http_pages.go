@@ -105,7 +105,7 @@ func httpPagesToKilas(options, parameters map[string]any) []Unsupported {
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: field + ".pagination.limitPagesFetched",
 			Reason: fmt.Sprintf("this node decides with the expression %s whether it stops at a number of pages; here it gets all of them. "+
-				"Set \"Most pages\" on the node if it should not", shownText(textOf(pages["limitPagesFetched"]))),
+				"Set \"Maximum pages\" on the node if it should not", shownText(textOf(pages["limitPagesFetched"]))),
 		})
 	case limited == true || limited == "true":
 		carried["maxPages"] = float64(nodes.HTTPDefaultPages)

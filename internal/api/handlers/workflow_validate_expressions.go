@@ -83,10 +83,11 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 				diagnostics = append(diagnostics, issue(site.Err.Error()))
 				continue
 			}
-			if key, _ := site.Path[0].(string); site.PageRoot != "" && !nodes.ReadsPages(candidate.Type, key) {
-				diagnostics = append(diagnostics, issue(nodes.PageRootElsewhere(site.PageRoot)))
+			unresolved := site.Unresolved
+			if key, _ := site.Path[0].(string); !nodes.ReadsPages(candidate.Type, key) {
+				unresolved = append(unresolved, site.PageNames...)
 			}
-			for _, name := range site.Unresolved {
+			for _, name := range unresolved {
 				found := issue(name.Reason)
 				if name.Always {
 					diagnostics = append(diagnostics, found)
