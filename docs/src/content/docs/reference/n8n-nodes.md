@@ -570,6 +570,12 @@ Not in the report:
   Telegram can't read as Markdown goes out as plain text. If Telegram's answer gets
   lost, a retry asks the question twice.
 
+### Telegram
+
+- A message without **Parse Mode** is sent as Markdown, as in n8n. If Telegram can't
+  read the text that way (a single `_` or `*`), the step fails: choose another mode.
+- The line that n8n adds to messages is not sent.
+
 ### Google Sheets
 
 - Versions 1 and 2 are rewritten for the row operations. Compare the first result with

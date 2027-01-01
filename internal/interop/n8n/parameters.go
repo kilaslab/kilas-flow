@@ -5970,6 +5970,9 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	additional := map[string]any{}
 	for n8nKey, packKey := range telegramAdditionalFieldKeys {
+		if packKey == "text" && node.Parameters["resource"] != "callback" {
+			continue // a message's text is the node's own setting
+		}
 		if value, present := node.Parameters[packKey]; present && value != nil && value != "" {
 			additional[n8nKey] = toN8NValue(value)
 			delete(parameters, packKey)
@@ -5977,6 +5980,12 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if len(additional) > 0 {
 		parameters["additionalFields"] = additional
+	}
+	for key, value := range telegramKeyboardFields(node.Parameters["replyMarkup"]) {
+		parameters[key] = value
+	}
+	if name, _ := node.Parameters["binaryPropertyName"].(string); name != "" {
+		parameters["binaryData"] = true
 	}
 	// A send and wait's collections nest their expressions (a wait limit's
 	// time, a label): each goes back with its own `=`.
@@ -6012,10 +6021,23 @@ var telegramOperations = map[string][]string{
 // Copying the collection through verbatim meant HTML formatting was silently
 // dropped and messages arrived with raw tags.
 var telegramAdditionalFieldKeys = map[string]string{
-	"parse_mode":           "parseMode",
-	"caption":              "caption",
-	"disable_notification": "disableNotification",
-	"reply_to_message_id":  "replyToMessageId",
+	"parse_mode":               "parseMode",
+	"caption":                  "caption",
+	"disable_notification":     "disableNotification",
+	"reply_to_message_id":      "replyToMessageId",
+	"message_thread_id":        "messageThreadId",
+	"disable_web_page_preview": "disableLinkPreview",
+	"text":                     "text",
+	"show_alert":               "showAlert",
+	"url":                      "url",
+	"cache_time":               "cacheTime",
+}
+
+// telegramDefaultOperations are what n8n runs for a resource whose node names
+// no operation: an export leaves out every setting that is still at its
+// default, so "get file" comes without one.
+var telegramDefaultOperations = map[string]string{
+	"message": "sendMessage", "chat": "get", "callback": "answerQuery", "file": "get",
 }
 
 // telegramToKilas maps n8n's Telegram node onto the pack.
@@ -6036,6 +6058,12 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 	if resource == "" {
 		resource = "message"
 	}
+	if operation == "" {
+		operation = telegramDefaultOperations[resource]
+		if resource != "message" && operation != "" {
+			converted["operation"] = operation
+		}
+	}
 	if operation != "" && !telegramOperationKnown(resource, operation) {
 		// Blocking, and it blocks *before* the node can activate: n8n's
 		// rich-message operations have no pack request, so the node would
@@ -6048,49 +6076,63 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	if additional, ok := node.Parameters["additionalFields"].(map[string]any); ok {
-		for _, key := range sortedKeys(additional) {
-			if value := additional[key]; value != nil && value != "" {
-				if mapped, known := telegramAdditionalFieldKeys[key]; known {
-					converted[mapped] = fromN8NValue(value)
-					continue
-				}
-			}
-			if additional[key] == nil {
+	additional, _ := node.Parameters["additionalFields"].(map[string]any)
+	for _, key := range sortedKeys(additional) {
+		if value := additional[key]; value != nil && value != "" {
+			if mapped, known := telegramAdditionalFieldKeys[key]; known {
+				converted[mapped] = fromN8NValue(value)
 				continue
 			}
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "additionalFields." + key,
-				Reason: fmt.Sprintf("the n8n Telegram option %q has no equivalent in this server's Telegram "+
-					"node and was not carried", key),
-			})
+		}
+		// Off is what this server's node does anyway.
+		if additional[key] == nil || (key == "appendAttribution" && additional[key] == false) {
+			continue
+		}
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "additionalFields." + key,
+			Reason: fmt.Sprintf("the n8n Telegram option %q has no equivalent in this server's Telegram "+
+				"node and was not carried", key),
+		})
+	}
+	if resource == "message" && operation == "sendMessage" {
+		// Two things n8n does without saying so in the node: a text with no
+		// Parse Mode is read as Markdown, and from version 1.2 on a link gets
+		// no preview.
+		if converted["parseMode"] == nil {
+			converted["parseMode"] = "Markdown"
+		}
+		if converted["disableLinkPreview"] == nil && node.TypeVersion >= 1.2 {
+			converted["disableLinkPreview"] = true
 		}
 	}
-
-	// The binary attachment: n8n keeps the property name at the top level and
-	// the pack reads it under the same name, but only on the operations that
-	// upload, so an empty one is left absent.
-	if propertyName := stringParameter(node.Parameters, "binaryPropertyName"); propertyName != "" {
-		converted["binaryPropertyName"] = propertyName
+	if media := telegramMediaGroup(node.Parameters["media"]); media != nil {
+		converted["media"] = media
 	}
-	if _, present := node.Parameters["binaryData"]; present {
-		converted["binaryData"] = node.Parameters["binaryData"]
+
+	// The binary attachment: n8n uploads the field named here, `data` unless
+	// the node says otherwise, when Binary File is on, and sends the File
+	// setting when it is off. The pack uploads whenever a field is named.
+	delete(converted, "binaryData")
+	if upload, isFixed := node.Parameters["binaryData"].(bool); upload {
+		if converted["binaryPropertyName"] == nil || converted["binaryPropertyName"] == "" {
+			converted["binaryPropertyName"] = "data"
+		}
+		delete(converted, "file")
+	} else if isFixed || node.Parameters["binaryData"] == nil {
+		delete(converted, "binaryPropertyName")
 	}
 
 	// The reply markup: n8n selects a keyboard *type* and keeps each type's
 	// rows in its own collection, while the pack takes the Bot API's JSON.
-	if markup, _ := node.Parameters["replyMarkup"].(string); markup != "" {
-		switch markup {
-		case "inlineKeyboard":
-			if keyboard := inlineKeyboardJSON(node.Parameters["inlineKeyboard"]); keyboard != nil {
-				converted["replyMarkup"] = keyboard
+	if kind, chosen := node.Parameters["replyMarkup"].(string); chosen {
+		if markup, known := telegramReplyMarkup(kind, node.Parameters); known {
+			delete(converted, "replyMarkup")
+			for _, key := range []string{"inlineKeyboard", "replyKeyboard", "replyKeyboardOptions", "forceReply", "replyKeyboardRemove"} {
+				delete(converted, key)
 			}
-		case "keyboard":
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "replyMarkup",
-				Reason: "this node sent a custom reply keyboard, which this server's Telegram node does not " +
-					"build; send the keyboard as the Bot API's JSON in Reply Markup instead",
-			})
+			if markup != nil {
+				converted["replyMarkup"] = markup
+			}
 		}
 	}
 	if resource == "message" && operation == "sendAndWait" {
@@ -6174,18 +6216,54 @@ func telegramOperationKnown(resource, operation string) bool {
 	return false
 }
 
-// inlineKeyboardJSON turns n8n's inline keyboard collection into the Bot API's
-// JSON.
+// telegramReplyMarkup is the Bot API's reply_markup for the keyboard type a
+// node chose, nil when it chose none. A type this does not know stays as it is.
+func telegramReplyMarkup(kind string, parameters map[string]any) (markup map[string]any, known bool) {
+	settings := func(key string) map[string]any {
+		markup := map[string]any{}
+		stored, _ := parameters[key].(map[string]any)
+		for name, value := range stored {
+			if value != nil {
+				markup[name] = fromN8NValue(value)
+			}
+		}
+		return markup
+	}
+	switch kind {
+	case "", "none":
+		return nil, true
+	case "inlineKeyboard":
+		if rows := telegramKeyboardRows(parameters["inlineKeyboard"]); len(rows) > 0 {
+			return map[string]any{"inline_keyboard": rows}, true
+		}
+		return nil, true
+	case "replyKeyboard":
+		rows := telegramKeyboardRows(parameters["replyKeyboard"])
+		if len(rows) == 0 {
+			return nil, true
+		}
+		markup = settings("replyKeyboardOptions")
+		markup["keyboard"] = rows
+		return markup, true
+	case "forceReply":
+		markup = settings("forceReply")
+		markup["force_reply"] = true
+		return markup, true
+	case "replyKeyboardRemove":
+		markup = settings("replyKeyboardRemove")
+		markup["remove_keyboard"] = true
+		return markup, true
+	}
+	return nil, false
+}
+
+// telegramKeyboardRows turns n8n's keyboard collection into the Bot API's rows.
 //
 // n8n's shape is a list of rows, each holding a list of buttons, each with a
 // text and its own additional fields; the Bot API wants an array of arrays of
-// button objects. The two are the same information in different shapes, and
-// the pack's Reply Markup takes the Bot API's.
-func inlineKeyboardJSON(value any) map[string]any {
-	collection, ok := value.(map[string]any)
-	if !ok {
-		return nil
-	}
+// button objects, for an inline keyboard and a reply keyboard alike.
+func telegramKeyboardRows(value any) []any {
+	collection, _ := value.(map[string]any)
 	rows, _ := collection["rows"].([]any)
 	keyboard := make([]any, 0, len(rows))
 	for _, entry := range rows {
@@ -6202,7 +6280,7 @@ func inlineKeyboardJSON(value any) map[string]any {
 			if extra, ok := button["additionalFields"].(map[string]any); ok {
 				for key, extraValue := range extra {
 					if extraValue != nil {
-						built[key] = fromN8NValue(extraValue)
+						built[key] = deepFromN8NValue(extraValue)
 					}
 				}
 			}
@@ -6214,10 +6292,84 @@ func inlineKeyboardJSON(value any) map[string]any {
 			keyboard = append(keyboard, converted)
 		}
 	}
-	if len(keyboard) == 0 {
+	return keyboard
+}
+
+// telegramKeyboardFields turns the pack's reply markup back into n8n's keyboard
+// type and the collections that go with it, nil when it is none that n8n has.
+func telegramKeyboardFields(value any) map[string]any {
+	markup, ok := value.(map[string]any)
+	if !ok {
 		return nil
 	}
-	return map[string]any{"inline_keyboard": keyboard}
+	rest := func(leftOut ...string) map[string]any {
+		settings := map[string]any{}
+		for key, value := range markup {
+			if !slices.Contains(leftOut, key) {
+				settings[key] = deepToN8NValue(value)
+			}
+		}
+		return settings
+	}
+	rows := func(list any) map[string]any {
+		keyboard, _ := list.([]any)
+		collection := make([]any, 0, len(keyboard))
+		for _, entry := range keyboard {
+			row, _ := entry.([]any)
+			buttons := make([]any, 0, len(row))
+			for _, item := range row {
+				button, isObject := item.(map[string]any)
+				if !isObject {
+					button = map[string]any{"text": item}
+				}
+				extra := map[string]any{}
+				for key, value := range button {
+					if key != "text" {
+						extra[key] = deepToN8NValue(value)
+					}
+				}
+				buttons = append(buttons, map[string]any{"text": toN8NValue(button["text"]), "additionalFields": extra})
+			}
+			collection = append(collection, map[string]any{"row": map[string]any{"buttons": buttons}})
+		}
+		return map[string]any{"rows": collection}
+	}
+	switch {
+	case markup["inline_keyboard"] != nil:
+		return map[string]any{"replyMarkup": "inlineKeyboard", "inlineKeyboard": rows(markup["inline_keyboard"])}
+	case markup["keyboard"] != nil:
+		return map[string]any{"replyMarkup": "replyKeyboard", "replyKeyboard": rows(markup["keyboard"]), "replyKeyboardOptions": rest("keyboard")}
+	case markup["force_reply"] != nil:
+		return map[string]any{"replyMarkup": "forceReply", "forceReply": rest()}
+	case markup["remove_keyboard"] != nil:
+		return map[string]any{"replyMarkup": "replyKeyboardRemove", "replyKeyboardRemove": rest()}
+	}
+	return nil
+}
+
+// telegramMediaGroup is the Bot API's media list for an album: n8n keeps each
+// entry's caption and parse mode in a collection of their own.
+func telegramMediaGroup(value any) []any {
+	collection, _ := value.(map[string]any)
+	rows, isList := collection["media"].([]any)
+	if !isList {
+		return nil
+	}
+	media := make([]any, 0, len(rows))
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		built := map[string]any{"type": "photo"}
+		extra, _ := row["additionalFields"].(map[string]any)
+		for _, fields := range []map[string]any{row, extra} {
+			for key, value := range fields {
+				if key != "additionalFields" && value != nil {
+					built[key] = fromN8NValue(value)
+				}
+			}
+		}
+		media = append(media, built)
+	}
+	return media
 }
 
 // telegramTriggerToKilas carries the trigger's parameters and names the ones
