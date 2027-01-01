@@ -3,20 +3,14 @@ cd docs && pnpm build
 > kilasflow-docs@0.1.0 build /home/runner/work/kilas-flow/kilas-flow/docs
 > astro build && node scripts/check-links.mjs
 
-[2m06:03:47[22m [34m[content][39m Syncing content
-[33m[1m06:03:48[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "svelte" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/guides/embed-in-your-saas.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m06:03:50[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m06:03:50[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m06:03:50[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m06:03:50[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m06:03:50[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m06:03:50[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[31m[1m06:03:50[22m [ERROR] [starlight-docs-loader][39m Error rendering start/first-workflow.md: The picture guides/node-search has no dark version. Take it again with `make docs-pictures`.
-The picture guides/node-search has no dark version. Take it again with `make docs-pictures`.
+[2m06:08:28[22m [34m[content][39m Syncing content
+[31m[1m06:08:28[22m [ERROR] [starlight-docs-loader][39m Error rendering concepts/webhooks.md: The picture guides/form-page has no dark version. Take it again with `make docs-pictures`.
+[33m[1m06:08:28[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "md" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/contributing.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+The picture guides/form-page has no dark version. Take it again with `make docs-pictures`.
   [1mLocation:[22m
     [4m/home/runner/work/kilas-flow/kilas-flow/docs/node_modules/.pnpm/satteri@0.11.7/node_modules/satteri/dist/mdast/mdast-visitor.js:564:36[24m
   [1mStack trace:[22m
-[2m    at Object.image (/home/runner/work/kilas-flow/kilas-flow/docs/plugins/pictures.mjs:31:126)
+[2m    at Object.image (/home/runner/work/kilas-flow/kilas-flow/docs/plugins/pictures.mjs:36:126)
     at visitMdastHandle (file:///home/runner/work/kilas-flow/kilas-flow/docs/node_modules/.pnpm/satteri@0.11.7/node_modules/satteri/dist/mdast/mdast-visitor.js:564:36)
     at file:///home/runner/work/kilas-flow/kilas-flow/docs/node_modules/.pnpm/satteri@0.11.7/node_modules/satteri/dist/plugin-pipeline.js:58:59
     at sequence (file:///home/runner/work/kilas-flow/kilas-flow/docs/node_modules/.pnpm/satteri@0.11.7/node_modules/satteri/dist/plugin-pipeline.js:31:43)
