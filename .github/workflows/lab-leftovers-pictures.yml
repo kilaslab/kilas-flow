@@ -1,0 +1,33 @@
+# Lab only, never merged: pictures for a report, kept on a lab-out branch.
+name: Lab leftovers pictures
+on:
+  push:
+    branches: [lab/leftovers-before, lab/leftovers-after]
+permissions:
+  contents: write
+jobs:
+  take:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - name: Install
+        run: |
+          (cd web && pnpm install --frozen-lockfile)
+          cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+      - name: Take
+        run: make docs-pictures ONLY="lo "
+      - name: Keep
+        if: always()
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          cp docs/src/assets/guides/lo-*.webp "$out/"
+          cd "$out" && git init --quiet -b "lab-out/${GITHUB_REF_NAME#lab/}-${GITHUB_SHA::7}"
+          git -c user.name='github-actions[bot]' -c user.email='41898297+github-actions[bot]@users.noreply.github.com' -c commit.gpgsign=false add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898297+github-actions[bot]@users.noreply.github.com' commit --quiet -m "pictures from $GITHUB_SHA"
+          git push --quiet "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD
