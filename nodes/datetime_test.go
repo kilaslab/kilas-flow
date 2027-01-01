@@ -57,12 +57,12 @@ func TestTheDateNodeDoesEachOperationInAnExplicitZone(t *testing.T) {
 		"add two months lands on the calendar day": {
 			parameters: map[string]any{"operation": "addToDate", "date": "2026-01-31T00:00:00Z",
 				"duration": float64(2), "unit": "months"},
-			want: "2026-03-31T00:00:00Z",
+			want: "2026-03-31T00:00:00.000Z",
 		},
 		"subtract seven days": {
 			parameters: map[string]any{"operation": "subtractFromDate", "date": "2026-03-08T12:00:00Z",
 				"duration": float64(7), "unit": "days"},
-			want: "2026-03-01T12:00:00Z",
+			want: "2026-03-01T12:00:00.000Z",
 		},
 		"format uses Luxon tokens": {
 			parameters: map[string]any{"operation": "formatDate", "date": "2026-09-05T14:30:00Z",
@@ -84,12 +84,12 @@ func TestTheDateNodeDoesEachOperationInAnExplicitZone(t *testing.T) {
 		"round down to the start of the month": {
 			parameters: map[string]any{"operation": "roundDate", "date": "2026-09-17T13:45:12Z",
 				"roundTo": "months", "roundMode": "roundDown"},
-			want: "2026-09-01T00:00:00Z",
+			want: "2026-09-01T00:00:00.000Z",
 		},
 		"round up to the start of the next hour": {
 			parameters: map[string]any{"operation": "roundDate", "date": "2026-09-17T13:45:12Z",
 				"roundTo": "hours", "roundMode": "roundUp"},
-			want: "2026-09-17T14:00:00Z",
+			want: "2026-09-17T14:00:00.000Z",
 		},
 		"extract the weekday as cron numbers it": {
 			parameters: map[string]any{"operation": "extractDate", "date": "2026-09-05T00:00:00Z", "part": "weekday"},
@@ -154,7 +154,7 @@ func TestTheDateNodeReadsTheWorkflowsZoneFromAnExpression(t *testing.T) {
 	}
 	executor, _ := executors.Lookup(nodes.DateTimeExecutorID)
 	definition, _ := registry.Lookup("kilasflow.dateTime", workflow.V(1))
-	for zone, want := range map[string]string{"Asia/Jakarta": "2026-03-02T00:00:00+07:00", "UTC": "2026-03-01T00:00:00Z", "": "2026-03-01T00:00:00Z"} {
+	for zone, want := range map[string]string{"Asia/Jakarta": "2026-03-02T00:00:00.000+07:00", "UTC": "2026-03-01T00:00:00.000Z", "": "2026-03-01T00:00:00.000Z"} {
 		output, err := executor.Execute(context.Background(), workflow.IRNode{
 			ID: "n1", Name: "Today", Type: "kilasflow.dateTime", TypeVersion: workflow.V(1), Definition: definition,
 			Parameters: map[string]any{
@@ -188,12 +188,12 @@ func TestTheDateNodeCountsInItsZone(t *testing.T) {
 		"the day, from Unix":         {jakarta, map[string]any{"operation": "extractDate", "part": "day", "date": float64(1772395200)}, 2.0},
 		"the day in UTC":             {"UTC", map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-02T03:00:00+07:00"}, 2.0},
 		"the day, no zone":           {nil, map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-02T03:00:00+07:00"}, 2.0},
-		"a month more":               {jakarta, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-01-31T20:00:00Z"}, "2026-03-01T03:00:00+07:00"},
-		"a month after the 31st":     {jakarta, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-01-31T09:00:00"}, "2026-02-28T09:00:00+07:00"},
-		"a year after 29 February":   {jakarta, map[string]any{"operation": "addToDate", "unit": "years", "duration": 1.0, "date": "2028-02-29T09:00:00"}, "2029-02-28T09:00:00+07:00"},
-		"a month more, no zone":      {nil, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-02-01T03:00:00+07:00"}, "2026-02-28T20:00:00Z"},
-		"a month less":               {jakarta, map[string]any{"operation": "subtractFromDate", "unit": "months", "duration": 1.0, "date": "2026-03-31T20:00:00Z"}, "2026-03-01T03:00:00+07:00"},
-		"a day more over the change": {"Europe/Berlin", map[string]any{"operation": "addToDate", "unit": "days", "duration": 1.0, "date": "2026-03-28T08:00:00Z"}, "2026-03-29T09:00:00+02:00"},
+		"a month more":               {jakarta, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-01-31T20:00:00Z"}, "2026-03-01T03:00:00.000+07:00"},
+		"a month after the 31st":     {jakarta, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-01-31T09:00:00"}, "2026-02-28T09:00:00.000+07:00"},
+		"a year after 29 February":   {jakarta, map[string]any{"operation": "addToDate", "unit": "years", "duration": 1.0, "date": "2028-02-29T09:00:00"}, "2029-02-28T09:00:00.000+07:00"},
+		"a month more, no zone":      {nil, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-02-01T03:00:00+07:00"}, "2026-02-28T20:00:00.000Z"},
+		"a month less":               {jakarta, map[string]any{"operation": "subtractFromDate", "unit": "months", "duration": 1.0, "date": "2026-03-31T20:00:00Z"}, "2026-03-01T03:00:00.000+07:00"},
+		"a day more over the change": {"Europe/Berlin", map[string]any{"operation": "addToDate", "unit": "days", "duration": 1.0, "date": "2026-03-28T08:00:00Z"}, "2026-03-29T09:00:00.000+02:00"},
 		"months apart, no zone":      {nil, map[string]any{"operation": "getTimeBetweenDates", "unit": "months", "date": "2026-02-01T03:00:00+07:00", "endDate": "2026-02-28T20:00:00Z"}, map[string]any{"months": 1.0}},
 		"months apart":               {jakarta, map[string]any{"operation": "getTimeBetweenDates", "unit": "months", "date": "2026-02-01T03:00:00+07:00", "endDate": "2026-02-28T20:00:00Z"}, map[string]any{"months": 1.0}},
 	} {
@@ -222,7 +222,7 @@ func TestTheDateNodeCountsADateLikeItsText(t *testing.T) {
 	}{
 		"day":            {map[string]any{"operation": "extractDate", "part": "day"}, 1},
 		"hour":           {map[string]any{"operation": "extractDate", "part": "hour"}, 0},
-		"a month later":  {map[string]any{"operation": "addToDate", "duration": 1.0, "unit": "months"}, "2024-03-31T17:30:00Z"},
+		"a month later":  {map[string]any{"operation": "addToDate", "duration": 1.0, "unit": "months"}, "2024-03-31T17:30:00.000Z"},
 		"months between": {map[string]any{"operation": "getTimeBetweenDates", "endDate": "2024-04-01T00:30:00+07:00", "unit": "months"}, map[string]any{"months": 1.0}},
 	} {
 		for _, date := range []any{at, expr(`{{ DateTime.fromISO($json.at, {setZone: true}) }}`)} {
@@ -518,14 +518,14 @@ func TestTheDateNodeMovesADateByAFraction(t *testing.T) {
 		unit   string
 		want   string
 	}{
-		{1.5, "hours", "2026-03-15T12:00:00Z"},
-		{-2.25, "minutes", "2026-03-15T10:27:45Z"},
-		{1.5, "days", "2026-03-16T22:30:00Z"},
-		{0.5, "weeks", "2026-03-18T22:30:00Z"},
-		{0.5, "months", "2026-03-30T10:30:00Z"},
-		{-1.5, "months", "2026-01-31T10:30:00Z"},
-		{1.5, "years", "2027-09-13T22:30:00Z"},
-		{2, "days", "2026-03-17T10:30:00Z"},
+		{1.5, "hours", "2026-03-15T12:00:00.000Z"},
+		{-2.25, "minutes", "2026-03-15T10:27:45.000Z"},
+		{1.5, "days", "2026-03-16T22:30:00.000Z"},
+		{0.5, "weeks", "2026-03-18T22:30:00.000Z"},
+		{0.5, "months", "2026-03-30T10:30:00.000Z"},
+		{-1.5, "months", "2026-01-31T10:30:00.000Z"},
+		{1.5, "years", "2027-09-13T22:30:00.000Z"},
+		{2, "days", "2026-03-17T10:30:00.000Z"},
 	} {
 		output := runNode(t, nodes.DateTimeNodeType, map[string]any{
 			"operation": "addToDate", "date": "2026-03-15T10:30:00Z", "duration": test.amount, "unit": test.unit, "outputField": "moved",
@@ -620,12 +620,34 @@ func TestTheTimeBetweenTwoDatesIsLuxons(t *testing.T) {
 	}
 }
 
+// The milliseconds of a date were dropped, and its text was not the one that an
+// expression and n8n write.
+func TestTheDateNodeWritesMilliseconds(t *testing.T) {
+	t.Parallel()
+	for operation, want := range map[string][2]string{
+		"addToDate": {"2026-02-02T00:30:00.250+07:00", "2026-02-02T00:30:00+07:00"},
+		"roundDate": {"2026-02-01T00:00:00.000+07:00", "2026-02-01T00:00:00+07:00"},
+	} {
+		for index, settings := range []map[string]any{nil, {workflow.OldResultsSetting: true}} {
+			ir := flowNode(t, nodes.DateTimeNodeType, map[string]any{"operation": operation, "date": "2026-02-01T00:30:00.250+07:00", "timezone": "Asia/Jakarta", "duration": 1.0, "unit": "days"})
+			ir.Settings = settings
+			output, err := flowExecutor(t, nodes.DateTimeExecutorID).Execute(t.Context(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := output[0][0].JSON["date"]; got != want[index] {
+				t.Errorf("%s with %v = %v, want %s", operation, settings, got, want[index])
+			}
+		}
+	}
+}
+
 // A reminder in {{ $json.days }} days went out today when an item had no days.
 func TestAnAmountThatCameToNothingIsRefused(t *testing.T) {
 	t.Parallel()
 	for value, want := range map[string]string{
-		"{{ $json.days }}": "2026-03-18T10:30:00Z", "{{ $json.text }}": "2026-03-18T10:30:00Z", "{{ $json.zero }}": "2026-03-15T10:30:00Z",
-		"{{ $json.gone ?? 1 }}": "2026-03-16T10:30:00Z", "{{ $json.gone }}": "", "{{ $json.empty }}": "", "{{ $json.list }}": "",
+		"{{ $json.days }}": "2026-03-18T10:30:00.000Z", "{{ $json.text }}": "2026-03-18T10:30:00.000Z", "{{ $json.zero }}": "2026-03-15T10:30:00.000Z",
+		"{{ $json.gone ?? 1 }}": "2026-03-16T10:30:00.000Z", "{{ $json.gone }}": "", "{{ $json.empty }}": "", "{{ $json.list }}": "",
 	} {
 		for _, operation := range []string{"addToDate", "subtractFromDate"} {
 			ir := flowNode(t, nodes.DateTimeNodeType, map[string]any{"operation": operation, "date": "2026-03-15T10:30:00Z", "duration": asExpression(value), "unit": "days"})
@@ -663,7 +685,7 @@ func TestAnAmountThatLeadsToNoDateIsRefused(t *testing.T) {
 		want   string
 	}{
 		{1e18, "months", ""}, {-1e18, "days", ""}, {1e300, "seconds", ""}, {9000, "years", ""}, {-2100, "years", ""},
-		{300 * 365 * 24, "hours", "2326-01-02T10:30:00Z"}, {7973, "years", "9999-03-15T10:30:00Z"}, {-1000, "years", "1026-03-15T10:30:00Z"},
+		{300 * 365 * 24, "hours", "2326-01-02T10:30:00.000Z"}, {7973, "years", "9999-03-15T10:30:00.000Z"}, {-1000, "years", "1026-03-15T10:30:00.000Z"},
 	} {
 		output, err := flowExecutor(t, nodes.DateTimeExecutorID).Execute(t.Context(), flowNode(t, nodes.DateTimeNodeType, map[string]any{
 			"operation": "addToDate", "date": "2026-03-15T10:30:00Z", "duration": test.amount, "unit": test.unit}), nil, engine.Request{})

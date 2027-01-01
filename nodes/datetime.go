@@ -163,7 +163,7 @@ func dateTimeNode() node.Definition {
 				Description: "Which field on the outgoing item the result is written to.",
 			},
 		},
-		SharedSettings: settingsSince020("An Amount whose expression comes to nothing leaves the date as it is, and the time between two dates is counted in whole units."),
+		SharedSettings: settingsSince020("An Amount whose expression comes to nothing leaves the date as it is, a date is written without milliseconds, and the time between two dates is counted in whole units."),
 		ExecutorID:     DateTimeExecutorID,
 		Validate:       validateDateTimeConfiguration,
 	}
@@ -270,13 +270,19 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 		return nil, err
 	}
 	operation := textValue(parameters["operation"], dateOperationCurrent)
+	// With its milliseconds, as an expression writes a date and as n8n does. A step from
+	// before 0.2.0 leaves them out.
+	written := "2006-01-02T15:04:05.000Z07:00"
+	if old {
+		written = time.RFC3339
+	}
 
 	if operation == dateOperationCurrent {
 		now := startedAt
 		if now.IsZero() {
 			now = time.Now()
 		}
-		return now.In(location).Format(time.RFC3339), nil
+		return now.In(location).Format(written), nil
 	}
 
 	read := func(key string) (time.Time, error) {
@@ -311,7 +317,7 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 		if moved = moved.In(location); !isDate || moved.Year() < 0 || moved.Year() > 9999 {
 			return nil, fmt.Errorf("\"Amount\" is %s %s, which leads outside the years 0 to 9999", shownValue(parameters["duration"]), textValue(parameters["unit"], "days"))
 		}
-		return moved.Format(time.RFC3339), nil
+		return moved.Format(written), nil
 	case dateOperationFormat:
 		language, err := datetime.LanguageOf(textValue(parameters["locale"], ""))
 		if err != nil {
@@ -319,7 +325,7 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 		}
 		return datetime.FormatIn(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ"), language), nil
 	case dateOperationRound:
-		return round(instant.In(location), textValue(parameters["roundTo"], "days"), textValue(parameters["roundMode"], "roundDown")).Format(time.RFC3339), nil
+		return round(instant.In(location), textValue(parameters["roundTo"], "days"), textValue(parameters["roundMode"], "roundDown")).Format(written), nil
 	case dateOperationExtract:
 		return extract(instant, textValue(parameters["part"], "year")), nil
 	case dateOperationCompare:

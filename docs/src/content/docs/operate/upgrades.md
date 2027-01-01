@@ -420,6 +420,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   longer 43. Two units share it, as in 1 day and 3 hours, where each had it whole (1 day, 27 hours).
   Steps saved before go on with whole units while *Results as before 0.2.0* is on. An agent's Date & Time
   Tool has no such setting and gives the fraction.
+- [ ] **New Date & Time steps write a date with its milliseconds**, `2026-02-01T00:30:00.000+07:00`, as an
+  expression and n8n do. They left them out. Look at a step after it that cuts the text or compares it. Steps
+  saved before go on without them.
 - [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
   `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
   February 29 is February 28.
@@ -497,6 +500,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
   "after `2026-02-01`" begins at midnight there. A stored time without a zone, such as a `timestamp`
   column, is still UTC.
+- [ ] **"is equal to" on text finds a date in another form.** `{{ $today }}` is equal to
+  `2026-02-01T00:00:00.000+07:00` and to the same moment in UTC. It never was, and "is not equal to" was
+  always true. Two texts are still compared letter by letter.
 - [ ] **New Data table steps and tools read a date without an offset in the workflow's time zone.**
   `2026-02-01` was midnight in UTC, 07:00 in Jakarta. Steps saved before go on with that while
   *Results as before 0.2.0* is on in their **Settings**. An import in the editor reads such a date in your
