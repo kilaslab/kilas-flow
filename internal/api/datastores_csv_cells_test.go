@@ -107,3 +107,26 @@ func TestImportTakesAnOptionWithSpacesAroundIt(t *testing.T) {
 		}
 	}
 }
+
+// Extract From File calls the second of two columns "phone" phone_1, and so does an import.
+func TestImportReadsTheSecondColumnOfAName(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	two := createDatastoreWithColumns(t, handler, "Two", [2]string{"phone", "string"}, [2]string{"phone_1", "string"}, [2]string{"phone_2", "string"})
+	if report := importCSV(t, handler, two.ID, "phone,Phone,phone_1\n0812,0813,0814\n", http.StatusOK); report.Inserted != 1 {
+		t.Fatalf("import = %+v, want one row", report)
+	}
+	if row := listRows(t, handler, two.ID)[0]; row["phone"] != "0812" || row["phone_2"] != "0813" || row["phone_1"] != "0814" {
+		t.Errorf("row = %v", row)
+	}
+	one := createDatastoreWithColumns(t, handler, "One", [2]string{"phone", "string"})
+	recorder := importBody(t, handler, one.ID, "", "text/csv", "phone,phone\n0812,0813\n")
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "phone_1") {
+		t.Errorf("without a column for the second = %d %s, want a refusal that names phone_1", recorder.Code, recorder.Body)
+	}
+}
+
+func TestImportRefusesAHeaderOfVeryManyCellsAtOnce(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastoreWithColumns(t, handler, "One", [2]string{"a", "string"}, [2]string{"a_1", "string"})
+	importCSV(t, handler, created.ID, strings.Repeat("a,", 2_000_000)+"a\n", http.StatusUnprocessableEntity)
+}

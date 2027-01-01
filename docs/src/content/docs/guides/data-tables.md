@@ -258,6 +258,8 @@ In a CSV:
 
 - The file is UTF-8 text (in Excel, save it as **CSV UTF-8**). Cells are separated by commas,
   or by semicolons or tabs when the header is.
+- The second of two columns called `phone` goes into the column `phone_1`. Without one the file is
+  refused.
 - An empty cell is `null`. In a `string` column it is empty text, unless the column is unique.
   In a required column it takes the default, or the row is refused when there is none.
 - A day is written `2026-12-31`, a reference is a row id, and a `json` cell is JSON
