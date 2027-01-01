@@ -550,7 +550,7 @@ func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant Te
 //
 // For a consumed message the claim is taken here, and only under its trigger's
 // lease: without that the answer is ErrLeaseLost, and for a message that has a
-// run already ErrAlreadyQueued.
+// run already ErrAlreadyQueued, and so does one with the ID of a run there is.
 func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant TenantScope, claim QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -589,7 +589,9 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if err := claim.take(tx, tenant.ID, executionID); err != nil {
 			return err
 		}
-		if err := tx.Create(&model).Error; err != nil {
+		if err := tx.Create(&model).Error; errors.Is(err, gorm.ErrDuplicatedKey) {
+			return fmt.Errorf("%w: %w", ErrAlreadyQueued, err)
+		} else if err != nil {
 			return err
 		}
 		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
@@ -2417,6 +2419,14 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 	})
 	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return executionFromModel(model), document, nil
+	}
+	if call.ExecutionID != "" && errors.Is(err, gorm.ErrDuplicatedKey) {
+		// Begun by the caller before, whose connection was gone when the answer came. It
+		// has to be the caller's still: with its lease over it can be a worker's.
+		held, heldErr := store.ExtendLease(ctx, tenant, model.ID, call.LeaseOwner, leaseUntil)
+		if err = heldErr; err == nil && !held {
+			err = fmt.Errorf("sub-workflow run %s went to another worker while the database was away", model.ID)
+		}
 	}
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err

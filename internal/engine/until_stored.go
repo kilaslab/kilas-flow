@@ -141,6 +141,38 @@ func (service *Service) beforeSteps(ctx context.Context, record execution.Record
 	return err
 }
 
+// lostOrPassing is for what is asked of the database alone and may be asked twice.
+func lostOrPassing(err error) bool { return database.Passing(err) || repository.ConnectionLost(err) }
+
+// untilAnswered has a step of a run read or begin what it needs, again and again while the
+// database is away. The run goes on no sooner in any case: it is under way and what it
+// has done waits for the database too (see untilStored). ctx is the step's, which ends it.
+//
+// An error of a database that answers other questions is the step's own, unless passes says
+// that it goes by.
+func (service *Service) untilAnswered(ctx context.Context, passes func(error) bool, do func() error) error {
+	err := do()
+	var answers time.Time
+	for pause := storePause; err != nil && ctx.Err() == nil; pause = min(2*pause, storePauseMost) {
+		if !service.storeAnswers(ctx) {
+			answers = time.Time{}
+		} else if !passes(err) {
+			return err
+		} else if answers.IsZero() {
+			answers = time.Now()
+		} else if time.Since(answers) >= storeKeeps {
+			return err
+		}
+		select {
+		case <-time.After(pause):
+		case <-ctx.Done():
+			return err
+		}
+		err = do()
+	}
+	return err
+}
+
 // storeEnd stores how a run ended.
 func (service *Service) storeEnd(ctx context.Context, tenant repository.TenantScope, record execution.Record) (updated execution.Record, err error) {
 	err = service.untilStored(ctx, record, func() (err error) {

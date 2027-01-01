@@ -619,7 +619,8 @@ func deleteVersions(tx *gorm.DB, tenant TenantScope, workflowID string, ids []st
 }
 
 // unheldVersions narrows a query to those of the versions a prune may touch: not
-// the latest, not the published one, and none that a run or a webhook points at.
+// the latest, not the published one nor one that was a moment ago, and none that a run
+// or a webhook points at.
 //
 // The runs are not merely a courtesy: executions.workflow_version_id is
 // declared ON DELETE RESTRICT, so a delete that touched one would fail the whole
@@ -640,5 +641,14 @@ func unheldVersions(tx *gorm.DB, tenant TenantScope, workflowID string, ids []st
 AND (workflow.latest_revision = %[2]s.revision OR workflow.active_version_id = %[2]s.id))`, table("workflows"), versions)).
 		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS run WHERE run.workflow_version_id = %[2]s.id)`, table("executions"), versions)).
 		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS binding WHERE binding.tenant_id = %[2]s.tenant_id
-AND binding.workflow_id = %[2]s.workflow_id AND binding.workflow_version_id = %[2]s.id)`, table("webhook_bindings"), versions))
+AND binding.workflow_id = %[2]s.workflow_id AND binding.workflow_version_id = %[2]s.id)`, table("webhook_bindings"), versions)).
+		Where(fmt.Sprintf(`id NOT IN (SELECT version_id FROM %[1]s WHERE tenant_id = ? AND workflow_id = ? AND action = ?
+AND id >= (SELECT COALESCE(MAX(id), 0) FROM %[1]s WHERE tenant_id = ? AND workflow_id = ? AND action IN ? AND created_at < ?))`, table("workflow_publish_events")),
+			tenant.ID, workflowID, workflow.PublishActionPublished,
+			tenant.ID, workflowID, []workflow.PublishAction{workflow.PublishActionPublished, workflow.PublishActionUnpublished}, time.Now().UTC().Add(-runsInMemory))
 }
+
+// runsInMemory is how long a version stays after another one was published in its
+// place, or none. A run that began in memory may not be stored yet, and could not be
+// without its version.
+const runsInMemory = time.Hour

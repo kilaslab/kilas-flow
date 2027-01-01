@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
@@ -128,7 +130,7 @@ func newBeside(t *testing.T, places int) *beside {
 			}),
 			"quick": poll(func(context.Context) error { return nil }),
 		},
-		Queue: func(context.Context, string, string, string, string, json.RawMessage) error { return nil },
+		Queue: func(context.Context, string, string, string, string, string, json.RawMessage) error { return nil },
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -193,7 +195,7 @@ func TestAPollThatLostItsClaimStoresNothing(t *testing.T) {
 				handler := newHeldHandler(2)
 				with := func(options *poller.Options) {
 					options.Handlers = map[string]poller.Handler{"kilasflow.rssFeedReadTrigger": handler}
-					options.Queue = func(_ context.Context, _, _, _, _ string, payload json.RawMessage) error {
+					options.Queue = func(_ context.Context, _, _, _, _, _ string, payload json.RawMessage) error {
 						mu.Lock()
 						defer mu.Unlock()
 						queued = append(queued, string(payload))
@@ -285,7 +287,7 @@ func TestATriggerSwitchedOffWhileItPollsStoresNothing(t *testing.T) {
 			var logged strings.Builder
 			service := fixture.service("a", func(options *poller.Options) {
 				options.Handlers = map[string]poller.Handler{"kilasflow.rssFeedReadTrigger": handler}
-				options.Queue = func(_ context.Context, _, _, _, _ string, payload json.RawMessage) error {
+				options.Queue = func(_ context.Context, _, _, _, _, _ string, payload json.RawMessage) error {
 					queued = append(queued, string(payload))
 					return nil
 				}
@@ -366,7 +368,7 @@ func TestCloseGivesPollsBackAndFinishesABatch(t *testing.T) {
 		service := fixture.service("a", func(options *poller.Options) {
 			options.Interval, options.Clock = 10*time.Millisecond, nil
 			options.Handlers = map[string]poller.Handler{"kilasflow.rssFeedReadTrigger": onceHandler{items: make([]workflow.Item, 5)}}
-			options.Queue = func(ctx context.Context, _, _, _, _ string, _ json.RawMessage) error {
+			options.Queue = func(ctx context.Context, _, _, _, _, _ string, _ json.RawMessage) error {
 				if queued == 0 {
 					close(queueing)
 					time.Sleep(50 * time.Millisecond)
@@ -384,4 +386,100 @@ func TestCloseGivesPollsBackAndFinishesABatch(t *testing.T) {
 			t.Errorf("queued %d with the cursor %q, want all 5 and the poll stored", queued, fixture.cursor())
 		}
 	})
+}
+
+// killed is the store of a server that is gone once it has started so many runs.
+type killed struct{ repository.PollCursorStore }
+
+func (killed) Complete(context.Context, repository.DuePoll, string, time.Time, string) error {
+	return nil
+}
+
+func (killed) Postpone(context.Context, repository.DuePoll, time.Time, string, triggerproblem.Code) error {
+	return nil
+}
+
+// A server that is killed while it starts the runs of a batch leaves the rest to the
+// next one, which fetches the same items and starts none of them twice. Items that are
+// equal are still one run each, in the batch and later.
+func TestABatchThatIsFetchedAgainStartsNoRunTwice(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			fixture := newPollFixture(t, driver, time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+			fixture.publish(map[string]any{}, everyDay(9, 0))
+			fixture.runUntil(fixture.clock(), fixture.service("first"))
+			executions := repository.NewExecutionStore(fixture.db.DB)
+			runs := map[string]int{}
+			t.Cleanup(func() {
+				if err := fixture.db.Exec("DELETE FROM executions WHERE tenant_id = ?", fixture.tenant.ID).Error; err != nil {
+					t.Error(err)
+				}
+			})
+			server := func(name string, lives int) *poller.Service {
+				return fixture.service(name, func(options *poller.Options) {
+					if lives < 4 {
+						options.Cursors = killed{options.Cursors}
+					}
+					options.Handlers = map[string]poller.Handler{"kilasflow.rssFeedReadTrigger": onceHandler{items: []workflow.Item{
+						{JSON: map[string]any{"mail": "a"}}, {JSON: map[string]any{"mail": "b"}}, {JSON: map[string]any{"mail": "b"}}, {JSON: map[string]any{"mail": "c"}},
+					}}}
+					options.Queue = func(ctx context.Context, executionID, tenantID, workflowID, versionID, node string, payload json.RawMessage) error {
+						if lives--; lives < 0 {
+							return errors.New("killed")
+						}
+						_, err := executions.QueueTriggeredAs(ctx, repository.TenantScope{ID: tenantID}, executionID, workflowID, versionID, execution.TriggerPoll, node, payload)
+						if errors.Is(err, repository.ErrAlreadyQueued) {
+							return nil
+						}
+						if err == nil {
+							runs[string(payload)]++
+						}
+						return err
+					}
+				})
+			}
+			fixture.set(time.Date(2030, 1, 11, 9, 0, 0, 0, time.UTC))
+			for name, lives := range []int{2, 3, 4} {
+				fixture.runUntil(fixture.clock(), server(fmt.Sprint("server", name), lives))
+				fixture.set(fixture.clock().Add(poller.DefaultLease + time.Second))
+			}
+			want := map[string]int{`{"mail":"a"}`: 1, `{"mail":"b"}`: 2, `{"mail":"c"}`: 1}
+			if !maps.Equal(runs, want) || fixture.cursor() != "next" {
+				t.Errorf("runs %v with the cursor %q, want %v", runs, fixture.cursor(), want)
+			}
+			fixture.set(time.Date(2030, 1, 12, 9, 0, 0, 0, time.UTC))
+			fixture.runUntil(fixture.clock(), server("later", 4))
+			if want = map[string]int{`{"mail":"a"}`: 2, `{"mail":"b"}`: 4, `{"mail":"c"}`: 2}; !maps.Equal(runs, want) {
+				t.Errorf("runs %v after the same items the next day, want %v", runs, want)
+			}
+		})
+	}
+}
+
+// A batch that takes longer to start than a claim lasts stays its server's.
+func TestALongBatchKeepsItsClaim(t *testing.T) {
+	fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+	fixture.publish(map[string]any{}, everyDay(9, 0))
+	fixture.runUntil(fixture.clock(), fixture.service("first"))
+	fixture.set(time.Date(2030, 1, 11, 9, 0, 0, 0, time.UTC))
+	queued, other := 0, 0
+	second := fixture.service("b", func(options *poller.Options) {
+		options.Handlers = map[string]poller.Handler{"kilasflow.rssFeedReadTrigger": pollFunc(func(context.Context, poller.Claim) ([]workflow.Item, string, error) {
+			other++
+			return nil, "other", nil
+		})}
+	})
+	first := fixture.service("a", func(options *poller.Options) {
+		options.Handlers = map[string]poller.Handler{"kilasflow.rssFeedReadTrigger": onceHandler{items: make([]workflow.Item, 10)}}
+		options.Queue = func(ctx context.Context, _, _, _, _, _ string, _ json.RawMessage) error {
+			queued++
+			fixture.set(fixture.clock().Add(poller.DefaultLease / 2))
+			_, err := second.Tick(ctx)
+			return err
+		}
+	})
+	fixture.runUntil(fixture.clock(), first)
+	if queued != 10 || other != 0 || fixture.cursor() != "next" {
+		t.Errorf("queued %d with the cursor %q, and another server polled %d times", queued, fixture.cursor(), other)
+	}
 }
