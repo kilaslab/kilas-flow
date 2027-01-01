@@ -77,7 +77,8 @@ Add a **Respond to Webhook** node after **Price order** and set:
 | Respond with | First incoming item |
 | Status code | point at the field, switch it to **Expression**, then `{{ $json.status === 'review' ? 202 : 200 }}` |
 
-Click **Save**.
+The editor saves on its own a moment after you stop editing; the toolbar then says
+**All changes saved**. **Save** (Ctrl+S) saves at once.
 
 ## 3. Run it with test data
 
@@ -104,7 +105,9 @@ again.
 
 ## 4. Switch it on and call it
 
-Save, then turn on the switch marked **Inactive** in the toolbar. It now says **Active**.
+Turn on the switch marked **Inactive** in the toolbar. It now says **Active**. Edits you
+make from now on are saved as a draft: the live version keeps running until you press
+**Publish changes**.
 Click the **Webhook** node and copy the address under **Webhook URL** into a variable in
 a terminal, `WEBHOOK_URL=http://localhost:8080/webhook/…`. Then send two orders:
 
