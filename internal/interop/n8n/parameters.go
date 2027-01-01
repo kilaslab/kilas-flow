@@ -653,12 +653,12 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 	}
 
 	entries, _ := declared["conditions"].([]any)
-	emptyLists := false
-	if len(entries) == 0 {
+	grouped, emptyLists := len(entries) == 0, false
+	if grouped {
 		// n8n v1 grouped conditions by value type instead of listing them.
 		for _, group := range []string{"string", "number", "boolean", "dateTime"} {
-			list, grouped := declared[group].([]any)
-			if !grouped {
+			list, present := declared[group].([]any)
+			if !present {
 				continue
 			}
 			for _, entry := range list {
@@ -668,7 +668,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 				}
 				entries = append(entries, legacyCondition(row, group))
 				operation := textOf(row["operation"])
-				emptyLists = emptyLists || group == "string" && (operation == "isEmpty" || operation == "isNotEmpty")
+				emptyLists = emptyLists || (group == "string" || group == "number") && (operation == "isEmpty" || operation == "isNotEmpty")
 			}
 		}
 	}
@@ -731,8 +731,34 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 	if emptyLists {
 		options["emptyLists"] = true
 	}
+	stored, _ := declared["options"].(map[string]any)
+	conditionsVersion(options, converted, grouped, stored["version"])
 	filter["options"] = options
 	return filter, issues
+}
+
+// conditionsVersion carries how the version of n8n's conditions compares, where that is
+// not how this server does. They hold the version in their options, apart from that of the
+// node, and n8n takes conditions without one for the first. In the grouped ones of the
+// first If, Filter and Switch "equal" converts nothing.
+func conditionsVersion(options map[string]any, converted []any, grouped bool, declared any) {
+	version := 1.0
+	if number, isNumber := numberParameter(map[string]any{"version": declared}, "version"); isNumber {
+		version = number
+	} else if declared != nil {
+		return
+	}
+	for _, entry := range converted {
+		condition, _ := entry.(map[string]any)
+		operator, _ := condition["operator"].(map[string]any)
+		kind, operation := operator["type"], textOf(operator["operation"])
+		switch {
+		case grouped && (operation == "equals" || operation == "notEquals"):
+			options["asIs"] = true
+		case kind == "number" && version < 3, kind == "boolean" && version < 2 && !grouped:
+			options["version"] = max(version, 1)
+		}
+	}
 }
 
 // legacyCondition rewrites n8n v1's type-grouped condition as a v2 one.
@@ -804,7 +830,10 @@ func legacyDefaultOperation(group string) string {
 	}
 	return "equals"
 }
-func filterToN8N(value any) map[string]any {
+
+// filterToN8N writes a filter as n8n's, with the version of its conditions that compares as
+// this node does. settings are those of the node.
+func filterToN8N(value any, settings map[string]any) map[string]any {
 	if flat, isFlat := value.([]any); isFlat {
 		return flatFilterToN8N(flat, "condition-")
 	}
@@ -836,8 +865,22 @@ func filterToN8N(value any) map[string]any {
 	options := mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
 	// Of this server's own: the later versions of n8n's node don't have it.
 	delete(options, "emptyLists")
+	if options["version"] == nil {
+		options["version"] = 2
+		if !workflow.KeepsOldResults(settings) && comparesNumbers(converted) {
+			options["version"] = 3
+		}
+	}
 	written["options"] = options
 	return written
+}
+
+func comparesNumbers(conditions []any) bool {
+	return slices.ContainsFunc(conditions, func(entry any) bool {
+		condition, _ := entry.(map[string]any)
+		operator, _ := condition["operator"].(map[string]any)
+		return operator["type"] == "number"
+	})
 }
 
 // numberOperationsToN8N are the names version 1's conditions gave their number
@@ -863,10 +906,8 @@ func operatorToN8N(value any) any {
 }
 
 func ifToKilas(node Node) (map[string]any, []Unsupported) {
-	// Any of none is another question than all of none, so that one is asked.
-	declared, _ := node.Parameters["conditions"].(map[string]any)
-	if anyOf := declared["combinator"] == "or" || stringParameter(node.Parameters, "combineOperation") == "any"; !anyOf && emptyFilter(node.Parameters["conditions"]) {
-		return map[string]any{"conditions": noConditions()}, nil
+	if emptyFilter(node.Parameters["conditions"]) {
+		return map[string]any{"conditions": noConditions(node, node.Parameters["conditions"])}, nil
 	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
@@ -903,8 +944,8 @@ func ifToN8N(node workflow.Node) (map[string]any, []Lossy) {
 func conditionsToN8N(node workflow.Node, described string) (map[string]any, []Lossy) {
 	switch typed := node.Parameters["conditions"].(type) {
 	case map[string]any:
-		written := filterToN8N(typed)
-		written["options"] = mergeOptions(written["options"], map[string]any{"caseSensitive": true, "version": 2})
+		written := filterToN8N(typed, node.Settings)
+		written["options"] = mergeOptions(written["options"], map[string]any{"caseSensitive": true})
 		return written, nil
 	case []any:
 		if len(typed) == 0 {
@@ -1305,16 +1346,33 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // --- Flow control -----------------------------------------------------------
 
-// noConditions is the filter of an If or a Filter without a condition, which
+// noConditions is the filter of an If, a Filter or a rule without a condition, which
 // every item passes, in n8n as here. It is an empty list because the nodes
-// require the parameter.
-func noConditions() map[string]any {
+// require the parameter. Any of no conditions is another question, and no item passes it.
+func noConditions(node Node, value any) map[string]any {
+	filter := map[string]any{}
+	legacyCombinator(node, filter)
+	if declared, _ := value.(map[string]any); declared["combinator"] == "or" || declared["combinator"] == nil && filter["combinator"] == "or" {
+		return neverMatches()
+	}
 	return map[string]any{"combinator": "and", "conditions": []any{}}
+}
+
+// neverMatches is a filter that no item passes.
+func neverMatches() map[string]any {
+	return map[string]any{
+		"conditions": []any{map[string]any{
+			"leftValue":  false,
+			"rightValue": "",
+			"operator":   map[string]any{"type": "boolean", "operation": "true", "singleValue": true},
+		}},
+		"options": map[string]any{"caseSensitive": true},
+	}
 }
 
 func filterNodeToKilas(node Node) (map[string]any, []Unsupported) {
 	if emptyFilter(node.Parameters["conditions"]) {
-		return map[string]any{"conditions": noConditions()}, nil
+		return map[string]any{"conditions": noConditions(node, node.Parameters["conditions"])}, nil
 	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
@@ -1365,6 +1423,14 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	for index, entry := range values {
 		rule, ok := entry.(map[string]any)
 		if !ok {
+			continue
+		}
+		if emptyFilter(rule["conditions"]) {
+			built := map[string]any{"conditions": noConditions(node, rule["conditions"])}
+			if name := defaultString(textOf(rule["outputKey"]), textOf(rule["renameOutput"])); name != "" {
+				built["outputKey"] = name
+			}
+			converted = append(converted, built)
 			continue
 		}
 		filter, ruleIssues := filterToKilas(rule["conditions"])
@@ -1593,7 +1659,9 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 			converted = append(converted, legacySwitchUnusedOutput())
 			continue
 		}
-		filter := map[string]any{"conditions": conditions, "options": map[string]any{"caseSensitive": true}}
+		options := map[string]any{"caseSensitive": true}
+		conditionsVersion(options, conditions, true, nil)
+		filter := map[string]any{"conditions": conditions, "options": options}
 		if len(conditions) > 1 {
 			filter["combinator"] = "or"
 		}
@@ -1625,17 +1693,7 @@ func legacyValueDefault(dataType string) any {
 // never matches, as nothing reached that output in n8n either; it exists so
 // the outputs after it keep their positions.
 func legacySwitchUnusedOutput() map[string]any {
-	return map[string]any{
-		"outputKey": "Unused",
-		"conditions": map[string]any{
-			"conditions": []any{map[string]any{
-				"leftValue":  false,
-				"rightValue": "",
-				"operator":   map[string]any{"type": "boolean", "operation": "true", "singleValue": true},
-			}},
-			"options": map[string]any{"caseSensitive": true},
-		},
-	}
+	return map[string]any{"outputKey": "Unused", "conditions": neverMatches()}
 }
 
 // groupedRows are the rows of a list kept as it is, as an import writes it,
@@ -1656,7 +1714,7 @@ func switchToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		if !ok {
 			continue
 		}
-		written := map[string]any{"conditions": filterToN8N(rule["conditions"])}
+		written := map[string]any{"conditions": filterToN8N(rule["conditions"], node.Settings)}
 		if name, _ := rule["outputKey"].(string); name != "" {
 			written["outputKey"] = name
 			written["renameOutput"] = true

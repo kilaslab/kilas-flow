@@ -81,7 +81,7 @@ func modelSelectorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		if !ok {
 			continue
 		}
-		filter := filterToN8N(rule["conditions"])
+		filter := filterToN8N(rule["conditions"], node.Settings)
 		filter["options"] = mergeOptions(filter["options"], map[string]any{"caseSensitive": true, "version": 2})
 		if filter["combinator"] == nil {
 			filter["combinator"] = "and"

@@ -368,8 +368,8 @@ func TestAPatternHasASize(t *testing.T) {
 // conversion recognises `"true"`/`"false"` and anything its `Number()` reads as
 // exactly 0 or 1, and falls back to JavaScript truthiness for the rest, which is
 // why `"yes"` — and `"no"` — are both true there; its number conversion is
-// `Number()`, where an empty string is zero; and a value that is not there
-// routes the item rather than failing the run.
+// `Number()`, but for an empty string, which is no value since IF 2.3; and a value
+// that is not there routes the item rather than failing the run.
 func TestLooseConversionFollowsN8nsOwnTable(t *testing.T) {
 	t.Parallel()
 
@@ -406,8 +406,9 @@ func TestLooseConversionFollowsN8nsOwnTable(t *testing.T) {
 		`"" is greater than 4`:              {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4)}, false},
 		`a missing field is greater than 4`: {conditions.Condition{LeftValue: missing, Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4)}, false},
 		`true is greater than 4`:            {conditions.Condition{LeftValue: true, Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4)}, false},
-		// JavaScript's Number('') is 0, so an empty field compares as zero.
-		`"" equals 0`: {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "equals"), RightValue: float64(0)}, true},
+		// An open field is no number, and counts as zero only by size, as null does.
+		`"" equals 0`:     {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "equals"), RightValue: float64(0)}, false},
+		`"" is at most 0`: {conditions.Condition{LeftValue: "", Operator: op(conditions.TypeNumber, "lte"), RightValue: float64(0)}, true},
 		// Null is coerced to zero in a relational comparison and is not equal to
 		// it; undefined satisfies neither.
 		`null is at most 0`:            {conditions.Condition{LeftValue: nil, Operator: op(conditions.TypeNumber, "lte"), RightValue: float64(0)}, true},
@@ -501,12 +502,55 @@ func TestLooseConversionStillNamesAnUnconvertibleValue(t *testing.T) {
 		t.Errorf(`Match("maybe") = %t, %v; want true with no error`, matched, err)
 	}
 
-	// Strict still refuses a value of the wrong type, and an empty number is a
-	// value of the wrong type there: n8n refuses it as well.
-	if _, err := conditions.Match(conditions.Condition{
-		LeftValue: "", Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4),
-	}, conditions.Options{CaseSensitive: true, TypeValidation: conditions.ValidationStrict}); err == nil {
-		t.Error("strict accepted an empty string as a number")
+	// Strict still refuses a value of the wrong type. An empty text is none, and was one
+	// for the conditions of n8n's versions before.
+	for version, refused := range map[int]bool{0: false, 2: true} {
+		if _, err := conditions.Match(conditions.Condition{
+			LeftValue: "", Operator: op(conditions.TypeNumber, "gt"), RightValue: float64(4),
+		}, conditions.Options{Version: version, TypeValidation: conditions.ValidationStrict}); (err != nil) != refused {
+			t.Errorf("strict, version %d, an empty string as a number: error = %v", version, err)
+		}
+	}
+}
+
+// What n8n 3.7.9 answers for each value, by the version of its conditions: T for true. The
+// strings were read off runs of its If node. Before020 is how version 0.1.0 of this server
+// answered, whatever the conditions say.
+func TestAnEmptyFieldIsComparedAsInTheVersionItWasWrittenFor(t *testing.T) {
+	t.Parallel()
+	values := []any{"", "  ", []any{}, nil, float64(0), "0", false}
+	for _, test := range []struct {
+		options conditions.Options
+		kind    conditions.ValueType
+		right   any
+		want    map[string]string
+	}{
+		{conditions.Options{}, conditions.TypeNumber, float64(0), map[string]string{
+			"empty": "TTTT...", "notEmpty": "....TTT", "equals": "....TTT", "notEquals": "TTTT...", "lte": "TTTTTTT", "gt": "......."}},
+		{conditions.Options{}, conditions.TypeNumber, "", map[string]string{"equals": "TTTT...", "notEquals": "....TTT", "gte": "TTTTTTT"}},
+		{conditions.Options{Version: 3}, conditions.TypeNumber, float64(0), map[string]string{"empty": "TTTT...", "equals": "....TTT"}},
+		{conditions.Options{Version: 2}, conditions.TypeNumber, float64(0), map[string]string{
+			"empty": "...T...", "notEmpty": "TTT.TTT", "equals": "TTT.TTT", "notEquals": "...T...", "lte": "TTTTTTT"}},
+		{conditions.Options{Before020: true}, conditions.TypeNumber, float64(0), map[string]string{"empty": "...T...", "equals": "TTT.TTT"}},
+		{conditions.Options{Version: 1, AsIs: true, EmptyLists: true}, conditions.TypeNumber, float64(0), map[string]string{
+			"empty": "T.TT...", "notEmpty": ".T..TTT", "equals": "....T..", "notEquals": "TTTT.TT", "smallerEqual": "TTTTTTT"}},
+		{conditions.Options{}, conditions.TypeBoolean, nil, map[string]string{"true": ".T....."}},
+		{conditions.Options{Version: 1}, conditions.TypeBoolean, nil, map[string]string{"true": ".TT..T."}},
+		{conditions.Options{Version: 1, Before020: true}, conditions.TypeBoolean, nil, map[string]string{"true": ".T....."}},
+	} {
+		for operation, want := range test.want {
+			var got strings.Builder
+			for _, value := range values {
+				matched, err := conditions.Match(conditions.Condition{LeftValue: value, Operator: op(test.kind, operation), RightValue: test.right}, test.options)
+				if err != nil {
+					t.Fatalf("%+v: %#v %s: %v", test.options, value, operation, err)
+				}
+				got.WriteString(map[bool]string{true: "T", false: "."}[matched])
+			}
+			if got.String() != want {
+				t.Errorf("%+v: %s %#v = %s, want %s", test.options, operation, test.right, got.String(), want)
+			}
+		}
 	}
 }
 
@@ -602,7 +646,7 @@ func TestALooseDateConditionReadsATimestamp(t *testing.T) {
 		}
 	}
 	// A workflow saved before 0.2.0 compares as it did.
-	if got, err := same(float64(1767225600), conditions.Options{SecondsAreMillis: true}); err != nil || got {
+	if got, err := same(float64(1767225600), conditions.Options{Before020: true}); err != nil || got {
 		t.Errorf("with the old reading, seconds are the first of January = %t, %v", got, err)
 	}
 }
