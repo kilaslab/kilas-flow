@@ -25,6 +25,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Folder ID<br />`folderId` | string<br />To share or delete a folder, that folder. To make, copy or move something, the folder it goes into, where empty is My Drive. In a search with nothing else to look for, the folder to list. |
 | Folder to delete<br />`folderNoRootId` | string<br />The folder an imported workflow deletes. It is used instead of Folder ID. |
 | Drive<br />`driveId` | string<br />A shared drive's ID. Empty, root or My Drive work in My Drive. |
+| Replace the content<br />`changeFileContent` | boolean, default `false`<br />Put the item's file in place of what the file holds. Off changes the name alone. |
 | Binary property<br />`binaryPropertyName` | string, default `data`<br />The name of the item's file: the one to upload, or the one a download makes. |
 | Permission<br />`permissions` | json<br />The permission this step was saved with. What it names is used instead of the fields below: empty it to use them. |
 | Share with<br />`type` | options, default `user`<br />One of `user`, `group`, `domain` or `anyone`. |
@@ -44,5 +45,11 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Limit<br />`limit` | number, default `100` |
 | Options<br />`options` | collection |
 | Delete permanently<br />`options.deletePermanently` | boolean, default `false`<br />Skip the trash. What is deleted this way cannot be brought back. |
+| File name<br />`options.fileName` | string<br />What the downloaded file is called, such as report.pdf. Empty keeps its name in Drive. |
+| Google file conversion<br />`options.googleFileConversion` | fixedCollection<br />The format a Google document is downloaded in. Without one it is a PDF. |
+| Make a Google document<br />`options.convertToGoogleDocument` | boolean, default `false`<br />Make a Google Docs document of the text instead of a .txt file. |
+| Send an email<br />`options.sendNotificationEmail` | boolean, default `true`<br />Google mails the person or the group that gets access. Off sends nothing. |
+| Email message<br />`options.emailMessage` | string<br />A message of your own in that email. |
+| Findable by search<br />`options.allowFileDiscovery` | boolean, default `false`<br />For a domain or anyone: the file can be found by a search, without its link. |
 | Query<br />`options.q` | string<br />Only shared drives this query finds, such as name contains 'Team'. |
 | Colour<br />`options.colorRgb` | string<br />The shared drive's colour, such as #4285f4. |
