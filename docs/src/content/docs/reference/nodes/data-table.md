@@ -14,6 +14,8 @@ Guide: [Data tables](/guides/data-tables/).
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.dataTable` |
 
+![The settings of the Data table node in the editor: 1, Operation. 2, the table. 3, a value for each column](../../../../assets/guides/node-data-table-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then.

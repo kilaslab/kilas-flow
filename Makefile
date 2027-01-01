@@ -798,6 +798,13 @@ test-visual: ## Run the Playwright visual regression suite (state matrix, focus 
 screenshots: ## Capture the product showcase screenshots into e2e/showcase/output
 	cd e2e && pnpm test:showcase
 
+# The pictures in the documentation, light and dark, from the real editor with
+# sample data. ONLY="a regex" takes those of some tests, such as "node gmail".
+# KILASFLOW_E2E_PREBUILT=1 reuses the binary test-e2e already built.
+.PHONY: docs-pictures
+docs-pictures: ## Take the documentation's pictures into docs/src/assets/guides
+	cd e2e && pnpm docs:pictures $(if $(ONLY),-g "$(ONLY)")
+
 # The example host apps (examples/nextjs, examples/sveltekit): a pretend
 # two-tenant SaaS embedding KilasFlow through @kilaslab/flow-react and
 # @kilaslab/flow-svelte. They install the SDK and the wrappers from this

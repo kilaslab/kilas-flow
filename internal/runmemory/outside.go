@@ -168,13 +168,15 @@ func Short() bool { return short.is.Load() }
 // take counts what is taken, and has what can be spared let go of when memory
 // gets short.
 func (shortage *shortage) take(by int64) {
+	// In one piece: of two at once, the one that counted first could answer last,
+	// and its answer would stay until the next change.
+	shortage.mu.Lock()
+	defer shortage.mu.Unlock()
 	taken, most := shortage.taken.Add(by), shortage.most.Load()
 	is := most > 0 && taken > most
 	if was := shortage.is.Swap(is); was || !is {
 		return
 	}
-	shortage.mu.Lock()
-	defer shortage.mu.Unlock()
 	for release := range shortage.spare {
 		go (*release)()
 	}

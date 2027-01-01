@@ -13,6 +13,8 @@ Guide: [AI agents](/guides/ai-agents/).
 | Inputs | `main`, Chat Model (`ai_languageModel`, required), Memory (`ai_memory`), Tools (`ai_tool`), Output Parser (`ai_outputParser`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.agent` |
 
+![The settings of the AI Agent node in the editor](../../../../assets/guides/node-ai-agent-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
