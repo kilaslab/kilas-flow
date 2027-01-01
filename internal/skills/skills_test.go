@@ -47,12 +47,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/cli"
+	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -1030,5 +1032,43 @@ func TestConnectionChannelsReferenceListsEveryChannelTheProductHas(t *testing.T)
 		if !known[kind] {
 			t.Errorf("NAMING_AND_DESCRIPTIONS.md lists %q, which is not a connection channel", kind)
 		}
+	}
+}
+
+func TestPropertyKindsReferenceListsEveryComparison(t *testing.T) {
+	section := sectionBetween(t, referenceOf(t, "kilasflow-node-configuration", "PROPERTY_KINDS.md"), "## Conditions")
+
+	listed := map[conditions.ValueType][]string{}
+	for _, match := range regexp.MustCompile("(?m)^\\| `([A-Za-z]+)` \\| (.+) \\|$").FindAllStringSubmatch(section, -1) {
+		for _, operation := range strings.Fields(match[2]) {
+			listed[conditions.ValueType(match[1])] = append(listed[conditions.ValueType(match[1])], strings.Trim(operation, "`"))
+		}
+	}
+	if known := conditions.Operations(); !reflect.DeepEqual(listed, known) {
+		t.Errorf("PROPERTY_KINDS.md lists the comparisons %v, and the product has %v", listed, known)
+	}
+}
+
+// An agent cannot see ports that are computed, so each node that has them is in
+// the table.
+func TestPropertyKindsReferenceListsEveryNodeWithPortsFromItsParameters(t *testing.T) {
+	section := sectionBetween(t, referenceOf(t, "kilasflow-node-configuration", "PROPERTY_KINDS.md"), "## Ports, versions and names")
+	registry := node.NewRegistry()
+	if err := shippedcatalogue.Register(registry); err != nil {
+		t.Fatalf("register the shipped nodes: %v", err)
+	}
+	computed := 0
+	for _, definition := range registry.List() {
+		if !definition.PortsFromParameters {
+			continue
+		}
+		computed++
+		// The stores of the services have the ports of the built-in one.
+		if !strings.Contains(section, "`"+definition.Type+"`") && !strings.HasPrefix(definition.Type, "kilasflow.vectorStore") {
+			t.Errorf("PROPERTY_KINDS.md does not say which ports %s has", definition.Type)
+		}
+	}
+	if computed < 10 {
+		t.Errorf("only %d nodes say that their ports come from their parameters", computed)
 	}
 }
