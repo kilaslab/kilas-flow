@@ -25,7 +25,7 @@ func workflowDocumentVerbs() []Verb {
 			Summary:   "run a document as this workflow without saving it (`--file <path>|-`, `--wait` to watch it finish)",
 			Args:      []Arg{arg("workflow id")},
 			Flags:     registerRunDraftFlags,
-			Choices:   map[string]Choice{"destination-mode": choice("inclusive", "exclusive")},
+			Choices:   map[string]Choice{"destination-mode": choice(destinationModes...)},
 			Run:       runWorkflowDraft,
 			Human:     humanExecution,
 		},
@@ -64,10 +64,7 @@ func workflowDocumentVerbs() []Verb {
 // the revision, and how far to run it.
 type runDraftFlags struct {
 	runFlags
-	file            string
-	destination     string
-	destinationMode string
-	test            bool
+	file string
 }
 
 // registerRunDraftFlags attaches the draft run's parameters.
@@ -77,9 +74,7 @@ func registerRunDraftFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.input, "input", "", "manual-run input: a JSON object, or @<file>")
 	fs.StringVar(&flags.inputFile, "input-file", "", "read the input from a file, or - for stdin")
 	fs.StringVar(&flags.trigger, "trigger", "", "trigger node to start from; omit to run every trigger")
-	fs.StringVar(&flags.destination, "destination-node", "", "run only up to this node; without --input and --trigger it starts as the last manual run did")
-	fs.StringVar(&flags.destinationMode, "destination-mode", "", "with --destination-node: inclusive (the default) runs that node, exclusive stops before it")
-	fs.BoolVar(&flags.test, "test", false, "mark the run as a test run")
+	registerDestinationFlags(fs, &flags.runFlags)
 	fs.BoolVar(&flags.wait, "wait", false, "watch the run until it reaches a terminal state")
 	durationFlag(fs, &flags.poll, "poll", runPollDefault, "how often to read a waited-for execution back")
 
@@ -103,9 +98,9 @@ func runWorkflowDraft(ctx *Context, args []string) error {
 	if strings.TrimSpace(flags.file) == "-" && strings.TrimSpace(flags.inputFile) == "-" {
 		return usageError("--file and --input-file cannot both read stdin")
 	}
-	mode, destination := strings.TrimSpace(flags.destinationMode), strings.TrimSpace(flags.destination)
-	if mode != "" && destination == "" {
-		return usageError("--destination-mode says how to treat --destination-node: pass that too")
+	destination, mode, err := flags.destinationOf()
+	if err != nil {
+		return err
 	}
 
 	document, err := ctx.readWorkflowDocument(flags.file)
@@ -138,6 +133,9 @@ func runWorkflowDraft(ctx *Context, args []string) error {
 	return waitForRun(ctx, &flags.runFlags, ctx.Primary)
 }
 
+// callingWorkflowUsage describes --workflow for a conversion and an import.
+const callingWorkflowUsage = "replace one n8n workflow id with a KilasFlow one in Execute Workflow nodes, as n8nId=workflowId (repeatable)"
+
 // convertFlags carry the n8n JSON to translate.
 type convertFlags struct {
 	file      string
@@ -148,7 +146,7 @@ type convertFlags struct {
 func registerConvertFlags(fs *flag.FlagSet) any {
 	flags := &convertFlags{workflows: newPairFlags()}
 	fs.StringVar(&flags.file, "file", "", "n8n JSON to translate: a path, or - for stdin")
-	fs.Var(flags.workflows, "workflow", "replace one n8n workflow id with a KilasFlow one in Execute Workflow nodes, as n8nId=workflowId (repeatable)")
+	fs.Var(flags.workflows, "workflow", callingWorkflowUsage)
 
 	return flags
 }

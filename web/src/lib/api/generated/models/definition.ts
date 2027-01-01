@@ -38,6 +38,7 @@ export interface Definition {
   outputs: Port[] | null;
   /** @nullable */
   parameters: PropertyDefinition[] | null;
+  portsFromParameters?: boolean;
   /** @nullable */
   sharedSettings: PropertyDefinition[] | null;
   source: string;

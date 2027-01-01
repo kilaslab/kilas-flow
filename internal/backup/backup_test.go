@@ -333,7 +333,9 @@ func TestABadBackupChangesNothing(t *testing.T) {
 		unset.Folders = slices.Clone(unset.Folders)
 		unset.Folders[0].Path = ""
 		damaged := slices.Clone(archive)
-		damaged[len(damaged)/2] ^= 0xff
+		// A byte of the checksum. One in the middle can be changed into another way to
+		// write the same content, which is then no damage.
+		damaged[len(damaged)-8] ^= 0xff
 		for name, bad := range map[string]struct {
 			archive []byte
 			options Options
