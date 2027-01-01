@@ -547,7 +547,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
-| `000075_endpoint_host_proof` | Adds when the workspace proved that domain. |
+| `000075_endpoint_host_proof` | Adds when the workspace proved that domain. A domain set on a development build before this one is not served until you [make its DNS record](/concepts/api-endpoints/#a-host-for-your-api) and set it again. For the server's own workspace, setting `server.public_url` is enough. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 
