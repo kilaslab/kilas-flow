@@ -2101,11 +2101,11 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		if validationErr == nil {
 			return workflow.Item{JSON: map[string]any{"output": value}}, nil
 		}
-		if cutAtTokenLimit(response.FinishReason) {
+		if ai.CutAtTokenLimit(response.FinishReason) {
 			// A repair asks again with the same limit and is cut again: the
 			// calls are paid for, and the run ended in "not valid JSON"
 			// with nothing said about the limit that caused it.
-			err := tokenLimitError(modelRequest.MaxTokens)
+			err := ai.TokenLimitError(modelRequest.MaxTokens)
 			request.Events.Emit(engine.NodeEvent{
 				NodeID: ir.ID, Name: string(ai.EventAgentFailed),
 				Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempt, Model: model.name, Error: err.Error()}),
@@ -2129,25 +2129,6 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempts, Model: model.name, Error: lastErr.Error()}),
 	})
 	return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, &answerFormatError{lastErr})
-}
-
-// cutAtTokenLimit reports a finish reason that says the token limit ended the
-// answer: "length" from an OpenAI-compatible provider, "max_tokens" from
-// Anthropic.
-func cutAtTokenLimit(finishReason string) bool {
-	return finishReason == "length" || finishReason == "max_tokens"
-}
-
-// tokenLimitError is an answer the token limit cut before it was complete.
-// limit is the bound the request sent; zero sent none, so the provider's own
-// default was the limit.
-func tokenLimitError(limit int) error {
-	bound := "the provider's default limit"
-	if limit > 0 {
-		bound = fmt.Sprintf("maxTokens %d", limit)
-	}
-	return fmt.Errorf("the model stopped at the token limit (%s) before finishing its answer; "+
-		"raise the model node's Maximum number of tokens option", bound)
 }
 
 // answerFormatError is a model that answered every time, never in the
