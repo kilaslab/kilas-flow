@@ -417,7 +417,7 @@ func TestMergeOptionWithNoEquivalentIsNamed(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Join","type":"n8n-nodes-base.merge","typeVersion":3.1,"position":[0,0],
 	     "parameters":{"mode":"combineByFields","fieldsToMatchString":"id","options":{
-	       "clashHandling":{"values":{"resolveClash":"preferInput2","mergeFields":""}},
+	       "clashHandling":{"values":{"resolveClash":"preferInput1","mergeFields":""}},
 	       "multipleMatches":"first"}}}
 	  ],
 	  "connections": {}

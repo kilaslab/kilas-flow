@@ -4,6 +4,7 @@ import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import { ApiError } from '#lib/api/http.js';
 
 import type { ChatSendPayload } from './chat';
+import { chatKeeper, parseKeptChat } from './chat-kept';
 import { ChatSession, type ChatHost } from './chat-session.svelte';
 import type { ExecutionEvent } from './event-stream.svelte';
 
@@ -741,6 +742,298 @@ describe('ChatSession', () => {
 			const session = new ChatSession(host(async () => responders(['From the node.'])).value);
 			await session.send('hello');
 			expect(session.messages.slice(1).map((message) => message.text)).toEqual(['From the node.']);
+		});
+	});
+
+	describe('after a reload', () => {
+		const MINUTE = 60_000;
+
+		/** One browser tab and its server: each `open` is the editor of `workflowId` after a page load. */
+		function tab() {
+			const stored = new Map<string, string>();
+			const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value), removeItem: (key: string) => void stored.delete(key) } as Storage;
+			const runs = new Map<string, ExecutionResource>();
+			const sent: ChatSendPayload[] = [];
+			const abandoned: string[] = [];
+			/** Records a run of `chatInput` on the server. */
+			const record = (id: string, chatInput: string, partial: Partial<ExecutionResource> = {}) => {
+				const run = execution(`echo: ${chatInput}`, { id, input: { chatInput }, startedAt: new Date(Date.now() - 1500).toISOString(), finishedAt: new Date().toISOString(), ...partial });
+				runs.set(id, run);
+				return run;
+			};
+			const open = (workflowId = 'wf_1', extra: Partial<ChatHost> = {}, owner = 'usr_1') =>
+				new ChatSession({
+					...host().value,
+					send: async (payload, _onEvent, onQueued) => {
+						sent.push(payload);
+						const id = `exec_${sent.length}`;
+						onQueued(id);
+						return record(id, payload.chatInput);
+					},
+					abandon: async (id) => void abandoned.push(id),
+					kept: chatKeeper(workflowId, owner, () => storage),
+					load: async (id) => {
+						const run = runs.get(id);
+						if (!run) throw new ApiError(404, 'not found');
+						return run;
+					},
+					...extra
+				});
+			return { stored, runs, sent, abandoned, record, open };
+		}
+		const shown = (session: ChatSession) => session.messages.map((message) => [message.role, message.text]);
+
+		it('brings the session and its messages back, and goes on in the same session', async () => {
+			const page = tab();
+			const before = page.open();
+			await before.send('my name is Budi');
+			await before.send('two');
+
+			const after = page.open();
+			expect(after.sessionId).toBe(before.sessionId);
+			await after.restore();
+			expect(shown(after)).toEqual(shown(before));
+			const reply = after.messages[1];
+			expect(reply.role === 'assistant' && [reply.execution.id, reply.seconds]).toEqual(['exec_1', 1.5]);
+			expect(after.recall('older')).toBe(true);
+			expect(after.draft).toBe('two');
+
+			await after.send('three');
+			expect(page.sent.at(-1)?.sessionId).toBe(before.sessionId);
+			// Read back once: the dock may ask again.
+			await after.restore();
+			expect(after.messages).toHaveLength(6);
+			const again = page.open();
+			await again.restore();
+			expect(again.messages).toHaveLength(6);
+		});
+
+		it('keeps ids in the browser and no message', async () => {
+			const page = tab();
+			const session = page.open();
+			await session.send('a secret');
+			expect([...page.stored]).toEqual([['kilasflow.chat-session.usr_1.wf_1', JSON.stringify({ sessionId: session.sessionId, runs: ['exec_1'] })]]);
+			// Whose chat it is is not known, as in the embedded editor: nothing is kept.
+			expect(chatKeeper('wf_1', null)).toBeUndefined();
+			expect(chatKeeper('', 'usr_1')).toBeUndefined();
+		});
+
+		it('gives the next person in the tab a session of their own, and the first one theirs back', async () => {
+			const page = tab();
+			const ayu = page.open('wf_1', {}, 'usr_ayu');
+			await ayu.send('my name is Ayu');
+			const beni = page.open('wf_1', {}, 'usr_beni');
+			await beni.restore();
+			expect(beni.messages).toEqual([]);
+			expect(beni.sessionId).not.toBe(ayu.sessionId);
+			await beni.send('hello');
+			const back = page.open('wf_1', {}, 'usr_ayu');
+			await back.restore();
+			expect(shown(back)).toEqual(shown(ayu));
+			expect(back.sessionId).toBe(ayu.sessionId);
+		});
+
+		it('keeps a session per workflow, and Reset session forgets its own', async () => {
+			const page = tab();
+			const first = page.open('wf_1');
+			const second = page.open('wf_2');
+			await first.send('one');
+			await second.send('two');
+			first.reset();
+
+			const firstAgain = page.open('wf_1');
+			await firstAgain.restore();
+			expect(firstAgain.sessionId).not.toBe(first.sessionId);
+			expect(firstAgain.messages).toEqual([]);
+			const secondAgain = page.open('wf_2');
+			await secondAgain.restore();
+			expect(secondAgain.sessionId).toBe(second.sessionId);
+			expect(shown(secondAgain)).toEqual([
+				['user', 'two'],
+				['assistant', 'echo: two']
+			]);
+		});
+
+		it('starts over on a storage that holds something else or refuses', async () => {
+			for (const raw of ['{', '[]', '{"sessionId":7,"runs":[]}', '{"sessionId":"s"}']) expect(parseKeptChat(raw)).toBeNull();
+			expect(parseKeptChat('{"sessionId":"s","runs":["a",1]}')).toEqual({ sessionId: 's', runs: ['a'] });
+			const refusing = chatKeeper('wf_1', '', () => {
+				throw new Error('blocked');
+			});
+			const session = tab().open('wf_1', { kept: refusing });
+			await session.send('hello');
+			expect(session.messages).toHaveLength(2);
+		});
+
+		it('sends nothing while it reads, and a reset meanwhile wins', async () => {
+			const page = tab();
+			await page.open().send('one');
+			let answer: () => void = () => {};
+			const session = page.open('wf_1', { load: (id) => new Promise((resolve) => (answer = () => resolve(page.runs.get(id)!))) });
+			const reading = session.restore();
+			session.draft = 'too early';
+			expect(session.restoring).toBe(true);
+			expect(session.canSend).toBe(false);
+			await session.send();
+			expect(page.sent).toHaveLength(1);
+			session.reset();
+			expect(session.restoring).toBe(false);
+			answer();
+			await reading;
+			expect(session.messages).toEqual([]);
+		});
+
+		it('says once where runs are gone', async () => {
+			const page = tab();
+			const before = page.open();
+			for (const text of ['one', 'two', 'three']) await before.send(text);
+			page.runs.delete('exec_1');
+			page.runs.delete('exec_2');
+			const after = page.open();
+			await after.restore();
+			expect(after.messages.map((message) => message.role)).toEqual(['note', 'user', 'assistant']);
+			expect(after.messages[0].text).toContain('deleted or could not be loaded');
+		});
+
+		it('says which messages the memory no longer keeps, where that is known', async () => {
+			const page = tab();
+			const before = page.open();
+			for (const text of ['old', 'new']) await before.send(text);
+			page.record('exec_1', 'old', { finishedAt: new Date(Date.now() - 11 * MINUTE).toISOString() });
+
+			const some = page.open('wf_1', { memoryMinutes: () => 10 });
+			await some.restore();
+			expect(some.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'note', 'user', 'assistant']);
+			expect(some.messages[2].text).toContain('no longer remembers the messages above');
+
+			page.record('exec_2', 'new', { finishedAt: new Date(Date.now() - 11 * MINUTE).toISOString() });
+			const all = page.open('wf_1', { memoryMinutes: () => 10 });
+			await all.restore();
+			expect(all.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'note']);
+
+			const unknown = page.open('wf_1', { memoryMinutes: () => null });
+			await unknown.restore();
+			expect(unknown.messages).toHaveLength(4);
+		});
+
+		it('keeps a failure with Try again, and the tools a reply used', async () => {
+			const page = tab();
+			const before = page.open();
+			for (const text of ['sum', 'boom']) await before.send(text);
+			const call = { item: 0, startedAt: '', status: 'completed' as const };
+			page.record('exec_1', 'sum', {
+				nodeRuns: [
+					{
+						nodeId: 'agent',
+						status: 'succeeded',
+						sequence: 1,
+						attempt: 1,
+						runIndex: 0,
+						startedAt: '',
+						output: [[{ json: { output: '42' } }]],
+						aiLog: {
+							entries: [
+								{ ...call, id: 'm', kind: 'model', name: 'gpt' },
+								{ ...call, id: 't', parentId: 'm', kind: 'tool', name: 'calculator', input: { expression: '21*2' }, output: '42' },
+								// What the tool did inside itself is not a step of the chat.
+								{ ...call, id: 'm2', parentId: 't', kind: 'model', name: 'gpt' },
+								{ ...call, id: 't2', parentId: 'm2', kind: 'tool', name: 'inner' }
+							]
+						}
+					}
+				]
+			});
+			page.record('exec_2', 'boom', { status: 'failed', error: { message: 'execute node "Sales agent": out of credit' } });
+
+			const after = page.open();
+			await after.restore();
+			const reply = after.messages[1];
+			expect(reply.role === 'assistant' && reply.tools).toEqual([{ key: 'calculator#1', name: 'calculator', status: 'done', input: { expression: '21*2' }, output: '42' }]);
+			expect(after.messages[3]).toMatchObject({ role: 'error', text: 'out of credit', node: 'Sales agent', prompt: 'boom' });
+			await after.retry(after.messages[3].id);
+			expect(page.sent.at(-1)?.chatInput).toBe('boom');
+		});
+
+		it('follows a run the reload interrupted, without sending it again', async () => {
+			const page = tab();
+			const interrupted = page.open('wf_1', {
+				send: (payload, _onEvent, onQueued) => {
+					onQueued('exec_slow');
+					page.record('exec_slow', payload.chatInput, { status: 'running', finishedAt: undefined, nodeRuns: [] });
+					return new Promise(() => {});
+				}
+			});
+			void interrupted.send('slow one');
+
+			let finish: (run: ExecutionResource) => void = () => {};
+			const followed: string[] = [];
+			const after = page.open('wf_1', {
+				follow: (id) => {
+					followed.push(id);
+					return new Promise((resolve) => (finish = resolve));
+				}
+			});
+			const reading = after.restore();
+			await vi.waitFor(() => expect(after.sending).toBe(true));
+			expect(shown(after)).toEqual([['user', 'slow one']]);
+			finish(page.record('exec_slow', 'slow one'));
+			await reading;
+			expect(followed).toEqual(['exec_slow']);
+			expect(page.sent).toEqual([]);
+			expect(after.sending).toBe(false);
+			expect(shown(after)).toEqual([
+				['user', 'slow one'],
+				['assistant', 'echo: slow one']
+			]);
+		});
+
+		describe('a question of a Respond to Chat node', () => {
+			const limit = { options: { limitWaitTime: { values: { resumeAmount: 1 } } } };
+			const nodes = (parameters: Record<string, unknown> = {}) => () => [...NODES, { id: 'ask', name: 'Ask', type: 'kilasflow.respondToChat', parameters }, { id: 'say', name: 'Say', type: 'kilasflow.respondToChat' }];
+			const step = (nodeId: string, sequence: number, partial: Record<string, unknown>) => ({ nodeId, sequence, status: 'succeeded', attempt: 1, runIndex: 0, startedAt: '', ...partial });
+			const item = (chatInput: string) => ({ json: { chatInput } });
+			const asked = (answer: string) => step('ask', 1, { input: { main: [item('a shirt')] }, output: [[item(answer)]] });
+			const said = step('say', 2, { output: [[item('large')]], response: { chatMessage: 'Large it is.' } });
+
+			async function readBack(partial: Partial<ExecutionResource>, parameters?: Record<string, unknown>) {
+				const page = tab();
+				await page.open().send('a shirt');
+				page.record('exec_1', 'a shirt', partial);
+				const session = page.open('wf_1', { nodes: nodes(parameters), respondsWithNodes: () => true });
+				await session.restore();
+				return { page, session };
+			}
+
+			it('once answered, shows the answer and says the question is not kept', async () => {
+				const { session } = await readBack({ nodeRuns: [asked('large'), said] });
+				expect(session.messages.map((message) => message.role)).toEqual(['user', 'note', 'user', 'assistant']);
+				expect(session.messages[2].text).toBe('large');
+				// The run's time holds the wait, so it is not the reply's.
+				expect(session.messages[3]).toMatchObject({ text: 'Large it is.', seconds: undefined });
+			});
+
+			it('takes the same words as an answer, unless the question had a limit that may have passed', async () => {
+				const answered = await readBack({ nodeRuns: [asked('a shirt'), said] });
+				expect(answered.session.messages.map((message) => message.role)).toEqual(['user', 'note', 'user', 'assistant']);
+				const lapsed = await readBack({ nodeRuns: [asked('a shirt'), said] }, limit);
+				expect(lapsed.session.messages.map((message) => message.role)).toEqual(['user', 'note', 'assistant']);
+			});
+
+			it('cancelled by leaving, is not open any more', async () => {
+				const { page, session } = await readBack({ status: 'cancelled', nodeRuns: [step('ask', 1, { status: 'cancelled' })] });
+				expect(session.messages.map((message) => message.role)).toEqual(['user', 'note']);
+				expect(session.messages[1].text).toContain('cancelled before an answer came');
+				expect(session.waiting).toBeNull();
+				expect(page.abandoned).toEqual([]);
+			});
+
+			it('still open because leaving did not get to it, is cancelled now', async () => {
+				const { page, session } = await readBack({ status: 'waiting', finishedAt: undefined, waitingChatMessage: 'Which size?', nodeRuns: [] });
+				expect(session.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'note']);
+				expect(session.messages[1].text).toBe('Which size?');
+				expect(session.waiting).toBeNull();
+				expect(page.abandoned).toEqual(['exec_1']);
+			});
 		});
 	});
 });

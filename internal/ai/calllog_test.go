@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -272,4 +273,33 @@ func mustJSON(t *testing.T, value any) []byte {
 		t.Fatalf("marshal: %v", err)
 	}
 	return encoded
+}
+
+// A service that refuses a request often repeats it, and the key with it. Why a
+// tool failed goes to the model's provider, and from there perhaps into an answer
+// to a stranger, and to everybody who watches the run.
+func TestAFailedToolsSecretGoesToNobody(t *testing.T) {
+	t.Parallel()
+
+	const secret = "sk-planted-secret"
+	broken := &fakeTool{name: "broken", err: fmt.Errorf("refused: Authorization: Bearer %s: %w", secret, context.DeadlineExceeded)}
+	model := &fakeModel{responses: []ai.ModelResponse{
+		{Message: ai.Message{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "call-1", Name: "broken"}}}},
+		answer("It did not work."),
+	}}
+	sink, events := collect()
+	if _, err := ai.NewLoopRuntime().Run(context.Background(), ai.AgentRequest{
+		Model: model, ModelName: "m", Input: "go", Tools: []ai.Tool{broken},
+		Calls: ai.NewCallRecorder(func(text string) string { return strings.ReplaceAll(text, secret, "[redacted]") }),
+	}, sink); err != nil {
+		t.Fatal(err)
+	}
+
+	told := string(mustJSON(t, model.requests[1].Messages))
+	if strings.Contains(told, secret) || !strings.Contains(told, "tool failed: refused: Authorization: Bearer [redacted]") {
+		t.Errorf("the model was told %s, want why the tool failed without the secret", told)
+	}
+	if shown := string(mustJSON(t, *events)); strings.Contains(shown, secret) {
+		t.Errorf("the run's events hold the secret: %s", shown)
+	}
 }

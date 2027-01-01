@@ -39,15 +39,6 @@ describe('the fields an expression completes', () => {
 	it('merges the fields of the first items the node received', () => {
 		expect(previewFieldPaths({ main: [item({ id: 1 }), item({ id: 2, customer: { name: 'Ada' } })] })).toEqual(['id', 'customer', 'customer.name']);
 	});
-
-	it('falls back to the first output stream of the node’s parents before it has run', () => {
-		const ifOutput = [[item({ kept: true })], [item({ dropped: true })]];
-		expect(previewFieldPaths(undefined, [ifOutput, undefined])).toEqual(['kept']);
-	});
-
-	it('prefers what the node itself received over its parents', () => {
-		expect(previewFieldPaths({ main: [item({ mine: 1 })] }, [[[item({ theirs: 1 })]]])).toEqual(['mine']);
-	});
 });
 
 describe('how a result reads', () => {

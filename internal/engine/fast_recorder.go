@@ -1,8 +1,11 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
+	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,9 +39,15 @@ type finishedRunStore interface {
 	RecordFinished(context.Context, []repository.FinishedRun) error
 }
 
-// fastRecorder writes finished fast runs, many in one transaction.
+// fastRecorder writes finished fast runs, many in one transaction. One
+// goroutine writes them in the order they were handed over. While a whole batch
+// more is waiting, a second one writes beside it, but only runs whose order
+// among the others makes no difference.
 type fastRecorder struct {
 	store finishedRunStore
+	// beside is whether the second one is of use: not on SQLite, which takes one
+	// write at a time, nor on a small server, which has no memory for it.
+	beside bool
 	// healthy reports whether the database answers, which tells a run that
 	// cannot be written from a database that cannot be reached.
 	healthy func(context.Context) bool
@@ -46,24 +55,29 @@ type fastRecorder struct {
 	// refused, if set, is told of a run the database would not take.
 	refused func(repository.FinishedRun, error)
 
-	mu      sync.Mutex
-	room    sync.Cond
-	pending []pendingRun
-	// writing is how many of the first in pending are being written. Each may have
+	mu   sync.Mutex
+	room sync.Cond
+	// pending are the runs that wait to be written, in the order they were handed
+	// over, and flying the batches being written. A run being written may have
 	// its row already.
-	writing int
-	// prompt is how many of them were stored while they ran. They are written
-	// at once, with whatever waits beside them: until then a crash would have
-	// them run again.
+	pending []*pendingRun
+	flying  [][]*pendingRun
+	// held is how many runs are in either, and bytes what they hold.
+	held, bytes int
+	// prompt is how many of the pending ones were stored while they ran. They are
+	// written at once, with whatever waits beside them: until then a crash would
+	// have them run again.
 	prompt int
-	bytes  int
-	// settled counts the runs that left pending, and wanted is the count a
-	// reader of the history waits for.
-	settled, wanted uint64
-	closed          bool
-	kick            chan struct{}
-	stop            chan struct{}
-	ended           chan struct{}
+	// handed counts the runs handed over, and wanted is the one up to which a
+	// reader of the history waits.
+	handed, wanted uint64
+	// helping is whether the second writer is at work, and helper waits for it.
+	helping bool
+	helper  sync.WaitGroup
+	closed  bool
+	kick    chan struct{}
+	stop    chan struct{}
+	ended   chan struct{}
 	// limit is what every write runs under; it ends when close may not wait
 	// any longer.
 	limit  context.Context
@@ -73,8 +87,10 @@ type fastRecorder struct {
 }
 
 type pendingRun struct {
-	run  repository.FinishedRun
-	size int
+	// place is the run's place in the order they were handed over, from 1.
+	place uint64
+	run   repository.FinishedRun
+	size  int
 	// written is closed once the run is stored, or given up on. Nil when
 	// nobody waits for it.
 	written chan struct{}
@@ -93,6 +109,8 @@ func newFastRecorder(store finishedRunStore, healthy func(context.Context) bool,
 		// The runs in it are small ones, whose data nobody counts.
 		recorder.most = int(min(fastBacklogBytes, limit/8))
 	}
+	several, ok := store.(interface{ WritesSideBySide() bool })
+	recorder.beside = ok && several.WritesSideBySide() && recorder.most == fastBacklogBytes
 	recorder.room.L = &recorder.mu
 	go recorder.work()
 	return recorder
@@ -111,7 +129,7 @@ func (recorder *fastRecorder) add(ctx context.Context, run repository.FinishedRu
 // taken, if set, is called once the run is in the backlog: until then its
 // caller holds a place, which bounds how many wait for room.
 func (recorder *fastRecorder) addThen(ctx context.Context, run repository.FinishedRun, now bool, taken, done func()) bool {
-	entry := pendingRun{run: run, size: sizeOf(run), done: done}
+	entry := &pendingRun{run: run, size: sizeOf(run), done: done}
 	if now {
 		entry.written = make(chan struct{})
 	}
@@ -122,11 +140,14 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	})()
 	recorder.mu.Lock()
 	// A withdrawal holds nothing, and a sender waits for its no.
-	for !recorder.closed && !run.Withdrawn && ctx.Err() == nil && (len(recorder.pending) >= fastBacklogRuns ||
+	for !recorder.closed && !run.Withdrawn && ctx.Err() == nil && (recorder.held >= fastBacklogRuns ||
 		(recorder.bytes > 0 && recorder.bytes+entry.size > recorder.most)) {
 		recorder.room.Wait()
 	}
+	recorder.handed++
+	entry.place = recorder.handed
 	recorder.pending = append(recorder.pending, entry)
+	recorder.held++
 	recorder.bytes += entry.size
 	if entry.prompt() {
 		recorder.prompt++
@@ -150,7 +171,12 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	return false
 }
 
-func (entry pendingRun) prompt() bool { return entry.run.Record.LeaseOwner != "" }
+func (entry *pendingRun) prompt() bool { return entry.run.Record.LeaseOwner != "" }
+
+// plain reports whether the run may be stored before one that was handed over
+// earlier. Of several runs that changed their workflow's static data, the last
+// one's has to stay.
+func (entry *pendingRun) plain() bool { return !entry.prompt() && entry.run.Record.StaticData == nil }
 
 func (recorder *fastRecorder) wake() {
 	select {
@@ -176,7 +202,7 @@ func (recorder *fastRecorder) close(ctx context.Context) int {
 	recorder.giveUp()
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
-	return len(recorder.pending)
+	return recorder.held
 }
 
 func (recorder *fastRecorder) work() {
@@ -193,53 +219,49 @@ func (recorder *fastRecorder) work() {
 		}
 		for recorder.flush() {
 		}
-		if stopping {
+		if stopping && recorder.finished() {
 			return
 		}
 	}
 }
 
+// finished waits for the second writer, and reports whether nothing is left that
+// can still be written. What that writer could not store is pending again.
+func (recorder *fastRecorder) finished() bool {
+	recorder.helper.Wait()
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	return len(recorder.pending) == 0 || recorder.limit.Err() != nil
+}
+
 // flush writes one batch and reports whether there may be another. The batch
-// stays in the backlog until it is stored, so what a full backlog holds is
+// counts toward the backlog until it is stored, so what a full backlog holds is
 // what a crash would lose.
 func (recorder *fastRecorder) flush() bool {
 	recorder.mu.Lock()
-	batch := recorder.nextBatch()
-	closed := recorder.closed
-	limit := recorder.limit
-	if len(batch) == 0 || limit.Err() != nil {
+	closed, limit := recorder.closed, recorder.limit
+	if len(recorder.pending) == 0 || limit.Err() != nil {
 		recorder.mu.Unlock()
 		return false
 	}
-	recorder.writing = len(batch)
+	count, _ := recorder.next(false)
+	batch := recorder.take(count)
+	if count, full := recorder.next(true); recorder.beside && !recorder.helping && full {
+		recorder.helping = true
+		beside := recorder.take(count)
+		recorder.helper.Go(func() { recorder.help(beside) })
+	}
 	recorder.mu.Unlock()
 	settled, reached := recorder.write(limit, batch)
 	recorder.mu.Lock()
-	for _, entry := range batch[:settled] {
-		recorder.bytes -= entry.size
-		if entry.prompt() {
-			recorder.prompt--
-		}
-		if entry.written != nil {
-			close(entry.written)
-		}
-	}
-	rest, prompt, large := len(recorder.pending)-settled, recorder.prompt > 0, recorder.bytes >= fastBatchBytes
-	// A new slice, so the written runs' payloads are not kept alive by the
-	// array behind it.
-	recorder.pending = append(make([]pendingRun, 0, rest), recorder.pending[settled:]...)
-	recorder.settled += uint64(settled)
-	recorder.writing = 0
-	prompt = prompt || recorder.settled < recorder.wanted
-	recorder.room.Broadcast()
+	recorder.settle(batch, settled)
+	_, full := recorder.next(false)
+	rest := len(recorder.pending) > 0
+	more := full || recorder.prompt > 0 || recorder.oldest() <= recorder.wanted || (closed && rest)
 	recorder.mu.Unlock()
-	for _, entry := range batch[:settled] {
-		if entry.done != nil {
-			entry.done()
-		}
-	}
+	finish(batch[:settled])
 	if reached {
-		return rest >= fastBatchRuns || large || prompt || (closed && rest > 0)
+		return rest && more
 	}
 	// The database is away or its disk is full. Nothing is dropped for that: the backlog fills,
 	// and new requests are turned away while it is full.
@@ -261,23 +283,113 @@ func (recorder *fastRecorder) flush() bool {
 	}
 }
 
-// nextBatch is what one write takes: as many of the oldest runs as its bounds
-// allow, and always one. The caller holds the lock.
-func (recorder *fastRecorder) nextBatch() []pendingRun {
+// help writes a batch beside flush, and goes on for as long as another whole one
+// waits. A database that cannot be reached is left to flush, which tries again.
+func (recorder *fastRecorder) help(batch []*pendingRun) {
+	for {
+		settled, reached := recorder.write(recorder.limit, batch)
+		recorder.mu.Lock()
+		recorder.settle(batch, settled)
+		count, full := recorder.next(true)
+		recorder.helping = reached && full
+		var following []*pendingRun
+		if recorder.helping {
+			following = recorder.take(count)
+		}
+		recorder.mu.Unlock()
+		finish(batch[:settled])
+		if following == nil {
+			return
+		}
+		batch = following
+	}
+}
+
+// next is how many of the oldest pending runs one write takes, which is as many
+// as its bounds allow and always one, and whether it is a whole batch. With
+// plain set it stops at the first run that is not. The caller holds the lock.
+func (recorder *fastRecorder) next(plain bool) (count int, full bool) {
 	bytes := 0
 	for index, entry := range recorder.pending {
-		if bytes += entry.size; index > 0 && (index == fastBatchRuns || bytes > fastBatchBytes) {
-			return recorder.pending[:index]
+		if plain && !entry.plain() {
+			return index, false
+		}
+		if bytes += entry.size; index > 0 && bytes > fastBatchBytes {
+			return index, true
+		}
+		if index+1 == fastBatchRuns || bytes >= fastBatchBytes {
+			return index + 1, true
 		}
 	}
-	return recorder.pending
+	return len(recorder.pending), false
+}
+
+// take has the oldest pending runs written by the caller, who holds the lock and
+// calls settle afterwards.
+func (recorder *fastRecorder) take(count int) []*pendingRun {
+	batch := slices.Clone(recorder.pending[:count])
+	// The array behind it must not keep the runs alive.
+	clear(recorder.pending[:count])
+	recorder.pending = recorder.pending[count:]
+	for _, entry := range batch {
+		if entry.prompt() {
+			recorder.prompt--
+		}
+	}
+	recorder.flying = append(recorder.flying, batch)
+	return batch
+}
+
+// settle ends the writing of a batch of which the first runs are stored, or
+// given up on. The others are pending again, in their old order. The caller
+// holds the lock.
+func (recorder *fastRecorder) settle(batch []*pendingRun, settled int) {
+	recorder.flying = slices.DeleteFunc(recorder.flying, func(other []*pendingRun) bool { return &other[0] == &batch[0] })
+	for _, entry := range batch[:settled] {
+		recorder.held--
+		recorder.bytes -= entry.size
+		if entry.written != nil {
+			close(entry.written)
+		}
+	}
+	if left := batch[settled:]; len(left) > 0 {
+		for _, entry := range left {
+			if entry.prompt() {
+				recorder.prompt++
+			}
+		}
+		recorder.pending = slices.Concat(left, recorder.pending)
+		slices.SortStableFunc(recorder.pending, func(a, b *pendingRun) int { return cmp.Compare(a.place, b.place) })
+	}
+	recorder.room.Broadcast()
+}
+
+// oldest is the place of the first run that is not stored yet, or given up on.
+// The caller holds the lock.
+func (recorder *fastRecorder) oldest() uint64 {
+	oldest := uint64(math.MaxUint64)
+	if len(recorder.pending) > 0 {
+		oldest = recorder.pending[0].place
+	}
+	for _, batch := range recorder.flying {
+		oldest = min(oldest, batch[0].place)
+	}
+	return oldest
+}
+
+func finish(batch []*pendingRun) {
+	for _, entry := range batch {
+		if entry.done != nil {
+			entry.done()
+		}
+	}
 }
 
 // write stores runs in order and reports how many it is done with, and false
 // when the database could not be reached, or has no room, for the rest. A run the database
 // refuses (its workflow was deleted meanwhile) is logged and passed over, so
 // it cannot hold back the runs beside it.
-func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (int, bool) {
+func (recorder *fastRecorder) write(limit context.Context, batch []*pendingRun) (int, bool) {
 	runs := make([]repository.FinishedRun, len(batch))
 	for index, entry := range batch {
 		runs[index] = entry.run

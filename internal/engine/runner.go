@@ -855,6 +855,15 @@ type preparedGraph struct {
 	// attached is steps with the models and tools they use, which may start
 	// while the transaction is open.
 	attached map[string]map[string]bool
+	// plans is how each node is run.
+	plans map[string]*nodePlan
+	// roots are the nodes nothing feeds, in the order they start (see seed).
+	roots []string
+	// acting and branches are worked out ahead for a graph that many runs share
+	// (Prepared.forMany), and nil in one that is made for a single run. acting has
+	// the nodes that are not harmless, and branches the connectedOutputs of each.
+	acting   map[string]bool
+	branches map[string]map[string]int
 	roundsOf
 }
 
@@ -981,24 +990,34 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 		}
 	}
 	graph.roundsOf = graph.rounds()
+	graph.plans = make(map[string]*nodePlan, len(nodes))
+	for nodeID, node := range nodes {
+		graph.plans[nodeID] = planOf(node)
+	}
+	graph.roots = graph.starts()
 	return graph, nil
 }
 
 // Run executes every node of one compiled graph exactly once.
 func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) (Result, error) {
 	if runner == nil || runner.executors == nil {
-		return Result{}, fmt.Errorf("engine executor registry is required")
+		return Result{}, errNoExecutors
 	}
 	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
-	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
+	prepared, err := prepare(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
 	}
+	return runner.run(ctx, prepared, request)
+}
+
+func (runner *Runner) run(ctx context.Context, prepared *Prepared, request Request) (Result, error) {
+	graph := prepared.graph
 	// `$workflow` reads the compiled graph's identity: the caller supplies what
 	// only it knows (whether the workflow is active), and the runner fills in
 	// the rest rather than leaving `$workflow.name` empty in every production
 	// run.
-	request.Workflow = workflowContextFor(ir, request.Workflow)
+	request.Workflow = prepared.forRun(request.Workflow)
 	state := newRunState(graph, &request)
 	state.memory = runMemoryOf(ctx)
 	state.result.memory = state.memory
@@ -1117,19 +1136,19 @@ func ensureRequestMaps(request *Request, graph preparedGraph) {
 		request.StaticData = NewStaticData(nil)
 	}
 	if request.NodeState == nil {
-		request.NodeState = make(map[string]map[string]any, len(graph.nodes))
+		request.NodeState = make(map[string]map[string]any)
 	}
-	// Every node gets its own state entry up front, because an executor mutates
-	// it in place: a node that replaces its entry would write to a copy the
-	// runner never sees.
-	for nodeID := range graph.nodes {
-		if _, exists := request.NodeState[nodeID]; !exists {
+	// A node that remembers something gets its own state entry up front, because
+	// an executor mutates it in place: a node that replaces its entry would write
+	// to a copy the runner never sees.
+	for nodeID, node := range graph.nodes {
+		if _, exists := request.NodeState[nodeID]; !exists && node.Definition.LoopEntry {
 			request.NodeState[nodeID] = map[string]any{}
 		}
 	}
 }
 
-// seed schedules the nodes a run starts from: the ones nothing feeds, in canvas
+// starts is the nodes a run starts from: the ones nothing feeds, in canvas
 // order so the topmost of them runs first.
 //
 // A disabled trigger is not among them. A workflow routinely carries a trigger
@@ -1139,7 +1158,7 @@ func ensureRequestMaps(request *Request, graph preparedGraph) {
 // Nor is a node with no ports at all. A sticky note is documentation on the
 // canvas: nothing feeds it, but it is not a start either, and seeding it ran
 // its no-op executor and listed it among the run's nodes as a success.
-func (state *runState) seed(graph preparedGraph) {
+func (graph preparedGraph) starts() []string {
 	roots := make([]string, 0, 4)
 	for nodeID, node := range graph.nodes {
 		if len(graph.incoming[nodeID]) > 0 || node.Disabled {
@@ -1160,8 +1179,13 @@ func (state *runState) seed(graph preparedGraph) {
 		}
 		return roots[left] < roots[right]
 	})
-	for index := len(roots) - 1; index >= 0; index-- {
-		state.pending = append(state.pending, pendingInvocation{nodeID: roots[index], input: workflow.NodeInput{}})
+	return roots
+}
+
+// seed schedules the nodes a run starts from.
+func (state *runState) seed(graph preparedGraph) {
+	for index := len(graph.roots) - 1; index >= 0; index-- {
+		state.pending = append(state.pending, pendingInvocation{nodeID: graph.roots[index], input: workflow.NodeInput{}})
 	}
 }
 
@@ -1655,7 +1679,7 @@ func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node wo
 // that leave the graph unreadable included: see failedResume.
 func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Request, checkpoint Checkpoint, resumeOutput workflow.NodeOutput) (Result, error) {
 	if runner == nil || runner.executors == nil {
-		return failedResume(checkpoint, fmt.Errorf("engine executor registry is required"))
+		return failedResume(checkpoint, errNoExecutors)
 	}
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
@@ -1787,7 +1811,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 		progress := resumedProgress(state, graph, node, checkpoint, partial, output)
 		progress.started = request.clock()
 		suspended, err := runner.resolveItems(ctx, graph, &request, state, node, partial.Input,
-			retryPolicy(node.Settings), progress)
+			graph.plans[node.ID].policy, progress)
 		if err != nil {
 			return *state.result, err
 		}
@@ -1831,7 +1855,7 @@ func (runner *Runner) reenter(ctx context.Context, graph preparedGraph, request 
 	if request.NodeStartSink != nil {
 		request.NodeStartSink(node.ID)
 	}
-	policy := retryPolicy(node.Settings)
+	policy := graph.plans[node.ID].policy
 	if partial := checkpoint.Partial; partial != nil {
 		progress := perItemProgress{
 			next: partial.Position, failed: partial.Failed, started: started,
@@ -2040,9 +2064,9 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if request.NodeStartSink != nil {
 		request.NodeStartSink(node.ID)
 	}
-	policy := retryPolicy(node.Settings)
-	input := invocation.input
-	if settingBool(node.Settings, "executeOnce") {
+	plan := graph.plans[node.ID]
+	policy, input := plan.policy, invocation.input
+	if plan.executeOnce {
 		// Execute Once means the node sees the first item, not the batch.
 		input = firstItemOnly(graph, node.ID, input)
 	}
@@ -2087,7 +2111,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 	// A node that tolerates failures is resolved one item at a time, because
 	// n8n resolves continueOnFail inside the item loop: one failing item must
 	// not discard the items that already succeeded or skip the ones after it.
-	if perItemTolerance(node, policy) && len(input[mainPortName]) > 0 {
+	if graph.plans[node.ID].perItem && len(input[mainPortName]) > 0 {
 		return runner.runPerItem(ctx, graph, request, state, node, input, policy, started, capture)
 	}
 
@@ -2220,7 +2244,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// Which output of each earlier node `$('X').all()` reads is this
 		// node's, so it is set here rather than kept on the shared request.
 		execution.NodeBranches = state.connectedOutputsFor(graph, node.ID)
-		execution.ParameterLabel = parameterLabeller(node)
+		execution.ParameterLabel = graph.plans[node.ID].label
 		if resumed != nil {
 			execution.Resumed = &resumed.call
 		}
@@ -3036,36 +3060,24 @@ func cloneRequest(request Request) Request {
 		CustomData: request.CustomData,
 		SendEvents: request.SendEvents,
 		Workspace:  request.Workspace,
-		Env:        make(map[string]string, len(request.Env)),
+		Env:        maps.Clone(request.Env),
 		// Shared, not copied: nothing writes the map once the run starts.
 		Vars:        request.Vars,
-		NodeOutputs: make(map[string]map[string]any, len(request.NodeOutputs)),
-		NodeItems:   make(map[string]expression.NodeItem, len(request.NodeItems)),
-		NodeState:   make(map[string]map[string]any, len(request.NodeState)),
+		NodeOutputs: maps.Clone(request.NodeOutputs),
+		// A shallow copy of the map: the runner replaces whole entries as the graph
+		// progresses rather than mutating one in place, so an executor holding this
+		// map cannot see a half-written node.
+		NodeItems: maps.Clone(request.NodeItems),
+		// The outer map is copied so one node cannot swap another's state entry out
+		// from under the runner, but the inner maps are shared deliberately: a
+		// node's own state is meant to be mutated across its invocations, and a
+		// copy here would throw away every write a loop makes.
+		NodeState: maps.Clone(request.NodeState),
 		// Shared, not copied: the runner only appends runs between
 		// invocations, and a walk reads runs that are already recorded.
 		lineage: request.lineage,
 		inputs:  &inputView{},
 		results: request.results,
-	}
-	for key, value := range request.Env {
-		cloned.Env[key] = value
-	}
-	for name, item := range request.NodeOutputs {
-		cloned.NodeOutputs[name] = item
-	}
-	// A shallow copy of the map: the runner replaces whole entries as the graph
-	// progresses rather than mutating one in place, so an executor holding this
-	// map cannot see a half-written node.
-	for name, item := range request.NodeItems {
-		cloned.NodeItems[name] = item
-	}
-	// The outer map is copied so one node cannot swap another's state entry out
-	// from under the runner, but the inner maps are shared deliberately: a
-	// node's own state is meant to be mutated across its invocations, and a
-	// copy here would throw away every write a loop makes.
-	for id, state := range request.NodeState {
-		cloned.NodeState[id] = state
 	}
 	return cloned
 }

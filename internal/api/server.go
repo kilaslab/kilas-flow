@@ -373,6 +373,7 @@ func NewServer(deps Deps) *Server {
 		Handler:           shutdown.Release(stopping, router),
 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
 		MaxHeaderBytes:    maxRequestHead,
+		IdleTimeout:       idleConnection,
 	}
 	if deps.ReceiveBuffer > 0 {
 		inbound.Bound(srv.http, deps.ReceiveBuffer)
@@ -584,6 +585,13 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		return nil
 	}
 }
+
+// idleConnection is how long a connection is kept between two requests. Without
+// an end to it, whoever can reach the port could hold every open file the
+// process may have, with one request each. It is longer than any proxy in front
+// keeps one to use again, Google's load balancers with 10 minutes included: one
+// that is used while this side closes it is a failed request.
+const idleConnection = 11 * time.Minute
 
 // EditorPath is where the dashboard's workflow list lives; `/` and `/app`
 // redirect there.

@@ -595,6 +595,31 @@ func (recorder *CallRecorder) boundMessage(message Message) CallMessage {
 	return bounded
 }
 
+// withhold returns err with the secrets the node has resolved taken out of its
+// text, or err itself when it holds none.
+func (recorder *CallRecorder) withhold(err error) error {
+	if recorder == nil || recorder.scrub == nil || err == nil {
+		return err
+	}
+	text := err.Error()
+	scrubbed := recorder.scrub(text)
+	if scrubbed == text {
+		return err
+	}
+	return &withheldError{text: scrubbed, cause: err}
+}
+
+// withheldError is an error whose text had a secret in it. What it is stays
+// readable: only its words are changed.
+type withheldError struct {
+	text  string
+	cause error
+}
+
+func (err *withheldError) Error() string { return err.text }
+
+func (err *withheldError) Unwrap() error { return err.cause }
+
 // boundText scrubs a text field and cuts it to MaxCallTextBytes on a rune
 // boundary, noting the original size when it cut.
 func (recorder *CallRecorder) boundText(truncated *map[string]int, field, text string) string {

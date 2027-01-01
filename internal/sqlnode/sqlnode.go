@@ -523,6 +523,7 @@ func openPostgres(ctx context.Context, fields map[string]string, guard Guard) (*
 	if err != nil {
 		return nil, fmt.Errorf("open postgres connection: %w", err)
 	}
+	onlyFromCredential(cfg, fields)
 	// Through the guard's resolver rather than the system one: pgconn
 	// resolves the host itself before it dials, so leaving LookupFunc at its
 	// default would check one answer and dial another — and a test resolver
@@ -548,6 +549,26 @@ func openPostgres(ctx context.Context, fields map[string]string, guard Guard) (*
 	// takes and returns is remembered until the run closes the connection.
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
 	return stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(textForText)), nil
+}
+
+// onlyFromCredential takes out of a parsed configuration what the driver read
+// from the machine instead of from the credential: the PG* variables, the
+// password file and the client certificate of whoever runs the server. A
+// credential belongs to a workspace and names its own host, so a password it
+// leaves out must stay out and not become the operator's.
+func onlyFromCredential(cfg *pgx.ConnConfig, fields map[string]string) {
+	cfg.User, cfg.Password = fields["user"], fields["password"]
+	cfg.Database = strings.TrimPrefix(strings.TrimSpace(fields["database"]), "/")
+	cfg.RuntimeParams = map[string]string{}
+	configs := []*tls.Config{cfg.TLSConfig}
+	for _, fallback := range cfg.Fallbacks {
+		configs = append(configs, fallback.TLSConfig)
+	}
+	for _, settings := range configs {
+		if settings != nil {
+			settings.Certificates = nil
+		}
+	}
 }
 
 // openMySQL checks the credential's host against the guard and opens through

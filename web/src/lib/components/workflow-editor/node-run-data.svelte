@@ -23,12 +23,15 @@
 	let {
 		run,
 		nodeKey,
-		executionId = null
+		executionId = null,
+		trigger = false
 	}: {
 		run: ExecutionNodeRunResource | null;
 		nodeKey: string;
 		/** The execution the run belongs to. Without it files are listed but not fetched. */
 		executionId?: string | null;
+		/** A trigger receives nothing: its input is left out rather than shown empty. */
+		trigger?: boolean;
 	} = $props();
 
 	// The list says what an attachment *is* — name, type, size — and fetches
@@ -55,7 +58,9 @@
 			<div class="mt-1"><RecordedError error={run.error} recordClass="bg-destructive/5" /></div>
 		</div>
 	{/if}
-	<RunDataPane value={run.input} slot="in" {nodeKey} leftOut={run.omitted?.input} {executionId} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
+	{#if !trigger}
+		<RunDataPane value={run.input} slot="in" {nodeKey} leftOut={run.omitted?.input} {executionId} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
+	{/if}
 	<RunDataPane value={run.output} slot="out" {nodeKey} leftOut={run.omitted?.output} {executionId} pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} />
 	{#if attachments.length > 0}
 		<div>

@@ -439,7 +439,8 @@ func TestTheGmailToolKeepsAJSONArgumentsBracesAsText(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("agent Execute() error = %v", err)
 	}
-	if len(queries) != 1 || queries[0] != modelTemplate+" from:"+modelTemplate {
+	// The sender stands in parentheses, which its own braces could close.
+	if len(queries) != 1 || queries[0] != modelTemplate+" from:($env.SECRET)" {
 		t.Fatalf("q = %q, want the model's filters as text", queries)
 	}
 }

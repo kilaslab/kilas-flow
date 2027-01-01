@@ -186,3 +186,47 @@ func TestDatesAndZeroAreTheSameOnBothDrivers(t *testing.T) {
 		})
 	}
 }
+
+// A condition's value comes from a text box or from an item where a number may
+// be text, so one that spells a value of the column's type is read as it.
+func TestAFilterValueMaySpellTheColumnsType(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ctx := context.Background()
+			ds, err := eng.Create(ctx, "tenant-1", "spelled", []ColumnInput{
+				{Name: "n", Type: "number"}, {Name: "b", Type: "boolean"}, {Name: "s", Type: "string"},
+			})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			for _, row := range []map[string]any{{"n": 9.0, "b": true, "s": "9"}, {"n": 10.5, "b": false, "s": "true"}} {
+				if _, err := eng.Insert(ctx, "tenant-1", ds.ID, row); err != nil {
+					t.Fatalf("Insert: %v", err)
+				}
+			}
+			for _, test := range []struct {
+				column string
+				cond   Condition
+				value  any
+				want   string
+			}{
+				{"n", CondEq, "9", "[1]"}, {"n", CondGt, " 9.5 ", "[2]"},
+				{"b", CondEq, "true", "[1]"}, {"b", CondNeq, "true", "[2]"},
+				{"s", CondEq, 9.0, "[1]"}, {"s", CondEq, true, "[2]"},
+			} {
+				if got := matching(t, eng, ds.ID, FilterCondition{Column: test.column, Condition: test.cond, Value: test.value}); got != test.want {
+					t.Errorf("%s %s %#v = %s, want %s", test.column, test.cond, test.value, got, test.want)
+				}
+			}
+			for _, refused := range []FilterCondition{
+				{Column: "n", Condition: CondEq, Value: "nine"}, {Column: "n", Condition: CondEq, Value: ""},
+				{Column: "n", Condition: CondEq, Value: "NaN"}, {Column: "b", Condition: CondEq, Value: "yes"},
+			} {
+				if _, err := eng.List(ctx, "tenant-1", ds.ID, RowQuery{Filter: &Filter{Type: "and", Conditions: []FilterCondition{refused}}}); err == nil {
+					t.Errorf("%+v was not refused", refused)
+				}
+			}
+		})
+	}
+}

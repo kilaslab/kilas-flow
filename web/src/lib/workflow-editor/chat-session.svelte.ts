@@ -1,14 +1,15 @@
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
-import { chatReplyFromExecution, chatReplyTooLate, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatReply, type ChatSendPayload } from './chat';
+import { chatInputOfRun, chatReplyFromExecution, chatReplyTooLate, chatResponderReplies, chatTurnsOfRun, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatSendPayload, type ChatTurn } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
-import { reduceChatStream, settledTools, type ChatToolStep } from './chat-stream';
-import { startsOver, type ExecutionEvent } from './event-stream.svelte';
+import type { ChatKeeper } from './chat-kept';
+import { reduceChatStream, settledTools, toolStepsOfRun, type ChatToolStep } from './chat-stream';
+import { isTerminalStatus, startsOver, type ExecutionEvent } from './event-stream.svelte';
 import { hasStatus } from './save-feedback';
 import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from './validation';
 
-type NamedNode = { id: string; name: string };
+type NamedNode = { id: string; name: string; type?: string; parameters?: unknown };
 
 export type ChatMessage =
 	| { id: string; role: 'user'; text: string }
@@ -19,7 +20,8 @@ export type ChatMessage =
 			tools: ChatToolStep[];
 			/** The run that answered, for its meta line and for the logs. */
 			execution: ExecutionResource;
-			seconds: number;
+			/** Absent for a run read back after a reload that waited for the person: its time is not the reply's. */
+			seconds?: number;
 	  }
 	| {
 			id: string;
@@ -32,11 +34,14 @@ export type ChatMessage =
 			/** Absent when the run was refused before it was queued. */
 			execution?: ExecutionResource;
 			issues?: CanvasValidationIssue[];
-	  };
+	  }
+	/** What a conversation read back after a reload says about itself: nobody in it said this. */
+	| { id: string; role: 'note'; text: string; execution?: undefined };
 
 /** What the session needs from the editor it tests. Functions, so each read is current. */
 export type ChatHost = {
-	send: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+	/** `onQueued` hears the run's id as soon as there is one, before it ends. */
+	send: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, onQueued: (executionId: string) => void) => Promise<ExecutionResource>;
 	triggerNodeId: () => string;
 	nodes: () => NamedNode[];
 	/** Another run of the workflow is in flight, so nothing can be sent. */
@@ -62,7 +67,24 @@ export type ChatHost = {
 	 * outlive the page.
 	 */
 	abandon?: (executionId: string, leaving?: boolean) => Promise<void>;
+	/** Where the session's ids outlive the page. Absent: a reload starts over. */
+	kept?: ChatKeeper;
+	/** Reads one of the session's runs back, for `restore`. */
+	load?: (executionId: string) => Promise<ExecutionResource>;
+	/** Follows a run that was still going when the page was reloaded, as `send` follows its own. */
+	follow?: (executionId: string, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+	/** How many minutes the agent's memory keeps a message; null when that is not known. */
+	memoryMinutes?: () => number | null;
 };
+
+/** How many of a session's runs are read back at the same time. */
+const RESTORE_AT_ONCE = 4;
+
+/** How long a run took by its own record. */
+function secondsOfRun(execution: ExecutionResource): number | undefined {
+	if (!execution.finishedAt) return undefined;
+	return Math.max(0.1, Math.round((Date.parse(execution.finishedAt) - Date.parse(execution.startedAt)) / 100) / 10);
+}
 
 /**
  * A run of this session waiting on a Respond to Chat node's question. `until`
@@ -80,7 +102,10 @@ export type LiveChatMessage = { key: string; text: string };
  *
  * It lives in the dock rather than in the chat column, so collapsing the dock
  * (which unmounts the column) keeps the conversation and a reply that is
- * still running; only Reset session starts over. Everything the column does
+ * still running; only Reset session starts over. A reload, or leaving the
+ * editor and coming back in the same tab, brings it back too: the ids of the
+ * session and its runs are kept (chat-kept.ts) and `restore` reads the runs
+ * again. Everything the column does
  * — send, Send again, Copy to input, Try again, ↑ recall — is a method here,
  * which is also what lets the wiring be tested without a DOM.
  */
@@ -90,6 +115,8 @@ export class ChatSession {
 	messages = $state.raw<ChatMessage[]>([]);
 	draft = $state('');
 	sending = $state(false);
+	/** The kept conversation is being read back; nothing is sent until it is there. */
+	restoring = $state(false);
 	/** The `ai.*` events of the reply in flight; node events are the logs' business. */
 	liveEvents = $state.raw<ExecutionEvent[]>([]);
 	/**
@@ -139,13 +166,23 @@ export class ChatSession {
 	#pausedAfter = 0;
 	/** The editor went away: a run that asks now has nobody to answer it. */
 	#left = false;
+	/** The session's runs, in order: with its id, all that is kept of it. */
+	#runs: string[] = [];
+	/** The runs kept before this page was loaded, until they are read back. */
+	#unread: string[] = [];
 
 	constructor(host: ChatHost) {
 		this.#host = host;
+		const kept = host.kept?.read();
+		if (kept) {
+			this.sessionId = kept.sessionId;
+			this.#runs = kept.runs;
+			this.#unread = kept.runs;
+		}
 	}
 
 	get canSend(): boolean {
-		return !this.sending && !this.#host.busy() && this.draft.trim() !== '';
+		return !this.sending && !this.restoring && !this.#host.busy() && this.draft.trim() !== '';
 	}
 
 	/** Whether ↑/↓ step through the history: the input holds a recalled message, untouched. */
@@ -163,7 +200,7 @@ export class ChatSession {
 	async send(text?: string): Promise<void> {
 		const fromDraft = text === undefined;
 		const chatInput = (text ?? this.draft).trim();
-		if (!chatInput || this.sending || this.#host.busy()) return;
+		if (!chatInput || this.sending || this.restoring || this.#host.busy()) return;
 		const browsing = !fromDraft && this.recalling ? this.#recall : null;
 		if (fromDraft) {
 			this.draft = '';
@@ -171,9 +208,23 @@ export class ChatSession {
 		}
 		// A new message is the run the logs should follow.
 		this.selectedRun = null;
-		this.messages = [...this.messages, { id: crypto.randomUUID(), role: 'user', text: chatInput }];
+		this.#append({ id: crypto.randomUUID(), role: 'user', text: chatInput });
+		await this.#answer(chatInput);
+		// Still on the same recalled message, untouched: give the draft back.
+		if (browsing && this.#recall === browsing && this.recalling) {
+			this.draft = browsing.draft;
+			this.#recall = IDLE_RECALL;
+		}
+	}
+
+	/**
+	 * Gets the reply to `chatInput`, the conversation's last message, by
+	 * sending it. `unfinished` is its run instead, when a reload interrupted
+	 * the reply: that run is followed from its start.
+	 */
+	async #answer(chatInput: string, unfinished?: ExecutionResource): Promise<void> {
 		this.sending = true;
-		this.startedAt = Date.now();
+		this.startedAt = unfinished ? Date.parse(unfinished.startedAt) : Date.now();
 		this.liveEvents = [];
 		this.liveSent = [];
 		// A waiting run is answered once: the next message starts a new run,
@@ -215,7 +266,13 @@ export class ChatSession {
 				const sent = liveChatMessage(event);
 				if (sent !== null) this.liveSent = [...this.liveSent, { key: String(event.id), text: sent }];
 			};
-			const start = () => this.#host.send(payload, onEvent);
+			const start = () =>
+				unfinished && this.#host.follow
+					? this.#host.follow(unfinished.id, onEvent)
+					: this.#host.send(payload, onEvent, (executionId) => {
+							this.#runs = [...this.#runs, executionId];
+							this.#host.kept?.write({ sessionId: this.sessionId, runs: this.#runs });
+						});
 			const execution =
 				answering && this.#host.reply
 					? await this.#host.reply(answering.executionId, payload, onEvent, after, answering.until).catch((error: unknown) => {
@@ -234,8 +291,9 @@ export class ChatSession {
 			// even if the trigger was switched away from responseNodes since.
 			const sent = sentChatMessages(execution);
 			const question = waitingChatQuestion(execution);
-			const replies: ChatReply[] =
-				this.#host.respondsWithNodes?.() || sent.length > 0 || question !== null
+			const replies: ChatTurn[] = unfinished
+				? this.#turnsOf(execution)
+				: this.#host.respondsWithNodes?.() || sent.length > 0 || question !== null
 					? chatResponderReplies(execution, nodes, this.#shown)
 					: [chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes)];
 			if (question !== null && this.#left) {
@@ -246,21 +304,8 @@ export class ChatSession {
 				this.#pausedAfter = pausedAt || lastEvent;
 				this.#setWaiting({ executionId: execution.id, question, ...(execution.resumeAt ? { until: execution.resumeAt } : {}) });
 			}
-			// The tools the run streamed belong to the first thing it said.
-			let tools = settledTools(reduceChatStream(this.liveEvents).tools, execution);
-			for (const reply of replies) {
-				if (reply.kind === 'reply') {
-					this.#append({ id: crypto.randomUUID(), role: 'assistant', text: reply.text, tools, execution, seconds });
-					tools = [];
-				} else if (reply.kind === 'error') {
-					this.#append({ id: crypto.randomUUID(), role: 'error', text: reply.text, prompt: chatInput, node: reply.node, detail: reply.detail, execution });
-				} else if (reply.kind === 'silent') {
-					this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_no_message_sent(), prompt: chatInput, execution });
-				} else {
-					const node = nodes.find((candidate) => candidate.id === reply.nodeId)?.name || m.editor_chat_last_node();
-					this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_reply_missing({ node }), prompt: chatInput, execution });
-				}
-			}
+			if (unfinished) this.#showRun(replies, chatInput, execution);
+			else this.#show(replies, chatInput, execution, settledTools(reduceChatStream(this.liveEvents).tools, execution), seconds);
 		} catch (error) {
 			// Refused for who sent it, before the run was touched (an embed
 			// session whose token ran out, until its host sends the next one):
@@ -279,10 +324,93 @@ export class ChatSession {
 			this.startedAt = null;
 			this.liveEvents = [];
 			this.liveSent = [];
-			// Still on the same recalled message, untouched: give the draft back.
-			if (browsing && this.#recall === browsing && this.recalling) {
-				this.draft = browsing.draft;
-				this.#recall = IDLE_RECALL;
+		}
+	}
+
+	/**
+	 * Reads the kept conversation back after a reload, from the record of each
+	 * of its runs. Once: later calls find nothing left to read.
+	 *
+	 * A question still open is over, as it is whenever the editor is left: its
+	 * run is cancelled if leaving did not get to it. A run still going is
+	 * followed to its reply.
+	 */
+	async restore(): Promise<void> {
+		const { load } = this.#host;
+		const ids = this.#unread;
+		this.#unread = [];
+		if (!load || ids.length === 0) return;
+		const session = this.sessionId;
+		const runs: (ExecutionResource | null)[] = [];
+		this.restoring = true;
+		for (let from = 0; from < ids.length; from += RESTORE_AT_ONCE) {
+			runs.push(...(await Promise.all(ids.slice(from, from + RESTORE_AT_ONCE).map((id) => load(id).catch(() => null)))));
+			// Reset session, or the editor left, while they were read.
+			if (this.#left || this.sessionId !== session) return;
+		}
+		this.restoring = false;
+
+		const memoryMinutes = this.#host.memoryMinutes?.() ?? null;
+		const forgottenBefore = memoryMinutes === null ? 0 : Date.now() - memoryMinutes * 60_000;
+		let forgotten = false;
+		const sayForgotten = () => this.#append({ id: crypto.randomUUID(), role: 'note', text: m.editor_chat_memory_expired() });
+		let missing = false;
+		for (const run of runs) {
+			const prompt = run && chatInputOfRun(run);
+			if (run) {
+				const expired = Date.parse(run.finishedAt ?? '') < forgottenBefore;
+				if (forgotten && !expired) sayForgotten();
+				forgotten = expired;
+			}
+			if (!run || prompt === null) {
+				// Deleted since, or not kept at all by its workflow's settings.
+				if (!missing) this.#append({ id: crypto.randomUUID(), role: 'note', text: m.editor_chat_runs_missing() });
+				missing = true;
+				continue;
+			}
+			missing = false;
+			this.#append({ id: crypto.randomUUID(), role: 'user', text: prompt });
+			if (waitingChatQuestion(run) !== null) {
+				void this.#host.abandon?.(run.id).catch(() => {});
+				this.#showRun([...this.#turnsOf(run), { kind: 'unanswered' }], prompt, run);
+			} else if (run === runs.at(-1) && !isTerminalStatus(run.status) && this.#host.follow) {
+				await this.#answer(prompt, run);
+			} else {
+				this.#showRun(this.#turnsOf(run), prompt, run);
+			}
+		}
+		if (forgotten) sayForgotten();
+	}
+
+	#turnsOf(run: ExecutionResource): ChatTurn[] {
+		return chatTurnsOfRun(run, this.#host.triggerNodeId(), this.#host.nodes(), this.#host.respondsWithNodes?.());
+	}
+
+	/** Shows a run as its record tells it, when this page did not see it from the start. */
+	#showRun(turns: ChatTurn[], prompt: string, run: ExecutionResource) {
+		const waited = turns.some((turn) => turn.kind === 'asked' || turn.kind === 'unanswered');
+		this.#show(turns, prompt, run, toolStepsOfRun(run.nodeRuns), waited ? undefined : secondsOfRun(run));
+	}
+
+	#show(turns: ChatTurn[], prompt: string, execution: ExecutionResource, tools: ChatToolStep[], seconds: number | undefined) {
+		for (const turn of turns) {
+			const id = crypto.randomUUID();
+			if (turn.kind === 'reply') {
+				// The tools the run used belong to the first thing it said.
+				this.#append({ id, role: 'assistant', text: turn.text, tools, execution, seconds });
+				tools = [];
+			} else if (turn.kind === 'answer') {
+				this.#append({ id, role: 'user', text: turn.text });
+				prompt = turn.text;
+			} else if (turn.kind === 'asked' || turn.kind === 'unanswered') {
+				this.#append({ id, role: 'note', text: turn.kind === 'asked' ? m.editor_chat_question_gone() : m.editor_chat_question_unanswered() });
+			} else if (turn.kind === 'error') {
+				this.#append({ id, role: 'error', text: turn.text, prompt, node: turn.node, detail: turn.detail, execution });
+			} else if (turn.kind === 'silent') {
+				this.#append({ id, role: 'error', text: m.editor_chat_no_message_sent(), prompt, execution });
+			} else {
+				const node = this.#host.nodes().find((candidate) => candidate.id === turn.nodeId)?.name || m.editor_chat_last_node();
+				this.#append({ id, role: 'error', text: m.editor_chat_reply_missing({ node }), prompt, execution });
 			}
 		}
 	}
@@ -343,6 +471,10 @@ export class ChatSession {
 		if (this.sending) return;
 		this.#abandonWaiting(false);
 		this.sessionId = newChatSessionId();
+		this.#runs = [];
+		this.#unread = [];
+		this.#host.kept?.write(null);
+		this.restoring = false;
 		this.messages = [];
 		this.draft = '';
 		this.selectedRun = null;
@@ -351,11 +483,11 @@ export class ChatSession {
 
 	/**
 	 * The editor is going away (the dock unmounts, or the page is left or
-	 * closed). The conversation goes with it, so a run waiting for its answer
-	 * is cancelled, best effort and without holding anything up, and a reply
-	 * still running is cancelled if it asks again. The session id is not kept
-	 * anywhere, so a dock opened later starts a new conversation rather than
-	 * picking this one up.
+	 * closed). Nobody may come back, so a run waiting for its answer is
+	 * cancelled, best effort and without holding anything up, and a reply
+	 * still running is cancelled if it asks again. The ids stay kept, so a
+	 * dock opened later in this tab brings the conversation back (restore),
+	 * with that question shown as unanswered.
 	 *
 	 * `persisted` is pagehide's flag for a page kept in the back-forward
 	 * cache: Back brings this same session back, so only the waiting run is
