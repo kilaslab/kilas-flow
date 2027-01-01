@@ -570,6 +570,13 @@ Then:
   `GET /endpoints/stats` and `gaps` in `GET /endpoints/requests`.
 - The Default Data Loader computes each document's text and metadata with expressions,
   and n8n loaders that do so import and export.
+- Built-in Vector Store on PostgreSQL: a document's `id` belongs to its collection, as on
+  SQLite. An id that another workspace or another collection had used was refused, and the
+  step failed. An id may have 255 characters, not 64. Upgrading builds the key again: half
+  a second for 220,000 documents.
+- The Vector Store works once pgvector is installed and the server restarted, as the
+  message says. Its tables were only ever made on the first start, so on a PostgreSQL
+  that got pgvector later each vector node failed.
 - Tab reaches every step of a workflow of any size, in the order of the flow. Home and
   End go to the first and the last step.
 - **A library of workflow templates** in the documentation, to copy
