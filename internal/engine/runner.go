@@ -2865,7 +2865,7 @@ func itemMessageOf(node workflow.IRNode, cause error) string {
 // toleratedOutput is a node-level tolerated failure: one error item per input
 // item, so downstream item counts and paired-item lineage survive, and a single
 // item when the node had no input to pair against or failed as a whole batch
-// (a BatchFailure), which no one input item did.
+// (a BatchFailure), which no one input item did unless it was the only one.
 func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error, mode errorMode, withInput bool) workflow.NodeOutput {
 	withInput = withInput && mode == errorBranch
 	output := make(workflow.NodeOutput, len(node.Definition.Outputs))
@@ -2874,7 +2874,7 @@ func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error
 	}
 	items := make([]workflow.Item, 0, len(input[mainPortName]))
 	var batch *BatchFailure
-	if !errors.As(cause, &batch) {
+	if !errors.As(cause, &batch) || withInput && len(input[mainPortName]) == 1 && !workflow.KeepsOldResults(node.Settings) {
 		for _, item := range input[mainPortName] {
 			items = append(items, errorItem(node, item, cause, withInput))
 		}

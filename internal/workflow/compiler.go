@@ -55,6 +55,13 @@ type NodeDefinition struct {
 	// required parameters unfilled: blank text, a locator with nothing chosen,
 	// an empty list. Nil means only an absent or null value is missing.
 	ParameterMissing func(key string, value any) bool
+	// ReadTexts reads a text in an on/off or a number setting as the value it says,
+	// in a copy, and reports whether there was one. Nil reads none; see ReadTexts
+	// of this package.
+	ReadTexts func(parameters map[string]any) (map[string]any, bool)
+	// UnreadTexts says, for each text in such a setting that is no such value, where
+	// it is and what the setting takes.
+	UnreadTexts func(parameters map[string]any) []UnreadText
 	// PortsFor computes a node's ports from its own configuration.
 	//
 	// Some nodes' ports are not a property of the type. A Switch has one output
@@ -158,6 +165,13 @@ type NodeDefinition struct {
 	// root rule below reads "no inputs" as "a trigger", which such a node
 	// would otherwise fail, leaving its workflow with no root at all.
 	AttachmentRoot bool
+}
+
+// UnreadText is a text in an on/off or a number setting that counts as not set.
+type UnreadText struct {
+	Path []any
+	// Takes is what the setting takes: "true or false", or "a number".
+	Takes string
 }
 
 // ConfigValidator validates a node's server-owned configuration during
@@ -362,6 +376,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 	if err := ValidateDraft(document); err != nil {
 		return IR{}, err
 	}
+	document = ReadTexts(document, catalog)
 
 	issues := &ValidationErrors{}
 	if err := validateDocumentTimezone(document.Settings); err != nil {

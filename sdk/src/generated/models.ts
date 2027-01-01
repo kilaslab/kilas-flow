@@ -3616,7 +3616,7 @@ export interface ValidateWorkflowResource {
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What may still fail: a Go Code node this server has no toolchain to compile, a name that means nothing in a part of an expression that only some items reach, and {{ }} written as plain text, which is never evaluated. A warning never makes the document invalid
+     * What may still fail: a Go Code node this server has no toolchain to compile, a name that means nothing in a part of an expression that only some items reach, {{ }} written as plain text, which is never evaluated, and a text in an on/off or a number setting that is neither. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;

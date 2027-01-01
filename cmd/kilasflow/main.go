@@ -709,12 +709,12 @@ func run(args []string) error {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
 	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
-	scheduleTriggers := scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)
+	scheduleTriggers := repository.ScheduleExtractor(readingTexts(nodeRegistry, scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)))
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
 	workflows := repository.NewWorkflowStore(db.DB).
-		WithWebhooks(webhook.Extract(nodeRegistry, nodes.WebhookPath)).
+		WithWebhooks(readingTexts(nodeRegistry, webhook.Extract(nodeRegistry, nodes.WebhookPath))).
 		// Activation refuses a document whose Execute Sub-workflow or Workflow
 		// Tool node calls a workflow that is not active. Read at activation
 		// rather than at run time on purpose: a call resolves its target when
@@ -722,13 +722,13 @@ func run(args []string) error {
 		// halfway through, after its earlier nodes have already done their work.
 		WithSubworkflows(nodes.SubworkflowCalls).
 		WithSchedules(scheduleTriggers, scheduler.Next).
-		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
+		WithPolls(readingTexts(nodeRegistry, nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone))).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
 		// by published event the moment it goes live.
-		WithHostEvents(hostevents.Extract(nodeRegistry)).
+		WithHostEvents(readingTexts(nodeRegistry, hostevents.Extract(nodeRegistry))).
 		// The tools a workflow publishes to the host's own agent, likewise.
-		WithTools(nodes.ExtractTools).
+		WithTools(readingTexts(nodeRegistry, nodes.ExtractTools)).
 		WithRetention(repository.RetentionPolicy{
 			MaxAge:      cfg.History.Retention,
 			MaxVersions: cfg.History.MaxVersions,
@@ -1227,7 +1227,7 @@ func run(args []string) error {
 		}
 		pollService, pollErr := poller.New(poller.Options{
 			Cursors:  repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
+			Versions: versionsReadingTexts{workflows, nodeRegistry},
 			Handlers: nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
 			Queue: func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
@@ -1251,7 +1251,7 @@ func run(args []string) error {
 		// leases back before the database closes; it begins at the signal.
 		consumers, consumerErr := consumer.New(consumer.Options{
 			Store:    repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
+			Versions: versionsReadingTexts{workflows, nodeRegistry},
 			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
 			// nodes.deny and the like, which can change under an active workflow.
 			Available: nodeRegistry.VisibleTo,

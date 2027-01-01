@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -416,5 +417,29 @@ func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A text in a switch or a number that is neither leaves it as if nobody had set it.
+func TestValidateWarnsOfATextThatIsNoSwitchAndNoNumber(t *testing.T) {
+	document := readerDocument("kilasflow.set", map[string]any{"mode": "manual", "duplicateItem": "yes", "duplicateCount": "2",
+		"options":     map[string]any{"dotNotation": "off", "stripBinary": "true"},
+		"assignments": map[string]any{"assignments": []any{map[string]any{"id": "a", "name": "who", "type": "string", "value": "yes"}}}})
+	answer, err := validationHandler(t, nil).ValidateDocument(context.Background(), document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, warning := range answer.Body.Warnings {
+		if strings.Contains(warning.Reason, "holds another text") {
+			found = append(found, warning.Field+" "+warning.Reason)
+		}
+	}
+	want := []string{
+		`/nodes/2/parameters/duplicateItem node "Reader": parameter "Duplicate item" takes true or false and holds another text, so it may count as not set`,
+		`/nodes/2/parameters/options/dotNotation node "Reader": parameter "Options → Support dot notation" takes true or false and holds another text, so it may count as not set`,
+	}
+	if !answer.Body.Valid || !slices.Equal(found, want) {
+		t.Errorf("valid = %v, warnings = %q, want %q", answer.Body.Valid, found, want)
 	}
 }

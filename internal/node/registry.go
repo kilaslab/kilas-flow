@@ -540,6 +540,7 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	// The picker's search terms come from the catalogue's own table, whatever
 	// registered the definition; see catalogueAliases.
 	definition = withCatalogueAliases(definition)
+	definition = withOldResults(definition)
 
 	if source != SourceBuiltin && strings.HasPrefix(definition.Type, BuiltinPrefix) {
 		return fmt.Errorf("node type %q claims the reserved %q namespace, which only built-in nodes may use", definition.Type, BuiltinPrefix)
@@ -581,6 +582,12 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	slices.SortFunc(versions, func(left, right workflow.TypeVersion) int { return right.Compare(left) })
 	registry.versions[definition.Type] = versions
 	registry.indexScope(definition.Type, tenants)
+	if read := readTexts(definition); read != nil {
+		workflow.NoteTextReader(definition.Type, definition.Version, func(parameters map[string]any) bool {
+			_, holdsText := read(parameters)
+			return holdsText
+		})
+	}
 	if definition.HomeOnly {
 		if registry.homeOnly == nil {
 			registry.homeOnly = map[string]struct{}{}
@@ -737,6 +744,8 @@ func compileDefinition(definition Definition) workflow.NodeDefinition {
 		// What counts as left empty is one rule, shared with the editor's
 		// live check (property.RequiredValueMissing).
 		ParameterMissing:    parameterMissing(definition.Parameters),
+		ReadTexts:           readTexts(definition),
+		UnreadTexts:         unreadTexts(definition),
 		PortsFor:            definition.PortsFor,
 		RequiredInputsFor:   definition.RequiredInputsFor,
 		RequiredCredentials: requiredCredentials(definition),

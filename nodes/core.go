@@ -507,11 +507,7 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 // 0.2.0. before says what they were. The last setting shows only on a node that
 // has it: see workflow.OldResultsSetting.
 func settingsSince020(before string) []node.PropertyDefinition {
-	return append(sharedSettings(), node.PropertyDefinition{
-		Key: workflow.OldResultsSetting, Label: "Results as before 0.2.0", Kind: node.PropertyBoolean, Default: false,
-		Description: "This step was saved before 0.2.0 and goes on as it did then. " + before + " Switch it off for the results of a new step.",
-		VisibleWhen: []node.VisibilityCondition{{Key: workflow.OldResultsSetting, Equals: true}},
-	})
+	return append(sharedSettings(), node.OldResults(before))
 }
 
 // nothingFound is what a search puts out without a result: nothing, which ends
