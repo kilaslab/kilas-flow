@@ -178,6 +178,9 @@ Open it and create the account. On another computer, put your server's address i
 If something in front of KilasFlow decides who gets in, set `KILASFLOW_AUTH_ENABLED=false`. The
 invitation then goes away.
 
+If you open the server by a name over plain HTTP, set `server.public_url` to that address. The log
+warns about a name it doesn't know, which can be [another site's](/operate/security/#who-can-use-the-server).
+
 The port stays published as it was. Set `KILASFLOW_HOST_ADDRESS=127.0.0.1` in `.env` if only that
 computer, or a proxy on it, has to reach KilasFlow.
 
@@ -228,6 +231,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A delete or update refuses a pattern that an expression left empty.** Without a name,
   `%{{ $json.name }}%` was `%%`, and every row with a value was deleted or changed. This covers data
   tables, PostgreSQL, MySQL and Supabase.
+- [ ] **A workflow may have 100 schedule intervals.** A live one with more goes on, but once it is off it
+  can't be activated again. Use one cron expression for several times.
 - [ ] **A Wait counts an amount that comes as text**, such as `"3"` from a form or a CSV file. It did not
   wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
   is no number.
@@ -678,6 +683,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
 | `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
 | `000066_execution_custom_data_start_value` | Adds a column to `execution_custom_data`: the value a label had in the request that started the run. |
+| `000076_installation_defaults` | Adds a column to `installations`: which of the server's defaults it started with. |
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
