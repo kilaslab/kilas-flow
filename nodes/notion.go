@@ -300,14 +300,16 @@ func notionNode() node.Definition {
 		},
 		notionLocator("blockId", "Block", "The block or page whose children are read or added to: its ID, or a link to it (a link to a block names it after the #).", notionShown(blocks)),
 		notionLocator("databaseId", "Database", "The database: its ID, a link to it, or the ID of one of its data sources.",
-			node.Visibility{Show: []node.Condition{
-				{Key: "resource", Values: []any{NotionResourceDatabase, NotionResourceDatabasePage}},
-				{Key: "operation", Values: []any{NotionOperationGet, NotionOperationCreate, NotionOperationGetAll}},
+			// A page of a database is read by its own ID.
+			node.Visibility{ShowAny: [][]node.Condition{
+				{{Key: "resource", Values: []any{NotionResourceDatabase}}, {Key: "operation", Values: []any{NotionOperationGet}}},
+				{{Key: "resource", Values: []any{NotionResourceDatabasePage}}, {Key: "operation", Values: []any{NotionOperationCreate, NotionOperationGetAll}}},
 			}}),
 		notionLocator("pageId", "Page", "The page: its ID or a link to it. For Page Create, the parent page the new page goes under.",
-			node.Visibility{Show: []node.Condition{
-				{Key: "resource", Values: []any{NotionResourceDatabasePage, NotionResourcePage}},
-				{Key: "operation", Values: []any{NotionOperationGet, NotionOperationUpdate, NotionOperationCreate, NotionOperationArchive}},
+			// A new page of a database goes into the database, under no page.
+			node.Visibility{ShowAny: [][]node.Condition{
+				{{Key: "resource", Values: []any{NotionResourceDatabasePage}}, {Key: "operation", Values: []any{NotionOperationGet, NotionOperationUpdate}}},
+				{{Key: "resource", Values: []any{NotionResourcePage}}, {Key: "operation", Values: []any{NotionOperationGet, NotionOperationCreate, NotionOperationArchive}}},
 			}}),
 		{
 			Key: "title", Label: "Title", Kind: node.PropertyString, Default: "",

@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -77,6 +78,15 @@ func whatsAppNode() node.Definition {
 		return conditions
 	}
 	send := operation(WhatsAppOperationSend)
+	// A hidden setting's default still counts, so what belongs to sending says so.
+	sending := func(key string, values ...any) []node.VisibilityCondition {
+		conditions := slices.Clone(send)
+		for _, value := range values {
+			conditions = append(conditions, node.VisibilityCondition{Key: key, Equals: value})
+		}
+		return conditions
+	}
+	media := sending("messageType", "image", "video", "audio", "document")
 	return node.Definition{
 		Type:        WhatsAppNodeType,
 		Version:     workflow.V(1),
@@ -137,7 +147,7 @@ func whatsAppNode() node.Definition {
 			{
 				Key: "textBody", Label: "Text body", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 4},
-				VisibleWhen: []node.VisibilityCondition{{Key: "messageType", Equals: "text"}},
+				VisibleWhen: sending("messageType", "text"),
 			},
 			{
 				Key: "mediaPath", Label: "Take media from", Kind: node.PropertyOptions, Default: "useMediaLink",
@@ -147,44 +157,38 @@ func whatsAppNode() node.Definition {
 					{Label: "Binary data", Value: "useMedian8n"},
 				},
 				Description: "Binary data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns.",
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "messageType", Equals: "image"}, {Key: "messageType", Equals: "video"},
-					{Key: "messageType", Equals: "audio"}, {Key: "messageType", Equals: "document"},
-				},
+				VisibleWhen: media,
 			},
 			{
 				Key: "mediaLink", Label: "Link", Kind: node.PropertyString,
 				Description: "A public HTTPS address Meta can fetch the media from.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "mediaPath", Equals: "useMediaLink"}},
+				VisibleWhen: append(slices.Clone(media), node.VisibilityCondition{Key: "mediaPath", Equals: "useMediaLink"}),
 			},
 			{
 				Key: "mediaId", Label: "Media ID", Kind: node.PropertyString,
 				Description: "The ID of media already uploaded to WhatsApp.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "mediaPath", Equals: "useMediaId"}},
+				VisibleWhen: append(slices.Clone(media), node.VisibilityCondition{Key: "mediaPath", Equals: "useMediaId"}),
 			},
 			{
 				Key: "mediaPropertyName", Label: "Property name", Kind: node.PropertyString, Default: whatsAppDefaultBinaryField,
 				Description: "The item's binary field: the file to upload (Upload media, and Send from Binary data), or where Download media puts the file. " +
 					"An upload is at most 25 MiB.",
-				// Shown for Upload Media, Download Media and a media message
-				// sent from binary data: hidden by any setting that rules
-				// those out, since a show rule cannot say "this operation or
-				// that source".
-				DisplayOptions: node.Visibility{Hide: []node.Condition{
-					{Key: "operation", Values: []any{
-						WhatsAppOperationSendTemplate, WhatsAppOperationMediaURLGet, WhatsAppOperationMediaDelete,
-					}},
-					{Key: "messageType", Values: []any{"text", "location"}},
-					{Key: "mediaPath", Values: []any{"useMediaLink", "useMediaId"}},
+				DisplayOptions: node.Visibility{ShowAny: [][]node.Condition{
+					{{Key: "operation", Values: []any{WhatsAppOperationMediaUpload, WhatsAppOperationMediaDownload}}},
+					{
+						{Key: "operation", Values: []any{WhatsAppOperationSend}},
+						{Key: "messageType", Values: []any{"image", "video", "audio", "document"}},
+						{Key: "mediaPath", Values: []any{"useMedian8n"}},
+					},
 				}},
 			},
 			{
 				Key: "latitude", Label: "Latitude", Kind: node.PropertyNumber,
-				VisibleWhen: []node.VisibilityCondition{{Key: "messageType", Equals: "location"}},
+				VisibleWhen: sending("messageType", "location"),
 			},
 			{
 				Key: "longitude", Label: "Longitude", Kind: node.PropertyNumber,
-				VisibleWhen: []node.VisibilityCondition{{Key: "messageType", Equals: "location"}},
+				VisibleWhen: sending("messageType", "location"),
 			},
 			{
 				Key: "template", Label: "Template", Kind: node.PropertyString,
