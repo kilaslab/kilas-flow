@@ -26,6 +26,10 @@ const (
 	// is room, so new requests are refused and no record is dropped.
 	fastBacklogBytes = 64 << 20
 	fastBacklogRuns  = 10_000
+	// fastStoredRuns bounds the ones among them that have a row already. A crash has
+	// those run again, and with them what they did, so they are few: a run past that
+	// keeps its place until others are written.
+	fastStoredRuns   = 50
 	fastRetryPause   = time.Second
 	fastWriteTimeout = 30 * time.Second
 )
@@ -123,6 +127,7 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	recorder.mu.Lock()
 	// A withdrawal holds nothing, and a sender waits for its no.
 	for !recorder.closed && !run.Withdrawn && ctx.Err() == nil && (len(recorder.pending) >= fastBacklogRuns ||
+		(entry.prompt() && recorder.prompt >= fastStoredRuns) ||
 		(recorder.bytes > 0 && recorder.bytes+entry.size > recorder.most)) {
 		recorder.room.Wait()
 	}
