@@ -654,7 +654,7 @@ func summarizeNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "fieldsToSummarize", Label: "Fields to summarize", Kind: node.PropertyFixedCollection, Required: true,
-				Description: "Each one is a column of the summary.",
+				Description: "Each one is a column of the summary. Sum, Average, Min and Max read a text that is plainly a number, such as 12500 in a CSV file, as that number. Sum and Average leave out any other text, and the run says so.",
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Field", Fields: []node.PropertyDefinition{
 					{Key: "aggregation", Label: "Aggregation", Kind: node.PropertyOptions, Default: "count", Options: summarizeAggregations},
@@ -670,7 +670,7 @@ func summarizeNode() node.Definition {
 				Description: "What stands between the values a Concatenate joins. A comma unless set.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("Sum and Average leave out numbers that are text, as in a CSV file, and Min and Max compare them as text."),
 		ExecutorID:     SummarizeExecutorID,
 		Validate:       validateSummarizeConfiguration,
 		ValidateNew:    validateSummarizeNames,
@@ -808,6 +808,7 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 		groups[key] = append(groups[key], item)
 	}
 
+	texts := summaryTexts{old: workflow.KeepsOldResults(ir.Settings)}
 	items := make([]workflow.Item, 0, len(order))
 	for _, key := range order {
 		built := workflow.Item{JSON: map[string]any{}}
@@ -815,10 +816,11 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 			built.JSON[field] = cloneValue(value)
 		}
 		for position, column := range columns {
-			built.JSON[produced[position]] = summarize(ir.Parameters, column, groups[key])
+			built.JSON[produced[position]] = summarize(ir.Parameters, column, groups[key], &texts)
 		}
 		items = append(items, built)
 	}
+	texts.warn(ir, request)
 	return workflow.NodeOutput{items}, nil
 }
 
@@ -837,7 +839,7 @@ func summarizeKey(item workflow.Item, splitBy, names []string) (string, map[stri
 	return strings.Join(parts, "\x00"), values
 }
 
-func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item) any {
+func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item, texts *summaryTexts) any {
 	switch column.aggregation {
 	case "count":
 		count := 0
@@ -861,9 +863,12 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 	case "sum", "average":
 		total, counted := 0.0, 0
 		for _, item := range items {
-			if number, ok := numericValue(itemPath(item.JSON, column.field)); ok {
+			value := itemPath(item.JSON, column.field)
+			if number, ok := texts.number(value); ok {
 				total += number
 				counted++
+			} else {
+				texts.leaveOut(column, value)
 			}
 		}
 		if column.aggregation == "sum" {
@@ -877,19 +882,32 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 		return total / float64(counted)
 	case "min", "max":
 		var best any
+		// Numbers and texts have no order among each other. Where there is a number,
+		// the texts stay out of it, as in a sum.
+		numbers := !texts.old && slices.ContainsFunc(items, func(item workflow.Item) bool {
+			_, isNumber := texts.number(itemPath(item.JSON, column.field))
+			return isNumber
+		})
 		for _, item := range items {
 			value := itemPath(item.JSON, column.field)
-			if value == nil {
+			if value == nil || texts.skips(value) {
+				continue
+			}
+			if _, isNumber := texts.number(value); numbers && !isNumber {
+				texts.leaveOut(column, value)
 				continue
 			}
 			if best == nil {
 				best = value
 				continue
 			}
-			order := compareValues(value, best)
+			order := texts.compare(value, best)
 			if (column.aggregation == "min" && order < 0) || (column.aggregation == "max" && order > 0) {
 				best = value
 			}
+		}
+		if !numbers {
+			texts.unclear(column, best)
 		}
 		return best
 	case "concatenate":

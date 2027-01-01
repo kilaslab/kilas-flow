@@ -78,6 +78,9 @@ type Options struct {
 	// an expression; nil is UTC. It holds beside a text too, because a date an
 	// expression made is text itself behind a Code node or a Wait.
 	Zone *time.Location `json:"-"`
+	// SecondsAreMillis reads every number as milliseconds, as up to version 0.1.0, where
+	// Unix seconds were a date in January 1970. Set by whoever evaluates the filter.
+	SecondsAreMillis bool `json:"-"`
 }
 
 // Filter is an ordered list of conditions and how to join them.
@@ -930,15 +933,44 @@ func asTime(value any, options Options, side string) (time.Time, error) {
 				return parsed.UTC(), nil
 			}
 		}
+		if moment, isNumber := timestampText(typed); isNumber && options.TypeValidation != ValidationStrict {
+			return timestamp(moment), nil
+		}
 		return time.Time{}, fmt.Errorf("condition %s value %q is not a date", side, typed)
 	}
 	if options.TypeValidation == ValidationStrict {
 		return time.Time{}, fmt.Errorf("condition %s value is not a date", side)
 	}
 	if typed, ok := value.(float64); ok {
-		// A number is milliseconds since the epoch, which is what every
-		// JavaScript source in this ecosystem produces.
-		return time.UnixMilli(int64(typed)).UTC(), nil
+		if options.SecondsAreMillis {
+			return time.UnixMilli(int64(typed)).UTC(), nil
+		}
+		return timestamp(typed), nil
 	}
 	return time.Time{}, fmt.Errorf("condition %s value is not a date", side)
+}
+
+// timestamp reads a number as the time since 1970: milliseconds, which is what
+// JavaScript counts in, or seconds, which is what Stripe, Telegram and most other
+// services send. Between a hundred million and a hundred billion it is seconds, 1973 to
+// the year 5138. As milliseconds that would be the three years after 1970.
+func timestamp(number float64) time.Time {
+	if size := math.Abs(number); size >= 1e8 && size < 1e11 {
+		number *= 1000
+	}
+	return time.UnixMilli(int64(number)).UTC()
+}
+
+// unixText is a time since 1970 as text, such as Slack's "1767225600.123456". A shorter
+// number, 2026 or 20260101, is some other way to write a date, and so is one of 12 or 14
+// digits, 20260101134500.
+var unixText = regexp.MustCompile(`^([0-9]{9,11}|[0-9]{13})(\.[0-9]+)?$`)
+
+func timestampText(text string) (float64, bool) {
+	text = strings.TrimSpace(text)
+	if !unixText.MatchString(text) {
+		return 0, false
+	}
+	number, err := strconv.ParseFloat(text, 64)
+	return number, err == nil
 }

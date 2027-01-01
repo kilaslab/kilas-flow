@@ -123,7 +123,7 @@ Your backend can read the same from
 | The nodes after one are **Not reached** | That node put out no items, or they went down the other branch. | Read its **Output**. **Always output data** in its **Settings** lets the branch go on with one empty item. |
 | The run stays **Queued** | Every worker is busy, or none is running. | Stop runs that hang, or ask whoever runs the server about [`execution.max_concurrent`](/concepts/execution-model/#timeouts-and-concurrency). |
 | The run stays **Waiting** | It waits for a time, a call or a person. | Its page says which. **Stop waiting run** ends it. |
-| `context deadline exceeded` | The run or a node reached its time limit. A run gets two minutes by default. | Raise **Execution timeout** in **Workflow settings**, or **Timeout** in the node's **Settings**. |
+| `The run took longer than its limit of 2 minutes.` or `The node took longer than its Timeout of 30 seconds.` | The run or a node reached its time limit. A run gets two minutes by default. | Raise **Execution timeout** in **Workflow settings**, or **Timeout** in the node's **Settings**. |
 
 From a terminal, [`kilasflow exec get`](/reference/cli/#kilasflow-exec) prints the same
 record, and `kilasflow debug eval` tries an expression on a finished run. A [coding

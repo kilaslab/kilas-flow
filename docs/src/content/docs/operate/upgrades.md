@@ -195,9 +195,12 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
   is no number.
 - [ ] **A row limit of 0 from an expression reads nothing**, in PostgreSQL, MySQL and Get of a data table.
-  It read every row, or 50. After a Select without a row the next step still runs once: put an IF before
+  It read every row, or 50. After a Select without a row the next step of a saved workflow still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
+- [ ] **New Summarize steps add up numbers that are text**, such as `12500` from a CSV file, and *Min* and
+  *Max* compare them as numbers and skip empty text. Next to a number, *Min* and *Max* leave other text out. They left numbers that are text out of a *Sum*, which gave 0. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**, and the run now names the values left out.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
   `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
   `id`. It also fails when no row has the field.
@@ -411,7 +414,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
 - [ ] **Look at session keys with a text in front**, such as `wa-{{ $json.phone }}`. Everyone without a phone
-  shares one conversation there. `{{ $json.phone && 'wa-' + $json.phone }}` fails instead.
+  shares one conversation there. New memory steps fail instead, and so do steps saved before once you
+  switch off *Results as before 0.2.0* in their **Settings**. The same goes for keys in a Redis step,
+  such as `cart:{{ $json.customer }}`, and for a file name such as `{{ $json.name }}.pdf` in
+  Read/Write Files from Disk.
+- [ ] **New Date & Time and Data table steps refuse an unclear *Amount***: in Date & Time one whose expression
+  comes to nothing, which left the date as it was, and in an Increment the text `1.500`, which added 1.5.
+  Steps saved before go on as they did, while *Results as before 0.2.0* is on.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,
@@ -431,6 +440,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
+- [ ] **New If, Filter, Switch and Model Selector steps read Unix seconds in a date condition**, such as Stripe's `1767225600`.
+  A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* reads seconds in both.
+- [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
+  `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
+  called `phone`, a new step calls the second `phone_1`. A saved one gives only the second, as `phone`.
 - [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
   that field, the step fails and lists them. It read one of the others.
 - [ ] **A new HTTP Request step keeps the item's fields and files when it downloads a file, and leaves out a
@@ -444,6 +460,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `{{ JSON.stringify($json.status) }}`.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
   without saying so.
+- [ ] **New PostgreSQL steps store `{{ new Date() }}` in a `DATE` column as the workflow's day.** It was the day
+  in UTC. New MySQL steps write a column with a default, such as `CURRENT_TIMESTAMP`, where an old list
+  of columns has it as read-only. Steps saved before go on as they did. An agent's PostgreSQL Tool
+  has no such setting: it stores that day, and gives JSON and array columns as objects and lists, in saved workflows
+  too.
 - [ ] **PostgreSQL stores a date in a text column as ISO 8601**: `2026-02-01T00:30:00.000+07:00`. It was
   `2026-02-01 00:30:00 +0700 WIB`, so a query for such a text finds only new rows. A `time with time
   zone` column needs the time alone: `{{ $now.toFormat('HH:mm:ssZZ') }}`.
@@ -532,6 +553,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `columnName`, `condition` and `value` once for each filter.
 - [ ] **Data tables are stricter.** A number column refuses `NaN` and infinity. A CSV import writes
   every row or none, and a `422` names the line.
+- [ ] **`like` on a date of a data table in SQLite matches `2026-02-01 13:45:00.000`**, as in PostgreSQL. The
+  text ended in `+00:00`.
 - [ ] **The SDK has no breaking change.** `embedUrl` of a data table session is now
   `/embed/datastores/{id}`, where it was empty. `mountWorkflowEditor` and `mountExecutions` refuse
   data table and workspace sessions. Embed tokens made before the upgrade stay valid, so you can

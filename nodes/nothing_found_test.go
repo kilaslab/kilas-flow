@@ -164,7 +164,8 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 	computed := map[string]any{"mode": "expression", "value": "{{ $json.do }}"}
 	for _, definition := range registry.List() {
 		document := workflow.Document{Nodes: []workflow.Node{{Type: definition.Type,
-			Parameters: map[string]any{"operation": computed, "mode": computed, "include": computed, "includeFields": computed}}}}
+			Parameters: map[string]any{"operation": computed, "mode": computed, "include": computed, "includeFields": computed,
+				"rules": []any{map[string]any{"operator": map[string]any{"type": "dateTime"}}}}}}}
 		workflow.KeepOldResults(&document)
 		shows := false
 		for _, setting := range definition.SharedSettings {
@@ -180,8 +181,8 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 			t.Errorf("%s %v: keeps its results = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
 		}
 	}
-	if len(marked) != 10 {
-		t.Errorf("%v keep their results, want the 10 steps that changed", marked)
+	if len(marked) != 23 {
+		t.Errorf("%v keep their results, want the 23 steps that changed", marked)
 	}
 }
 

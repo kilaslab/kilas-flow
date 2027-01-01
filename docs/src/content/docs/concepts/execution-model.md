@@ -210,8 +210,8 @@ no host.
   set no *Limit wait time*, and the run fails with `wait.expired`. At a limit you set, the run
   goes on with the items it had.
 - **A link works once, and for the next pause only.** In a workflow that pauses twice, send the
-  second link between the two pauses. A second call gets `409`, and a call after the deadline `410`. An
-  embed session gets `403`. **Whoever has the link can answer.**
+  second link between the two pauses. A second call gets `409`, as does a call
+  after the run was cancelled. A call after the deadline gets `410`, and an embed session `403`. **Whoever has the link can answer.**
 - **The posted body** may be as large as a webhook's. Credential headers such as
   `Authorization` and `Cookie` arrive as `[redacted]`.
 - **After a restart** a wait that ended meanwhile is picked up within 10 seconds

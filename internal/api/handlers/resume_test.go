@@ -134,6 +134,8 @@ func TestResumeRefusalsAreDistinctAndStable(t *testing.T) {
 		{"answered info", repository.Wait{ConsumedAt: &now, ExpiresAt: now.Add(time.Hour)}, nil, http.MethodGet, http.StatusConflict, "wait.answered"},
 		{"over at its limit info", repository.Wait{ConsumedAt: &now, ExpiresAt: past}, nil, http.MethodGet, http.StatusGone, "wait.expired"},
 		{"expired info", repository.Wait{ExpiresAt: past}, nil, http.MethodGet, http.StatusGone, "wait.expired"},
+		{"cancelled info", repository.Wait{ConsumedAt: &now, Outcome: repository.WaitOutcomeCancelled, ExpiresAt: now.Add(time.Hour)}, nil, http.MethodGet, http.StatusConflict, "wait.cancelled"},
+		{"cancelled resume", repository.Wait{Mode: engine.WaitModeApproval}, nil, http.MethodPost, http.StatusConflict, "wait.cancelled"},
 		{"answered resume", repository.Wait{Mode: engine.WaitModeApproval}, nil, http.MethodPost, http.StatusConflict, "wait.answered"},
 		{"expired resume", repository.Wait{Mode: engine.WaitModeApproval}, nil, http.MethodPost, http.StatusGone, "wait.expired"},
 	}
@@ -144,6 +146,8 @@ func TestResumeRefusalsAreDistinctAndStable(t *testing.T) {
 				switch tc.wantCode {
 				case "wait.answered":
 					stub.resumeErr = repository.ErrWaitConsumed
+				case "wait.cancelled":
+					stub.resumeErr = repository.ErrWaitCancelled
 				case "wait.expired":
 					stub.resumeErr = repository.ErrWaitExpired
 				}

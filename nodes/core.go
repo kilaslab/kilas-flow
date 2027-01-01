@@ -382,7 +382,7 @@ func ifNode() node.Definition {
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Conditions evaluated for each incoming item.",
 		}},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     "core.if",
 		Validate:       validateIFConfiguration,
 	}

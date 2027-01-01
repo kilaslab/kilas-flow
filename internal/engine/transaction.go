@@ -66,6 +66,7 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 
 	limited, cancel := context.WithTimeout(transaction.Context(ctx), transaction.TimeLimit())
 	defer cancel()
+	limited = withStepsLimit(limited, transaction.TimeLimit())
 	returned, came, err := runner.runSteps(limited, graph, request, state, node)
 	state.transaction = ""
 	returnedInput := workflow.NodeInput{mainPortName: returned}
@@ -78,7 +79,7 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 	case ctx.Err() != nil:
 		// The run was stopped, which no error output is asked about.
 		state.leaveTransaction(node.ID)
-		return ctx.Err()
+		return overRunLimit(ctx, ctx.Err())
 	case limited.Err() != nil:
 		return fail(fmt.Errorf("the steps took longer than %s, so the transaction was rolled back", transaction.TimeLimit()))
 	case err != nil:

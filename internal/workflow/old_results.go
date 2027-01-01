@@ -30,6 +30,19 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 		return unless("include", "", "all", "none")(parameters) &&
 			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"]))
 	},
+	"kilasflow.datastore":          always,
+	"kilasflow.dateTime":           always,
+	"kilasflow.redis":              always,
+	"kilasflow.readWriteFile":      always,
+	"kilasflow.memoryBuffer":       always,
+	"kilasflow.memoryPostgresChat": always,
+	"kilasflow.memoryRedisChat":    always,
+	"kilasflow.extractFromFile":    always,
+	"kilasflow.if":                 comparesDates,
+	"kilasflow.filter":             comparesDates,
+	"kilasflow.switch":             comparesDates,
+	"kilasflow.modelSelector":      comparesDates,
+	"kilasflow.summarize":          always,
 }
 
 func always(map[string]any) bool { return true }
@@ -43,6 +56,29 @@ func unless(key string, values ...string) func(map[string]any) bool {
 		value, fixed := parameters[key].(string)
 		return !fixed || !slices.Contains(values, value)
 	}
+}
+
+// comparesDates finds a condition on dates at any depth: a Switch has its
+// conditions in its rules.
+func comparesDates(parameters map[string]any) bool {
+	var within func(value any) bool
+	within = func(value any) bool {
+		switch typed := value.(type) {
+		case []any:
+			return slices.ContainsFunc(typed, within)
+		case map[string]any:
+			if operator, _ := typed["operator"].(map[string]any); operator["type"] == "dateTime" {
+				return true
+			}
+			for _, entry := range typed {
+				if within(entry) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return within(parameters)
 }
 
 func mayHaveDot(names any) bool {

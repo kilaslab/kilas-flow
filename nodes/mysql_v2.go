@@ -75,7 +75,7 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "queryParameters", Label: "Query parameters", Kind: node.PropertyString,
-				Description: "JSON array bound to the query's placeholders, in order. Supports expressions.",
+				Description: "JSON array bound to the query's placeholders, in order. Supports expressions. A date is sent in UTC: to compare with a DATE column, write {{ $today.toISODate() }}.",
 				VisibleWhen: shownFor(PostgresOperationExecuteQuery),
 			},
 			{
@@ -154,7 +154,7 @@ func mysqlV2Node() node.Definition {
 			sqlSortCollection(),
 			mysqlOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and JSON columns are text."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and JSON columns are text. A column with a default, such as CURRENT_TIMESTAMP, can stay unwritten, and the run names it."),
 		ExecutorID:     MySQLV2ExecutorID,
 		Validate:       validateMySQLV2Configuration,
 	}

@@ -298,10 +298,10 @@ database, and delete it through a Chat Memory Manager.
 
 - Give each tenant its own credential with its own database, its own server, or a Redis ACL user
   limited to its keys.
-- If the database holds anything else, choose "Define below" and put a prefix in the key,
-  inside the expression: `{{ $json.sessionId && 'acme:chat:' + $json.sessionId }}`. It fails without a
-  session ID. With `acme:chat:` in front of the expression, everyone without one would share a
-  conversation.
+- If the database holds anything else, choose "Define below" and put a prefix in the key:
+  `acme:chat:{{ $json.sessionId }}`. The step fails without a session ID, so that people without one
+  don't share a conversation. A step saved before 0.2.0 does not fail while its **Settings** tab shows
+  *Results as before 0.2.0* switched on.
 
 Simple Memory does not have this problem. It keeps each tenant's conversations apart, up to
 `ai.max_memory_messages_per_tenant`.

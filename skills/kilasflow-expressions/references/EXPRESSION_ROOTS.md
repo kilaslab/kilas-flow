@@ -96,7 +96,7 @@ about the time. Both read the workflow's `settings.timezone` and fall back to
 UTC, which is what makes `$today` the local calendar day.
 
 A date carries the method surface an author expects — `plus`, `minus`,
-`plusDays`, `startOf`, `endOf`, `diff`, `setZone`, `toISO`, `toISODate`,
+`plusDays`, `startOf`, `endOf`, `diff`, `setZone`, `setLocale` (`'en'` or `'id'`), `toISO`, `toISODate`,
 `toMillis`, `toUTC`, `isValid` — plus Luxon's getters as properties (`.year`,
 `.month`, `.day`, `.hour`, `.weekday` with Monday as 1, `.zoneName`, `.offset`), for
 example `{{ $today.plus({days: 14}).toISODate() }}` and

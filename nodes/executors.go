@@ -639,7 +639,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, err
 		}
-		matched, err := filterPasses(filter, &scope)
+		matched, err := filterPasses(filter, &scope, node.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}

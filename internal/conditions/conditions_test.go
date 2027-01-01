@@ -504,3 +504,33 @@ func TestAnEmptyListIsAnEmptyTextWhereTheFilterSaysSo(t *testing.T) {
 		}
 	}
 }
+
+// Stripe and Telegram send seconds, JavaScript counts milliseconds, and Slack writes a
+// time as text.
+func TestALooseDateConditionReadsATimestamp(t *testing.T) {
+	t.Parallel()
+
+	same := func(value any, options conditions.Options) (bool, error) {
+		return conditions.Match(conditions.Condition{
+			LeftValue: value, Operator: op(conditions.TypeDateTime, "equals"), RightValue: "2026-01-01T00:00:00Z",
+		}, options)
+	}
+	for _, value := range []any{float64(1767225600), float64(1767225600000), "1767225600", "1767225600000", " 1767225600.000000"} {
+		if got, err := same(value, conditions.Options{}); err != nil || !got {
+			t.Errorf("%#v is the first of January = %t, %v; want true", value, got, err)
+		}
+		if _, err := same(value, conditions.Options{TypeValidation: conditions.ValidationStrict}); err == nil {
+			t.Errorf("a strict condition took %#v for a date", value)
+		}
+	}
+	// These are dates written another way, or no dates at all.
+	for _, value := range []any{"2026", "20260101", "202601011345", "20260101134500", "0812345678901234", "1767225600 WIB"} {
+		if got, err := same(value, conditions.Options{}); err == nil {
+			t.Errorf("%#v was taken for a date, equal = %t", value, got)
+		}
+	}
+	// A workflow saved before 0.2.0 compares as it did.
+	if got, err := same(float64(1767225600), conditions.Options{SecondsAreMillis: true}); err != nil || got {
+		t.Errorf("with the old reading, seconds are the first of January = %t, %v", got, err)
+	}
+}

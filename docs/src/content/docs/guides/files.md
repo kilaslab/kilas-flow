@@ -62,8 +62,9 @@ with **Convert to File**:
 
 - **CSV, XLSX and ODS** give one item for each row. The first row names the fields, and
   every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
-  sheet is read. A date in a workbook comes as its serial number, `46054`:
-  `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it `2026-02-01`. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
+  sheet is read. A second column called `phone` is `phone_1`. A date in a workbook is text such as `2026-02-01`, or `2026-02-01T13:45:00` with
+  a time. With *RAW data* it is its serial number, `46054`, and
+  `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it a date. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
 - **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
   to extract.
 
@@ -109,10 +110,9 @@ table](/guides/data-tables/#make-a-table) `products` with the same columns: `sku
 1. **Manual Trigger**, or a Schedule.
 2. **HTTP Request**: *URL* the file's address, *Response format* **File**.
 3. **Extract From File**: *Operation* **Extract from CSV**.
-4. **Set**: *Input fields to include* **All input fields**, and one field, `stock`, of
-   type Number, `{{ $json.stock }}`. An `integer` column refuses text.
-5. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns* automatic,
-   and the condition `sku` equals `{{ $json.sku }}`.
+4. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns* automatic,
+   and the condition `sku` equals `{{ $json.sku }}`. It turns the text `12` into a number for
+   `stock`.
 
 Run it twice: the second run changes the rows and adds none.
 

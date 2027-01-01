@@ -105,6 +105,7 @@ func (executor *DatastoreExecutor) advice(ctx context.Context, tenantID string, 
 		for column, value := range mapping.Values {
 			values[column] = datastoreConstant(value)
 		}
+		fitColumns(definition.Columns, values)
 		// An upsert may never add a row, so a column it leaves out is not wrong.
 		misfits = datastore.WriteMisfits(definition.Columns, values, operation == DatastoreOperationInsert, later)
 		for _, column := range slices.Sorted(maps.Keys(values)) {
@@ -121,7 +122,7 @@ func (executor *DatastoreExecutor) advice(ctx context.Context, tenantID string, 
 	}
 	if operation != DatastoreOperationInsert {
 		if filter, err := datastoreItemFilter(step.Parameters); err == nil && filter != nil {
-			constant := datastoreConstantFilter(*filter)
+			constant := fitFilter(definition.Columns, datastoreConstantFilter(*filter))
 			misfits = append(misfits, datastore.FilterMisfits(definition.Columns, &constant, later)...)
 			messages = append(messages, datastoreBracedConditions(constant, braced)...)
 		}
