@@ -327,15 +327,15 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		named, inline := emailAttachmentNames(resolved, mapValue(resolved["options"]))
 		if err := files.Hold(ctx, request.Binaries, emailCopies, maxEmailAttachmentBytes, attachedFiles(item, append(named, inline...)...)...); err != nil {
-			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: read the attachments: %w", ir.Name, err))
 		}
 		produced, err := executor.sendItem(ctx, &files, ir, resolved, item, request, credential)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced)
 	}

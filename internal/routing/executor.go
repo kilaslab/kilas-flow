@@ -194,7 +194,7 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 	for index, item := range items {
 		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, len(items), public)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		produced = append(produced, outputs...)
 	}

@@ -131,23 +131,20 @@ func (executor *AirtableExecutor) execute(ctx context.Context, ir workflow.IRNod
 	if len(items) == 0 {
 		return workflow.NodeOutput{nil}, nil
 	}
-	run := &airtableRun{
-		executor: executor, ctx: ctx, request: request, ir: ir,
-		strict: !request.TolerateItemFailures, items: items,
-		resolved: make([]map[string]any, len(items)), outcomes: make(engine.ItemOutcomes, len(items)),
-	}
+	resolved, outcomes := make([]map[string]any, len(items)), make(engine.ItemOutcomes, len(items))
 	for index, item := range items {
 		node, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
+			err = engine.AtItem(ir.Name, request, index, len(items), err)
 			if index == 0 {
 				return nil, err
 			}
-			run.fail(index, err)
+			outcomes[index].Err = err
 			continue
 		}
-		run.resolved[index] = node.Parameters
+		resolved[index] = node.Parameters
 	}
-	first := run.resolved[0]
+	first := resolved[0]
 	if authentication := textValue(first["authentication"], AirtableCredentialType); authentication != AirtableCredentialType {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, airtableAuthenticationRefusal(authentication))
 	}
@@ -158,50 +155,47 @@ func (executor *AirtableExecutor) execute(ctx context.Context, ir workflow.IRNod
 	if !airtableOperations[operation] {
 		return nil, fmt.Errorf("node %q: unsupported Airtable operation %q", ir.Name, operation)
 	}
-	base, err := airtableBaseID(first["base"])
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	table, err := airtableTableRef(first["table"])
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	run.base = base
-	run.path = "/" + url.PathEscape(base) + "/" + url.PathEscape(table)
-	for index := range items {
-		if run.failed(index) {
-			continue
-		}
-		// An expression that resolves to attachment fields asks for a
-		// download this node does not do; saying so beats a silent skip.
-		if fields := airtableNames(airtableOptions(run.resolved[index])["downloadFields"]); len(fields) > 0 {
-			run.fail(index, run.itemError(index, fmt.Errorf("node %q: options.downloadFields is not supported: "+
-				"this node does not download attachments; each attachment's url is in the record", ir.Name)))
-		}
-	}
-
-	switch operation {
-	case AirtableOperationGet:
-		err = run.get()
-	case AirtableOperationSearch:
-		err = run.search()
-	case AirtableOperationDelete:
-		err = run.deleteRecords()
-	case AirtableOperationCreate:
-		err = run.create()
-	case AirtableOperationUpdate:
-		err = run.update()
-	case AirtableOperationUpsert:
-		err = run.upsert()
-	}
+	targets, err := airtableTargets(ir, request, resolved, outcomes)
 	if err != nil {
 		return nil, err
 	}
+	held := 0
+	for _, target := range targets {
+		run := &airtableRun{
+			executor: executor, ctx: ctx, request: request, ir: ir,
+			strict: !request.TolerateItemFailures, origin: target.items, total: len(items),
+			outcomes: make(engine.ItemOutcomes, len(target.items)),
+			base:     target.base, path: "/" + url.PathEscape(target.base) + "/" + url.PathEscape(target.table), held: held,
+		}
+		for position, index := range target.items {
+			run.items, run.resolved = append(run.items, items[index]), append(run.resolved, resolved[index])
+			run.outcomes[position] = outcomes[index]
+		}
+		if run.stopped() {
+			break
+		}
+		if err := run.perform(operation); err != nil {
+			if len(targets) == 1 || run.strict {
+				return nil, err
+			}
+			// What the other tables got stays told.
+			for position := range run.items {
+				run.fail(position, run.itemError(position, err))
+			}
+		}
+		held = run.held
+		for position, index := range target.items {
+			outcomes[index] = run.outcomes[position]
+		}
+		if run.stopped() {
+			break
+		}
+	}
 	failed := false
 	produced := make([]workflow.Item, 0, len(items))
-	for _, outcome := range run.outcomes {
+	for _, outcome := range outcomes {
 		if outcome.Err != nil {
-			if run.strict {
+			if !request.TolerateItemFailures {
 				return nil, outcome.Err
 			}
 			failed = true
@@ -210,12 +204,83 @@ func (executor *AirtableExecutor) execute(ctx context.Context, ir workflow.IRNod
 		produced = append(produced, outcome.Items...)
 	}
 	if failed {
-		return nil, run.outcomes
+		return nil, outcomes
 	}
 	return workflow.NodeOutput{produced}, nil
 }
 
-// airtableRun is the state of one Execute call.
+// airtableTarget is one table and the items that name it, in their order.
+type airtableTarget struct {
+	base, table string
+	items       []int
+}
+
+// airtableTargets sorts the items by the table they name, in the order the tables come up.
+// An item that names none goes where the first one does.
+func airtableTargets(ir workflow.IRNode, request engine.Request, resolved []map[string]any, outcomes engine.ItemOutcomes) ([]airtableTarget, error) {
+	var targets []airtableTarget
+	for index, parameters := range resolved {
+		base, table := "", ""
+		if index > 0 {
+			base, table = targets[0].base, targets[0].table
+		}
+		if outcomes[index].Err == nil {
+			var err error
+			if index == 0 || locatorText(parameters["base"]) != "" {
+				base, err = airtableBaseID(parameters["base"])
+			}
+			if err == nil && (index == 0 || locatorText(parameters["table"]) != "") {
+				table, err = airtableTableRef(parameters["table"])
+			}
+			if err != nil {
+				err = engine.AtItem(ir.Name, request, index, len(resolved), fmt.Errorf("node %q: %w", ir.Name, err))
+				if index == 0 {
+					return nil, err
+				}
+				outcomes[index].Err = err
+				base, table = targets[0].base, targets[0].table
+			}
+		}
+		at := slices.IndexFunc(targets, func(known airtableTarget) bool { return known.base == base && known.table == table })
+		if at < 0 {
+			at = len(targets)
+			targets = append(targets, airtableTarget{base: base, table: table})
+		}
+		targets[at].items = append(targets[at].items, index)
+	}
+	return targets, nil
+}
+
+// perform runs the operation for the items of one table.
+func (run *airtableRun) perform(operation string) error {
+	for index := range run.items {
+		if run.failed(index) {
+			continue
+		}
+		// An expression that resolves to attachment fields asks for a
+		// download this node does not do; saying so beats a silent skip.
+		if fields := airtableNames(airtableOptions(run.resolved[index])["downloadFields"]); len(fields) > 0 {
+			run.fail(index, run.itemError(index, fmt.Errorf("node %q: options.downloadFields is not supported: "+
+				"this node does not download attachments; each attachment's url is in the record", run.ir.Name)))
+		}
+	}
+	switch operation {
+	case AirtableOperationGet:
+		return run.get()
+	case AirtableOperationSearch:
+		return run.search()
+	case AirtableOperationDelete:
+		return run.deleteRecords()
+	case AirtableOperationCreate:
+		return run.create()
+	case AirtableOperationUpdate:
+		return run.update()
+	default:
+		return run.upsert()
+	}
+}
+
+// airtableRun is the state of one Execute call for the items of one table.
 type airtableRun struct {
 	executor *AirtableExecutor
 	ctx      context.Context
@@ -223,7 +288,10 @@ type airtableRun struct {
 	ir       workflow.IRNode
 	// strict is true when a failure stops the node: nothing more is sent
 	// after the first item fails.
-	strict   bool
+	strict bool
+	// origin is the place in the input of each of these items, and total how many it has.
+	origin   []int
+	total    int
 	items    []workflow.Item
 	resolved []map[string]any
 	outcomes engine.ItemOutcomes
@@ -271,24 +339,10 @@ func (run *airtableRun) emit(index int, fields map[string]any) {
 	run.outcomes[index].Items = append(run.outcomes[index].Items, workflow.Item{JSON: fields, Paired: clonePaired(item.Paired)})
 }
 
-// itemError names the item an error belongs to when the batch has several.
+// itemError names the item an error belongs to.
 func (run *airtableRun) itemError(index int, err error) error {
-	if len(run.items) < 2 {
-		return err
-	}
-	return &airtableItemError{index: run.request.ItemOffset + index, err: err}
+	return engine.AtItem(run.ir.Name, run.request, run.origin[index], run.total, err)
 }
-
-type airtableItemError struct {
-	index int
-	err   error
-}
-
-func (failure *airtableItemError) Error() string {
-	return failure.err.Error() + fmt.Sprintf(" (item %d)", failure.index)
-}
-
-func (failure *airtableItemError) Unwrap() error { return failure.err }
 
 // --- Requests ----------------------------------------------------------------
 
@@ -1351,6 +1405,15 @@ func (run *airtableRun) upsert() error {
 			run.fail(index, run.itemError(index, fmt.Errorf("node %q: every item must match on the same columns (%s)", run.ir.Name, strings.Join(mergeOn, ", "))))
 			continue
 		}
+		if !slices.ContainsFunc(mapping.MatchingColumns, func(column string) bool {
+			value, _ := run.matchValue(index, mapping, column)
+			return !airtableEmptyMatch(value)
+		}) {
+			// Airtable would merge it into the one record without a value too.
+			run.fail(index, run.itemError(index, fmt.Errorf("node %q: the record is found by %s, and this item has no value for it, so nothing is written. "+
+				"Give the item a value, or use Create to add a record without one", run.ir.Name, fieldList(mapping.MatchingColumns))))
+			continue
+		}
 		mergeOn = mapping.MatchingColumns
 		merged = append(merged, airtableWrite{index: index, fields: fields, typecast: typecast})
 	}
@@ -1398,7 +1461,7 @@ func (run *airtableRun) upsert() error {
 	// several records is refused; those items fall back to matching here and
 	// updating the first, or every, match.
 	var ambiguous []int
-	run.sendBatches(merged, "create or update records", func(batch []airtableWrite) (map[string]any, error) {
+	merge := func(batch []airtableWrite) (map[string]any, error) {
 		body := writeBody(batch, false)
 		body["performUpsert"] = map[string]any{"fieldsToMergeOn": mergeOn}
 		answer, err := run.call("create or update records", http.MethodPatch, "", nil, body)
@@ -1409,11 +1472,29 @@ func (run *airtableRun) upsert() error {
 			return map[string]any{"records": []any{nil}}, nil
 		}
 		return answer, err
-	}, func(write airtableWrite, answered any) {
-		if answered != nil {
-			run.emitRecord(write, answered)
+	}
+	for len(merged) > 0 {
+		// A second item with the same values goes into the record that the first one
+		// creates, so it has to come in a request after it.
+		now, later, sent := merged[:0:0], merged[:0:0], map[string]bool{}
+		for _, write := range merged {
+			key := ""
+			for _, column := range mergeOn {
+				key += airtableMatchText(write.fields[column]) + "\x00"
+			}
+			if sent[key] {
+				later = append(later, write)
+				continue
+			}
+			now, sent[key] = append(now, write), true
 		}
-	})
+		run.sendBatches(now, "create or update records", merge, func(write airtableWrite, answered any) {
+			if answered != nil {
+				run.emitRecord(write, answered)
+			}
+		})
+		merged = later
+	}
 	for _, index := range ambiguous {
 		if run.stopped() {
 			return nil

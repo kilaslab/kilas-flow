@@ -764,15 +764,12 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 				if err := refuseEmptyPattern(authored[key], parameters[key], "%"); err != nil {
 					return nil, nil, false, err
 				}
-			}
-		}
-		if operation == DatastoreOperationUpsert {
-			authored := ir.Parameters
-			if executor.authored != nil {
-				authored = executor.authored
-			}
-			for _, key := range []string{"filters", "filterGroups"} {
-				if err := refuseMissingUpsertKey(authored[key], parameters[key]); err != nil {
+				if operation == DatastoreOperationUpsert {
+					if err := refuseMissingUpsertKey(authored[key], parameters[key]); err != nil {
+						return nil, nil, false, err
+					}
+				}
+				if err := refuseEmptyComparison(authored[key], parameters[key], true); err != nil {
 					return nil, nil, false, err
 				}
 			}

@@ -171,11 +171,11 @@ func chatItems(
 		// nothing a resolved value contains is evaluated again.
 		resolved, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		produced, err := run(resolved, item)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced...)
 	}

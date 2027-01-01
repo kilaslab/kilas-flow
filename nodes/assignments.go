@@ -119,11 +119,11 @@ func (row assignmentRow) coerce() (any, error) {
 		if at, ok := expression.DateOf(row.Value); ok {
 			return expression.DateText(at), nil
 		}
-		encoded, err := json.Marshal(row.Value)
+		encoded, err := jsonText(row.Value)
 		if err != nil {
 			return nil, fmt.Errorf("assignment %q cannot be read as text", row.Name)
 		}
-		return string(encoded), nil
+		return encoded, nil
 	case property.AssignmentNumber:
 		if number, ok := conditions.Number(row.Value); ok {
 			return number, nil

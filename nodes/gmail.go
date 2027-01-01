@@ -173,15 +173,15 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	for index, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		if err := files.Hold(ctx, request.Binaries, gmailCopies, maxEmailAttachmentBytes,
 			attachedFiles(item, gmailAttachmentProperties(gmailOptions(resolved))...)...); err != nil {
-			return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: read the attachments: %w", ir.Name, err))
 		}
 		produced, err := executor.executeItem(ctx, resolved, item, request)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced...)
 	}

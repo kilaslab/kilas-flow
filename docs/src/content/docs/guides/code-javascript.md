@@ -59,6 +59,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
 | `$now`, `$today`, `DateTime`, `Duration`, `Interval` | Luxon, in the workflow's time zone. |
 | `console.log`, `info`, `warn`, `error`, `debug` | Printed text is in the **Console** tab of the node in the run, also when the code fails. `console.time`, `group`, `count` and `assert` do nothing. |
+| `NaN`, `Infinity` | JSON has neither. They are passed on as `null`, and the **Console** tab names the fields. |
 | `Buffer`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `structuredClone`, `queueMicrotask`, `Intl`, `crypto`, timers | As in Node.js, but `crypto.subtle` is refused. Timers end with the run. |
 | `require()` | `lodash` (4.18), `luxon` (3.7), `crypto`, `util`, `buffer` and `url`. `crypto` has hashes, HMAC, random values, `timingSafeEqual`, PBKDF2, scrypt, and AES in CBC, CTR and GCM. |
 

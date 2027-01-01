@@ -308,6 +308,8 @@ type Result struct {
 	Rows []map[string]any
 	// RowsAffected is set for a statement that returns no rows.
 	RowsAffected int64
+	// noResultSet marks an answer without columns: not a read that found nothing.
+	noResultSet bool
 	// LastInsertID is the key the database generated for this statement, or
 	// zero when it generated none.
 	//
@@ -545,6 +547,7 @@ func openPostgres(ctx context.Context, fields map[string]string, guard Guard) (*
 	// failed there because its statement "already exists". What a statement
 	// takes and returns is remembered until the run closes the connection.
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
+	cfg.Tracer = changeCounter{}
 	return stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(textForText)), nil
 }
 
@@ -1022,12 +1025,15 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 	}
 	connection.sends(statement)
 	err = connection.once(queryCtx, func(on statements) error {
-		rows, err := on.QueryContext(queryCtx, statement, parameters...)
+		counted, changed := countChanges(queryCtx)
+		rows, err := on.QueryContext(counted, statement, parameters...)
 		if err != nil {
 			return fmt.Errorf("query failed: %w", answered(err))
 		}
 		defer rows.Close()
-		result, err = scanRows(ctx, connection.driver, rows, limits.MaxRows)
+		if result, err = scanRows(ctx, connection.driver, rows, limits.MaxRows); err == nil && result.noResultSet {
+			result.RowsAffected = changedRows(queryCtx, connection.driver, on, rows, changed)
+		}
 		return err
 	})
 	if err != nil {
@@ -1093,6 +1099,7 @@ func scanRows(ctx context.Context, driver Driver, rows *sql.Rows, maxRows int) (
 	if err := rows.Err(); err != nil {
 		return Result{}, fmt.Errorf("read rows: %w", answered(err))
 	}
+	result.noResultSet = len(columns) == 0
 	return result, nil
 }
 
@@ -1315,7 +1322,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		outcome, err := tx.ExecContext(txCtx, statement.SQL, statement.Parameters...)
 		if err != nil {
 			_ = tx.Rollback()
-			return nil, fmt.Errorf("statement failed and the transaction was rolled back: %w", answered(err))
+			return nil, fmt.Errorf("statement %d failed and the transaction was rolled back: %w", index+1, answered(err))
 		}
 		affected, _ := outcome.RowsAffected()
 		results = append(results, Result{
@@ -1346,14 +1353,14 @@ type Statement struct {
 // returningStatement runs one declared-returning statement inside a transaction
 // and reads its rows.
 //
-// RowsAffected is set from the row count rather than left at zero: a driver
-// does not report it for a statement run through Query, and the summary a node
-// builds from these results has to keep adding up. It therefore counts the rows
-// that were read, which is the same thing unless MaxRows stopped the read — and
-// that case sets Truncated, so the partial count is never presented as a whole
-// one.
+// RowsAffected is set from the row count, and for a statement without a result
+// set from what it changed, so that the summary a node builds from these
+// results adds up. It therefore counts the rows that were read, which is the
+// same thing unless MaxRows stopped the read — and that case sets Truncated, so
+// the partial count is never presented as a whole one.
 func returningStatement(ctx context.Context, driver Driver, tx statements, statement Statement, maxRows int) (Result, error) {
-	rows, err := tx.QueryContext(ctx, statement.SQL, statement.Parameters...)
+	counted, changed := countChanges(ctx)
+	rows, err := tx.QueryContext(counted, statement.SQL, statement.Parameters...)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1364,6 +1371,9 @@ func returningStatement(ctx context.Context, driver Driver, tx statements, state
 		return Result{}, err
 	}
 	result.RowsAffected = int64(len(result.Rows))
+	if result.noResultSet {
+		result.RowsAffected = changedRows(ctx, driver, tx, rows, changed)
+	}
 	return result, nil
 }
 

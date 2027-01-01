@@ -168,7 +168,7 @@ func executeMarkdown(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	for index, item := range input["main"] {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		result, err := convertMarkdown(parameters)
 		if err != nil {

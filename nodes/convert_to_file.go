@@ -194,7 +194,7 @@ func executeConvertToFile(ctx context.Context, ir workflow.IRNode, input workflo
 		parameters := first
 		if index > 0 {
 			if parameters, err = expression.Resolve(ir.Parameters, expressionContext(item, input, request, index)); err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		}
 		file, err := convertItemToFile(operation, parameters, item)
@@ -378,6 +378,13 @@ func encodeJSONFile(value any, options map[string]any) ([]byte, error) {
 		return nil, fmt.Errorf("the items could not be written as JSON: %w", err)
 	}
 	return bytes.TrimRight(buffer.Bytes(), "\n"), nil
+}
+
+// jsonText is a value as JSON in a text that somebody reads. encoding/json writes the & of
+// "Jones & Co" as \u0026 there.
+func jsonText(value any) (string, error) {
+	encoded, err := encodeJSONFile(value, nil)
+	return string(encoded), err
 }
 
 // tableColumns is the union of the fields the items have, in alphabetical

@@ -40,12 +40,17 @@ type newColumns struct {
 	undated error
 	// unknown, unread and filled are the fields that are not saved, by the reason.
 	unknown, unread, filled map[string]bool
+	// uniques are the unique indexes of the MySQL tables asked about (sqlMatching.unique).
+	uniques map[string][][]string
+	// leftOut and notUnique are matching columns with which an old step adds a row each time.
+	leftOut, notUnique map[string]bool
 }
 
 func (executor *SQLOperationExecutor) newColumns(ir workflow.IRNode, credential engine.Credential, guard sqlnode.Guard, options sqlOptions, request engine.Request) *newColumns {
 	columns := &newColumns{
 		executor: executor, ir: ir, credential: credential, guard: guard, options: options, request: request,
 		tables: map[[2]string][]sqlnode.Column{}, unknown: map[string]bool{}, unread: map[string]bool{}, filled: map[string]bool{},
+		uniques: map[string][][]string{}, leftOut: map[string]bool{}, notUnique: map[string]bool{},
 	}
 	if mapping, ok := property.ReadMapping(ir.Parameters["columns"]); ok {
 		columns.kept = make(map[string]bool, len(mapping.Schema))
@@ -207,6 +212,8 @@ func (columns *newColumns) warn() {
 		{columns.unknown, "Not saved, because the table has no column with this name: "},
 		{columns.unread, "Not saved, because this step's list of columns does not have them and the table's columns could not be read: "},
 		{columns.filled, "Not saved, because this step has them as columns that the database fills. To load the table's columns again, change the step's column mapping once: "},
+		{columns.leftOut, "Rows were added and none updated, because this step leaves out the value of a column that the database fills. To update the rows, switch off Results as before 0.2.0 in the step's settings: "},
+		{columns.notUnique, "Rows were added and none updated by these columns, because the table has no unique index on them: "},
 	} {
 		if len(told.fields) > 0 {
 			warnOnRun(columns.ir, columns.request, told.why+fieldList(slices.Sorted(maps.Keys(told.fields))))

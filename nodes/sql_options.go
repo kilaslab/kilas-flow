@@ -190,6 +190,8 @@ type sqlOptions struct {
 	// dates is no option of the form: it gives a column a date as its database takes it
 	// (newColumns.dates), and is nil where every date is right as it is.
 	dates func(column string, value any, compared bool) any
+	// matching judges the matching columns, and is nil where a statement is only built.
+	matching *sqlMatching
 }
 
 // SQLJSONColumnsValues is the JSON columns setting an import from n8n gets.
@@ -270,6 +272,13 @@ func readSQLOptions(value any) sqlOptions {
 		}
 	}
 	return options
+}
+
+// sqlIsTransaction reports a step whose items are saved all together or not at all. A runner
+// that goes on after an error hands a step its items one by one, and each was then a
+// transaction of its own.
+func sqlIsTransaction(parameters map[string]any) bool {
+	return readSQLOptions(parameters["options"]).QueryBatching == BatchingTransaction
 }
 
 // validateSQLOptions refuses a collection this server cannot honour.

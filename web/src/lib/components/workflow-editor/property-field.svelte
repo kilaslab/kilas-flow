@@ -463,6 +463,9 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		onChange(writeMapping({ mappingMode: MAPPING_MANUAL, value: {}, matchingColumns: [] }, schemaColumns));
 	}
 
+	// A Data table step finds its rows by its own conditions, and a new row is not looked for.
+	const findsRow = $derived(property.mapper?.matchesLoosely !== true && !['insert', 'append', 'create'].includes(String((shownWith ?? siblings)?.operation ?? '')));
+
 	function toggleMatch(id: string, on: boolean): string[] {
 		// More than one matching column is allowed: a composite key is a key.
 		const without = mapping.matchingColumns.filter((column) => column !== id);
@@ -1697,7 +1700,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 							<span class="block" data-testid="automap-empty">{m.properties_automap_empty({ columns: named(incoming.empty) })}</span>
 						{/if}
 					{:else}
-						{@const matched = writableColumns(schemaColumns, mapping).map((column) => column.displayName).join(', ')}
+						{@const matched = writableColumns(schemaColumns, mapping, findsRow).map((column) => column.displayName).join(', ')}
 						{matched ? m.properties_automap_summary({ columns: matched }) : m.properties_automap_summary_none()}
 					{/if}
 				</p>
@@ -1706,7 +1709,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{asSentence(schemaState.reason) || m.properties_columns_not_loaded()}
 				</p>
 			{:else}
-				{#each writableColumns(schemaColumns, mapping) as column (column.id)}
+				{#each writableColumns(schemaColumns, mapping, findsRow) as column (column.id)}
 					{#if modelDefinable}
 						{@const modelFills = isModelDefined(mapping, column.id)}
 						<!-- A div, not a label: a label wrapping both the switch and

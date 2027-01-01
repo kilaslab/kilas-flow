@@ -423,7 +423,7 @@ func limitNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     LimitExecutorID,
 		Validate:       validateLimitConfiguration,
-		ValidateNew:    func(n workflow.Node) error { return checkWhole(n.Parameters, "maxItems", 1, math.MaxInt32) },
+		ValidateNew:    wholeNumberFrom1("maxItems", "Max items"),
 		// The first or last N are positions in the batch: one item at a time,
 		// every item is the first, and none is ever dropped.
 		WholeBatch: true,

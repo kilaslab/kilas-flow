@@ -137,11 +137,11 @@ func (executor *GoogleDriveExecutor) Execute(ctx context.Context, ir workflow.IR
 	for index, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, index)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		produced, err := executor.executeItem(ctx, resolved, item, request)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced...)
 	}

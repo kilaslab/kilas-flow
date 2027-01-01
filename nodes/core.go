@@ -361,6 +361,7 @@ func setNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
+		ValidateNew:    setDuplicates,
 	}
 }
 

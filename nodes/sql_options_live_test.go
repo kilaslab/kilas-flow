@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -148,6 +149,19 @@ func TestALiveServerHonoursEachBatchingMode(t *testing.T) {
 						}
 						if rows := countIn(t, query, table); rows != 0 {
 							t.Errorf("%s holds %d rows after a rollback, want none", table, rows)
+						}
+						// A step that goes on after an error is still one transaction.
+						step := plainNode("db", live.nodeType, insert)
+						step.TypeVersion, step.Credentials = workflow.V(2), map[string]string{live.credential: "cred-db"}
+						step.Settings = map[string]any{"onError": "continueRegularOutput"}
+						answered := runOnRows(t, step, live.env, resolver, items)
+						for index, item := range answered {
+							if item.JSON[engine.ErrorItemKey] == nil {
+								t.Errorf("item %d = %#v, want the failure: nothing was saved", index+1, item.JSON)
+							}
+						}
+						if rows := countIn(t, query, table); rows != 0 {
+							t.Errorf("%s holds %d rows after a step that goes on, want none", table, rows)
 						}
 					}
 				})
@@ -534,6 +548,78 @@ func newV2Executor(t *testing.T, credentialType string) *nodes.SQLOperationExecu
 		return nodes.NewPostgresV2Executor(guard, sqlnode.DefaultCeiling())
 	}
 	return nodes.NewMySQLV2Executor(guard, sqlnode.DefaultCeiling())
+}
+
+// A written statement says how many rows it changed, however it is sent: a flow that checks
+// the stock with `UPDATE … WHERE stock > 0` goes by that number.
+func TestAWrittenStatementSaysHowManyRowsItChanged(t *testing.T) {
+	for name, live := range liveV2 {
+		t.Run(name, func(t *testing.T) {
+			resolver := liveCredential(t, live.env, live.credential)
+			executor := newV2Executor(t, live.credential)
+			run := func(mode, statement, bound string, settings map[string]any) map[string]any {
+				t.Helper()
+				ir := v2Node(t, live.nodeType, live.credential, map[string]any{
+					"operation": "executeQuery", "query": statement, "queryParameters": bound,
+					"options": map[string]any{"queryBatching": mode},
+				})
+				ir.Settings = settings
+				output, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}},
+					engine.Request{Credentials: resolver})
+				if err != nil || len(output[0]) != 1 {
+					t.Fatalf("%s: %v, %v", statement, output, err)
+				}
+				return output[0][0].JSON
+			}
+			changed := func(mode, statement, bound string, want float64) {
+				t.Helper()
+				if got := run(mode, statement, bound, nil); got["rowsAffected"] != want {
+					t.Errorf("%s, %s %s = %v, want rowsAffected %v", mode, statement, bound, got, want)
+				}
+			}
+			for _, mode := range []string{"single", "independently", "transaction"} {
+				changed(mode, "DROP TABLE IF EXISTS kf_changed", "", 0)
+				changed(mode, "CREATE TABLE kf_changed (id INT PRIMARY KEY, stock INT)", "", 0)
+				changed(mode, "INSERT INTO kf_changed VALUES (1, 5), (2, 5), (3, 0)", "", 3)
+				changed(mode, "UPDATE kf_changed SET stock = stock - 1 WHERE stock > 0", "", 2)
+				changed(mode, "UPDATE kf_changed SET stock = stock - 1 WHERE id = "+bindOne(live.dialect), "[1]", 1)
+				changed(mode, "UPDATE kf_changed SET stock = stock - 1 WHERE id = "+bindOne(live.dialect), "[9]", 0)
+				if got := run(mode, "SELECT id FROM kf_changed WHERE id = 9", "", nil); got["rowsAffected"] != float64(0) {
+					t.Errorf("a read without a row = %v, want rowsAffected 0", got)
+				}
+			}
+			// A step saved before 0.2.0 may have a branch for the 0 that it always got.
+			if got := run("single", "DELETE FROM kf_changed", "", map[string]any{workflow.OldResultsSetting: true}); got["rowsAffected"] != float64(0) {
+				t.Errorf("an old step = %v, want the 0 it was built on", got)
+			}
+			run("single", "DROP TABLE kf_changed", "", nil)
+		})
+	}
+}
+
+// runOnRows runs the step through the engine with the given items and returns what left it.
+func runOnRows(t *testing.T, step workflow.Node, env string, credentials engine.CredentialResolver, items []workflow.Item) []workflow.Item {
+	t.Helper()
+	rows := make([]any, len(items))
+	for index, item := range items {
+		rows[index] = item.JSON
+	}
+	ir, err := workflow.Compile(wired([]workflow.Node{trigger, plainNode("list", nodes.SplitOutNodeType,
+		map[string]any{"fieldToSplitOut": "rows"}), step}, "start>list", "list>db"), aiRegistry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, safehttp.Policy{}, liveGuard(t, env), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
+		Input: workflow.Item{JSON: map[string]any{"rows": rows}}, Credentials: credentials,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	return lastOutput(result, "db", 0)
 }
 
 func bindOne(dialect sqlbuild.Dialect) string {

@@ -46,12 +46,12 @@ func workspaceItems(
 		resolved := ir
 		parameters, err := expression.Resolve(authored, expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return nil, engine.AtItem(ir.Name, request, index, len(items), fmt.Errorf("node %q: %w", ir.Name, err))
 		}
 		resolved.Parameters = parameters
 		produced, err := run(resolved, item)
 		if err != nil {
-			return nil, err
+			return nil, engine.AtItem(ir.Name, request, index, len(items), err)
 		}
 		output = append(output, produced...)
 	}
