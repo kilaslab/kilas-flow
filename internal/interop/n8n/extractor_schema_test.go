@@ -169,7 +169,7 @@ func TestAnExtractorsUnusableShapesAreRefused(t *testing.T) {
 		"example left out":       {"fromJson", "jsonSchemaExample", ``, "built-in"},
 		"example that is broken": {"fromJson", "jsonSchemaExample", `{"a":}`, "not valid JSON"},
 		"schema left out":        {"manual", "inputSchema", ``, "built-in"},
-		"schema with a $ref":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"$ref":"#/$defs/a"}},"$defs":{"a":{"type":"string"}}}`, "uses $ref (#/$defs/a)"},
+		"schema with a $ref":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"$ref":"#/$defs/a"}},"$defs":{"a":{"type":"string"}}}`, "properties.a.$ref: is not supported"},
 		"schema of a text":       {"manual", "inputSchema", `{"type":"string"}`, "an object or a list"},
 		"schema with a typo":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"type":"text"}}}`, `"text" is not a known JSON type`},
 	} {

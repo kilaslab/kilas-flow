@@ -849,6 +849,9 @@ type preparedGraph struct {
 	nodes    map[string]workflow.IRNode
 	incoming map[string][]workflow.IREdge
 	outgoing map[string][]workflow.IREdge
+	// fedBy is the nodes that feed each node's items on the canvas, in a partial run
+	// alone: there nothing feeds a replayed node in incoming.
+	fedBy map[string][]string
 	// listed is each edge's position in the compiled graph, which keeps the
 	// order the workflow lists its connections in. Delivery does not follow
 	// it, so a cosmetic reordering of the saved JSON cannot reorder an agent's
@@ -998,7 +1001,16 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
+	var fedBy map[string][]string
+	if len(replayed) > 0 {
+		fedBy = make(map[string][]string, len(nodes))
+		for _, edge := range ir.Edges {
+			if edge.Kind == workflow.ConnectionMain {
+				fedBy[edge.Target.NodeID] = append(fedBy[edge.Target.NodeID], edge.Source.NodeID)
+			}
+		}
+	}
+	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, fedBy: fedBy, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
 	if len(graph.steps) > 0 {
 		graph.attached = make(map[string]map[string]bool, len(graph.steps))
 		for nodeID, steps := range graph.steps {
@@ -3932,7 +3944,7 @@ func pairIndex(view *lineageView, name string, item expression.NodeItem, key str
 	if len(item.Items) == 0 {
 		return -1, fmt.Sprintf("node %q produced no items", name)
 	}
-	if len(item.Items) == 1 {
+	if len(item.Items) == 1 && (item.RunIndex == 0 || view == nil) {
 		return 0, ""
 	}
 	if key == "" {
@@ -3963,17 +3975,16 @@ func pairIndex(view *lineageView, name string, item expression.NodeItem, key str
 	switch {
 	case matches == 1:
 		return match, ""
-	case matches > 1, matches == 0 && unknown == 0:
-		// A fan-out gave several of X's items the same origin, or the positions
-		// of the run are the only correspondence left. Position is the answer
-		// n8n uses for a same-order chain; outside the run it is not an answer
-		// at all.
-		if itemIndex >= 0 && itemIndex < len(item.Items) {
-			return itemIndex, ""
-		}
-		if matches > 1 {
-			return -1, fmt.Sprintf("node %q produced several items paired with this one; use .all(), .first() or .last() to choose one", name)
-		}
+	case matches > 1 && itemIndex >= 0 && itemIndex < len(item.Items):
+		// A fan-out gave several of X's items the same origin. Position is the
+		// answer n8n uses for a same-order chain; outside the run it is not an
+		// answer at all.
+		return itemIndex, ""
+	case matches > 1:
+		return -1, fmt.Sprintf("node %q produced several items paired with this one; use .all(), .first() or .last() to choose one", name)
+	case unknown == 0:
+		// Every item of X has an origin and none has this one's. The position is
+		// no evidence either: a step between them may have dropped or sorted some.
 		return -1, fmt.Sprintf("no item of node %q descends from the item being processed; use .all(), .first() or .last()", name)
 	default:
 		return -1, fmt.Sprintf("node %q changed the item correspondence, so there is no single item to pair with", name)

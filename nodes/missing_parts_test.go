@@ -34,6 +34,8 @@ func TestAKeyWithoutItsValueIsRefused(t *testing.T) {
 		{"{{ $json.shop }}:{{ $json.customer }}", map[string]any{"customer": "7"}, false},
 		{"{{ $json.shop }}:{{ $json.customer }}", map[string]any{}, true},
 		{"{{ 'cart:' + $json.customer }}", map[string]any{"customer": "7"}, false},
+		{"{{ 'cart:' + $json.customer }}", map[string]any{}, true},
+		{"{{ $json.shop + ':' + $json.customer }}", map[string]any{"shop": "a"}, false},
 	} {
 		for _, parameters := range []map[string]any{
 			{"operation": "get", "key": asExpression(test.key)}, {"operation": "set", "key": asExpression(test.key), "value": "x"},

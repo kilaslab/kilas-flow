@@ -52,3 +52,24 @@ func TestAValueThatIsNotThereIsNoted(t *testing.T) {
 		}
 	}
 }
+
+func TestATextWithNoValueInItIsTold(t *testing.T) {
+	t.Parallel()
+	context := expression.Context{JSON: map[string]any{"channel": "C1", "blank": " ", "none": nil}}
+	for body, want := range map[string]bool{
+		"'wa-' + $json.phone":                          true,
+		"`wa-${$json.phone}:${$json.none}`":            true,
+		"'wa-' + ($json.blank + '-x')":                 true,
+		"'wa-' + $json.phone + ($json.vip ? 'v' : '')": true,
+		"$json.channel + ':' + $json.thread":           false,
+		"`${$json.channel}:${$json.thread}`":           false,
+		"'wa-' + 'all'":                                false,
+		"$json.channel":                                false,
+		"$json.phone || 'none'":                        false,
+		"'wa-' + ($json.phone || 'none')":              false,
+	} {
+		if got := expression.OnlyText(body, context); got != want {
+			t.Errorf("OnlyText(%s) = %v, want %v", body, got, want)
+		}
+	}
+}

@@ -51,3 +51,44 @@ func (ctx *Context) dropsMember(value any) {
 		}
 	}
 }
+
+// OnlyText reports whether the body of an expression puts a text together in which every
+// value that is not written there is missing: 'wa-' + $json.phone for an item without a
+// phone is "wa-undefined", as it is for the next one.
+func OnlyText(body string, ctx Context) bool {
+	tree, err := parsed.get(body)
+	if err != nil {
+		return false
+	}
+	all := newEvaluation(&ctx)
+	defer all.leave()
+	values, missing := 0, 0
+	for parts := []node{tree}; len(parts) > 0; {
+		part := parts[len(parts)-1]
+		parts = parts[:len(parts)-1]
+		switch typed := part.(type) {
+		case binaryNode:
+			if typed.op == "+" {
+				parts = append(parts, typed.left, typed.right)
+				continue
+			}
+		case templateNode:
+			parts = append(parts, typed.exprs...)
+			continue
+		}
+		if writesText(part) {
+			continue
+		}
+		values++
+		all.leave()
+		all.engine = evaluator{ctx: &all.ctx}
+		value, err := all.engine.eval(part)
+		if err != nil || all.refusal() != nil {
+			return false
+		}
+		if text, isText := value.(string); isNullish(value) || isText && strings.TrimSpace(text) == "" {
+			missing++
+		}
+	}
+	return values > 0 && missing == values
+}

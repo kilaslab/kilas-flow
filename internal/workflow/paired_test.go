@@ -16,7 +16,7 @@ func TestWhatANodeMadeIsPairedWithTheItemItCameFrom(t *testing.T) {
 	lost := workflow.Item{Paired: &workflow.PairedItem{SourceNodeID: "up", Lost: true, From: hop(1)}}
 	bare := workflow.Item{}
 	own := &workflow.PairedItem{SourceNodeID: "own"}
-	fromLost := &workflow.PairedItem{SourceNodeID: "node", SourcePort: "main", ItemIndex: 1, From: hop(1)}
+	fromLost := &workflow.PairedItem{Lost: true, From: hop(1)}
 	for name, test := range map[string]struct {
 		items, made []workflow.Item
 		ends        []int

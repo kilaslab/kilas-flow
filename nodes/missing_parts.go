@@ -11,7 +11,8 @@ import (
 )
 
 // emptyParts counts the expressions in a text, and those of them that come to nothing for
-// an item. Without the value, "cart:{{ $json.customer }}" is "cart:" for everyone.
+// an item. Without the value, "cart:{{ $json.customer }}" is "cart:" for everyone, and
+// {{ 'cart:' + $json.customer }} is "cart:undefined".
 func emptyParts(authored any, context expression.Context) (empty, all int) {
 	marker, _ := authored.(map[string]any)
 	if !expression.IsExpression(marker) {
@@ -24,7 +25,7 @@ func emptyParts(authored any, context expression.Context) (empty, all int) {
 	}
 	for _, body := range bodies {
 		value, err := expression.Evaluate("{{"+body+"}}", context)
-		if err != nil || strings.TrimSpace(textValue(value, "")) == "" {
+		if err != nil || strings.TrimSpace(textValue(value, "")) == "" || expression.OnlyText(body, context) {
 			empty++
 		}
 	}

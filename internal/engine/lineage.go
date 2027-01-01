@@ -78,6 +78,12 @@ func (view *lineageView) feeds(target, nodeID string) bool {
 		for len(queue) > 0 {
 			current := queue[len(queue)-1]
 			queue = queue[:len(queue)-1]
+			for _, source := range view.graph.fedBy[current] {
+				if !above[source] {
+					above[source] = true
+					queue = append(queue, source)
+				}
+			}
 			for _, edge := range view.graph.incoming[current] {
 				if edge.Kind != workflow.ConnectionMain || above[edge.Source.NodeID] {
 					continue
@@ -247,21 +253,22 @@ func (view *lineageView) pair(name string, node expression.NodeItem, current *wo
 		return 0, "", false
 	}
 	walk := view.walk(current.From, node.NodeID)
+	// A node that ran once and put out one item has no other an item could be from.
+	onlyItem := node.RunIndex == 0 && len(node.Items) == 1
 	switch {
 	case walk.exhausted:
 		return -1, fmt.Sprintf("the item being processed passed through too many nodes to follow back to node %q; use .all(), .first() or .last()", name), true
 	case walk.found > 1:
 		return -1, fmt.Sprintf("the item being processed was combined from %d items of node %q; use .all(), .first() or .last() to choose one", walk.found, name), true
-	case walk.found == 1 && (walk.lost || walk.untraced):
+	case walk.found == 1 && (walk.lost || walk.untraced) && !onlyItem:
 		// Only a forked walk gets here: one of the items this one was
 		// combined from leads to the node, and another cannot be followed, so
 		// it may lead to another of the node's items too.
 		return -1, fmt.Sprintf("the item being processed was combined from items that cannot all be traced, so it may descend from more than one item of node %q", name), true
 	case walk.found == 1:
 		return positionOf(name, node, walk.ref)
-	case walk.lost && node.RunIndex == 0 && len(node.Items) == 1:
-		// A step on the way made its items from scratch, such as a Code step. The
-		// node ran once and put out one item, so there is no other it could be.
+	case walk.lost && onlyItem:
+		// A step on the way made its items from scratch, such as a Code step.
 		return 0, "", true
 	case walk.lost:
 		return -1, fmt.Sprintf("the item being processed lost its lineage after node %q, so there is no single item to pair with", name), true

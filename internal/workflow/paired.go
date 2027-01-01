@@ -7,13 +7,13 @@ func MadeFrom(nodeID string, item Item, index int) *PairedItem {
 		inherited := *item.Paired
 		return &inherited
 	}
-	paired := &PairedItem{SourceNodeID: nodeID, SourcePort: "main", ItemIndex: index}
-	if item.Paired != nil {
+	if item.Paired != nil && len(item.Paired.From) > 0 {
 		// The origin was lost upstream, but the hop to the item itself is still
-		// exact, and `$('X').item` walks it.
-		paired.From = item.Paired.From
+		// exact, and `$('X').item` walks it. It stays lost: outputs that are kept for
+		// another run have no hops, and there this node is no origin to go by.
+		return &PairedItem{Lost: true, From: item.Paired.From}
 	}
-	return paired
+	return &PairedItem{SourceNodeID: nodeID, SourcePort: "main", ItemIndex: index}
 }
 
 // PairMade stamps what node nodeID made from several items with the item each came
