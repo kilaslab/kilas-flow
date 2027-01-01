@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"strings"
 	"sync"
@@ -123,7 +124,8 @@ func failed(err error) HostAnswer {
 	return HostAnswer{Failure: err.Error()}
 }
 
-// ledger is what a job's host handed out: the files the code stored and the
+// ledger is what a job's host handed out: the files the code stored, those of the
+// nodes it read, and the
 // kinds of static data it read. Finish accepts a file or static data in a
 // result only as far as the ledger says the code could have it, whoever ran
 // the code.
@@ -143,13 +145,28 @@ func (l *ledger) stored(ref workflow.BinaryRef) {
 	l.files[ref.ID] = ref
 }
 
+// showed adds the files of a node that the code read. They were stored by this
+// execution, and the server says which they are, never the code.
+func (l *ledger) showed(files map[string]workflow.BinaryRef) {
+	if l == nil || len(files) == 0 {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for id, ref := range files {
+		if _, known := l.files[id]; !known {
+			l.files[id] = ref
+		}
+	}
+}
+
 func (l *ledger) read(kind string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.static[kind] = true
 }
 
-// knownFiles is the input's files and the ones the code stored.
+// knownFiles is the input's files and the ones in the ledger.
 func (l *ledger) knownFiles(input map[string]workflow.BinaryRef) map[string]workflow.BinaryRef {
 	if l == nil {
 		return input
@@ -160,12 +177,8 @@ func (l *ledger) knownFiles(input map[string]workflow.BinaryRef) map[string]work
 		return input
 	}
 	known := make(map[string]workflow.BinaryRef, len(input)+len(l.files))
-	for id, ref := range input {
-		known[id] = ref
-	}
-	for id, ref := range l.files {
-		known[id] = ref
-	}
+	maps.Copy(known, l.files)
+	maps.Copy(known, input)
 	return known
 }
 

@@ -9,6 +9,7 @@ import {
 	importRowsURL,
 	severityLabel,
 	summarizeReport,
+	importZone,
 	uploadImport
 } from './transfer';
 
@@ -25,7 +26,7 @@ describe('exportRowsURL', () => {
 
 	it('encodes the datastore id', () => {
 		expect(exportRowsURL('a/b', false)).toBe('/api/v1/datastores/a%2Fb/rows/export');
-		expect(importRowsURL('a/b')).toBe('/api/v1/datastores/a%2Fb/rows/import');
+		expect(importRowsURL('a/b')).toBe('/api/v1/datastores/a%2Fb/rows/import?timezone=' + encodeURIComponent(importZone()));
 	});
 });
 
@@ -107,7 +108,7 @@ describe('uploadImport', () => {
 	const file = new Blob(['name\nRina\n']);
 	const answer = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status });
 	const job = (state: string, more = {}) => ({ id: 'job_1', state, inserted: 0, updated: 0, skipped: 0, failed: [], ...more });
-	const calls = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url).replace('/api/v1/datastores/d1/rows/', '')}`);
+	const calls = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url).replace('/api/v1/datastores/d1/rows/', '').replace(`timezone=${encodeURIComponent(importZone())}`, 'zone')}`);
 	beforeEach(() => {
 		vi.useFakeTimers();
 		vi.stubGlobal('fetch', fetchMock);
@@ -121,7 +122,7 @@ describe('uploadImport', () => {
 	it('answers a file of ordinary size with one request', async () => {
 		fetchMock.mockImplementationOnce(answer(200, { inserted: 1, skipped: 0, failed: [] }));
 		expect(await uploadImport('d1', file)).toMatchObject({ inserted: 1 });
-		expect(calls()).toEqual(['POST import']);
+		expect(calls()).toEqual(['POST import?zone']);
 	});
 
 	it('sends a file too large for one request as a job, and follows it through a server that is away and a session that ends', async () => {
@@ -135,7 +136,7 @@ describe('uploadImport', () => {
 		const report = uploadImport('d1', file);
 		await vi.advanceTimersByTimeAsync(4100);
 		expect(await report).toEqual({ inserted: 90000, skipped: 2, failed: [] });
-		expect(calls()).toEqual(['POST import', 'POST import?async=true', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1']);
+		expect(calls()).toEqual(['POST import?zone', 'POST import?zone&async=true', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1']);
 	});
 
 	it('gives the rows that kept a file out, or why it was not written', async () => {

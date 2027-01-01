@@ -958,13 +958,12 @@ func (run *airtableRun) itemFields(index int, mapping property.Mapping) map[stri
 	parameters := run.resolved[index]
 	fields := map[string]any{}
 	if mapping.Mode == property.MappingAuto {
-		ignored := map[string]bool{}
+		maps.Copy(fields, run.items[index].JSON)
 		for _, name := range airtableNames(airtableOptions(parameters)["ignoreFields"]) {
-			ignored[name] = true
-		}
-		for key, value := range run.items[index].JSON {
-			if !ignored[key] {
-				fields[key] = value
+			if _, whole := fields[name]; whole {
+				delete(fields, name)
+			} else {
+				fields = withoutNested(fields, strings.Split(name, "."))
 			}
 		}
 		return fields

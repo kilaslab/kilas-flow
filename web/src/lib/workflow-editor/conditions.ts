@@ -62,7 +62,8 @@ export type Condition = {
 export type FilterValue = {
 	combinator: Combinator;
 	conditions: Condition[];
-	options: { caseSensitive: boolean };
+	/** What the editor has no control for, such as `typeValidation`, stays as it is. */
+	options: { caseSensitive: boolean; [other: string]: unknown };
 };
 
 /** The operators that compare against nothing. */
@@ -197,7 +198,7 @@ export function readFilterValue(value: unknown): FilterValue {
 		return {
 			combinator: combinatorOf(value.combinator),
 			conditions: value.conditions.filter(isObject).map((row) => readRichRow(row)),
-			options: { caseSensitive: typeof options.caseSensitive === 'boolean' ? options.caseSensitive : true }
+			options: { ...options, caseSensitive: typeof options.caseSensitive === 'boolean' ? options.caseSensitive : true }
 		};
 	}
 	return { combinator: 'and', conditions: readConditions(value), options: { caseSensitive: true } };
@@ -223,7 +224,7 @@ export function writeFilterValue(filter: FilterValue): Record<string, unknown> {
 			if (!VALUELESS_OPERATORS.includes(row.operator.operation)) entry.rightValue = row.rightValue ?? '';
 			return entry;
 		}),
-		options: { caseSensitive: filter.options.caseSensitive }
+		options: { ...filter.options }
 	};
 }
 

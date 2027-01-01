@@ -1032,6 +1032,7 @@ func chainRetrievalQaNode() node.Definition {
 					},
 					{
 						Key: "contextField", Label: "Context field", Kind: node.PropertyString, Default: "context",
+						TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 						Description: "The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone. Not read when a retriever is attached: the retrieved documents are the reference text then.",
 					},
 				},
@@ -1059,8 +1060,8 @@ func qaContext(item workflow.Item, field string) (string, error) {
 	if field == "" {
 		field = "context"
 	}
-	value, present := item.JSON[field]
-	if !present || value == nil {
+	value := itemPath(item.JSON, field)
+	if value == nil {
 		return "", nil
 	}
 	switch typed := value.(type) {

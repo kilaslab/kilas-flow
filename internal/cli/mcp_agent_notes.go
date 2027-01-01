@@ -4,19 +4,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
 // A person who saves a workflow in the editor sees a missing credential on the
 // node, and the time of the next run beside the switch. An agent sees only the
-// answer it gets, and tells its user what that says. So the answer of a save
-// says what would stop a run, and the answer of a switch when it starts.
+// answer it gets, and tells its user what that says, and so does whoever saves from
+// the command line. So the answer of a save says what would stop a run, and an agent's
+// answer of a switch when it starts.
 
 // addAgentNotes adds that to what a verb answered. It is a courtesy: whatever
 // goes wrong here, the verb did what it was asked.
 func addAgentNotes(ctx *Context) {
+	absoluteAddresses(ctx)
 	raw, ok := ctx.Data.(json.RawMessage)
-	if !ok || !ctx.Env.agent {
+	// An id alone, as --quiet prints it, has no room for a note.
+	if !ok || resolveMode(ctx.Flags, ctx.Env.TTY) == modeQuiet {
 		return
 	}
 	var saved struct {
@@ -30,9 +34,15 @@ func addAgentNotes(ctx *Context) {
 		if json.Unmarshal(raw, &saved) != nil || len(saved.LatestVersion.Document) == 0 {
 			return
 		}
-		ctx.Warnings = append(ctx.Warnings, documentWarnings(ctx, saved.LatestVersion.Document)...)
+		for _, warning := range documentWarnings(ctx, saved.LatestVersion.Document) {
+			if ctx.Env.agent {
+				ctx.Warnings = append(ctx.Warnings, warning)
+			} else {
+				ctx.warn("%s", plainText(warning))
+			}
+		}
 	}
-	if ctx.Verb.Path != "workflow activate" {
+	if ctx.Verb.Path != "workflow activate" || !ctx.Env.agent {
 		return
 	}
 
@@ -109,4 +119,38 @@ func nextRuns(ctx *Context, workflowID, timezone string) []nextRun {
 	})
 
 	return runs
+}
+
+// absoluteAddresses completes the addresses a workflow is called at, which the
+// API gives from the root of its own server. A person sees them whole in the
+// editor; an agent passes on what it reads.
+func absoluteAddresses(ctx *Context) {
+	if ctx.Verb.Path != "workflow webhooks" && ctx.Verb.Path != "endpoint list" {
+		return
+	}
+	base, err := url.Parse(editorBase(ctx))
+	if !ctx.Env.overMCP || err != nil || base.Host == "" {
+		return
+	}
+	encoded, err := json.Marshal(ctx.Data)
+	if err != nil {
+		return
+	}
+	var answer map[string]any
+	if json.Unmarshal(encoded, &answer) != nil {
+		return
+	}
+	complete := func(held map[string]any, field string) {
+		if address, ok := held[field].(string); ok && strings.HasPrefix(address, "/") && !strings.HasPrefix(address, "//") {
+			held[field] = base.Scheme + "://" + base.Host + address
+		}
+	}
+	complete(answer, "baseUrl")
+	items, _ := answer["items"].([]any)
+	for _, item := range items {
+		if held, ok := item.(map[string]any); ok {
+			complete(held, "url")
+		}
+	}
+	ctx.Data = answer
 }

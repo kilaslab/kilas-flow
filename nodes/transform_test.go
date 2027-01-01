@@ -120,21 +120,21 @@ func TestSplitOutCarriesTheFieldsItWasToldTo(t *testing.T) {
 }
 
 // A field that is not a list is one element, not an error: an API returning a
-// single object where it usually returns an array is ordinary.
+// single value where it usually returns an array is ordinary.
 func TestSplitOutTreatsANonListAsOneElement(t *testing.T) {
 	t.Parallel()
 
 	output, err := flowExecutor(t, nodes.SplitOutExecutorID).Execute(context.Background(),
 		flowNode(t, nodes.SplitOutNodeType, map[string]any{"fieldToSplitOut": "result"}),
 		workflow.NodeInput{"main": {
-			{JSON: map[string]any{"result": map[string]any{"id": "only"}}},
+			{JSON: map[string]any{"result": "only"}},
 			{JSON: map[string]any{}},
 		}}, engine.Request{})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if len(output[0]) != 1 || output[0][0].JSON["id"] != "only" {
-		t.Fatalf("output = %#v, want the single object as one item and nothing for the absent field", output[0])
+	if len(output[0]) != 1 || output[0][0].JSON["result"] != "only" {
+		t.Fatalf("output = %#v, want the single text as one item and nothing for the absent field", output[0])
 	}
 }
 

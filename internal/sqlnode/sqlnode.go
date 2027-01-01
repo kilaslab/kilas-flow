@@ -49,12 +49,15 @@ const (
 // ErrForbiddenTarget reports a connection the policy refuses to open.
 var ErrForbiddenTarget = errors.New("database target is not allowed")
 
-// Limits bound one query.
+// Limits bound one query, and say how its rows are read.
 type Limits struct {
 	// Timeout bounds a single statement.
 	Timeout time.Duration
 	// MaxRows bounds how many rows are read into items.
 	MaxRows int
+	// Nested reads json, jsonb and array columns as the objects and lists that
+	// they hold. Without it they are the database's text for them.
+	Nested bool
 }
 
 // DefaultLimits are used when a node configures nothing.
@@ -1016,7 +1019,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 	queryCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
-	result, err := connection.readInOneTrip(queryCtx, statement, parameters, limits.MaxRows, tablesOnly)
+	result, err := connection.readInOneTrip(queryCtx, statement, parameters, limits, tablesOnly)
 	if err == nil || queryCtx.Err() != nil || runmemory.Refused(err) {
 		return result, err
 	}
@@ -1031,7 +1034,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 			return fmt.Errorf("query failed: %w", answered(err))
 		}
 		defer rows.Close()
-		if result, err = scanRows(ctx, connection.driver, rows, limits.MaxRows); err == nil && result.noResultSet {
+		if result, err = scanRows(ctx, connection.driver, rows, limits); err == nil && result.noResultSet {
 			result.RowsAffected = changedRows(queryCtx, connection.driver, on, rows, changed)
 		}
 		return err
@@ -1060,22 +1063,26 @@ func (connection *Connection) sends(statement string) {
 	}
 }
 
-// scanRows reads a result set into item JSON, stopping at maxRows.
+// scanRows reads a result set into item JSON, stopping at limits.MaxRows.
 //
 // Shared by Query and by a transaction statement declared as returning, so a
 // row coming back out of a transaction is normalized exactly like one coming
 // back out of a query — a driver value that became a string on one path and
 // base64 on the other would be a difference nobody could explain.
-func scanRows(ctx context.Context, driver Driver, rows *sql.Rows, maxRows int) (Result, error) {
+func scanRows(ctx context.Context, driver Driver, rows *sql.Rows, limits Limits) (Result, error) {
 	columns, err := rows.Columns()
 	if err != nil {
 		return Result{}, fmt.Errorf("read columns: %w", err)
 	}
 
 	result := Result{Rows: make([]map[string]any, 0, 16), ColumnTypes: columnTypeNames(rows, columns)}
+	var unpacked nested
+	if limits.Nested {
+		unpacked = nestedColumns(driver, result.ColumnTypes)
+	}
 	gatherer := runmemory.Gatherer{Context: ctx}
 	for rows.Next() {
-		if len(result.Rows) >= maxRows {
+		if len(result.Rows) >= limits.MaxRows {
 			result.Truncated = true
 			break
 		}
@@ -1090,6 +1097,9 @@ func scanRows(ctx context.Context, driver Driver, rows *sql.Rows, maxRows int) (
 		row := make(map[string]any, len(columns))
 		for index, column := range columns {
 			row[column] = normalize(driver, values[index])
+		}
+		if err := unpacked.unpack(ctx, row); err != nil {
+			return Result{}, err
 		}
 		if err := gatherer.Add(runmemory.Size(row)); err != nil {
 			return Result{}, err
@@ -1311,7 +1321,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		// while still saying it committed. Nothing errors, and the first report
 		// is somebody reconciling counts weeks later.
 		if statement.Returning {
-			result, err := returningStatement(txCtx, connection.driver, tx, statement, limits.MaxRows)
+			result, err := returningStatement(txCtx, connection.driver, tx, statement, limits)
 			if err != nil {
 				_ = tx.Rollback()
 				return nil, fmt.Errorf("statement %d failed and the transaction was rolled back: %w", index+1, answered(err))
@@ -1358,7 +1368,7 @@ type Statement struct {
 // results adds up. It therefore counts the rows that were read, which is the
 // same thing unless MaxRows stopped the read — and that case sets Truncated, so
 // the partial count is never presented as a whole one.
-func returningStatement(ctx context.Context, driver Driver, tx statements, statement Statement, maxRows int) (Result, error) {
+func returningStatement(ctx context.Context, driver Driver, tx statements, statement Statement, limits Limits) (Result, error) {
 	counted, changed := countChanges(ctx)
 	rows, err := tx.QueryContext(counted, statement.SQL, statement.Parameters...)
 	if err != nil {
@@ -1366,7 +1376,7 @@ func returningStatement(ctx context.Context, driver Driver, tx statements, state
 	}
 	defer rows.Close()
 
-	result, err := scanRows(ctx, driver, rows, maxRows)
+	result, err := scanRows(ctx, driver, rows, limits)
 	if err != nil {
 		return Result{}, err
 	}

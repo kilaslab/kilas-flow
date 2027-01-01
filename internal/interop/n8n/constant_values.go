@@ -2,7 +2,9 @@ package n8n
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -178,4 +180,17 @@ func namesOf(value any) []string {
 	}
 	add(len(text))
 	return names
+}
+
+// namesCutLossy is the line of an export about a list of fields that may hold one with
+// a comma in its name. This server finds that out from the items, and a file has none.
+// Most lists have no such field, so it is written for those of names with spaces in
+// them, which is what the columns of a spreadsheet are called.
+func namesCutLossy(field string, list any) []Lossy {
+	names := namesOf(list)
+	if len(names) < 2 || !slices.ContainsFunc(names, func(name string) bool { return strings.Contains(name, " ") && !strings.Contains(name, "{{") }) {
+		return nil
+	}
+	return []Lossy{{Field: field, Reason: fmt.Sprintf("the fields %q were written as %d fields, one for each comma: where a comma is part of a name, put the name together again in n8n",
+		strings.Join(names, ", "), len(names))}}
 }

@@ -107,9 +107,16 @@ func (columns *newColumns) addTo(ctx context.Context, parameters map[string]any,
 	find := func(name string) int {
 		return slices.IndexFunc(table, func(column sqlnode.Column) bool { return column.Name == name })
 	}
+	takes := map[string]bool{}
 	for _, name := range filled {
 		if index := find(name); index >= 0 && !table[index].Generated {
-			columns.filled[name] = true
+			if workflow.KeepsOldResults(columns.ir.Settings) {
+				// Written from now on, an old updated_at of the item's would stand in
+				// for the one that the database gave each time.
+				columns.filled[name] = true
+			} else {
+				takes[name] = true
+			}
 		}
 	}
 	var added []any
@@ -120,13 +127,21 @@ func (columns *newColumns) addTo(ctx context.Context, parameters map[string]any,
 			columns.unknown[name] = true
 		}
 	}
-	if len(added) == 0 {
+	if len(added)+len(takes) == 0 {
 		return parameters
 	}
 	stored, _ := parameters["columns"].(map[string]any)
 	stored = maps.Clone(stored)
 	schema, _ := stored["schema"].([]any)
-	stored["schema"] = append(slices.Clone(schema), added...)
+	schema = slices.Clone(schema)
+	for index, entry := range schema {
+		if field, _ := entry.(map[string]any); takes[textValue(field["id"], "")] {
+			field = maps.Clone(field)
+			field["readOnly"] = false
+			schema[index] = field
+		}
+	}
+	stored["schema"] = append(schema, added...)
 	parameters = maps.Clone(parameters)
 	parameters["columns"] = stored
 	return parameters

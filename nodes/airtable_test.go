@@ -97,6 +97,25 @@ func checkCalls(t *testing.T, calls []airtableCall, tablePath string) {
 	}
 }
 
+func TestAirtableLeavesOutAFieldInsideAnother(t *testing.T) {
+	t.Parallel()
+	harness := newAirtableHarness(t)
+	item := map[string]any{"Name": "Sari", "No. HP": "0812", "address": map[string]any{"city": "Solo", "zip": "57111"}}
+	if _, err := harness.run(airtableParameters("create", map[string]any{
+		"columns": airtableAutoColumns(),
+		"options": map[string]any{"ignoreFields": "No. HP, address.city, address.street.name, gone"},
+	}), itemsOf(item), false); err != nil {
+		t.Fatal(err)
+	}
+	sent := fieldsOf(harness.fake.received()[0].records()[0])
+	if want := map[string]any{"Name": "Sari", "address": map[string]any{"zip": "57111"}}; !reflect.DeepEqual(sent, want) {
+		t.Errorf("sent %v, want %v", sent, want)
+	}
+	if city := mapOf(item["address"])["city"]; city != "Solo" {
+		t.Errorf("the item's own city = %v, want it kept", city)
+	}
+}
+
 func TestAirtableCreateSendsTenRecordsARequestInItemOrder(t *testing.T) {
 	t.Parallel()
 	harness := newAirtableHarness(t)

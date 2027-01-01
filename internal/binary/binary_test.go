@@ -232,8 +232,8 @@ func TestDeleteTenantRefusesAnEmptyTenantAndLeavesTheRootIntact(t *testing.T) {
 		t.Fatalf("Get() after a refused delete error = %v", err)
 	}
 	body.Close()
-	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 {
-		t.Errorf("root holds %d entries (%v), want the one tenant directory", len(entries), err)
+	if entries, err := filepath.Glob(filepath.Join(root, "[^.]*")); err != nil || len(entries) != 1 {
+		t.Errorf("root holds %q (%v), want the one tenant directory", entries, err)
 	}
 }
 

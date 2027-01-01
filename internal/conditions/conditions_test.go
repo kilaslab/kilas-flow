@@ -152,6 +152,34 @@ func TestADateBesideATextIsItsText(t *testing.T) {
 	}
 }
 
+// A date alone in a field is written without the .000 that it has inside a longer text,
+// and one from a data table is in UTC, so "is equal to" was false for the same moment.
+func TestADateIsEqualToTheSameMomentInAnotherForm(t *testing.T) {
+	t.Parallel()
+	date := time.Date(2026, 2, 1, 0, 30, 0, 0, time.FixedZone("", 7*3600))
+	for name, test := range map[string]struct {
+		left, right any
+		same        bool
+	}{
+		"with milliseconds":    {date, "2026-02-01T00:30:00.000+07:00", true},
+		"the text on the left": {"2026-02-01T00:30:00.000+07:00", date, true},
+		"two dates":            {date, date.UTC(), true},
+		"another offset":       {date, "2026-01-31T17:30:00Z", true},
+		"another moment":       {date, "2026-02-01T00:30:00.001+07:00", false},
+		"no offset":            {date, "2026-02-01T00:30:00", false},
+		"no date":              {date, "tomorrow", false},
+		"nothing":              {date, nil, false},
+		"two texts":            {"2026-02-01T00:30:00+07:00", "2026-02-01T00:30:00.000+07:00", false},
+	} {
+		for operation, want := range map[string]bool{"equals": test.same, "notEquals": !test.same} {
+			condition := conditions.Condition{LeftValue: test.left, Operator: op(conditions.TypeString, operation), RightValue: test.right}
+			if got, err := conditions.Match(condition, conditions.Options{CaseSensitive: true}); err != nil || got != want {
+				t.Errorf("%s, %s = %t, %v, want %t", name, operation, got, err, want)
+			}
+		}
+	}
+}
+
 // Several conditions, joined. IF used to accept exactly one, which made every
 // "A and B" workflow unimportable.
 func TestCombinatorsJoinSeveralConditions(t *testing.T) {
@@ -522,5 +550,59 @@ func TestBothSpellingsOfTheCountComparisonsRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The first version of n8n's If and Filter took a list with nothing in it for an
+// empty text, which a filter imported from one asks for.
+func TestAnEmptyListIsAnEmptyTextWhereTheFilterSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		value      any
+		emptyLists bool
+		empty      bool
+	}{{[]any{}, true, true}, {[]any{}, false, false}, {[]any{"a"}, true, false}, {"", true, true}, {"a", true, false}, {nil, true, true}} {
+		for operation, want := range map[string]bool{"empty": test.empty, "notEmpty": !test.empty} {
+			filter, err := conditions.Parse(map[string]any{
+				"conditions": []any{map[string]any{"leftValue": test.value, "operator": map[string]any{"type": "string", "operation": operation}}},
+				"options":    map[string]any{"emptyLists": test.emptyLists},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := conditions.Match(filter.Conditions[0], filter.Options); err != nil || got != want {
+				t.Errorf("%#v %s with emptyLists %v = %v, %v, want %v", test.value, operation, test.emptyLists, got, err, want)
+			}
+		}
+	}
+}
+
+// Stripe and Telegram send seconds, JavaScript counts milliseconds, and Slack writes a
+// time as text.
+func TestALooseDateConditionReadsATimestamp(t *testing.T) {
+	t.Parallel()
+
+	same := func(value any, options conditions.Options) (bool, error) {
+		return conditions.Match(conditions.Condition{
+			LeftValue: value, Operator: op(conditions.TypeDateTime, "equals"), RightValue: "2026-01-01T00:00:00Z",
+		}, options)
+	}
+	for _, value := range []any{float64(1767225600), float64(1767225600000), "1767225600", "1767225600000", " 1767225600.000000"} {
+		if got, err := same(value, conditions.Options{}); err != nil || !got {
+			t.Errorf("%#v is the first of January = %t, %v; want true", value, got, err)
+		}
+		if _, err := same(value, conditions.Options{TypeValidation: conditions.ValidationStrict}); err == nil {
+			t.Errorf("a strict condition took %#v for a date", value)
+		}
+	}
+	// These are dates written another way, or no dates at all.
+	for _, value := range []any{"2026", "20260101", "202601011345", "20260101134500", "0812345678901234", "1767225600 WIB"} {
+		if got, err := same(value, conditions.Options{}); err == nil {
+			t.Errorf("%#v was taken for a date, equal = %t", value, got)
+		}
+	}
+	// A workflow saved before 0.2.0 compares as it did.
+	if got, err := same(float64(1767225600), conditions.Options{SecondsAreMillis: true}); err != nil || got {
+		t.Errorf("with the old reading, seconds are the first of January = %t, %v", got, err)
 	}
 }

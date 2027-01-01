@@ -179,13 +179,11 @@ func postgresV2Node() node.Definition {
 				Kind: node.PropertyNumber, Default: 30,
 			},
 			{Key: "maxRows", Label: "Maximum rows", Kind: node.PropertyNumber, Default: 10000},
-			sqlJSONColumnsProperty("How json, jsonb and array columns come. As text: as the database writes them. " +
-				"As values: objects and lists, so {{ $json.meta.city }} reads inside one."),
 			sqlSortCollection(),
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and a written query says 0 whatever it changed."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and a written query says 0 whatever it changed. Columns with json or an array are text. A {{ new Date() }} in a DATE column is the day in UTC."),
 		ExecutorID:     PostgresV2ExecutorID,
 		WholeBatchFor:  sqlIsTransaction,
 		Validate:       validatePostgresV2Configuration,
@@ -357,7 +355,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	columns := executor.newColumns(ir, resolved, guard, batching, request)
 	defer columns.warn()
 	for index, item := range items {
-		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		context := expressionContext(item, input, request, index)
+		context.KeepJSDate = !workflow.KeepsOldResults(ir.Settings)
+		parameters, err := expression.Resolve(ir.Parameters, context)
 		if err != nil {
 			if mode != BatchingIndependently {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
@@ -369,7 +369,6 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			continue
 		}
 		options := readSQLOptions(parameters["options"])
-		options.JSONValues = parameters["jsonColumns"] == SQLJSONColumnsValues
 		if index == 0 {
 			batching = options
 			limits, clamped = executor.ceiling.Apply(sqlnode.Limits{
@@ -383,6 +382,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		// The unresolved conditions go along so a computed one can be told
 		// from a row the author left blank (postgresConditions).
 		statement, err := buildSQLStatement(executor.dialect, parameters, ir.Parameters, item, options)
+		for at, value := range statement.Parameters {
+			statement.Parameters[at] = jsDateText(value)
+		}
 		if unopened := (*notOpened)(nil); errors.As(columns.undated, &unopened) {
 			// The statement would wait for the same server once more.
 			return nil, unopened.error
@@ -399,6 +401,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		}
 		statements = append(statements, built{statement: statement, err: err})
 	}
+
+	limits.Nested = !workflow.KeepsOldResults(ir.Settings)
 
 	// Bounded separately from the statement timeout, and deliberately: Open
 	// pings, so this is a real deadline on reaching the server, and a database
@@ -591,6 +595,34 @@ func BuildSQLStatementForTest(dialect sqlbuild.Dialect, parameters map[string]an
 
 // buildSQLStatement turns one item's resolved parameters into SQL.
 func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
+	statement, err := buildStatement(dialect, parameters, authored, item, options)
+	if err != nil || dialect.Name() != sqlbuild.MySQL.Name() {
+		return statement, err
+	}
+	// MySQL's driver takes no object and no list, and a json column takes the text.
+	query := textValue(parameters["operation"], PostgresOperationExecuteQuery) == PostgresOperationExecuteQuery
+	for index, value := range statement.Parameters {
+		switch value.(type) {
+		case []any:
+			if query {
+				// It could as well be meant for an IN, which would then find nothing.
+				return sqlnode.Statement{}, fmt.Errorf("query parameter %d is a list, which MySQL takes as JSON text only: "+
+					"write JSON.stringify(...) around it. For an IN, give each value a parameter and a ? of its own", index+1)
+			}
+		case map[string]any:
+		default:
+			continue
+		}
+		text, err := json.Marshal(value)
+		if err != nil {
+			return sqlnode.Statement{}, fmt.Errorf("value %d: %w", index+1, err)
+		}
+		statement.Parameters[index] = string(text)
+	}
+	return statement, nil
+}
+
+func buildStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
 	whereTemplate := authored["where"]
 	operation := textValue(parameters["operation"], PostgresOperationExecuteQuery)
 	if operation == PostgresOperationExecuteQuery {
@@ -718,19 +750,6 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 		}
 		if err := options.matching.check(operation, parameters, mapping, values); err != nil {
 			return sqlnode.Statement{}, err
-		}
-		if dialect.Name() == sqlbuild.MySQL.Name() {
-			// Its driver takes no object and no list, and a json column takes the text.
-			for column, value := range values {
-				switch value.(type) {
-				case map[string]any, []any:
-					text, err := json.Marshal(value)
-					if err != nil {
-						return sqlnode.Statement{}, fmt.Errorf("column %q: %w", column, err)
-					}
-					values[column] = string(text)
-				}
-			}
 		}
 		switch operation {
 		case PostgresOperationInsert:

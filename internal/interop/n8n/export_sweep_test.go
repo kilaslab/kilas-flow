@@ -183,6 +183,8 @@ func filledParameters(definition node.Definition, chosen map[string]any) map[str
 var leftToTheReport = map[string][]string{
 	"kilasflow.calculatorTool":             {"expression"},
 	"kilasflow.chainLlm":                   {"passthroughBinaryImages"},
+	"kilasflow.dateTime":                   {"locale"},
+	"kilasflow.dateTimeTool":               {"locale"},
 	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
 	"kilasflow.googleGemini":               {"options.maxRetries"},
 	"kilasflow.httpTool":                   {"followRedirects", "fullResponse", "requestTimeoutSeconds", "responseFormat"},
@@ -309,7 +311,7 @@ var changesNothing = map[string][]string{
 	"kilasflow.mcpClientTool": {"excludeTools"}, "kilasflow.outputParser": {"exampleJson"}, "kilasflow.webhook": {"multipleMethods", "options.receiveFiles"},
 	"kilasflow.foreignCode": {"language", "mode", "jsCode", "pythonCode"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// The mode says what the store does, and a transaction's values are in its statements.
-	"kilasflow.vectorStore": {"queryVector", "ids", "indexType", "resultsAs"}, "kilasflow.postgres": {"parameters", "jsonColumns"}, "kilasflow.mysql": {"parameters", "jsonColumns"},
+	"kilasflow.vectorStore": {"queryVector", "ids", "indexType", "resultsAs"}, "kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
 	// A node of n8n's that is none here, as it came.
 	"kilasflow.unsupported": {"originalTypeVersion"},
 	// The report says that the whole choice has no equal.
@@ -322,7 +324,7 @@ var changesNothing = map[string][]string{
 	// n8n's forms always read their answers so.
 	"kilasflow.form": {"options.typedAnswers"}, "kilasflow.formTrigger": {"typedAnswers"}, "kilasflow.wait": {"typedAnswers"},
 	// The other choice is what n8n's node does, and what an import is set to.
-	"kilasflow.notion": {"propertyValues"}, "kilasflow.postgresTool": {"jsonColumns"},
+	"kilasflow.notion":      {"propertyValues"},
 	"kilasflow.rssFeedRead": {"entryText"}, "kilasflow.rssFeedReadTool": {"entryText"}, "kilasflow.rssFeedReadTrigger": {"entryText"},
 }
 

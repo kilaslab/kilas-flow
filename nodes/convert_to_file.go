@@ -93,6 +93,7 @@ func convertToFileNode() node.Definition {
 			},
 			{
 				Key: "sourceProperty", Label: "Source property", Kind: node.PropertyString, VisibleWhen: sourceOps,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 				Description: "The field that holds the text, or the base64 string. Dot notation reaches a nested field, and data[0].b64_json one in a list. A text file takes a number or an object as its JSON.",
 			},
 			{

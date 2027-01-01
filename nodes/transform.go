@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
@@ -66,6 +69,7 @@ func aggregateNode() node.Definition {
 			},
 			{
 				Key: "fieldsToAggregate", Label: "Fields to aggregate", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names. Each becomes a list on the single output item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateIndividualFields"}},
 			},
@@ -77,7 +81,7 @@ func aggregateNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AggregateExecutorID,
 		Validate:       validateAggregateConfiguration,
-		ValidateNew:    takesNames("Fields to aggregate", "fieldsToAggregate", "aggregate", "", "aggregateIndividualFields"),
+		ValidateNew:    validateAggregateNames,
 		// Aggregate folds its batch into one item: split into one-item calls
 		// to tolerate failures item by item, it would fold each item alone.
 		WholeBatch: true,
@@ -156,7 +160,8 @@ func splitOutNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "fieldToSplitOut", Label: "Fields to split out", Kind: node.PropertyString, Required: true,
-				Description: "The list field to split, or several with commas between them, which are split side by side. Dot notation reaches into nested objects.",
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
+				Description: "The list field to split, or several with commas between them, which are split side by side. Of an object, its values are split. Dot notation reaches into nested objects.",
 			},
 			{
 				Key: "include", Label: "Include", Kind: node.PropertyOptions, Default: "noOtherFields",
@@ -169,6 +174,7 @@ func splitOutNode() node.Definition {
 			},
 			{
 				Key: "fieldsToInclude", Label: "Fields to include", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "selectedOtherFields"}},
 			},
 			{
@@ -176,7 +182,7 @@ func splitOutNode() node.Definition {
 				Description: "Where a non-object element lands on the output item: one name for each field to split. Empty uses the source field's own name.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("An object in the field to split is one element, and not the list of its values."),
 		ExecutorID:     SplitOutExecutorID,
 		Validate:       validateSplitOutConfiguration,
 		ValidateNew:    validateSplitOutNames,
@@ -189,7 +195,17 @@ func validateSplitOutNames(n workflow.Node) error {
 	if err := refuseExpression("Fields to split out", n.Parameters["fieldToSplitOut"]); err != nil {
 		return err
 	}
-	return takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(n)
+	if err := takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(n); err != nil {
+		return err
+	}
+	return refuseBraces("Destination field name", n.Parameters["destinationFieldName"])
+}
+
+func validateAggregateNames(n workflow.Node) error {
+	if textOf(n.Parameters["aggregate"]) == "aggregateAllItemData" {
+		return refuseBraces("Put output in field", n.Parameters["destinationFieldName"])
+	}
+	return refuseExpression("Fields to aggregate", n.Parameters["fieldsToAggregate"])
 }
 
 func validateSplitOutConfiguration(n workflow.Node) error {
@@ -218,6 +234,10 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	for position, field := range fields {
 		own[position] = producedName(field, input["main"])
 	}
+	if err := takesNames("Fields to include", "fieldsToInclude", "include", "selectedOtherFields")(workflow.Node{Parameters: ir.Parameters}); err != nil {
+		// Of a workflow from before this was refused. It has run without them since.
+		warnOnRun(ir, request, err.Error()+". Until then these fields are left out.")
+	}
 	// Each item is split by itself, so an expression is about that item.
 	authored, perItem := ir, holdsExpression(ir.Parameters["include"]) || holdsExpression(ir.Parameters["destinationFieldName"])
 	destination := textOf(ir.Parameters["destinationFieldName"])
@@ -240,7 +260,7 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		// element of each, and a list that ends sooner is not in the rest.
 		lists, rows := make([][]any, len(fields)), 0
 		for position, field := range fields {
-			lists[position] = splitOutElements(item.JSON, field)
+			lists[position] = splitOutElements(item.JSON, field, workflow.KeepsOldResults(ir.Settings))
 			rows = max(rows, len(lists[position]))
 		}
 		for row := range rows {
@@ -300,16 +320,25 @@ func splitOutNames(own []string, destination string) []string {
 
 // splitOutElements reads the list a field holds.
 //
-// A field that is not a list is one element, not an error: an API that returns
-// a single object where it usually returns an array is ordinary, and failing
-// there would break the workflow on the one-result case.
-func splitOutElements(item map[string]any, field string) []any {
+// An object is the list of its values, as in n8n, in the order of their names: an
+// item does not keep the order they were written in. Up to 0.1.0 it was one
+// element. So is anything else that is no list.
+func splitOutElements(item map[string]any, field string, whole bool) []any {
 	value := itemPath(item, field)
 	switch typed := value.(type) {
 	case []any:
 		return typed
 	case nil:
 		return nil
+	case map[string]any:
+		if whole {
+			return []any{typed}
+		}
+		values := make([]any, 0, len(typed))
+		for _, name := range slices.Sorted(maps.Keys(typed)) {
+			values = append(values, typed[name])
+		}
+		return values
 	default:
 		return []any{typed}
 	}
@@ -396,6 +425,7 @@ func sortNode() node.Definition {
 			},
 			{
 				Key: "sortFieldsUI", Label: "Fields to sort by", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names, each optionally suffixed with `:desc`.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "simple"}},
 			},
@@ -409,7 +439,7 @@ func sortNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "code"}},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A text with a capital letter comes before one without: Zoe, adam."),
 		ExecutorID:     SortExecutorID,
 		Validate:       validateSortConfiguration,
 		ValidateNew:    takesNames("Fields to sort by", "sortFieldsUI", "type", "", "simple"),
@@ -519,12 +549,16 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("node %q: a simple sort needs at least one field name", ir.Name)
 	}
+	compareText := compareIgnoringCase
+	if workflow.KeepsOldResults(ir.Settings) {
+		compareText = strings.Compare
+	}
 	// SliceStable, so items the sort cannot tell apart keep the order they
 	// arrived in — an unstable sort makes a workflow's output vary run to run
 	// for no reason a reader can see.
 	sort.SliceStable(items, func(left, right int) bool {
 		for _, key := range keys {
-			order := compareValues(itemPath(items[left].JSON, key.field), itemPath(items[right].JSON, key.field))
+			order := compareValuesBy(compareText, itemPath(items[left].JSON, key.field), itemPath(items[right].JSON, key.field))
 			if order == 0 {
 				continue
 			}
@@ -545,7 +579,10 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 // 10 before 9. Two dates an expression or a query wrote are still time.Time
 // here and compare by their instant: their text drops trailing zeros of the
 // second and keeps its own offset, so it does not sort in time order.
-func compareValues(left, right any) int {
+func compareValues(left, right any) int { return compareValuesBy(strings.Compare, left, right) }
+
+// compareValuesBy is compareValues with another order of texts.
+func compareValuesBy(compareText func(left, right string) int, left, right any) int {
 	if leftDate, isDate := left.(time.Time); isDate {
 		if rightDate, isDate := right.(time.Time); isDate {
 			return leftDate.Compare(rightDate)
@@ -569,7 +606,23 @@ func compareValues(left, right any) int {
 			return 0
 		}
 	}
-	return strings.Compare(textValue(left, ""), textValue(right, ""))
+	return compareText(textValue(left, ""), textValue(right, ""))
+}
+
+// compareIgnoringCase is strings.Compare of both texts in lower case, without making
+// them: a sort asks it many times for each text.
+func compareIgnoringCase(left, right string) int {
+	for left != "" && right != "" {
+		first, size := utf8.DecodeRuneInString(left)
+		second, other := utf8.DecodeRuneInString(right)
+		if first != second {
+			if order := cmp.Compare(unicode.ToLower(first), unicode.ToLower(second)); order != 0 {
+				return order
+			}
+		}
+		left, right = left[size:], right[other:]
+	}
+	return cmp.Compare(len(left), len(right))
 }
 
 func numericValue(value any) (float64, bool) {
@@ -619,15 +672,16 @@ func summarizeNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "fieldsToSummarize", Label: "Fields to summarize", Kind: node.PropertyFixedCollection, Required: true,
-				Description: "Each one is a column of the summary.",
+				Description: "Each one is a column of the summary. Sum, Average, Min and Max read a text that is plainly a number, such as 12500 in a CSV file, as that number. Sum and Average leave out any other text, and the run says so.",
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Field", Fields: []node.PropertyDefinition{
 					{Key: "aggregation", Label: "Aggregation", Kind: node.PropertyOptions, Default: "count", Options: summarizeAggregations},
-					{Key: "field", Label: "Field", Kind: node.PropertyString, Required: true, Description: "The field's name, such as total or order.total."},
+					{Key: "field", Label: "Field", Kind: node.PropertyString, Required: true, TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne}, Description: "The field's name, such as total or order.total."},
 				}}},
 			},
 			{
 				Key: "fieldsToSplitBy", Label: "Fields to split by", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to group on. Empty summarises everything into one row.",
 			},
 			{
@@ -635,7 +689,7 @@ func summarizeNode() node.Definition {
 				Description: "What stands between the values a Concatenate joins. A comma unless set.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("Sum and Average leave out numbers that are text, as in a CSV file, and Min and Max compare them as text."),
 		ExecutorID:     SummarizeExecutorID,
 		Validate:       validateSummarizeConfiguration,
 		ValidateNew:    validateSummarizeNames,
@@ -773,6 +827,7 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 		groups[key] = append(groups[key], item)
 	}
 
+	texts := summaryTexts{old: workflow.KeepsOldResults(ir.Settings)}
 	items := make([]workflow.Item, 0, len(order))
 	for _, key := range order {
 		built := workflow.Item{JSON: map[string]any{}}
@@ -780,10 +835,11 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 			built.JSON[field] = cloneValue(value)
 		}
 		for position, column := range columns {
-			built.JSON[produced[position]] = summarize(ir.Parameters, column, groups[key])
+			built.JSON[produced[position]] = summarize(ir.Parameters, column, groups[key], &texts)
 		}
 		items = append(items, built)
 	}
+	texts.warn(ir, request)
 	return workflow.NodeOutput{items}, nil
 }
 
@@ -802,7 +858,7 @@ func summarizeKey(item workflow.Item, splitBy, names []string) (string, map[stri
 	return strings.Join(parts, "\x00"), values
 }
 
-func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item) any {
+func summarize(parameters map[string]any, column summarizeColumn, items []workflow.Item, texts *summaryTexts) any {
 	switch column.aggregation {
 	case "count":
 		count := 0
@@ -826,9 +882,12 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 	case "sum", "average":
 		total, counted := 0.0, 0
 		for _, item := range items {
-			if number, ok := numericValue(itemPath(item.JSON, column.field)); ok {
+			value := itemPath(item.JSON, column.field)
+			if number, ok := texts.number(value); ok {
 				total += number
 				counted++
+			} else {
+				texts.leaveOut(column, value)
 			}
 		}
 		if column.aggregation == "sum" {
@@ -842,19 +901,32 @@ func summarize(parameters map[string]any, column summarizeColumn, items []workfl
 		return total / float64(counted)
 	case "min", "max":
 		var best any
+		// Numbers and texts have no order among each other. Where there is a number,
+		// the texts stay out of it, as in a sum.
+		numbers := !texts.old && slices.ContainsFunc(items, func(item workflow.Item) bool {
+			_, isNumber := texts.number(itemPath(item.JSON, column.field))
+			return isNumber
+		})
 		for _, item := range items {
 			value := itemPath(item.JSON, column.field)
-			if value == nil {
+			if value == nil || texts.skips(value) {
+				continue
+			}
+			if _, isNumber := texts.number(value); numbers && !isNumber {
+				texts.leaveOut(column, value)
 				continue
 			}
 			if best == nil {
 				best = value
 				continue
 			}
-			order := compareValues(value, best)
+			order := texts.compare(value, best)
 			if (column.aggregation == "min" && order < 0) || (column.aggregation == "max" && order > 0) {
 				best = value
 			}
+		}
+		if !numbers {
+			texts.unclear(column, best)
 		}
 		return best
 	case "concatenate":
@@ -916,11 +988,13 @@ func removeDuplicatesNode() node.Definition {
 			},
 			{
 				Key: "fieldsToExclude", Label: "Fields to exclude", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names left out of the comparison.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "allFieldsExcept"}},
 			},
 			{
 				Key: "fieldsToCompare", Label: "Fields to compare", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names. Items without the field count as the same one, so two customers with no phone become one.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "selectedFields"}},
 			},

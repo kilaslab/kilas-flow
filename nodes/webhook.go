@@ -953,15 +953,17 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 		},
 		{
 			Key: "minutesInterval", Label: "Minutes between triggers", Kind: node.PropertyNumber, Default: 5,
+			Description: "Numbers that fit into an hour, such as 5, 15 and 30, are counted from each full hour. Others, such as 45, are counted from the last run.",
 			VisibleWhen: shownFor(scheduler.FieldMinutes),
 		},
 		{
 			Key: "hoursInterval", Label: "Hours between triggers", Kind: node.PropertyNumber, Default: 1,
+			Description: "2, 3, 4, 6, 8 and 12 are counted from midnight. Other numbers don't fit into a day and are counted from the last run.",
 			VisibleWhen: shownFor(scheduler.FieldHours),
 		},
 		{
 			Key: "daysInterval", Label: "Days between triggers", Kind: node.PropertyNumber, Default: 1,
-			Description: "Counted from the 1st of each month: 2 is the 1st, 3rd, 5th and so on, and starts again on the next 1st.",
+			Description: "Counted from the first run, which is at the next of these times after you publish.",
 			VisibleWhen: shownFor(scheduler.FieldDays),
 		},
 		{
@@ -971,7 +973,7 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 		},
 		{
 			Key: "monthsInterval", Label: "Months between triggers", Kind: node.PropertyNumber, Default: 1,
-			Description: "Counted from January: 3 is January, April, July and October.",
+			Description: "2, 3, 4, 6 and 12 are counted from January: 3 is January, April, July and October. Other numbers don't fit into a year and are counted from the last run.",
 			VisibleWhen: shownFor(scheduler.FieldMonths),
 		},
 		{

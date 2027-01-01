@@ -27,6 +27,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/jsmath"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -550,7 +551,7 @@ func memoryNode() node.Definition {
 			},
 			{Key: "maxAgeMinutes", Label: "Maximum age (minutes)", Kind: node.PropertyNumber, Default: 1440},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryExecutorID,
 		Validate:       validateMemoryConfiguration,
 		ValidateNew:    checkMemoryNumbers,
@@ -576,7 +577,7 @@ func httpToolNode() node.Definition {
 	// Inherited from the HTTP node it is built from: a tool makes the same
 	// outbound call and authenticates the same way.
 	definition.ExecutorID = HTTPToolExecutorID
-	definition.SharedSettings = sharedSettings()
+	definition.SharedSettings = settingsSince020("A switch set to a text is off.")
 	// The tool's own naming and description sit in front of the HTTP Request
 	// parameters, which are reused verbatim rather than re-declared.
 	definition.Parameters = append([]node.PropertyDefinition{
@@ -1114,6 +1115,7 @@ func executeMemory(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput
 		// memory nodes apart once the key is resolved downstream.
 		"nodeName":   ir.Name,
 		"parameters": parameters,
+		sharedKeyKey: workflow.KeepsOldResults(ir.Settings),
 	}}}}}, nil
 }
 
@@ -1124,11 +1126,15 @@ func resolveMemorySession(agentNode string, descriptor map[string]any, item work
 	if len(raw) == 0 {
 		return "", ai.Retention{}, fmt.Errorf("the memory node attached to node %q has no parameters", agentNode)
 	}
-	resolved, err := expression.Resolve(raw, expressionContext(item, input, request, index))
+	context := expressionContext(item, input, request, index)
+	resolved, err := expression.Resolve(raw, context)
 	if err != nil {
 		return "", ai.Retention{}, err
 	}
 	memoryNode := textValue(descriptor["nodeName"], agentNode)
+	if err := refuseSharedSession(descriptor, raw, resolved, context); err != nil {
+		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
+	}
 	sessionID, err := resolveSessionKey(memoryNode, resolved)
 	if err != nil {
 		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
@@ -1180,6 +1186,9 @@ func executeHTTPTool(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	parameters := make(map[string]any, len(ir.Parameters))
 	for key, value := range ir.Parameters {
 		parameters[key] = value
+	}
+	if workflow.KeepsOldResults(ir.Settings) {
+		withoutTextSwitches(parameters)
 	}
 	credentials := make(map[string]any, len(ir.Credentials))
 	for typeID, id := range ir.Credentials {
@@ -2753,6 +2762,11 @@ func toolVariantOf(base node.Definition, toolType, displayName, description, exe
 	base.Parameters = append([]node.PropertyDefinition{toolNameProperty(), toolDescriptionProperty()}, base.Parameters...)
 	base.ExecutorID = executorID
 	base.Codex = toolCodex()
+	// A model that hears "nothing", or why a value was refused, has an answer, before
+	// 0.2.0 and after.
+	base.SharedSettings = slices.DeleteFunc(slices.Clone(base.SharedSettings), func(setting node.PropertyDefinition) bool {
+		return setting.Key == workflow.OldResultsSetting
+	})
 	return base
 }
 
@@ -3060,7 +3074,7 @@ func (parser *calcParser) parsePower() (float64, error) {
 		if err != nil {
 			return 0, err
 		}
-		return math.Pow(base, exponent), nil
+		return jsmath.Pow(base, exponent), nil
 	}
 	return base, nil
 }
@@ -4285,6 +4299,7 @@ func (executor *AgentExecutor) datastoreToolFrom(ir workflow.IRNode, descriptor 
 		operation:     operation,
 		parameters:    parameters,
 		request:       request,
+		oldDates:      isTrue(descriptor[oldDatesKey]),
 	}, nil
 }
 

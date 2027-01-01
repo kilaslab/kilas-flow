@@ -104,17 +104,17 @@ func TestHTMLReturnArrayReadsOneValuePerMatch(t *testing.T) {
 	}
 }
 
-func TestHTMLWithoutReturnArrayJoinsTextAndTakesTheFirstOfTheRest(t *testing.T) {
+func TestHTMLWithoutReturnArrayTakesTheFirst(t *testing.T) {
 	t.Parallel()
 
 	got := extractHTML(t, sampleHTML, nil,
-		map[string]any{"key": "allText", "cssSelector": "li.item a"},
+		map[string]any{"key": "firstText", "cssSelector": "li.item a"},
 		map[string]any{"key": "firstHTML", "cssSelector": "li.item a", "returnValue": "html"},
 		map[string]any{"key": "noText", "cssSelector": ".missing"},
 		map[string]any{"key": "noHTML", "cssSelector": ".missing", "returnValue": "html"},
 		map[string]any{"key": "noAttr", "cssSelector": "li.item", "returnValue": "attribute", "attribute": "nope"},
 	)
-	want := map[string]any{"allText": "AppleBananaCherry", "firstHTML": "Apple", "noText": "", "noHTML": nil, "noAttr": nil}
+	want := map[string]any{"firstText": "Apple", "firstHTML": "Apple", "noText": "", "noHTML": nil, "noAttr": nil}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("extracted = %#v\nwant       %#v", got, want)
 	}

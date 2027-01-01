@@ -170,13 +170,13 @@ type Handler struct {
 	formFollow *FormFollow
 }
 
-// TimezoneReader answers the zone a workflow version's runs read the clock in.
+// TriggerContextReader answers what a workflow version's runs know of their workflow.
 // The engine's Service implements it.
-type TimezoneReader interface {
-	WorkflowTimezone(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (string, error)
+type TriggerContextReader interface {
+	TriggerContext(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (expression.WorkflowContext, error)
 }
 
-var _ TimezoneReader = (*engine.Service)(nil)
+var _ TriggerContextReader = (*engine.Service)(nil)
 
 // filterClock is the clock of a trigger's own filter: the one the run would
 // read. A runner that cannot tell the zone leaves it UTC.
@@ -185,9 +185,9 @@ func (handler *Handler) filterClock(ctx context.Context, binding repository.Webh
 	if handler.now != nil {
 		clock.Now = handler.now()
 	}
-	if reader, ok := handler.runner.(TimezoneReader); ok {
-		clock.Timezone = func() (string, error) {
-			return reader.WorkflowTimezone(ctx, repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID)
+	if reader, ok := handler.runner.(TriggerContextReader); ok {
+		clock.Workflow = func() (expression.WorkflowContext, error) {
+			return reader.TriggerContext(ctx, repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID)
 		}
 	}
 	return clock

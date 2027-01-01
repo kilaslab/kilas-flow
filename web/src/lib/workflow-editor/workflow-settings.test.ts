@@ -117,6 +117,14 @@ describe('execution saving settings', () => {
 		expect(applied(start, empty).settings).toEqual({});
 	});
 
+	it('writes down that the old texts were switched off, since leaving the key out keeps them', () => {
+		const start = documentWith({ resultsBefore020: true });
+		expect(readSettingsForm(start).oldTexts).toBe(true);
+		expect(applied(start, readSettingsForm(start))).toBe(start);
+		expect(applied(start, { ...readSettingsForm(start), oldTexts: false }).settings).toEqual({ resultsBefore020: false });
+		expect(applied(documentWith(), empty).settings).toEqual({});
+	});
+
 	it("leaves an imported DEFAULT alone when the field was not touched, so opening the dialog does not dirty the draft", () => {
 		const start = documentWith({ saveExecutionProgress: 'DEFAULT', saveDataErrorExecution: 'DEFAULT' });
 		expect(applied(start, readSettingsForm(start))).toBe(start);

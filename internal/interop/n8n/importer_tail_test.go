@@ -419,8 +419,8 @@ func TestMergeOptionWithNoEquivalentIsNamed(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Join","type":"n8n-nodes-base.merge","typeVersion":3.1,"position":[0,0],
 	     "parameters":{"mode":"combineByFields","fieldsToMatchString":"id","options":{
-	       "clashHandling":{"values":{"resolveClash":"preferInput2","mergeFields":""}},
-	       "multipleMatches":"first"}}}
+	       "clashHandling":{"values":{"resolveClash":"preferInput1","mergeFields":""}},
+	       "fuzzyCompare":true}}}
 	  ],
 	  "connections": {}
 	}`)
@@ -432,7 +432,7 @@ func TestMergeOptionWithNoEquivalentIsNamed(t *testing.T) {
 	for _, issue := range result.Unsupported {
 		named[issue.Field] = true
 	}
-	for _, field := range []string{"options.clashHandling", "options.multipleMatches"} {
+	for _, field := range []string{"options.clashHandling", "options.fuzzyCompare"} {
 		if !named[field] {
 			t.Errorf("unsupported = %#v, want %s named", result.Unsupported, field)
 		}

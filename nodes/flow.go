@@ -93,7 +93,7 @@ func switchNode() node.Definition {
 				Description: "Send an item to every rule it matches rather than only the first.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     SwitchExecutorID,
 		Validate:       validateSwitchConfiguration,
 		// A Switch that is active with such a setting runs on as it did.
@@ -292,7 +292,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 
 		matched := false
 		for ruleIndex, rule := range rules {
-			passed, err := filterPasses(ctx, rule.filter, &scope)
+			passed, err := filterPasses(ctx, rule.filter, &scope, ir.Settings)
 			if err != nil {
 				return nil, fmt.Errorf("node %q: item %d: rule %d: %w", ir.Name, request.ItemOffset+index+1, ruleIndex+1, err)
 			}
@@ -356,7 +356,7 @@ func filterNode() node.Definition {
 			Description: "Only items matching these conditions are passed on.",
 			Initial:     oneBlankCondition(),
 		}},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     FilterExecutorID,
 		Validate:       validateFilterConfiguration,
 	}
@@ -382,7 +382,7 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
-		passed, err := filterPasses(ctx, filter, &scope)
+		passed, err := filterPasses(ctx, filter, &scope, ir.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
@@ -557,7 +557,9 @@ const (
 	MergeChooseBranch = "chooseBranch"
 	MergeCombineAll   = "combineAll"
 	MergeByFields     = "combineByFields"
-	MergeByPosition   = "combineByPosition"
+	// MergeFirstMatch is a value of the Merge node's "Multiple matches".
+	MergeFirstMatch = "first"
+	MergeByPosition = "combineByPosition"
 )
 
 func validateMergeMode(n workflow.Node) error {
@@ -585,8 +587,10 @@ func validateMergeMode(n workflow.Node) error {
 		}
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields {
-		if err := refuseMarker("Fields to match", n.Parameters["fieldsToMatch"]); err != nil {
-			return err
+		for _, field := range []struct{ label, key string }{{"Fields to match", "fieldsToMatch"}, {"Fields in Input 2", "fieldsInInput2"}} {
+			if err := refuseMarker(field.label, n.Parameters[field.key]); err != nil {
+				return err
+			}
 		}
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields && strings.TrimSpace(textOf(n.Parameters["fieldsToMatch"])) == "" {

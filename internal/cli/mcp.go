@@ -356,7 +356,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 
 		maxAnswer: h.maxAnswer,
 	}
-	if h.agent && h.ctx != nil && h.timeout > 0 {
+	if h.ctx != nil && h.timeout > 0 {
 		// A run that is waited for ends by itself at h.timeout and says how to
 		// go on. This is for every other call.
 		bounded, cancel := context.WithTimeout(h.ctx, h.timeout+2*time.Second)

@@ -38,7 +38,7 @@ var errNotRead = errors.New("not sent as a read")
 //
 // With tablesOnly it is not run at all unless the server says, too, that it
 // reads nothing but tables (readsTables).
-func (connection *Connection) readInOneTrip(ctx context.Context, statement string, parameters []any, maxRows int, tablesOnly bool) (Result, error) {
+func (connection *Connection) readInOneTrip(ctx context.Context, statement string, parameters []any, limits Limits, tablesOnly bool) (Result, error) {
 	if connection.driver != DriverPostgres || connection.pool == nil || connection.used || !sqlguard.ReadsOnly(statement) {
 		return Result{}, errNotRead
 	}
@@ -68,7 +68,7 @@ func (connection *Connection) readInOneTrip(ctx context.Context, statement strin
 					return errNotTables
 				}
 			}
-			result, err = sendRead(ctx, server, session.TypeMap(), read.description, parameters, maxRows)
+			result, err = sendRead(ctx, server, session.TypeMap(), read.description, parameters, limits)
 			return err
 		}()
 		if err != nil && !errors.Is(err, errNotTables) {
@@ -189,7 +189,7 @@ const describedStatements = 200
 
 // sendRead sends the transaction and reads its answer. The statement goes out
 // unnamed, for the poolers openPostgres speaks of.
-func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, description *pgconn.StatementDescription, parameters []any, maxRows int) (Result, error) {
+func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, description *pgconn.StatementDescription, parameters []any, limits Limits) (Result, error) {
 	var bound pgx.ExtendedQueryBuilder
 	if err := bound.Build(types, description, parameters); err != nil {
 		return Result{}, err
@@ -217,7 +217,7 @@ func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, des
 				return fmt.Errorf("an answer of type %T", answer)
 			}
 			if step == 1 {
-				if result, err = readRows(ctx, types, reader, maxRows); err != nil {
+				if result, err = readRows(ctx, types, reader, limits); err != nil {
 					return err
 				}
 				continue
@@ -235,7 +235,7 @@ func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, des
 }
 
 // readRows is scanRows for the driver's own rows.
-func readRows(ctx context.Context, types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result, error) {
+func readRows(ctx context.Context, types *pgtype.Map, rows *pgconn.ResultReader, limits Limits) (Result, error) {
 	fields := rows.FieldDescriptions()
 	result := Result{Rows: make([]map[string]any, 0, 16), ColumnTypes: make(map[string]string, len(fields))}
 	values := make([]columnReader, len(fields))
@@ -247,9 +247,13 @@ func readRows(ctx context.Context, types *pgtype.Map, rows *pgconn.ResultReader,
 		}
 		result.ColumnTypes[field.Name] = name
 	}
+	var unpacked nested
+	if limits.Nested {
+		unpacked = nestedColumns(DriverPostgres, result.ColumnTypes)
+	}
 	gatherer := runmemory.Gatherer{Context: ctx}
 	for rows.NextRow() {
-		if len(result.Rows) >= maxRows {
+		if len(result.Rows) >= limits.MaxRows {
 			result.Truncated = true
 			break
 		}
@@ -264,6 +268,9 @@ func readRows(ctx context.Context, types *pgtype.Map, rows *pgconn.ResultReader,
 				return Result{}, err
 			}
 			row[fields[index].Name] = normalize(DriverPostgres, value)
+		}
+		if err := unpacked.unpack(ctx, row); err != nil {
+			return Result{}, err
 		}
 		if err := gatherer.Add(runmemory.Size(row)); err != nil {
 			return Result{}, err

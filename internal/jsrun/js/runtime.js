@@ -15,6 +15,7 @@
   var apply = Reflect.apply;
   var defineProperty = Object.defineProperty;
   var ownKeys = Object.keys;
+  var isExtensible = Object.isExtensible;
   var ErrorType = Error;
   var ReferenceErrorType = ReferenceError;
   var DateType = Date;
@@ -1404,6 +1405,34 @@
     return copy;
   }
 
+  // shareFiles gives each of another node's items its binary, as the input's items
+  // have theirs: the files at of[index], if any. The rows of one document have the
+  // same files, and there can be very many, so an item gets a copy of its own only
+  // when the code looks at it.
+  function shareFiles(items, files, of) {
+    function keep(item, value) {
+      defineProperty(item, 'binary', { value: value, writable: true, enumerable: true, configurable: true });
+    }
+    function share(entry) {
+      return {
+        get: function () {
+          var copy = binaryOf({ binary: entry });
+          // One that was frozen gives a new copy each time.
+          if (isExtensible(this)) keep(this, copy);
+          return copy;
+        },
+        set: function (value) { keep(this, value); },
+        enumerable: true,
+        configurable: true,
+      };
+    }
+    var shared = [];
+    for (var set = 0; set < files.length; set++) shared[set] = share(files[set]);
+    for (var index = 0; index < items.length; index++) {
+      if (of[index] >= 0) defineProperty(items[index], 'binary', shared[of[index]]);
+    }
+  }
+
   // install builds the Code node's roots over this execution's input, and
   // returns the one function the runner calls the user's code through.
   function install(snapshot, input, eachItem, host, factories) {
@@ -1454,6 +1483,7 @@
         for (var position = 0; position < data.items.length; position++) {
           items.push({ json: data.items[position] });
         }
+        if (apply(hasOwnProperty, data, ['files'])) shareFiles(items, data.files, data.filesOf);
       }
       function executed() {
         if (!data) throw new Error('node "' + name + '" has not run in this execution, or there is no node by that name');
@@ -1555,7 +1585,9 @@
         var answer = host.pair(name, current);
         var all = joined.get(String(name));
         chosen = typeof answer === 'number' ? all[answer] : (all[current] || all[0]);
-        return { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, isExecuted: true };
+        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, isExecuted: true };
+        defineProperty(item, 'binary', { get: function () { return chosen ? binaryOf(chosen) : {}; }, enumerable: true });
+        return item;
       },
     }));
 

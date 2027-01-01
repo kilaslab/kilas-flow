@@ -305,8 +305,8 @@ func (mark dedupeMark) String() string {
 	return mark.text
 }
 
-// plainNumber is a number written with its digits alone.
-var plainNumber = regexp.MustCompile(`^[+-]?[0-9]{1,100}(\.[0-9]{1,100})?$`)
+// digitsAlone is a number written with its digits alone.
+var digitsAlone = regexp.MustCompile(`^[+-]?[0-9]{1,100}(\.[0-9]{1,100})?$`)
 
 func parseDedupeNumber(value any) (dedupeMark, error) {
 	text, isNumber := strings.TrimSpace(textValue(value, "")), false
@@ -314,7 +314,7 @@ func parseDedupeNumber(value any) (dedupeMark, error) {
 	case string, float64, int, int64, uint64, json.Number:
 		isNumber = true
 	}
-	if isNumber && !plainNumber.MatchString(text) {
+	if isNumber && !digitsAlone.MatchString(text) {
 		number, err := strconv.ParseFloat(text, 64)
 		isNumber = err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
 		text = strconv.FormatFloat(number, 'f', -1, 64)

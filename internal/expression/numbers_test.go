@@ -49,6 +49,8 @@ func TestNumbersAreReadFromTextAsInJavaScript(t *testing.T) {
 	}
 
 	sources = append(sources, `1 / parseFloat("-0")`, `1 / Number("-0")`)
+	sources = append(sources, "Math.pow(8, 1 / 3)", "Math.floor(Math.pow(8, 1 / 3))", "Math.pow(9, 1.5)", "Math.pow(1.0075, 360)", "Math.pow(1, 1 / 0)", "Math.pow(-8, 1 / 3)", "Math.pow('2', null)",
+		"Math.log10(1e15)", "Math.log10(1000)", "Math.log10(0)")
 
 	// Written as text on both sides, because an item has no NaN.
 	for index, source := range sources {
