@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -161,14 +162,9 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 	if len(items) == 0 {
 		return workflow.NodeOutput{[]workflow.Item{}}, nil
 	}
-	textField := strings.TrimSpace(textValue(ir.Parameters["textField"], "text"))
-	if textField == "" {
-		textField = "text"
-	}
-	metadataField := strings.TrimSpace(textValue(ir.Parameters["metadataField"], "metadata"))
 	splitter := splitterConfigOf(input["splitter"])
 	documents := make([]workflow.Item, 0, len(items))
-	// Only these two are evaluated: an imported node also keeps n8n options
+	// Only these are evaluated: an imported node also keeps n8n options
 	// that nothing here reads, and one of those must not fail the run.
 	perItem := map[string]any{}
 	readsFiles := textValue(ir.Parameters[LoaderSourceKey], loaderReadsText) == LoaderReadsFiles
@@ -184,6 +180,24 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 	if ir.Parameters["metadata"] != nil {
 		perItem["metadata"] = ir.Parameters["metadata"]
 	}
+	// The text's field is not read beside a file or a written text.
+	if expression.IsExpression(ir.Parameters["textField"]) && !readsFiles && !writtenText {
+		perItem["textField"] = ir.Parameters["textField"]
+	}
+	if expression.IsExpression(ir.Parameters["metadataField"]) {
+		perItem["metadataField"] = ir.Parameters["metadataField"]
+	}
+	// fieldNamed is the field of an item that the text or the metadata is in.
+	fieldNamed := func(resolved map[string]any, key, usual string) (string, error) {
+		value, computed := resolved[key]
+		if computed && textValue(value, "") == "" {
+			return "", fmt.Errorf("the expression in %s gave nothing; it must give a field's name", key)
+		}
+		if !computed {
+			value = ir.Parameters[key]
+		}
+		return strings.TrimSpace(textValue(value, usual)), nil
+	}
 	for index, item := range items {
 		resolved := map[string]any{}
 		if len(perItem) > 0 {
@@ -191,6 +205,15 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 			if resolved, err = expression.Resolve(perItem, expressionContext(item, input, request, index)); err != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
+		}
+		textField, err := fieldNamed(resolved, "textField", "text")
+		if err != nil {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
+		}
+		textField = cmp.Or(textField, "text")
+		metadataField, err := fieldNamed(resolved, "metadataField", "metadata")
+		if err != nil {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		var text string
 		var texts []string
