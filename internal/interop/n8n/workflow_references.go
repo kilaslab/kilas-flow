@@ -19,6 +19,10 @@ type ImportOptions struct {
 	// first, then the callers with the IDs they were given. The caller is
 	// trusted to have checked that each KilasFlow workflow exists.
 	WorkflowIDs map[string]string
+	// ID is the workflow's own ID in n8n, where the caller knows it. A workflow
+	// that names itself as its error workflow is then said to have none: a
+	// failure does not start the workflow that failed.
+	ID string
 }
 
 // ImportWith is Import with options.
@@ -27,10 +31,30 @@ func ImportWith(payload []byte, catalog workflow.Catalog, options ImportOptions)
 	if err != nil {
 		return ImportResult{}, err
 	}
+	if options.ID != "" && errorWorkflowReference(result.Document) == options.ID {
+		dropOwnErrorWorkflow(&result)
+	}
 	result.WorkflowReferences = workflowReferences(result.Document, options.WorkflowIDs)
 	resolveWorkflowReferences(&result, options.WorkflowIDs)
 	return result, nil
 }
+
+// dropOwnErrorWorkflow takes out an error workflow that is the workflow itself,
+// and says what to do instead.
+func dropOwnErrorWorkflow(result *ImportResult) {
+	delete(result.Document.Settings, "errorWorkflow")
+	for index := range result.Unsupported {
+		if issue := &result.Unsupported[index]; issue.NodeID == "" && issue.Field == errorWorkflowField {
+			issue.Severity = SeverityDropped
+			issue.Reason = "this workflow was its own error workflow in n8n, and a failed workflow does not start itself here; " +
+				"move its Error Trigger and the steps after it to a workflow of their own and name that one as the error workflow"
+		}
+	}
+}
+
+// errorWorkflowField is where the report names the error workflow. It is a
+// setting, so the issue names no node.
+const errorWorkflowField = "settings.errorWorkflow"
 
 // ImportFragmentWith is ImportFragment with options.
 func ImportFragmentWith(payload []byte, catalog workflow.Catalog, options ImportOptions) (ImportResult, error) {
@@ -52,6 +76,9 @@ type WorkflowReference struct {
 	// Nodes are the Execute Workflow nodes, workflow tools and KilasFlow
 	// nodes that name it, in document order.
 	Nodes []WorkflowReferenceNode `json:"nodes" doc:"The Execute Workflow nodes, workflow tools and KilasFlow nodes that name it"`
+	// ErrorWorkflow is set when the workflow's settings name it as the one to
+	// run on a failure.
+	ErrorWorkflow bool `json:"errorWorkflow,omitempty" doc:"Whether the workflow's settings name it as the error workflow"`
 	// WorkflowID is the KilasFlow workflow the request's map sends it to,
 	// empty when the map does not name it.
 	WorkflowID string `json:"workflowId,omitempty" doc:"The KilasFlow workflow the request's workflowIds map sends this ID to; absent when unmapped"`
@@ -91,7 +118,22 @@ func workflowReferences(document workflow.Document, mapped map[string]string) []
 			references[at].Nodes = append(nodes, WorkflowReferenceNode{ID: node.ID, Name: node.Name})
 		}
 	}
+	if id := errorWorkflowReference(document); id != "" {
+		at, seen := index[id]
+		if !seen {
+			at = len(references)
+			references = append(references, WorkflowReference{N8NWorkflowID: id, Nodes: []WorkflowReferenceNode{}, WorkflowID: mapped[id]})
+		}
+		references[at].ErrorWorkflow = true
+	}
 	return references
+}
+
+// errorWorkflowReference is the n8n workflow ID the settings name as the error
+// workflow, as importSettings carried it.
+func errorWorkflowReference(document workflow.Document) string {
+	target, _ := document.Settings["errorWorkflow"].(string)
+	return n8nWorkflowReferenceID(target)
 }
 
 // resolveWorkflowReferences points each workflow reference whose n8n ID is
@@ -104,6 +146,10 @@ func resolveWorkflowReferences(result *ImportResult, mapped map[string]string) {
 		return
 	}
 	resolved := map[string]map[string]bool{}
+	if target, ok := mapped[errorWorkflowReference(result.Document)]; ok {
+		result.Document.Settings["errorWorkflow"] = target
+		resolved[""] = map[string]bool{errorWorkflowField: true}
+	}
 	for index := range result.Document.Nodes {
 		node := &result.Document.Nodes[index]
 		for _, slot := range workflowReferenceSlots(*node) {

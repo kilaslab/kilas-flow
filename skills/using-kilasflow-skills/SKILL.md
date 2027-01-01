@@ -150,6 +150,7 @@ kilasflow workflow list                 list-workflows                         l
 kilasflow workflow get                  get-workflow                           read one workflow by id
 kilasflow workflow create               create-workflow                        create a workflow from a canonical document (--file <path>|-)
 kilasflow workflow import               import-workflow [guarded]              import n8n workflow JSON as a draft (--file <path>|-, or --dir <directory>) (guarded)
+kilasflow workflow import-all           import-workflows [guarded]             import every workflow of an n8n export as drafts and connect their calls with each other (--file <path>|- or --dir <directory>; --preview saves nothing) (guarded)
 kilasflow workflow validate             validate-workflow-document             check a draft document the way the API would, saving nothing (--file <path>|-)
 kilasflow workflow duplicate            duplicate-workflow                     copy a workflow (--name <name> to rename the copy)
 kilasflow workflow versions             list-workflow-versions                 list a workflow's revisions (--limit, --cursor)
@@ -254,6 +255,8 @@ kilasflow endpoint list                 list-endpoints                         l
 kilasflow endpoint openapi              get-endpoints-openapi                  read the OpenAPI document of the endpoints this workspace serves
 kilasflow endpoint requests             list-endpoint-requests                 list recent requests to the endpoints, newest first (--method, --pattern, --outcome, --before, --limit)
 kilasflow endpoint stats                get-endpoint-stats                     count each endpoint's requests, errors and response times over a window (--window)
+kilasflow endpoint host set             set-endpoint-host [guarded]            serve the endpoints at the root of a host of this workspace's own, in place of the one it had (guarded)
+kilasflow endpoint host clear           delete-endpoint-host [guarded]         stop serving the endpoints at the workspace's own host; the handle address keeps answering (guarded)
 kilasflow endpoint keys list            list-endpoint-keys                     list the keys callers of the endpoints hold, without any secret
 kilasflow endpoint keys create          create-endpoint-key [guarded]          mint a key for callers of the endpoints and print it once (--name, --endpoint, --rate-limit) (guarded)
 kilasflow endpoint keys delete          delete-endpoint-key [guarded]          revoke an endpoint key; its callers are refused from the next request (guarded)

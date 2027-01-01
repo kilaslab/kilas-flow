@@ -32,6 +32,7 @@ var verbOperationMethods = map[string]string{
 	"get-workflow":                 http.MethodGet,
 	"create-workflow":              http.MethodPost,
 	"import-workflow":              http.MethodPost,
+	"import-workflows":             http.MethodPost,
 	"validate-workflow-document":   http.MethodPost,
 	"duplicate-workflow":           http.MethodPost,
 	"list-workflow-versions":       http.MethodGet,

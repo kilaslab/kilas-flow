@@ -266,6 +266,10 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "import-workflow", args: []string{"--file", n8nDocument},
 			method: http.MethodPost, path: apiPrefix + "/workflows/import",
 		},
+		"workflow import-all": {
+			operation: "import-workflows", args: []string{"--file", n8nDocument},
+			method: http.MethodPost, path: apiPrefix + "/workflows/import-all",
+		},
 		"workflow deactivate": {
 			operation: "deactivate-workflow", args: []string{"wf_1"},
 			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/deactivate",

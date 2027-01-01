@@ -552,7 +552,7 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 	want := []string{
 		"embed_create_session", "tenant_users_create", "tenant_users_set_password",
 		"credential_create", "credential_test_payload", "credential_update", "datastore_rows_import", "workflow_convert",
-		"workflow_create", "workflow_import", "workflow_run_draft", "workflow_update", "workflow_validate",
+		"workflow_create", "workflow_import", "workflow_import_all", "workflow_run_draft", "workflow_update", "workflow_validate",
 	}
 	// The documents that carry a secret: these descriptions say so.
 	secret := map[string]bool{
