@@ -401,6 +401,10 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 
 ### Import and export n8n workflows
 
+With `--dir`, a file that can't be imported doesn't stop the others. The command then fails,
+`data.imported` lists what was saved, and `data.failed` each other file and why. Import only
+those again.
+
 ```bash
 kilasflow workflow import --file n8n.json --yes --quiet
 kilasflow workflow import --dir exports/ --yes
@@ -698,6 +702,8 @@ kilasflow datastore export "$DATASTORE_ID" --system-columns > rows.csv   # with 
 - `rows import` reads CSV with a header, a JSON array, or one JSON row per line. It goes by
   the file's extension, or `--format csv|json|ndjson`. Standard input is read as JSON. One
   bad row and nothing is imported.
+- `--timezone Asia/Jakarta` is the zone of dates in the file that have no offset. It is UTC
+  without it.
 - `--upsert-on <column>` updates the row with the same value in that unique column. Over 5
   MiB an import needs `--async`, which answers with a job for `import-status`.
 

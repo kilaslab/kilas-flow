@@ -65,6 +65,7 @@ type PollCursorStore interface {
 	Release(ctx context.Context, due DuePoll, workerID string) error
 	Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error
 	Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string, problem triggerproblem.Code) error
+	Defer(ctx context.Context, due DuePoll, next time.Time, workerID string) error
 }
 
 type pollCursorModel struct {
@@ -271,6 +272,12 @@ func (store *GORMPollCursorStore) Complete(ctx context.Context, due DuePoll, cur
 // editor shows of the failure until a poll succeeds.
 func (store *GORMPollCursorStore) Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string, problem triggerproblem.Code) error {
 	return store.finish(ctx, due, next, workerID, problemColumns(problem, time.Now().UTC()))
+}
+
+// Defer puts off a poll that was not made. The trigger keeps its cursor, and the
+// problem it had.
+func (store *GORMPollCursorStore) Defer(ctx context.Context, due DuePoll, next time.Time, workerID string) error {
+	return store.finish(ctx, due, next, workerID, map[string]any{})
 }
 
 func (store *GORMPollCursorStore) finish(ctx context.Context, due DuePoll, next time.Time, workerID string, updates map[string]any) error {

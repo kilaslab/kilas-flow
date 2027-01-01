@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -70,11 +71,17 @@ type Options struct {
 	// default would quietly match rows the author did not mean.
 	CaseSensitive  bool       `json:"caseSensitive"`
 	TypeValidation Validation `json:"typeValidation,omitempty"`
+	// EmptyLists takes a list with nothing in it for an empty text, as the first
+	// version of n8n's If and Filter did. An import of one sets it.
+	EmptyLists bool `json:"emptyLists,omitempty"`
 	// Zone is the workflow's time zone, set by whoever evaluates the filter and
 	// never read from a document. A text without an offset is read in it, as in
 	// an expression; nil is UTC. It holds beside a text too, because a date an
 	// expression made is text itself behind a Code node or a Wait.
 	Zone *time.Location `json:"-"`
+	// SecondsAreMillis reads every number as milliseconds, as up to version 0.1.0, where
+	// Unix seconds were a date in January 1970. Set by whoever evaluates the filter.
+	SecondsAreMillis bool `json:"-"`
 	// Context is set as Zone is: once it is over, a condition that takes long stops. Nil
 	// lets each run to its end.
 	Context context.Context `json:"-"`
@@ -168,15 +175,18 @@ func matchString(condition Condition, options Options) (bool, error) {
 		right = strings.ToLower(right)
 	}
 
+	if list, isList := condition.LeftValue.([]any); isList && len(list) == 0 && options.EmptyLists {
+		left = ""
+	}
 	switch condition.Operator.Operation {
 	case "empty":
 		return left == "", nil
 	case "notEmpty":
 		return left != "", nil
 	case "equals":
-		return left == right, nil
+		return left == right || sameMoment(condition.LeftValue, condition.RightValue), nil
 	case "notEquals":
-		return left != right, nil
+		return left != right && !sameMoment(condition.LeftValue, condition.RightValue), nil
 	case "contains":
 		return strings.Contains(left, right), nil
 	case "notContains":
@@ -738,6 +748,26 @@ func asString(value any, options Options, side string) (string, error) {
 	return string(encoded), nil
 }
 
+// sameMoment reports a date beside another one, or beside the text of one, that are the
+// same moment. Their texts may still differ: a date alone in a field is written without
+// the .000 that it has inside a longer text, and one from a data table is in UTC. Two
+// texts are compared as texts.
+func sameMoment(left, right any) bool {
+	at, isDate := expression.DateOf(left)
+	if !isDate {
+		left, right = right, left
+		if at, isDate = expression.DateOf(left); !isDate {
+			return false
+		}
+	}
+	other, isDate := expression.DateOf(right)
+	if text, isText := right.(string); isText {
+		read, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(text))
+		other, isDate = read, err == nil
+	}
+	return isDate && at.UnixMilli() == other.UnixMilli()
+}
+
 // writtenAsText is the text a date has as JSON. It becomes that text once the item
 // is stored, waits or goes through a Code step, and a condition has to answer the
 // same before.
@@ -933,15 +963,44 @@ func asTime(value any, options Options, side string) (time.Time, error) {
 				return parsed.UTC(), nil
 			}
 		}
+		if moment, isNumber := timestampText(typed); isNumber && options.TypeValidation != ValidationStrict {
+			return timestamp(moment), nil
+		}
 		return time.Time{}, fmt.Errorf("condition %s value %q is not a date", side, typed)
 	}
 	if options.TypeValidation == ValidationStrict {
 		return time.Time{}, fmt.Errorf("condition %s value is not a date", side)
 	}
 	if typed, ok := value.(float64); ok {
-		// A number is milliseconds since the epoch, which is what every
-		// JavaScript source in this ecosystem produces.
-		return time.UnixMilli(int64(typed)).UTC(), nil
+		if options.SecondsAreMillis {
+			return time.UnixMilli(int64(typed)).UTC(), nil
+		}
+		return timestamp(typed), nil
 	}
 	return time.Time{}, fmt.Errorf("condition %s value is not a date", side)
+}
+
+// timestamp reads a number as the time since 1970: milliseconds, which is what
+// JavaScript counts in, or seconds, which is what Stripe, Telegram and most other
+// services send. Between a hundred million and a hundred billion it is seconds, 1973 to
+// the year 5138. As milliseconds that would be the three years after 1970.
+func timestamp(number float64) time.Time {
+	if size := math.Abs(number); size >= 1e8 && size < 1e11 {
+		number *= 1000
+	}
+	return time.UnixMilli(int64(number)).UTC()
+}
+
+// unixText is a time since 1970 as text, such as Slack's "1767225600.123456". A shorter
+// number, 2026 or 20260101, is some other way to write a date, and so is one of 12 or 14
+// digits, 20260101134500.
+var unixText = regexp.MustCompile(`^([0-9]{9,11}|[0-9]{13})(\.[0-9]+)?$`)
+
+func timestampText(text string) (float64, bool) {
+	text = strings.TrimSpace(text)
+	if !unixText.MatchString(text) {
+		return 0, false
+	}
+	number, err := strconv.ParseFloat(text, 64)
+	return number, err == nil
 }

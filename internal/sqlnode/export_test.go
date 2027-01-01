@@ -42,7 +42,7 @@ const MaxAbandonedSQLiteOpens = maxAbandonedSQLiteOpens
 
 // ReadForTest is the way a recognised read is sent, without the fallback.
 func (connection *Connection) ReadForTest(ctx context.Context, statement string, parameters []any, maxRows int) (Result, error) {
-	return connection.readInOneTrip(ctx, statement, parameters, maxRows, false)
+	return connection.readInOneTrip(ctx, statement, parameters, Limits{MaxRows: maxRows}, false)
 }
 
 // NeedsResetForTest reports whether the session is cleaned before another run.

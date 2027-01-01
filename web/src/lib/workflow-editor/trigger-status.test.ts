@@ -63,6 +63,14 @@ describe('triggerNotes', () => {
 		expect(triggerStatusText(poll({ ...limited, nextCheckAt: undefined }), now)).toBe('This workspace has used its runs for this month.');
 	});
 
+	it('names a problem of its own beside the used up month', () => {
+		const limited = poll({ state: 'failing', problem: 'monthly_limit', ownProblem: 'login_refused', nextCheckAt: undefined });
+		expect(triggerStatusText(limited, now)).toBe('This workspace has used its runs for this month. It also has a problem of its own: The login was refused. Check the credential.');
+		const note = (trigger: WorkflowTriggerResource) => triggerNotes([trigger], nodes, now)[0];
+		expect(note(limited).problem).toContain('The login was refused');
+		expect(note(limited).key).not.toBe(note({ ...limited, ownProblem: undefined }).key);
+	});
+
 	it('lists only problems, those that start nothing first', () => {
 		const notes = triggerNotes([connection({ problem: 'partition_offline' }), connection({ nodeId: 'fine' }), poll({ state: 'failing', problem: 'timeout' }), connection({ nodeId: 'gone', state: 'failing', problem: 'tls' })], nodes, now);
 		expect(notes.map((note) => [note.nodeID, note.tone])).toEqual([['mail', 'failing'], ['gone', 'failing'], ['in', 'warning']]);

@@ -632,6 +632,18 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 			sendSyntheticTerminal(send, lastSent, terminal)
 			return
 		}
+		// A run that waits publishes nothing either, until somebody answers it. After
+		// a restart, or an hour without an event, its reader would be told nothing at all.
+		if subscription.Blank() {
+			if waiting, ok := handler.syntheticWaiting(ctx, tenant, record); ok {
+				_ = send(sse.Message{
+					// Without an id: the next event is numbered from the start again, and
+					// a client that resumes after this frame has to get it.
+					Comment: lostEventsMarker + ": the events before this frame were not retained; the execution's node runs are the complete record",
+					Data:    ExecutionWaitingEvent(waiting),
+				})
+			}
+		}
 	}
 	// released ends a stream the broker dropped: its history was released, or
 	// the process is shutting down. A client watching a finished run still
@@ -729,6 +741,37 @@ func sseEventID(id uint64) string {
 		return ""
 	}
 	return strconv.FormatUint(id, 10)
+}
+
+// activeWaiter is the lookup of the open wait that holds an execution.
+type activeWaiter interface {
+	ActiveWait(context.Context, repository.TenantScope, string) (repository.Wait, error)
+}
+
+// syntheticWaiting builds the event a run published when it began to wait, from the
+// wait that holds it. It reports false for a run that does not wait, or not any more.
+func (handler *Executions) syntheticWaiting(ctx context.Context, tenant repository.TenantScope, record execution.Record) (ExecutionEvent, bool) {
+	waiter, ok := handler.controller.(activeWaiter)
+	if !ok || record.Status != execution.StatusWaiting {
+		return ExecutionEvent{}, false
+	}
+	wait, err := waiter.ActiveWait(ctx, tenant, record.ID)
+	if err != nil {
+		return ExecutionEvent{}, false
+	}
+	detail := map[string]any{"nodeId": wait.NodeID, "mode": wait.Mode, "expiresAt": wait.ExpiresAt.UTC().Format(time.RFC3339)}
+	// The node and the deadline alone, as the engine publishes it: never the link.
+	if linker, ok := handler.controller.(waitingLinker); ok {
+		if links, found := linker.WaitingLinks(ctx, tenant, record.ID); found && links.ResumeAt != nil &&
+			wait.Mode != engine.WaitModeInterval && wait.Mode != engine.WaitModeUntil {
+			detail["continuesAtLimit"] = true
+		}
+	}
+	data, _ := json.Marshal(detail)
+	return ExecutionEvent{
+		Type: string(engine.EventExecutionWaiting), ExecutionID: record.ID, WorkflowID: record.WorkflowID,
+		NodeID: wait.NodeID, Status: string(execution.StatusWaiting), At: wait.CreatedAt, Data: data,
+	}, true
 }
 
 func sendSyntheticTerminal(send sse.Sender, lastSent uint64, terminal ExecutionEvent) {

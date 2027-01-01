@@ -212,6 +212,15 @@ func refuseExpression(label string, value any) error {
 	return fmt.Errorf("%q takes the names of fields, not an expression: %s", label, todo)
 }
 
+// refuseBraces refuses a fixed text with {{ }} in it where an expression would be
+// worked out: the field would be called just that.
+func refuseBraces(label string, value any) error {
+	if !datastoreBraced(value) {
+		return nil
+	}
+	return fmt.Errorf("%q holds %s as plain text: switch it to Expression", label, datastoreShown(value))
+}
+
 // refuseMarker is refuseExpression for only what no step has ever read, so a Validate
 // may use it: a text with {{ }} in it names a field that is not there, and a workflow
 // already active goes on with that.

@@ -30,9 +30,19 @@ export function exportRowsURL(id: string, includeSystemColumns: boolean): string
 	return includeSystemColumns ? `${base}?includeSystemColumns=true` : base;
 }
 
+/**
+ * The zone of a date in the file that has no offset: the clock of whoever imports it,
+ * which is the one the grid shows a date in. A browser that knows none leaves it to the
+ * server, which reads such a date in UTC.
+ */
+export function importZone(): string {
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	return !zone || zone === 'Etc/Unknown' ? 'UTC' : zone;
+}
+
 /** The import upload URL. */
 export function importRowsURL(id: string): string {
-	return `/api/v1/datastores/${encodeURIComponent(id)}/rows/import`;
+	return `/api/v1/datastores/${encodeURIComponent(id)}/rows/import?timezone=${encodeURIComponent(importZone())}`;
 }
 
 /**
@@ -113,7 +123,7 @@ export async function uploadImport(id: string, file: Blob): Promise<CSVImportRep
 	} catch (error) {
 		if (errorStatus(error) !== 413) throw error;
 	}
-	let { data: job } = await apiFetch<Answer<DatastoreImportJobResource>>(`${importRowsURL(id)}?async=true`, upload).catch((error: unknown) => {
+	let { data: job } = await apiFetch<Answer<DatastoreImportJobResource>>(`${importRowsURL(id)}&async=true`, upload).catch((error: unknown) => {
 		throw errorStatus(error) === 413 ? new Error(m.datastores_error_file_too_large()) : error;
 	});
 	let answeredAt = Date.now();

@@ -59,6 +59,9 @@ type Column struct {
 	// Generated marks a column the database fills in — an identity, a computed
 	// column — which may be matched on and never written.
 	Generated bool
+	// NoOffsets is set where the server is MariaDB, which refuses a date whose
+	// text has an offset. MySQL takes one.
+	NoOffsets bool
 }
 
 // Schemas lists the schemas this credential's role can see.
@@ -172,7 +175,8 @@ func (connection *Connection) ColumnsWithoutKeys(ctx context.Context, schema, ta
 				is_nullable,
 				COALESCE(column_default, '') AS column_default,
 				-- Aliased away from the word "generated", which MySQL reserves.
-				CASE WHEN extra LIKE '%auto_increment%' OR extra LIKE '%VIRTUAL GENERATED%' OR extra LIKE '%STORED GENERATED%' THEN 'YES' ELSE 'NO' END AS gen_flag
+				CASE WHEN extra LIKE '%auto_increment%' OR extra LIKE '%VIRTUAL GENERATED%' OR extra LIKE '%STORED GENERATED%' THEN 'YES' ELSE 'NO' END AS gen_flag,
+				VERSION() AS server
 			FROM information_schema.columns
 			WHERE table_schema = ` + inSchema + ` AND table_name = ` + named + `
 			ORDER BY ordinal_position`
@@ -189,6 +193,7 @@ func (connection *Connection) ColumnsWithoutKeys(ctx context.Context, schema, ta
 			Nullable:  strings.EqualFold(rowText(row, "is_nullable"), "YES"),
 			Default:   rowText(row, "column_default"),
 			Generated: strings.EqualFold(rowText(row, "gen_flag"), "YES"),
+			NoOffsets: strings.Contains(strings.ToLower(rowText(row, "server")), "mariadb"),
 		})
 	}
 	return columns, nil

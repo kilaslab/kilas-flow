@@ -63,12 +63,12 @@ func TestExtractFromFileRawDataReadsXLSXCellsTyped(t *testing.T) {
 	t.Parallel()
 	file := spreadsheetFile{name: "book.xlsx", mediaType: xlsxMediaType, contents: formattedXLSX(t)}
 
-	// By default every cell is the text of the value it stores, and the
-	// empty C2 the file left out stays in its column rather than shifting
+	// By default every cell is the text of the value it stores, a date in ISO
+	// form, and the empty C2 the file left out stays in its column rather than shifting
 	// the cells after it left.
 	text := extractedRows(t, map[string]any{"operation": "xlsx"}, file)
 	wantText := []map[string]any{
-		{"Amount": "1234.5", "Rate": "0.25", "Gap": "", "Start": "46205", "Enabled": "1", "Name": "Ada", "Broken": "#DIV/0!", "2024": "123456789012345"},
+		{"Amount": "1234.5", "Rate": "0.25", "Gap": "", "Start": "2026-07-02", "Enabled": "1", "Name": "Ada", "Broken": "#DIV/0!", "2024": "123456789012345"},
 		{"Amount": "42", "Rate": "1.5E-2", "Gap": "", "Start": "2026-07-03T18:00:00Z", "Enabled": "0", "Name": "Grace", "Broken": "#NULL!", "2024": "007"},
 	}
 	if !reflect.DeepEqual(text, wantText) {

@@ -353,22 +353,28 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 	return Host{
 		StaticData: handedOut.staticData(roots.Helpers),
 		Call:       handedOut.call(roots.Helpers),
-		Node: func(name string) (string, bool) {
+		Node: func(name string) (string, []string, bool) {
 			if roots.Node == nil {
-				return "", false
+				return "", nil, false
 			}
 			view, ok := roots.Node(name)
 			if !ok {
-				return "", false
+				return "", nil, false
 			}
 			if view.Items == nil {
 				view.Items = []map[string]any{}
 			}
-			encoded, err := json.Marshal(view)
+			files, filesOf, shown := filesOfView(view.Files)
+			encoded, err := json.Marshal(struct {
+				NodeView
+				Files   []map[string]wireBinary `json:"files,omitempty"`
+				FilesOf []int                   `json:"filesOf,omitempty"`
+			}{view, files, filesOf})
 			if err != nil {
-				return "", false
+				return "", nil, false
 			}
-			return string(encoded), true
+			handedOut.showed(shown)
+			return string(encoded), sortedKeys(shown), true
 		},
 		Weigh: func(name string) (memory int64) {
 			if roots.Node == nil {
@@ -378,6 +384,11 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 			for _, item := range view.Items {
 				memory += runmemory.InScript(item)
 			}
+			files, filesOf, _ := filesOfView(view.Files)
+			for _, entry := range files {
+				memory += runmemory.FilesInScript(len(entry))
+			}
+			memory += runmemory.FilesInScript(0) * int64(len(filesOf))
 			return memory
 		},
 		Pair: func(name string, index int) (int, string) {

@@ -50,3 +50,16 @@ test('a name typed in the dialog wins over the template title', async ({ page, s
 	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node')).toHaveCount(2);
 	await expect(page.getByTestId('workflow-title').first()).toHaveText('My greeter');
 });
+
+test('an export whose pinned data is too large for a request imports without it', async ({ page, server }) => {
+	const pinned = { ...template.workflow.workflow, name: 'Much pinned', pinData: { Greet: [{ json: { text: 'x'.repeat(1_200_000) } }] } };
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.getByRole('button', { name: 'Import n8n' }).first().click();
+	await page.locator('#import-file').setInputFiles({ name: 'much.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pinned)) });
+	await page.getByRole('button', { name: 'Import workflow' }).evaluate((button) => button.click());
+
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText(/larger than an import takes/)).toHaveCount(1);
+	await page.getByRole('button', { name: 'Open in the editor' }).click();
+	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node')).toHaveCount(2);
+});

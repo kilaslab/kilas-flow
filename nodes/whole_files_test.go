@@ -59,31 +59,6 @@ func mostHeap(work func()) int64 {
 	return most
 }
 
-// mostHeld is how much more memory is held at any time of work than before it, without what
-// only waits to be collected. That can be several megabytes on a busy computer. It looks
-// less often than mostHeap, so it is for what is held for long.
-func mostHeld(work func()) int64 {
-	held := func() int64 {
-		runtime.GC()
-		sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-		metrics.Read(sample)
-		return int64(sample[0].Value.Uint64())
-	}
-	before, most := held(), int64(0)
-	var over atomic.Bool
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for !over.Load() {
-			most = max(most, held()-before)
-		}
-	}()
-	work()
-	over.Store(true)
-	<-stopped
-	return most
-}
-
 // whileWaiting is called by the services below when they have a whole request and have
 // not answered it yet.
 var whileWaiting atomic.Pointer[func()]
@@ -392,13 +367,15 @@ func TestReadWriteFileHoldsNoFile(t *testing.T) {
 	defer account.Close()
 	ctx, _ := runmemory.Begin(t.Context(), account)
 	request := engine.Request{Binaries: binary.For(files, "tenant-a", "exec-1"), Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "tenant-a"}}
+	// A node is looked up in a whole catalogue of them, which is no part of this.
+	reads := flowNode(t, nodes.ReadWriteFileNodeType, readParameters("/large"))
+	writes := flowNode(t, nodes.ReadWriteFileNodeType, map[string]any{"operation": "write", "fileName": "/copy", "dataPropertyName": "data"})
 	var read [][]workflow.Item
-	most := mostHeld(func() {
-		if read, err = executor.Execute(ctx, flowNode(t, nodes.ReadWriteFileNodeType, readParameters("/large")), workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request); err != nil {
+	most := mostHeap(func() {
+		if read, err = executor.Execute(ctx, reads, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = executor.Execute(ctx, flowNode(t, nodes.ReadWriteFileNodeType, map[string]any{"operation": "write", "fileName": "/copy", "dataPropertyName": "data"}),
-			workflow.NodeInput{"main": read[0]}, request); err != nil {
+		if _, err = executor.Execute(ctx, writes, workflow.NodeInput{"main": read[0]}, request); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -409,8 +386,8 @@ func TestReadWriteFileHoldsNoFile(t *testing.T) {
 	if err != nil || sha256.Sum256(copied) != sum {
 		t.Errorf("the copy differs: %d bytes, %v", len(copied), err)
 	}
-	if most > 6<<20 {
-		t.Errorf("%d bytes were held for a file of %d", most, size)
+	if most > 2<<20 {
+		t.Errorf("%d bytes were in memory for a file of %d", most, size)
 	}
 }
 

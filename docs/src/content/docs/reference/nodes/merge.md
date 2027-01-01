@@ -20,7 +20,9 @@ description: "Combines several item streams."
 | Mode<br />`mode` | options, required, default `append`<br />One of `append`, `combineByFields`, `combineByPosition`, `combineAll` or `chooseBranch`. |
 | Number of inputs<br />`numberInputs` | number, default `2`<br />How many streams this node takes. Changing it changes the node's input ports. |
 | Fields to match<br />`fieldsToMatch` | string<br />Comma-separated field names that must be equal for two items to combine. |
+| Fields in Input 2<br />`fieldsInInput2` | string<br />What Input 2 calls these fields, in the same order, such as user_id where Input 1 has id. Left empty, they have the same names. |
 | Output type<br />`joinMode` | options, default `keepMatches`<br />One of `keepMatches`, `keepEverything`, `enrichInput1`, `enrichInput2` or `keepNonMatches`. |
 | Output data from<br />`outputDataFrom` | options, default `both`<br />Whose items pass. With one input its items stay as they are: those with a match in the other, or those without. One of `both`, `input1` or `input2`. |
+| Multiple matches<br />`multipleMatches` | options, default `all`<br />What an item of Input 1 gives that has several matches: an item for each, or one with the first. One of `all` or `first`. |
 | Include unpaired items<br />`includeUnpaired` | boolean, default `false`<br />Also passes on the items of a longer input that have no counterpart. |
 | Branch to keep<br />`chooseBranch` | number, default `1`<br />Which input's items to pass on, counting from 1. |

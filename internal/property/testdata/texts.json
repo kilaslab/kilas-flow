@@ -1,0 +1,21 @@
+{
+	"cases": [
+		{ "kind": "boolean", "text": "true", "reads": true },
+		{ "kind": "boolean", "text": " False ", "reads": false },
+		{ "kind": "boolean", "text": "yes" },
+		{ "kind": "boolean", "text": "1" },
+		{ "kind": "boolean", "text": "" },
+		{ "kind": "number", "text": "2", "reads": 2 },
+		{ "kind": "number", "text": " -1.5 ", "reads": -1.5 },
+		{ "kind": "number", "text": "1e3", "reads": 1000 },
+		{ "kind": "number", "text": "007", "reads": 7 },
+		{ "kind": "number", "text": "1,000" },
+		{ "kind": "number", "text": "0x10" },
+		{ "kind": "number", "text": "Infinity" },
+		{ "kind": "number", "text": "10 rows" },
+		{ "kind": "number", "text": "" },
+		{ "kind": "number", "text": "12345678901234567890" },
+		{ "kind": "string", "text": "true" },
+		{ "kind": "options", "text": "2" }
+	]
+}

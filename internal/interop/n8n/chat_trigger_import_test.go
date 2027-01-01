@@ -390,7 +390,7 @@ func TestChatTriggerImportReportsValuesTheChatRefuses(t *testing.T) {
 	cases := []struct {
 		name, parameters, field string
 	}{
-		{"public as text", `{"public":"true"}`, "public"},
+		{"public as another text", `{"public":"yes"}`, "public"},
 		{"a response mode n8n's chat does not have", `{"public":true,"options":{"responseMode":"onReceived"}}`, "options.responseMode"},
 		{"a mode outside the set", `{"public":true,"mode":"popup"}`, "mode"},
 		{"a flag as text", `{"public":true,"options":{"allowFileUploads":"yes"}}`, "options.allowFileUploads"},
@@ -408,6 +408,23 @@ func TestChatTriggerImportReportsValuesTheChatRefuses(t *testing.T) {
 				t.Errorf("Compile() succeeded, want the chat to refuse %s", tc.field)
 			}
 		})
+	}
+}
+
+// A flag can be the text "true": it is what it says, and nothing is reported.
+func TestChatTriggerImportReadsAFlagWrittenAsText(t *testing.T) {
+	t.Parallel()
+	result := importFixture(t, chatWorkflow("1.4", `{"public":"true","options":{"allowFileUploads":"false"}}`, "", "", ""))
+	if issues := chatIssues(result); len(issues["public"].Reason)+len(issues["options.allowFileUploads"].Reason) > 0 {
+		t.Errorf("issues = %v, want none for the flags", issues)
+	}
+	for _, node := range result.Document.Nodes {
+		if options, _ := node.Parameters["options"].(map[string]any); node.Type == "kilasflow.chatTrigger" && (node.Parameters["public"] != true || options["allowFileUploads"] != false) {
+			t.Errorf("the chat reads %v", node.Parameters)
+		}
+	}
+	if err := compileImportedChat(t, result.Document, false); err != nil {
+		t.Error(err)
 	}
 }
 
