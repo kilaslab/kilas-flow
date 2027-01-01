@@ -1195,10 +1195,13 @@ func decodeBody(contents []byte, format, contentType string) any {
 		// answers an object a workflow can index rather than a string. The
 		// default output path never sees this value — it answers an empty body
 		// with `{}` before reading the body at all.
-		if len(bytes.TrimSpace(contents)) == 0 {
+		// A server that writes its JSON as a file may put a byte order mark
+		// before it, which is not part of it.
+		text := bytes.TrimSpace(bytes.TrimPrefix(contents, []byte("\xef\xbb\xbf")))
+		if len(text) == 0 {
 			return map[string]any{}
 		}
-		if decoded, err := plainjson.Unmarshal(bytes.TrimSpace(contents)); err == nil {
+		if decoded, err := plainjson.Unmarshal(text); err == nil {
 			return decoded
 		}
 		// An upstream that mislabels its content type should not fail the node;

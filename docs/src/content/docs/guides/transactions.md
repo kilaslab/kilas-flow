@@ -61,10 +61,14 @@ API Endpoint → Database Transaction
 puts out the items the transaction was given. `{{ $json.error.message }}` names the step and says why
 it failed, and `{{ $json.error.code }}` has the database's code.
 
-:::caution[A query that finds nothing]
-An *Execute query* on PostgreSQL or MySQL then puts out `{"rowsAffected": 0}`, and the next step runs.
-Check for it with an IF, as in step 4. A *Select* and a SQLite step put out nothing, so the steps don't
-come back and everything is taken back. Turn on *Always output data* there if no rows is fine.
+:::caution[A statement that matches no row]
+It doesn't fail. An *Execute query*, *Insert*, *Update* or *Delete* on PostgreSQL or MySQL, and an *Execute* on
+SQLite, put out `{"rowsAffected": 0}`, the next step runs and the transaction is saved. When a write has
+to hit a row, such as stock that may be gone, check it with an IF, as in step 4. Without a `RETURNING`,
+check that `{{ $json.rowsAffected }}` is not 0.
+
+A *Select*, and a *Query* on SQLite, put out nothing, so the steps don't come back and everything is
+taken back. Turn on *Always output data* there if no rows is fine.
 :::
 
 ## What takes part

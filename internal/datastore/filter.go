@@ -525,8 +525,10 @@ func isOrdering(cond Condition) bool {
 }
 
 // coerceFilterValue coerces a filter value the way the write path coerces
-// it, with two filter-specific rules: LIKE patterns must be strings, and
-// the system id column binds as an integer rather than a float.
+// it, with three filter-specific rules: LIKE patterns must be strings, the
+// system id column binds as an integer rather than a float, and a value that
+// spells one of the column's type is read as it. A condition's value is typed
+// into a text box, so "10" is how a person writes the number.
 func coerceFilterValue(col ColumnDef, cond Condition, value any) (any, error) {
 	if cond == CondLike || cond == CondILike {
 		switch v := value.(type) {
@@ -560,7 +562,36 @@ func coerceFilterValue(col ColumnDef, cond Condition, value any) (any, error) {
 			}
 		}
 	}
-	return coerceColumnValue(col, value)
+	return coerceColumnValue(col, spelledValue(col.Type, value))
+}
+
+// spelledValue is a filter's value in the type of its column where it spells
+// one: "10" for a number, "true" for a boolean, 10 for a text. Any other is
+// left as it is, for the column to refuse.
+func spelledValue(kind ColumnType, value any) any {
+	switch typed := value.(type) {
+	case string:
+		text := strings.TrimSpace(typed)
+		switch kind {
+		case ColumnNumber:
+			if number, err := strconv.ParseFloat(text, 64); err == nil {
+				return number
+			}
+		case ColumnBoolean:
+			if text == "true" || text == "false" {
+				return text == "true"
+			}
+		}
+	case float64:
+		if kind == ColumnString {
+			return strconv.FormatFloat(typed, 'f', -1, 64)
+		}
+	case bool:
+		if kind == ColumnString {
+			return strconv.FormatBool(typed)
+		}
+	}
+	return value
 }
 
 // DefaultRowPageSize and MaxRowPageSize bound a row listing the way the

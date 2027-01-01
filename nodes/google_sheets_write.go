@@ -5,11 +5,13 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/sheetsa1"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -105,7 +107,7 @@ func (run *sheetsRun) itemValues(index int, item workflow.Item, mapping property
 		return itemData{values: values, auto: true}, nil
 	}
 	if len(mapping.Values) == 0 {
-		return itemData{}, run.errorf("item %d maps no columns, so it has nothing to write: map at least one", index)
+		return itemData{}, run.errorf("item %d maps no columns, so it has nothing to write: map at least one", run.itemNumber(index))
 	}
 	values := make(map[string]any, len(mapping.Values))
 	for column, value := range mapping.Values {
@@ -117,7 +119,8 @@ func (run *sheetsRun) itemValues(index int, item workflow.Item, mapping property
 	return itemData{values: values}, nil
 }
 
-// cellOf is a value as a cell: structured data is written as its JSON text.
+// cellOf is a value as a cell: structured data is written as its JSON text, and
+// a date as the text it has in an item, to the millisecond.
 func cellOf(value any) any {
 	switch typed := value.(type) {
 	case map[string]any, []any:
@@ -127,6 +130,9 @@ func cellOf(value any) any {
 		}
 		return string(encoded)
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		return value
 	}
 }
@@ -401,6 +407,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 	// began: every item is matched against this snapshot, so a row one item adds
 	// is not a match for the next.
 	var keyValues []string
+	var rowOfNumber func(value any) (int, error)
 	byRowNumber := match == "row_number"
 	if !byRowNumber {
 		keyIndex := slices.Index(context.header, match)
@@ -414,6 +421,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			}
 			keyValues = append(keyValues, sheetsCellText(cell))
 		}
+		rowOfNumber = run.rowsByNumber(context, colLetters(keyIndex), keyValues)
 	}
 
 	type cellWrite struct {
@@ -434,7 +442,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			hasMatch = false
 		}
 		if !entry.auto && (!hasMatch || sheetsCellText(matchValue) == "") {
-			return nil, run.errorf("item %d: the value of the matching column %q is empty, so no row can be found", index, match)
+			return nil, run.errorf("item %d: the value of the matching column %q is empty, so no row can be found", run.itemNumber(index), match)
 		}
 		rowNumber := 0
 		switch {
@@ -442,7 +450,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		case byRowNumber:
 			number, ok := wholeNumber(matchValue)
 			if !ok || number < 1 {
-				return nil, run.errorf("item %d: row_number %v is not a row of the sheet", index, matchValue)
+				return nil, run.errorf("item %d: row_number %v is not a row of the sheet", run.itemNumber(index), matchValue)
 			}
 			if run.isToolCall() && number < context.firstDataRow {
 				return nil, run.errorf("item %d: row %d is not a data row. The rows before row %d hold the sheet's column names, "+
@@ -452,6 +460,8 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		default:
 			if position := slices.Index(keyValues, sheetsCellText(matchValue)); position >= 0 {
 				rowNumber = context.firstDataRow + position
+			} else if rowNumber, err = rowOfNumber(matchValue); err != nil {
+				return nil, err
 			}
 		}
 		if rowNumber == 0 {
@@ -499,6 +509,65 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		return nil, nil
 	}
 	return mappedOutput(items, data), nil
+}
+
+// rowsByNumber finds the row whose cell holds a value as a number, where the
+// text that the sheet shows matched none; 0 is none. The column is read again
+// as numbers only when one of the texts shown can be that number.
+func (run *sheetsRun) rowsByNumber(context *writeContext, column string, shown []string) func(value any) (int, error) {
+	var digitsShown []string
+	return func(value any) (int, error) {
+		number, digits, ok := sheetsNumberKey(value, context.valueInput == "USER_ENTERED")
+		if !ok || digits == "" {
+			return 0, nil
+		}
+		if digitsShown == nil {
+			digitsShown = make([]string, len(shown))
+			for index, text := range shown {
+				digitsShown[index] = sheetsDigits(text)
+			}
+		}
+		if !slices.ContainsFunc(digitsShown, func(text string) bool { return strings.HasPrefix(text, digits) }) {
+			return 0, nil
+		}
+		rangeA1 := sheetsa1.Quote(context.tab.title) + "!" + column + strconv.Itoa(context.firstDataRow) + ":" + column
+		stored, err := run.values(rangeA1, "UNFORMATTED_VALUE", "")
+		if err != nil {
+			return 0, err
+		}
+		for position, cells := range stored {
+			if len(cells) > 0 && cells[0] == number {
+				return context.firstDataRow + position, nil
+			}
+		}
+		return 0, nil
+	}
+}
+
+// sheetsNumberKey is a value to match rows by as the number it stands for, and
+// that number's digits. A sheet shows 12000 as 12,000 or Rp 12.000, and what is
+// typed into it as 0812 or +62812 it keeps as 812 and 62812: asTyped reads text
+// the way it does.
+func sheetsNumberKey(value any, asTyped bool) (float64, string, bool) {
+	text := sheetsCellText(value)
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil || strings.Trim(text, "+-.0123456789") != "" {
+		return 0, "", false
+	}
+	if _, isText := value.(string); isText && !asTyped && sheetsCellText(number) != text {
+		return 0, "", false
+	}
+	return number, sheetsDigits(sheetsCellText(number)), true
+}
+
+// sheetsDigits is the digits of a text, without the zeros they begin with.
+func sheetsDigits(text string) string {
+	return strings.TrimLeft(strings.Map(func(character rune) rune {
+		if character < '0' || character > '9' {
+			return -1
+		}
+		return character
+	}, text), "0")
 }
 
 // wholeNumber reads a row number out of the shapes an expression leaves it in.
@@ -594,8 +663,35 @@ func (run *sheetsRun) spanNumber(index int, parameters map[string]any, key, labe
 	return number, nil
 }
 
+// rowItCameFrom is an expression that is the row number a read put into an
+// item, and nothing else: no sum, which may count the rows deleted before it.
+var rowItCameFrom = regexp.MustCompile(`^\s*\{\{\s*\$(?:json|\(\s*(?:'[^']*'|"[^"]*")\s*\)\.item\.json)(?:\.row_number|\[\s*(?:'row_number'|"row_number")\s*\])\s*\}\}\s*$`)
+
+// sheetSpan is rows or columns to delete, from a zero-based start to before end.
+type sheetSpan struct {
+	dimension  string
+	start, end int
+}
+
+// asTheyWere orders spans that are rows as they were before the step, so that
+// none moves another: from the last to the first, each row once.
+func asTheyWere(spans []sheetSpan) []sheetSpan {
+	slices.SortFunc(spans, func(a, b sheetSpan) int { return a.start - b.start })
+	joined := spans[:1]
+	for _, span := range spans[1:] {
+		if last := &joined[len(joined)-1]; span.start <= last.end {
+			last.end = max(last.end, span.end)
+			continue
+		}
+		joined = append(joined, span)
+	}
+	slices.Reverse(joined)
+	return joined
+}
+
 func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRNode, tab sheetsTab) ([]workflow.Item, error) {
-	requests := make([]any, 0, len(items))
+	spans := make([]sheetSpan, 0, len(items))
+	onlyRows := true
 	for index := range items {
 		parameters := resolved[index].Parameters
 		kind, err := run.spanText(index, parameters, "toDelete", "Delete", "rows")
@@ -639,12 +735,22 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 		default:
 			return nil, run.errorf("item %d: delete %q is not supported, use rows or columns", index, kind)
 		}
-		requests = append(requests, map[string]any{"deleteDimension": map[string]any{"range": map[string]any{
-			"sheetId": tab.gid, "dimension": dimension, "startIndex": start, "endIndex": start + count,
-		}}})
+		onlyRows = onlyRows && dimension == "ROWS"
+		spans = append(spans, sheetSpan{dimension: dimension, start: start, end: start + count})
 	}
 	// One request: the spans apply in order, which is what separate requests
-	// would do, so a later item sees the rows an earlier one removed.
+	// would do, so a later item sees the rows an earlier one removed. A start
+	// that is the row an item was read from means that row all the same.
+	authored, _ := templateStringsAsExpressions(run.ir.Parameters["startIndex"]).(map[string]any)
+	if template, _ := authored["value"].(string); onlyRows && len(spans) > 1 && rowItCameFrom.MatchString(template) {
+		spans = asTheyWere(spans)
+	}
+	requests := make([]any, 0, len(spans))
+	for _, span := range spans {
+		requests = append(requests, map[string]any{"deleteDimension": map[string]any{"range": map[string]any{
+			"sheetId": tab.gid, "dimension": span.dimension, "startIndex": span.start, "endIndex": span.end,
+		}}})
+	}
 	err := run.call(http.MethodPost, run.documentURL()+":batchUpdate", nil, map[string]any{"requests": requests}, nil)
 	run.wrote()
 	if err != nil {

@@ -56,6 +56,15 @@ func gojaOnly(t testing.TB, why string) {
 	}
 }
 
+// withoutRaceOnly skips a test of how much workers hold: with the race detector one
+// takes four times as much.
+func withoutRaceOnly(t testing.TB) {
+	t.Helper()
+	if raceBuild {
+		t.Skip("a worker takes more with the race detector")
+	}
+}
+
 // What the pool promises of a job holds whichever engine runs it. This
 // package's tests run again, in a process of their own, on Node.js workers.
 func TestThePoolKeepsItsPromisesOnTheNodeEngine(t *testing.T) {

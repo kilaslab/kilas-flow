@@ -84,7 +84,8 @@ func (cookies SessionCookies) Presented(r *http.Request) []string {
 // Cookie builds the session cookie. An empty value with a negative maxAge
 // clears it.
 //
-// SameSite=Lax is the only cross-site request forgery defence here: there is no
+// SameSite=Lax is the first cross-site request forgery defence, and
+// middleware.Authenticate refuses what it lets through. There is no
 // CSRF token, so a state-changing request is protected because the browser
 // declines to attach this cookie to one arriving from another site. An embedded
 // editor does not rely on it — it carries an embed token instead — which is why

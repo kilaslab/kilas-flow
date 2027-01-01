@@ -104,7 +104,7 @@ table will refuse:
 
 - a value that doesn't fit the column, such as `tomorrow` in a `dateOnly` column
 - a column or a table that is no longer there, or a required column that gets no value
-- a condition that doesn't fit the column's type
+- a condition that doesn't fit the column's type, such as `many` for a number (`10` as text is read as the number)
 - an expression saved as plain text
 
 The workflow is active all the same, so you can correct the step or the table. A value from

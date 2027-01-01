@@ -102,7 +102,7 @@ what should the parameter read?
       -> kilasflow.set with an assignment collection
 ```
 
-`kilasflow debug eval --execution <executionId> --node <nodeId> [--run <n>] [--item <n>] '<expression>'` evaluates an expression against a finished run's stored trace, as that node's parameters saw it — the item it received, its run index and the nodes before it — so a reference can be checked without another run.
+`kilasflow debug eval --execution <executionId> --node <nodeId> [--run <n>] [--item <n>] [--output <n>] '<expression>'` evaluates an expression against a finished run's stored trace, as that node's parameters saw it — the item it received, its run index and the nodes before it — so a reference can be checked without another run. With `--output <n>` it is evaluated as a node connected to that output of `--node` would see it, which checks an expression for a step that is not in the workflow yet.
 
 ## Anti-patterns
 

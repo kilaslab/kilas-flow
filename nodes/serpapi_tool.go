@@ -256,6 +256,7 @@ func (tool *serpAPITool) Invoke(ctx context.Context, arguments json.RawMessage) 
 	if !secret.AllowsHost(target.Host) {
 		return "", tool.fail("credential %q is not allowed for host %q", secret.Name, target.Hostname())
 	}
+	ctx = safehttp.WithCredentialScope(ctx, secret.RedirectScope())
 	values := url.Values{}
 	for key, list := range tool.options {
 		values[key] = list
