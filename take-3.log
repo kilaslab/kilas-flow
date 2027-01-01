@@ -1,6 +1,6 @@
 
 Running 2 tests using 1 worker, shard 3 of 4
 
-[1/2] [light] › docs-pictures/embed.spec.ts:10:1 › embed quickstart
-[2/2] [light] › docs-pictures/more.spec.ts:21:1 › vector store
-  2 passed (10.4s)
+[1/2] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-calendar
+[2/2] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-drive
+  2 passed (4.1s)
