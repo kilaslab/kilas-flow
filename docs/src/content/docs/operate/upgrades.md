@@ -422,6 +422,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that field, the step fails and lists them. It read one of the others.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
   without saying so.
+- [ ] **New PostgreSQL steps store `{{ new Date() }}` in a `DATE` column as the workflow's day.** It was the day
+  in UTC. New MySQL steps write a column with a default, such as `CURRENT_TIMESTAMP`, where an old list
+  of columns has it as read-only. Steps saved before go on as they did.
 - [ ] **PostgreSQL stores a date in a text column as ISO 8601**: `2026-02-01T00:30:00.000+07:00`. It was
   `2026-02-01 00:30:00 +0700 WIB`, so a query for such a text finds only new rows. A `time with time
   zone` column needs the time alone: `{{ $now.toFormat('HH:mm:ssZZ') }}`.

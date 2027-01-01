@@ -343,8 +343,11 @@ and `format` write it.
 - `toLocaleString` and its two siblings write `en-US`, the usual dates in `en-GB`, and plain dates in `en-CA` and
   `sv-SE`. For another language use `.toDateTime().toFormat(…)`.
 - In text, say how it is written. `{{ new Date() }}` on its own is `2026-03-05T10:20:30.000Z`.
-- Saved to a `DATE` column it is the day in UTC, so before 07:00 in Jakarta it is the day before. Write
+- Mapped to a `DATE` column of a PostgreSQL or MySQL step, it is the day in the workflow's time zone. Out of
+  another step, such as Edit Fields, it is text in UTC, and that is the day before until 07:00 in Jakarta. Write
   `{{ $now.toISODate() }}` there.
+- In an *Execute query* of MySQL or MariaDB, dates are sent in UTC. To compare with a `DATE` column, write
+  `{{ $today.toISODate() }}`. MariaDB refuses a text with an offset, such as `{{ $now.toISO() }}`.
 - `plus`, `minus`, `.year` and the rest belong to `$now` and `DateTime`: add `.toDateTime()` first.
 
 #### Format tokens
