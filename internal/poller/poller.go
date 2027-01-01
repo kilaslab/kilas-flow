@@ -359,7 +359,7 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 	// The rules are read from the version that polls, not from the cursor row,
 	// so the next time always belongs to what is published. Only that time is
 	// stored: a restart finds it as it was.
-	next = service.pollTimes(due.DuePoll, version.Document, node).Next(dueAt(due.DuePoll, now), now)
+	next = nextPoll(service.pollTimes(due.DuePoll, version.Document, node), dueAt(due.DuePoll, now), now, 2*service.interval)
 	// Asked before the poll and not for each of its items. Refused in the middle,
 	// the poll would be repeated, and those it queued already would run twice.
 	// What there is stays with the service until the next poll that may start
@@ -477,6 +477,19 @@ func (service *Service) pollTimes(due repository.DuePoll, document workflow.Docu
 		}
 	}
 	return times
+}
+
+// nextPoll is when a trigger polls again. A poll begins a little after it was due,
+// as due polls are looked for only now and then, and counting from there would put
+// each later than the last: one a minute would take 75 seconds every other time. So
+// up to slack the next is counted from when this one was due.
+func nextPoll(times scheduler.PollTimes, due, now time.Time, slack time.Duration) time.Time {
+	if late := now.Sub(due); late > 0 && late <= slack {
+		if next := times.Next(due, due); next.After(now) {
+			return next
+		}
+	}
+	return times.Next(due, now)
 }
 
 // retryAt counts one more failure of a poll and answers when it is tried

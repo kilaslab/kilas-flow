@@ -791,3 +791,30 @@ func TestATriggerWithoutRunsLeftShowsItsOwnProblem(t *testing.T) {
 		t.Errorf("problem = %q after the credential was repaired", got)
 	}
 }
+
+// Due polls are looked for every 15 seconds, give or take. A trigger that polls every
+// two minutes does so all the same, and not every 135 seconds.
+func TestPollsKeepTheirDistance(t *testing.T) {
+	start := time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		item map[string]any
+		want time.Duration
+	}{
+		{map[string]any{"mode": "everyMinute"}, time.Minute},
+		{map[string]any{"mode": "everyX", "value": 2.0, "unit": "minutes"}, 2 * time.Minute},
+	} {
+		fixture := newPollFixture(t, "sqlite", start)
+		fixture.publish(map[string]any{}, test.item)
+		service := fixture.service("a")
+		for tick := range 240 {
+			jitter := time.Duration(tick*7%5) * time.Millisecond
+			fixture.set(start.Add(time.Duration(tick)*poller.TickResolution + jitter))
+			if _, err := service.Tick(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, want := len(fixture.handler.polls), int(time.Hour/test.want); got < want-1 || got > want {
+			t.Errorf("%v: %d polls in an hour, want %d", test.item, got, want)
+		}
+	}
+}
