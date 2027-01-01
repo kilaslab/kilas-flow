@@ -1,0 +1,197 @@
+
+Running 44 tests using 2 workers
+
+[1/44] [firefox] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[2/44] [firefox] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[3/44] [firefox] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+[4/44] [firefox] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[5/44] [firefox] › tests/canvas-chat-dock.spec.ts:182:1 › a reload brings the conversation back in the same session, each workflow its own, until Reset session
+  1) [firefox] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another 
+
+    Error: browserContext.grantPermissions: Unknown permission: clipboard-read
+
+      141 |
+      142 | test('the session chip copies the whole session id, and Reset session starts another', async ({ page, server }) => {
+    > 143 | 	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+          | 	                     ^
+      144 | 	const workflow = await createWorkflow(server.baseURL, chatWorkflowDocument('E2E Dock Session'));
+      145 | 	const runs = recordRuns(page, workflow.id);
+      146 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:143:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-firefox/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-firefox/attachments/kilasflow-server-log-93cf690d237d2b4bb82b48a955de638a531f3ae5.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-firefox/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-firefox/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-firefox/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-firefox/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[6/44] [firefox] › tests/canvas-chat-dock.spec.ts:223:1 › the next person to sign in on the tab gets a chat of their own, and the first one theirs back
+[7/44] [firefox] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+  2) [firefox] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply 
+
+    Error: browserContext.grantPermissions: Unknown permission: clipboard-read
+
+      265 |
+      266 | test('↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply', async ({ page, server }) => {
+    > 267 | 	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+          | 	                     ^
+      268 | 	const workflow = await createWorkflow(server.baseURL, chatWorkflowDocument('E2E Dock Actions'));
+      269 | 	const runs = recordRuns(page, workflow.id);
+      270 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:267:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-firefox/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-firefox/attachments/kilasflow-server-log-576ca6647c3f16970bb842a33b282bfaa3343633.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-firefox/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-firefox/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-firefox/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-firefox/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[8/44] [firefox] › tests/canvas-chat-dock.spec.ts:328:1 › a refused message offers Try again, which sends it once more
+[9/44] [firefox] › tests/canvas-chat-dock.spec.ts:345:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[10/44] [firefox] › tests/canvas-chat-dock.spec.ts:398:1 › the dock’s height, chat width and open state are remembered across a reload
+[11/44] [firefox] › tests/canvas-chat-dock.spec.ts:445:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[12/44] [firefox] › tests/canvas-chat-dock.spec.ts:486:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[13/44] [firefox] › tests/canvas-chat-dock.spec.ts:512:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[14/44] [firefox] › tests/canvas-chat-dock.spec.ts:535:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[15/44] [firefox] › tests/canvas-chat-dock.spec.ts:584:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[16/44] [firefox] › tests/new-step-rows.spec.ts:19:1 › the common triggers come first, and IF and Set open with a row to fill in
+[17/44] [firefox] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
+[18/44] [firefox] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
+[19/44] [firefox] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
+[20/44] [firefox] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
+[21/44] [firefox] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
+[22/44] [firefox] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
+[23/44] [webkit] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[24/44] [webkit] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[25/44] [webkit] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+[26/44] [webkit] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+  3) [webkit] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another 
+
+    Error: browserContext.grantPermissions: Unknown permission: clipboard-write
+
+      141 |
+      142 | test('the session chip copies the whole session id, and Reset session starts another', async ({ page, server }) => {
+    > 143 | 	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+          | 	                     ^
+      144 | 	const workflow = await createWorkflow(server.baseURL, chatWorkflowDocument('E2E Dock Session'));
+      145 | 	const runs = recordRuns(page, workflow.id);
+      146 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:143:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-webkit/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-webkit/attachments/kilasflow-server-log-6d26e87556e99abc12913ed9ec858a004c5f3103.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-webkit/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-webkit/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-webkit/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-the-sessi-baea2-eset-session-starts-another-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[27/44] [webkit] › tests/canvas-chat-dock.spec.ts:182:1 › a reload brings the conversation back in the same session, each workflow its own, until Reset session
+[28/44] [webkit] › tests/canvas-chat-dock.spec.ts:223:1 › the next person to sign in on the tab gets a chat of their own, and the first one theirs back
+[29/44] [webkit] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+[30/44] [webkit] › tests/canvas-chat-dock.spec.ts:328:1 › a refused message offers Try again, which sends it once more
+  4) [webkit] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply 
+
+    Error: browserContext.grantPermissions: Unknown permission: clipboard-write
+
+      265 |
+      266 | test('↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply', async ({ page, server }) => {
+    > 267 | 	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+          | 	                     ^
+      268 | 	const workflow = await createWorkflow(server.baseURL, chatWorkflowDocument('E2E Dock Actions'));
+      269 | 	const runs = recordRuns(page, workflow.id);
+      270 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:267:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-webkit/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-webkit/attachments/kilasflow-server-log-f2f1d0ffa4d1195cf5a71c66bb76d5a92170ad91.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-webkit/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-webkit/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-webkit/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-↑-recalls-b5355-message-Copy-copies-a-reply-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[31/44] [webkit] › tests/canvas-chat-dock.spec.ts:345:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[32/44] [webkit] › tests/canvas-chat-dock.spec.ts:398:1 › the dock’s height, chat width and open state are remembered across a reload
+[33/44] [webkit] › tests/canvas-chat-dock.spec.ts:445:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[34/44] [webkit] › tests/canvas-chat-dock.spec.ts:486:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[35/44] [webkit] › tests/canvas-chat-dock.spec.ts:512:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[36/44] [webkit] › tests/canvas-chat-dock.spec.ts:535:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[37/44] [webkit] › tests/canvas-chat-dock.spec.ts:584:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[38/44] [webkit] › tests/new-step-rows.spec.ts:19:1 › the common triggers come first, and IF and Set open with a row to fill in
+[39/44] [webkit] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
+[40/44] [webkit] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
+[41/44] [webkit] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
+[42/44] [webkit] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
+[43/44] [webkit] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
+[44/44] [webkit] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
+  4 failed
+    [firefox] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another 
+    [firefox] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply 
+    [webkit] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another 
+    [webkit] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply 
+  40 passed (2.4m)
