@@ -456,6 +456,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   folder in File ID stops. Move the ID.
 - [ ] **An HTML step that reads markup writes `<br>`** and `<img …>`, where it wrote `<br/>` and
   `<img …/>`.
+- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives. `/\p{L}+/u`
+  matched nothing, and `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **A date in UTC ends in `Z`** as text, `2026-09-19T08:36:41.792Z`, where it ended in `+00:00`. Look at
