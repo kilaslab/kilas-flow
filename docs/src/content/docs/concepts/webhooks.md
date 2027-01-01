@@ -310,9 +310,9 @@ The item has each value under its field's label:
 }
 ```
 
-- **Every value is text**, a number field's too: `{{ Number($json.Age) + 1 }}`.
-- **Several choices** give a list, one choice gives plain text.
-  `{{ [$json.Tags ?? []].flat() }}` is a list either way.
+- **Every value is text**, a number field's too, and one choice of several is text, where
+  two are a list. Turn on **Read answers by field type** to get a number from a number field
+  and always a list from checkboxes and a multiple-choice dropdown. A form from n8n has it on.
 - **A file** is in the item's [binary field](/guides/files/) named by `binaryKey`: the
   label, with `_` for anything but a letter from a to z, a digit or `_`. With **Several
   files** on, the value is always a list, and two or more files are `CV_0`, `CV_1`.
