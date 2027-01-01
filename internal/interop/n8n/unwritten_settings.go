@@ -193,6 +193,10 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case nodes.VectorStoreNodeType + " ids", nodes.VectorStoreNodeType + " queryVector", nodes.VectorStoreNodeType + " operation":
 		// The store works by its mode, or its mode's entry says what to do.
 		return true
+	case nodes.VectorStoreNodeType + " " + nodes.VectorResultsKey, nodes.VectorStorePGVectorNodeType + " " + nodes.VectorResultsKey,
+		nodes.VectorStoreQdrantNodeType + " " + nodes.VectorResultsKey, nodes.VectorStoreSupabaseNodeType + " " + nodes.VectorResultsKey:
+		// An item for each document is what n8n's stores give.
+		return text(field) == nodes.VectorResultsDocuments
 	case nodes.VectorStorePineconeNodeType + " toolName":
 		return text("mode") != nodes.VectorModeRetrieveAsTool
 	case nodes.DatastoreToolNodeType + " operation":

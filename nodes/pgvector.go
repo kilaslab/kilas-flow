@@ -798,6 +798,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Description: "How many matches a similarity search or retrieve-as-tool call returns.",
 			},
 			useRerankerProperty("Top K"),
+			vectorResultsProperty(),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
