@@ -3097,6 +3097,17 @@ func TestASubWorkflowTriggerImportsAsARootThatCompiles(t *testing.T) {
 			t.Errorf("a blocking issue for a workflow that is now fully mapped: %#v", issue)
 		}
 	}
+	// Fields given as an example are the same declaration.
+	byExample, _ := importOne(t, "n8n-nodes-base.executeWorkflowTrigger", 1.1,
+		`{"inputSource":"jsonExample","jsonExample":"{\"customerId\":\"a\",\"items\":[1],\"paid\":true}"}`)
+	want := map[string]any{"inputSource": "fields", "workflowInputs": map[string]any{"values": []any{
+		map[string]any{"name": "customerId", "type": "string"},
+		map[string]any{"name": "items", "type": "array"},
+		map[string]any{"name": "paid", "type": "boolean"},
+	}}}
+	if !reflect.DeepEqual(byExample.Parameters, want) {
+		t.Errorf("parameters = %#v, want the example's fields", byExample.Parameters)
+	}
 	// The compiler admits it as a root: a node with no inputs that produces
 	// items is a trigger, so nothing had to learn this type's name.
 	document := result.Document
@@ -4165,6 +4176,20 @@ func TestImportReportsAgentBatchingAsDropped(t *testing.T) {
 	}
 	if !reported {
 		t.Errorf("options.batching was not reported as dropped: %#v", result.Unsupported)
+	}
+
+	// So is any other option the agent does not read, and batching of two chains.
+	for nodeType, options := range map[string]string{
+		"agent":            `{"maxTokensFromMemory":300}`,
+		"textClassifier":   `{"batching":{"batchSize":2}}`,
+		"chainRetrievalQa": `{"batching":{"batchSize":2}}`,
+	} {
+		_, result := importOne(t, "@n8n/n8n-nodes-langchain."+nodeType, 1.1, `{"options":`+options+`}`)
+		if !slices.ContainsFunc(result.Unsupported, func(issue n8n.ImportIssue) bool {
+			return issue.Severity == n8n.SeverityDropped && strings.HasPrefix(issue.Field, "options.")
+		}) {
+			t.Errorf("%s: %s was not reported: %#v", nodeType, options, result.Unsupported)
+		}
 	}
 }
 

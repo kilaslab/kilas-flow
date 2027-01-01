@@ -3937,13 +3937,44 @@ func executeWorkflowTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		} else {
 			parameters["inputSource"] = "passthrough"
 		}
+	case "jsonExample":
+		// The example's keys are the fields, which the caller's form lists and a
+		// model is offered as the tool's arguments.
+		parameters["inputSource"] = "passthrough"
+		if fields := fieldsOfExample(stringParameter(node.Parameters, "jsonExample")); len(fields) > 0 {
+			parameters["inputSource"] = "fields"
+			parameters["workflowInputs"] = map[string]any{"values": fields}
+		}
 	default:
-		// n8n's passthrough, and its jsonExample mode, both mean "take what the
-		// caller sends". The example itself is documentation for n8n's editor
-		// and has no run-time meaning to carry.
 		parameters["inputSource"] = "passthrough"
 	}
 	return parameters, nil
+}
+
+// fieldsOfExample declares one field for each key of a JSON example.
+func fieldsOfExample(example string) []any {
+	var object map[string]any
+	if json.Unmarshal([]byte(example), &object) != nil {
+		return nil
+	}
+	fields := make([]any, 0, len(object))
+	for _, name := range sortedKeys(object) {
+		kind := "any"
+		switch object[name].(type) {
+		case string:
+			kind = "string"
+		case float64:
+			kind = "number"
+		case bool:
+			kind = "boolean"
+		case []any:
+			kind = "array"
+		case map[string]any:
+			kind = "object"
+		}
+		fields = append(fields, map[string]any{"name": name, "type": kind})
+	}
+	return fields
 }
 
 // declaredFieldCount counts the entries of an n8n `{values: [{name, type}]}`
@@ -7515,6 +7546,10 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 				"The batching options were dropped and items run in order.",
 		})
 	}
+	issues = reportUnconsumedOptions(options, map[string]bool{
+		"systemMessage": true, "maxIterations": true, "returnIntermediateSteps": true, "passthroughBinaryImages": true,
+		"enableStreaming": true, "humanMessage": true, "forceToolCallOnFirstIteration": true, "batching": true,
+	}, issues)
 
 	// Reported rather than ignored: an agent that silently stops parsing its
 	// output still answers — it just answers differently from the workflow
@@ -10792,6 +10827,10 @@ func textClassifierToKilas(node Node) (map[string]any, []Unsupported) {
 						"repairable answer is repaired rather than failing the run",
 				})
 			}
+			// multiClass is refuseMultiClassClassification's.
+			issues = reportUnconsumedOptions(collection, map[string]bool{
+				"systemPromptTemplate": true, "fallback": true, "enableAutoFixing": true, "multiClass": true,
+			}, issues)
 		}
 		if len(carried) > 0 {
 			converted["options"] = carried
@@ -10873,6 +10912,7 @@ func chainRetrievalQaToKilas(node Node) (map[string]any, []Unsupported) {
 			if len(carried) > 0 {
 				converted["options"] = carried
 			}
+			issues = reportUnconsumedOptions(collection, map[string]bool{"systemPromptTemplate": true}, issues)
 		}
 	}
 	return converted, issues
