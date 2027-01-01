@@ -607,6 +607,9 @@ func scheduleTrigger() node.Definition {
 			{
 				Key: "rule", Label: "Trigger rules", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add interval"},
+				// A schedule without a rule can't be switched on, so a new one has the
+				// most common, every day, to change.
+				Initial: map[string]any{"interval": []any{map[string]any{"field": scheduler.FieldDays}}},
 				Description: "When this workflow runs. Several intervals may be added: \"every weekday at 09:00\" " +
 					"and \"the 1st of the month at 06:00\" are two rules on one trigger, not two triggers. " +
 					"Times are read in the workflow's timezone, or the server's default when it has none.",
@@ -846,11 +849,8 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 			VisibleWhen: shownFor(scheduler.FieldDays),
 		},
 		{
-			// Stated here because the schedule is a cron, which cannot leave weeks
-			// out: only the report of an import said so (see Interval.Anchoring).
 			Key: "weeksInterval", Label: "Weeks between triggers", Kind: node.PropertyNumber, Default: 1,
-			Description: "With 2 or more it still starts every week on these days. To leave out every other week, add an IF after it " +
-				"that checks {{ Number($now.toFormat('W')) % 2 }}, which is 0 in even weeks.",
+			Description: "Counted from the week of the first run, which is on the next of these days after you publish. Weeks begin on Sunday.",
 			VisibleWhen: shownFor(scheduler.FieldWeeks),
 		},
 		{

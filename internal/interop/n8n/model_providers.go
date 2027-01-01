@@ -7,6 +7,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // The chat and embeddings models whose providers this server reaches through
@@ -146,6 +147,9 @@ func azureOpenAIModelToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			if value, ok := numberParameter(stored, key); ok {
 				options[key] = value
 			}
+		}
+		if stored[nodes.ModelOptionResponseFormat] == nodes.ModelFormatJSON {
+			options[nodes.ModelOptionResponseFormat] = nodes.ModelFormatJSON
 		}
 	}
 	parameters["options"] = options

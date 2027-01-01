@@ -25,6 +25,7 @@
 		ref = $bindable(null),
 		fileName = null,
 		onchange,
+		multiple = false,
 		disabled = false,
 		describedby,
 		class: className,
@@ -37,6 +38,8 @@
 		/** The chosen file's name, as the caller keeps it; null for none. */
 		fileName?: string | null;
 		onchange?: (event: Event & { currentTarget: HTMLInputElement }) => void;
+		/** Whether several files can be chosen. */
+		multiple?: boolean;
 		disabled?: boolean;
 		describedby?: string;
 		class?: string;
@@ -79,6 +82,7 @@
 		bind:this={ref}
 		type="file"
 		{accept}
+		{multiple}
 		{disabled}
 		aria-describedby={[`${id}-chosen`, describedby].filter(Boolean).join(' ')}
 		class="focus-delegate sr-only"

@@ -122,6 +122,7 @@ func (service *Service) EnableInline(options InlineOptions) error {
 	inline.recorder.refused = service.failRefused
 	service.inline, service.places = inline, newFastSlots(options.Concurrency)
 	service.places.maxOut = service.waitingRuns
+	service.places.longerLine(longestWait, service.lifecycle.drainBegun())
 	return nil
 }
 
@@ -186,11 +187,13 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !ok {
 		return nil, ErrStopping
 	}
-	wait := inline.options.Wait
+	// Where its turn is near, a request may wait for longer than it may take to be
+	// accepted: that is how long the database has.
+	line, wait := context.WithoutCancel(ctx), inline.options.Wait
 	if accepted {
-		wait = 0
+		line, wait = ctx, 0
 	}
-	if err := service.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	if err := service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
@@ -340,6 +343,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 // work executes the run and hands its outcome over to be written.
 func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, place *runPlace, release func()) {
 	defer release()
+	growStack(0)
 	ctx = place.with(ctx)
 	service := run.service
 	defer service.unwritten.handedOver(run.FastRun)
@@ -385,6 +389,15 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 	}()
 	result, runErr = run.execute(runCtx, version, resume)
 	returned = true
+}
+
+// growStack gives a new goroutine the stack that a run takes, while there is hardly
+// anything on the one it has. Otherwise it grows step by step, and is copied each time.
+//
+//go:noinline
+func growStack(at int) byte {
+	var room [16 << 10]byte
+	return room[at]
 }
 
 // fail settles the run's row when its outcome cannot be written there. Left

@@ -37,9 +37,98 @@ func FormatInstructions(schema map[string]any) string {
 	if err != nil {
 		return "Reply with a single JSON object, and nothing else."
 	}
-	return "Reply with a single JSON object that matches this JSON Schema exactly. " +
+	kind := "object"
+	if schema["type"] == "array" {
+		// Asked for an object, a model puts the list in one.
+		kind = "array"
+	}
+	return "Reply with a single JSON " + kind + " that matches this JSON Schema exactly. " +
 		"Use every required property, use no property the schema does not declare, " +
-		"and write no prose and no code fences around the object.\n" + string(encoded)
+		"and write no prose and no code fences around the " + kind + ".\n" + string(encoded)
+}
+
+// wrappedOutputKey is the one argument of the format tool when the answer's own
+// schema cannot be a tool's parameters.
+const wrappedOutputKey = "output"
+
+// toolPropertyName is what a provider takes as the name of a tool's argument:
+// Anthropic refuses the whole request over any other.
+var toolPropertyName = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
+
+// formatToolParameters is an output schema as the format tool's parameters.
+//
+// Every provider takes an object there and nothing else: OpenAI refuses the
+// request over a list, or over an object that is one of several. Such a schema
+// goes one level down, as the tool's only argument.
+func formatToolParameters(schema map[string]any) map[string]any {
+	if isToolSchema(schema) {
+		return schema
+	}
+	parameters := map[string]any{
+		"type": "object", "properties": map[string]any{wrappedOutputKey: schema}, "required": []string{wrappedOutputKey},
+	}
+	for _, keyword := range []string{"$defs", "definitions"} {
+		// A $ref counts from the top of the document.
+		if shared, present := schema[keyword]; present {
+			parameters[keyword] = shared
+		}
+	}
+	return parameters
+}
+
+// isToolSchema reports whether a schema can be a tool's parameters as it is.
+func isToolSchema(schema map[string]any) bool {
+	if schema["type"] != "object" {
+		return false
+	}
+	for _, keyword := range []string{"anyOf", "oneOf", "allOf", "enum", "not"} {
+		if _, present := schema[keyword]; present {
+			return false
+		}
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	for name := range properties {
+		if !toolPropertyName.MatchString(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// wrappedOutput is the answer in the format tool's one argument, when that is how
+// the tool asked for it. It comes before the check of the whole: a schema without
+// required properties takes the wrapper for an answer too, and the next step
+// would find the fields one level down.
+func wrappedOutput(schema map[string]any, value any) (any, bool) {
+	object, isObject := value.(map[string]any)
+	inner, present := object[wrappedOutputKey]
+	if !isObject || !present || len(object) != 1 || isToolSchema(schema) {
+		return nil, false
+	}
+	return inner, ValidateValue(schema, inner, "output") == nil
+}
+
+// validOutput checks an answer against its schema and returns it. An answer
+// that is right but sits alone under "output" is taken out of it: that is how
+// the format tool may ask for it, and how n8n's parser words its schema, so a
+// prompt written there asks for it too.
+func validOutput(schema map[string]any, value any) (any, error) {
+	err := ValidateValue(schema, value, "output")
+	if err == nil {
+		return value, nil
+	}
+	if object, isObject := value.(map[string]any); isObject && len(object) == 1 {
+		if inner, present := object[wrappedOutputKey]; present {
+			innerErr := ValidateValue(schema, inner, "output")
+			if innerErr == nil {
+				return inner, nil
+			}
+			if properties, _ := schema["properties"].(map[string]any); properties[wrappedOutputKey] == nil {
+				err = innerErr
+			}
+		}
+	}
+	return nil, err
 }
 
 // Output parser parameter keys, shared by the node definition, its
@@ -436,9 +525,8 @@ func inferJSONSchema(example any) map[string]any {
 	case bool:
 		return map[string]any{"type": "boolean"}
 	case float64:
-		if typed == float64(int64(typed)) {
-			return map[string]any{"type": "integer"}
-		}
+		// A whole number in an example says that a number belongs there, not that
+		// 10.5 would be wrong.
 		return map[string]any{"type": "number"}
 	case nil:
 		return map[string]any{"type": "null"}
@@ -461,7 +549,8 @@ func ParseAndValidateOutput(schema map[string]any, raw string) (any, error) {
 		}
 		value = fenced
 	}
-	if err := ValidateValue(schema, value, "output"); err != nil {
+	value, err := validOutput(schema, value)
+	if err != nil {
 		return nil, fmt.Errorf("%w; raw output: %s", err, raw)
 	}
 	return value, nil

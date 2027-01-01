@@ -18,6 +18,19 @@ var ErrRefused = fmt.Errorf("statement refused")
 // which is reachable through a credential field — so agreeing with both is the
 // only answer that does not depend on guessing right.
 func Check(dialect Dialect, text string) error {
+	// Only that nothing is wrong is remembered. What is wrong is worth reading anew.
+	var refusal error
+	asked := question{about: dialect.name, known: knownEscapes{dialect.backslashMayEscape, dialect.backslashAlwaysEscapes}, text: text}
+	if answers.of(asked, func() bool { refusal = read(dialect, text); return refusal == nil }) {
+		return nil
+	}
+	if refusal == nil {
+		refusal = read(dialect, text)
+	}
+	return refusal
+}
+
+func read(dialect Dialect, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return fmt.Errorf("%w: there is no statement to run", ErrRefused)
 	}
@@ -54,9 +67,10 @@ func check(dialect Dialect, text string, backslashEscapes bool) error {
 	if len(statements) > 1 {
 		// The count is the finding, and the message says so plainly: this is
 		// the shape an injected semicolon takes, and a user who genuinely
-		// wanted two statements has the transaction operation for it.
+		// wanted two has the transaction operation where the node has one, and
+		// a step for each where it does not.
 		return fmt.Errorf("%w: this is %d statements and only one may be sent; "+
-			"use the transaction operation to run several, and bind values with parameters "+
+			"give each a step of its own, or use the transaction operation where the node has one, and bind values with parameters "+
 			"rather than writing them into the text", ErrRefused, len(statements))
 	}
 	return admit(dialect, statements[0])

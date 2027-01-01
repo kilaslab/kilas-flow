@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -201,6 +202,10 @@ func toolFormDefinition(base node.Definition, form toolForm) node.Definition {
 	definition.Webhook = nil
 	definition.LifecycleID = ""
 	definition.Validate = validateToolForm(form, base.Validate)
+	// A model that hears "nothing" has an answer, before 0.2.0 and after.
+	definition.SharedSettings = slices.DeleteFunc(definition.SharedSettings, func(setting node.PropertyDefinition) bool {
+		return setting.Key == workflow.OldResultsSetting
+	})
 	return definition
 }
 
@@ -571,13 +576,42 @@ func (tool *formTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 	return httpToolObservation(output[0])
 }
 
-// bindToolsToItem hands each tool form the agent's current input item, the
-// way n8n resolves a sub-node's `$json` against its root node's input: an
-// expression in the tool reads the item the agent is answering, and `$('Name')`
-// pairs through that item's lineage. Other tools are returned as they are.
+// bindToolsToItem hands each tool the agent's current input item, the way n8n
+// resolves a sub-node's `$json` against its root node's input: an expression in
+// a tool form reads the item the agent is answering, and `$('Name').item`
+// pairs through that item's lineage in every tool. What `$json` is in the
+// other tools is toolCallItem's to say. A tool without expressions is returned
+// as it is.
 func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 	bound := make([]ai.Tool, len(tools))
 	for position, tool := range tools {
+		switch typed := tool.(type) {
+		case *httpRequestTool:
+			copied := *typed
+			copied.item = item
+			bound[position] = &copied
+			continue
+		case *workflowTool:
+			copied := *typed
+			copied.item, copied.itemIndex = item, index
+			bound[position] = &copied
+			continue
+		case *calculatorTool:
+			copied := *typed
+			copied.item, copied.itemIndex = item, index
+			bound[position] = &copied
+			continue
+		case *codeTool:
+			copied := *typed
+			copied.item = item
+			bound[position] = &copied
+			continue
+		case *datastoreTool:
+			copied := *typed
+			copied.item = item
+			bound[position] = &copied
+			continue
+		}
 		if form, isForm := tool.(*formTool); isForm {
 			copied := *form
 			copied.item = item

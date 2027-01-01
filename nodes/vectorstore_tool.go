@@ -296,6 +296,7 @@ func (tool *vectorStoreAnswerTool) Invoke(ctx context.Context, arguments json.Ra
 		MaxRetries:       model.maxRetries,
 		Timeout:          model.timeout,
 		ReasoningEffort:  model.reasoningEffort,
+		ResponseFormat:   model.responseFormat,
 	})
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)

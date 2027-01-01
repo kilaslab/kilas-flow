@@ -118,7 +118,7 @@ folder session's folder. [Embed sessions](/guides/embed-sessions/) has the rest.
 ## Operations
 
 <!-- generated:api-operations -->
-The document a server serves holds 125 operations, all under `/api/v1`.
+The document a server serves holds 128 operations, all under `/api/v1`.
 <!-- /generated:api-operations -->
 
 These are the operations around workflows. The [reference](/reference/api/) has all of them, with [data
@@ -300,6 +300,7 @@ Embed sessions and keys bound to one workflow are refused. See [Tools for your A
 | Method | Path | Operation id |
 | --- | --- | --- |
 | POST | `/workflows/import` | `import-workflow` |
+| POST | `/workflows/import-all` | `import-workflows` |
 | POST | `/workflows/convert` | `convert-workflow-fragment` |
 | GET | `/workflows/{id}/export` | `export-workflow` |
 
@@ -317,6 +318,8 @@ Embed sessions and keys bound to one workflow are refused. See [Tools for your A
 | --- | --- | --- |
 | GET | `/health` | `get-health` |
 | GET | `/ready` | `get-ready` |
+| GET | `/updates` | `get-updates` |
+| POST | `/updates/check` | `check-updates` |
 
 ## If you change the API
 

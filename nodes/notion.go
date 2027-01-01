@@ -300,14 +300,16 @@ func notionNode() node.Definition {
 		},
 		notionLocator("blockId", "Block", "The block or page whose children are read or added to: its ID, or a link to it (a link to a block names it after the #).", notionShown(blocks)),
 		notionLocator("databaseId", "Database", "The database: its ID, a link to it, or the ID of one of its data sources.",
-			node.Visibility{Show: []node.Condition{
-				{Key: "resource", Values: []any{NotionResourceDatabase, NotionResourceDatabasePage}},
-				{Key: "operation", Values: []any{NotionOperationGet, NotionOperationCreate, NotionOperationGetAll}},
+			// A page of a database is read by its own ID.
+			node.Visibility{ShowAny: [][]node.Condition{
+				{{Key: "resource", Values: []any{NotionResourceDatabase}}, {Key: "operation", Values: []any{NotionOperationGet}}},
+				{{Key: "resource", Values: []any{NotionResourceDatabasePage}}, {Key: "operation", Values: []any{NotionOperationCreate, NotionOperationGetAll}}},
 			}}),
 		notionLocator("pageId", "Page", "The page: its ID or a link to it. For Page Create, the parent page the new page goes under.",
-			node.Visibility{Show: []node.Condition{
-				{Key: "resource", Values: []any{NotionResourceDatabasePage, NotionResourcePage}},
-				{Key: "operation", Values: []any{NotionOperationGet, NotionOperationUpdate, NotionOperationCreate, NotionOperationArchive}},
+			// A new page of a database goes into the database, under no page.
+			node.Visibility{ShowAny: [][]node.Condition{
+				{{Key: "resource", Values: []any{NotionResourceDatabasePage}}, {Key: "operation", Values: []any{NotionOperationGet, NotionOperationUpdate}}},
+				{{Key: "resource", Values: []any{NotionResourcePage}}, {Key: "operation", Values: []any{NotionOperationGet, NotionOperationCreate, NotionOperationArchive}}},
 			}}),
 		{
 			Key: "title", Label: "Title", Kind: node.PropertyString, Default: "",
@@ -324,6 +326,15 @@ func notionNode() node.Definition {
 			Description: "Output each page as its ID, name, URL and plain property values (property_<name>), instead of Notion's whole answer.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{
 				{Key: "resource", Values: []any{NotionResourceDatabase, NotionResourceDatabasePage, NotionResourcePage}},
+			}},
+		},
+		{
+			Key: "propertyValues", Label: "Property values", Kind: node.PropertyOptions, Default: "plain",
+			Options: []node.PropertyOption{{Label: "Plain", Value: "plain"}, {Label: "With details", Value: notionValuesDetailed}},
+			Description: "How dates and people come. Plain: a date is its start, or start and end when it has both, and a person is their ID. " +
+				"With details: a date is always start, end and time_zone, a person is their email address, and Created by is a name.",
+			DisplayOptions: node.Visibility{Show: []node.Condition{
+				{Key: "resource", Values: []any{NotionResourceDatabasePage, NotionResourcePage}}, {Key: "simple", Values: []any{true}},
 			}},
 		},
 		notionPropertiesUi(),

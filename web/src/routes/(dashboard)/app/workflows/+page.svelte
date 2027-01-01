@@ -49,6 +49,7 @@
 		type WorkflowActiveFilter,
 		type WorkflowSort
 	} from '#lib/dashboard/workflow-list.js';
+	import { inAnyOrder } from '#lib/dashboard/bulk-activate.js';
 	import { deleteEach } from '#lib/dashboard/bulk-delete.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
@@ -404,19 +405,21 @@
 		bulkError = null;
 		try {
 			const count = selected.size;
-			for (const id of selected) {
+			await inAnyOrder([...selected], async (id) => {
 				forgetWorkflow(queryClient, id);
 				const response = active ? await activateWorkflow(id) : await deactivateWorkflow(id);
 				if (response.status !== 200) throw new Error(
 					active ? m.workflows_unexpected_bulk_activate() : m.workflows_unexpected_bulk_deactivate()
 				);
-			}
+			});
 			clearSelection();
 			await loadWorkflows();
 			if (active) toast.success(count === 1 ? m.workflows_bulk_activated_one_toast() : m.workflows_bulk_activated_toast({ count }));
 			else toast.success(count === 1 ? m.workflows_bulk_deactivated_one_toast() : m.workflows_bulk_deactivated_toast({ count }));
 		} catch (error) {
 			bulkError = message(error);
+			// Some may have changed before it stopped.
+			void loadWorkflows();
 		} finally {
 			bulkBusy = false;
 		}

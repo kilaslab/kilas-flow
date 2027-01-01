@@ -52,8 +52,8 @@
 
 	$effect(() => () => clearTimeout(resetTimer));
 
-	function webhookNodeName(nodeID: string): string {
-		return nodeNames?.get(nodeID) ?? nodeID;
+	function webhookNodeName(webhook: WebhookRouteResource): string {
+		return nodeNames?.get(webhook.nodeId) ?? webhook.nodeName ?? webhook.nodeId;
 	}
 
 	async function copyURL(url: string) {
@@ -102,7 +102,7 @@
 					{#each webhooks as webhook (`${webhook.nodeId}-${webhook.url}`)}
 						<li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
 							<span class="min-w-0 flex-1 basis-40">
-								<span class="block truncate text-xs font-medium">{webhookNodeName(webhook.nodeId)}</span>
+								<span class="block truncate text-xs font-medium">{webhookNodeName(webhook)}</span>
 								<span class="block truncate font-mono text-2xs text-muted-foreground">{webhook.method} · {webhook.path}</span>
 							</span>
 							<code class="min-w-0 flex-1 basis-56 truncate font-mono text-2xs text-foreground select-all">{webhook.url}</code>
@@ -111,7 +111,7 @@
 								variant="outline"
 								class="shrink-0 px-2 text-2xs"
 								onclick={() => void copyURL(webhook.url)}
-								aria-label={m.workflows_copy_webhook_url_for({ name: webhookNodeName(webhook.nodeId) })}
+								aria-label={m.workflows_copy_webhook_url_for({ name: webhookNodeName(webhook) })}
 							>
 								{#if copiedURL === webhook.url && !copyFailed}
 									<Check aria-hidden="true" class="size-3.5" />{m.workflows_copied()}

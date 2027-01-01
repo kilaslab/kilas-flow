@@ -179,11 +179,13 @@ func postgresV2Node() node.Definition {
 				Kind: node.PropertyNumber, Default: 30,
 			},
 			{Key: "maxRows", Label: "Maximum rows", Kind: node.PropertyNumber, Default: 10000},
+			sqlJSONColumnsProperty("How json, jsonb and array columns come. As text: as the database writes them. " +
+				"As values: objects and lists, so {{ $json.meta.city }} reads inside one."),
 			sqlSortCollection(),
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
 		ExecutorID:     PostgresV2ExecutorID,
 		Validate:       validatePostgresV2Configuration,
 	}
@@ -363,6 +365,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			continue
 		}
 		options := readSQLOptions(parameters["options"])
+		options.JSONValues = parameters["jsonColumns"] == SQLJSONColumnsValues
 		if index == 0 {
 			batching = options
 			limits, clamped = executor.ceiling.Apply(sqlnode.Limits{
@@ -435,12 +438,14 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	}
 
 	out := make([]workflow.Item, 0, len(statements))
+	// Another operation without a row did its work, and the next step goes on.
+	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.KeepsOldResults(ir.Settings)
 	cutAt := 0 // the rows read of a result that had more
 	answered := func(result sqlnode.Result) {
 		if result.Truncated {
 			cutAt = len(result.Rows)
 		}
-		out = appendResultItems(out, result, batching)
+		out = appendResultItems(out, result, batching, endsBranch)
 	}
 	failed := func(index int, cause error) workflow.Item {
 		// The failure takes the failing item's place, so the output still
@@ -545,11 +550,11 @@ func runStatement(ctx context.Context, connection *sqlnode.Connection, statement
 }
 
 // appendResultItems turns one statement's outcome into items.
-func appendResultItems(out []workflow.Item, result sqlnode.Result, options sqlOptions) []workflow.Item {
+func appendResultItems(out []workflow.Item, result sqlnode.Result, options sqlOptions, noRowsNoItem bool) []workflow.Item {
 	for _, row := range result.Rows {
 		out = append(out, workflow.Item{JSON: shapeRow(row, result.ColumnTypes, options)})
 	}
-	if len(result.Rows) > 0 {
+	if len(result.Rows) > 0 || noRowsNoItem {
 		return out
 	}
 	summary := map[string]any{"rowsAffected": float64(result.RowsAffected)}

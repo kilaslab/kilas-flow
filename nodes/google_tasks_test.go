@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -120,6 +121,46 @@ func TestGoogleTasksDueDateKeepsTheDayItWasWrittenOn(t *testing.T) {
 	}
 }
 
+// Google keeps a due date as midnight UTC of its day, so "due on the 5th" has to
+// find the tasks of the 5th on either side of Greenwich.
+func TestGoogleTasksFiltersDueDatesByTheDayAsWritten(t *testing.T) {
+	for _, zone := range []string{"America/New_York", "UTC", "Asia/Jakarta", "Pacific/Auckland"} {
+		fake := newFakeTasks(t)
+		fake.on("GET /tasks/v1/lists/@default/tasks", pagedTasks(1))
+		if _, err := runTasks(t, fake, zone, map[string]any{
+			"operation": "getAll", "task": "@default", "additionalFields": map[string]any{"dueMin": "2027-01-05", "dueMax": "2027-01-06T00:00:00"},
+		}); err != nil {
+			t.Fatalf("%s: %v", zone, err)
+		}
+		from, fromErr := time.Parse(time.RFC3339, fake.recorded()[0].Query.Get("dueMin"))
+		to, toErr := time.Parse(time.RFC3339, fake.recorded()[0].Query.Get("dueMax"))
+		if fromErr != nil || toErr != nil {
+			t.Fatalf("%s: query = %v", zone, fake.recorded()[0].Query)
+		}
+		for day, want := range map[int]bool{4: false, 5: true, 6: false} {
+			due := time.Date(2027, 1, day, 0, 0, 0, 0, time.UTC)
+			if got := due.After(from) && due.Before(to); got != want {
+				t.Errorf("%s: a task due on the %dth is listed: %v, want %v (%s to %s)", zone, day, got, want, from, to)
+			}
+		}
+	}
+}
+
+// A schedule that runs at six in the morning in Jakarta asks for what is due from
+// {{ $now }} on, and that is still yesterday in UTC.
+func TestGoogleTasksTakesADueBoundWithATimeAsTheMoment(t *testing.T) {
+	fake := newFakeTasks(t)
+	fake.on("GET /tasks/v1/lists/@default/tasks", pagedTasks(1))
+	if _, err := runTasks(t, fake, "Asia/Jakarta", map[string]any{
+		"operation": "getAll", "task": "@default", "additionalFields": map[string]any{"dueMin": "2027-01-05T06:00:00"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := fake.recorded()[0].Query.Get("dueMin"); got != "2027-01-05T06:00:00+07:00" {
+		t.Errorf("dueMin = %s, want the moment", got)
+	}
+}
+
 func TestGoogleTasksGetReadsTheTaskByID(t *testing.T) {
 	fake := newFakeTasks(t)
 	fake.on("GET /tasks/v1/lists/list-1/tasks/t 1", func(fakeGoogleCall) (int, any) {
@@ -192,8 +233,50 @@ func TestGoogleTasksGetManyPagesUpToTheLimit(t *testing.T) {
 		if got("showCompleted") != "false" || got("showHidden") != "true" || got("showDeleted") != "false" {
 			t.Errorf("flags = %v, want showCompleted=false showHidden=true showDeleted=false on every page", query)
 		}
-		if got("dueMin") != "2027-01-01T00:00:00+07:00" || got("updatedMin") != "2026-12-01T08:00:00Z" {
+		if got("dueMin") != "2026-12-31T23:59:59Z" || got("updatedMin") != "2026-12-01T08:00:00Z" {
 			t.Errorf("bounds = %s / %s", got("dueMin"), got("updatedMin"))
+		}
+	}
+}
+
+// A limit that an expression works out to nothing gave fifty results, or twenty
+// tasks. Typed into a saved node it still is the default.
+func TestAGoogleGetManyRefusesALimitThatIsNone(t *testing.T) {
+	gmail := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{"resultSizeEstimate":0}`})
+	lists := map[string]func(parameters map[string]any) error{
+		"Gmail": func(parameters map[string]any) error {
+			_, err := gmail.try(parameters, workflow.Item{}, nil)
+			return err
+		},
+		"Calendar": func(parameters map[string]any) error {
+			fake := newFakeCalendar(t)
+			fake.on("GET /calendar/v3/calendars/primary/events", func(fakeGoogleCall) (int, any) { return http.StatusOK, map[string]any{} })
+			parameters["calendar"] = "primary"
+			_, err := runCalendar(t, fake, "", parameters)
+			return err
+		},
+		"Tasks": func(parameters map[string]any) error {
+			fake := newFakeTasks(t)
+			fake.on("GET /tasks/v1/lists/@default/tasks", pagedTasks(1))
+			parameters["task"] = "@default"
+			_, err := runTasks(t, fake, "", parameters)
+			return err
+		},
+	}
+	worked := func(text string) any { return map[string]any{"mode": "expression", "value": "{{ " + text + " }}"} }
+	for name, list := range lists {
+		for _, test := range []struct {
+			limit, returnAll any
+			refused          bool
+		}{
+			{worked("0"), nil, true}, {worked("-1"), nil, true}, {worked("'many'"), nil, true}, {worked("0"), true, false},
+			{worked("null"), nil, false}, {worked("5"), nil, false}, {worked("'5'"), nil, false}, {worked("$json.none"), nil, false},
+			{0.0, nil, false}, {-1.0, nil, false}, {nil, nil, false}, {"", nil, false}, {5.0, nil, false},
+		} {
+			err := list(map[string]any{"operation": "getAll", "limit": test.limit, "returnAll": test.returnAll})
+			if refused := err != nil && strings.Contains(err.Error(), "Limit must be"); refused != test.refused || (err != nil) != refused {
+				t.Errorf("%s, limit %#v, return all %v: error %v, want it refused %v", name, test.limit, test.returnAll, err, test.refused)
+			}
 		}
 	}
 }

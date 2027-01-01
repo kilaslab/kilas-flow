@@ -58,7 +58,9 @@ import type {
 	GetUsageParams,
 	HealthOutputBody,
 	ImportedWorkflowResource,
+	ImportAllResource,
 	ImportWorkflowInputBody,
+	ImportWorkflowsInputBody,
 	IncrementRowsInputBody,
 	IncrementRowsOutputBody,
 	InsertDatastoreRow201,
@@ -82,6 +84,7 @@ import type {
 	ToolListResource,
 	ToolResource,
 	ReadyOutputBody,
+	UpdatesOutputBody,
 	RowCountOutputBody,
 	RowListOutputBody,
 	ScheduleBody,
@@ -1648,6 +1651,18 @@ export class KilasFlowClient {
 	}
 
 	/**
+	 * Imports every workflow of one or more n8n export files in one go, as
+	 * drafts, with the calls between them connected.
+	 *
+	 * A workflow that can't be imported is listed with its reason and the others
+	 * are imported all the same, so check `failed` and `workflows`, which comes in
+	 * the order they need attention. With `preview` nothing is saved.
+	 */
+	importWorkflows(input: ImportWorkflowsInputBody, signal?: AbortSignal): Promise<ImportAllResource> {
+		return this.#transport.request('POST', '/workflows/import-all', { body: input, signal });
+	}
+
+	/**
 	 * Translates n8n JSON — nodes copied from an n8n canvas, or a whole export —
 	 * into KilasFlow nodes and connections, with the same translator
 	 * `importWorkflow` uses, and saves nothing.
@@ -1680,6 +1695,20 @@ export class KilasFlowClient {
 	/** Readiness: the instance can serve requests, including database reachability. */
 	getReady(signal?: AbortSignal): Promise<ReadyOutputBody> {
 		return this.#transport.request('GET', '/ready', { signal });
+	}
+
+	/**
+	 * The newest version the server knows of, and the published security faults of
+	 * the one that runs. Asks nobody. Only for the server's own workspace and the
+	 * operator.
+	 */
+	getUpdates(signal?: AbortSignal): Promise<UpdatesOutputBody> {
+		return this.#transport.request('GET', '/updates', { signal });
+	}
+
+	/** Has the server ask GitHub for a newer version and for security faults now. */
+	checkUpdates(signal?: AbortSignal): Promise<UpdatesOutputBody> {
+		return this.#transport.request('POST', '/updates/check', { signal });
 	}
 
 	// --- Datastores ----------------------------------------------------------

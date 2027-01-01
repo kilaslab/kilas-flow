@@ -295,8 +295,11 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 // claim queues what one claim takes, and reports whether a tenant may have more due.
 func (service *Service) claim(ctx context.Context) (queued int, more bool, err error) {
 	due, err := service.schedules.ClaimDue(ctx, service.clock.Now(), Next)
-	if err != nil {
+	if err != nil && len(due) == 0 {
 		return 0, false, err
+	}
+	if err != nil {
+		service.logger.Error("schedules that could not be counted on", "error", err)
 	}
 	ofTenant := map[string]int{}
 	for _, item := range due {

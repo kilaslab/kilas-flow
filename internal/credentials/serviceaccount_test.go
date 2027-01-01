@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -204,6 +205,51 @@ func TestAServiceAccountKeyIsReadInEveryFormItIsPastedIn(t *testing.T) {
 			t.Fatalf("ParseServiceAccount() = %q, %v; want the file's client_email", key.Email(), err)
 		}
 	})
+}
+
+// The JSON key file names its account, so it is all a person has to paste: the
+// address is filled in from it, and asked for only when the key comes alone.
+func TestAWholeJSONKeyFileIsEnoughForAServiceAccount(t *testing.T) {
+	t.Parallel()
+	private, _ := serviceAccountKeys(t)
+	file, err := json.Marshal(map[string]string{
+		"type": "service_account", "private_key": pkcs8PEM(t, private), "client_email": "sheets@example.iam.gserviceaccount.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]string{credentials.ServiceAccountKeyField: string(file)}
+	credentials.Complete(credentials.GoogleServiceAccountType, fields)
+	if err := credentials.Validate(credentials.GoogleServiceAccountType, fields); err != nil {
+		t.Fatalf("Validate() of a whole key file = %v", err)
+	}
+	if got := fields[credentials.ServiceAccountEmailField]; got != "sheets@example.iam.gserviceaccount.com" {
+		t.Errorf("email = %q, want the file's client_email", got)
+	}
+	if key, err := credentials.ParseServiceAccount(fields); err != nil || key.Email() != "sheets@example.iam.gserviceaccount.com" {
+		t.Errorf("ParseServiceAccount() = %q, %v", key.Email(), err)
+	}
+
+	typed := map[string]string{credentials.ServiceAccountEmailField: "other@example.iam.gserviceaccount.com", credentials.ServiceAccountKeyField: string(file)}
+	credentials.Complete(credentials.GoogleServiceAccountType, typed)
+	if got := typed[credentials.ServiceAccountEmailField]; got != "other@example.iam.gserviceaccount.com" {
+		t.Errorf("a typed email was replaced by %q", got)
+	}
+
+	for name, test := range map[string]struct{ key, location, says string }{
+		"a key on its own":         {pkcs8PEM(t, private), "fields.email", "Service account email is required"},
+		"a file without the email": {`{"type":"service_account","private_key":"x"}`, "fields.privateKey", "No service account email"},
+		"half a file":              {`{"type":"service_account","client_email":"sheets@exa`, "fields.privateKey", "No service account email"},
+		"nothing at all":           {"", "fields.privateKey", "Private key is required"},
+	} {
+		fields := map[string]string{credentials.ServiceAccountKeyField: test.key}
+		credentials.Complete(credentials.GoogleServiceAccountType, fields)
+		err := credentials.Validate(credentials.GoogleServiceAccountType, fields)
+		var located *fielderr.Error
+		if !errors.As(err, &located) || located.Field != test.location || !strings.Contains(err.Error(), test.says) {
+			t.Errorf("%s: %v, want %q at %s", name, err, test.says, test.location)
+		}
+	}
 }
 
 func TestABadServiceAccountKeyIsRefusedWithoutRepeatingIt(t *testing.T) {

@@ -381,8 +381,8 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 | Field | What it takes |
 | --- | --- |
-| Service account email<br />`email` | string, required<br />The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. |
-| Private key<br />`privateKey` | multiline, required, secret<br />The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \\n, as the file holds it, or as the whole JSON key file. |
+| Service account email<br />`email` | string<br />The account's address, in the form name@project.iam.gserviceaccount.com. Leave it empty when you paste the whole JSON key file below: it is read from there. |
+| Private key<br />`privateKey` | multiline, required, secret<br />Paste the whole JSON key file. Or only its private_key, which starts -----BEGIN PRIVATE KEY-----, with its line breaks as they are or written as \\n; then fill in the email too. |
 | Impersonate a user<br />`delegatedEmail` | string<br />Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. |
 | Region<br />`region` | string<br />Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. |
 
@@ -568,7 +568,7 @@ Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT 
 | Key type<br />`keyType` | options, required, default `passphrase`<br />One of `passphrase` or `pemKey`. |
 | Secret<br />`secret` | string, secret<br />The shared secret tokens are signed and verified with. Use at least 32 random characters. |
 | Public key<br />`publicKey` | multiline<br />PEM-encoded public key (RSA or ECDSA) the token signature is checked against. |
-| Private key<br />`privateKey` | string, secret<br />PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
+| Private key<br />`privateKey` | multiline, secret<br />PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
 | Algorithm<br />`algorithm` | options, required, default `HS256`<br />One of `HS256`, `HS384`, `HS512`, `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384` or `PS512`. |
 
 ## Kafka
