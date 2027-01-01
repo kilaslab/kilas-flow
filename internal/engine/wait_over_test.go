@@ -128,9 +128,7 @@ func loopWithAPause(t *testing.T, page json.RawMessage) {
 			record, _ := store.Get(ctx, tenant, queued.ID)
 			t.Fatalf("round %d: FindActiveWait() error = %v, the run is %s: %s", round, err, record.Status, record.Error)
 		}
-		var whole int
-		must("count", db.Raw("SELECT COUNT(*) FROM execution_waits WHERE execution_id = ? AND LENGTH(checkpoint) > 4096", queued.ID).Scan(&whole).Error)
-		if whole != 1 {
+		if whole := wholeWaits(t, db, queued.ID); whole != 1 {
 			t.Fatalf("round %d: %d waits hold the run, want 1", round, whole)
 		}
 		tokens = append(tokens, wait.ResumeToken)
@@ -142,6 +140,9 @@ func loopWithAPause(t *testing.T, page json.RawMessage) {
 	must("Get()", err)
 	if finished.Status != execution.StatusSucceeded {
 		t.Fatalf("status = %q (%s), want succeeded", finished.Status, finished.Error)
+	}
+	if whole := wholeWaits(t, db, queued.ID); whole != 0 {
+		t.Errorf("%d waits hold the run once it is over, want none", whole)
 	}
 	for row := range rounds {
 		if sent[float64(row)] != 1 {

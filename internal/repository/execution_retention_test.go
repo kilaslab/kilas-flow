@@ -696,7 +696,7 @@ func TestRoomIsMadeWithTheOldestRunsOfTheBusiestTenant(t *testing.T) {
 		}
 
 		enough := func(context.Context) (bool, error) { return left("drv-room-flooded") <= 125, nil }
-		if _, err := flooded.executions.PruneForRoom(ctx, enough, nil); err != nil {
+		if _, err := flooded.executions.PruneForRoom(ctx, 100, enough, nil); err != nil {
 			t.Fatal(err)
 		}
 		if got := left("drv-room-flooded"); got > 125 || got < 102 && db.Dialector.Name() == "sqlite" {
@@ -710,7 +710,7 @@ func TestRoomIsMadeWithTheOldestRunsOfTheBusiestTenant(t *testing.T) {
 		}
 
 		never := func(context.Context) (bool, error) { return false, nil }
-		if _, err := flooded.executions.PruneForRoom(ctx, never, nil); err != nil {
+		if _, err := flooded.executions.PruneForRoom(ctx, 100, never, nil); err != nil {
 			t.Fatal(err)
 		}
 		if got := left("drv-room-flooded"); got != 102 {
@@ -718,6 +718,20 @@ func TestRoomIsMadeWithTheOldestRunsOfTheBusiestTenant(t *testing.T) {
 		}
 		if got := left("drv-room-quiet"); got != 100 || quiet.gone(t, other[10]) {
 			t.Errorf("runs left of the quiet tenant = %d, want its newest 100", got)
+		}
+
+		if err := db.Table("executions").Where("id IN ?", []string{busy[0], busy[1], busy[129]}).Update("output", strings.Repeat("x", 5000)).Error; err != nil {
+			t.Fatal(err)
+		}
+		// Two of the three may not go.
+		if bytes, err := flooded.executions.PrunableBytes(ctx); err != nil || bytes < 5000 || bytes > 9999 && db.Dialector.Name() == "sqlite" {
+			t.Errorf("PrunableBytes() = %d, %v", bytes, err)
+		}
+		if _, err := flooded.executions.PruneForRoom(ctx, 1, never, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := left("drv-room-flooded"); got != 3 || flooded.gone(t, busy[0]) || flooded.gone(t, busy[1]) || flooded.gone(t, busy[129]) {
+			t.Errorf("runs left of the flooded tenant = %d, want its newest and the two that stay", got)
 		}
 	})
 }

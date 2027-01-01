@@ -608,6 +608,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000076_installation_defaults` | Adds a column to `installations`: which of the server's defaults it started with. |
+| `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

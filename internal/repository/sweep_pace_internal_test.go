@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -124,8 +126,8 @@ func TestASweepEndsWhereItsRowsAreGoneOrItIsStopped(t *testing.T) {
 		calls := 0
 		removed, err := sweepRows(context.Background(), db.DB, 10, "rows", find,
 			func(*gorm.DB, []int) *gorm.DB { calls++; return &gorm.DB{} })
-		if removed != 0 || err != nil || calls != 1 {
-			t.Errorf("another process took the rows: (%d, %v) after %d statements, want it to end with the first", removed, err, calls)
+		if removed != 0 || err != nil || calls != 2 {
+			t.Errorf("the same rows were found and not deleted: (%d, %v) after %d statements, want it to end with the second", removed, err, calls)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		removed, err = sweepRows(ctx, db.DB, 10, "rows", find,
@@ -215,4 +217,124 @@ func TestASweepLeavesARowThatWasGivenMoreTimeSinceItLooked(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Two sweeps meet at the same rows. The one that comes second removes nothing of that
+// batch, and goes on with what is behind it.
+func TestASweepGoesOnWhereAnotherWasFirst(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		seed := historySeed{tenant: TenantScope{ID: "meet"}, workflow: "wf_meet", ages: make([]time.Duration, 1)}
+		seed.save(t, db)
+		for index := range 6 {
+			oldRun(t, db, seed, fmt.Sprint("meet", index), func(*executionModel, *executionNodeRunModel) {})
+		}
+		store, ctx, met := NewExecutionStore(db.DB), context.Background(), false
+		pace := store.executionPace(2)
+		pace.batch = 2
+		swept, err := store.sweepExecutions(ctx, pace, expiredBefore(time.Now().UTC().Add(-time.Hour)), expiredOrder, func(tenantID, id string) error {
+			if !met && id == "meet1" {
+				met = true
+				if _, _, err := store.deleteExecutionRows(ctx, []string{"meet0", "meet1"}, expiredBefore(time.Now().UTC())); err != nil {
+					t.Error(err)
+				}
+			}
+			return nil
+		}, nil)
+		if !met || swept.Executions != 4 || err != nil {
+			t.Errorf("the sweep removed (%+v, %v) after another (%t), want the other four", swept, err, met)
+		}
+	})
+}
+
+// What is large goes a few at a time in the other sweeps too, and a batch that was cut short
+// is not their end.
+func TestBatchesOfLargeRowsAreCutShort(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		ctx, old, now := context.Background(), time.Now().UTC().Add(-time.Hour), time.Now().UTC()
+		var batches []int64
+		if err := db.Callback().Delete().After("gorm:delete").Register("test:batches", func(tx *gorm.DB) { batches = append(batches, tx.RowsAffected) }); err != nil {
+			t.Fatal(err)
+		}
+		for what, sweep := range map[string]struct {
+			row  func(index int) any
+			does func() (int64, error)
+		}{
+			"keys": {func(index int) any {
+				return &idempotencyKeyModel{TenantID: "large", IdempotencyKey: fmt.Sprint(index), State: string(IdempotencyCompleted), Response: large(readAheadBytes / 4), CreatedAt: old, ExpiresAt: old}
+			}, func() (int64, error) { return NewIdempotencyStore(db.DB).Sweep(ctx, now, 1000) }},
+			"answers": {func(index int) any {
+				return &endpointAnswerModel{TenantID: "large", KeyHash: fmt.Sprint(index), StatusCode: 200, Body: large(readAheadBytes / 4), CreatedAt: old, ExpiresAt: old}
+			}, func() (int64, error) { return NewEndpointAnswerStore(db.DB).PruneExpired(ctx, now, 1000) }},
+		} {
+			for index := range 12 {
+				if err := db.Create(sweep.row(index)).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			batches = nil
+			if removed, err := sweep.does(); removed != 12 || err != nil {
+				t.Errorf("%s: the sweep removed (%d, %v), want all 12", what, removed, err)
+			}
+			if sqlite := db.Dialector.Name() == "sqlite"; sqlite && (batches[0] != 1 || slices.Max(batches) > 4) || !sqlite && len(batches) != 1 {
+				t.Errorf("%s: batches of %v rows, want one first and then at most 8 MB", what, batches)
+			}
+		}
+	})
+}
+
+// The runs that are over and the keys of a tenant that is deleted go in batches on SQLite,
+// and what it counts is the same. A purge that is stopped says what had gone by then.
+func TestAPurgeLeavesTheDatabaseToOthersInBetween(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		seed := historySeed{tenant: TenantScope{ID: "purged"}, workflow: "wf_purged", ages: make([]time.Duration, 1)}
+		seed.save(t, db)
+		const runs = 8
+		fill := func() {
+			for index := range runs {
+				oldRun(t, db, seed, fmt.Sprint("purged", index), func(run *executionModel, node *executionNodeRunModel) {
+					node.Output = large(readAheadBytes / 4)
+					if index == 0 {
+						run.Status, run.FinishedAt = "waiting", nil
+					}
+				}, &idempotencyKeyModel{TenantID: seed.tenant.ID, IdempotencyKey: fmt.Sprint(index), State: string(IdempotencyCompleted), Response: large(readAheadBytes / 4),
+					CreatedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour)})
+			}
+		}
+		fill()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var batches []int64
+		stop := 0
+		if err := db.Callback().Delete().After("gorm:delete").Register("test:batches", func(tx *gorm.DB) {
+			if tx.Statement.Table == db.NamingStrategy.TableName("executions") || tx.Statement.Table == db.NamingStrategy.TableName("idempotency_keys") {
+				if batches = append(batches, tx.RowsAffected); len(batches) == stop {
+					cancel()
+				}
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sqlite, store := db.Dialector.Name() == "sqlite", NewExecutionStore(db.DB)
+		want := TenantPurgeResult{Executions: runs, NodeRuns: runs, IdempotencyKeys: runs}
+		removed, err := store.PurgeTenant(ctx, seed.tenant)
+		if err != nil || removed != want {
+			t.Errorf("PurgeTenant() = (%+v, %v), want %+v", removed, err, want)
+		}
+		if sqlite && (batches[0] != 1 || slices.Max(batches) > 4) {
+			t.Errorf("batches of %v rows, want at most 8 MB each", batches)
+		}
+		if !sqlite {
+			return
+		}
+		fill()
+		batches, stop = nil, 2
+		removed, err = store.PurgeTenant(ctx, seed.tenant)
+		if !errors.Is(err, context.Canceled) || removed.Executions == 0 || removed.Executions >= runs-1 {
+			t.Errorf("a purge that is stopped = (%+v, %v), want what had gone", removed, err)
+		}
+		rest, err := store.PurgeTenant(context.Background(), seed.tenant)
+		if rest.add(removed); err != nil || rest != want {
+			t.Errorf("with the purge after it: (%+v, %v), want %+v", rest, err, want)
+		}
+	})
 }

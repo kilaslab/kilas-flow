@@ -274,9 +274,13 @@ line. `log.execution_level: warn` keeps only the failed ones.
 
 **A new server on SQLite makes room by itself.** When less than 1 GB of its disk is left, or
 less than two fifths of a disk smaller than 2.5 GB, it deletes the oldest finished runs until
-there is that much again. Each workspace keeps its newest 100 runs, and runs that wait or are at
-work always stay. If the disk fills up all the same, webhooks, forms, chats and API endpoints
-answer `503` until there is room. `KILASFLOW_EXECUTION_MAKE_ROOM=false` switches this off.
+there is that much again. Runs that wait or are at work always stay. If the disk fills up all the
+same, webhooks, forms, chats and API endpoints answer `503` until there is room.
+
+Each workspace keeps its newest 100 runs. Only while the server answers `503`, and the runs are
+what fills the disk, do newer ones go too, down to the last one. Files on another disk
+(`binary.root`) count the same way: when that disk runs low, the oldest runs go, with or without
+a file. `KILASFLOW_EXECUTION_MAKE_ROOM=false` switches all of this off.
 
 A server upgraded from 0.1.0 deletes nothing and warns in its log instead. `true` switches it on
 there. KilasFlow can't see the disk of a PostgreSQL server: set `execution.retention_runs` for
@@ -289,8 +293,6 @@ Otherwise runs and old workflow versions are kept forever until you set a limit:
   With SQLite on a slow disk and little memory, clearing runs with large data can make
   webhooks wait for some seconds, and a few get a `503`. More memory or PostgreSQL avoids
   that.
-  Set it if you have loops that wait for an approval, a form, a webhook or a chat answer in
-  every round. They keep a copy of the run for each round until the run is deleted.
 - [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs), such
   as `10000`, keeps that many runs in each workspace and deletes older ones once a minute. Set
   it when strangers can call your webhooks: an age limit alone doesn't stop many calls in one day
