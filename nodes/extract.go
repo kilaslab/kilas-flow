@@ -93,7 +93,7 @@ func extractFromFileNode() node.Definition {
 			{
 				Key: "rawData", Label: "RAW data", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationXLSX}, {Key: "operation", Equals: ExtractOperationODS}, {Key: "operation", Equals: ExtractOperationAuto}, {Key: "operation", Equals: ExtractOperationCSV}},
-				Description: "Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction). A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only.",
+				Description: "Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction). Without it a date is text such as 2026-02-01 or 2026-02-01T13:45:00. A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only.",
 			},
 			{
 				Key: "replaceJson", Label: "Replace item data", Kind: node.PropertyBoolean, Default: false,
@@ -101,7 +101,7 @@ func extractFromFileNode() node.Definition {
 				Description: "Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A date in an XLSX workbook comes as its serial number, such as 46054."),
 		ExecutorID:     ExtractFromFileExecutorID,
 		Validate:       validateExtractFromFile,
 	}
@@ -213,6 +213,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	err := memory.holding(func() (err error) {
 		output, err = extractItems(memory, ir, input, request, extraction{
 			operation: operation, propertyName: propertyName, destination: destination, replace: replace, raw: raw,
+			serials: workflow.KeepsOldResults(ir.Settings),
 		})
 		return err
 	})
@@ -226,6 +227,8 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 type extraction struct {
 	operation, propertyName, destination string
 	replace, raw                         bool
+	// serials gives a workbook's dates as the numbers that they are in the file, as up to 0.1.0.
+	serials bool
 }
 
 func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, wanted extraction) ([]workflow.Item, error) {
@@ -280,7 +283,7 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 			// A byte order mark is not part of the document.
 			payload = bytes.TrimPrefix(payload, []byte{0xEF, 0xBB, 0xBF})
 		}
-		extracted, err := extractBytes(memory, itemOperation, payload, meta.MediaType, delimiter, wanted.raw)
+		extracted, err := extractBytes(memory, itemOperation, payload, meta.MediaType, delimiter, wanted)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -389,7 +392,7 @@ func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, error) {
 	return workflow.BinaryRef{}, fmt.Errorf("has no binary property %q; it has %s", name, strings.Join(fields, ", "))
 }
 
-func extractBytes(memory *stepMemory, operation string, payload []byte, mediaType string, delimiter rune, raw bool) (any, error) {
+func extractBytes(memory *stepMemory, operation string, payload []byte, mediaType string, delimiter rune, wanted extraction) (any, error) {
 	switch operation {
 	case ExtractOperationCSV:
 		// A CSV file has no types: RAW Data reads its text as it is, which
@@ -408,9 +411,9 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 		}
 		return extractCSVRows(memory, payload, delimiter)
 	case ExtractOperationXLSX:
-		return extractXLSXRows(memory, payload, raw)
+		return extractXLSXRows(memory, payload, wanted.raw, wanted.serials)
 	case ExtractOperationODS:
-		return extractODSRows(memory, payload, raw)
+		return extractODSRows(memory, payload, wanted.raw)
 	case ExtractOperationToBinary:
 		return map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(payload), "mimeType": mediaType}, nil
 	}
@@ -602,10 +605,11 @@ func (source *csvSource) Read(into []byte) (int, error) {
 // shared strings and the first sheet are read, which is all a data extract
 // needs. A cell is placed by its reference (A1, C2), since a workbook leaves
 // empty cells out of the file. By default a cell comes out as the text of the
-// value it stores, not as the sheet formats it (a date is its serial number,
-// a percentage its fraction); with raw on, a number comes out as a number and
-// a boolean as true or false, which is what n8n's RAW Data option gives.
-func extractXLSXRows(memory *stepMemory, payload []byte, raw bool) (any, error) {
+// value it stores, not as the sheet formats it (a percentage is its fraction),
+// and a date in ISO form, or as its serial number with serials on. With raw on,
+// a number comes out as a number, a date as its serial number and a boolean as
+// true or false, which is what n8n's RAW Data option gives.
+func extractXLSXRows(memory *stepMemory, payload []byte, raw, serials bool) (any, error) {
 	archive, err := openZip(memory, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid XLSX workbook: %w", err)
@@ -613,6 +617,12 @@ func extractXLSXRows(memory *stepMemory, payload []byte, raw bool) (any, error) 
 	shared, err := xlsxSharedStrings(memory, archive)
 	if err != nil {
 		return nil, err
+	}
+	var dates xlsxDates
+	if !raw && !serials {
+		if dates, err = xlsxReadDates(memory, archive); err != nil {
+			return nil, err
+		}
 	}
 	sheet, err := xlsxFirstSheet(memory, archive)
 	if err != nil {
@@ -625,7 +635,7 @@ func extractXLSXRows(memory *stepMemory, payload []byte, raw bool) (any, error) 
 	inCell := false
 	inText := false // inside the value, or a run of the text kept in the cell
 	readings := 0   // depth inside rPh, as in the shared strings
-	cellType := ""
+	cellType, cellStyle := "", ""
 	cellColumn := -1
 	cells := 0
 	pieces := inPieces{memory: memory}
@@ -645,12 +655,14 @@ func extractXLSXRows(memory *stepMemory, payload []byte, raw bool) (any, error) 
 			case "c":
 				inCell = true
 				cellText.Reset()
-				cellType = ""
+				cellType, cellStyle = "", ""
 				cellColumn = -1
 				for _, attribute := range element.Attr {
 					switch attribute.Name.Local {
 					case "t":
 						cellType = attribute.Value
+					case "s":
+						cellStyle = attribute.Value
 					case "r":
 						cellColumn = xlsxColumnIndex(attribute.Value)
 					}
@@ -673,6 +685,11 @@ func extractXLSXRows(memory *stepMemory, payload []byte, raw bool) (any, error) 
 					text = strings.TrimSpace(text)
 				}
 				cell := xlsxReadCell(cellType, text, shared)
+				if number, isNumber := cell.value.(float64); isNumber && cellType != "d" {
+					if date, isDate := dates.text(cellStyle, number); isDate {
+						cell.text = date
+					}
+				}
 				if (cellType == "" || cellType == "n") && !cell.typed && cell.text == "" {
 					// A cell with no value, as Excel writes for a styled
 					// empty cell, holds nothing SheetJS reads: it reads

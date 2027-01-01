@@ -418,6 +418,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
+- [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
+  `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both.
 - [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
   that field, the step fails and lists them. It read one of the others.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
