@@ -34,6 +34,10 @@ const (
 	// calendarMaxPages bounds a Return All read.
 	calendarPageSize = 250
 	calendarMaxPages = 200
+	// calendarNextHorizon is how far a search for the next occurrence of each
+	// event goes on through pages of events it has all met. A series without an
+	// end fills pages for years, and one that repeats yearly shows within one.
+	calendarNextHorizon = 367 * 24 * time.Hour
 	// calendarDefaultLimit is n8n's default for Get Many without Return All.
 	calendarDefaultLimit = 50
 )
@@ -254,7 +258,8 @@ func googleCalendarNode() node.Definition {
 							{Label: "All occurrences", Value: "expand"},
 							{Label: "First occurrence", Value: "first"},
 							{Label: "Next occurrence", Value: "next"},
-						}},
+						},
+						Description: "Next occurrence lists each series once, at its next date after After. Empty After is now."},
 					{Key: "orderBy", Label: "Order by", Kind: node.PropertyOptions,
 						Options: []node.PropertyOption{{Label: "Start time", Value: "startTime"}, {Label: "Updated", Value: "updated"}}},
 					{Key: "showDeleted", Label: "Show deleted", Kind: node.PropertyBoolean, Default: false},
@@ -764,6 +769,17 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 	if singleEvents {
 		query.Set("singleEvents", "true")
 	}
+	if handling == "next" {
+		// The next one is the first from now on, unless After says from when.
+		// Google lists a series by its own order otherwise.
+		if orderBy == "" {
+			orderBy = "startTime"
+		}
+		now := time.Now()
+		if before, err := time.Parse(time.RFC3339, query.Get("timeMax")); !query.Has("timeMin") && (err != nil || before.After(now)) {
+			query.Set("timeMin", now.In(location).Format(time.RFC3339))
+		}
+	}
 	if orderBy != "" {
 		query.Set("orderBy", orderBy)
 	}
@@ -775,6 +791,8 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 	}
 	events := make([]map[string]any, 0)
 	pageToken := ""
+	next := handling == "next"
+	var first time.Time
 	for page := 0; ; page++ {
 		if page >= calendarMaxPages {
 			return nil, run.errorf("the calendar answered more than %d pages of events; narrow After and Before", calendarMaxPages)
@@ -784,7 +802,9 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 			pageQuery[key] = values
 		}
 		size := calendarPageSize
-		if !returnAll && limit-len(events) < size {
+		// The limit counts the events that are kept, and the occurrences of one
+		// series that are not can fill many pages.
+		if !returnAll && !next && limit-len(events) < size {
 			size = limit - len(events)
 		}
 		pageQuery.Set("maxResults", strconv.Itoa(size))
@@ -798,14 +818,24 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 		if err := run.call("events.list", http.MethodGet, eventsURL(calendarID), pageQuery, nil, &answer); err != nil {
 			return nil, err
 		}
+		known := len(events)
 		events = append(events, answer.Items...)
+		if next {
+			events = nextOccurrences(events)
+			if page == 0 && len(answer.Items) > 0 {
+				first, _ = calendarEventMoment(answer.Items[0]["start"], location)
+			}
+			if len(events) == known && len(answer.Items) > 0 {
+				last, _ := calendarEventMoment(answer.Items[len(answer.Items)-1]["start"], location)
+				if last.Sub(first) > calendarNextHorizon {
+					break
+				}
+			}
+		}
 		if answer.NextPageToken == "" || (!returnAll && len(events) >= limit) {
 			break
 		}
 		pageToken = answer.NextPageToken
-	}
-	if handling == "next" {
-		events = nextOccurrences(events)
 	}
 	if !returnAll && len(events) > limit {
 		events = events[:limit]

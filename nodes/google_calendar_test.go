@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -296,6 +297,65 @@ func TestGoogleCalendarGetManyStopsAtTheLimit(t *testing.T) {
 	}
 	if calls[0].Query.Get("timeMin") != "2026-12-01T00:00:00Z" || calls[0].Query.Get("singleEvents") != "true" {
 		t.Errorf("query = %v", calls[0].Query)
+	}
+}
+
+// Next occurrence lists each series once. A series that repeats daily filled the
+// whole limit with itself, and every other event was missing.
+func TestGoogleCalendarNextOccurrenceKeepsEveryEventBesideADailySeries(t *testing.T) {
+	first := time.Date(2027, 1, 5, 2, 0, 0, 0, time.UTC)
+	all := make([]any, 0, 1000)
+	for day := range 1000 {
+		at := first.AddDate(0, 0, day)
+		add := func(id, series string) {
+			event := map[string]any{"id": id, "start": map[string]any{"dateTime": at.Format(time.RFC3339)}}
+			if series != "" {
+				event["recurringEventId"] = series
+			}
+			all = append(all, event)
+		}
+		add(fmt.Sprintf("daily_%d", day), "daily")
+		if day == 200 {
+			add("single", "")
+		}
+		if day%365 == 300 {
+			add(fmt.Sprintf("yearly_%d", day), "yearly")
+		}
+	}
+	list := func(limit float64) ([]string, []fakeGoogleCall) {
+		fake := newFakeCalendar(t)
+		fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
+			from, _ := strconv.Atoi(call.Query.Get("pageToken"))
+			size, _ := strconv.Atoi(call.Query.Get("maxResults"))
+			end := min(from+size, len(all))
+			answer := map[string]any{"items": all[from:end]}
+			if end < len(all) {
+				answer["nextPageToken"] = strconv.Itoa(end)
+			}
+			return http.StatusOK, answer
+		})
+		items, err := runCalendar(t, fake, "", map[string]any{
+			"operation": "getAll", "calendar": "primary", "limit": limit, "options": map[string]any{"recurringEventHandling": "next"},
+		})
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		return idsOf(items), fake.recorded()
+	}
+	got, calls := list(50)
+	if want := []string{"daily_0", "single", "yearly_300"}; !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+	// A year and a day of nothing new ends the search, short of the last page.
+	if len(calls) != 3 {
+		t.Errorf("%d pages were read, want 3", len(calls))
+	}
+	query := calls[0].Query
+	if from, err := time.Parse(time.RFC3339, query.Get("timeMin")); err != nil || time.Since(from) > time.Minute || query.Get("orderBy") != "startTime" {
+		t.Errorf("query = %v, want the events from now on in their order", query)
+	}
+	if got, calls := list(1); !slices.Equal(got, []string{"daily_0"}) || len(calls) != 1 {
+		t.Errorf("limit 1 gave %v in %d pages", got, len(calls))
 	}
 }
 
