@@ -1,6 +1,9 @@
 package safehttp
 
-import "net/url"
+import (
+	"net/url"
+	"strings"
+)
 
 // PathSegment writes a value as one segment of a URL path.
 //
@@ -20,4 +23,30 @@ func PathSegment(value string) string {
 // another endpoint than the one it was written for, so the caller refuses it.
 func IsDotSegment(value string) bool {
 	return value == "." || value == ".."
+}
+
+// Query reads the query of a URL, or a form written like one, and keeps all of it.
+// net/url leaves out a part with a ";" or a "%" that begins no escape in it, without a
+// word; here the first is text like any other, and such a part is read as it stands.
+func Query(raw string) url.Values {
+	values, err := url.ParseQuery(raw)
+	if err == nil {
+		return values
+	}
+	values = url.Values{}
+	for part := range strings.SplitSeq(raw, "&") {
+		if part == "" {
+			continue
+		}
+		key, value, _ := strings.Cut(part, "=")
+		values.Add(unescaped(key), unescaped(value))
+	}
+	return values
+}
+
+func unescaped(text string) string {
+	if plain, err := url.QueryUnescape(text); err == nil {
+		return plain
+	}
+	return strings.ReplaceAll(text, "+", " ")
 }

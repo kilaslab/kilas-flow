@@ -37,6 +37,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -3181,23 +3182,9 @@ func RequestHeaders(r *http.Request) map[string]any {
 
 // RequestQuery is a request's query as an item carries it.
 func RequestQuery(r *http.Request) map[string]any {
-	query := make(map[string]any, len(r.URL.Query()))
-	for key, values := range r.URL.Query() {
-		switch len(values) {
-		case 0:
-		case 1:
-			query[key] = values[0]
-		default:
-			// A repeated query key is a list, which is what n8n's parser
-			// produces and what `$json.query.tag` expects.
-			list := make([]any, 0, len(values))
-			for _, value := range values {
-				list = append(list, value)
-			}
-			query[key] = list
-		}
-	}
-	return query
+	// A repeated query key is a list, which is what n8n's parser
+	// produces and what `$json.query.tag` expects.
+	return formFields(safehttp.Query(r.URL.RawQuery))
 }
 
 // DecodeBody decodes a request body the way a Webhook trigger does: JSON to

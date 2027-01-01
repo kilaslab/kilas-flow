@@ -492,6 +492,24 @@ func TestHTTPRequestEncodesInterpolatedURLValues(t *testing.T) {
 	}
 }
 
+// What the URL says already was lost once Send query parameters was on, if a ";" was in it.
+func TestHTTPRequestKeepsTheQueryOfItsURL(t *testing.T) {
+	t.Parallel()
+	upstream := newRequestRecorder(t)
+	for _, send := range []bool{false, true} {
+		if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"url": upstream.server.URL + "/?ids=1;2&sale=50%&b=3", "sendQuery": send, "queryParameters": map[string]any{"c": "4"},
+		}), workflow.NodeInput{}, engine.Request{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for index, want := range []string{"ids=1;2&sale=50%25&b=3", "b=3&c=4&ids=1%3B2&sale=50%25"} {
+		if got := upstream.sent()[index].rawQuery; got != want {
+			t.Errorf("sent ?%s, want ?%s", got, want)
+		}
+	}
+}
+
 // An existing escape must survive: encoding `%20` a second time sends `%2520`
 // and the upstream receives the literal text instead of a space.
 func TestHTTPRequestDoesNotDoubleEncodeAnExistingEscape(t *testing.T) {

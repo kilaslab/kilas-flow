@@ -22,6 +22,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -214,7 +215,7 @@ func requestText(r *http.Request, delivery Delivery) string {
 	} else if canonical, ok := canonicalJSON(delivery.RawBody); ok {
 		body = canonical
 	}
-	return digest(r.Method, string(params), r.URL.Query().Encode(), media, string(body))
+	return digest(r.Method, string(params), safehttp.Query(r.URL.RawQuery).Encode(), media, string(body))
 }
 
 // canonicalJSON is a JSON text with its keys in order and its numbers as they

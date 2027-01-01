@@ -519,6 +519,9 @@ func expressionContext(item workflow.Item, input workflow.NodeInput, request eng
 	return request.ExpressionContext(item, input, index)
 }
 
+// switchText reports a switch that is on, or that holds the text "true".
+func switchText(value any) bool { return textValue(value, "") == "true" }
+
 func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request, item workflow.Item) ([]workflow.Item, error) {
 	method := strings.ToUpper(textValue(parameters["method"], http.MethodGet))
 	if !knownHTTPMethod(method) {
@@ -528,6 +531,11 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	target, err := url.Parse(encodeURL(strings.TrimSpace(textValue(parameters["url"], ""))))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: url is not a valid URL", ir.Name)
+	}
+	if switchText(parameters["sendQuery"]) {
+		// The parameters below are added to a query that is read for it, and what
+		// reads one leaves out a part with a ";" in it.
+		target.RawQuery = strings.ReplaceAll(target.RawQuery, ";", "%3B")
 	}
 	if err := executor.policy.CheckURL(target); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
