@@ -542,7 +542,9 @@ func (copying *copying) plainValue(value any) (any, error) {
 		if math.IsNaN(typed) || math.IsInf(typed, 0) {
 			return nil, nil
 		}
-		return typed, nil
+		// JSON in JavaScript has no negative zero, and Go's writes one as -0. Adding
+		// zero makes it the other.
+		return typed + 0, nil
 	case []any:
 		if err := copying.add(listSize(typed)); err != nil {
 			return nil, err
