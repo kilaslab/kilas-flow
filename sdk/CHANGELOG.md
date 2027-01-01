@@ -24,6 +24,10 @@ until the server surface it targets is considered stable; see `README.md`.
   `problem.errors[0].value.code` is `monthly_execution_limit_reached`, with `limit`, `used`
   and `resetsAt`, and `listWorkflowTriggers` lists every trigger with the problem
   `monthly_limit`.
+- **Additive**: staging for a workflow's API endpoints. `stageWorkflow`, `unstageWorkflow`,
+  `promoteWorkflowStaging` and `rollbackWorkflow` change it, and `getWorkflowStaging` reads
+  it. `listEndpoints`, `getEndpointsOpenAPI`, `getEndpointStats`, `listEndpointRequests`
+  and `listExecutions` take `environment: 'staging'`, and so does `createEndpointKey`.
 - **Additive**: `setEndpointHost({ host })` serves a tenant's API endpoints at the root of a
   host of its own, and `deleteEndpointHost()` stops it.
 - **Additive**: `publishEvent` and `callTool` take `customData`, labels that every run
