@@ -5722,6 +5722,10 @@ func embeddingsOpenAiToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
+	if kept, ok := converted["options"].(map[string]any); ok && kept["dimensions"] != nil && kept["dimensions"] != "" {
+		converted[nodes.EmbeddingsDimensionsKey] = kept["dimensions"]
+		delete(kept, "dimensions")
+	}
 	return converted, issues
 }
 

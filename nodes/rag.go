@@ -405,16 +405,18 @@ func embeddingsPortsFor(parameters map[string]any, _ workflow.TypeVersion) ([]wo
 }
 
 func embeddingsDescriptorItem(ir workflow.IRNode) workflow.Item {
-	return workflow.Item{JSON: map[string]any{
-		descriptorKey: map[string]any{
-			"kind":         embeddingsDescriptorKind,
-			"nodeName":     ir.Name,
-			"model":        textValue(ir.Parameters["model"], DefaultEmbeddingsModel),
-			"baseUrl":      textValue(ir.Parameters["baseUrl"], DefaultEmbeddingsBaseURL),
-			"timeout":      ir.Parameters["timeout"],
-			"credentialId": embeddingsCredentialID(ir.Credentials),
-		},
-	}}
+	descriptor := map[string]any{
+		"kind":         embeddingsDescriptorKind,
+		"nodeName":     ir.Name,
+		"model":        textValue(ir.Parameters["model"], DefaultEmbeddingsModel),
+		"baseUrl":      textValue(ir.Parameters["baseUrl"], DefaultEmbeddingsBaseURL),
+		"timeout":      ir.Parameters["timeout"],
+		"credentialId": embeddingsCredentialID(ir.Credentials),
+	}
+	if size := ir.Parameters[EmbeddingsDimensionsKey]; size != nil {
+		descriptor[EmbeddingsDimensionsKey] = size
+	}
+	return workflow.Item{JSON: map[string]any{descriptorKey: descriptor}}
 }
 
 func vectorStoreModeOf(parameters map[string]any) string {
