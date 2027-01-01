@@ -138,11 +138,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - A REST API made from a data table answers `400` naming the field when a create leaves out
   a required column, or any write sends it `null`. It answered `409` with a message about
   unique values. Make the API again from the table to get the new body schemas.
-- **A Loop Over Items inside another loop works through every list it gets.** When one
-  of its batches did not come back, because an error output led on to the next outer
-  item or a step dropped the items, or when it stopped at its *Maximum iterations* and
-  continued on error, the next list left by `done` without having been through the
-  loop's steps. The run succeeded.
 - **Changed:** with *Continue (regular output)*, an item that a step could not check is
   no match. A Switch sent it to the output of its first rule, as an item with only an
   `error`; it goes to the fallback now, or is left out without one. Remove Duplicates
@@ -171,16 +166,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - A sub-workflow whose last step is a Loop Over Items returns the items that left by
   `done`, also with nothing connected there. It returned none, and the branch of the
   workflow that called it ended.
-- **Changed:** a retry of a failed run works on the items that Remove Duplicates had let
-  through. With *Remove items processed in previous executions*, those items were in the
-  history although a later step had failed, so the retry dropped them all and succeeded,
-  and no later run had them. A retry of a run that succeeded still drops them.
-- **Changed:** a Merge gets the items of every branch. When two branches led into one
-  step and that step into a Merge, a Compare Datasets or a store with two loaders, only
-  the items of the last branch arrived, and the run succeeded. Steps after such a Merge
-  now get the items that were missing.
-- With several Merges in a row, one could start before the other that brings one of its
-  inputs, and ran without those items.
 - **Changed:** A write whose condition came to nothing now fails: an update, increment
   or delete in a Data table step, an update or delete in Supabase, and a delete in
   PostgreSQL or MySQL, with `{{ $json.email }}` of an item that has none. It changed or
@@ -219,7 +204,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **Changed:** Date & Time fails for a unit or a part that an expression gives and that
   does not exist, and in steps saved since 0.2.0 for a time zone, unit or format whose
   expression came to nothing. The date stayed as it was, or the time was in UTC.
-- Date & Time adds and rounds to milliseconds. They were missing from the result.
 - A Code step that returns `NaN` or `Infinity` says in the run's console which fields
   are passed on as `null`.
 - **Changed:** PostgreSQL and MySQL: *Query batching: Transaction* saves all items or

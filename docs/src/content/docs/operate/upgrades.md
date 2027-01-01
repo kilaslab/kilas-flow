@@ -443,13 +443,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **PostgreSQL and MySQL: Execute query says how many rows it changed**, in new steps. `rowsAffected`
   was 0 for every write without `RETURNING`. Steps in saved workflows still say 0 until *Results as
   before 0.2.0* is off.
-- [ ] **A Merge gets the items of every branch.** When two branches led into one step and that step into
-  a Merge, a Compare Datasets or a store with two loaders, only the last branch's items arrived. What
-  follows such a Merge, such as a mail or a payment, now runs for all of them.
 - [ ] **With *Continue (regular output)*, a Switch sends an item it could not check to its fallback**, or
   leaves it out without one. It went to the first rule's output with only an `error`.
-- [ ] **A retry of a failed run works on the items that Remove Duplicates had let through** in that run. It
-  dropped them as seen.
 - [ ] **Google Sheets: Append or Update adds one row for two items with the same new key.** It added two.
   Use *Append* to get a row for each item.
 - [ ] **Data table mapping ignores case, spaces, `_` and `-` in names.** `Full name` now fills
