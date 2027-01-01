@@ -20,7 +20,7 @@ jobs:
           (cd web && pnpm install --frozen-lockfile)
           cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
       - name: Take
-        run: make docs-pictures ONLY="lo "
+        run: make docs-pictures ONLY="lo empty"
       - name: Keep
         if: always()
         run: |
