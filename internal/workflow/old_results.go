@@ -19,6 +19,9 @@ var changedNodes = map[string]bool{
 	"kilasflow.mysql":       true,
 
 	"kilasflow.extractFromFile": true,
+	"kilasflow.if":              true,
+	"kilasflow.filter":          true,
+	"kilasflow.switch":          true,
 }
 
 // foundNothing are those of them that went on with an empty item when a search
