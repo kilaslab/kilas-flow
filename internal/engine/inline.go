@@ -472,7 +472,11 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	if service.binaries != nil {
 		request.Binaries = &askingBinaries{BinaryStore: binary.For(service.binaries, record.TenantID, record.ID), ask: func() error { return run.beforeEffects(ctx) }}
 	}
-	return service.runner.Run(ctx, version.ir, request)
+	prepared, err := version.prepared(record.TriggerNodeID)
+	if err != nil {
+		return Result{}, err
+	}
+	return service.runner.RunPrepared(ctx, prepared, request)
 }
 
 // settle hands over the outcome of a run nobody was shown.

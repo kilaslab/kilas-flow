@@ -34,6 +34,10 @@ func finishTool(ctx context.Context, calls *CallRecorder, started *CallEntry, it
 		return "", spent.total(), err
 	}
 	if err != nil {
+		// The model is told why a tool failed, and a service that repeats the
+		// request it refused repeats the key it was sent. Withheld here, before
+		// the text goes to a model provider, an answer or a live event.
+		err = calls.withhold(err)
 		sink.Emit(Event{
 			Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: err.Error(),
 			Call: calls.FinishTool(started, "", err.Error()), Nested: scope.calls(),

@@ -326,8 +326,8 @@ func googleSheetsNode() node.Definition {
 			{
 				Key: "startIndex", Label: "Start", Kind: node.PropertyString,
 				Description: "For rows, the 1-based row number to start from (2 for Delete, 1 for Clear when empty). " +
-					"For columns, the column letter (A when empty). Several items delete one after another and the rest " +
-					"moves up, so send the last row first.",
+					"For columns, the column letter (A when empty). With {{ $json.row_number }} each item deletes the row it was read from. " +
+					"Any other numbers delete one after another and the rest moves up, so send the last row first.",
 				VisibleWhen: shownFor(SheetsOperationDelete, SheetsOperationClear),
 			},
 			{
