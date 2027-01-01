@@ -342,7 +342,54 @@ func emptyWait(tx *gorm.DB, tenantID, executionID string, waitID uint, left []by
 	return nil
 }
 
-// readWaitAhead reads what emptyWait will read, before SQLite's one writer is held.
+// endWait takes the run's data, and the answer, out of the last wait of a run that is over.
+func endWait(tx *gorm.DB, tenantID, executionID string, wait execution.EndedWait) error {
+	if wait.ID == 0 {
+		return nil
+	}
+	left := wait.Left
+	if left == nil {
+		left = []byte{}
+	}
+	if err := tx.Model(&executionWaitModel{}).
+		Where("id = ? AND tenant_id = ? AND execution_id = ? AND consumed_at IS NOT NULL", wait.ID, tenantID, executionID).
+		UpdateColumns(map[string]any{"checkpoint": left, "resume_output": nil}).Error; err != nil {
+		return fmt.Errorf("empty the last wait: %w", err)
+	}
+	return nil
+}
+
+// FindEndedWait returns the last wait of a run that is over, without its checkpoint,
+// which it says the length of. ErrNotFound says that the run goes on, or never waited.
+func (store *GORMExecutionStore) FindEndedWait(ctx context.Context, tenant TenantScope, executionID string) (Wait, error) {
+	if err := tenant.validate(); err != nil {
+		return Wait{}, err
+	}
+	var model executionWaitModel
+	db := store.db.WithContext(ctx)
+	if err := db.Omit("checkpoint", "resume_output").
+		Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NOT NULL", tenant.ID, executionID).
+		Where("EXISTS (?)", db.Model(&executionModel{}).Select("1").Where("tenant_id = ? AND id = ? AND finished_at IS NOT NULL", tenant.ID, executionID)).
+		Order("id DESC").First(&model).Error; err != nil {
+		return Wait{}, mapNotFound(err, "suspended wait")
+	}
+	wait := waitFromModel(model)
+	var err error
+	wait.CheckpointBytes, err = store.WaitCheckpointBytes(ctx, wait.ID)
+	return wait, err
+}
+
+// EndWait takes the run's data out of the wait that FindEndedWait found. A run that ends
+// with its last wait at hand does so itself (see execution.Record.LastWait).
+func (store *GORMExecutionStore) EndWait(ctx context.Context, tenant TenantScope, executionID string, wait execution.EndedWait) error {
+	if err := tenant.validate(); err != nil {
+		return err
+	}
+	store.readWaitAhead(ctx, wait.ID)
+	return endWait(store.db.WithContext(ctx), tenant.ID, executionID, wait)
+}
+
+// readWaitAhead reads what emptyWait and endWait will read, before SQLite's one writer is held.
 // It only saves time, and a run has most of it in the cache from going on just before, so
 // it does not wait for the clean-ups that read.
 func (store *GORMExecutionStore) readWaitAhead(ctx context.Context, waitID uint) {
@@ -584,6 +631,8 @@ type ExpiredResolution struct {
 	FailCode string
 	// FailMessage says why, and that the deadline passed when it is empty.
 	FailMessage string
+	// Left is what stays of the checkpoint when the run fails, and nil to leave it.
+	Left []byte
 }
 
 // SettleExpiredWait consumes one expired wait the sweeper reaped, either
@@ -691,11 +740,14 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 		if failed.RowsAffected != 1 {
 			return ErrWaitConsumed
 		}
-		expire := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
-			Updates(map[string]any{
-				"consumed_at": &consumed, "outcome": WaitOutcomeExpired,
-				"resume_token": "", "updated_at": consumed,
-			})
+		spent := map[string]any{
+			"consumed_at": &consumed, "outcome": WaitOutcomeExpired,
+			"resume_token": "", "updated_at": consumed,
+		}
+		if resolution.Left != nil {
+			spent["checkpoint"] = resolution.Left
+		}
+		expire := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).Updates(spent)
 		if expire.Error != nil {
 			return fmt.Errorf("consume expired wait: %w", expire.Error)
 		}
