@@ -16,5 +16,11 @@ func (pollers *TelegramPollers) PaceForTest(interval, lease time.Duration) *Tele
 	return pollers
 }
 
+// AloneForTest has a trigger that shared its bot count as working again this soon.
+func (pollers *TelegramPollers) AloneForTest(alone time.Duration) *TelegramPollers {
+	pollers.alone = alone
+	return pollers
+}
+
 // OwnerForTest names the leases of the pollers.
 func (pollers *TelegramPollers) OwnerForTest() string { return pollers.owner }

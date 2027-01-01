@@ -377,7 +377,7 @@ Can be missing: `nodeName`.
 
 `GET /api/v1/workflows/{id}/triggers` (`list-workflow-triggers`)
 
-Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like.
+Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like.
 
 A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
 
@@ -416,8 +416,8 @@ Can be missing: `lastCheckAt`, `nextCheckAt`, `ownProblem`, `problem`, `since`.
 | `lastCheckAt` | When the last poll that succeeded ended. Absent for a connection. |
 | `nextCheckAt` | When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. With monthly_limit, when the next month begins. |
 | `nodeId` | The trigger node. |
-| `ownProblem` | With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
-| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
+| `ownProblem` | With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `in_use`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
+| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `in_use`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `monthly_limit`, `partition_offline`, `over_limit` or `other`. |
 | `since` | When the problem began or, without one, when the connection was opened. |
 | `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. Every trigger is failing with problem monthly_limit while the workspace has used its runs for the month. One of `starting`, `ok`, `waiting` or `failing`. |
 

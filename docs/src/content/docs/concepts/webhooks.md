@@ -443,6 +443,10 @@ KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 starts one run, also when the server restarts. Activating it removes the bot's webhook, and activating
 a Webhook trigger again puts it back.
 
+The node on the canvas says when Telegram refuses the token, cannot be reached, or gives the bot's
+messages to something else. Each message goes to one receiver only, so give each workflow a bot of
+its own. `GET /api/v1/workflows/{id}/triggers` and `kilasflow workflow triggers` say the same.
+
 With [several servers](/operate/deployment/#roles) on one database, one of them asks. If you stop it,
 another one takes over within about five seconds. If it dies, that takes about half a minute, and
 Telegram keeps the messages until then. A changed credential is used from the next call, within half a

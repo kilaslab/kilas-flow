@@ -402,6 +402,7 @@
 	"trigger_problem_not_found": "What it listens to doesn't exist. Check the name in its settings.",
 	"trigger_problem_credential_missing": "It has no credential, or the credential was deleted. Choose one.",
 	"trigger_problem_credential_unusable": "Its credential can't be used. Open the credential and connect it again.",
+	"trigger_problem_in_use": "Something else receives this bot's messages, such as another workflow. Only one can: turn the other off, or use another bot.",
 	"trigger_problem_too_large": "A message is larger than this server takes.",
 	"trigger_problem_rate_limited": "The service asks to be called less often.",
 	"trigger_problem_service_error": "The service has a problem of its own.",

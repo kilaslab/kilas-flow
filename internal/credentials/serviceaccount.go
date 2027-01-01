@@ -106,8 +106,8 @@ const GoogleCloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform
 // googleServiceAccountProbeURL is the call the Test button makes with a fresh
 // token: the Sheets API asked for a spreadsheet that does not exist. Google
 // answers 404 to a token it accepts on a project with the Sheets API enabled,
-// and 403 when the API is not enabled in the account's project, which is the
-// commonest mistake in setting one up.
+// and 403 when the API is not enabled in the account's project, which is right for
+// an account that serves other Google nodes, and the commonest mistake otherwise.
 const googleServiceAccountProbeURL = "https://sheets.googleapis.com/v4/spreadsheets/kilasflow-credential-check?fields=spreadsheetId"
 
 // serviceAccountProbeTokenURL is where the Test button mints its token: the
@@ -717,6 +717,9 @@ func serviceAccountRefusal(status int, code, description, assertion, scope strin
 // fresh token for the Sheets scope, uncached, and ask the Sheets API for a
 // spreadsheet that does not exist. 404 means Google accepted the token and the
 // API is enabled for the account's project.
+//
+// The credential serves the other Google nodes too, and may be set up for them alone.
+// So a token is a pass, and what Google Sheets still lacks is said beside it.
 func runServiceAccountTest(ctx context.Context, credentialType Type, record Record, fields map[string]string, policy safehttp.Policy) (string, error) {
 	target, err := url.Parse(expandURL(credentialType.Test.URL, fields))
 	if err != nil || target.Hostname() == "" {
@@ -732,6 +735,9 @@ func runServiceAccountTest(ctx context.Context, credentialType Type, record Reco
 	tokens := NewServiceAccountTokens(client, serviceAccountProbeTokenURL)
 	token, err := tokens.Token(ctx, fields, GoogleSheetsScope)
 	if err != nil {
+		if granted := delegatedServices(ctx, tokens, fields, err); granted != "" {
+			return fmt.Sprintf("Google issued a token for %s. Google Sheets is not among them: for it, add the scope %s to the account's domain-wide delegation", granted, GoogleSheetsScope), nil
+		}
 		return "", err
 	}
 	request, err := http.NewRequestWithContext(
@@ -752,9 +758,27 @@ func runServiceAccountTest(ctx context.Context, credentialType Type, record Reco
 	case response.StatusCode == http.StatusUnauthorized:
 		return "", fmt.Errorf("Google issued a token, but the Sheets API refused it (401)")
 	case response.StatusCode == http.StatusForbidden:
-		return "", fmt.Errorf("Google issued a token, but the Sheets API refused it (403): " +
-			"enable the Google Sheets API in the service account's Cloud project, unless the credential is for other Google services only")
+		return "Google issued a token for the service account. To use Google Sheets, also enable the Google Sheets API in its Cloud project", nil
 	default:
 		return "", fmt.Errorf("Google issued a token, and the Sheets API answered %d", response.StatusCode)
 	}
+}
+
+// delegatedServices names the Google services that domain-wide delegation allows an
+// account whose token for Google Sheets was refused, or "" when that is not why or it
+// allows none.
+func delegatedServices(ctx context.Context, tokens *ServiceAccountTokens, fields map[string]string, refused error) string {
+	if strings.TrimSpace(fields[ServiceAccountSubjectField]) == "" || !strings.Contains(refused.Error(), "unauthorized_client") {
+		return ""
+	}
+	var granted []string
+	for _, service := range []struct{ name, scope string }{
+		{"Gmail", GmailModifyScope}, {"Google Drive", GoogleDriveScope}, {"Google Calendar", GoogleCalendarScope},
+		{"Google Docs", GoogleDocsScope}, {"Google Tasks", GoogleTasksScope},
+	} {
+		if _, err := tokens.Token(ctx, fields, service.scope); err == nil {
+			granted = append(granted, service.name)
+		}
+	}
+	return strings.Join(granted, ", ")
 }

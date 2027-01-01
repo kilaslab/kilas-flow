@@ -868,6 +868,9 @@ type pollDatabase struct {
 	claims map[string]string
 	runs   []string
 	leases map[string]pollLease
+	// states are those the trigger was in, in order, and ends with "gone" when its
+	// loop ended.
+	states []string
 	// before is called ahead of each run that is queued, and can refuse it.
 	before func(payload string) error
 }
@@ -915,6 +918,37 @@ func (database *pollDatabase) ReleaseTriggers(_ context.Context, owner string, r
 		}
 	}
 	return nil
+}
+
+func (database *pollDatabase) ReportPoller(_ context.Context, _, _ string, state repository.ConsumerState) error {
+	text := string(state.Problem)
+	switch {
+	case text == "" && state.Connected:
+		text = "connected"
+	case text == "":
+		text = "starting"
+	}
+	database.enter(text)
+	return nil
+}
+
+func (database *pollDatabase) ForgetPoller(context.Context, string, string) error {
+	database.enter("gone")
+	return nil
+}
+
+func (database *pollDatabase) enter(state string) {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	if count := len(database.states); count == 0 || database.states[count-1] != state {
+		database.states = append(database.states, state)
+	}
+}
+
+func (database *pollDatabase) wasIn() []string {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	return slices.Clone(database.states)
 }
 
 func (database *pollDatabase) ClaimDelivery(_ context.Context, _, route, deliveryID, owner string, _ time.Duration) (string, bool, error) {

@@ -113,7 +113,7 @@ func telegramTrigger() node.Definition {
 			},
 			{
 				Key: "oneTriggerPerBot", Label: "One trigger per bot", Kind: node.PropertyNotice,
-				Description: "Telegram allows one webhook per bot, so activating a second workflow with the same credential takes the first one's deliveries.",
+				Description: "Telegram gives a bot's updates to one receiver, so activating a second workflow with the same bot takes the first one's. That holds for both kinds of delivery.",
 			},
 			{
 				Key: "updates", Label: "Trigger on", Kind: node.PropertyMultiOptions, Required: true,

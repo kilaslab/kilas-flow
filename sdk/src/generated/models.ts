@@ -3947,6 +3947,7 @@ export const WorkflowTriggerResourceOwnProblem = {
   not_found: 'not_found',
   credential_missing: 'credential_missing',
   credential_unusable: 'credential_unusable',
+  in_use: 'in_use',
   too_large: 'too_large',
   rate_limited: 'rate_limited',
   service_error: 'service_error',
@@ -3974,6 +3975,7 @@ export const WorkflowTriggerResourceProblem = {
   not_found: 'not_found',
   credential_missing: 'credential_missing',
   credential_unusable: 'credential_unusable',
+  in_use: 'in_use',
   too_large: 'too_large',
   rate_limited: 'rate_limited',
   service_error: 'service_error',
@@ -11814,7 +11816,7 @@ export const getListWorkflowTriggersUrl = (id: string,) => {
 }
 
 /**
- * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.
  * @summary List how a workflow's triggers are doing
  */
 export const listWorkflowTriggers = async (id: string, options?: RequestInit): Promise<listWorkflowTriggersResponse> => {
