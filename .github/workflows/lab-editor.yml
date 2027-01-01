@@ -3,7 +3,7 @@ on:
   push:
     branches: ['lab/editor-forms']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: lab-editor
   cancel-in-progress: true
@@ -69,10 +69,10 @@ jobs:
       - name: What was measured
         if: always()
         run: sort -u lab-out/notes.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Push the pictures to a branch
         if: always()
-        with:
-          name: lab-${{ matrix.side }}
-          path: |
-            lab-out
-            e2e/test-results
+        run: |
+          mkdir -p /tmp/p/${{ matrix.side }} && cp -r lab-out/. /tmp/p/${{ matrix.side }}/ && cd /tmp/p && git init -q && git checkout -q -b "lab/editor-pictures-${{ matrix.side }}"
+          git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A && git commit -qm "lab: pictures of run ${{ github.run_id }}"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/lab/editor-pictures-${{ matrix.side }}-${{ github.run_id }}"
