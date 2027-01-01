@@ -421,6 +421,15 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
 - [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
   that field, the step fails and lists them. It read one of the others.
+- [ ] **A new HTTP Request step keeps the item's fields and files when it downloads a file, and leaves out a
+  body field whose expression finds nothing.** It put out the file alone, and it sent `null`, which some
+  services take as "empty this field". A field that is `null` is still sent: `{{ $json.phone ?? null }}` always
+  sends one. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
+- [ ] **A new PostgreSQL or MySQL step gives JSON and array columns as objects and lists**, so that
+  `{{ $json.meta.name }}` works. They were text. Steps in saved workflows still give text, until you switch
+  *Results as before 0.2.0* off in their **Settings**. In a new step, take out a `JSON.parse` around such a
+  column. A JSON column that holds only a text, such as `"new"`, gives `new`: write it back with
+  `{{ JSON.stringify($json.status) }}`.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
   without saying so.
 - [ ] **PostgreSQL stores a date in a text column as ISO 8601**: `2026-02-01T00:30:00.000+07:00`. It was

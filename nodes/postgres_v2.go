@@ -183,7 +183,7 @@ func postgresV2Node() node.Definition {
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and json and array columns are text."),
 		ExecutorID:     PostgresV2ExecutorID,
 		Validate:       validatePostgresV2Configuration,
 	}
@@ -392,6 +392,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		statements = append(statements, built{statement: statement, err: err})
 	}
 
+	limits.Nested = !workflow.KeepsOldResults(ir.Settings)
+
 	// Bounded separately from the statement timeout, and deliberately: Open
 	// pings, so this is a real deadline on reaching the server, and a database
 	// that answers slowly is a different problem from one that does not answer
@@ -579,6 +581,34 @@ func BuildSQLStatementForTest(dialect sqlbuild.Dialect, parameters map[string]an
 
 // buildSQLStatement turns one item's resolved parameters into SQL.
 func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
+	statement, err := buildStatement(dialect, parameters, authored, item, options)
+	if err != nil || dialect.Name() != sqlbuild.MySQL.Name() {
+		return statement, err
+	}
+	// MySQL's driver takes no object and no list, and a json column takes the text.
+	query := textValue(parameters["operation"], PostgresOperationExecuteQuery) == PostgresOperationExecuteQuery
+	for index, value := range statement.Parameters {
+		switch value.(type) {
+		case []any:
+			if query {
+				// It could as well be meant for an IN, which would then find nothing.
+				return sqlnode.Statement{}, fmt.Errorf("query parameter %d is a list, which MySQL takes as JSON text only: "+
+					"write JSON.stringify(...) around it. For an IN, give each value a parameter and a ? of its own", index+1)
+			}
+		case map[string]any:
+		default:
+			continue
+		}
+		text, err := json.Marshal(value)
+		if err != nil {
+			return sqlnode.Statement{}, fmt.Errorf("value %d: %w", index+1, err)
+		}
+		statement.Parameters[index] = string(text)
+	}
+	return statement, nil
+}
+
+func buildStatement(dialect sqlbuild.Dialect, parameters, authored map[string]any, item workflow.Item, options sqlOptions) (sqlnode.Statement, error) {
 	whereTemplate := authored["where"]
 	operation := textValue(parameters["operation"], PostgresOperationExecuteQuery)
 	if operation == PostgresOperationExecuteQuery {
@@ -699,19 +729,6 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 			for column, value := range values {
 				if text, isText := value.(string); isText && text == "" {
 					values[column] = nil
-				}
-			}
-		}
-		if dialect.Name() == sqlbuild.MySQL.Name() {
-			// Its driver takes no object and no list, and a json column takes the text.
-			for column, value := range values {
-				switch value.(type) {
-				case map[string]any, []any:
-					text, err := json.Marshal(value)
-					if err != nil {
-						return sqlnode.Statement{}, fmt.Errorf("column %q: %w", column, err)
-					}
-					values[column] = string(text)
 				}
 			}
 		}

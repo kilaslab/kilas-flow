@@ -149,7 +149,7 @@ func sqlOptionsCollection(dialect sqlbuild.Dialect) node.PropertyDefinition {
 			},
 			Description: "A bigint or a numeric column holds more digits than a JSON number carries exactly. " +
 				"Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low " +
-				"digits somewhere past sixteen of them.",
+				"digits somewhere past sixteen of them. An array of such numbers follows it too, and a number inside JSON does not.",
 		},
 		node.PropertyDefinition{
 			Key: SQLOptionSkipOnConflict, Label: "Skip on conflict", Kind: node.PropertyBoolean, Default: false,
@@ -338,7 +338,8 @@ func shapeRow(row map[string]any, columnTypes map[string]string, options sqlOpti
 		row = kept
 	}
 	for column, value := range row {
-		if !largeNumberTypes[columnTypes[column]] {
+		// An array has the name of its elements' type behind a "_".
+		if !largeNumberTypes[strings.TrimPrefix(columnTypes[column], "_")] {
 			continue
 		}
 		row[column] = renderLargeNumber(value, options.LargeNumbersOutput)
@@ -354,6 +355,12 @@ func shapeRow(row map[string]any, columnTypes map[string]string, options sqlOpti
 // value that is neither is returned untouched — an option about number
 // rendering must not reach a NULL or a type the map is wrong about.
 func renderLargeNumber(value any, rendering string) any {
+	if list, ok := value.([]any); ok {
+		for index, entry := range list {
+			list[index] = renderLargeNumber(entry, rendering)
+		}
+		return list
+	}
 	switch rendering {
 	case LargeNumbersAsNumbers:
 		switch typed := value.(type) {

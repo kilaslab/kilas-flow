@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -159,7 +160,15 @@ func TestAWriteReachesTheColumnsThatItsTableGotLater(t *testing.T) {
 			if name == "mysql" {
 				document = "JSON"
 			}
-			if row, words := later("doc "+document, nil, nil, map[string]any{"id": 1.0, "doc": map[string]any{"x": []any{1.0}}}); row["doc"] != `{"x": [1]}` || words != "" {
+			doc := map[string]any{"x": []any{1.0}}
+			row, words = later("doc "+document, nil, nil, map[string]any{"id": 1.0, "doc": doc})
+			if text, isText := row["doc"].(string); isText && name == "mysql" {
+				// MariaDB has no JSON type of its own.
+				var stored any
+				_ = json.Unmarshal([]byte(text), &stored)
+				row = map[string]any{"doc": stored}
+			}
+			if !reflect.DeepEqual(row["doc"], doc) || words != "" {
 				t.Errorf("a JSON column: %v %q", row, words)
 			}
 

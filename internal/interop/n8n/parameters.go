@@ -1975,20 +1975,11 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 			break
 		}
 	}
-	if parameters["fullResponse"] != true {
-		switch parameters["responseFormat"] {
-		case "text":
-			if name := textOf(parameters["outputPropertyName"]); name != "" && name != "data" {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "options.response.outputPropertyName",
-					Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions that read it", name),
-				})
-			}
-		case "file":
+	if parameters["fullResponse"] != true && parameters["responseFormat"] == "text" {
+		if name := textOf(parameters["outputPropertyName"]); name != "" && name != "data" {
 			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.response.responseFormat",
-				Reason: "in n8n an item that gets a file keeps the fields it had, and here it holds the file alone: " +
-					"where a later node reads one of them from $json, read it from the node before this one, as $('Name').item.json.field",
+				Severity: SeverityLossy, Field: "options.response.outputPropertyName",
+				Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions that read it", name),
 			})
 		}
 	}
