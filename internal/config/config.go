@@ -75,11 +75,23 @@ type Config struct {
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
 	Commands      Commands      `koanf:"commands"`
 	MCP           MCP           `koanf:"mcp"`
+	Updates       Updates       `koanf:"updates"`
 
 	// runsSet and poolSet are what an operator set of execution.max_concurrent and
 	// the connections to the database, for LowerRuns.
 	runsSet bool
 	poolSet Database
+}
+
+// Updates configures how the server learns of newer versions.
+type Updates struct {
+	// Check has the server ask api.github.com once a day for the newest release
+	// and for published security faults. What it finds is in its log and in the
+	// dashboard. GitHub sees the address the question comes from, and nothing
+	// about the server. Nothing is installed. Off, it asks only when somebody
+	// presses the button in Settings or runs `kilasflow updates check`.
+	// Env: KILASFLOW_UPDATES_CHECK. Default: false.
+	Check bool `koanf:"check"`
 }
 
 // MCP configures the address AI agents connect to, /mcp on this server.

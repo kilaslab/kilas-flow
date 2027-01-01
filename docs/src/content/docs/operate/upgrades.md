@@ -1,6 +1,6 @@
 ---
 title: Backups and upgrades
-description: Back up, upgrade and go back, on SQLite and on PostgreSQL.
+description: Back up, hear of new versions, upgrade and go back, on SQLite and on PostgreSQL.
 sidebar:
   order: 5
 ---
@@ -37,6 +37,23 @@ docker compose run --rm kilasflow -restore /app/data/kilasflow.db.before-upgrade
 
 No copy is made when the disk has too little room, and the log says so. To save the room, set
 `KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE=false`.
+
+## Knowing about a new version
+
+The server looks for a newer version only when you ask. In the dashboard, open **Settings** and
+press **Check for updates**, or run `kilasflow updates check`. It names the newest release, and
+says whether the version you run has a published security fault and which version fixes it. It
+installs nothing.
+
+To have it look once a day, set `KILASFLOW_UPDATES_CHECK=true`. What it finds is in the log and on
+the overview page, for the people of the server's own workspace and not for your customers.
+
+It asks `api.github.com`, which sees the server's address and nothing else about it, not even the
+version. With [`outbound.allowed_hosts`](/operate/configuration-reference/#outboundallowed_hosts)
+set, add that host. A build of `main` is no release, so nothing can be said about its faults.
+
+You can also watch the repository on GitHub: choose **Custom**, then **Releases** and **Security
+alerts**.
 
 ## Back up
 

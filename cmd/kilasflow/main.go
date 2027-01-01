@@ -72,6 +72,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
 	"github.com/kilaslab/kilas-flow/internal/tools"
+	"github.com/kilaslab/kilas-flow/internal/updates"
 	"github.com/kilaslab/kilas-flow/internal/wasmpack"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -1373,7 +1374,13 @@ func run(args []string) error {
 		signedInApps = apps
 	}
 	go mcpoauth.Sweep(ctx, appGrants, log)
+	updateChecker := updates.New(version, safehttp.NewClient(outboundPolicy(cfg.Outbound)), cfg.Updates.Check)
+	if role.runsAPI() {
+		go updateChecker.Watch(ctx, log.With("component", "updates"))
+	}
 	server := api.NewServer(api.Deps{
+		Updates:           updateChecker,
+		Home:              homeTenant(cfg.Auth),
 		Config:            cfg,
 		Logger:            log,
 		DB:                handlers.Pinger(db),

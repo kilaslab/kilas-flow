@@ -318,6 +318,8 @@ Embed sessions and keys bound to one workflow are refused. See [Tools for your A
 | --- | --- | --- |
 | GET | `/health` | `get-health` |
 | GET | `/ready` | `get-ready` |
+| GET | `/updates` | `get-updates` |
+| POST | `/updates/check` | `check-updates` |
 
 ## If you change the API
 
