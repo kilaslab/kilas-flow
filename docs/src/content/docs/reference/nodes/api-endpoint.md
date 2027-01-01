@@ -12,6 +12,8 @@ Guide: [API endpoints](/concepts/api-endpoints/).
 | Version | 1 |
 | Credentials | [HTTP Basic Auth](/reference/credential-types/#http-basic-auth), [HTTP Header Auth](/reference/credential-types/#http-header-auth), [JWT Auth](/reference/credential-types/#jwt-auth), [HMAC Signature](/reference/credential-types/#hmac-signature) |
 
+![The settings of the API Endpoint node in the editor: 1, copy the address. 2, Method. 3, Path](../../../../assets/guides/node-api-endpoint-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

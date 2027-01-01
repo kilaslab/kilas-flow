@@ -19,6 +19,8 @@ for (const item of $input.all()) {
 return Object.entries(totals).map(([customer, total]) => ({ json: { customer, total } }));
 ```
 
+![The settings of a Code node with that code in it](../../../assets/guides/node-code-javascript-light.webp)
+
 To work on one item at a time, set **Mode** to *Run once for each item* and return one
 object:
 
@@ -209,7 +211,7 @@ the [configuration reference](/operate/configuration-reference/#code).
 | Console output kept | 64 KiB | `code.javascript_max_console_bytes` |
 | Helper calls, per run, or per item in *Run once for each item* | 100 | `code.javascript_max_host_calls` |
 | Memory in use, per worker | 1 GiB, or half the container's memory limit where that is less | `code.javascript_heap_ceiling_mb` |
-| Scripts at once. The next one waits. | one per CPU, and one per 64 MiB of the container's memory | `code.javascript_max_concurrent` |
+| Scripts at once. The next one waits. Tenants take turns. | one per CPU, and one per 64 MiB of the container's memory | `code.javascript_max_concurrent` |
 | The user and group of the workers, on Linux | unset | `code.javascript_worker_uid`, `code.javascript_worker_gid` |
 
 One helper call moves at most 32 MiB, and a response also has to fit in

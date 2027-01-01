@@ -19,6 +19,8 @@ curl -X POST "https://flows.example.com/webhook/<route>" \
 # {"message":"Workflow was started"}
 ```
 
+![The top of a Webhook node’s settings, with Copy URL beside the address marked](../../../assets/guides/webhook-url-light.webp)
+
 The next node reads the email as `{{ $json.body.email }}`.
 
 :::caution[The address is public]
@@ -298,6 +300,10 @@ and starts the workflow when somebody submits it. Add a row under *Form fields* 
 each field: text, email, number, date, dropdown, checkboxes, radio buttons, textarea,
 password, file, a hidden field, or Custom HTML, which is shown as text.
 
+![The settings of a Form trigger with three form fields](../../../assets/guides/node-form-light.webp)
+
+![The page that form makes, with a name, an email address and a request](../../../assets/guides/form-page-light.webp)
+
 The item has each value under its field's label:
 
 ```json
@@ -465,6 +471,8 @@ A **Schedule** trigger holds one or more rules: every so many seconds, minutes, 
 days, weeks or months, or a cron expression. Cron takes five fields, or six with
 seconds first. Your backend can also schedule a workflow through
 [`/api/v1/schedules`](/reference/api/schedules/).
+
+![The settings of a Schedule trigger](../../../assets/guides/node-schedule-light.webp)
 
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)

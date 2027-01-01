@@ -15,7 +15,7 @@ HTTP Request put out `{}` for an answer of `[]`, Gmail and Google Drive did for 
 
 # Decision
 
-They put out nothing. Saved workflows may rely on the item, so they go on as they were: each revision has the defaults it was written against (`workflow_versions.defaults_version`, migration 72), and reading one from before puts the setting `resultsBefore020` on the steps that changed. The stored bytes stay. The setting shows only where it is on, and can be switched off.
+They put out nothing. Saved workflows may rely on the item, so they go on as they were: each revision has the defaults it was written against (`workflow_versions.defaults_version`, migration 73), and reading one from before puts the setting `resultsBefore020` on the steps that changed. The stored bytes stay. The setting shows only where it is on, and can be switched off.
 
 A new `typeVersion` was the other way. It does not work here: an imported step keeps n8n's number, 4.2 for HTTP Request, which would have taken the new version in a workflow that was saved long ago.
 

@@ -17,7 +17,7 @@ import (
 // two databases have to agree on.
 func TestTheWeeksOfAScheduleAreKeptInBothDatabases(t *testing.T) {
 	eachDriver(t, func(t *testing.T, db *database.DB) {
-		ctx, tenant := context.Background(), repository.TenantScope{ID: "tenant-weeks"}
+		ctx, tenant := context.Background(), repository.TenantScope{ID: "drv-weeks"}
 		catalogue := node.NewRegistry()
 		if err := nodes.RegisterAll(catalogue); err != nil {
 			t.Fatal(err)
@@ -30,7 +30,7 @@ func TestTheWeeksOfAScheduleAreKeptInBothDatabases(t *testing.T) {
 				"rule": map[string]any{"interval": []any{map[string]any{"field": "weeks", "weeksInterval": float64(2), "triggerAtDay": []any{float64(1)}}}},
 			}}
 		}
-		document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_weeks", Name: "Weeks",
+		document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_drv_weeks", Name: "Weeks",
 			Nodes: []workflow.Node{trigger("kept"), trigger("deleted")}, Connections: []workflow.Connection{}, Settings: map[string]any{}}
 		publish := func() {
 			t.Helper()

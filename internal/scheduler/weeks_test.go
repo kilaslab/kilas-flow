@@ -300,3 +300,63 @@ func TestAnUpdateOverTheAPIKeepsTheWeeksOfTheSameRule(t *testing.T) {
 		}
 	}
 }
+
+// The number is a person's, and a next run has to be a date that the database
+// can store and read back.
+func TestTheNumberOfWeeksHasALimit(t *testing.T) {
+	for weeks, fits := range map[int]bool{1: true, 1000: true, 1001: false, 500_000: false, 1e17: false} {
+		interval := scheduler.ReadRule(map[string]any{"interval": []any{every(weeks, float64(1))}})[0]
+		if err := interval.Validate(); (err == nil) != fits {
+			t.Errorf("%d weeks: Validate() = %v, want it accepted = %v", weeks, err, fits)
+		}
+		if got := interval.Weeks(); got > 1000 {
+			t.Errorf("%d weeks are counted as %d", weeks, got)
+		}
+	}
+	setup := newWeeklyFixture(t, "Asia/Jakarta", every(1000, float64(1)))
+	first, _ := setup.fire(t)
+	if next := setup.row(t).NextRunAt.In(setup.zone); weeksApart(t, first, next) != 1000 {
+		t.Errorf("the run after %s is %s, want it 1000 weeks on", first, next)
+	}
+	setup.edit(t, scheduleDocument("Payroll", "Asia/Jakarta", every(1001, float64(1))))
+	if _, err := setup.workflows.Activate(t.Context(), setup.tenant, setup.id, setup.registry); err == nil {
+		t.Error("1001 weeks were published")
+	}
+}
+
+func TestAScheduleThatCannotBeCountedDoesNotHoldUpTheOthers(t *testing.T) {
+	setup := newWeeklyFixture(t, "UTC", map[string]any{"field": "days", "triggerAtHour": float64(9)})
+	due := *setup.row(t).NextRunAt
+	earlier := due.Add(-time.Hour)
+	for _, cron := range []string{"TZ=Mars/Olympus 0 9 * * *", "every day"} {
+		if _, err := setup.schedules.Create(t.Context(), setup.tenant, repository.Schedule{
+			WorkflowID: setup.id, Cron: cron, Active: true, NextRunAt: &earlier,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setup.clock.Advance(due.Sub(setup.clock.Now()))
+	if queued, err := setup.service.Tick(t.Context()); err != nil || queued != 1 {
+		t.Fatalf("Tick() = %d, %v, want the schedule that can be counted to run", queued, err)
+	}
+	if _, err := setup.service.Tick(t.Context()); err == nil {
+		t.Error("nothing says that two schedules can't be counted")
+	}
+}
+
+// A trigger that was switched off under a server that left its schedule behind.
+func TestPublishingTakesAwayTheScheduleOfATriggerThatIsOff(t *testing.T) {
+	setup := newWeeklyFixture(t, "UTC", map[string]any{"field": "hours"})
+	document := twoTriggers("n1", "n2")
+	document.Nodes[0].Disabled = true
+	setup.edit(t, document)
+	setup.publish(t)
+	next := time.Now().UTC().Add(time.Hour)
+	if _, err := setup.schedules.Create(t.Context(), setup.tenant, repository.Schedule{WorkflowID: setup.id, NodeID: "n1", Cron: "0 * * * *", Active: true, NextRunAt: &next}); err != nil {
+		t.Fatal(err)
+	}
+	setup.publish(t)
+	if row := setup.row(t); row.NodeID != "n2" {
+		t.Errorf("the schedule left is of %q, want only the one that is on", row.NodeID)
+	}
+}

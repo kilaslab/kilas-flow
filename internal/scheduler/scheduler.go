@@ -280,8 +280,11 @@ func Validate(expression string) error {
 // than waiting on wall-clock sleeps.
 func (service *Service) Tick(ctx context.Context) (int, error) {
 	due, err := service.schedules.ClaimDue(ctx, service.clock.Now(), Next)
-	if err != nil {
+	if err != nil && len(due) == 0 {
 		return 0, err
+	}
+	if err != nil {
+		service.logger.Error("schedules that could not be counted on", "error", err)
 	}
 	queued := 0
 	for _, item := range due {

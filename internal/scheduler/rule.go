@@ -145,6 +145,10 @@ func (interval Interval) Validate() error {
 		if interval.DaysInterval < 1 || interval.DaysInterval > 31 {
 			return fmt.Errorf("days must be in range 1-31")
 		}
+	case FieldWeeks:
+		if interval.WeeksInterval < 1 || interval.WeeksInterval > maximumWeeks {
+			return fmt.Errorf("weeks must be in range 1-%d", maximumWeeks)
+		}
 	case FieldMonths:
 		if interval.MonthsInterval < 1 {
 			return fmt.Errorf("months must be larger than 0")
@@ -211,13 +215,17 @@ func (interval Interval) Cron() (string, error) {
 	}
 }
 
+// maximumWeeks is about 19 years. A next run has to be a date that the database
+// can store and read back.
+const maximumWeeks = 1000
+
 // Weeks is how many weeks lie between the weeks an interval runs in, and 1 for
 // every interval that is not in weeks.
 func (interval Interval) Weeks() int {
 	if interval.Field != FieldWeeks {
 		return 1
 	}
-	return max(interval.WeeksInterval, 1)
+	return min(max(interval.WeeksInterval, 1), maximumWeeks)
 }
 
 // Anchoring reports how an interval's meaning differs from n8n's, or "" when

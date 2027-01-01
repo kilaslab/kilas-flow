@@ -11,6 +11,8 @@ description: "Prompts a language model once per item, with an optional output pa
 | Inputs | `main`, Chat Model (`ai_languageModel`, required), Output Parser (`ai_outputParser`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.chainLlm` |
 
+![The settings of the Basic LLM Chain node in the editor](../../../../assets/guides/node-basic-llm-chain-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
