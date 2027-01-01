@@ -260,8 +260,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that have accounts are not affected.
 - [ ] **Stopping takes longer.** Runs may finish for up to `server.shutdown_timeout` (15 s).
   Outside the new `compose.yaml`, set your [grace period](/operate/deployment/#stopping-a-process)
-  at least 5 seconds above that. Runs that are not done by then are cancelled, and several hundred
-  can be under way now. If your services answer slowly, raise `server.shutdown_timeout`.
+  at least 5 seconds above that. Runs that are not done by then are cancelled, unless they only read,
+  and several hundred can be under way now. If your services answer slowly, raise `server.shutdown_timeout`.
 - [ ] **`server.public_url` must start with `http://` or `https://`.** The server refuses to start
   on `flows.example.com`.
 - [ ] **A SQLite path with a `#` is refused at start.** 0.1.0 used another file than you named. The

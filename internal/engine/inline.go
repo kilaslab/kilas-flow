@@ -145,6 +145,8 @@ type inlineRun struct {
 	// notStored is why it has none, once something waited for one: the run is
 	// over then, whatever its nodes make of the error.
 	notStored error
+	// acted is set once it did something that must not happen twice.
+	acted atomic.Bool
 	// counted has the metrics told once that it started.
 	counted sync.Once
 }
@@ -261,6 +263,7 @@ func (run *inlineRun) store(ctx context.Context) error {
 func (run *inlineRun) beforeEffects(ctx context.Context) error {
 	run.mu.Lock()
 	defer run.mu.Unlock()
+	run.acted.Store(true)
 	err := run.storeLocked(ctx)
 	if err != nil && ctx.Err() == nil && run.notStored == nil {
 		run.notStored = err
@@ -420,6 +423,17 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 			return
 		}
 		runErr = fmt.Errorf("%w: %w", ErrNotStored, runErr)
+	}
+	if run.accepted && run.isStored() && run.service.leftToNext(ctx, run.record, runErr, &run.acted) {
+		run.trace.drain()
+		run.cancel()
+		if over, err := run.service.leaveToNext(context.WithoutCancel(ctx), run.current()); over || err != nil {
+			if err != nil {
+				run.service.log.Error("a run could not be put back into the queue as the server stopped", "execution", run.ID, "error", err)
+			}
+			run.leave()
+			return
+		}
 	}
 	var suspended *SuspendError
 	if !visible && errors.As(runErr, &suspended) {

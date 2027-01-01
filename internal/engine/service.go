@@ -777,6 +777,12 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		runErr = fmt.Errorf("the run was cancelled while it waited for memory: %w", context.Canceled)
 	}
 	service.turnedAway.over(record.ID)
+	if service.leftToNext(ctx, record, runErr, trace.acted) {
+		heartbeat.Stop()
+		if over, err := service.leaveToNext(claimedCtx, record); over || err != nil {
+			return true, err
+		}
+	}
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
 }
 
