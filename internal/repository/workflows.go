@@ -704,6 +704,12 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 		if err := refuseInactiveSubworkflows(tx, tenant, model.ID, storedVersion.Document, store.subworkflows); err != nil {
 			return err
 		}
+		var before workflow.Document
+		if store.schedules != nil {
+			if before, err = store.activeDocument(tx, tenant, model.ID); err != nil {
+				return err
+			}
+		}
 		if err := tx.Model(&workflowModel{}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, model.ID).
 			Updates(map[string]any{"active": true, "active_version_id": version.ID}).Error; err != nil {
@@ -719,7 +725,8 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 			}
 		}
 		if store.schedules != nil {
-			if err := syncSchedules(tx, tenant.ID, model.ID, store.schedules(storedVersion.Document), store.next); err != nil {
+			if err := syncSchedules(tx, tenant.ID, model.ID, storedVersion.Document,
+				store.schedules(storedVersion.Document), store.schedules(before), store.next); err != nil {
 				return err
 			}
 		}
@@ -940,7 +947,7 @@ func (store *GORMWorkflowStore) Deactivate(ctx context.Context, tenant TenantSco
 				if err != nil {
 					return err
 				}
-				if err := removeSchedules(tx, tenant.ID, workflowID, store.schedules(active)); err != nil {
+				if err := pauseSchedules(tx, tenant.ID, workflowID, store.schedules(active)); err != nil {
 					return err
 				}
 			}
