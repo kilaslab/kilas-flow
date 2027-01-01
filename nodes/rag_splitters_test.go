@@ -163,12 +163,48 @@ func TestSizedSplittersRefuseSizesTheyCannotHonour(t *testing.T) {
 			"chunkOverlap must be a whole number from 0 to 1000000": {"chunkOverlap": "abc"},
 			"chunkOverlap must be smaller than chunkSize":           {"chunkSize": float64(10), "chunkOverlap": float64(10)},
 		} {
-			if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil || !strings.Contains(err.Error(), want) {
+			if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: parameters}); err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s %v: Validate() = %v, want %q", nodeType, parameters, err, want)
 			}
 		}
-		if err := definition.Validate(workflow.Node{Parameters: map[string]any{"chunkSize": float64(1), "chunkOverlap": float64(0)}}); err != nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: map[string]any{"chunkSize": float64(1), "chunkOverlap": float64(0)}}); err != nil {
 			t.Errorf("%s: the smallest size was rejected: %v", nodeType, err)
+		}
+	}
+}
+
+// An expression in a splitter's field is read, and never stands in for the
+// default or for its own stored form. Beside the refusals above, which are
+// about values written in the node.
+func TestSplittersReadTheirExpressions(t *testing.T) {
+	t.Parallel()
+
+	said := func(text string) map[string]any { return map[string]any{"mode": "expression", "value": text} }
+	for name, execute := range map[string]func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error){
+		"recursive": nodes.ExecuteTextSplitterForTest,
+		"character": nodes.ExecuteCharacterTextSplitterForTest,
+		"token":     nodes.ExecuteTokenTextSplitterForTest,
+	} {
+		run := func(size, separator string) (map[string]any, error) {
+			output, err := execute(t.Context(), workflow.IRNode{ID: "s", Name: "Splitter", Parameters: map[string]any{
+				"chunkSize": said(size), "chunkOverlap": said("{{ '7' }}"), "separator": said(separator),
+			}}, nil, engine.Request{})
+			if err != nil {
+				return nil, err
+			}
+			return output[0][0].JSON["$ai"].(map[string]any), nil
+		}
+		descriptor, err := run("{{ 100 * 3 }}", "{{ '\\n\\n' }}")
+		if err != nil || fmt.Sprint(descriptor["chunkSize"], descriptor["chunkOverlap"]) != "300 7" {
+			t.Errorf("%s: descriptor = %v, %v", name, descriptor, err)
+		}
+		if name == "character" && descriptor["separator"] != "\n\n" {
+			t.Errorf("separator = %q", descriptor["separator"])
+		}
+		for size, want := range map[string]string{"{{ $json.size }}": "the expression in chunkSize gave nothing", "{{ 0 }}": "chunkSize must be a whole number"} {
+			if _, err := run(size, "-"); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s %s: %v, want %q", name, size, err, want)
+			}
 		}
 	}
 }

@@ -12,6 +12,10 @@ import (
 // A number nothing could honour is refused when the node is saved, rather than
 // replaced by a default at run that nobody chose. A number written as text
 // counts, because a run reads it as the number.
+//
+// These checks belong in a definition's ValidateNew. In Validate they would
+// stop an active workflow that was activated before the check existed, and has
+// run with that default ever since.
 
 // maxNodeTimeoutSeconds is the longest time limit a node may ask for: the
 // longest a run lasts unless the deployment raises it.
@@ -57,7 +61,8 @@ const maxModelTokens = 10_000_000
 // checkModelOptions checks the numbers of a model node, which the run would
 // otherwise replace by its defaults. They sit in Options, and the
 // OpenAI-compatible node also has its token limit beside it.
-func checkModelOptions(parameters map[string]any) error {
+func checkModelOptions(n workflow.Node) error {
+	parameters := n.Parameters
 	for _, values := range []map[string]any{parameters, mapValue(parameters[modelOptionsKey])} {
 		for _, bound := range []struct {
 			key       string
@@ -86,19 +91,13 @@ func checkModelOptions(parameters map[string]any) error {
 	return nil
 }
 
-// withModelOptionChecks adds checkModelOptions to a model node's validator.
-func withModelOptionChecks(validate workflow.ConfigValidator) workflow.ConfigValidator {
-	return func(n workflow.Node) error {
-		if err := validate(n); err != nil {
-			return err
-		}
-		return checkModelOptions(n.Parameters)
-	}
-}
-
 // checkTimeoutSeconds checks the time limit a node carries under key, or under
 // the key that timeoutParameter falls back to.
-func checkTimeoutSeconds(parameters map[string]any, key string) error {
+func checkTimeoutSeconds(key string) workflow.ConfigValidator {
+	return func(n workflow.Node) error { return timeoutInRange(n.Parameters, key) }
+}
+
+func timeoutInRange(parameters map[string]any, key string) error {
 	raw := parameters[key]
 	if raw == nil {
 		raw, key = parameters[legacyTimeoutKey], legacyTimeoutKey
@@ -131,4 +130,30 @@ func setDuplicates(n workflow.Node) error {
 		return nil
 	}
 	return wholeNumberFrom1("duplicateCount", "Duplicate count")(n)
+}
+
+// maxMemoryMinutes is a hundred years: past it the age no longer fits the
+// clock's own type and comes out as any other one.
+const maxMemoryMinutes = 100 * 366 * 24 * 60
+
+// checkMemoryNumbers checks how much a memory node keeps. Zero, a fraction
+// under one and a text that is no number each became the node's default, and
+// one message keeps an answer without its question, which is no conversation.
+func checkMemoryNumbers(n workflow.Node) error {
+	for _, bound := range []struct {
+		key       string
+		low, high int
+	}{
+		{"maxMessages", 2, math.MaxInt32},
+		{"maxAgeMinutes", 1, maxMemoryMinutes},
+		{"contextWindowLength", 1, maxChatMemoryWindow},
+		{"sessionTTL", 0, math.MaxInt32},
+	} {
+		if raw := n.Parameters[bound.key]; !unwritten(raw) {
+			if _, err := wholeInRange(raw, bound.key, bound.low, bound.high); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

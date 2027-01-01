@@ -411,9 +411,23 @@ func TestAgentOptionsAreChecked(t *testing.T) {
 		float64(1): true, float64(100): true, "5": true,
 		float64(0): false, float64(-1): false, 1.5: false, "abc": false, float64(101): false,
 	} {
-		err := definition.Validate(workflow.Node{Type: nodes.AgentNodeType, Parameters: map[string]any{"prompt": "Go", "maxIterations": value}})
+		err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Type: nodes.AgentNodeType, Parameters: map[string]any{"prompt": "Go", "maxIterations": value}})
 		if accepted != (err == nil) || (err != nil && !strings.Contains(err.Error(), "maxIterations must be a whole number from 1 to 100")) {
 			t.Errorf("maxIterations %v: Validate() = %v, want accepted %v", value, err, accepted)
+		}
+	}
+	// A limit from an expression is checked for each item: one that came to
+	// nothing would let the agent spend without any.
+	for value, want := range map[any]string{
+		nil: "item 1: Token limit must be a number", "abc": "Token limit must be a number", float64(0): "Token limit must be at least 1", float64(-5): "Token limit must be at least 1",
+	} {
+		_, err := runAgentNode(t, map[string]any{"prompt": "Go", "options": map[string]any{
+			"maxTotalTokens": map[string]any{"mode": "expression", "value": "{{ $json.limit }}"},
+		}}, workflow.NodeInput{
+			"main": {{JSON: map[string]any{"limit": value}}}, "model": {modelItem("http://127.0.0.1:1")},
+		}, agentCredentials(), nil)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("a limit of %v: %v, want %q", value, err, want)
 		}
 	}
 	for name, test := range cases {

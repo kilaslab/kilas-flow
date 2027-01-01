@@ -352,11 +352,7 @@ func httpRequestNode() node.Definition {
 		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
-		// A workflow that was active with such a number runs on, with the
-		// server's own limit as before.
-		ValidateNew: func(n workflow.Node) error {
-			return checkTimeoutSeconds(n.Parameters, "requestTimeoutSeconds")
-		},
+		ValidateNew:    checkTimeoutSeconds("requestTimeoutSeconds"),
 	}
 }
 

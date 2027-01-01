@@ -100,7 +100,7 @@ func TestVectorStoreValidateChecksStaticConfiguration(t *testing.T) {
 		"topK too large":     {"mode": "retrieve-as-tool", "collection": "docs", "topK": 1e9},
 	}
 	for name, parameters := range cases {
-		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: parameters}); err == nil {
 			t.Errorf("%s: validate = nil, want an error", name)
 		}
 	}
@@ -117,7 +117,7 @@ func TestVectorStoreValidateChecksStaticConfiguration(t *testing.T) {
 		{"operation": "insert", "collection": "docs", "topK": float64(0)},
 	}
 	for index, parameters := range valid {
-		if err := definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: parameters}); err != nil {
 			t.Errorf("valid[%d]: validate = %v, want nil", index, err)
 		}
 	}
@@ -463,6 +463,14 @@ func vectorStoreRoundTrip(t *testing.T, store clearableVectorStore) {
 		{ID: "doc-bad", Content: "wrong width", Embedding: unitVector(768, 0)},
 	}); err == nil || !strings.Contains(err.Error(), "768") || !strings.Contains(err.Error(), "384") {
 		t.Fatalf("Insert of the wrong width = %v, want both dimensions named", err)
+	}
+
+	// One that fails takes the others of its insert with it. On PostgreSQL
+	// those before it stayed, and the next try stored them again.
+	if err := store.Insert(ctx, tenant, "handbook", []nodes.VectorDocument{
+		{ID: "doc-new", Content: "new", Embedding: handbook}, {ID: "doc-other", Content: "a repeated id", Embedding: handbook},
+	}); err == nil || !strings.Contains(err.Error(), "item 2 could not be inserted") {
+		t.Fatalf("Insert of a repeated id = %v, want item 2 named", err)
 	}
 
 	matches, err := store.Search(ctx, tenant, "handbook", handbook, 4, nil)

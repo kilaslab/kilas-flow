@@ -248,7 +248,7 @@ func refuseEmptyExpressions(ir workflow.IRNode, resolved map[string]any) error {
 	if err := empty("requestTimeoutSeconds"); err != nil {
 		return err
 	}
-	return checkTimeoutSeconds(resolved, "requestTimeoutSeconds")
+	return timeoutInRange(resolved, "requestTimeoutSeconds")
 }
 
 // fileField is the binary property of an item that holds the file to send: data, unless the

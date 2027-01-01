@@ -18,9 +18,11 @@ package nodes
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -275,13 +277,7 @@ func (store *PostgresVectorStore) EnsureCollection(ctx context.Context, tenant, 
 	if strings.TrimSpace(name) == "" {
 		return VectorCollection{}, fmt.Errorf("collection is required")
 	}
-	if err := checkVectorDimension(dimension); err != nil {
-		return VectorCollection{}, err
-	}
-	if err := checkVectorDistance(distance); err != nil {
-		return VectorCollection{}, err
-	}
-	if err := checkVectorIndexType(indexType); err != nil {
+	if err := store.checkShape(dimension, distance, indexType); err != nil {
 		return VectorCollection{}, err
 	}
 	now := time.Now().UTC()
@@ -322,6 +318,11 @@ func (store *PostgresVectorStore) EnsureCollection(ctx context.Context, tenant, 
 		return store.matchCollection(collection, name, dimension, distance, indexType)
 	}
 	return VectorCollection{ID: id, Dimension: dimension, Distance: distance, IndexType: indexType, TableName: tableName}, nil
+}
+
+// checkShape reports a collection this store cannot hold.
+func (store *PostgresVectorStore) checkShape(dimension int, distance, indexType string) error {
+	return cmp.Or(checkVectorDimension(dimension), checkVectorDistance(distance), checkVectorIndexType(indexType))
 }
 
 // matchCollection checks a stored collection against the shape the caller
@@ -429,6 +430,13 @@ func (store *PostgresVectorStore) Insert(ctx context.Context, tenant, collection
 			return fmt.Errorf("item %d carries a %d-dimensional vector but collection %q holds %d-dimensional vectors", index+1, len(document.Embedding), collection, record.Dimension)
 		}
 	}
+	// All or none, as on SQLite: the documents before one that fails stayed, and
+	// the next try stored them again.
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
 	table := quote(store.documentsTable(record.Dimension))
 	for index, document := range documents {
 		id := strings.TrimSpace(document.ID)
@@ -442,13 +450,13 @@ func (store *PostgresVectorStore) Insert(ctx context.Context, tenant, collection
 		if err != nil {
 			return fmt.Errorf("item %d has metadata that does not encode as JSON: %w", index+1, err)
 		}
-		if _, err := store.db.ExecContext(ctx,
+		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO `+table+` ("id", "tenant_id", "collection_id", "content", "metadata", "embedding") VALUES ($1, $2, $3, $4, $5::jsonb, $6::vector)`,
 			id, tenant, record.ID, document.Content, string(metadata), vectorLiteral(document.Embedding)); err != nil {
 			return fmt.Errorf("item %d could not be inserted: %w", index+1, err)
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 // vectorMetadata normalises absent metadata to the empty object the column
@@ -685,7 +693,10 @@ func EmbeddingsNode(unavailable string) node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     EmbeddingsExecutorID,
 		Validate:       validateEmbeddings,
-		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Embeddings"}}},
+		ValidateNew: func(n workflow.Node) error {
+			return checkEmbeddingsTimeout(n.Parameters["timeout"], time.Millisecond)
+		},
+		Codex: &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Embeddings"}}},
 	}
 }
 
@@ -844,6 +855,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStoreExecutorID,
 		Validate:       withRerankerValidation(validateVectorStore(unavailable)),
+		ValidateNew:    checkVectorStoreTopK,
 	}
 }
 
@@ -864,12 +876,6 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		if strings.TrimSpace(textValue(n.Parameters["collection"], "")) == "" {
 			return fmt.Errorf("collection is required")
 		}
-		// Only a mode that retrieves reads Top K.
-		if mode == VectorModeGetMany || mode == VectorModeRetrieveAsTool {
-			if _, err := vectorStoreTopK(n.Parameters["topK"]); err != nil {
-				return err
-			}
-		}
 		if raw, present := n.Parameters["distance"]; present && raw != nil && strings.TrimSpace(textValue(raw, "")) != "" {
 			if err := checkVectorDistance(textValue(raw, "")); err != nil {
 				return err
@@ -882,6 +888,16 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		}
 		return nil
 	}
+}
+
+// checkVectorStoreTopK checks Top K in a mode that retrieves, which alone
+// reads it.
+func checkVectorStoreTopK(n workflow.Node) error {
+	if mode := vectorStoreModeOf(n.Parameters); mode != VectorModeGetMany && mode != VectorModeRetrieveAsTool {
+		return nil
+	}
+	_, err := vectorStoreTopK(n.Parameters["topK"])
+	return err
 }
 
 // vectorStoreTopK is the store's Top K, held to the bound the Vector Store
@@ -928,6 +944,10 @@ func NewEmbeddingsExecutor(policy safehttp.Policy, store VectorAvailability) *Em
 // Execute implements engine.Executor.
 func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ir, err := resolvedOnce(ir, input, request)
+	if err != nil {
 		return nil, err
 	}
 	descriptor := embeddingsDescriptorItem(ir)
@@ -1003,6 +1023,35 @@ func embeddingsTimeout(ir workflow.IRNode) (time.Duration, error) {
 	return timeout, nil
 }
 
+// checkEmbeddingsTimeout checks the time limit of an embeddings node, which its
+// form asks for in unit.
+func checkEmbeddingsTimeout(raw any, unit time.Duration) error {
+	if unwritten(raw) {
+		return nil
+	}
+	most := float64(DefaultModelTimeoutCeiling / unit)
+	if value, isNumber := numberIn(raw); !isNumber || value <= 0 || value > most {
+		name := map[time.Duration]string{time.Millisecond: "milliseconds", time.Second: "seconds"}[unit]
+		return fmt.Errorf("timeout must be a number of %s above 0 and at most %.0f, got %v", name, most, raw)
+	}
+	return nil
+}
+
+// embeddingsTimedOut says what a request whose own time ran out carried, and
+// what makes the next one fit. Every other error is returned as it is, the end
+// of the run's time among them.
+func embeddingsTimedOut(ctx context.Context, err error, provider string, texts int, timeout time.Duration, advice string) error {
+	if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	asked := "one text"
+	if texts > 1 {
+		asked = fmt.Sprintf("%d texts", texts)
+		advice += ", or make the text splitter's Chunk size smaller"
+	}
+	return fmt.Errorf("%s did not answer a request with %s within %s (%s): %w", provider, asked, timeout, advice, err)
+}
+
 // The bounds of one embeddings request. Providers refuse a longer one: Gemini
 // takes 100 texts, OpenAI 2,048 and 300,000 tokens. An answer grows with the
 // texts too: two hundred vectors of 3,072 numbers are about 18 MB of JSON.
@@ -1036,7 +1085,7 @@ func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey s
 	for _, batch := range embeddingBatches(texts, size, embeddingsBatchBytes) {
 		vectors, err := executor.embedBatch(ctx, baseURL, apiKey, model, dimensions, batch, timeout)
 		if err != nil {
-			return nil, err
+			return nil, embeddingsTimedOut(ctx, err, "the embeddings model", len(batch), timeout, "raise the embeddings node's Timeout")
 		}
 		embeddings = append(embeddings, vectors...)
 	}
@@ -1387,6 +1436,9 @@ func (executor *VectorStoreExecutor) executeInsert(ctx context.Context, ir workf
 		if !ok {
 			return nil, fmt.Errorf("node %q: this install's vector store cannot clear a collection, so Clear store is not available", ir.Name)
 		}
+		if err := cmp.Or(sameShape(documents), clearer.checkShape(dimension, distance, indexType)); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 		if err := clearer.ClearCollection(ctx, tenant, collection); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -1403,6 +1455,22 @@ func (executor *VectorStoreExecutor) executeInsert(ctx context.Context, ir workf
 		output = appendUniqueInsertOutput(output, seen, vectorInsertOutput(drafts[index], document.ID, "collection", collection))
 	}
 	return workflow.NodeOutput{output}, nil
+}
+
+// sameShape reports documents that cannot be stored together: vectors of
+// several sizes, or an id twice.
+func sameShape(documents []VectorDocument) error {
+	first := make(map[string]int, len(documents))
+	for index, document := range documents {
+		if len(document.Embedding) != len(documents[0].Embedding) {
+			return fmt.Errorf("item %d carries a %d-dimensional vector but item 1 carries %d", index+1, len(document.Embedding), len(documents[0].Embedding))
+		}
+		if earlier, repeated := first[document.ID]; repeated {
+			return fmt.Errorf("items %d and %d have the same id, %q", earlier+1, index+1, document.ID)
+		}
+		first[document.ID] = index
+	}
+	return nil
 }
 
 func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workflow.IRNode, tenant, collection string, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {

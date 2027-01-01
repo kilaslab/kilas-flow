@@ -287,7 +287,7 @@ func TestTheHuggingFaceModelValidates(t *testing.T) {
 		{map[string]any{"model": "m", "options": map[string]any{"maxRetries": float64(11)}}, withCredential, "maxRetries must be a whole number from 0 to 10"},
 		{map[string]any{"model": "m", "options": map[string]any{"timeout": float64(-1)}}, withCredential, "timeout must be"},
 	} {
-		err := definition.Validate(workflow.Node{Parameters: test.parameters, Credentials: test.credentials})
+		err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: test.parameters, Credentials: test.credentials})
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("Validate(%v) = %v, want an error naming %q", test.parameters, err, test.want)
 		}

@@ -94,6 +94,9 @@ func (executor *AgentExecutor) agentRequest(ir workflow.IRNode, parts *agentPart
 	if systemPrompt == "" {
 		systemPrompt = textValue(parameters["systemPrompt"], "")
 	}
+	if err := checkResolvedOptions(ir.Parameters, parameters); err != nil {
+		return ai.AgentRequest{}, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
+	}
 	model, err := parts.model.forItem(expressionContext(item, input, request, index))
 	if err != nil {
 		return ai.AgentRequest{}, err

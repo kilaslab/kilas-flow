@@ -612,7 +612,7 @@ func TestHTTPRequestCompilerValidationRejectsBadFixedConfiguration(t *testing.T)
 		}
 	}
 	for _, timeout := range []any{0.5, float64(3600), "30", map[string]any{"mode": "expression", "value": "{{ $json.t }}"}} {
-		if err := definition.Validate(workflow.Node{Parameters: map[string]any{
+		if err := checkOnTheWayIn(definition.Validate, definition.ValidateNew, workflow.Node{Parameters: map[string]any{
 			"url": "https://api.test/x", "requestTimeoutSeconds": timeout,
 		}}); err != nil {
 			t.Errorf("timeout %v was rejected: %v", timeout, err)

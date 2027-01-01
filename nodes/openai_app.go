@@ -344,7 +344,8 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       withModelOptionChecks(validateAppModelNode(provider, fullSurface)),
+		Validate:       validateAppModelNode(provider, fullSurface),
+		ValidateNew:    checkModelOptions,
 	}
 }
 
@@ -679,9 +680,14 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	if err != nil {
 		return nil, err
 	}
-	bound, err := executor.boundModel(ir, secret)
-	if err != nil {
-		return nil, err
+	// An expression in a setting of the model is read for each item.
+	varies := holdsExpressionMarker(ir.Parameters["modelId"]) || holdsExpressionMarker(ir.Parameters["baseUrl"]) ||
+		holdsExpressionMarker(ir.Parameters[modelOptionsKey])
+	var bound resolvedAppModel
+	if !varies {
+		if bound, err = executor.boundModel(ir, secret); err != nil {
+			return nil, err
+		}
 	}
 
 	items := input["main"]
@@ -702,6 +708,11 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if varies {
+			if bound, err = executor.boundModelFor(ir, parameters, secret); err != nil {
+				return nil, err
+			}
 		}
 		resource, operation := appResourceOperation(parameters)
 		if len(tools) > 0 && (resource != appResourceText || operation != appOperationMessage) {
@@ -786,6 +797,22 @@ func appBaseURL(provider appModelProvider, configured any, credentialFields map[
 		}
 	}
 	return provider.baseURL
+}
+
+// boundModelFor is boundModel with the values one item gives the settings, held
+// to what a written value is held to.
+func (executor *AppModelExecutor) boundModelFor(ir workflow.IRNode, parameters map[string]any, secret engine.Credential) (resolvedAppModel, error) {
+	if holdsExpressionMarker(ir.Parameters["modelId"]) && strings.TrimSpace(locatorText(parameters["modelId"])) == "" {
+		return resolvedAppModel{}, fmt.Errorf("node %q: the expression in Model gave nothing for this item", ir.Name)
+	}
+	ir.Parameters = cloneMap(parameters)
+	if err := numericModelSettings(ir.Parameters); err != nil {
+		return resolvedAppModel{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if err := checkModelOptions(workflow.Node{Parameters: ir.Parameters}); err != nil {
+		return resolvedAppModel{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return executor.boundModel(ir, secret)
 }
 
 // boundModel resolves the node's provider, base URL and options once, before

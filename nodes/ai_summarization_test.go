@@ -202,6 +202,35 @@ func TestSummarizationV2RefineCarriesTheRollingSummary(t *testing.T) {
 	}
 }
 
+// A summary made from one that the token limit cut says so, though its own call
+// finished. Beside the test above, whose provider always says stop.
+func TestSummarizationV2ReportsACutPartialSummary(t *testing.T) {
+	t.Parallel()
+
+	calls := 0
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reason := "stop"
+		if calls++; calls == 1 {
+			reason = "length"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"S"},"finish_reason":"` + reason + `"}]}`))
+	}))
+	defer provider.Close()
+	output, err := runSummaryV2(t, map[string]any{
+		"summarizationMethod": nodes.SummaryMethodRefine, "outputKey": nodes.SummaryOutputOutput,
+		"chunkSize": float64(1000), "chunkOverlap": float64(0),
+	}, provider.URL, engine.Request{}, workflow.NodeInput{"main": {
+		{JSON: map[string]any{"body": paragraph("alpha", 100) + "\n\n" + paragraph("bravo", 100)}},
+	}})
+	if err != nil || calls != 2 {
+		t.Fatalf("Execute() = %v after %d calls", err, calls)
+	}
+	if summary := output[0][0].JSON[nodes.SummaryOutputOutput].(map[string]any); summary["finishReason"] != "length" {
+		t.Errorf("summary = %v, want the cut of its first part told", summary)
+	}
+}
+
 // Map-reduce combines the chunks in one call when they fit the budget, and
 // otherwise summarizes each chunk first and combines the summaries.
 func TestSummarizationV2MapReduceMapsOnlyWhatDoesNotFit(t *testing.T) {
