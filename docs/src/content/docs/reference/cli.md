@@ -820,9 +820,9 @@ kilasflow endpoint openapi
 kilasflow endpoint requests --outcome serverError --limit 20
 kilasflow endpoint stats --window 24h
 
-# Read the DNS record that proves a domain, serve the endpoints there, and stop again
-kilasflow endpoint host get api.acme.com
-kilasflow endpoint host set api.acme.com --yes
+# Read the DNS record that proves a domain, serve the API there, and stop again
+kilasflow endpoint host get --host api.acme.com
+kilasflow endpoint host set api.acme.com --yes   # exit 2: until that record is there
 kilasflow endpoint host clear --yes
 
 kilasflow endpoint keys list
@@ -865,6 +865,10 @@ Any other key gets `scope_denied`.
 kilasflow tenant list
 kilasflow tenant get acme
 kilasflow tenant usage acme --granularity month
+
+# The domains workspaces serve their API at, and take one away
+kilasflow tenant hosts list
+kilasflow tenant hosts remove api.acme.com --yes   # exit 4: once no workspace has it
 
 kilasflow tenant create globex --name "Globex" --yes
 kilasflow tenant update acme --settings '{"limits":{"maxActiveWorkflows":50}}' --yes

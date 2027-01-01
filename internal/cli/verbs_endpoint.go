@@ -53,10 +53,10 @@ func endpointVerbs() []Verb {
 		},
 		{
 			Path:      "endpoint host get",
-			Example:   `kilasflow endpoint host get api.acme.com`,
+			Example:   `kilasflow endpoint host get --host api.acme.com`,
 			Operation: "get-endpoint-host",
-			Summary:   "read the host the endpoints are served at, or the DNS record that proves another host before it is set",
-			Args:      []Arg{optionalArg("host")},
+			Summary:   "read the host the endpoints are served at, or the DNS record that proves another host before it is set (`--host`)",
+			Flags:     registerEndpointHostGetFlags,
 			Run:       runEndpointHostGet,
 			Human:     printResponse,
 		},
@@ -194,13 +194,18 @@ func runEndpointStats(ctx *Context, args []string) error {
 	return ctx.send(apiRequest{method: http.MethodGet, path: apiPathOf("endpoints", "stats"), query: query}, "")
 }
 
+// registerEndpointHostGetFlags attaches --host.
+func registerEndpointHostGetFlags(fs *flag.FlagSet) any {
+	return fs.String("host", "", "a host the workspace may set, to read its DNS record (default: the one it has)")
+}
+
 func runEndpointHostGet(ctx *Context, args []string) error {
-	query := url.Values{}
-	if len(args) > 1 {
-		return usageError("endpoint host get takes one host")
+	if err := refusePositional(args, "endpoint host get"); err != nil {
+		return err
 	}
-	if len(args) == 1 {
-		query.Set("host", args[0])
+	query := url.Values{}
+	if host := *ctx.VerbFlags.(*string); host != "" {
+		query.Set("host", host)
 	}
 
 	return ctx.send(apiRequest{method: http.MethodGet, path: apiPathOf("endpoints", "host"), query: query}, "")

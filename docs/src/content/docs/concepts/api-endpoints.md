@@ -55,7 +55,7 @@ such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
   which has to pass the `Host` on and answer with a certificate for it.
 - Show that the domain is yours with a second DNS record, a TXT named
   `_kilasflow.api.acme.com`. The page gives you its value, and so does
-  `kilasflow endpoint host get api.acme.com`. Keep the record: once it is gone, another
+  `kilasflow endpoint host get --host api.acme.com`. Keep the record: once it is gone, another
   workspace that has one may take the domain. The server's own workspace needs none, and
   neither does a name under `.localhost`.
 - The domain answers the API only: the dashboard and `/api` stay on the server's own address,
