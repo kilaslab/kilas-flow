@@ -158,6 +158,11 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 				return
 			}
 
+			if sentByAnotherSite(w, r) {
+				deny(w, http.StatusForbidden, "Another site sent this request, so it is refused. Send an API key, or use the dashboard.")
+				return
+			}
+
 			required, err := opts.signInRequired(r.Context())
 			if err == nil && !required {
 				next.ServeHTTP(w, r)
@@ -191,6 +196,36 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), principal)))
 		})
 	}
+}
+
+// sentByAnotherSite reports a change that a page of another site had the browser
+// ask for, on nothing but what the browser adds by itself.
+//
+// The cookie's SameSite=Lax keeps other sites out, and not a page on a sibling
+// host or on another port of this one: to a browser those are the same site. A
+// server that asks for no sign-in has no cookie to keep anybody out with. A page
+// needs no preflight for it either, since a body sent without a Content-Type is
+// read as JSON.
+//
+// A key in the Authorization header is the sender's own, so it is no such
+// request. Nor is one without a cookie from an origin that CORS lets through.
+// A browser names the site only to HTTPS and localhost. Elsewhere the missing
+// Content-Type gives the request away, which the dashboard always sends.
+func sentByAnotherSite(w http.ResponseWriter, r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	if r.Header.Get("Authorization") != "" {
+		return false
+	}
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-origin", "none":
+		return false
+	case "":
+		return r.Header.Get("Origin") != "" && r.ContentLength != 0 && r.Header.Get("Content-Type") == ""
+	}
+	return r.Header.Get("Cookie") != "" || w.Header().Get("Access-Control-Allow-Origin") == ""
 }
 
 func (opts AuthOptions) signInRequired(ctx context.Context) (bool, error) {

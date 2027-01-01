@@ -1,6 +1,8 @@
 package webhook_test
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -280,5 +282,76 @@ func TestAWorkflowCannotTouchKilasFlowsCookies(t *testing.T) {
 		if got := header.Get("Clear-Site-Data"); got != want {
 			t.Errorf("Clear-Site-Data %s went out as %q, want %q", sent, got, want)
 		}
+	}
+}
+
+// Some headers and statuses reach past the answer they come with: a browser keeps
+// them for the whole origin, or a proxy hands over the connection.
+func TestAWorkflowsAnswerDoesNotReachPastItself(t *testing.T) {
+	h := newHarness(t)
+	server := httptest.NewServer(h.handler)
+	defer server.Close()
+	sent := map[string]any{
+		"NEL": `{"report_to":"x","max_age":2592000,"success_fraction":1}`, "Report-To": `{"group":"x","max_age":2592000,"endpoints":[{"url":"https://elsewhere.test"}]}`,
+		"Strict-Transport-Security": "max-age=0", "Alt-Svc": `h2="elsewhere.test:443"`,
+		"Transfer-Encoding": "other", "Connection": "Upgrade", "Upgrade": "websocket",
+		"Trailer:Set-Cookie": "kilasflow_session=x", "X-Kept": "yes",
+	}
+	for _, status := range []int{200, 101, 103} {
+		active := h.activate(t, respondDocument(fmt.Sprintf("reach-%d", status), map[string]any{
+			"respondWith": "text", "responseBody": "<p>ok</p>", "responseCode": status, "responseHeaders": sent,
+		}))
+		drainWhile(t, h, func() {
+			request, _ := http.NewRequest(http.MethodPost, server.URL+h.url(t, active), strings.NewReader(`{}`))
+			request.Header.Set("Connection", "Upgrade")
+			request.Header.Set("Upgrade", "websocket")
+			answer, err := http.DefaultTransport.RoundTrip(request)
+			if err != nil {
+				t.Errorf("status %d: %v", status, err)
+				return
+			}
+			defer answer.Body.Close()
+			if answer.StatusCode == http.StatusSwitchingProtocols {
+				t.Errorf("status %d: the connection was handed over", status)
+				return
+			}
+			body, _ := io.ReadAll(answer.Body)
+			if answer.StatusCode != http.StatusOK || string(body) != "<p>ok</p>" || answer.Header.Get("X-Kept") != "yes" {
+				t.Errorf("status %d went out as %d with %q (%v)", status, answer.StatusCode, body, answer.Header)
+			}
+			for _, name := range []string{"Nel", "Report-To", "Strict-Transport-Security", "Alt-Svc", "Upgrade"} {
+				if got := answer.Header.Get(name); got != "" {
+					t.Errorf("status %d: %s went out as %q", status, name, got)
+				}
+			}
+			if len(answer.Trailer) != 0 {
+				t.Errorf("status %d: trailers went out: %v", status, answer.Trailer)
+			}
+		})
+	}
+}
+
+// A browser sends the dashboard's session to a webhook of the same server. The
+// workflow behind it, which somebody else may have written, must not get it.
+func TestAWorkflowDoesNotGetTheVisitorsSession(t *testing.T) {
+	for name, test := range map[string]struct{ sent, want string }{
+		"among others": {"theme=dark; __Host-kilasflow_session=secret; kilasflow_session=secret; kilasflow_oauth_1=secret; last=1", "theme=dark; last=1"},
+		"first":        {"kilasflow_session=secret; theme=dark", "theme=dark"},
+		"alone":        {"kilasflow_session=secret", ""},
+		"somebody's":   {"my_kilasflow_session=1;a=b", "my_kilasflow_session=1;a=b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			active := h.activate(t, respondDocument("visitor", map[string]any{
+				"respondWith": "text", "responseBody": expr("{{ $json.headers.cookie }}"),
+			}))
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequest(http.MethodPost, h.url(t, active), strings.NewReader(`{}`))
+			request.Header.Set("Cookie", test.sent)
+			drainWhile(t, h, func() { h.handler.ServeHTTP(recorder, request) })
+			if got := recorder.Body.String(); got != test.want {
+				t.Errorf("the workflow read %q, want %q", got, test.want)
+			}
+		})
 	}
 }
