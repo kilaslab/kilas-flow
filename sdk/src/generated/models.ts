@@ -2473,11 +2473,6 @@ export const ExecutionResourceEnvironment = {
   staging: 'staging',
 } as const;
 
-export interface OmittedExecutionData {
-  input?: number;
-  output?: number;
-}
-
 /**
  * The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person
  */
@@ -2492,6 +2487,11 @@ export const ExecutionResourceResumeMethod = {
   DELETE: 'DELETE',
   ANY: 'ANY',
 } as const;
+
+export interface OmittedExecutionData {
+  input?: number;
+  output?: number;
+}
 
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
