@@ -57,7 +57,7 @@ test('lo weeks', async ({ app, page }) => {
 	const { id } = await app.create(flow('Pay the suppliers', [node('weekly', 'Every 2 weeks', 'schedule', 0, 0, { rule: { interval: [{ field: 'weeks', weeksInterval: 2, triggerAtDay: [1], triggerAtHour: 9 }] } }), node('pay', 'Pay', 'noOp', 220, 0)], [wire('weekly', 'pay')]));
 	await app.api('POST', `/workflows/${id}/activate`);
 	await page.setViewportSize({ width: 1200, height: 420 });
-	await page.goto(`${APP}/app/schedules`);
+	await page.goto(`${APP}/schedules`);
 	await expect(page.getByText('Pay the suppliers').first()).toBeVisible();
 	await shoot(page, 'lo-weeks');
 });
