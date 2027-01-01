@@ -92,7 +92,7 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 		// evaluate anything for.
 		return true
 	case converted.Type == nodes.DocumentLoaderNodeType:
-		return key != "text" && key != "metadata"
+		return key != "text" && key != "metadata" && key != "binaryDataKey"
 	case converted.Type == nodes.TextClassifierNodeType:
 		// The categories are the node's outputs, so they are read once, before
 		// any item.

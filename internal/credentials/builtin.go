@@ -81,8 +81,9 @@ func RegisterAll(registry *Registry) error {
 					Description: "PEM-encoded public key (RSA or ECDSA) the token signature is checked against.",
 				},
 				{
+					// Rows, because a one-line field drops the line breaks a PEM key needs.
 					Key: "privateKey", Label: "Private key", Kind: property.KindString,
-					TypeOptions: &property.TypeOptions{Password: true},
+					TypeOptions: &property.TypeOptions{Password: true, Rows: 6},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded private key the JWT node signs with. Verifying needs only the public key.",
 				},
@@ -1043,10 +1044,10 @@ func RegisterAll(registry *Registry) error {
 			NeverSentOverHTTP: true,
 			Dial:              &DialTest{Protocol: "rabbitmq"},
 		},
-		googleOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
+		googleDriveOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/drive"),
-		googleOAuthType("gmailOAuth2", "Gmail OAuth2",
+		gmailOAuthType("gmailOAuth2", "Gmail OAuth2",
 			"Connects to Gmail. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/gmail.modify"),
 		// n8n's two Sheets types, under the IDs an imported workflow names. Their

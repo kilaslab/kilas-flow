@@ -510,3 +510,49 @@ func TestATriggerDeliveryProducesATypingIndicatorAndThenAReply(t *testing.T) {
 		t.Fatalf("text = %#v, want the message read out of the update", calls[1].body["text"])
 	}
 }
+
+// n8n gives the Bot API's whole answer, and workflows from there read
+// `$json.result.file_path`; this node has always given the file's details.
+// A cleared Binary property, as the editor stores it, uploads nothing.
+func TestFileGetAnswersInBothShapesAndAClearedFieldUploadsNothing(t *testing.T) {
+	t.Parallel()
+
+	var sent map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/file/") {
+			_, _ = w.Write([]byte("OggS"))
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		sent = nil
+		_ = json.Unmarshal(raw, &sent)
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"file_id":"f","file_path":"voice/file_1.oga"}}`))
+	}))
+	defer server.Close()
+
+	set := install(t, localPolicy())
+	executor, _ := set.executors.Lookup(routing.ExecutorID)
+	store, _ := binary.NewFileStore(t.TempDir(), 1<<20)
+	request := engine.Request{Credentials: botCredential{baseURL: server.URL}, Binaries: binary.For(store, "tenant-a", "exec-1")}
+
+	output, err := executor.Execute(context.Background(), telegramNode(t, set, map[string]any{
+		"resource": "file", "operation": "get", "fileId": "f",
+	}), workflow.NodeInput{}, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := output[0][0]
+	result, _ := item.JSON["result"].(map[string]any)
+	if item.JSON["file_path"] != "voice/file_1.oga" || result["file_path"] != "voice/file_1.oga" || item.Binary["data"].FileName != "file_1.oga" {
+		t.Errorf("item = %#v, want the path at the top and under result, and the file", item)
+	}
+
+	if _, err := executor.Execute(context.Background(), telegramNode(t, set, map[string]any{
+		"resource": "message", "operation": "sendPhoto", "chatId": "1", "file": "AgAC", "binaryPropertyName": "",
+	}), workflow.NodeInput{}, request); err != nil {
+		t.Fatalf("a cleared Binary property: %v", err)
+	}
+	if sent["photo"] != "AgAC" {
+		t.Errorf("sent = %v, want the file ID", sent)
+	}
+}

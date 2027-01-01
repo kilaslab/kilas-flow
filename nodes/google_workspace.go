@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -138,15 +139,21 @@ func (failure *GoogleAPIError) Error() string {
 }
 
 func (service googleService) refusal(ir workflow.IRNode, action string, status int, contents []byte) error {
+	message, hint := googleRefusal(status, contents)
+	return &GoogleAPIError{Node: ir.Name, Service: service.name, Action: action, Status: status, Message: message, Hint: hint}
+}
+
+// googleRefusal is what Google says of a call it refused, without the document
+// around it, and for the statuses an author can do something about, what to
+// look at.
+func googleRefusal(status int, contents []byte) (message, hint string) {
 	var document struct {
 		Error struct {
 			Message string `json:"message"`
-			Status  string `json:"status"`
 		} `json:"error"`
 	}
-	message := ""
 	if json.Unmarshal(contents, &document) == nil {
-		message = strings.TrimSpace(document.Error.Message)
+		message = strings.TrimRight(strings.TrimSpace(document.Error.Message), ".")
 	}
 	if message == "" {
 		message = strings.TrimSpace(string(contents))
@@ -154,7 +161,6 @@ func (service googleService) refusal(ir workflow.IRNode, action string, status i
 			message = message[:300] + "…"
 		}
 	}
-	hint := ""
 	switch status {
 	case 401:
 		hint = "The credential's sign-in has expired or was revoked: open the credential and Connect again"
@@ -169,7 +175,7 @@ func (service googleService) refusal(ir workflow.IRNode, action string, status i
 	case 429:
 		hint = "Google is rate-limiting this account; retry later or turn on Retry On Fail"
 	}
-	return &GoogleAPIError{Node: ir.Name, Service: service.name, Action: action, Status: status, Message: message, Hint: hint}
+	return message, hint
 }
 
 // checkGooglePathID refuses an ID that would not stay one path segment once
@@ -250,6 +256,33 @@ func parseGoogleTime(raw any, location *time.Location) (time.Time, bool, error) 
 		}
 	}
 	return time.Time{}, false, fmt.Errorf("%q is not a date and time; use ISO 8601, such as 2026-12-15T09:30:00", text)
+}
+
+// googleLimit is how many results a Get many returns at most: Limit, or fallback
+// when it is empty. An expression that gives no number, or less than 1, is
+// refused: read as the default, a limit of 0 gave fifty results.
+func googleLimit(ir workflow.IRNode, fallback int) (int, error) {
+	raw := ir.Parameters["limit"]
+	if strings.TrimSpace(textValue(raw, "")) == "" {
+		return fallback, nil
+	}
+	limit, isNumber := numberIn(raw)
+	if !isNumber || limit < 1 {
+		return 0, fmt.Errorf("node %q: Limit must be a number of at least 1, and it is %s; for every result turn on Return all",
+			ir.Name, truncateUTF8(textValue(raw, ""), 40))
+	}
+	return int(min(limit, 1e9)), nil
+}
+
+// withoutALimitOfNothing leaves out a Limit below 1 that is typed into the node.
+// It has always given the default, and a saved workflow keeps what it gives; one
+// that an expression works out is for googleLimit to refuse.
+func withoutALimitOfNothing(ir workflow.IRNode) workflow.IRNode {
+	if limit, isNumber := numberIn(ir.Parameters["limit"]); isNumber && limit < 1 {
+		ir.Parameters = maps.Clone(ir.Parameters)
+		delete(ir.Parameters, "limit")
+	}
+	return ir
 }
 
 // boolParameter reads a boolean an export may store as text ("yes", "true").

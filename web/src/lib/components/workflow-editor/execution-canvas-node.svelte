@@ -22,6 +22,7 @@
 		portOffset,
 		portsInRows,
 		slotOffset,
+		slotWidth,
 		tallTile
 	} from '#lib/workflow-editor/node-visual.js';
 	import NodeGlyph from './node-glyph.svelte';
@@ -106,23 +107,32 @@
 			<NodeGlyph {visual} class={glyphClass(visual.shape)} />
 		</span>
 		{#if visual.shape === 'hub'}
-			<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}</span>
+			<!-- As in the editor: all a hub says is in its tile, clear of its slots. -->
+			<span class="flex min-w-0 flex-col {subtitle || runNote ? 'flex-1' : ''}">
+				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" title={node.name}>{node.name}</span>
+				{#if subtitle}
+					<span data-node-subtitle class="truncate font-sans text-2xs leading-tight text-muted-foreground [contain:inline-size]" title={subtitle}>{subtitle}</span>
+				{/if}
+				{#if runNote}
+					<span class="kf-run-caption truncate [contain:inline-size]" data-run-caption={node.id} title={runNote}>{runNote}</span>
+				{/if}
+			</span>
 		{/if}
 	</div>
 
 	<RunStateDecoration view={run} pinned={Boolean(data.pinned)} />
 
-	<div class="pointer-events-none absolute left-1/2 top-full w-32 -translate-x-1/2 pt-1 text-center">
-		{#if visual.shape !== 'hub'}
+	{#if visual.shape !== 'hub'}
+		<div class="pointer-events-none absolute left-1/2 top-full w-32 -translate-x-1/2 pt-1 text-center">
 			<p class="line-clamp-2 break-words text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" class:text-muted-foreground={!reached} title={node.name}>{node.name}</p>
-		{/if}
-		{#if subtitle}
-			<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
-		{/if}
-		{#if runNote}
-			<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
-		{/if}
-	</div>
+			{#if subtitle}
+				<p data-node-subtitle class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
+			{/if}
+			{#if runNote}
+				<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
+			{/if}
+		</div>
+	{/if}
 
 	{#each mainInputs as port, index (port.name)}
 		<Handle type="target" id={port.name} position={Position.Left} isConnectable={false} style={`top: ${portOffset(index, mainInputs.length)}`} aria-label={m.executions_main_input_aria({ name: node.name, port: port.name })}>
@@ -153,8 +163,8 @@
 		<!-- One slot each, as in the editor. -->
 		{#if slotLabels}
 			<span
-				class="pointer-events-none absolute line-clamp-2 w-12 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
-				style={`left: ${left}; top: calc(100% + 0.5rem)`}
+				class="pointer-events-none absolute line-clamp-2 -translate-x-1/2 break-words text-center font-sans text-2xs leading-tight text-muted-foreground"
+				style={`left: ${left}; top: calc(100% + 0.5rem); width: ${slotWidth(attachmentInputs.length)}`}
 				title={portLabel(port)}
 				data-attachment-label={port.name}><span class="rounded-sm bg-(--kf-canvas) box-decoration-clone">{portLabel(port)}</span></span
 			>

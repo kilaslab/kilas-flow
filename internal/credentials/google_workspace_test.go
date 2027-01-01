@@ -134,3 +134,25 @@ func TestACalendarCredentialIsNamedByItsPrimaryCalendar(t *testing.T) {
 		t.Errorf("FetchGoogleAccount(docs) read an id as the account: %q", account)
 	}
 }
+
+// The Test button of a Google credential asks for something that the credential's
+// own scope answers. The OAuth userinfo endpoint answers 401 without a profile
+// scope, which said of a Gmail or Drive sign-in that worked that it did not.
+func TestAGoogleCredentialIsTestedUnderItsOwnScope(t *testing.T) {
+	t.Parallel()
+
+	for typeID, want := range map[string]string{
+		credentials.GmailOAuthType:       "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+		credentials.GoogleDriveOAuthType: "https://www.googleapis.com/drive/v3/about?fields=user",
+	} {
+		definition, found := credentials.Default().Get(typeID)
+		if !found || definition.Test == nil || definition.Test.URL != want {
+			t.Errorf("%s is tested with %+v, want %s", typeID, definition.Test, want)
+		}
+	}
+	for _, definition := range credentials.Default().List() {
+		if credentials.IsGoogleOAuth(definition.ID) && definition.Test != nil && strings.Contains(definition.Test.URL, "userinfo") {
+			t.Errorf("%s asks for the account's profile, which no scope of its own covers", definition.ID)
+		}
+	}
+}

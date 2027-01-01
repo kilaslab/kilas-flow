@@ -19,19 +19,11 @@ export function visible(
 	typeVersion = ''
 ): boolean {
 	const show = rule?.show ?? [];
+	const showAny = rule?.showAny ?? [];
 	const hide = rule?.hide ?? [];
-	if (show.length === 0 && hide.length === 0) return true;
 
-	for (const condition of show) {
-		const [value, present] = controlling(condition.key, parameters, typeVersion);
-		// The escape hatch, and it is in the show branch only. If the
-		// controlling parameter holds an expression, the dependent property is
-		// always shown: nothing can know at edit time what it will evaluate to,
-		// and hiding a field the user may need is worse than showing one they
-		// may not.
-		if (present && isExpressionMarker(value)) continue;
-		if (!matches(condition, value, present)) return false;
-	}
+	if (!allMatch(show, parameters, typeVersion)) return false;
+	if (showAny.length > 0 && !showAny.some((group) => allMatch(group ?? [], parameters, typeVersion))) return false;
 
 	for (const condition of hide) {
 		const [value, present] = controlling(condition.key, parameters, typeVersion);
@@ -69,7 +61,7 @@ export function propertyVisible(
 	typeVersion = ''
 ): boolean {
 	const rule = property.displayOptions;
-	if (rule && ((rule.show?.length ?? 0) > 0 || (rule.hide?.length ?? 0) > 0)) {
+	if (rule && ((rule.show?.length ?? 0) > 0 || (rule.showAny?.length ?? 0) > 0 || (rule.hide?.length ?? 0) > 0)) {
 		return visible(rule, parameters, typeVersion);
 	}
 	const shorthand = property.visibleWhen ?? [];
@@ -87,6 +79,19 @@ export function propertyVisible(
 		parameters,
 		typeVersion
 	);
+}
+
+/** Whether every condition of a show group matches. */
+function allMatch(group: Condition[], parameters: Record<string, unknown>, typeVersion: string): boolean {
+	return group.every((condition) => {
+		const [value, present] = controlling(condition.key, parameters, typeVersion);
+		// The escape hatch, and it is in the show branch only. If the
+		// controlling parameter holds an expression, the dependent property is
+		// always shown: nothing can know at edit time what it will evaluate to,
+		// and hiding a field the user may need is worse than showing one they
+		// may not.
+		return (present && isExpressionMarker(value)) || matches(condition, value, present);
+	});
 }
 
 function controlling(

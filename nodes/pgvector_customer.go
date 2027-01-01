@@ -118,6 +118,7 @@ func vectorStorePGVectorNode() node.Definition {
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 			},
 			useRerankerProperty("Top K"),
+			vectorResultsProperty(),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "Search text used with an embeddings sub-node in Get many mode.",

@@ -503,9 +503,10 @@ func slackTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 
 // --- Discord -------------------------------------------------------------------
 
-// discordOptions are the message options the native node sends.
+// discordOptions are the message options the native node sends, and wait, which
+// asks a webhook for the message it posted: the node always does.
 var discordOptions = map[string]bool{
-	"tts": true, "flags": true, "message_reference": true, "username": true, "avatar_url": true,
+	"tts": true, "flags": true, "message_reference": true, "username": true, "avatar_url": true, "wait": true,
 }
 
 func refuseUnsupportedDiscord(node Node) string {
@@ -566,6 +567,11 @@ func discordToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["operation"] = "send"
 	}
 	delete(parameters, "files")
+	if options, _ := parameters["options"].(map[string]any); options["wait"] != nil {
+		options = maps.Clone(options)
+		delete(options, "wait")
+		parameters["options"] = options
+	}
 	return parameters, nil
 }
 

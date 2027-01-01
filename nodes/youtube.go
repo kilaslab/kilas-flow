@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -216,8 +217,11 @@ func youTubeNode() node.Definition {
 				VisibleWhen: youTubeShownFor([]string{"channel"}, "get"),
 			},
 			{
-				Key: "playlistId", Label: "Playlist ID", Kind: node.PropertyString, Required: true,
-				Description: "The playlist to read, change or delete, or to add an item to or list the items of.",
+				// Not Required, which would ask for it where the form shows it
+				// and nothing reads it: see youTubeNeeds.
+				Key: "playlistId", Label: "Playlist ID", Kind: node.PropertyString,
+				Description: "The playlist to read, change or delete, or to add an item to or list the items of. " +
+					"Not needed to get many playlists, or to get or delete a playlist item.",
 				VisibleWhen: youTubeShownFor([]string{"playlist", "playlistItem"}, "get", "update", "delete", "add", "getAll"),
 			},
 			{
@@ -225,7 +229,8 @@ func youTubeNode() node.Definition {
 				VisibleWhen: youTubeShownFor([]string{"playlistItem"}, "get", "delete"),
 			},
 			{
-				Key: "videoId", Label: "Video ID", Kind: node.PropertyString, Required: true,
+				Key: "videoId", Label: "Video ID", Kind: node.PropertyString,
+				Description: "Not needed to get or delete a playlist item.",
 				VisibleWhen: youTubeShownFor([]string{"video", "playlistItem"}, "get", "update", "delete", "rate", "add"),
 			},
 			{
@@ -359,7 +364,27 @@ func validateYouTube(n workflow.Node) error {
 	if !YouTubeSupports(resource, operation) {
 		return fmt.Errorf("the YouTube node does not implement %s: %s; it runs %s", resource, operation, youTubeRuns)
 	}
+	for _, needed := range youTubeNeeds {
+		if needed.operations[resource+" "+operation] && !expression.IsExpression(n.Parameters[needed.key]) &&
+			strings.TrimSpace(textValue(n.Parameters[needed.key], "")) == "" {
+			return fmt.Errorf("%s is required", needed.key)
+		}
+	}
 	return nil
+}
+
+// youTubeNeeds are the operations that the playlist's and the video's ID are
+// required for.
+var youTubeNeeds = []struct {
+	key        string
+	operations map[string]bool
+}{
+	{"playlistId", map[string]bool{
+		"playlist get": true, "playlist update": true, "playlist delete": true, "playlistItem add": true, "playlistItem getAll": true,
+	}},
+	{"videoId", map[string]bool{
+		"playlistItem add": true, "video get": true, "video update": true, "video delete": true, "video rate": true,
+	}},
 }
 
 const youTubeRuns = "channel get and get many; playlist create, get, get many, update and delete; " +
