@@ -27,6 +27,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/plainjson"
@@ -91,6 +92,9 @@ type Runner interface {
 // Handler serves the inbound webhook surface.
 type Handler struct {
 	bindings repository.WebhookRepository
+	// changes is told of a route that another process has replaced. Nil means
+	// that no route is remembered.
+	changes *freshcache.Changes
 	// triggers says how each trigger node type shapes and verifies a delivery.
 	// Nil means every trigger gets the envelope shape, which is what they all
 	// got before this existed.
