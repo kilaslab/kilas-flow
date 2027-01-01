@@ -344,7 +344,11 @@
 							<p class="truncate text-sm font-medium" title={workflowName(schedule)}>{workflowName(schedule)}</p>
 							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}`}>
 								<code class="font-mono">{expression.fields}</code> {expression.zone}
-								{#if schedule.everyWeeks}{m.schedules_row_weeks({ count: schedule.everyWeeks })}{/if}
+								{#if schedule.everyWeeks}{m.schedules_row_weeks({ count: schedule.everyWeeks })}
+								{:else if schedule.everyDays}{m.schedules_row_days({ count: schedule.everyDays })}
+								{:else if schedule.everyMonths}{m.schedules_row_months({ count: schedule.everyMonths })}
+								{:else if schedule.everyHours}{m.schedules_row_hours({ count: schedule.everyHours })}
+								{:else if schedule.everyMinutes}{m.schedules_row_minutes({ count: schedule.everyMinutes })}{/if}
 								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
 							</p>
 							{#if triggerOwned(schedule)}

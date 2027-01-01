@@ -110,6 +110,8 @@ func filledParameters(definition node.Definition, chosen map[string]any) map[str
 var leftToTheReport = map[string][]string{
 	"kilasflow.calculatorTool": {"expression"},
 	"kilasflow.chainLlm":       {"passthroughBinaryImages"},
+	"kilasflow.dateTime":       {"locale"},
+	"kilasflow.dateTimeTool":   {"locale"},
 	// Only where the node works out the format by itself, which n8n's asks for.
 	"kilasflow.extractFromFile":            {"destinationKey"},
 	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
@@ -230,7 +232,7 @@ var changesNothing = map[string][]string{
 	"kilasflow.mcpClientTool": {"excludeTools"}, "kilasflow.outputParser": {"exampleJson"}, "kilasflow.webhook": {"multipleMethods", "options.receiveFiles"},
 	"kilasflow.foreignCode": {"language", "mode", "jsCode", "pythonCode"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// The mode says what the store does, and a transaction's values are in its statements.
-	"kilasflow.vectorStore": {"queryVector", "ids", "indexType", "resultsAs"}, "kilasflow.postgres": {"parameters", "jsonColumns"}, "kilasflow.mysql": {"parameters", "jsonColumns"},
+	"kilasflow.vectorStore": {"queryVector", "ids", "indexType", "resultsAs"}, "kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
 	// The report says that the whole choice has no equal.
 	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.datastoreTool": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	// n8n's tool follows redirects, and one copy of an item is the item.
@@ -241,7 +243,7 @@ var changesNothing = map[string][]string{
 	// n8n's forms always read their answers so.
 	"kilasflow.form": {"options.typedAnswers"}, "kilasflow.formTrigger": {"typedAnswers"}, "kilasflow.wait": {"typedAnswers"},
 	// The other choice is what n8n's node does, and what an import is set to.
-	"kilasflow.notion": {"propertyValues"}, "kilasflow.postgresTool": {"jsonColumns"},
+	"kilasflow.notion":      {"propertyValues"},
 	"kilasflow.rssFeedRead": {"entryText"}, "kilasflow.rssFeedReadTool": {"entryText"}, "kilasflow.rssFeedReadTrigger": {"entryText"},
 }
 

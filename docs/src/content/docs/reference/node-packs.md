@@ -173,6 +173,7 @@ The kinds are `string`, `number`, `boolean`, `options`, `multiOptions`, `collect
 | `minValue`, `maxValue`, `numberPrecision` | Limits of a number. |
 | `multipleValues`, `multipleValueButtonText` | The author can add rows, with this text on the button. |
 | `repeatedNames` | A `keyValue` field takes the same name on several rows and stores a list of its values. |
+| `fieldNames` | A `string` that holds names of fields, not their values: `"one"`, or `"list"` with commas between them. A field dragged into it goes in as its name. |
 | `editor`, `editorLanguage` | `"code"` shows a `string` as a code editor. It needs a language: `javaScript`, `go`, `python` or `json`. Such a field never holds an expression. |
 | `editor` | For a `string`, `"color"` adds a colour picker for text such as `#5865f2`, and `"jsonSchema"` shows a JSON Schema as a list of fields. |
 | `jsonValue` | For a `fixedCollection` that your node also reads as one expression or as JSON text. The editor then offers Fixed and Expression for the whole field. |

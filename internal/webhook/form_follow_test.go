@@ -642,3 +642,23 @@ func TestAWaitsOwnFormIsFollowedWhenTheRunComesStraightToIt(t *testing.T) {
 		}
 	})
 }
+
+// A form that waited in a run that was stopped was never answered, and doesn't thank for
+// answers that nobody gave.
+func TestAFormOfARunThatWasStoppedSaysSo(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		site := followingSite(t, h, followSecret)
+		timers(t, h)
+		trigger := h.url(t, h.activate(t, pausingForm("dropped", formPageNode("page", "How old"), thanksNode())))
+		page := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+		if _, err := h.runtime.Cancel(context.Background(), h.tenant, h.lastExecution(t)); err != nil {
+			t.Fatalf("Cancel() error = %v", err)
+		}
+		if sent := site.do(t, http.MethodPost, page, url.Values{"Age": {"36"}}); sent.Code != http.StatusSeeOther || sent.Header().Get("Location") != page {
+			t.Errorf("answers sent after that = %d to %q, want the page again", sent.Code, sent.Header().Get("Location"))
+		}
+		if shown := site.do(t, http.MethodGet, page, nil); shown.Code != http.StatusGone || !strings.Contains(shown.Body.String(), "This form was cancelled and can no longer be submitted.") {
+			t.Errorf("the page = %d %s", shown.Code, shown.Body)
+		}
+	})
+}

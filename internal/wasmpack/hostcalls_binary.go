@@ -44,22 +44,40 @@ func (b *binding) binaryRead(ctx context.Context, module api.Module, stack []uin
 	if err != nil {
 		return b.fail(sdk.ErrNotFound, "the payload could not be read: "+err.Error())
 	}
-	defer reader.Close()
-
-	contents, err := io.ReadAll(io.LimitReader(reader, maxBinary+1))
+	body, err := payloadSlot(reader)
 	if err != nil {
+		_ = reader.Close()
 		return b.fail(sdk.ErrFailed, "the payload could not be read")
 	}
-	if int64(len(contents)) > maxBinary {
+	if body.size > maxBinary {
+		_ = reader.Close()
 		return b.fail(sdk.ErrTooLarge, fmt.Sprintf("the payload is larger than the %d-byte cap a pack may read", int64(maxBinary)))
 	}
 	head, err := json.Marshal(sdk.BinaryRef{
 		ID: ref.ID, FileName: ref.FileName, MediaType: ref.MediaType, Size: ref.Size,
 	})
 	if err != nil {
+		_ = reader.Close()
 		return b.fail(sdk.ErrFailed, "the payload could not be described")
 	}
-	return b.succeed(head, contents)
+	b.run.setSlots(head, body)
+	return int32(len(head))
+}
+
+// payloadSlot is a stored file as a slot. Only one that can't be read from any place in
+// it comes into the server's memory first.
+func payloadSlot(reader io.ReadCloser) (slot, error) {
+	if file, anywhere := reader.(interface {
+		io.ReaderAt
+		io.Seeker
+	}); anywhere {
+		size, err := file.Seek(0, io.SeekEnd)
+		return slot{ReaderAt: file, size: size, file: reader}, err
+	}
+	contents, err := io.ReadAll(io.LimitReader(reader, maxBinary+1))
+	body := bytesSlot(contents)
+	body.file = reader
+	return body, err
 }
 
 // binaryWrite is the host side of sdk.WriteBinary.

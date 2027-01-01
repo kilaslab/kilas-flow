@@ -33,7 +33,11 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 			if !ok {
 				return jsrun.NodeView{}, false
 			}
-			return jsrun.NodeView{Items: node.Items, Params: node.Parameters, Outputs: node.OutputLengths,
+			var files []map[string]workflow.BinaryRef
+			if !workflow.KeepsOldResults(ir.Settings) {
+				files = request.FilesOf(node)
+			}
+			return jsrun.NodeView{Items: node.Items, Files: files, Params: node.Parameters, Outputs: node.OutputLengths,
 				Branch: request.NodeBranches[name], RunIndex: node.LatestRun()}, true
 		},
 		Pair: func(name string, index int) (int, string) {

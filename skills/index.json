@@ -70,6 +70,7 @@
         "kilasflow credential create",
         "kilasflow credential delete",
         "kilasflow credential get",
+        "kilasflow credential import-n8n",
         "kilasflow credential list",
         "kilasflow credential test",
         "kilasflow credential test-payload",
@@ -403,6 +404,7 @@
       ],
       "references": [
         "references/BINARY_DATA.md",
+        "references/DOCUMENT.md",
         "references/EXAMPLE.md",
         "references/SUB_WORKFLOWS.md"
       ]

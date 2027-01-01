@@ -151,7 +151,7 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 71 but this build of kilasflow knows
+`database is at schema version 78 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -235,6 +235,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   It read every row, or 50. In a saved workflow the step after a Select without a row still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
+- [ ] **New Summarize steps add up numbers that are text**, such as `12500` from a CSV file, and *Min* and
+  *Max* compare them as numbers and skip empty text. Next to a number, *Min* and *Max* leave other text out. They left numbers that are text out of a *Sum*, which gave 0. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**, and the run now names the values left out.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
   `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
   `id`. It also fails when no row has the field.
@@ -322,6 +325,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   host of an endpoint of your own to **Allowed hosts**.
 - [ ] **Google Sheets' Delete document needs you to connect again.** Everything else works with the
   old sign-in. The new one also asks for the scope `drive.file`.
+- [ ] **A PostgreSQL credential with *SSL mode* `verify-ca` checks the host name too.** If a step can't
+  connect any more, put the name that the certificate is for in *Host*.
 
 **Triggers**
 
@@ -331,6 +336,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A Schedule trigger set to every 2 weeks or more leaves the weeks between out.** It started
   every week. It counts from the last week it ran in. If an IF step after it skips every other week,
   take that step out.
+- [ ] **A Schedule trigger set to every 2 days or more counts from its last run.** It began again on the 1st of
+  each month, so it ran on the 31st and on the 1st. The same goes for hours that don't fit into a day,
+  such as 5, which began again at midnight, for minutes that don't fit into an hour, such as 45, which ran at
+  :00 and :45, and for months that don't fit into a year. For the old days, use
+  *Custom (cron)* with `0 9 */2 * *`.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
@@ -366,6 +376,26 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
   import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
+- [ ] **Five more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
+  *Results as before 0.2.0* off in their **Settings**. Workflows that you create anew over the API, or
+  import, have new steps.
+
+  | Step | Before | Now |
+  | --- | --- | --- |
+  | Sort, by a text | Capital letters first: `Zoe`, `adam` | Ignores case: `adam`, `Zoe` |
+  | Merge, where both items have an object of the same name | Input 2's object replaces the other | Their fields are merged, and input 2 wins where both have one |
+  | Split Out, of an object | One item, the object | One item for each of its values |
+  | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
+  | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
+- [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
+- [ ] **The error output keeps the first item's fields when a step fails as a whole**, as in n8n: Code in
+  *Run Once for All Items*, Execute Command, Airtable, Google Sheets and Send Event. The item held only
+  `error`. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
+- [ ] **A switch or a number written as text counts**, such as `"returnAll": "true"` or
+  `"limit": "2"`, as an agent or the API can write one, and so does an expression that comes to such
+  a text. Most steps ignored it without a word. New steps read it, and `workflow validate` warns of a
+  text that is neither. Steps in saved workflows go on as before, until you switch
+  *Results as before 0.2.0* off.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
@@ -431,6 +461,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   before. Set the step's Timezone to the workflow's.
 - [ ] **Date & Time adds fractions and compares by the calendar.** 1.5 hours is an hour and a half, no
   longer one hour. January 31 to February 28 is 1 month, no longer 0.
+- [ ] **New Date & Time steps give the time between two dates with its fraction**, as n8n does: 43.4375 days, no
+  longer 43. Two units share it, as in 1 day and 3 hours, where each had it whole (1 day, 27 hours).
+  Steps saved before go on with whole units while *Results as before 0.2.0* is on. An agent's Date & Time
+  Tool has no such setting and gives the fraction.
+- [ ] **New Date & Time steps write a date with its milliseconds**, `2026-02-01T00:30:00.000+07:00`, as an
+  expression and n8n do. They left them out. Look at a step after it that cuts the text or compares it. Steps
+  saved before go on without them.
 - [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
   `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
   February 29 is February 28.
@@ -441,7 +478,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
 - [ ] **Look at session keys with a text in front**, such as `wa-{{ $json.phone }}`. Everyone without a phone
-  shares one conversation there. `{{ $json.phone && 'wa-' + $json.phone }}` fails instead.
+  shares one conversation there. New memory steps fail instead, and so do steps saved before once you
+  switch off *Results as before 0.2.0* in their **Settings**. The same goes for keys in a Redis step,
+  such as `cart:{{ $json.customer }}`, and for a file name such as `{{ $json.name }}.pdf` in
+  Read/Write Files from Disk.
+- [ ] **New Date & Time and Data table steps refuse an unclear *Amount***: in Date & Time one whose expression
+  comes to nothing, which left the date as it was, and in an Increment the text `1.500`, which added 1.5.
+  Steps saved before go on as they did, while *Results as before 0.2.0* is on.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,
@@ -461,10 +504,35 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
+- [ ] **New If, Filter, Switch and Model Selector steps read Unix seconds in a date condition**, such as Stripe's `1767225600`.
+  A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* goes by *Null inside a text as before
+  0.2.0* in the workflow's settings.
+- [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
+  `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
+  called `phone`, a new step calls the second `phone_1`. A saved one gives only the second, as `phone`.
 - [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
   that field, the step fails and lists them. It read one of the others.
+- [ ] **A new HTTP Request step keeps the item's fields and files when it downloads a file, and leaves out a
+  body field whose expression finds nothing.** It put out the file alone, and it sent `null`, which some
+  services take as "empty this field". A field that is `null` is still sent: `{{ $json.phone ?? null }}` always
+  sends one. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
+- [ ] **A new Code (JavaScript) step gets the files of earlier steps**, as in `$('Download').first().binary`,
+  and passes them on when it returns such an item. They were missing. Steps in saved workflows that read
+  an earlier step go on without them, until you switch *Results as before 0.2.0* off in their **Settings**.
+- [ ] **A new PostgreSQL or MySQL step gives JSON and array columns as objects and lists**, so that
+  `{{ $json.meta.name }}` works. They were text. Steps in saved workflows still give text, until you switch
+  *Results as before 0.2.0* off in their **Settings**. In a new step, take out a `JSON.parse` around such a
+  column. A JSON column that holds only a text, such as `"new"`, gives `new`: write it back with
+  `{{ JSON.stringify($json.status) }}`.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
   without saying so.
+- [ ] **New PostgreSQL steps store `{{ new Date() }}` in a `DATE` column as the workflow's day.** It was the day
+  in UTC. New MySQL steps write a column with a default, such as `CURRENT_TIMESTAMP`, where an old list
+  of columns has it as read-only. Steps saved before go on as they did. An agent's PostgreSQL Tool
+  has no such setting: it stores that day, and gives JSON and array columns as objects and lists, in saved workflows
+  too.
 - [ ] **PostgreSQL stores a date in a text column as ISO 8601**: `2026-02-01T00:30:00.000+07:00`. It was
   `2026-02-01 00:30:00 +0700 WIB`, so a query for such a text finds only new rows. A `time with time
   zone` column needs the time alone: `{{ $now.toFormat('HH:mm:ssZZ') }}`.
@@ -473,11 +541,21 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Expressions and checks**
 
+- [ ] **A null inside a text writes nothing.** `Hello {{ $json.name }}!` was "Hello null!" and is "Hello !".
+  Saved workflows still write `null`, until you switch *Null in a text as before 0.2.0* off in the workflow's
+  settings (`resultsBefore020` in `settings`). A [text that is JSON](/concepts/expressions/#missing-values) keeps it, as in `{"note": {{ $json.note }}}`.
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
 - [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
   "after `2026-02-01`" begins at midnight there. A stored time without a zone, such as a `timestamp`
   column, is still UTC.
+- [ ] **"is equal to" on text finds a date in another form.** `{{ $today }}` is equal to
+  `2026-02-01T00:00:00.000+07:00` and to the same moment in UTC. It never was, and "is not equal to" was
+  always true. Two texts are still compared letter by letter.
+- [ ] **New Data table steps and tools read a date without an offset in the workflow's time zone.**
+  `2026-02-01` was midnight in UTC, 07:00 in Jakarta. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. An import in the editor reads such a date in your
+  browser's time zone, and over the API in UTC, or in the zone given in `timezone`.
 - [ ] **A date in a text has no quotation marks around it**, in a text condition, an Edit Fields string,
   a query parameter and a CSV cell. "doesn't start with 2026" was always true. Remove a
   `.replace(/"/g, '')` made for that.
@@ -552,6 +630,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `columnName`, `condition` and `value` once for each filter.
 - [ ] **Data tables are stricter.** A number column refuses `NaN` and infinity. A CSV import writes
   every row or none, and a `422` names the line.
+- [ ] **`like` on a date of a data table in SQLite matches `2026-02-01 13:45:00.000`**, as in PostgreSQL. The
+  text ended in `+00:00`.
 - [ ] **The SDK has no breaking change.** `embedUrl` of a data table session is now
   `/embed/datastores/{id}`, where it was empty. `mountWorkflowEditor` and `mountExecutions` refuse
   data table and workspace sessions. Embed tokens made before the upgrade stay valid, so you can
@@ -599,10 +679,11 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
-| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
-| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks, days, months, hours or minutes lie between two runs, for an interval that cron has no words for. |
+| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
+| `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

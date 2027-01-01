@@ -195,7 +195,7 @@ func TestDatastoreRowsImportSaysWhatTheFileHolds(t *testing.T) {
 		"ndjson": {file: "rows.jsonl", media: "application/x-ndjson"},
 		"stdin":  {stdin: `[{"sku":"A-1"}]`, media: "application/json"},
 		"named":  {stdin: "sku\nA-1\n", media: "text/csv", flags: []string{"--format", "csv"}},
-		"keyed":  {file: "rows.csv", media: "text/csv", query: "async=true&upsertOn=sku", flags: []string{"--upsert-on", "sku", "--async"}},
+		"keyed":  {file: "rows.csv", media: "text/csv", query: "async=true&timezone=Asia%2FJakarta&upsertOn=sku", flags: []string{"--upsert-on", "sku", "--timezone", "Asia/Jakarta", "--async"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var media string

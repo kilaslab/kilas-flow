@@ -382,6 +382,10 @@ func appendPaired(text []byte, paired *workflow.PairedItem) []byte {
 const redactedText = `"` + RedactedValue + `"`
 
 func (encoder *ItemEncoder) value(text []byte, value any) ([]byte, error) {
+	if len(text) > measuredFrom {
+		// A list of many small ones grows the text too.
+		text = encoder.room(text, 0)
+	}
 	switch typed := value.(type) {
 	case nil:
 		return append(text, "null"...), nil
