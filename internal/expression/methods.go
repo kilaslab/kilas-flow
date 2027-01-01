@@ -229,7 +229,7 @@ func registerStrings() {
 		if !ok {
 			return Undefined, nil
 		}
-		switch typed := receiver.(type) {
+		switch typed := storedText(receiver).(type) {
 		case string:
 			if position < 0 {
 				_, length, err := e.walk(typed, math.MaxInt)
@@ -750,7 +750,7 @@ func registerLists() {
 		return reversed, nil
 	})
 	registerE("concat", anyArguments, func(e *evaluator, receiver any, args []any) (any, error) {
-		if text, ok := receiver.(string); ok {
+		if text, ok := storedText(receiver).(string); ok {
 			pieces := append(make([]string, 0, 1+len(args)), text)
 			for _, argument := range args {
 				piece, err := e.text(argument)

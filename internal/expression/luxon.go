@@ -29,11 +29,14 @@ type dateValue struct {
 	// language is what setLocale() chose for the names of months and weekdays, and
 	// English where it is empty.
 	language datetime.Language
+	// inItem is set on a date that left its expression inside an object or a list: see
+	// storeddate.go.
+	inItem bool
 }
 
 // moved is another moment in the same language.
 func (value dateValue) moved(at time.Time) dateValue {
-	value.at = at
+	value.at, value.inItem = at, false
 	return value
 }
 

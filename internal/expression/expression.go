@@ -475,9 +475,13 @@ func (copying *copying) plainValue(value any) (any, error) {
 		return typed.json(), nil
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
-	case dateValue, time.Time, FromAIRequest:
+	case dateValue:
 		// A date keeps its own type inside a container because it knows how to
-		// marshal as an ISO timestamp, and the agent's marker is a plain struct.
+		// marshal as an ISO timestamp.
+		typed.inItem = true
+		return typed, nil
+	case time.Time, FromAIRequest:
+		// The agent's marker is a plain struct.
 		return value, nil
 	case float64:
 		// JSON cannot carry NaN or Infinity. JavaScript's own encoding of them
