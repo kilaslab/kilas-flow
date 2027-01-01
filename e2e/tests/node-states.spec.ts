@@ -500,15 +500,12 @@ async function typePinnedData(page: Page, text: string): Promise<void> {
 	}, text);
 }
 
-test('a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved', async ({ page, server }) => {
+test('a step runs alone on the last run’s data, P pins that data, and autosave keeps the edited pin the step runs with', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, STEP_DOCUMENT);
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await expect(node(page, 'after')).toBeVisible();
 	const revision = async () => (await (await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}`)).json()).latestVersion.id;
 	const saved = await revision();
-	// The editor saves by itself once edits pause. This is about a canvas that
-	// is not saved yet, so here no save gets through.
-	await page.route('**/api/v1/workflows/*', (route) => (route.request().method() === 'PUT' ? route.abort() : route.fallback()));
 
 	await execute(page);
 	await expect(runState(canvas(page), 'after')).toHaveAttribute('data-run-state', 'success');
@@ -542,29 +539,25 @@ test('a step runs alone on the last run’s data, P pins that data, and the edit
 	await pinEditor.getByTestId('pinned-data-save').click();
 	await expect(pinEditor).toHaveCount(0);
 
-	// The canvas is unsaved, and the step still runs: on the canvas as it is,
-	// with the edited pin replayed in place of Prepare.
-	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+	// Autosave keeps the edited pin once the edits pause: a new revision holds it.
+	await expect.poll(revision).not.toBe(saved);
+	await expect.poll(async () => JSON.stringify((await stored(server.baseURL, workflow.id)).pinData ?? null)).toContain('"n":21');
+	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+
+	// The step runs with the edited pin replayed in place of Prepare.
 	await node(page, 'shape').click();
 	await page.getByRole('button', { name: 'Execute step Shape' }).click();
 	await expect(runState(canvas(page), 'shape')).toHaveAttribute('data-run-status', 'succeeded');
 	const shapeRun = page.getByRole('region', { name: 'Last run of Shape' });
 	await shapeRun.locator('[data-run-pane="out"]').getByRole('radio', { name: 'JSON' }).click();
 	await expect(shapeRun.locator('[data-run-payload="out"]')).toContainText('"doubled": 42');
-
-	// Nothing was saved for it: the workflow's latest revision is the one it
-	// had, and the execution says it ran a draft.
-	expect(await revision()).toBe(saved);
-	expect((await stored(server.baseURL, workflow.id)).pinData).toBeUndefined();
 	const [latest] = await listExecutionIds(server.baseURL, workflow.id);
 	const record = await waitForExecution(server.baseURL, latest);
-	expect(record.draft).toBe(true);
 	expect(record.destinationNodeId).toBe('shape');
 
-	// The execution page replays that draft, pin included, though no revision holds it.
+	// The execution page replays that run, pin included.
 	await page.goto(`${server.baseURL}/executions/${latest}`);
 	await expect(page.locator('.svelte-flow__node[data-id="prepare"] [data-pinned="true"]')).toHaveCount(1);
-	await expect(page.getByText('unsaved draft')).toBeVisible();
 });
 
 test('a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts', async ({ page, server }) => {
