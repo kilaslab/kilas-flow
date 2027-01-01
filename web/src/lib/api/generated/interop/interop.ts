@@ -27,7 +27,9 @@ import type {
   ErrorModel,
   ExportWorkflowParams,
   ExportedWorkflowResource,
+  ImportAllResource,
   ImportWorkflowInputBody,
+  ImportWorkflowsInputBody,
   ImportedWorkflowResource,
   WorkflowDiagnosticsParams,
   WorkflowDiagnosticsResource
@@ -298,6 +300,100 @@ export const createImportWorkflow = <TError = ErrorType<ErrorModel>,
         TContext
       > => {
       return createMutation(() => ({ ...getImportWorkflowMutationOptions(options?.()) }), queryClient);
+    }
+    export type importWorkflowsResponse200 = {
+  data: ImportAllResource
+  status: 200
+}
+
+export type importWorkflowsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type importWorkflowsResponseSuccess = (importWorkflowsResponse200) & {
+  headers: Headers;
+};
+export type importWorkflowsResponseError = (importWorkflowsResponseDefault) & {
+  headers: Headers;
+};
+
+export type importWorkflowsResponse = (importWorkflowsResponseSuccess | importWorkflowsResponseError)
+
+export const getImportWorkflowsUrl = () => {
+
+
+
+
+  return `/api/v1/workflows/import-all`
+}
+
+/**
+ * Imports all workflows of one or more n8n export files in one go, as drafts. Calls between them, and the error workflows they name, are connected to the imported workflows. A workflow that can't be imported is listed with its reason and the others are imported all the same, so the answer is 200 either way. Nothing is activated, and credentials are listed by name, for an export holds no secrets. With preview the answer is the same report and nothing is saved. The body may be 16 MiB and hold 1,000 workflows.
+ * @summary Import every workflow of an n8n export
+ */
+export const importWorkflows = async (importWorkflowsInputBody: NonReadonly<ImportWorkflowsInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<importWorkflowsResponse> => {
+
+  return apiFetch<importWorkflowsResponse>(getImportWorkflowsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(importWorkflowsInputBody)
+  }
+);}
+
+
+
+
+
+export const getImportWorkflowsMutationKey = () => ['importWorkflows'] as const;
+
+export const getImportWorkflowsMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof importWorkflows>>, TError,ImportWorkflowsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof importWorkflows>>, TError,ImportWorkflowsMutationVariables, TContext> => {
+
+const mutationKey = getImportWorkflowsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importWorkflows>>, ImportWorkflowsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importWorkflows(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportWorkflowsMutationResult = NonNullable<Awaited<ReturnType<typeof importWorkflows>>>
+    export type ImportWorkflowsMutationBody = NonReadonly<ImportWorkflowsInputBody>
+    export type ImportWorkflowsMutationError = ErrorType<ErrorModel>
+    export type ImportWorkflowsMutationVariables = {data: NonReadonly<ImportWorkflowsInputBody>}
+
+    /**
+ * Imports all workflows of one or more n8n export files in one go, as drafts. Calls between them, and the error workflows they name, are connected to the imported workflows. A workflow that can't be imported is listed with its reason and the others are imported all the same, so the answer is 200 either way. Nothing is activated, and credentials are listed by name, for an export holds no secrets. With preview the answer is the same report and nothing is saved. The body may be 16 MiB and hold 1,000 workflows.
+ * @summary Import every workflow of an n8n export
+ */
+export const createImportWorkflows = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof importWorkflows>>, TError,ImportWorkflowsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof importWorkflows>>,
+        TError,
+        ImportWorkflowsMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getImportWorkflowsMutationOptions(options?.()) }), queryClient);
     }
     export type workflowDiagnosticsResponse200 = {
   data: WorkflowDiagnosticsResource

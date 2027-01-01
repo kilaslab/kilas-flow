@@ -9,6 +9,8 @@
 export interface WebhookRouteResource {
   method: string;
   nodeId: string;
+  /** The trigger's name, in the answer to an import */
+  nodeName?: string;
   path: string;
   url: string;
 }
