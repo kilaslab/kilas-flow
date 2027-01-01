@@ -20,7 +20,7 @@ Found by running the nodes as popular workflows use them, against a stand-in tha
 - [x] Calendar: next occurrence, all day and back, the last day of a series, whole days from a model, a list to choose from, nothing from before the trigger was on
 - [x] Gmail: dates it cannot read, drafts in a thread, replies to oneself, lists of addresses, long lines, the text of HTML mail, what deleting needs, n8n's names for the parts of a mail
 - [x] Tasks are filtered by the day they are due, on either side of Greenwich: `TestGoogleTasksFiltersDueDatesByTheDayAsWritten`
-- [x] Outlook filters by `{{ $now }}`; a limit of 0 or a word is refused in Gmail, Calendar and Tasks
+- [x] Outlook filters by `{{ $now }}`; a limit that an expression works out to 0 or a word is refused in Gmail, Calendar and Tasks
 
 # Related Files
 nodes/google.go, nodes/google_calendar.go, nodes/google_calendar_trigger.go, nodes/gmail.go, nodes/gmail_ops.go, nodes/google_tasks.go, nodes/microsoft_outlook_exec.go, internal/credentials/oauth.go, internal/interop/n8n/tool_forms.go
