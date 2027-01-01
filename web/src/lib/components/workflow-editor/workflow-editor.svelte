@@ -175,7 +175,8 @@
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
-	import { Autosave } from '#lib/workflow-editor/autosave.js';
+	import { Autosave, AUTOSAVE_DELAY_MS } from '#lib/workflow-editor/autosave.js';
+	import { testModeMatters } from '#lib/workflow-editor/test-mode.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
@@ -240,7 +241,7 @@
 	import SampleInputDialog from './sample-input-dialog.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
-	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '#lib/workflow-editor/workflow-settings.js';
+	import { applySettingsForm, readSettingsForm, renameWorkflow, withReaderZone, withZone, workflowZone, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '#lib/workflow-editor/workflow-settings.js';
 
 	let {
 		header,
@@ -737,6 +738,18 @@
 		autosaver.schedule(draft, autosave && dirty && !noteTyped && !locked && !saving && !saveConflict);
 	});
 	$effect(() => () => autosaver.cancel());
+	// With autosave on, a panel need not ask for a save at every pause in the
+	// typing: its "Unsaved changes" row came and went with each field. It asks
+	// once a change has outlasted the save that should have taken it.
+	let overdue = $state(false);
+	$effect(() => {
+		void draft;
+		overdue = false;
+		if (!autosave || !dirty) return;
+		const timer = setTimeout(() => (overdue = true), AUTOSAVE_DELAY_MS * 2);
+		return () => clearTimeout(timer);
+	});
+	const asksForSave = $derived(dirty && (!autosave || overdue));
 	// What the toolbar's live region announces. A preview outranks the other
 	// three because it is the only one under which the controls do nothing.
 	const canvasStatus = $derived(
@@ -1523,7 +1536,8 @@
 		// A model, a memory or a tool comes into view with the node it was added
 		// to: that one's next empty slot is where the user goes from here.
 		revealedWith = source && pendingFor ? { id: node.id, owner: source.id } : null;
-		replaceDraft({ ...draft, nodes: nextNodes, connections });
+		const added = { ...draft, nodes: nextNodes, connections };
+		replaceDraft(node.type === 'kilasflow.schedule' ? withReaderZone(added) : added);
 		propertyPanelOpen = true;
 		// The inspector for the new node is the natural next stop, and on a wide
 		// screen nothing else moves focus there.
@@ -3025,6 +3039,9 @@
 	// been until the person says it is a trial.
 	let testMode = $state(false);
 	const testRuns = $derived(testRunsOnly || testMode);
+	// Offered where it changes what a run does; while it is on it stays, so it
+	// can always be turned off.
+	const offersTestMode = $derived(testMode || testModeMatters(draft));
 	/**
 	 * A refused run is answered by the list of problems over the canvas. The
 	 * host records the issues as it rethrows, so they are read a tick later.
@@ -3098,6 +3115,8 @@
 	// A chat model or tool attached to an agent shows the agent's calls
 	// through it rather than the descriptor its own row holds.
 	const selectedAttached = $derived(selectedNodeID ? subNodeCalls(displayed.connections, selectedNodeID) : null);
+	// Whether the selected part is in a step's slot, whatever its kind.
+	const selectedInSlot = $derived((displayed.connections ?? []).some((connection) => connection.source.nodeId === selectedNodeID && connection.kind !== 'main'));
 	const selectedSubCallIds = $derived(selectedAttached && selectedNode ? callIdsOfSubNode(aiLog, selectedAttached, selectedNode.name) : []);
 
 	function runNodeName(id: string): string {
@@ -3134,7 +3153,9 @@
 		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
 		if (intent.action === 'run') {
 			const trigger = sampleInputTrigger(displayed.nodes ?? [], definitions, intent.triggerNodeId, displayed.pinData);
-			if (trigger) {
+			// A step with a required field left empty refuses the run whatever the
+			// request is, so that is said first, not after the request is typed.
+			if (trigger && requiredIssues.length === 0) {
 				const fields = trigger.type === FORM_TRIGGER_TYPE ? formSampleFields(trigger) : null;
 				const stored = storedSampleInput(workflowId, trigger.name);
 				sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: stored ?? (fields ? undefined : defaultSampleInput()), fields };
@@ -3303,7 +3324,7 @@
 {/snippet}
 
 {#snippet saveHint()}
-	{#if dirty && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
+	{#if asksForSave && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
 {/snippet}
 
 {#snippet dismissNote(dismiss: () => void)}
@@ -3352,9 +3373,10 @@
 			     without the icon and the height the buttons beside it have, since
 			     with them it read as a button that did nothing. -->
 			<span data-testid="toolbar-test-runs" class="shrink-0 cursor-default rounded-full bg-muted px-2 py-1 text-2xs whitespace-nowrap text-muted-foreground" title={m.editor_test_runs_only()}>{m.editor_test_runs_badge()}</span>
-		{:else if !hideRun}
-			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
-				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
+		{:else if !hideRun && offersTestMode}
+			<button type="button" role="switch" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-checked={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
+				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="sr-only lg:not-sr-only">{m.editor_test_runs()}</span>
+				<span aria-hidden="true" class="relative h-3 w-5 rounded-full transition-colors {testRuns ? 'bg-(--kf-selection)' : 'bg-muted-foreground/40'}"><span class="absolute top-0.5 size-2 rounded-full bg-background transition-[left] {testRuns ? 'left-2.5' : 'left-0.5'}"></span></span>
 			</button>
 		{/if}
 		{#if !hideRun && toolbarRun}
@@ -3833,7 +3855,7 @@
 				<div class="nokey flex h-full min-h-0 flex-col bg-card">
 					{#if inspectorFilled}
 						<div class="min-h-0 flex-1">
-							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 						</div>
 						{@render lastRunSection(false)}
 						{#if shown.definition.version !== shown.node.typeVersion}
@@ -3882,7 +3904,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				{/snippet}
 				{#snippet foot()}{@render saveHint()}{/snippet}
 				{#snippet runPicker()}
@@ -3897,7 +3919,7 @@
 			<div bind:this={propertyDialog} class="nokey focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}

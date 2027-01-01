@@ -599,6 +599,8 @@ const TOOL_PORT: Port = { name: 'tool', kind: 'ai_tool' };
 const VECTOR_STORE_PORT: Port = { name: 'vectorStore', kind: 'ai_vectorStore' };
 /** What a retrieve-mode store needs: one embeddings model, and the compiler refuses it without. */
 const RETRIEVE_EMBEDDING_PORT: Port = { ...EMBEDDING_PORT, required: true, maxConnections: 1 };
+/** nodes/reranker_cohere.go `rerankerPort`: what a store with Rerank results on requires while it searches. */
+const RERANKER_PORT: Port = { name: 'reranker', displayName: 'Reranker', kind: 'ai_reranker', required: true, maxConnections: 1 };
 
 /**
  * Go's textValue (nodes/http.go) followed by TrimSpace: an absent, null or
@@ -660,6 +662,14 @@ function vectorStoreModeOf(parameters: Node['parameters']): string {
  * the node that queries it.
  */
 function vectorStorePorts(parameters: Node['parameters']): { inputs: Port[]; outputs: Port[] } {
+	const ports = vectorStoreModePorts(parameters);
+	// Only the stored boolean true turns it on, as Go reads it.
+	const reranks =
+		parameters?.['useReranker'] === true && ['getMany', 'retrieve-as-tool', 'retrieve'].includes(vectorStoreModeOf(parameters));
+	return reranks ? { ...ports, inputs: [...ports.inputs, RERANKER_PORT] } : ports;
+}
+
+function vectorStoreModePorts(parameters: Node['parameters']): { inputs: Port[]; outputs: Port[] } {
 	const mainToMain = { inputs: [MAIN_PORT], outputs: [MAIN_PORT] };
 	switch (vectorStoreModeOf(parameters)) {
 		case 'insert':

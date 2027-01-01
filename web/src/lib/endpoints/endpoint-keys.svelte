@@ -39,7 +39,20 @@
 	 * entry is marked and the form says the list is not known, rather than
 	 * that no endpoint takes a key.
 	 */
-	let { endpoints }: { endpoints: readonly EndpointResource[] | null } = $props();
+	let {
+		endpoints,
+		keyless = $bindable(0)
+	}: {
+		endpoints: readonly EndpointResource[] | null;
+		/** How many served routes ask for a key while there is none to send, so every call to them is refused. */
+		keyless?: number;
+	} = $props();
+
+	/** Opens the form for a new key, for the page's notice that one is missing. */
+	export function openCreate() {
+		pageError = null;
+		createOpen = true;
+	}
 
 	let keys = $state<EndpointKeyResource[]>([]);
 	let loading = $state(true);
@@ -66,6 +79,10 @@
 
 	onMount(() => {
 		void loadKeys();
+	});
+
+	$effect(() => {
+		keyless = loading || unavailable || listFailure !== null || keys.length > 0 ? 0 : (endpoints ?? []).filter((endpoint) => endpoint.authentication === 'apiKey').length;
 	});
 
 	const options = $derived(endpoints === null ? [] : scopeOptions(endpoints));

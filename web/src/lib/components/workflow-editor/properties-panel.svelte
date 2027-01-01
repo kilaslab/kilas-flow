@@ -7,7 +7,7 @@
 	import { loadNodePropertyOptions, loadNodePropertySchema } from '#lib/api/generated/nodes/nodes.js';
 	import { testCredential } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
-	import { splitAbout } from '#lib/workflow-editor/panel-about.js';
+	import { CONNECT_NOTICE_KEY, splitAbout } from '#lib/workflow-editor/panel-about.js';
 	import { missingRequiredParameters } from '#lib/workflow-editor/required-parameters.js';
 	import { nothingToSet } from '#lib/workflow-editor/collection.js';
 	import { propertyVisible, withDefaults } from '#lib/workflow-editor/visibility.js';
@@ -23,6 +23,7 @@
 
 	import NodeIcon from './node-icon.svelte';
 	import PropertyField from './property-field.svelte';
+	import ScheduleZone from './schedule-zone.svelte';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
@@ -52,6 +53,10 @@
 		workflowNodeNames = [],
 		expressionPreview,
 		pinned = false,
+		attached = false,
+		zone,
+		onZone,
+		onOpenSettings,
 		onChange,
 		onRename,
 		onCredentialChange,
@@ -83,6 +88,12 @@
 		workflowNodeNames?: string[];
 		/** What the node's expressions preview against, from its last run. */
 		expressionPreview?: ExpressionPreviewSource;
+		/** Whether this part of another step (a model, a memory, a tool) is in a step's slot. */
+		attached?: boolean;
+		/** The workflow's time zone, '' for the server's. Given with `onZone`, a Schedule step says which clock its hours are on. */
+		zone?: string;
+		onZone?: (zone: string) => void;
+		onOpenSettings?: () => void;
 		/** Whether the node's output is pinned, which is what it emits instead of running. */
 		pinned?: boolean;
 		onChange: (scope: PropertyScope, key: string, value: unknown) => void;
@@ -398,6 +409,7 @@
 	const visibleProperties = $derived(
 		properties.filter((property) =>
 			!(activeTab === 'parameters' && property.key !== gateKey && signIn?.replaces.includes(property.key)) &&
+			!(attached && property.key === CONNECT_NOTICE_KEY) &&
 			propertyVisible(property, shownValues, String(node.typeVersion ?? '')) && !nothingToSet(property, values[property.key], shownValues)
 		)
 	);
@@ -616,6 +628,9 @@
 						{#if property.key === gateKey}{@render credentialSection()}{/if}
 					{/if}
 				{/each}
+				{#if activeTab === 'parameters' && node.type === 'kilasflow.schedule' && zone !== undefined && onZone}
+					<ScheduleZone {zone} {readOnly} {onZone} {onOpenSettings} />
+				{/if}
 			{/if}
 		</div>
 		<!-- Whole, where it can wrap: in a bar at the foot of the panel it was
