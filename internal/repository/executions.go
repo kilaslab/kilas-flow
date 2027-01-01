@@ -1496,6 +1496,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	// on its way, and this is the same once more.
 	var before int64
 	succeeded := false
+	store.readWaitAhead(ctx, record.LastWait.ID)
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
@@ -1527,8 +1528,11 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			if cancelled.Error != nil {
 				return cancelled.Error
 			}
-			affected = cancelled.RowsAffected
-			if affected == 0 {
+			if affected = cancelled.RowsAffected; affected > 0 {
+				if err := endWait(tx, tenant.ID, record.ID, record.LastWait); err != nil {
+					return err
+				}
+			} else {
 				return tx.Model(&executionModel{}).Where("tenant_id = ? AND id = ? AND lease_owner = '' AND finished_at = ?", tenant.ID, record.ID, record.FinishedAt).
 					Count(&before).Error
 			}
@@ -1540,6 +1544,9 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			return recordUsage(tx, tenant.ID, record.ID)
 		}
 		succeeded = record.Status == execution.StatusSucceeded
+		if err := endWait(tx, tenant.ID, record.ID, record.LastWait); err != nil {
+			return err
+		}
 		// In this transaction, so the outcome and its event commit together:
 		// a worker that dies after the commit leaves the event for any
 		// dispatcher, and one that dies before it leaves neither.
@@ -1564,7 +1571,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	}
 	settled := record
 	if succeeded {
-		settled.LeaseOwner, settled.StaticData = "", nil
+		settled.LeaseOwner, settled.StaticData, settled.LastWait = "", nil, execution.EndedWait{}
 	} else if settled, err = store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...); err != nil {
 		return execution.Record{}, err
 	}

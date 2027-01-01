@@ -100,6 +100,7 @@ func (service *Service) watchCrashSettlements() {
 		// Its workflow's save settings decide whether it is kept, as for any
 		// other run that failed or was cancelled.
 		service.applySaving(context.Background(), record, nil)
+		service.endLastWait(context.Background(), record)
 	})
 }
 
