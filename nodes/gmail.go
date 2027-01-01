@@ -448,13 +448,17 @@ func decodeGmailBody(data string) string {
 	return string(decoded)
 }
 
-var gmailHTMLTag = regexp.MustCompile(`(?s)<[^>]*>`)
+var (
+	gmailHTMLTag = regexp.MustCompile(`(?s)<[^>]*>`)
+	// gmailHTMLHidden is what a mail's HTML holds that nobody reads.
+	gmailHTMLHidden = regexp.MustCompile(`(?is)<!--.*?-->|<head\b.*?</head\s*>|<style\b.*?</style\s*>|<script\b.*?</script\s*>`)
+)
 
 func stripGmailHTML(raw string) string {
 	if strings.TrimSpace(raw) == "" {
 		return ""
 	}
-	stripped := gmailHTMLTag.ReplaceAllString(raw, " ")
+	stripped := gmailHTMLTag.ReplaceAllString(gmailHTMLHidden.ReplaceAllString(raw, " "), " ")
 	stripped = html.UnescapeString(stripped)
 	return strings.Join(strings.Fields(stripped), " ")
 }

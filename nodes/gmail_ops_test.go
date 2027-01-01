@@ -496,6 +496,18 @@ func TestGmailDraftOperations(t *testing.T) {
 	}
 }
 
+// The text of a mail that has only HTML is what its reader sees.
+func TestGmailTextOfAnHTMLMailHasNoStyleSheet(t *testing.T) {
+	page := `<html><head><title>News</title><style>p{color:red}</style></head><body><!-- [if mso]><p>old</p><![endif]-->` +
+		`<STYLE type="text/css">.a > .b{x:y}</STYLE ><header>Hi&nbsp;Ada</header><script>track("x")</script><p>Three &amp; four</p></body></html>`
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/messages/m1": `{"id":"m1","payload":{"mimeType":"text/html","body":{"data":"` +
+		base64.RawURLEncoding.EncodeToString([]byte(page)) + `"}}}`})
+	got := fake.run(t, map[string]any{"operation": "get", "messageId": "m1"}, workflow.Item{}, nil)[0][0].JSON
+	if got["text"] != "Hi Ada Three & four" || got["html"] != page {
+		t.Errorf("text = %q, want what the mail shows", got["text"])
+	}
+}
+
 func TestGmailLabelOperations(t *testing.T) {
 	fake := newFakeGmail(t, map[string]string{
 		"POST /users/me/labels":           `{"id":"Label_1","name":"Clients"}`,
