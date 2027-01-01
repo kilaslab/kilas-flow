@@ -343,6 +343,23 @@ webhook:
   # Env: KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT
   max_streams_per_tenant: 2000
 
+endpoints:
+  # PublicURL is a host of its own for the API, such as
+  # https://api.example.com, without a path. The default workspace
+  # (auth.bootstrap_tenant) is then served at its root, as
+  # https://api.example.com/v1/products, and the API page, the editor and
+  # the OpenAPI documents give that address. The host answers the API and
+  # nothing else: no dashboard and no /api.
+  #
+  # Point the name at this server, or at the proxy in front of it, which has
+  # to pass the Host on. Every workspace also stays at
+  # /endpoints/<handle> on the instance, so addresses given out before keep
+  # working. Empty serves the API at the handle only. A value that is no
+  # http or https origin, or that is the instance's own host, stops the
+  # server from starting.
+  # Env: KILASFLOW_ENDPOINTS_PUBLIC_URL
+  public_url: ''
+
 metrics:
   # Enabled turns the endpoint on: a second listener serving the text
   # exposition format on Host:Port, on every process role, so the workers
@@ -1089,6 +1106,14 @@ codingagent:
   # environment of the process that runs agents.
   # Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT
   subscription_tenant: ''
+  # SubscriptionUnconfined lets subscription_tenant work with confine off,
+  # which is the only way on a Mac or on Windows: their kernels have no
+  # landlock. An agent is then not kept to its folder, so a program it runs
+  # could read the sign-in and any file this server's user can. It is for a
+  # laptop that is one person's own, whose workflows only that person writes.
+  # The server warns at every start while it is on.
+  # Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_UNCONFINED
+  subscription_unconfined: false
   # SubscriptionMaxPermission is the most a run with a subscription may let
   # its agent do, on top of max_permission. The agent's program has to hold
   # the sign-in, so with `commands` or `full` a program that the agent runs

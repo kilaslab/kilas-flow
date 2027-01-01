@@ -57,6 +57,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithAvailability(deps.NodeAvailability).Register(v1)
 	handlers.NewWorkflows(deps.Workflows, deps.Executions, deps.NodeRegistry, deps.Tenants, deps.ExecutionController).
 		WithTriggers(deps.TriggerCoordinator).WithActivationAdvisor(deps.ActivationAdvisor).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
+		WithEndpointAddress(deps.EndpointAddress).
 		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).
 		WithTriggerStatus(deps.TriggerStatus, deps.Config.Execution.MaxConsumersPerTenant).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
@@ -107,13 +108,22 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewDatastores(deps.Datastores, deps.Tenants).WithIdempotency(deps.Idempotency).WithImportMemory(deps.ImportMemory).Register(v1)
 	handlers.NewEmbedSessions(deps.EmbedIssuer, deps.Workflows, deps.Tenants).
 		WithDatastores(deps.Datastores).WithCredentials(deps.Credentials).Register(v1)
-	handlers.NewInterop(deps.Workflows, deps.NodeRegistry, deps.Tenants).
+	handlers.NewInterop(deps.Workflows, deps.NodeRegistry, deps.Tenants).WithEndpointAddress(deps.EndpointAddress).
 		WithCredentials(deps.Credentials).WithDatastores(deps.Datastores).WithImportMemory(deps.ImportMemory).Register(v1)
 	var endpointStore repository.EndpointRepository
 	if store, ok := deps.Workflows.(repository.EndpointRepository); ok {
 		endpointStore = store
 	}
-	handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).Register(v1)
+	var hostStore repository.EndpointHostRepository
+	if store, ok := deps.Workflows.(repository.EndpointHostRepository); ok {
+		hostStore = store
+	}
+	endpointsAPI := handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).
+		WithAddress(deps.EndpointAddress).WithHosts(hostStore)
+	endpointsAPI.Register(v1)
+	// The workspace's own reference page: HTML, so it is a plain route rather
+	// than an operation, behind the same sign-in and scopes as the document.
+	router.Get(APIPrefix+"/endpoints/docs", endpointsAPI.DocsPage)
 	handlers.NewEndpointKeys(deps.EndpointKeys, deps.Tenants).Register(v1)
 	// The host → workflow path. Registered beside the interop surface because
 	// it answers the same question from the other side: how work that starts

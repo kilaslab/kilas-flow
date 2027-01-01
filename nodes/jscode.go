@@ -102,6 +102,9 @@ func validateJSCodeConfiguration(n workflow.Node) error {
 	if mode != "" && mode != CodeModeAllItems && mode != CodeModeEachItem {
 		return fmt.Errorf("mode %q is neither %s nor %s", mode, CodeModeAllItems, CodeModeEachItem)
 	}
+	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
+		return err
+	}
 	_, err := jsrun.Analyze(source, jsrun.Mode(mode))
 	return err
 }
