@@ -7,7 +7,8 @@ import (
 )
 
 // OldResultsSetting, in the settings of a workflow, writes a null inside a text as the
-// word null. In the settings of a node it makes the node give the results that it gave up to version
+// word null, and has a step that goes on after an error read each item as if it came
+// alone, with $itemIndex 0. In the settings of a node it makes the node give the results that it gave up to version
 // 0.1.0, where its node type gives others now.
 //
 // It is never offered: KeepOldResults puts it on the nodes of documents saved
@@ -163,11 +164,36 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 	}
 }
 
-// settleTexts sets the mark on the workflow, where it says that a null inside a text
-// is the word null. It is about the text of every node, so it is one setting for all.
+// goesOnAfterErrors reports whether a node is run one item at a time.
+func goesOnAfterErrors(node Node) bool {
+	mode, _ := node.Settings["onError"].(string)
+	return mode != "" && mode != "stopWorkflow" || node.Settings["continueOnFail"] == true
+}
+
+// readsPlace finds an expression about the place of an item, or about all of them.
+func readsPlace(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.Contains(typed, "$itemIndex") || strings.Contains(typed, "$input") || strings.Contains(typed, "$item(")
+	case []any:
+		return slices.ContainsFunc(typed, readsPlace)
+	case map[string]any:
+		for _, entry := range typed {
+			if readsPlace(entry) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// settleTexts sets the mark on the workflow, where it is about the expressions of
+// every node, so it is one setting for all: see OldResultsSetting.
 func settleTexts(document *Document, value bool) {
 	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
-		!slices.ContainsFunc(document.Nodes, func(node Node) bool { return hasMixedTemplate(node.Parameters) }) {
+		!slices.ContainsFunc(document.Nodes, func(node Node) bool {
+			return hasMixedTemplate(node.Parameters) || goesOnAfterErrors(node) && readsPlace(node.Parameters)
+		}) {
 		return
 	}
 	settings := maps.Clone(document.Settings)

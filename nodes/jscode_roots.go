@@ -24,7 +24,7 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 		Env:         request.Env,
 		Vars:        request.Vars,
 		RunIndex:    request.RunIndex,
-		FirstItem:   request.ToolItemIndex,
+		FirstItem:   request.ItemPlace(0),
 		NodeVersion: ir.TypeVersion.Float(),
 		// The workflow's settings.timezone, which $now and $today read in an
 		// expression too; Luxon and the Intl date formatting default to it.
@@ -46,7 +46,7 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 			if index >= 0 && index < len(items) {
 				current = items[index]
 			}
-			return request.PairedIndex(name, node, current, request.ToolItemIndex+index)
+			return request.PairedIndex(name, node, current, request.ItemPlace(index))
 		},
 		Previous: func(index int) *jsrun.PreviousNode {
 			var current workflow.Item

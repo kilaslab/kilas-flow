@@ -235,6 +235,8 @@ type responseCapture struct {
 	// the capture moves them to the item's place in the run, or every item's
 	// calls would read as the first item's.
 	item int
+	// whole is the input that a per-item run takes its items from.
+	whole *wholeInput
 	// retried is how many failed tries at the items before this one have rows.
 	// Every try of a per-item run is an attempt of that one run, so its rows
 	// count on from there: counted afresh for each item, two rows of one run
@@ -606,6 +608,9 @@ type Request struct {
 	// whole input: zero, unless the runner hands over one item at a time. A
 	// node that names its work by item adds it to the item's own index.
 	ItemOffset int
+	// whole is that input, for expressions: `$itemIndex` and `$input` read the same
+	// whether the node gets its items together or one at a time.
+	whole *wholeInput
 	// ToolItemIndex is the place of the item that an agent is answering among the
 	// agent's items, for a call of one of its tools. The tool is handed that item
 	// alone, and `$itemIndex` and the pairing by position go by its place. Zero for
@@ -2262,7 +2267,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// the sink exactly as it was.
 		if capture != nil {
 			execution.Events = capture.sink(execution.Events)
-			execution.ItemOffset = capture.item
+			execution.ItemOffset, execution.whole = capture.item, capture.whole
 		}
 		// The credentials this attempt resolves are noted so its error can be
 		// scrubbed of their secrets before anything records it; see
@@ -2277,7 +2282,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		stepCtx, step := state.memory.step(nodeCtx)
 		execution.memory = state.memory.expressions(stepCtx)
 		if err = state.memory.input(stepCtx, input); err == nil {
-			output, err = executeNode(stepCtx, executor, node, cloneInput(input), execution, request.Log)
+			handed := cloneInput(input)
+			if execution.whole != nil {
+				execution.whole = execution.whole.without(handed)
+			}
+			output, err = executeNode(stepCtx, executor, node, handed, execution, request.Log)
 		}
 		cancel()
 		jsonNumbers(output)
@@ -2412,6 +2421,10 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	errorPort := errorPortIndex(node)
 	sources := lineageSources(graph.incoming[node.ID], input)
 	firstCause, failed, capture := progress.firstCause, progress.failed, progress.capture
+	if len(items) > 1 && !request.Workflow.NullsAsText {
+		// A workflow saved before 0.2.0 goes on reading each item as the only one.
+		capture.whole = &wholeInput{input: input, view: &inputView{}}
+	}
 	defer state.memory.byItem(input, assembled)()
 	for position := progress.next; position < len(items); position++ {
 		item := items[position]

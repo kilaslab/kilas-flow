@@ -6,6 +6,29 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
+// So is $itemIndex in a step that goes on after an error.
+func TestAWorkflowFromBeforeKeepsTheItemsOfAStepThatGoesOn(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		settings map[string]any
+		text     string
+		want     bool
+	}{
+		{map[string]any{"onError": "continueRegularOutput"}, "{{ $('A').all()[$itemIndex].json.id }}", true},
+		{map[string]any{"continueOnFail": true}, "{{ $input.first().json.id }}", true},
+		{map[string]any{"onError": "continueErrorOutput"}, "{{ $json.id }}", false},
+		{map[string]any{"onError": "stopWorkflow"}, "{{ $itemIndex }}", false},
+		{nil, "{{ $itemIndex }}", false},
+	} {
+		old := workflow.Document{Nodes: []workflow.Node{{ID: "set", Type: "kilasflow.noOp", Settings: test.settings,
+			Parameters: map[string]any{"id": map[string]any{"mode": "expression", "value": test.text}}}}}
+		workflow.KeepOldResults(&old)
+		if workflow.KeepsOldResults(old.Settings) != test.want {
+			t.Errorf("%v %q keeps = %v, want %v", test.settings, test.text, !test.want, test.want)
+		}
+	}
+}
+
 // A null inside a text is about every node, so the workflow has the mark, and only
 // where it has such a text.
 func TestAWorkflowFromBeforeKeepsItsNullsInTexts(t *testing.T) {
