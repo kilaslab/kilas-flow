@@ -3183,7 +3183,7 @@ const ExecutionTimeoutSetting = "executionTimeout"
 func (service *Service) runBudget(ctx context.Context, document workflow.Document) (context.Context, context.CancelFunc) {
 	seconds, found := settingNumber(document.Settings[ExecutionTimeoutSetting])
 	if !found || seconds == 0 {
-		return withBudget(ctx, service.defaultTimeout)
+		return withBudget(withRunLimit(ctx, runLimit{most: service.defaultTimeout, byDefault: true}), service.defaultTimeout)
 	}
 	if seconds < 0 {
 		// No timeout at all, which is what n8n's default install runs with.
@@ -3192,10 +3192,11 @@ func (service *Service) runBudget(ctx context.Context, document workflow.Documen
 		return context.WithCancel(ctx)
 	}
 	budget := time.Duration(seconds * float64(time.Second))
+	capped := false
 	if service.maxTimeout > 0 && budget > service.maxTimeout {
-		budget = service.maxTimeout
+		budget, capped = service.maxTimeout, true
 	}
-	return withBudget(ctx, budget)
+	return withBudget(withRunLimit(ctx, runLimit{most: budget, capped: capped}), budget)
 }
 
 // staticDataFor is an execution's handle on its workflow's static data,
