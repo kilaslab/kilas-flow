@@ -93,3 +93,29 @@ func checkTimeoutSeconds(parameters map[string]any, key string) error {
 	}
 	return nil
 }
+
+// maxMemoryMinutes is a hundred years: past it the age no longer fits the
+// clock's own type and comes out as any other one.
+const maxMemoryMinutes = 100 * 366 * 24 * 60
+
+// checkMemoryNumbers checks how much a memory node keeps. Zero, a fraction
+// under one and a text that is no number each became the node's default, and
+// one message keeps an answer without its question, which is no conversation.
+func checkMemoryNumbers(n workflow.Node) error {
+	for _, bound := range []struct {
+		key       string
+		low, high int
+	}{
+		{"maxMessages", 2, math.MaxInt32},
+		{"maxAgeMinutes", 1, maxMemoryMinutes},
+		{"contextWindowLength", 1, maxChatMemoryWindow},
+		{"sessionTTL", 0, math.MaxInt32},
+	} {
+		if raw := n.Parameters[bound.key]; !unwritten(raw) {
+			if _, err := wholeInRange(raw, bound.key, bound.low, bound.high); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

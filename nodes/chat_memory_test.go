@@ -218,6 +218,26 @@ func TestChatMemoryManagerRefusals(t *testing.T) {
 		insertMessages("insert", [2]string{"tool", "x"}), nil); err == nil || !strings.Contains(err.Error(), "ai, system or user") {
 		t.Fatalf("bad message type error = %v", err)
 	}
+
+	// Overriding with a message that cannot be stored, or is empty, and a count
+	// that is no number leave the conversation as it was.
+	descriptor := simpleMemoryDescriptor("kept")
+	mustRunManager(t, executor, descriptor, insertMessages("insert", [2]string{"user", "q1"}, [2]string{"user", "q2"}, [2]string{"ai", "a2"}), nil)
+	for want, parameters := range map[string]map[string]any{
+		"ai, system or user": insertMessages("override", [2]string{"tool", "x"}),
+		"message 2 is empty": insertMessages("override", [2]string{"system", "Summary"}, [2]string{"user", " "}),
+		"lastMessagesCount":  {"mode": "delete", "deleteMode": "lastN", "lastMessagesCount": "all"},
+	} {
+		if _, err := runManager(t, executor, descriptor, parameters, nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want %q", err, want)
+		}
+	}
+	// Two questions in a row are both shown.
+	kept := groupedExchanges(t, mustRunManager(t, executor, descriptor, map[string]any{"mode": "load"}, nil))
+	if want := []any{map[string]any{"human": "q1"}, map[string]any{"human": "q2", "ai": "a2"}}; !reflect.DeepEqual(kept, want) {
+		t.Errorf("conversation = %#v, want %#v", kept, want)
+	}
+
 	stateless := nodes.NewMemoryManagerExecutor(nil, sqlGuard(), localPolicy())
 	if _, err := runManager(t, stateless, simpleMemoryDescriptor("chat-1"), map[string]any{"mode": "load"}, nil); err == nil {
 		t.Fatal("a deployment with no Simple Memory store answered a load")
@@ -462,6 +482,33 @@ func TestExternalChatMemoryValidation(t *testing.T) {
 		}
 		if err := definition.Validate(workflow.Node{Credentials: credentials, Parameters: map[string]any{"sessionIdType": "customKey", "sessionKey": "chat-1"}}); err != nil {
 			t.Errorf("%s refused a custom key: %v", nodeType, err)
+		}
+	}
+	// A number the run would replace by its default is refused on the way in.
+	for _, test := range []struct {
+		nodeType   string
+		parameters map[string]any
+		refused    string
+	}{
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": float64(0)}, "maxMessages must be a whole number from 2"},
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": float64(1)}, "maxMessages"},
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": "twenty"}, "maxMessages"},
+		{nodes.MemoryNodeType, map[string]any{"maxMessages": "20", "maxAgeMinutes": float64(1440)}, ""},
+		{nodes.MemoryNodeType, map[string]any{"maxAgeMinutes": 0.5}, "maxAgeMinutes must be a whole number from 1"},
+		{nodes.MemoryNodeType, map[string]any{"maxAgeMinutes": float64(9999999999)}, "maxAgeMinutes"},
+		{nodes.MemoryRedisChatNodeType, map[string]any{"sessionTTL": 0.5}, "sessionTTL must be a whole number from 0"},
+		{nodes.MemoryRedisChatNodeType, map[string]any{"sessionTTL": float64(0)}, ""},
+		{nodes.MemoryPostgresChatNodeType, map[string]any{"contextWindowLength": "0"}, "contextWindowLength must be a whole number from 1 to 5000"},
+		{nodes.MemoryPostgresChatNodeType, map[string]any{"contextWindowLength": map[string]any{"mode": "expression", "value": "{{ 0 }}"}}, ""},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "delete", "lastMessagesCount": float64(-1)}, "lastMessagesCount must be a whole number from 1"},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "delete", "deleteMode": "all", "lastMessagesCount": float64(-1)}, ""},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "delete", "deleteMode": "every"}, "deleteMode must be"},
+		{nodes.MemoryManagerNodeType, map[string]any{"mode": "insert", "insertMode": "replace"}, "insertMode must be"},
+	} {
+		definition, _ := registry.Lookup(test.nodeType, workflow.V(1))
+		err := definition.ValidateNew(workflow.Node{Parameters: test.parameters})
+		if (test.refused == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.refused)) {
+			t.Errorf("%s %v: %v, want %q", test.nodeType, test.parameters, err, test.refused)
 		}
 	}
 	postgres, _ := registry.Lookup(nodes.MemoryPostgresChatNodeType, workflow.V(1))

@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -138,6 +139,7 @@ func memoryPostgresChatNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     MemoryPostgresChatExecutorID,
 		Validate:       validateMemoryPostgresChat,
+		ValidateNew:    checkMemoryNumbers,
 		Codex:          memoryCodex(),
 	}
 }
@@ -170,6 +172,7 @@ func memoryRedisChatNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     MemoryRedisChatExecutorID,
 		Validate:       validateMemoryRedisChat,
+		ValidateNew:    checkMemoryNumbers,
 		Codex:          memoryCodex(),
 	}
 }
@@ -282,6 +285,7 @@ func memoryManagerNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     MemoryManagerExecutorID,
 		Validate:       validateMemoryManager,
+		ValidateNew:    checkMemoryManager,
 		// One operation per batch, on the first item, as n8n's node runs:
 		// split into one-item calls it would repeat an insert per item.
 		WholeBatch: true,
@@ -329,6 +333,31 @@ func validateMemoryManager(n workflow.Node) error {
 	case "", memoryManagerLoad, memoryManagerInsert, memoryManagerDelete, "expression":
 	default:
 		return fmt.Errorf("mode must be %q, %q or %q", memoryManagerLoad, memoryManagerInsert, memoryManagerDelete)
+	}
+	return nil
+}
+
+// checkMemoryManager refuses what the manager reads as another value: an
+// unknown insert or delete mode as the first one, and a count of nothing.
+func checkMemoryManager(n workflow.Node) error {
+	switch mode := statementText(n.Parameters, "mode"); mode {
+	case memoryManagerInsert:
+		switch insert := statementText(n.Parameters, "insertMode"); insert {
+		case "", memoryInsertAppend, memoryInsertOverride, "expression":
+		default:
+			return fmt.Errorf("insertMode must be %q or %q, got %q", memoryInsertAppend, memoryInsertOverride, insert)
+		}
+	case memoryManagerDelete:
+		switch remove := statementText(n.Parameters, "deleteMode"); remove {
+		case "", memoryDeleteLastN:
+			if count := n.Parameters["lastMessagesCount"]; !unwritten(count) {
+				_, err := wholeInRange(count, "lastMessagesCount", 1, math.MaxInt32)
+				return err
+			}
+		case memoryDeleteAll, "expression":
+		default:
+			return fmt.Errorf("deleteMode must be %q or %q, got %q", memoryDeleteLastN, memoryDeleteAll, remove)
+		}
 	}
 	return nil
 }
@@ -955,14 +984,21 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 	switch mode := textValue(parameters["mode"], memoryManagerLoad); mode {
 	case memoryManagerLoad:
 	case memoryManagerInsert:
-		if textValue(parameters["insertMode"], memoryInsertAppend) == memoryInsertOverride {
-			if err := managed.Clear(ctx, binding.session); err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-			}
-		}
 		messages, err := managerMessages(parameters["messages"])
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if textValue(parameters["insertMode"], memoryInsertAppend) == memoryInsertOverride {
+			// Checked first: a message that came to nothing would be all that
+			// is left of the conversation.
+			for index, message := range messages {
+				if strings.TrimSpace(message.Content) == "" {
+					return nil, fmt.Errorf("node %q: message %d is empty, so the conversation is left as it is; check the expression and the field it reads", ir.Name, index+1)
+				}
+			}
+			if err := managed.Clear(ctx, binding.session); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 		}
 		if err := managed.AppendWithPolicy(ctx, binding.session, messages, binding.policy); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -973,7 +1009,11 @@ func (executor *MemoryManagerExecutor) Execute(ctx context.Context, ir workflow.
 		} else {
 			count := 2
 			if value, present := parameters["lastMessagesCount"]; present {
-				count = int(numberValue(value))
+				number, isNumber := numberIn(value)
+				if !isNumber {
+					return nil, fmt.Errorf("node %q: lastMessagesCount must be a number, got %q", ir.Name, textValue(value, ""))
+				}
+				count = int(number)
 			}
 			err = managed.DeleteLast(ctx, binding.session, count)
 		}
@@ -1059,10 +1099,12 @@ func langChainClass(role ai.Role) string {
 func managerOutput(messages []ai.Message, simplify, group bool) []workflow.Item {
 	values := make([]map[string]any, 0, len(messages))
 	if simplify {
-		for index := 0; index < len(messages); index += 2 {
+		for index := 0; index < len(messages); index++ {
 			exchange := map[string]any{langChainType(messages[index].Role): messages[index].Content}
-			if index+1 < len(messages) {
-				exchange[langChainType(messages[index+1].Role)] = messages[index+1].Content
+			// Two of one kind in a row do not fit in one object.
+			if index+1 < len(messages) && messages[index+1].Role != messages[index].Role {
+				index++
+				exchange[langChainType(messages[index].Role)] = messages[index].Content
 			}
 			values = append(values, exchange)
 		}

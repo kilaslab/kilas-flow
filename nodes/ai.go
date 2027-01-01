@@ -551,6 +551,7 @@ func memoryNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     MemoryExecutorID,
 		Validate:       validateMemoryConfiguration,
+		ValidateNew:    checkMemoryNumbers,
 	}
 }
 
