@@ -837,7 +837,7 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 		},
 		{
 			Key: "minutesInterval", Label: "Minutes between triggers", Kind: node.PropertyNumber, Default: 5,
-			Description: "Counted from each full hour: 45 is at :00 and :45.",
+			Description: "Numbers that fit into an hour, such as 5, 15 and 30, are counted from each full hour. Others, such as 45, are counted from the last run.",
 			VisibleWhen: shownFor(scheduler.FieldMinutes),
 		},
 		{

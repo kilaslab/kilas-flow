@@ -16,7 +16,7 @@ An expression is JavaScript that computes one value:
   objects and [regular expressions](#regular-expressions)
 - **Lists and objects**: `[...a, b]`, `{ ...a, name, [key]: 1 }`
 - **Access**: `.field`, `["key"]`, `[0]`, `?.field`, `?.[0]`, `?.()`
-- **Operators**: `+ - * / %`, `!`, `typeof`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and
+- **Operators**: `+ - * / % **`, `!`, `typeof`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and
   parentheses
 - **Calls**: `name(args)`, methods, and `...spread` between the arguments
 - **Functions**: `x => …`, `({ name }) => …`, `([first, ...rest]) => …` and `function (x) { … }`, for

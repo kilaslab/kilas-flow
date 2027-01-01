@@ -29,6 +29,8 @@ const (
 	CountsDays   ScheduleUnit = "days"
 	CountsMonths ScheduleUnit = "months"
 	CountsHours  ScheduleUnit = "hours"
+	// CountsMinutes is for a number of minutes that doesn't go evenly into an hour.
+	CountsMinutes ScheduleUnit = "minutes"
 )
 
 // CountedIn reads off an expression what its rule counts. A rule in weeks always
@@ -50,12 +52,14 @@ func CountedIn(cron string) ScheduleUnit {
 		return CountsDays
 	case !star(0):
 		return CountsHours
+	case strings.HasPrefix(fields[0], "*/"):
+		return CountsMinutes
 	}
 	return ""
 }
 
-// everyOne is the expression with a star for its `*/N`: each day, month or hour that
-// the rule chooses from. The calendar can't count them for it, because `*/2` begins
+// everyOne is the expression with a star for its `*/N`: each day, month, hour or minute
+// that the rule chooses from. The calendar can't count them for it, because `*/2` begins
 // again on the first of a month.
 func everyOne(spec string) string {
 	fields := strings.Fields(spec)
@@ -102,7 +106,7 @@ func dayOf(at time.Time, zone *time.Location) int {
 	return int(time.Date(year, month, day, 0, 0, 0, 0, time.UTC).Unix() / (24 * 60 * 60))
 }
 
-// unitsBetween is how many weeks, days, months or hours lie between two instants on
+// unitsBetween is how many weeks, days, months, hours or minutes lie between two instants on
 // a clock in zone. Weeks begin on Sunday, and days at midnight.
 func unitsBetween(unit ScheduleUnit, from, to time.Time, zone *time.Location) int {
 	switch unit {
@@ -113,13 +117,15 @@ func unitsBetween(unit ScheduleUnit, from, to time.Time, zone *time.Location) in
 	case CountsMonths:
 		from, to = from.In(zone), to.In(zone)
 		return 12*(to.Year()-from.Year()) + int(to.Month()) - int(from.Month())
+	case CountsMinutes:
+		return int(math.Round(to.Sub(from).Minutes()))
 	default:
 		return int(math.Round(to.Sub(from).Hours()))
 	}
 }
 
-// leavesOut reports a due time in a week, a day, a month or an hour the rule leaves
-// out. A rule that has never run leaves out none: its first run is the one the others
+// leavesOut reports a due time in a week, a day, a month, an hour or a minute the rule
+// leaves out. A rule that has never run leaves out none: its first run is the one the others
 // count from.
 func leavesOut(spec string, every int, lastRunAt *time.Time, dueAt time.Time) bool {
 	if every <= leavesNoneOut || lastRunAt == nil {
@@ -132,18 +138,19 @@ func leavesOut(spec string, every int, lastRunAt *time.Time, dueAt time.Time) bo
 	return between%every != 0 || between == 0 && unit != CountsWeeks
 }
 
-// nextCounted is next for a rule that runs in one of so many weeks, days, months or
-// hours, counted from lastRunAt. Every day a rule in weeks names is a run.
+// nextCounted is next for a rule that runs in one of so many weeks, days, months, hours
+// or minutes, counted from lastRunAt. Every day a rule in weeks names is a run.
 func nextCounted(next func(string, time.Time) (time.Time, error), spec string, every int, lastRunAt *time.Time, after time.Time) (time.Time, error) {
 	if every <= leavesNoneOut {
 		return next(spec, after)
 	}
 	unit, zone := CountedIn(spec), specZone(spec)
+	rule := spec
 	spec = everyOne(spec)
 	candidate, err := next(spec, after)
 	// Once from the one that was found to the one that counts. The second turn is
 	// for an expression that has no run in that one.
-	for attempt := 0; err == nil && attempt < 2 && leavesOut(spec, every, lastRunAt, candidate); attempt++ {
+	for attempt := 0; err == nil && attempt < 2 && leavesOut(rule, every, lastRunAt, candidate); attempt++ {
 		ahead := every - unitsBetween(unit, *lastRunAt, candidate, zone)%every
 		if ahead > every {
 			ahead -= every
@@ -160,6 +167,8 @@ func nextCounted(next func(string, time.Time) (time.Time, error), spec string, e
 			// that has it is the run. Looking for one of the months that count could
 			// take years: every fifth from a 31st is a short one six times over.
 			return next(spec, time.Date(local.Year(), local.Month()+time.Month(ahead), 1, 0, 0, 0, 0, zone).Add(-time.Nanosecond))
+		case CountsMinutes:
+			begins = candidate.Add(time.Duration(ahead) * time.Minute)
 		default:
 			begins = candidate.Add(time.Duration(ahead)*time.Hour - time.Minute)
 		}

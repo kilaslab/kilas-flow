@@ -363,7 +363,7 @@ func humanSchedule(w io.Writer, data any) {
 		{"active", strconv.FormatBool(fieldActive(raw))},
 		{"next run", fieldText(raw, "nextRunAt")},
 	}
-	for field, unit := range map[string]string{"everyWeeks": " weeks", "everyDays": " days", "everyMonths": " months", "everyHours": " hours"} {
+	for field, unit := range map[string]string{"everyWeeks": " weeks", "everyDays": " days", "everyMonths": " months", "everyHours": " hours", "everyMinutes": " minutes"} {
 		if count, _ := fieldOf(raw, field).(float64); count > 1 {
 			// The expression alone reads as every week, or as days that begin again.
 			lines = slices.Insert(lines, 3, [2]string{"every", strconv.Itoa(int(count)) + unit})

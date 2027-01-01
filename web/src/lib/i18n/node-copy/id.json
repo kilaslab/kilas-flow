@@ -442,7 +442,7 @@
 		"Hours between triggers": "Jeda dalam jam",
 		"Days between triggers": "Jeda dalam hari",
 		"Counted from the first run, which is at the next of these times after you publish.": "Dihitung dari pertama kali jalan, yaitu di jam ini yang berikutnya setelah kamu terbitkan.",
-		"Counted from each full hour: 45 is at :00 and :45.": "Dihitung dari tiap jam penuh: 45 berarti menit 00 dan 45.",
+		"Numbers that fit into an hour, such as 5, 15 and 30, are counted from each full hour. Others, such as 45, are counted from the last run.": "Angka yang pas dalam satu jam, seperti 5, 15, dan 30, dihitung dari tiap jam penuh. Angka lain, seperti 45, dihitung dari jalan terakhir.",
 		"2, 3, 4, 6, 8 and 12 are counted from midnight. Other numbers don't fit into a day and are counted from the last run.": "2, 3, 4, 6, 8, dan 12 dihitung dari tengah malam. Angka lain tidak pas dalam sehari, jadi dihitung dari jalan terakhir.",
 		"Weeks between triggers": "Jeda dalam minggu",
 		"Counted from the week of the first run, which is on the next of these days after you publish. Weeks begin on Sunday.": "Dihitung dari minggu saat pertama kali jalan, yaitu di hari terpilih berikutnya setelah kamu terbitkan. Satu minggu dimulai hari Minggu.",

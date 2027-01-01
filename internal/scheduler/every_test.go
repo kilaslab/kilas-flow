@@ -55,6 +55,18 @@ func TestEveryNHoursAndMonthsAreAsFarApartAsTheySay(t *testing.T) {
 			last = at
 		}
 	}
+	// 45 minutes ran at :00 and :45, a quarter of an hour apart every other time.
+	for minutes, clock := range map[int]bool{45: false, 7: false, 15: true} {
+		setup := newWeeklyFixture(t, "Asia/Kolkata", everyUnit("minutes", minutes, nil))
+		last, _ := setup.fire(t)
+		for range 40 {
+			at, ran := setup.fire(t)
+			if !ran || at.Sub(last) != time.Duration(minutes)*time.Minute || at.Second() != 0 || clock && at.Minute()%minutes != 0 {
+				t.Fatalf("every %d minutes: ran = %v at %s after %s", minutes, ran, at, last)
+			}
+			last = at
+		}
+	}
 	for months, calendar := range map[int]bool{3: true, 5: false, 13: false} {
 		setup := newWeeklyFixture(t, "Asia/Jakarta", everyUnit("months", months, map[string]any{"triggerAtDayOfMonth": float64(15)}))
 		last, _ := setup.fire(t)

@@ -7452,6 +7452,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "everyMinutes": {
+            "description": "The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45.",
+            "format": "int64",
+            "type": "integer"
+          },
           "everyMonths": {
             "description": "The same in months, for a number of months that doesn't go evenly into a year, such as 5.",
             "format": "int64",

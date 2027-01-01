@@ -711,3 +711,39 @@ func TestTheDateNodeWritesIndonesian(t *testing.T) {
 		}
 	}
 }
+
+// n8n gives the result alone unless it is told to keep the item's fields, and can write
+// the time between two dates as text.
+func TestTheDateNodeGivesItsResultAlone(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		from, to, units, want string
+	}{
+		"nothing between":  {"2026-01-01", "2026-01-01", "years,weeks", "PT0S"},
+		"backwards":        {"2026-01-02", "2026-01-01", "days,hours", "P-1D"},
+		"milliseconds":     {"2026-01-01T00:00:00Z", "2026-01-01T00:01:07.123Z", "minutes,seconds,milliseconds", "PT1M7.123S"},
+		"every unit":       {"2026-01-01T00:00:00Z", "2027-09-13T01:00:01.5Z", "years,months,weeks,days,hours,minutes,seconds,milliseconds", "P1Y8M1W5DT1H1.5S"},
+		"part of a second": {"2026-01-01T00:00:00Z", "2026-01-01T00:00:01.123Z", "seconds", "PT1.123S"},
+	} {
+		got := runNode(t, nodes.DateTimeNodeType, map[string]any{
+			"operation": "getTimeBetweenDates", "date": test.from, "endDate": test.to, "unit": test.units,
+			"isoString": true, "includeInputFields": false, "outputField": "apart",
+		}, []workflow.Item{{JSON: map[string]any{"id": 7.0}}})[0][0].JSON
+		if want := map[string]any{"apart": test.want}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// In Santiago the clocks go from 23:59 to 01:00 on 6 September 2026.
+func TestTheDateNodeRoundsToADayWithoutAMidnight(t *testing.T) {
+	t.Parallel()
+	for mode, want := range map[string]string{"roundDown": "2026-09-06T01:00:00.000-03:00", "roundUp": "2026-09-07T00:00:00.000-03:00"} {
+		got := runNode(t, nodes.DateTimeNodeType, map[string]any{
+			"operation": "roundDate", "date": "2026-09-06T12:00:00", "timezone": "America/Santiago", "roundTo": "days", "roundMode": mode,
+		}, []workflow.Item{{JSON: map[string]any{}}})[0][0].JSON["date"]
+		if got != want {
+			t.Errorf("%s = %v, want %s", mode, got, want)
+		}
+	}
+}

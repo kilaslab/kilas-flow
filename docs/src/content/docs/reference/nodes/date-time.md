@@ -26,3 +26,5 @@ description: "Reads, shifts, rounds, formats and compares dates."
 | Language<br />`locale` | options, default `en`<br />The language of the names of months and weekdays, as in MMMM and cccc. One of `en` or `id`. |
 | Timezone<br />`timezone` | string, default `UTC`<br />IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. With UTC, days and hours count in the offset the date came with. |
 | Output field<br />`outputField` | string, default `date`<br />Which field on the outgoing item the result is written to. |
+| Write as ISO 8601 text<br />`isoString` | boolean, default `false`<br />Gives the time between as one text, such as P1M3DT2H, and not as an object such as {months: 1, days: 3, hours: 2}. |
+| Include input fields<br />`includeInputFields` | boolean, default `true`<br />Keeps the fields the item came with beside the result. |

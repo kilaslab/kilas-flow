@@ -316,7 +316,9 @@ func TestDateTimeKeepsN8nsNamesAndDefaults(t *testing.T) {
 		"quarters":             {2, `{"operation":"subtractFromDate","magnitude":"x","duration":2,"timeUnit":"quarters"}`, map[string]any{"duration": 6.0, "unit": "months"}, ""},
 		"version 1, quarters":  {1, `{"action":"calculate","value":"x","duration":1,"timeUnit":"quarters"}`, map[string]any{"duration": 3.0, "unit": "months"}, ""},
 		"quarters, computed":   {2, `{"operation":"addToDate","magnitude":"x","duration":"={{ $json.n }}","timeUnit":"quarters"}`, map[string]any{"unit": "months"}, "duration"},
-		"difference as text":   {2, `{"operation":"getTimeBetweenDates","startDate":"x","endDate":"y","options":{"isoString":true}}`, map[string]any{"outputField": "timeDifference"}, ""},
+		"difference as text":   {2, `{"operation":"getTimeBetweenDates","startDate":"x","endDate":"y","options":{"isoString":true}}`, map[string]any{"outputField": "timeDifference", "isoString": true, "includeInputFields": false}, ""},
+		"input fields kept":    {2, `{"operation":"extractDate","date":"x","options":{"includeInputFields":true}}`, map[string]any{"includeInputFields": true}, ""},
+		"version 1 keeps them": {1, `{"value":"x"}`, map[string]any{"includeInputFields": nil}, ""},
 		"version 1, no format": {1, `{"value":"x","custom":true}`, map[string]any{"format": "yyyy-MM-dd'T'HH:mm:ssZZ"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -327,9 +329,6 @@ func TestDateTimeKeepsN8nsNamesAndDefaults(t *testing.T) {
 				if got := imported.Parameters[key]; !reflect.DeepEqual(got, want) {
 					t.Errorf("%s = %#v, want %#v", key, got, want)
 				}
-			}
-			if issue, found := issueOn(result, "options.isoString"); found != strings.Contains(test.parameters, "isoString") || found && issue.Severity != n8n.SeverityLossy {
-				t.Errorf("issues = %+v, want a lossy one on isoString where it is on", result.Unsupported)
 			}
 			field := ""
 			for _, issue := range blockingFor(result, "Legacy") {
@@ -392,7 +391,7 @@ func TestADateTimeImportWorksInTheWorkflowsZone(t *testing.T) {
 			} else if written["operation"] == "formatDate" {
 				options = map[string]any{"timezone": true}
 			}
-			if !reflect.DeepEqual(written["options"], options) || len(exported.Lossy) > 0 {
+			if !reflect.DeepEqual(withoutInputFields(written, test.version == 1), options) || len(exported.Lossy) > 0 {
 				t.Errorf("exported options %#v with %+v, want %#v and no line", written["options"], exported.Lossy, options)
 			}
 		})
@@ -484,6 +483,7 @@ func TestADateTimeExportSaysItsDefaultsAndItsZone(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := exportedNode(t, exported.Document, "Stamp").Parameters
+			got["options"] = withoutInputFields(got, true)
 			for key, want := range test.want {
 				if !reflect.DeepEqual(got[key], want) {
 					t.Errorf("%s = %#v, want %#v", key, got[key], want)
@@ -495,4 +495,18 @@ func TestADateTimeExportSaysItsDefaultsAndItsZone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withoutInputFields is an exported step's options, where the setting that keeps the
+// item's own fields is set only if this node keeps them.
+func withoutInputFields(parameters map[string]any, kept bool) any {
+	options, _ := parameters["options"].(map[string]any)
+	if options["includeInputFields"] != (map[bool]any{true: true}[kept]) {
+		return "includeInputFields is wrong"
+	}
+	delete(options, "includeInputFields")
+	if len(options) == 0 {
+		return nil
+	}
+	return options
 }

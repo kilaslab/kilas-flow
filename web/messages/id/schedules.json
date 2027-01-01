@@ -10,6 +10,7 @@
 	"schedules_row_days": "· tiap {count} hari",
 	"schedules_row_months": "· tiap {count} bulan",
 	"schedules_row_hours": "· tiap {count} jam",
+	"schedules_row_minutes": "· tiap {count} menit",
 	"schedules_row_timing": "· Berikutnya {next} · Terakhir {last}",
 	"schedules_trigger_managed": "Dikelola oleh node Schedule Trigger —",
 	"schedules_open_in_editor": "buka di editor",

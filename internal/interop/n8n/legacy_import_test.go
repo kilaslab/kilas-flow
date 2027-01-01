@@ -555,7 +555,7 @@ func TestMergeClashOptionIsReportedOnlyWhenItDiffers(t *testing.T) {
 		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:    "name_1 and name_2",
 		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`: "preferInput1",
 		`{"clashHandling":{"values":{"overrideEmpty":true}}}`:          "was empty",
-		`{"multipleMatches":"first"}`:                                  "first of several matches",
+		`{"multipleMatches":"first"}`:                                  "",
 	} {
 		_, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
 		said := ""

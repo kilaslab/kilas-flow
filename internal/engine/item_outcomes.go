@@ -25,8 +25,8 @@ type ItemOutcomes []ItemOutcome
 // mode is one. No input item failed on its own, so a node that tolerates
 // failures continues with one error item for the batch, as n8n's Code node
 // does, rather than one per input item: a node after it runs once. On the
-// error output the item carries the fields of the batch's only item. It carries none
-// of a batch of several, nor on the first output.
+// error output the item carries the fields of the batch's first item, and on the first
+// output none.
 //
 // A node that does not tolerate failures fails with Err, which is also what
 // the error's text and Unwrap are.

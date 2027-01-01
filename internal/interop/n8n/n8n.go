@@ -351,6 +351,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.merge", kilasType: "kilasflow.merge", kilasVersion: workflow.V(1),
 		exportTypeVersion: 3, toKilas: mergeToKilas, toN8N: mergeToN8N,
+		importSettings: legacyMergeSettings,
 	},
 	{
 		n8nType: "n8n-nodes-base.httpRequest", kilasType: "kilasflow.httpRequest", kilasVersion: workflow.V(1),

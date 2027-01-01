@@ -16,19 +16,20 @@ import (
 
 // ScheduleResource is one cron schedule.
 type ScheduleResource struct {
-	ID          string     `json:"id"`
-	WorkflowID  string     `json:"workflowId"`
-	NodeID      string     `json:"nodeId,omitempty"`
-	Cron        string     `json:"cron"`
-	EveryWeeks  int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
-	EveryDays   int        `json:"everyDays,omitempty" doc:"The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month."`
-	EveryMonths int        `json:"everyMonths,omitempty" doc:"The same in months, for a number of months that doesn't go evenly into a year, such as 5."`
-	EveryHours  int        `json:"everyHours,omitempty" doc:"The same in hours, for a number of hours that doesn't go evenly into a day, such as 5."`
-	Active      bool       `json:"active"`
-	LastRunAt   *time.Time `json:"lastRunAt,omitempty"`
-	NextRunAt   *time.Time `json:"nextRunAt,omitempty"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	ID           string     `json:"id"`
+	WorkflowID   string     `json:"workflowId"`
+	NodeID       string     `json:"nodeId,omitempty"`
+	Cron         string     `json:"cron"`
+	EveryWeeks   int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
+	EveryDays    int        `json:"everyDays,omitempty" doc:"The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month."`
+	EveryMonths  int        `json:"everyMonths,omitempty" doc:"The same in months, for a number of months that doesn't go evenly into a year, such as 5."`
+	EveryHours   int        `json:"everyHours,omitempty" doc:"The same in hours, for a number of hours that doesn't go evenly into a day, such as 5."`
+	EveryMinutes int        `json:"everyMinutes,omitempty" doc:"The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45."`
+	Active       bool       `json:"active"`
+	LastRunAt    *time.Time `json:"lastRunAt,omitempty"`
+	NextRunAt    *time.Time `json:"nextRunAt,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 // Schedules is the REST surface over cron schedules.
@@ -352,6 +353,8 @@ func scheduleResource(schedule repository.Schedule) ScheduleResource {
 			resource.EveryMonths = schedule.Every
 		case repository.CountsHours:
 			resource.EveryHours = schedule.Every
+		case repository.CountsMinutes:
+			resource.EveryMinutes = schedule.Every
 		}
 	}
 	return resource

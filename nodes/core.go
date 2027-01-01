@@ -2,6 +2,7 @@
 package nodes
 
 import (
+	"errors"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -431,6 +432,12 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
+				Key: "fieldsInInput2", Label: "Fields in Input 2", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
+				Description: "What Input 2 calls these fields, in the same order, such as user_id where Input 1 has id. Left empty, they have the same names.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
+			},
+			{
 				Key: "joinMode", Label: "Output type", Kind: node.PropertyOptions, Default: "keepMatches",
 				Options: []node.PropertyOption{
 					{Label: "Keep matches", Value: "keepMatches"},
@@ -455,6 +462,19 @@ func mergeNode() node.Definition {
 				},
 			},
 			{
+				Key: "multipleMatches", Label: "Multiple matches", Kind: node.PropertyOptions, Default: "all",
+				Options: []node.PropertyOption{
+					{Label: "Include all matches", Value: "all"},
+					{Label: "Include first match only", Value: MergeFirstMatch},
+				},
+				Description: "What an item of Input 1 gives that has several matches: an item for each, or one with the first.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "mode", Equals: MergeByFields},
+					{Key: "joinMode", Equals: "keepMatches"}, {Key: "joinMode", Equals: "keepEverything"},
+					{Key: "joinMode", Equals: "enrichInput1"}, {Key: "joinMode", Equals: "enrichInput2"},
+				},
+			},
+			{
 				Key: "includeUnpaired", Label: "Include unpaired items", Kind: node.PropertyBoolean, Default: false,
 				Description: "Also passes on the items of a longer input that have no counterpart.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByPosition}},
@@ -465,10 +485,13 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings:    settingsSince020("Where two items have an object of the same name, the later one replaces it."),
-		ExecutorID:        "core.merge",
-		Validate:          validateMergeConfiguration,
-		ValidateNew:       takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields),
+		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source."),
+		ExecutorID:     "core.merge",
+		Validate:       validateMergeConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			return errors.Join(takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields)(n),
+				takesNames("Fields in Input 2", "fieldsInInput2", "mode", MergeByFields)(n))
+		},
 		PortsFor:          mergePorts,
 		RequiredInputsFor: mergeRequiredInputs,
 	}

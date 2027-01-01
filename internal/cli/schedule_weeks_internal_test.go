@@ -8,10 +8,11 @@ import (
 
 func TestAScheduleSaysWhatItLeavesOut(t *testing.T) {
 	for answer, want := range map[string]string{
-		`{"id":"s","cron":"0 9 * * 1","everyWeeks":2,"active":true}`:   "2 weeks",
-		`{"id":"s","cron":"0 9 */2 * *","everyDays":2,"active":true}`:  "2 days",
-		`{"id":"s","cron":"0 */5 * * *","everyHours":5,"active":true}`: "5 hours",
-		`{"id":"s","cron":"0 9 * * 1","active":true}`:                  "",
+		`{"id":"s","cron":"0 9 * * 1","everyWeeks":2,"active":true}`:       "2 weeks",
+		`{"id":"s","cron":"0 9 */2 * *","everyDays":2,"active":true}`:      "2 days",
+		`{"id":"s","cron":"0 */5 * * *","everyHours":5,"active":true}`:     "5 hours",
+		`{"id":"s","cron":"*/45 * * * *","everyMinutes":45,"active":true}`: "45 minutes",
+		`{"id":"s","cron":"0 9 * * 1","active":true}`:                      "",
 	} {
 		var printed strings.Builder
 		humanSchedule(&printed, json.RawMessage(answer))

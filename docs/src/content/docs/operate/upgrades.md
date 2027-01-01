@@ -299,7 +299,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   take that step out.
 - [ ] **A Schedule trigger set to every 2 days or more counts from its last run.** It began again on the 1st of
   each month, so it ran on the 31st and on the 1st. The same goes for hours that don't fit into a day,
-  such as 5, which began again at midnight, and for months that don't fit into a year. For the old days, use
+  such as 5, which began again at midnight, for minutes that don't fit into an hour, such as 45, which ran at
+  :00 and :45, and for months that don't fit into a year. For the old days, use
   *Custom (cron)* with `0 9 */2 * *`.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
@@ -348,7 +349,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
   | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
 - [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
-- [ ] **The error output keeps the item's fields when a step fails as a whole** on a single item: Code in
+- [ ] **The error output keeps the first item's fields when a step fails as a whole**, as in n8n: Code in
   *Run Once for All Items*, Execute Command, Airtable, Google Sheets and Send Event. The item held only
   `error`. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
 - [ ] **A switch or a number written as text counts**, such as `"returnAll": "true"` or

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,9 @@ const (
 	dateOperationRound    = "roundDate"
 	dateOperationExtract  = "extractDate"
 	dateOperationCompare  = "getTimeBetweenDates"
+
+	// dateKeepsInputKey is the setting that leaves the item's own fields in place.
+	dateKeepsInputKey = "includeInputFields"
 )
 
 // dateUnits are the units every arithmetic and rounding operation shares.
@@ -162,6 +166,15 @@ func dateTimeNode() node.Definition {
 				Key: "outputField", Label: "Output field", Kind: node.PropertyString, Default: "date",
 				Description: "Which field on the outgoing item the result is written to.",
 			},
+			{
+				Key: "isoString", Label: "Write as ISO 8601 text", Kind: node.PropertyBoolean, Default: false,
+				Description: "Gives the time between as one text, such as P1M3DT2H, and not as an object such as {months: 1, days: 3, hours: 2}.",
+				VisibleWhen: shownFor(dateOperationCompare),
+			},
+			{
+				Key: dateKeepsInputKey, Label: "Include input fields", Kind: node.PropertyBoolean, Default: true,
+				Description: "Keeps the fields the item came with beside the result.",
+			},
 		},
 		SharedSettings: settingsSince020("An Amount whose expression comes to nothing leaves the date as it is, a date is written without milliseconds, and the time between two dates is counted in whole units."),
 		ExecutorID:     DateTimeExecutorID,
@@ -227,7 +240,7 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
 		produced := cloneMap(item.JSON)
-		if produced == nil || request.FromAIArguments != nil {
+		if produced == nil || request.FromAIArguments != nil || parameters[dateKeepsInputKey] == false {
 			// Run as an agent's tool, the item is the agent's input: the
 			// model reads the result alone (datetime_tool.go).
 			produced = map[string]any{}
@@ -337,12 +350,14 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 		if len(units) == 0 {
 			units = []string{"days"}
 		}
+		var between map[string]any
 		if old {
-			return compareDuration(instant, other, units), nil
-		}
-		between, err := expression.Difference(instant, other, units)
-		if err != nil {
+			between = compareDuration(instant, other, units)
+		} else if between, err = expression.Difference(instant, other, units); err != nil {
 			return nil, fmt.Errorf("\"Unit\" %w", err)
+		}
+		if parameters["isoString"] == true {
+			return isoDuration(between), nil
 		}
 		return between, nil
 	default:
@@ -352,12 +367,42 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool
 
 // compareDuration is the time between two dates as steps from before 0.2.0 give it: a
 // whole number for each unit, and the whole difference in every one of several.
-func compareDuration(left, right time.Time, units []string) any {
+func compareDuration(left, right time.Time, units []string) map[string]any {
 	duration := make(map[string]any, len(units))
 	for _, name := range units {
 		duration[durationKey(name)] = compare(left, right, normalizeDateUnit(name))
 	}
 	return duration
+}
+
+// isoDuration writes the time between two dates as ISO 8601 does, such as P1M3DT2H.
+func isoDuration(between map[string]any) string {
+	amount := func(unit string) float64 {
+		value, _ := between[unit].(float64)
+		return value
+	}
+	var text strings.Builder
+	write := func(value float64, letter string) {
+		if value != 0 {
+			text.WriteString(strconv.FormatFloat(value, 'f', -1, 64) + letter)
+		}
+	}
+	write(amount("years"), "Y")
+	write(amount("quarters")*3+amount("months"), "M")
+	write(amount("weeks"), "W")
+	write(amount("days"), "D")
+	days := text.String()
+	text.Reset()
+	write(amount("hours"), "H")
+	write(amount("minutes"), "M")
+	write(math.Round(amount("seconds")*1000+amount("milliseconds"))/1000, "S")
+	switch clock := text.String(); {
+	case clock != "":
+		return "P" + days + "T" + clock
+	case days == "":
+		return "PT0S"
+	}
+	return "P" + days
 }
 
 // durationKey is n8n's plural key for one unit: days, hours, minutes.
@@ -471,16 +516,15 @@ func startOf(instant time.Time, unit string) time.Time {
 	location := instant.Location()
 	switch unit {
 	case "years":
-		return time.Date(year, time.January, 1, 0, 0, 0, 0, location)
+		return datetime.Midnight(year, time.January, 1, location)
 	case "months":
-		return time.Date(year, month, 1, 0, 0, 0, 0, location)
+		return datetime.Midnight(year, month, 1, location)
 	case "weeks":
 		// ISO weeks start on Monday, which is what Luxon and n8n use.
 		offset := (int(instant.Weekday()) + 6) % 7
-		start := time.Date(year, month, day, 0, 0, 0, 0, location)
-		return start.AddDate(0, 0, -offset)
+		return datetime.Midnight(year, month, day-offset, location)
 	case "days":
-		return time.Date(year, month, day, 0, 0, 0, 0, location)
+		return datetime.Midnight(year, month, day, location)
 	case "hours":
 		// On the wall clock: where the offset has half an hour, Truncate stops
 		// at 10:30.

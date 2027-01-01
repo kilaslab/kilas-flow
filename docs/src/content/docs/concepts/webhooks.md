@@ -490,10 +490,9 @@ seconds first. Your backend can also schedule a workflow through
 - **Every 2 days or weeks, or more,** is counted from the first run, and publishing again
   keeps the count. To start on another day or week, use a new trigger. Weeks begin on
   Sunday.
-- **Hours and months** that fit into a day or a year are the same each day and year: every 6
+- **Minutes, hours and months** that fit into an hour, a day or a year are the same each time: every 6
   hours is 00:00, 06:00, 12:00 and 18:00, and every 3 months is January, April, July and
-  October. Other numbers, such as every 5 hours, are counted from the last run.
-- **Minutes** are counted from each full hour: every 45 minutes is :00 and :45.
+  October. Other numbers, such as every 45 minutes or 5 hours, are counted from the last run.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

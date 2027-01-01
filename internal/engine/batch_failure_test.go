@@ -74,8 +74,8 @@ func TestABatchFailureIsToleratedWithOneErrorItem(t *testing.T) {
 		if len(items) != 1 {
 			t.Fatalf("%s: port %d holds %d items, want one error item for the whole batch", onError, port, len(items))
 		}
-		if len(items[0].JSON) != 1 {
-			t.Errorf("%s: the error item = %#v, want the error alone", onError, items[0].JSON)
+		if fields := len(items[0].JSON) - 1; fields != port {
+			t.Errorf("%s: the error item = %#v, want the input's field on the error output only", onError, items[0].JSON)
 		}
 		descriptor, ok := items[0].JSON[engine.ErrorItemKey].(map[string]any)
 		if !ok || descriptor["message"] != "the batch broke" || descriptor["node"] != "Batch" {
@@ -92,9 +92,9 @@ func TestABatchFailureIsToleratedWithOneErrorItem(t *testing.T) {
 	}
 }
 
-// The one item of a batch of one did fail, so a check after the error output finds its
-// fields, as n8n hands them on. A step saved before 0.2.0 keeps the error alone.
-func TestABatchOfOneKeepsItsFieldsOnTheErrorOutput(t *testing.T) {
+// A check after the error output finds the fields of the batch's first item, as n8n hands
+// them on. A step saved before 0.2.0 keeps the error alone.
+func TestABatchKeepsItsFirstItemsFieldsOnTheErrorOutput(t *testing.T) {
 	definition := stepType("test.batch", "Batch")
 	definition.WholeBatch = true
 	catalog := testCatalog(t, startType("test.start", "Start"), definition)
@@ -117,7 +117,7 @@ func TestABatchOfOneKeepsItsFieldsOnTheErrorOutput(t *testing.T) {
 		})
 		executors := withExecutors(t, map[string]engine.ExecutorFunc{
 			"test.start": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
-				return workflow.NodeOutput{{{JSON: map[string]any{"n": 7.0}}}}, nil
+				return workflow.NodeOutput{{{JSON: map[string]any{"n": 7.0}}, {JSON: map[string]any{"n": 8.0}}}}, nil
 			},
 			"test.batch": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
 				return nil, &engine.BatchFailure{Err: errors.New("the batch broke")}
@@ -132,6 +132,9 @@ func TestABatchOfOneKeepsItsFieldsOnTheErrorOutput(t *testing.T) {
 			port = 1
 		}
 		item := maps.Clone(nodeRuns(result, "batch")[0].Output[port][0].JSON)
+		if items := nodeRuns(result, "batch")[0].Output[port]; len(items) != 1 {
+			t.Errorf("%d items, want one for the whole batch", len(items))
+		}
 		failed := item[engine.ErrorItemKey]
 		delete(item, engine.ErrorItemKey)
 		if failed == nil || !reflect.DeepEqual(item, test.want) {

@@ -16,6 +16,8 @@ export interface ScheduleResource {
   everyDays?: number;
   /** The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. */
   everyHours?: number;
+  /** The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45. */
+  everyMinutes?: number;
   /** The same in months, for a number of months that doesn't go evenly into a year, such as 5. */
   everyMonths?: number;
   /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */

@@ -982,13 +982,11 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 
 	// n8n's fields-to-match is a fixed collection of `{field1, field2}` pairs.
-	// KilasFlow matches on one name across every input, which is the same thing
-	// whenever the fields are named alike — and a pair naming two *different*
-	// fields is reported rather than silently matched on the first.
+	// Here it is a list of names, and a second one where input 2 calls them otherwise.
 	if fields, ok := node.Parameters["fieldsToMatchString"].(string); ok && strings.TrimSpace(fields) != "" {
 		converted["fieldsToMatch"] = fields
 	} else if collection, ok := node.Parameters["mergeByFields"].(map[string]any); ok {
-		names := make([]string, 0, 2)
+		names, others := make([]string, 0, 2), make([]string, 0, 2)
 		values, _ := collection["values"].([]any)
 		for _, entry := range values {
 			pair, _ := entry.(map[string]any)
@@ -997,13 +995,13 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			if first == "" {
 				continue
 			}
-			names = append(names, first)
-			if second != "" && second != first {
-				issues = append(issues, mergeFieldNames(first, second))
-			}
+			names, others = append(names, first), append(others, defaultString(second, first))
 		}
 		if len(names) > 0 {
 			converted["fieldsToMatch"] = strings.Join(names, ",")
+		}
+		if !slices.Equal(names, others) {
+			converted["fieldsInInput2"] = strings.Join(others, ",")
 		}
 	}
 
@@ -1039,12 +1037,8 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 					textOf(options[strings.TrimPrefix(unmapped, "options.")])),
 			})
 		}
-		if options["multipleMatches"] != nil && options["multipleMatches"] != "all" {
-			issues = append(issues, Unsupported{
-				Field: "options.multipleMatches",
-				Reason: "this Merge kept the first of several matches, and here every matching pair gives an item; " +
-					"put a Remove Duplicates node before or after it to keep one",
-			})
+		if options["multipleMatches"] == nodes.MergeFirstMatch {
+			converted["multipleMatches"] = nodes.MergeFirstMatch
 		}
 		if issue, differs := mergeClashIssue(options["clashHandling"]); differs {
 			issues = append(issues, issue)
@@ -1077,13 +1071,13 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	lossy := func(field, reason string) []Unsupported {
 		return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: reason}}
 	}
-	byField := func(joinMode string) (map[string]any, []Unsupported) {
+	byField := func(joinMode string) map[string]any {
 		first, second := stringParameter(node.Parameters, "propertyName1"), stringParameter(node.Parameters, "propertyName2")
 		converted := map[string]any{"mode": "combine", "combineBy": "combineByFields", "joinMode": joinMode, "fieldsToMatch": first}
 		if second != "" && second != first {
-			return converted, []Unsupported{mergeFieldNames(first, second)}
+			converted["fieldsInInput2"] = second
 		}
-		return converted, nil
+		return converted
 	}
 	switch stringParameter(node.Parameters, "mode") {
 	case "passThrough":
@@ -1105,18 +1099,29 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	case "multiplex":
 		return map[string]any{"mode": "combine", "combineBy": "combineAll"}, nil, true
 	case "mergeByKey":
-		converted, issues := byField("enrichInput1")
+		converted := byField("enrichInput1")
 		reason := "when several items of input 2 match one of input 1, this Merge took the last of them; here each match gives an item of its own"
 		if overwrite := stringParameter(node.Parameters, "overwrite"); overwrite != "" && overwrite != "always" {
 			reason += ". It also kept the fields that input 1 already had, and here those of input 2 win"
 		}
-		return converted, append(issues, lossy("mode", reason)...), true
+		return converted, lossy("mode", reason), true
 	case "removeKeyMatches":
-		converted, issues := byField("keepNonMatches")
+		converted := byField("keepNonMatches")
 		converted["outputDataFrom"] = "input1"
-		return converted, issues, true
+		return converted, nil, true
 	}
 	return nil, nil, false
+}
+
+// legacyMergeSettings keeps what version 1 gave where it joined by key or by position:
+// an object that both inputs have came whole from the later one, and an item without a
+// match stayed in its place.
+func legacyMergeSettings(node Node) map[string]any {
+	switch stringParameter(node.Parameters, "mode") {
+	case "mergeByKey", "mergeByIndex":
+		return map[string]any{workflow.OldResultsSetting: true}
+	}
+	return nil
 }
 
 // mergeOnlyWaits is about a Merge that hands on nothing of what it waited for.
@@ -1152,15 +1157,6 @@ func mergeClashIssue(option any) (Unsupported, bool) {
 		Field:  "options.clashHandling",
 		Reason: reason + "; here the value of the last input stays. Rename the field with an Edit Fields node before the Merge to keep both",
 	}, reason != ""
-}
-
-// mergeFieldNames says that two fields with different names are matched by the
-// first one's.
-func mergeFieldNames(first, second string) Unsupported {
-	return Unsupported{
-		Field:  "mergeByFields",
-		Reason: fmt.Sprintf("this Merge matched %q against %q; KilasFlow matches one field name across every input, so %q was used", first, second, first),
-	}
 }
 
 // mergeJoinMode reads the output choice n8n's Merge keeps under `options`, and
@@ -1248,13 +1244,19 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if node.Parameters["includeUnpaired"] == true {
 		options["includeUnpaired"] = true
 	}
+	if matches := stringParameter(node.Parameters, "multipleMatches"); matches != "" {
+		options["multipleMatches"] = matches
+	}
 	written["options"] = options
 	if fields := stringParameter(node.Parameters, "fieldsToMatch"); fields != "" {
-		values := make([]any, 0, 2)
-		for _, name := range strings.Split(fields, ",") {
-			if trimmed := strings.TrimSpace(name); trimmed != "" {
-				values = append(values, map[string]any{"field1": trimmed, "field2": trimmed})
-			}
+		names := namesOf(fields)
+		others := namesOf(stringParameter(node.Parameters, "fieldsInInput2"))
+		if len(others) != len(names) {
+			others = names
+		}
+		values := make([]any, 0, len(names))
+		for index, name := range names {
+			values = append(values, map[string]any{"field1": name, "field2": others[index]})
 		}
 		// n8n reads the pairs only from a node set to advanced, and one list of
 		// names from any other.
@@ -4336,11 +4338,7 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["unit"] = unit
 		}
 		if options["isoString"] == true {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.isoString",
-				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object such as {days: 3}, so change the " +
-					"steps that read it",
-			})
+			parameters["isoString"] = true
 		}
 	case "extractDate":
 		// n8n's own default, which is not this node's.
@@ -4400,11 +4398,10 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		// Settled, because the node checks a fixed zone's name before a run.
 		parameters["timezone"] = zone
 	}
-	// n8n's default keeps only the new field; this node keeps the whole item
-	// unless told otherwise at run time. Carried rather than defaulted, so
-	// the editor shows what the import meant.
-	if include, present := options["includeInputFields"]; present && include == true {
-		parameters["includeInputFields"] = true
+	// n8n's default keeps only the new field, and this node's the whole item. The tool
+	// answers with its result alone.
+	if !strings.HasSuffix(node.Type, "Tool") {
+		parameters["includeInputFields"] = options["includeInputFields"] == true
 	}
 	return withDateOutputField(parameters, options, node, defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")), issues
 }
@@ -4707,7 +4704,21 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 					"and shows %q as an unknown choice", text, text)})
 		}
 	}
-	return parameters, append(issues, dateZoneToN8N(node, operation, parameters)...)
+	issues = append(issues, dateZoneToN8N(node, operation, parameters)...)
+	options, _ := parameters["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	if node.Parameters["includeInputFields"] != false && node.Type != nodes.DateTimeToolNodeType {
+		options["includeInputFields"] = true
+	}
+	if node.Parameters["isoString"] == true {
+		options["isoString"] = true
+	}
+	if len(options) > 0 {
+		parameters["options"] = options
+	}
+	return parameters, issues
 }
 
 // splitDateUnits reads this node's unit, one unit or a comma-separated list.

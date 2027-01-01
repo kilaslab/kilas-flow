@@ -227,10 +227,14 @@ const maximumMonths = 1200
 //
 // `*/5` begins again at midnight, on the first of the month and in January. So hours
 // that go evenly into a day and months that go evenly into a year are left to the
-// calendar, and no number of days is, because months differ. Minutes and seconds
-// begin again with each hour and minute, as they do in n8n.
+// calendar, and no number of days is, because months differ. Minutes are left to the
+// clock where they go evenly into an hour. Seconds always are, as in n8n.
 func (interval Interval) Every() int {
 	switch interval.Field {
+	case FieldMinutes:
+		if interval.MinutesInterval > 1 && 60%interval.MinutesInterval != 0 {
+			return interval.MinutesInterval
+		}
 	case FieldWeeks:
 		return min(max(interval.WeeksInterval, 1), maximumWeeks)
 	case FieldDays:
