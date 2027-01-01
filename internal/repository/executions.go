@@ -879,6 +879,10 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 type ClaimOf struct {
 	// Only is the one run to claim, if it is set.
 	Only string
+	// OneOf are the runs to claim one of, if there are any. Where Sooner answers it, one of
+	// them goes before the oldest run of its tenant although another tenant has one that
+	// waited longer: whoever answers so lets that oldest run have its turn in between.
+	OneOf []string
 	// Except are runs that are left out.
 	Except []string
 	// NotOf are workflows whose runs are left out.
@@ -891,19 +895,27 @@ type ClaimOf struct {
 	Text int64
 	// QueuedBy leaves out those that were queued after it, if it is set.
 	QueuedBy time.Time
-	// Sooner is asked which runs of a tenant go before its oldest queued one, of this
-	// workflow and queued at since, if it is set.
-	Sooner func(workflow string, since time.Time) (of ClaimOf, some bool)
+	// Sooner is asked which runs of a tenant go before its oldest queued one, if it is set.
+	Sooner func(oldest QueuedRun) (of ClaimOf, some bool)
+}
+
+// QueuedRun is a run in the queue, since when.
+type QueuedRun struct {
+	ID, TenantID, WorkflowID string
+	Since                    time.Time
 }
 
 // Any reports whether it is any run.
 func (of ClaimOf) Any() bool {
-	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && len(of.NotFor) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
+	return of.Only == "" && len(of.OneOf) == 0 && len(of.Except) == 0 && len(of.NotOf) == 0 && len(of.NotFor) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
 }
 
 func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
 	if of.Only != "" {
 		query = query.Where("id = ?", of.Only)
+	}
+	if len(of.OneOf) > 0 {
+		query = query.Where("id IN ?", of.OneOf)
 	}
 	if len(of.Except) > 0 {
 		query = query.Where("(id NOT IN ? OR status = ?)", of.Except, string(execution.StatusCancelling))
@@ -2626,18 +2638,7 @@ func ownBytes(text []byte) json.RawMessage {
 // and could leave one of them empty-handed with work waiting.
 func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool, of ClaimOf) (executionModel, bool, error) {
 	notQueued := of.notQueued(excluded)
-	first := func(query *gorm.DB) (executionModel, bool, error) {
-		var row candidateRow
-		err := withoutMuchInput(of.scope(query)).First(&row).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return executionModel{}, false, nil
-		}
-		if err != nil {
-			return executionModel{}, false, fmt.Errorf("find an execution to claim: %w", err)
-		}
-		row.Execution.InputLeftOut = row.InputLeftOut
-		return row.Execution, true, nil
-	}
+	first := func(query *gorm.DB) (executionModel, bool, error) { return firstCandidate(of.scope(query)) }
 	head, haveHead, err := first(claimExpiredQuery(tx, excluded, now, false, lastAttempts))
 	if err != nil {
 		return executionModel{}, false, err
@@ -2677,6 +2678,20 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		}
 	}
 	return first(claimQueuedQuery(tx, "", notQueued))
+}
+
+// firstCandidate is the first run that query finds, without much of its input.
+func firstCandidate(query *gorm.DB) (executionModel, bool, error) {
+	var row candidateRow
+	err := withoutMuchInput(query).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return executionModel{}, false, nil
+	}
+	if err != nil {
+		return executionModel{}, false, fmt.Errorf("find an execution to claim: %w", err)
+	}
+	row.Execution.InputLeftOut = row.InputLeftOut
+	return row.Execution, true, nil
 }
 
 // claimedInput is how much input is read with the run that a worker claims. A worker
