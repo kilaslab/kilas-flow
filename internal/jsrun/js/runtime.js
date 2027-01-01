@@ -1411,9 +1411,8 @@
       last: function () { return input[input.length - 1]; },
     };
     defineProperty(inputRoot, 'item', { get: function () { return input[current]; }, enumerable: true });
-    // Both describe the node before this one, which the runner cannot name,
-    // as with $prevNode: its settings, and whether a Loop Over Items node has
-    // items left. They refuse by name rather than read as undefined.
+    // Both describe the node before this one: its settings, and whether a Loop
+    // Over Items node has items left. They refuse by name rather than read as undefined.
     ['params', 'context'].forEach(function (name) {
       defineProperty(inputRoot, name, {
         get: function () { throw new Error(refusal('uses $input.' + name, snapshot.advice)); },
@@ -1564,16 +1563,37 @@
     define('$vars', snapshot.vars);
     define('$runIndex', snapshot.runIndex);
     define('$nodeVersion', snapshot.nodeVersion);
+    // Asked of the host once an item, when the code first reads it.
+    var previous;
+    var previousOf = -1;
     defineProperty(global, '$prevNode', {
-      get: function () { throw new Error(refusal('uses $prevNode', snapshot.advice)); },
+      get: function () {
+        if (previousOf !== current) {
+          previous = parseJSON(host.previous(current));
+          previousOf = current;
+        }
+        return previous;
+      },
       configurable: true, enumerable: false,
     });
-    [
-      ['$jmespath', 'uses $jmespath'],
-      ['$evaluateExpression', 'uses $evaluateExpression'],
-    ].forEach(function (entry) {
-      define(entry[0], function () { throw new Error(refusal(entry[1], snapshot.advice)); });
+    // $jmespath is the expression engine's, asked for with the data as JSON.
+    // n8n has both spellings.
+    ['$jmespath', '$jmesPath'].forEach(function (name) {
+      define(name, function (data, query) {
+        if (arguments.length !== 2 || typeof query !== 'string') {
+          throw new ErrorType(name + "() needs the data and then a query as text: " + name + "($json, 'rows[*].name')");
+        }
+        var written;
+        try {
+          written = stringify(data, snapshot.caps.query);
+        } catch (error) {
+          if (error !== outputLimit) throw error;
+          throw new ErrorType('$jmespath(): the data is more than ' + snapshot.caps.query / 1048576 + ' MiB as JSON; query a part of it');
+        }
+        return parseJSON(host.query(written === undefined ? 'null' : written, query));
+      });
     });
+    define('$evaluateExpression', function () { throw new Error(refusal('uses $evaluateExpression', snapshot.advice)); });
     define('$secrets', new ProxyType({}, {
       get: function () { throw new Error(refusal('uses $secrets', snapshot.advice)); },
     }));

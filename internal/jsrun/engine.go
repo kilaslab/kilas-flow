@@ -372,6 +372,17 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 				}
 				return v.rt.ToValue(index)
 			},
+			"previous": func(call goja.FunctionCall) goja.Value {
+				return v.rt.ToValue(h.previous(int(call.Argument(0).ToInteger())))
+			},
+			"query": func(call goja.FunctionCall) goja.Value {
+				// An interrupt ends the query, which goja itself could not stop.
+				answer, err := Query(call.Argument(0).String(), call.Argument(1).String(), v.wake)
+				if err != nil {
+					panic(v.jsError(err))
+				}
+				return v.rt.ToValue(answer)
+			},
 			"console": func(call goja.FunctionCall) goja.Value {
 				return v.rt.ToValue(h.console(call.Argument(0).String(), call.Argument(1).String()))
 			},

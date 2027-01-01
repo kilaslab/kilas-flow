@@ -345,8 +345,8 @@ func (request Request) anotherItem(input workflow.NodeInput) func(int) expressio
 	}
 }
 
-// previousNode is `$prevNode` for one of the node's items.
-func (request Request) previousNode(item workflow.Item) *expression.PreviousNode {
+// PreviousNode is `$prevNode` for one of the node's items.
+func (request Request) PreviousNode(item workflow.Item) *expression.PreviousNode {
 	if request.lineage == nil {
 		return request.previous
 	}
@@ -380,7 +380,7 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// `$node["X"].json` from the wrong item, silently.
 		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, index),
 		NodeBranches: request.NodeBranches,
-		Previous:     request.previousNode(item),
+		Previous:     request.PreviousNode(item),
 		At:           another,
 		Workflow:     request.Workflow,
 		Env:          request.Env,

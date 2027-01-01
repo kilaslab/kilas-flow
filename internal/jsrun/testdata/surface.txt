@@ -24,6 +24,7 @@ $execution.resumeUrl string
 $execution.test boolean
 $getWorkflowStaticData function
 $items function
+$jmesPath function
 $jmespath function
 $node object
 $nodeVersion number

@@ -47,5 +47,16 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 			}
 			return request.PairedIndex(name, node, current, index)
 		},
+		Previous: func(index int) *jsrun.PreviousNode {
+			var current workflow.Item
+			if index >= 0 && index < len(items) {
+				current = items[index]
+			}
+			previous := request.PreviousNode(current)
+			if previous == nil {
+				return nil
+			}
+			return &jsrun.PreviousNode{Name: previous.Name, OutputIndex: previous.OutputIndex, RunIndex: previous.RunIndex}
+		},
 	}
 }

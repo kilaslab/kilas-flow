@@ -41,7 +41,7 @@ func TestMain(m *testing.M) {
 			}))
 		case "exit3":
 			os.Exit(fakeWorker(func() { os.Exit(3) }))
-		case "stale", "unknownfile", "badinline", "manyinline", "callsinline", "flood", "calls", "bigcall", "badhelper", "staticflood", "staticunused", "bigdone":
+		case "stale", "unknownfile", "badinline", "manyinline", "callsinline", "flood", "calls", "bigcall", "badhelper", "staticflood", "query", "staticunused", "bigdone":
 			os.Exit(lyingWorker(os.Getenv(testModeVariable)))
 		case "probe", "probe-per-thread", "probe-no-zones":
 			os.Exit(probeWorker(os.Getenv(testModeVariable)))
@@ -138,6 +138,8 @@ func lyingWorker(mode string) int {
 		for id := range int64(3) {
 			call(id+1, message{Method: methodStatic, Name: "global"}, "")
 		}
+	case "query":
+		call(1, message{Method: methodQuery, Name: "@"}, "1")
 	case "staticunused":
 		done.Executed.StaticData = map[string]string{"global": "{}"}
 	case "bigdone":
@@ -231,7 +233,8 @@ func webhookRoots() jsrun.Roots {
 			}
 			return jsrun.NodeView{Items: []map[string]any{{"from": "hook-a"}, {"from": "hook-b"}}}, true
 		},
-		Pair: func(name string, index int) (int, string) { return index, "" },
+		Pair:     func(name string, index int) (int, string) { return index, "" },
+		Previous: func(index int) *jsrun.PreviousNode { return &jsrun.PreviousNode{Name: "Webhook", OutputIndex: index} },
 	}
 }
 
@@ -242,16 +245,17 @@ func TestAJobRunsInAWorkerAndTheServerAnswersItsQuestions(t *testing.T) {
 		Items: items("a", "b"),
 		Roots: webhookRoots(),
 		Source: "console.log('item', $itemIndex, $workflow.name)\n" +
-			"return { json: { name: $json.name, paired: $('Webhook').item.json.from, first: $('Webhook').first().json.from } }",
+			"return { json: { name: $json.name, paired: $('Webhook').item.json.from, first: $('Webhook').first().json.from,\n" +
+			"  query: $jmespath({ from: $prevNode }, 'from.[name, outputIndex]').join() } }",
 	})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	var got []string
 	for _, item := range result.Items {
-		got = append(got, fmt.Sprintf("%v/%v/%v from %s#%d", item.JSON["name"], item.JSON["paired"], item.JSON["first"], item.Paired.SourceNodeID, item.Paired.ItemIndex))
+		got = append(got, fmt.Sprintf("%v/%v/%v/%v from %s#%d", item.JSON["name"], item.JSON["paired"], item.JSON["first"], item.JSON["query"], item.Paired.SourceNodeID, item.Paired.ItemIndex))
 	}
-	if want := []string{"a/hook-a/hook-a from webhook#0", "b/hook-b/hook-a from webhook#1"}; !slices.Equal(got, want) {
+	if want := []string{"a/hook-a/hook-a/Webhook,0 from webhook#0", "b/hook-b/hook-a/Webhook,1 from webhook#1"}; !slices.Equal(got, want) {
 		t.Fatalf("items = %q, want %q", got, want)
 	}
 	if len(result.Console) != 2 || result.Console[1].Text != "item 1 Pipes" || result.Console[1].Level != "log" {

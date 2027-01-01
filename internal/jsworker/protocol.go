@@ -24,8 +24,8 @@ import (
 // ends the job with done. Every frame of a job carries the job's nonce, so a frame
 // left over from another job is refused rather than taken for this one's.
 //
-// A call carries an ID, which its reply repeats. Calls about other nodes and
-// the static data are answered at once, while the code waits; a helper call
+// A call carries an ID, which its reply repeats. Calls about other nodes, the
+// static data and a query are answered at once, while the code waits; a helper call
 // is answered when the server has done the work, while the code runs on, and
 // several may be outstanding at once, so replies can arrive in any order.
 type message struct {
@@ -92,6 +92,11 @@ const (
 	methodNode   = "node"
 	methodPair   = "pair"
 	methodStatic = "static"
+	// methodPrevious asks for the node that handed over the input item at Index.
+	methodPrevious = "previous"
+	// methodQuery, from a Node.js worker alone, asks for $jmespath's answer: Name
+	// is the query, and the blob its data. The reply is the answer, or Reason.
+	methodQuery  = "query"
 	methodHelper = "helper"
 	methodWait   = "wait"
 )

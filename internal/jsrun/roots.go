@@ -39,6 +39,9 @@ type Roots struct {
 	// descends from: an index into that node's Items, or -1 and the reason
 	// there is none. It backs $('Name').item and .itemMatching(index).
 	Pair func(name string, index int) (int, string) `json:"-"`
+	// Previous is the node that handed over the input item at index, backing
+	// $prevNode. Nil means none did.
+	Previous func(index int) *PreviousNode `json:"-"`
 	// Helpers answer this.helpers and $getWorkflowStaticData. Nil leaves the
 	// helpers unavailable and the static data empty and unsaved.
 	Helpers Helpers `json:"-"`
@@ -83,6 +86,13 @@ type NodeView struct {
 	RunIndex int `json:"runIndex"`
 }
 
+// PreviousNode backs $prevNode: a node, and which of its outputs and runs.
+type PreviousNode struct {
+	Name        string `json:"name"`
+	OutputIndex int    `json:"outputIndex"`
+	RunIndex    int    `json:"runIndex"`
+}
+
 // Host answers what a job's code asks of the server while it runs. In a
 // worker process its answers come over the pipe from the server.
 type Host struct {
@@ -96,6 +106,9 @@ type Host struct {
 	Waited func() time.Duration
 	// Pair is Roots.Pair.
 	Pair func(name string, index int) (int, string)
+	// Previous is Roots.Previous, as a JSON object that is empty where no node
+	// handed the item over.
+	Previous func(index int) string
 	// StaticData returns the workflow's static data of one kind, "global" or
 	// "node", as a JSON object.
 	StaticData func(kind string) (string, error)
@@ -112,6 +125,8 @@ type host struct {
 	node func(name string) (string, bool)
 	// pair is Roots.Pair.
 	pair func(name string, index int) (int, string)
+	// previous is Host.Previous.
+	previous func(index int) string
 	// staticData is Host.StaticData, and call is Host.Call.
 	staticData func(kind string) (string, error)
 	call       func(ctx context.Context, request HostRequest) HostAnswer
@@ -146,6 +161,7 @@ type callCaps struct {
 	Elements   int `json:"elements"`
 	Characters int `json:"characters"`
 	Bytes      int `json:"bytes"`
+	Query      int `json:"query"`
 }
 
 func (roots Roots) snapshot(preload []string) snapshot {
@@ -167,7 +183,7 @@ func (roots Roots) snapshot(preload []string) snapshot {
 		// sees; empty when the tenant has defined none.
 		Vars:     vars,
 		RunIndex: roots.RunIndex, NodeVersion: version, Advice: UnsupportedAdvice,
-		Caps:     callCaps{Elements: MaxElementsPerCall, Characters: MaxCharactersPerCall, Bytes: MaxBytesPerCall},
+		Caps:     callCaps{Elements: MaxElementsPerCall, Characters: MaxCharactersPerCall, Bytes: MaxBytesPerCall, Query: MaxQueryBytes},
 		Timezone: roots.Timezone, Modules: moduleOrder, Requirable: requirable,
 		Libraries: libraryNames(), Preload: preload,
 	}
