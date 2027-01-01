@@ -80,6 +80,12 @@ column of the same name:
   could fill two. Map those manually.
 - A column with no field keeps its default, or its value on an update.
 
+Values that come as text, as from a CSV file or a form, are converted: `"2"` fills a number
+or integer column, `"true"` a boolean one, and an empty text leaves such a column or a date
+empty. The number 5 fills a `string` column as `5`. What can be read in two ways or loses
+something is refused: `"1.500"`, `"0812"`, or `"2.5"` for an integer. Conditions convert in the
+same way, but an empty text stays refused. The REST API converts nothing.
+
 When no field matches any column, the step fails and names the fields. When some match,
 the run succeeds and says which fields it did not save.
 

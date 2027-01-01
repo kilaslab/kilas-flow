@@ -851,7 +851,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit([]datastore.Row{row}), nil
 	case DatastoreOperationGet:
-		filter, err := datastoreItemFilter(parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -885,7 +885,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(page.Rows), nil
 	case DatastoreOperationUpdate:
-		filter, err := datastoreItemFilter(parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -902,7 +902,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(result.Rows), nil
 	case DatastoreOperationUpsert:
-		filter, err := datastoreItemFilter(parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -919,7 +919,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(result.Rows), nil
 	case DatastoreOperationIncrement:
-		filter, err := datastoreItemFilter(parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -944,7 +944,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(result.Rows), nil
 	case DatastoreOperationDelete:
-		filter, err := datastoreItemFilter(parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
 		if err != nil {
 			return nil, err
 		}
@@ -973,7 +973,7 @@ func (executor *DatastoreExecutor) runBranch(ctx context.Context, tenant, operat
 	if err != nil {
 		return nil, nil, false, err
 	}
-	filter, err := datastoreItemFilter(parameters)
+	filter, err := executor.itemFilter(ctx, tenant, id, parameters)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -1024,7 +1024,7 @@ func (executor *DatastoreExecutor) datastoreID(ctx context.Context, tenant strin
 // live schema — never the schema alone, which would blank untouched columns
 // with explicit nulls — and manual mapping takes the mapped values as set.
 func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, id, operation string, parameters map[string]any, item workflow.Item, unsaved *unsavedFields) (map[string]any, error) {
-	schema, err := executor.datastoreSchema(ctx, tenant, id)
+	schema, columns, err := executor.datastoreSchema(ctx, tenant, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1061,12 +1061,14 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 		// What the hosted form stamps on every answer is not an answer: naming it
 		// would put a warning on each lead that was saved whole.
 		unsaved.add(slices.DeleteFunc(dropped, func(name string) bool { return name == "submittedAt" || name == "formMode" }))
+		fitColumns(columns, values)
 		return asTimes(values), nil
 	}
 	values := make(map[string]any, len(mapping.Values))
 	for column, value := range mapping.Values {
 		values[column] = value
 	}
+	fitColumns(columns, values)
 	return asTimes(values), nil
 }
 
@@ -1143,10 +1145,10 @@ func fieldList(names []string) string {
 // datastoreSchema reads the live column list the mapper validates and maps
 // against. System columns ride along read-only, so they can be matched on
 // and never written — the store refuses them on write regardless.
-func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, id string) ([]property.MapperField, error) {
+func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, id string) ([]property.MapperField, []datastore.ColumnDef, error) {
 	definition, err := executor.store.GetDatastore(ctx, tenant, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	fields := []property.MapperField{
 		{ID: "id", DisplayName: "id (number)", Type: "number", ReadOnly: true, CanBeUsedToMatch: true},
@@ -1170,7 +1172,7 @@ func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, 
 		}
 		fields = append(fields, field)
 	}
-	return fields, nil
+	return fields, definition.Columns, nil
 }
 
 // datastoreMapperType renders a datastore wire type in the mapper's own
