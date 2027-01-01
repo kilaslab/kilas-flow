@@ -232,7 +232,7 @@
 	import SampleInputDialog from './sample-input-dialog.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
-	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '#lib/workflow-editor/workflow-settings.js';
+	import { applySettingsForm, readSettingsForm, renameWorkflow, withReaderZone, withZone, workflowZone, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '#lib/workflow-editor/workflow-settings.js';
 
 	let {
 		header,
@@ -1524,7 +1524,8 @@
 		// A model, a memory or a tool comes into view with the node it was added
 		// to: that one's next empty slot is where the user goes from here.
 		revealedWith = source && pendingFor ? { id: node.id, owner: source.id } : null;
-		replaceDraft({ ...draft, nodes: nextNodes, connections });
+		const added = { ...draft, nodes: nextNodes, connections };
+		replaceDraft(node.type === 'kilasflow.schedule' ? withReaderZone(added) : added);
 		propertyPanelOpen = true;
 		// The inspector for the new node is the natural next stop, and on a wide
 		// screen nothing else moves focus there.
@@ -3817,7 +3818,7 @@
 				<div class="nokey flex h-full min-h-0 flex-col bg-card">
 					{#if inspectorFilled}
 						<div class="min-h-0 flex-1">
-							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 						</div>
 						{@render lastRunSection(false)}
 						{#if shown.definition.version !== shown.node.typeVersion}
@@ -3866,7 +3867,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				{/snippet}
 				{#snippet foot()}{@render saveHint()}{/snippet}
 				{#snippet runPicker()}
@@ -3881,7 +3882,7 @@
 			<div bind:this={propertyDialog} class="nokey focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} attached={selectedInSlot} zone={workflowZone(draft)} onZone={(zone) => !locked && replaceDraft(withZone(draft, zone))} onOpenSettings={header && !locked ? () => (settingsOpen = true) : undefined} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}

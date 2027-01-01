@@ -11,6 +11,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { exactly, whenInline } from '#lib/dashboard/when.js';
 	import { dateLocale } from '#lib/i18n/date-locale.js';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * The Overview (FEAT-a3dwj2): what the workspace holds and how the last
@@ -134,6 +135,10 @@
 										<ListRow href={`/executions/${failure.id}`} class="min-h-(--kf-row-h-2line) py-1">
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-medium" title={name}>{name}</span>
+												{#if failure.error}
+													{@const why = runFailureLine({ status: 'failed', error: { message: failure.error } })}
+													<span class="block truncate text-xs text-destructive" title={why}>{why}</span>
+												{/if}
 												<span class="block truncate text-xs text-muted-foreground" title={exactly(failure.startedAt)}>{m.overview_failure_started({ at: whenInline(failure.startedAt) })}</span>
 											</span>
 										</ListRow>

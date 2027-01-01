@@ -23,6 +23,7 @@
 
 	import NodeIcon from './node-icon.svelte';
 	import PropertyField from './property-field.svelte';
+	import ScheduleZone from './schedule-zone.svelte';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
@@ -53,6 +54,9 @@
 		expressionPreview,
 		pinned = false,
 		attached = false,
+		zone,
+		onZone,
+		onOpenSettings,
 		onChange,
 		onRename,
 		onCredentialChange,
@@ -86,6 +90,10 @@
 		expressionPreview?: ExpressionPreviewSource;
 		/** Whether this part of another step (a model, a memory, a tool) is in a step's slot. */
 		attached?: boolean;
+		/** The workflow's time zone, '' for the server's. Given with `onZone`, a Schedule step says which clock its hours are on. */
+		zone?: string;
+		onZone?: (zone: string) => void;
+		onOpenSettings?: () => void;
 		/** Whether the node's output is pinned, which is what it emits instead of running. */
 		pinned?: boolean;
 		onChange: (scope: PropertyScope, key: string, value: unknown) => void;
@@ -620,6 +628,9 @@
 						{#if property.key === gateKey}{@render credentialSection()}{/if}
 					{/if}
 				{/each}
+				{#if activeTab === 'parameters' && node.type === 'kilasflow.schedule' && zone !== undefined && onZone}
+					<ScheduleZone {zone} {readOnly} {onZone} {onOpenSettings} />
+				{/if}
 			{/if}
 		</div>
 		<!-- Whole, where it can wrap: in a bar at the foot of the panel it was

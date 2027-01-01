@@ -20,6 +20,9 @@ Found by using the dashboard as a new and as a daily user (Jan 1 2027).
 - [x] The generated REST API workflow draws no step on top of another
 - [x] The API page says when routes ask for a key and there is none
 - [x] A new data table opens; its column types read in everyday words, with the API's name beside them
+- [x] A Schedule step says whose clock its hours are on, and a new one takes the adder's zone
+- [x] The overview says why each recent run failed (`recentFailures[].error`)
+- [x] The schedule form offers the common schedules without cron
 
 # Related Files
 
