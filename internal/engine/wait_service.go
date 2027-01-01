@@ -931,16 +931,15 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	}
 	saved := saveCheckpoint(ctx, int64(len(suspended.Checkpoint)))
 	var wait repository.Wait
-	var suspendedRecord execution.Record
 	err = service.untilStored(ctx, record, func() (err error) {
-		wait, suspendedRecord, err = service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
+		wait, _, err = service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
 			ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
 			WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
 			TokenHash: repository.HashWaitToken(token), ResumeToken: token,
 			Checkpoint: suspended.Checkpoint,
 			RunCount:   seqBase + len(result.NodeRuns),
 			ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
-			EmptyWait: trace.over,
+			EmptyWait: trace.over, StaticData: service.changedStaticData(record, result.StaticData),
 		})
 		return err
 	})
@@ -948,11 +947,6 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	if err != nil {
 		return true, fmt.Errorf("park execution as waiting: %w", err)
 	}
-	// The store reads the row alone, which does not say that a run is a trial.
-	suspendedRecord.Test = record.Test
-	// What the half before the wait changed is kept now, as n8n keeps it,
-	// so the half that resumes loads it.
-	service.saveStaticData(ctx, suspendedRecord, result.StaticData)
 	// The row carries the deadline, and this process arms the exact wake-up
 	// for it: waiting for the periodic sweep instead made a two-second pause
 	// cost up to a minute and made every webhook whose workflow waits answer
