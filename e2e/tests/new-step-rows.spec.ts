@@ -8,7 +8,8 @@ import { createWorkflow, listExecutionIds } from '../helpers/seed';
 // the triggers most workflows start with are at the top of the list.
 
 async function add(page: Page, query: string): Promise<void> {
-	await page.keyboard.press('n');
+	// Not the N key: the caret may still be in a field of the last step.
+	await page.getByTestId('toolbar-add-step').click();
 	await expect(page.getByRole('combobox', { name: 'Search nodes' })).toBeFocused();
 	await page.keyboard.type(query);
 	await page.getByTestId('node-picker').getByRole('option', { name: new RegExp(`^${query}`) }).first().click();
