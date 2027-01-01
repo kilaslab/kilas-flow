@@ -1,0 +1,669 @@
+
+Running 30 tests using 1 worker
+
+[1/30] [light] › docs-pictures/agents.spec.ts:35:1 › agent parts
+[2/30] [light] › docs-pictures/agents.spec.ts:46:1 › agent workflow
+[3/30] (retries) [light] › docs-pictures/agents.spec.ts:46:1 › agent workflow (retry #1)
+  1) [light] › docs-pictures/agents.spec.ts:46:1 › agent workflow ──────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:47:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-workflow-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-workflow-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:47:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-workflow-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-workflow-light-retry1/error-context.md
+
+
+[4/30] [light] › docs-pictures/agents.spec.ts:64:1 › agent chat
+[5/30] (retries) [light] › docs-pictures/agents.spec.ts:64:1 › agent chat (retry #1)
+  2) [light] › docs-pictures/agents.spec.ts:64:1 › agent chat ──────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:65:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-chat-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-chat-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:65:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-chat-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-chat-light-retry1/error-context.md
+
+
+[6/30] [light] › docs-pictures/agents.spec.ts:82:1 › fallback model
+[7/30] (retries) [light] › docs-pictures/agents.spec.ts:82:1 › fallback model (retry #1)
+  3) [light] › docs-pictures/agents.spec.ts:82:1 › fallback model ──────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:83:30
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-fallback-model-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-fallback-model-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:83:30
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-fallback-model-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-fallback-model-light-retry1/error-context.md
+
+
+[8/30] [light] › docs-pictures/agents.spec.ts:91:1 › agent team
+[9/30] (retries) [light] › docs-pictures/agents.spec.ts:91:1 › agent team (retry #1)
+  4) [light] › docs-pictures/agents.spec.ts:91:1 › agent team ──────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:92:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-team-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-team-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:92:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-team-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-team-light-retry1/error-context.md
+
+
+[10/30] [light] › docs-pictures/agents.spec.ts:115:1 › human review
+[11/30] (retries) [light] › docs-pictures/agents.spec.ts:115:1 › human review (retry #1)
+  5) [light] › docs-pictures/agents.spec.ts:115:1 › human review ───────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:116:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-human-review-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-human-review-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:116:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-human-review-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-human-review-light-retry1/error-context.md
+
+
+[12/30] [light] › docs-pictures/agents.spec.ts:150:1 › public chat
+[13/30] (retries) [light] › docs-pictures/agents.spec.ts:150:1 › public chat (retry #1)
+  6) [light] › docs-pictures/agents.spec.ts:150:1 › public chat ────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:151:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-public-chat-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-public-chat-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: POST /credentials: 422 {"$schema":"http://localhost:8080/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"OpenAI has no field \"baseUrl\".","errors":[{"message":"OpenAI has no field \"baseUrl\".","location":"body.fields.baseUrl"}]}
+
+
+       at kit.ts:121
+
+      119 | 	async api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+      120 | 		const response = await this.page.request.fetch(`${APP}/api/v1${path}`, { method, data: body as Json, headers: { 'content-type': 'application/json' } });
+    > 121 | 		if (!response.ok()) throw new Error(`${method} ${path}: ${response.status()} ${await response.text()}`);
+          | 		                          ^
+      122 | 		const text = await response.text();
+      123 | 		return (text ? JSON.parse(text) : undefined) as T;
+      124 | 	}
+        at App.api (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:121:29)
+        at assistant (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:10:17)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:151:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-public-chat-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-public-chat-light-retry1/error-context.md
+
+
+[14/30] [light] › docs-pictures/credentials.spec.ts:5:1 › the list and the form
+[15/30] (retries) [light] › docs-pictures/credentials.spec.ts:5:1 › the list and the form (retry #1)
+  7) [light] › docs-pictures/credentials.spec.ts:5:1 › the list and the form ───────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('option', { name: /Bearer/ }).first()
+
+
+      14 | 	await dialog.getByRole('combobox', { name: 'Type', exact: true }).click();
+      15 | 	await page.keyboard.type('bearer');
+    > 16 | 	await page.getByRole('option', { name: /Bearer/ }).first().click();
+         | 	                                                           ^
+      17 | 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Shop API');
+      18 | 	await dialog.getByLabel('Token').fill('sample-token');
+      19 | 	const hosts = dialog.getByLabel('Allowed hosts');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/credentials.spec.ts:16:61
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/credentials-the-list-and-the-form-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/credentials-the-list-and-the-form-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('option', { name: /Bearer/ }).first()
+
+
+      14 | 	await dialog.getByRole('combobox', { name: 'Type', exact: true }).click();
+      15 | 	await page.keyboard.type('bearer');
+    > 16 | 	await page.getByRole('option', { name: /Bearer/ }).first().click();
+         | 	                                                           ^
+      17 | 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Shop API');
+      18 | 	await dialog.getByLabel('Token').fill('sample-token');
+      19 | 	const hosts = dialog.getByLabel('Allowed hosts');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/credentials.spec.ts:16:61
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/credentials-the-list-and-the-form-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/credentials-the-list-and-the-form-light-retry1/error-context.md
+
+
+[16/30] [light] › docs-pictures/credentials.spec.ts:24:1 › Google
+[17/30] (retries) [light] › docs-pictures/credentials.spec.ts:24:1 › Google (retry #1)
+  8) [light] › docs-pictures/credentials.spec.ts:24:1 › Google ─────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('option', { name: 'Google Sheets OAuth2' }).first()
+
+
+      28 | 	await dialog.getByRole('combobox', { name: 'Type', exact: true }).click();
+      29 | 	await page.keyboard.type('google sheets');
+    > 30 | 	await page.getByRole('option', { name: 'Google Sheets OAuth2', exact: false }).first().click();
+         | 	                                                                                       ^
+      31 | 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Google Sheets');
+      32 | 	await dialog.getByLabel('Client ID').fill('1234567890-sample.apps.googleusercontent.com');
+      33 | 	await dialog.getByLabel('Client secret').fill('sample-secret');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/credentials.spec.ts:30:89
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/credentials-Google-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/credentials-Google-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('option', { name: 'Google Sheets OAuth2' }).first()
+
+
+      28 | 	await dialog.getByRole('combobox', { name: 'Type', exact: true }).click();
+      29 | 	await page.keyboard.type('google sheets');
+    > 30 | 	await page.getByRole('option', { name: 'Google Sheets OAuth2', exact: false }).first().click();
+         | 	                                                                                       ^
+      31 | 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Google Sheets');
+      32 | 	await dialog.getByLabel('Client ID').fill('1234567890-sample.apps.googleusercontent.com');
+      33 | 	await dialog.getByLabel('Client secret').fill('sample-secret');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/credentials.spec.ts:30:89
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/credentials-Google-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/credentials-Google-light-retry1/error-context.md
+
+
+[18/30] [light] › docs-pictures/credentials.spec.ts:42:1 › on a node
+[19/30] [light] › docs-pictures/credentials.spec.ts:51:1 › predefined type
+[20/30] (retries) [light] › docs-pictures/credentials.spec.ts:51:1 › predefined type (retry #1)
+  9) [light] › docs-pictures/credentials.spec.ts:51:1 › predefined type ────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('node-inspector').locator('[data-field="authentication"]').first().first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:251:22)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:249:9)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/credentials.spec.ts:55:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/credentials-predefined-type-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/credentials-predefined-type-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('node-inspector').locator('[data-field="authentication"]').first().first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:251:22)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:249:9)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/credentials.spec.ts:55:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/credentials-predefined-type-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/credentials-predefined-type-light-retry1/error-context.md
+
+
+[21/30] [light] › docs-pictures/data.spec.ts:16:1 › tables
+[22/30] [light] › docs-pictures/data.spec.ts:33:1 › the node
+[23/30] [light] › docs-pictures/debug.spec.ts:23:1 › toolbar
+[24/30] [light] › docs-pictures/debug.spec.ts:33:1 › execute step
+[25/30] [light] › docs-pictures/debug.spec.ts:42:1 › input and output
+[26/30] (retries) [light] › docs-pictures/debug.spec.ts:42:1 › input and output (retry #1)
+  10) [light] › docs-pictures/debug.spec.ts:42:1 › input and output ────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('node-view').getByTestId('expression-result').first().first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:251:22)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:249:9)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/debug.spec.ts:49:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/debug-input-and-output-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/debug-input-and-output-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('node-view').getByTestId('expression-result').first().first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:251:22)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:249:9)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/debug.spec.ts:49:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/debug-input-and-output-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/debug-input-and-output-light-retry1/error-context.md
+
+
+[27/30] [light] › docs-pictures/debug.spec.ts:52:1 › expression
+[28/30] [light] › docs-pictures/debug.spec.ts:69:1 › executions
+[29/30] (retries) [light] › docs-pictures/debug.spec.ts:69:1 › executions (retry #1)
+  11) [light] › docs-pictures/debug.spec.ts:69:1 › executions ──────────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('open-workflow-runs').first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:251:22)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:249:9)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/debug.spec.ts:78:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/debug-executions-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/debug-executions-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('open-workflow-runs').first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:251:22)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:249:9)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/debug.spec.ts:78:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/debug-executions-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/debug-executions-light-retry1/error-context.md
+
+
+[30/30] [light] › docs-pictures/debug.spec.ts:85:1 › workflow settings
+[31/30] [light] › docs-pictures/debug.spec.ts:96:1 › node settings
+[32/30] [light] › docs-pictures/import.spec.ts:17:1 › import
+[33/30] [light] › docs-pictures/start.spec.ts:8:2 › a new server › owner account @new-server
+[34/30] [light] › docs-pictures/start.spec.ts:18:2 › a new server › new workflow
+[35/30] [light] › docs-pictures/start.spec.ts:26:2 › a new server › api key
+[36/30] [light] › docs-pictures/start.spec.ts:55:1 › first trigger
+[37/30] (retries) [light] › docs-pictures/start.spec.ts:55:1 › first trigger (retry #1)
+  12) [light] › docs-pictures/start.spec.ts:55:1 › first trigger ───────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('node-picker').getByRole('option').nth(2).first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:239:46)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/start.spec.ts:63:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/start-first-trigger-light/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/start-first-trigger-light/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('node-picker').getByRole('option').nth(2).first()
+
+
+       at kit.ts:224
+
+      222 | 		await Promise.all(
+      223 | 			all.map(async (one) => {
+    > 224 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      225 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      226 | 				return box;
+      227 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:224:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:223:8)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:239:46)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/start.spec.ts:63:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/start-first-trigger-light-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/start-first-trigger-light-retry1/error-context.md
+
+
+[38/30] [light] › docs-pictures/start.spec.ts:66:1 › webhook settings
+[39/30] [light] › docs-pictures/start.spec.ts:76:1 › add a step
+[40/30] [light] › docs-pictures/start.spec.ts:83:1 › fields and expressions
+[41/30] [light] › docs-pictures/start.spec.ts:93:1 › run with a request
+[42/30] [light] › docs-pictures/start.spec.ts:121:1 › switch it on
+  12 failed
+    [light] › docs-pictures/agents.spec.ts:46:1 › agent workflow ───────────────────────────────────
+    [light] › docs-pictures/agents.spec.ts:64:1 › agent chat ───────────────────────────────────────
+    [light] › docs-pictures/agents.spec.ts:82:1 › fallback model ───────────────────────────────────
+    [light] › docs-pictures/agents.spec.ts:91:1 › agent team ───────────────────────────────────────
+    [light] › docs-pictures/agents.spec.ts:115:1 › human review ────────────────────────────────────
+    [light] › docs-pictures/agents.spec.ts:150:1 › public chat ─────────────────────────────────────
+    [light] › docs-pictures/credentials.spec.ts:5:1 › the list and the form ────────────────────────
+    [light] › docs-pictures/credentials.spec.ts:24:1 › Google ──────────────────────────────────────
+    [light] › docs-pictures/credentials.spec.ts:51:1 › predefined type ─────────────────────────────
+    [light] › docs-pictures/debug.spec.ts:42:1 › input and output ──────────────────────────────────
+    [light] › docs-pictures/debug.spec.ts:69:1 › executions ────────────────────────────────────────
+    [light] › docs-pictures/start.spec.ts:55:1 › first trigger ─────────────────────────────────────
+  18 passed (3.4m)
