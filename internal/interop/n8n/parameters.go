@@ -6488,6 +6488,13 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 	if _, named := converted["destinationFieldName"]; named {
 		return converted, nil
 	}
+	if converted["include"] != "noOtherFields" && fields != "" && !strings.Contains(fields, ",") {
+		// Beside other fields n8n keeps an element under the name of its list,
+		// where this node makes an object's fields the item's unless the
+		// element has a name of its own.
+		converted["destinationFieldName"] = strings.TrimSpace(fields)
+		return converted, nil
+	}
 	issues := make([]Unsupported, 0)
 	for _, field := range strings.Split(fields, ",") {
 		path := strings.TrimSpace(field)
@@ -6516,6 +6523,12 @@ func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if name := textOf(toN8NValue(node.Parameters["destinationFieldName"])); name != "" {
 		written["options"] = map[string]any{"destinationFieldName": name}
+	} else if field := textOf(written["fieldToSplitOut"]); written["include"] != "noOtherFields" && !strings.Contains(field, ",") {
+		return written, []Lossy{{
+			Severity: SeverityLossy, Field: "include",
+			Reason: fmt.Sprintf("beside other fields n8n keeps an object of the list under %q, where this node puts its fields on the item: "+
+				"in n8n, read {{ $json.%s.name }} where this workflow reads {{ $json.name }}", field, field),
+		}}
 	}
 	return written, nil
 }

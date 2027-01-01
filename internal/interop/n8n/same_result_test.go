@@ -316,12 +316,20 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 		"one list":   {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","options":{}}`, []string{items}, []string{`[{"q":1},{"q":2}]`}},
 		// n8n takes the list out of body as well, and here it stays there.
 		"beside a namesake": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","include":"allOtherFields","options":{}}`,
-			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{"rows":[{"q":1}]},"q":1,"rows":"kept"}]`}},
+			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{"rows":[{"q":1}]},"body.rows":{"q":1},"rows":"kept"}]`}},
+		"inside a field": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","options":{}}`,
+			[]string{`[{"body":{"rows":[{"q":1}]}}]`}, []string{`[{"q":1}]`}},
+		// Beside other fields an object stays under the name of its list, so that
+		// {{ $json.rows.q }} finds it.
+		"objects beside all others": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","include":"allOtherFields","options":{}}`,
+			[]string{`[{"id":1,"rows":[{"q":1},{"q":2}]}]`}, []string{`[{"id":1,"rows":{"q":1}},{"id":1,"rows":{"q":2}}]`}},
+		"objects beside some others": {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"rows","include":"selectedOtherFields","fieldsToInclude":"id","options":{}}`,
+			[]string{items}, []string{`[{"id":1,"rows":{"q":1}},{"id":1,"rows":{"q":2}}]`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			own := test.run(t)
-			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == "fieldToSplitOut"; named != (name == "beside a namesake") {
+			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == "fieldToSplitOut"; named != (name == "inside a field") {
 				t.Errorf("issues = %+v, want one for a list inside another field, whose values have another name here", own.Unsupported)
 			}
 		})
