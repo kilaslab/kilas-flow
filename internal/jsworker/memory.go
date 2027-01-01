@@ -99,41 +99,51 @@ type running struct {
 	// line has those that wait for a slot, and for memory to use it, in the order they
 	// came.
 	line []*place
-	// largest is the most that a script of a tenant held with its process, where that
-	// is more than any is expected to. It counts for rememberedFor.
-	largest map[string]held
+	// tenants has those with a script lately.
+	tenants map[string]scripts
 }
 
-type held struct {
-	bytes int64
-	at    time.Time
+// scripts is what is known of a tenant's. One held the most with its process at a time,
+// which counts for rememberedFor, and the last was over at another.
+type scripts struct {
+	most     int64
+	at, last time.Time
 }
 
 func newRunning(most int) running {
-	return running{most: most, places: map[*place]time.Time{}, atWork: map[string]int{}, largest: map[string]held{}}
+	return running{most: most, places: map[*place]time.Time{}, atWork: map[string]int{}, tenants: map[string]scripts{}}
 }
 
 // held notes the most that a script of a tenant held with its process.
 func (running *running) held(tenant string, bytes int64) {
-	if bytes <= scriptMemory+workerMemory {
-		return
-	}
 	running.mu.Lock()
 	defer running.mu.Unlock()
 	now := time.Now()
-	maps.DeleteFunc(running.largest, func(_ string, was held) bool { return now.Sub(was.at) > rememberedFor })
-	if bytes >= running.largest[tenant].bytes {
-		running.largest[tenant] = held{bytes, now}
+	known := running.tenants[tenant]
+	if bytes >= known.most || now.Sub(known.at) > rememberedFor {
+		known.most, known.at = bytes, now
 	}
+	known.last = now
+	if len(running.tenants) >= mostKnown {
+		maps.DeleteFunc(running.tenants, func(_ string, other scripts) bool { return now.Sub(other.last) > rememberedFor })
+	}
+	running.tenants[tenant] = known
 }
 
-// expected is what a script of a tenant comes to hold, on top of its process.
+// expected is what a script of a tenant comes to hold, on top of its process: as much as
+// its others lately. Of a tenant without any, as much as anybody's.
 func (running *running) expected(tenant string, now time.Time) int64 {
-	// Only another large one would forget the last, and there may be none.
-	if was := running.largest[tenant]; now.Sub(was.at) < rememberedFor {
-		return max(scriptMemory, was.bytes-workerMemory)
+	most := int64(0)
+	if known, ok := running.tenants[tenant]; !ok || now.Sub(known.last) > knownFor {
+		for _, other := range running.tenants {
+			if now.Sub(other.at) < rememberedFor {
+				most = max(most, other.most)
+			}
+		}
+	} else if now.Sub(known.at) < rememberedFor {
+		most = known.most
 	}
-	return scriptMemory
+	return max(scriptMemory, most-workerMemory)
 }
 
 // roomEvery is how often the next script in line looks for memory, besides whenever
@@ -150,8 +160,12 @@ const (
 	// waits for a service then takes the room of others no longer. It is also how long
 	// all of them run before another tenant gets a slot beside them (see spare).
 	settled = time.Second
-	// rememberedFor is for how long others are expected to take what a large one took.
+	// rememberedFor is for how long others are expected to take what a large one took,
+	// and knownFor for how long a tenant without a script counts as one with small ones.
 	rememberedFor = time.Minute
+	knownFor      = time.Hour
+	// mostKnown is from how many tenants on those without a script lately are forgotten.
+	mostKnown = 1000
 	// firstWaits is for how long the only script waits while other large runs have the
 	// memory. Then it begins without: they may be waiting for this one.
 	firstWaits = 3 * time.Second

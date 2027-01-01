@@ -3,6 +3,7 @@ package jsworker
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -116,15 +117,17 @@ func TestTenantsTakeTurns(t *testing.T) {
 	}
 }
 
-// What a large script held is expected of its own tenant's next ones. For a minute it
-// kept all tenants' scripts waiting for any one that ran.
-func TestALargeScriptIsExpectedAgainOfItsTenantAlone(t *testing.T) {
+// What a large script held is expected of its tenant's next ones, and of those of a tenant
+// that nothing is known of. For a minute it kept all tenants' scripts waiting for any one
+// that ran.
+func TestALargeScriptIsNotExpectedOfATenantWithSmallOnes(t *testing.T) {
 	gojaOnly(t, "the sizes are its; both begin alike")
 	pool := newTestPool(t, Options{MaxConcurrent: 2})
 	runmemory.Container(1000 * mb)
 	t.Cleanup(func() { runmemory.Container(0) })
 	pool.running.held("large", 900*mb)
-	const limit = 2 * time.Second
+	pool.running.held("small", 30*mb)
+	const limit = 3 * time.Second
 	first := pool.start(t, "large", endless, limit)
 	until(t, "the first script", func() bool { return pool.running.count() == 1 })
 	second := pool.start(t, "large", "return items", limit)
@@ -132,15 +135,28 @@ func TestALargeScriptIsExpectedAgainOfItsTenantAlone(t *testing.T) {
 	if err := <-pool.start(t, "small", "return items", limit); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case <-second:
-		t.Error("the tenant's next script did not wait for the room that one of its took")
-	case <-first:
-		t.Error("another tenant's script waited until the first one was over")
-	default:
+	unknown := pool.start(t, "unknown", "return items", limit)
+	until(t, "the line", pool.inLine(2))
+	if running := pool.running.count(); running != 1 {
+		t.Fatalf("%d scripts run, want only the large one: the one that is small is over, and the others wait for room", running)
 	}
 	<-first
-	if err := <-second; err != nil {
-		t.Error(err)
+	for _, over := range []<-chan error{second, unknown} {
+		if err := <-over; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// Of many tenants only those with a script lately are kept.
+func TestTenantsWithoutAScriptAreForgotten(t *testing.T) {
+	running := newRunning(1)
+	long := time.Now().Add(-2 * rememberedFor)
+	for index := range mostKnown {
+		running.tenants[strconv.Itoa(index)] = scripts{at: long, last: long}
+	}
+	running.held("new", mb)
+	if len(running.tenants) != 1 {
+		t.Errorf("%d tenants are known, want the one with a script", len(running.tenants))
 	}
 }

@@ -200,7 +200,7 @@ func TestAScriptBeginsOnceThereIsRoomForIt(t *testing.T) {
 			runmemory.Container(test.container)
 			t.Cleanup(func() { runmemory.Container(0) })
 			if test.large > 0 {
-				pool.running.largest[""] = held{900 * mb, time.Now().Add(-test.large)}
+				pool.running.tenants["another"] = scripts{most: 900 * mb, at: time.Now().Add(-test.large)}
 			}
 			first, second := make(chan error, 1), make(chan error, 1)
 			go busy(pool, "3000", first)
