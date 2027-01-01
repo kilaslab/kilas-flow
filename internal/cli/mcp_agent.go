@@ -441,7 +441,7 @@ var mcpWorkspaceKeyVerbs = []string{
 	"exec delete", "exec chat-reply", "event ", "credential test", "credential test-payload",
 	"credential create", "credential update", "credential delete",
 	"datastore create", "datastore rename", "datastore delete", "datastore clear", "datastore columns ",
-	"tenant ", "api-key ", "endpoint keys create", "endpoint keys delete", "embed create-session",
+	"tenant ", "api-key ", "endpoint host set", "endpoint host clear", "endpoint keys create", "endpoint keys delete", "embed create-session",
 	// About the machine and its operator, or about a command line.
 	"health", "ready", "updates", "updates check", "help", "skills export",
 }
