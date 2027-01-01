@@ -73,7 +73,7 @@ const NODES: [name: string, query: string, title: string, steps: Step[]][] = [
 	['schedule', 'schedule', 'Schedule', [shot('1-added')]],
 	['webhook', 'webhook', 'Webhook', [shot('1-added')]],
 	['wait', 'wait', 'Wait', [shot('1-added'), pick('resume', 'At a specified time'), shot('2-time'), pick('resume', 'On webhook call'), flip('limitWaitTime'), shot('3-webhook'), pick('resume', 'On form submitted'), shot('4-form')]],
-	['sheets', 'google sheets', 'Google Sheets', [shot('1-added'), pick('documentId', /./, 1), pick('sheetName', /./, 1), shot('2-document'), pick('operation', 'Append row'), shot('3-append'), pick('operation', 'Append or update row'), shot('4-append-or-update'), pick('operation', 'Delete rows or columns'), shot('5-delete'), pick('authentication', 'Service account'), shot('6-service-account')]],
+	['sheets', 'google sheets', 'Google Sheets', [shot('1-added'), pick('documentId', 'Price list', 1), pick('sheetName', 'Prices', 1), shot('2-document'), pick('operation', 'Append row'), shot('3-append'), pick('operation', 'Append or update row'), shot('4-append-or-update'), pick('operation', 'Delete rows or columns'), shot('5-delete'), pick('authentication', 'Service account'), shot('6-service-account')]],
 	['drive', 'google drive', 'Google Drive', [shot('1-added'), type('queryString', 'invoice'), option('filter', 'What to search'), shot('2-search'), pick('operation', 'Upload'), shot('3-upload'), pick('operation', 'Share'), shot('4-share')]],
 	['calendar', 'google calendar', 'Google Calendar', [shot('1-added'), option('additionalFields', 'Summary'), option('additionalFields', 'Attendees'), option('additionalFields', 'Repeat until'), shot('2-create'), pick('operation', 'Get many'), option('options', 'Recurring event handling'), shot('3-get-many'), pick('resource', 'Calendar'), shot('4-availability')]],
 	['gmail', 'gmail', 'Gmail', [shot('1-added'), pick('operation', 'Send'), type('to', 'ana@kopikilas.example'), option('options', 'CC'), option('options', 'Attachments'), shot('2-send'), pick('operation', 'Get many'), option('filters', 'Received after'), shot('3-get-many'), flip('simple'), shot('4-not-simple'), pick('operation', 'Send and wait for response'), shot('5-send-and-wait')]],
@@ -97,7 +97,8 @@ async function prepare(app: App, page: Page, name: string) {
 	await page.route('**/load-options', async (route) => {
 		const { property } = route.request().postDataJSON() as { property: string };
 		const list = LISTS[property];
-		await route.fulfill({ json: { options: (list ?? ['First', 'Second']).map((label, index) => ({ label, value: `${property}-${index}` })) } });
+		if (!list) return route.fallback();
+		await route.fulfill({ json: { options: list.map((label, index) => ({ label, value: `${property}-${index}` })) } });
 	});
 	await page.route('**/load-schema', (route) => route.fulfill({ json: { fields: ['date', 'customer', 'total'].map((id) => ({ id, displayName: id, type: id === 'total' ? 'number' : 'string', canBeUsedToMatch: true })) } }));
 	for (const [kind, title, values] of LOGINS) await app.credential(title, kind, values);
