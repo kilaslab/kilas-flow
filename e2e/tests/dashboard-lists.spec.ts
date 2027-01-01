@@ -439,7 +439,7 @@ test('the schedule form puts each refusal under its field and clears it on edit'
 	await expect(dialog.locator('[data-field-error]')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('list', { name: 'Schedules' }).getByText('0 9 * * 1-5')).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Schedules' }).getByText('At 09:00, Monday to Friday · UTC')).toBeVisible();
 });
 
 // FEAT-3t112f: the picker is searched, not scrolled, and offers only what can

@@ -16,16 +16,18 @@ import (
 
 // ScheduleResource is one cron schedule.
 type ScheduleResource struct {
-	ID         string     `json:"id"`
-	WorkflowID string     `json:"workflowId"`
-	NodeID     string     `json:"nodeId,omitempty"`
-	Cron       string     `json:"cron"`
-	EveryWeeks int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
-	Active     bool       `json:"active"`
-	LastRunAt  *time.Time `json:"lastRunAt,omitempty"`
-	NextRunAt  *time.Time `json:"nextRunAt,omitempty"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
+	ID         string `json:"id"`
+	WorkflowID string `json:"workflowId"`
+	NodeID     string `json:"nodeId,omitempty"`
+	Cron       string `json:"cron"`
+	// Description is what the list shows a person, who rarely reads cron.
+	Description string     `json:"description,omitempty" doc:"The expression in plain words, as in preview-schedule. It names no zone."`
+	EveryWeeks  int        `json:"everyWeeks,omitempty" doc:"How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches."`
+	Active      bool       `json:"active"`
+	LastRunAt   *time.Time `json:"lastRunAt,omitempty"`
+	NextRunAt   *time.Time `json:"nextRunAt,omitempty"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
 }
 
 // Schedules is the REST surface over cron schedules.
@@ -96,6 +98,7 @@ type createdScheduleOutput struct {
 type listSchedulesInput struct {
 	Limit  int    `query:"limit" minimum:"1" maximum:"500" doc:"Maximum schedules to return (default 100)"`
 	Cursor string `query:"cursor" doc:"Opaque cursor from the previous page's X-Next-Cursor header"`
+	Locale string `query:"locale" enum:"en,id" default:"en" doc:"Language of each description"`
 }
 
 type scheduleListOutput struct {
@@ -203,7 +206,7 @@ func (handler *Schedules) List(ctx context.Context, input *listSchedulesInput) (
 	}
 	resources := make([]ScheduleResource, 0, len(page.Schedules))
 	for _, schedule := range page.Schedules {
-		resources = append(resources, scheduleResource(schedule))
+		resources = append(resources, scheduleResource(schedule, input.Locale))
 	}
 	return &scheduleListOutput{Body: resources, NextCursor: page.NextCursor}, nil
 }
@@ -229,7 +232,7 @@ func (handler *Schedules) Create(ctx context.Context, input *createScheduleInput
 	}
 	return &createdScheduleOutput{
 		Status: http.StatusCreated, Location: "/api/v1/schedules/" + schedule.ID,
-		Body: scheduleResource(schedule),
+		Body: scheduleResource(schedule, ""),
 	}, nil
 }
 
@@ -248,7 +251,7 @@ func (handler *Schedules) Update(ctx context.Context, input *updateScheduleInput
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &scheduleOutput{Body: scheduleResource(schedule)}, nil
+	return &scheduleOutput{Body: scheduleResource(schedule, "")}, nil
 }
 
 // Delete removes a schedule.
@@ -332,14 +335,16 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 // keeps its zone beside the expression, so the expression goes out with the zone
 // in front of it, which is how a caller writes one. Without it, 09:00 in Jakarta
 // read as 09:00 UTC, and became that when the caller sent the schedule back.
-func scheduleResource(schedule repository.Schedule) ScheduleResource {
+func scheduleResource(schedule repository.Schedule, locale string) ScheduleResource {
 	everyWeeks := 0
 	if schedule.Weeks > 1 {
 		everyWeeks = schedule.Weeks
 	}
+	// An expression the parser no longer takes is listed without words.
+	description, _ := scheduler.Describe(schedule.Cron, locale)
 	return ScheduleResource{
 		ID: schedule.ID, WorkflowID: schedule.WorkflowID, NodeID: schedule.NodeID,
-		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), EveryWeeks: everyWeeks, Active: schedule.Active,
+		Cron: scheduler.InZone(schedule.Cron, schedule.Timezone), Description: description, EveryWeeks: everyWeeks, Active: schedule.Active,
 		LastRunAt: schedule.LastRunAt, NextRunAt: schedule.NextRunAt,
 		CreatedAt: schedule.CreatedAt, UpdatedAt: schedule.UpdatedAt,
 	}

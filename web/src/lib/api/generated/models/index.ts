@@ -200,6 +200,7 @@ export * from './listEndpointRequestsParams';
 export * from './listExecutionsParams';
 export * from './listNotificationDeliveriesParams';
 export * from './listNotificationDeliveriesStatus';
+export * from './listSchedulesLocale';
 export * from './listSchedulesParams';
 export * from './listTenantsOutputBody';
 export * from './listTenantUsersOutputBody';

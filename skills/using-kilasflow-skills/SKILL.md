@@ -235,7 +235,7 @@ kilasflow variable list                 list-variables                         l
 kilasflow variable create               create-variable [guarded]              add a variable (--value, guarded)
 kilasflow variable update               update-variable [guarded]              change a variable's value or key; what is left out stays (--value, --key, guarded)
 kilasflow variable delete               delete-variable [guarded]              remove a variable; a workflow that still reads it gets an empty value (guarded)
-kilasflow schedule list                 list-schedules                         list cron schedules (--limit, --cursor)
+kilasflow schedule list                 list-schedules                         list cron schedules, each in plain words too (--limit, --cursor, --locale)
 kilasflow schedule preview              preview-schedule                       read a cron expression in plain words with its next run times, storing nothing (--cron)
 kilasflow schedule timezones            list-schedule-timezones                list the time zones a cron expression's TZ= prefix takes
 kilasflow schedule create               create-schedule [guarded]              run a workflow on a cron expression (--cron, --node, --active, guarded)

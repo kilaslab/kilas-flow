@@ -12,6 +12,8 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** The expression in plain words, as in preview-schedule. It names no zone. */
+  description?: string;
   /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */
   everyWeeks?: number;
   id: string;

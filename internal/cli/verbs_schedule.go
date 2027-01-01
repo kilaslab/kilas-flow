@@ -25,10 +25,11 @@ func scheduleVerbs() []Verb {
 			Path:      "schedule list",
 			Example:   `kilasflow schedule list --limit 20`,
 			Operation: "list-schedules",
-			Summary:   "list cron schedules (`--limit`, `--cursor`)",
-			Flags:     registerPageFlags,
+			Summary:   "list cron schedules, each in plain words too (`--limit`, `--cursor`, `--locale`)",
+			Flags:     registerScheduleListFlags,
+			Choices:   map[string]Choice{"locale": choice("en", "id")},
 			Run:       runScheduleList,
-			Human:     humanResourceList("id", "workflowId", "cron", "active", "nextRunAt"),
+			Human:     humanResourceList("id", "workflowId", "cron", "description", "active", "nextRunAt"),
 		},
 		{
 			Path:      "schedule preview",
@@ -94,13 +95,35 @@ func scheduleVerbs() []Verb {
 	}
 }
 
+type scheduleListFlags struct {
+	pageFlags
+	locale string
+}
+
+func registerScheduleListFlags(fs *flag.FlagSet) any {
+	flags := &scheduleListFlags{}
+	fs.IntVar(&flags.limit, "limit", 0, "maximum items to return (server default when 0)")
+	fs.StringVar(&flags.cursor, "cursor", "", "opaque cursor from a previous page")
+	fs.StringVar(&flags.locale, "locale", "", "language of each description")
+
+	return flags
+}
+
 // runScheduleList reads one page of schedules.
 func runScheduleList(ctx *Context, args []string) error {
 	if err := refusePositional(args, "schedule list"); err != nil {
 		return err
 	}
 
-	list, err := ctx.listPage("/schedules", pageQuery(ctx))
+	flags, err := verbFlags[scheduleListFlags](ctx)
+	if err != nil {
+		return err
+	}
+	query := flags.query()
+	if locale := strings.TrimSpace(flags.locale); locale != "" {
+		query.Set("locale", locale)
+	}
+	list, err := ctx.listPage("/schedules", query)
 	if err != nil {
 		return err
 	}
