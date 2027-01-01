@@ -14,6 +14,55 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
+// A claim that leaves out a tenant takes the runs of the others, and those of its whose
+// worker died.
+func TestAClaimLeavesATenantOut(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := t.Context()
+		store := repository.NewExecutionStore(db.DB)
+		queue := func(name string) string {
+			t.Helper()
+			tenant := repository.TenantScope{ID: "drv-" + name}
+			saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, workflow.Document{
+				SchemaVersion: workflow.CurrentSchemaVersion, ID: "drv_wf_" + name, Name: name,
+				Nodes:       []workflow.Node{{ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}},
+				Connections: []workflow.Connection{}, Settings: map[string]any{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			record, err := store.QueueManualLatest(ctx, tenant, saved.ID, driverCatalog(), "", json.RawMessage(`{}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return record.ID
+		}
+		claim := func(lease time.Duration, of repository.ClaimOf) string {
+			t.Helper()
+			record, _, _, err := store.ClaimNextOf(ctx, "worker", time.Now().UTC().Add(lease), of)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return record.ID
+		}
+		busy := repository.ClaimOf{NotFor: []string{"drv-left-out"}}
+		first, other := queue("left-out"), queue("other")
+		if got := claim(time.Minute, busy); got != other {
+			t.Errorf("claimed %q, want the other tenant's %s", got, other)
+		}
+		if got := claim(time.Minute, busy); got != "" {
+			t.Errorf("claimed %q of the tenant that is left out", got)
+		}
+		if got := claim(time.Millisecond, repository.ClaimOf{}); got != first {
+			t.Fatalf("claimed %q, want %s", got, first)
+		}
+		time.Sleep(20 * time.Millisecond)
+		if got := claim(time.Minute, busy); got != first {
+			t.Errorf("claimed %q, want %s whose worker died", got, first)
+		}
+	})
+}
+
 // A process without room for a large run puts it back where it was in the queue,
 // and claims the small ones behind it until there is room again.
 func TestARunIsPutBackWhereItWas(t *testing.T) {

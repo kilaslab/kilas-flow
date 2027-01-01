@@ -27,6 +27,7 @@ export type ChatReply =
 	| { kind: 'silent' };
 
 type NamedNode = { id?: string | null; name?: string | null };
+type ChatNode = NamedNode & { type?: string; parameters?: unknown };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
 	if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -159,6 +160,30 @@ export function chatHasMemory(
 	return (connections ?? []).some((connection) => connection.kind === 'ai_memory' && memoryIDs.has(connection.source.nodeId));
 }
 
+/** How long Simple Memory keeps a message when its node sets no age (DefaultRetention in internal/ai). */
+const MEMORY_MINUTES_DEFAULT = 1440;
+
+/**
+ * How many minutes the connected memory keeps a message, the longest where
+ * several are connected. Null when that is not known here: no memory, an age
+ * set by an expression, or a memory in the customer's own Postgres or Redis.
+ */
+export function chatMemoryMinutes(
+	nodes: { id?: string | null; type: string; parameters?: Record<string, unknown> | null }[] | null | undefined,
+	connections: { kind: string; source: { nodeId: string } }[] | null | undefined
+): number | null {
+	const connected = new Set((connections ?? []).filter((connection) => connection.kind === 'ai_memory').map((connection) => connection.source.nodeId));
+	const ages = (nodes ?? [])
+		.filter((node) => node.id && connected.has(node.id))
+		.map((node) => {
+			if (node.type !== 'kilasflow.memoryBuffer') return null;
+			const age = node.parameters?.maxAgeMinutes ?? 0;
+			// The server drops a fraction of a minute, and reads 0 as not set.
+			return typeof age === 'number' && age >= 0 ? Math.trunc(age) || MEMORY_MINUTES_DEFAULT : null;
+		});
+	return ages.length === 0 || ages.includes(null) ? null : Math.max(...(ages as number[]));
+}
+
 /**
  * The chat widget's reply: walk back succeeded node runs, skip the trigger and
  * skipped nodes, then read `output` and `text` from the item JSON. n8n's own
@@ -228,6 +253,57 @@ export function sentChatMessages(execution: Pick<ExecutionResource, 'nodeRuns'>)
 			const text = chatMessageOfRun(run);
 			return text === null ? [] : [{ key: `${run.nodeId}#${run.sequence}`, nodeId: run.nodeId, text }];
 		});
+}
+
+const RESPOND_TO_CHAT_TYPE = 'kilasflow.respondToChat';
+
+/** What the person wrote to start a chat's run; null for a run that is no chat's. */
+export function chatInputOfRun(execution: Pick<ExecutionResource, 'input'>): string | null {
+	const input = asRecord(execution.input);
+	return typeof input?.chatInput === 'string' ? input.chatInput : null;
+}
+
+/** One part of a run as its record tells the conversation: what the run said, and what was written to it. */
+export type ChatTurn =
+	| ChatReply
+	/** The person's answer to a question the run waited on. */
+	| { kind: 'answer'; text: string }
+	/** A question that is over. The record keeps the answer, not the question. */
+	| { kind: 'asked' }
+	/** A question nobody answered before its run was cancelled. */
+	| { kind: 'unanswered' };
+
+/**
+ * The conversation a run's record holds after the message that started it,
+ * for a chat read back after a reload. A run without Respond to Chat nodes
+ * gives the one reply the live chat shows (chatReplyFromExecution).
+ */
+export function chatTurnsOfRun(execution: ExecutionResource, chatTriggerNodeId: string, nodes: ChatNode[] = [], respondsWithNodes = false): ChatTurn[] {
+	const turns: ChatTurn[] = [];
+	for (const run of [...(execution.nodeRuns ?? [])].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))) {
+		const sent = run.status === 'succeeded' ? chatMessageOfRun(run) : null;
+		if (sent !== null) {
+			turns.push({ kind: 'reply', text: sent });
+			continue;
+		}
+		const node = nodes.find((candidate) => candidate.id === run.nodeId);
+		if (node?.type !== RESPOND_TO_CHAT_TYPE) continue;
+		if (run.status === 'cancelled') turns.push({ kind: 'unanswered' });
+		if (run.status !== 'succeeded') continue;
+		turns.push({ kind: 'asked' });
+		const text = firstItemJson(run.output)?.chatInput;
+		// Past its limit a question passes on the items it got, so the same
+		// text coming out is no answer.
+		const limited = asRecord(asRecord(node.parameters)?.options)?.limitWaitTime !== undefined;
+		const lapsed = limited && text === firstItemJson(asRecord(run.input)?.main)?.chatInput;
+		if (typeof text === 'string' && !lapsed) turns.push({ kind: 'answer', text });
+	}
+	const question = waitingChatQuestion(execution);
+	if (question !== null) return [...turns, { kind: 'reply', text: question }];
+	if (turns.length === 0 && !respondsWithNodes) return [chatReplyFromExecution(execution, chatTriggerNodeId, nodes)];
+	if (turns.at(-1)?.kind === 'unanswered') return turns;
+	if (execution.status === 'failed' || execution.status === 'cancelled') return [...turns, chatFailure(execution, nodes)];
+	return turns.length > 0 ? turns : [{ kind: 'silent' }];
 }
 
 /** The message a live `chat.message` event carries, while the run that sent it is still going. */

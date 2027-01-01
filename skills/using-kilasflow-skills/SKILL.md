@@ -150,6 +150,7 @@ kilasflow workflow list                 list-workflows                         l
 kilasflow workflow get                  get-workflow                           read one workflow by id
 kilasflow workflow create               create-workflow                        create a workflow from a canonical document (--file <path>|-)
 kilasflow workflow import               import-workflow [guarded]              import n8n workflow JSON as a draft (--file <path>|- with --name, or --dir <directory>; --workflow n8nId=workflowId) (guarded)
+kilasflow workflow import-all           import-workflows [guarded]             import every workflow of an n8n export as drafts and connect their calls with each other (--file <path>|- or --dir <directory>; --preview saves nothing) (guarded)
 kilasflow workflow validate             validate-workflow-document             check a draft document the way the API would, saving nothing (--file <path>|-)
 kilasflow workflow duplicate            duplicate-workflow                     copy a workflow (--name <name> to rename the copy)
 kilasflow workflow versions             list-workflow-versions                 list a workflow's revisions (--limit, --cursor)
@@ -184,7 +185,7 @@ kilasflow event publish                 publish-event                          p
 kilasflow event subscriptions           list-event-subscriptions               list the event types at least one active workflow listens for
 kilasflow tool list                     list-tools                             list the tools active workflows publish: their names, descriptions and input schemas
 kilasflow tool call                     call-tool                              run the workflow that publishes a tool and print its answer (--input, --context)
-kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
+kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>), or as a step after it would (--output <n>)
 kilasflow node list                     list-node-types                        list the node catalogue the server will run
 kilasflow node search                   list-node-types                        find node types by what they do (--category, --limit), best match first
 kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue (--version for one of its older versions)

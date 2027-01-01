@@ -358,11 +358,18 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks" \
   {
     "method": "string",
     "nodeId": "string",
+    "nodeName": "string",
     "path": "string",
     "url": "https://flows.example"
   }
 ]
 ```
+
+Can be missing: `nodeName`.
+
+| Field | Description |
+| --- | --- |
+| `nodeName` | The trigger's name, in the answer to an import. |
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
 

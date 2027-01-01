@@ -160,6 +160,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 		return filled("systemMessage")
 	case "kilasflow.memoryBuffer sessionId":
 		return filled("sessionKey")
+	case nodes.GmailNodeType + " messageFields", nodes.GmailToolNodeType + " messageFields", nodes.GmailTriggerNodeType + " messageFields":
+		// n8n has one set of names, and the setting of an import is that one.
+		return text(field) == gmailMessageFields
 	case nodes.StopAndErrorNodeType + " errorObject":
 		// The message comes first, and an object without one is an entry of its own.
 		return true
@@ -174,12 +177,28 @@ func settingUnread(exported workflow.Node, field string) bool {
 		return filled("tools")
 	case ChainSummarizationType + " options.binaryDataKey":
 		return text("operationMode") != "nodeInputBinary"
+	case nodes.PostgresNodeType + " jsonColumns", "kilasflow.postgresTool jsonColumns", "kilasflow.mysql jsonColumns":
+		// n8n's node has one way, and the setting of an import is that one.
+		return text(field) == nodes.SQLJSONColumnsValues
+	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
+		return text(field) == "feed"
+	case "kilasflow.notion propertyValues":
+		return text(field) == "detailed"
 	case "kilasflow.httpTool followRedirects":
 		// n8n's tool always does.
 		return exported.Parameters["followRedirects"] == true
+	case OpenAIAppNodeType + " " + nodes.AppAnswerKey:
+		// Where n8n's node writes its answer.
+		return text(field) == nodes.AppAnswerMessage
+	case "kilasflow.httpTool " + nodes.ToolItemSourceKey, "kilasflow.workflowTool " + nodes.ToolItemSourceKey:
+		// The agent's item is what `$json` is in every tool there.
+		return true
 	case nodes.DocumentLoaderNodeType + " text":
 		// The whole item, which n8n's loader reads in its default mode.
 		return text("text") == "="+loaderWholeItem
+	case nodes.FormTriggerNodeType + " typedAnswers", nodes.FormNodeType + " options.typedAnswers", nodes.WaitNodeType + " typedAnswers":
+		// n8n's forms always read them so.
+		return true
 	case "kilasflow.webhook multipleMethods", "kilasflow.webhook options.receiveFiles":
 		// It says which of two fields counts, and that one is written. n8n's
 		// webhook always receives files.
@@ -187,6 +206,10 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case nodes.VectorStoreNodeType + " ids", nodes.VectorStoreNodeType + " queryVector", nodes.VectorStoreNodeType + " operation":
 		// The store works by its mode, or its mode's entry says what to do.
 		return true
+	case nodes.VectorStoreNodeType + " " + nodes.VectorResultsKey, nodes.VectorStorePGVectorNodeType + " " + nodes.VectorResultsKey,
+		nodes.VectorStoreQdrantNodeType + " " + nodes.VectorResultsKey, nodes.VectorStoreSupabaseNodeType + " " + nodes.VectorResultsKey:
+		// An item for each document is what n8n's stores give.
+		return text(field) == nodes.VectorResultsDocuments
 	case nodes.VectorStorePineconeNodeType + " toolName":
 		return text("mode") != nodes.VectorModeRetrieveAsTool
 	case nodes.DatastoreToolNodeType + " operation":

@@ -236,6 +236,10 @@ func (built *plan) send(instruction Send, value any, item workflow.Item, evaluat
 	if instruction.Type == "binary" {
 		// The parameter names a binary property on the item, not a value.
 		name, _ := value.(string)
+		if strings.TrimSpace(name) == "" {
+			// A cleared field names no file.
+			return nil
+		}
 		reference, attached := item.Binary[strings.TrimSpace(name)]
 		if !attached {
 			return fmt.Errorf("the item has no binary property %q to upload", name)

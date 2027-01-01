@@ -548,7 +548,19 @@ func TestPostgresChatMemoryOnLivePostgres(t *testing.T) {
 	}
 
 	// A row n8n wrote for another session must stay out of this one.
-	if _, err := admin.Exec(ctx, `INSERT INTO `+table+` (session_id, message) VALUES ('chat-2', '{"type":"human","data":{"content":"other"}}')`); err != nil {
+	if _, err := admin.Exec(ctx, `INSERT INTO `+table+` (session_id, message) VALUES ('chat-2', '{"type":"human","content":"other"}')`); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+
+	// What n8n's agent wrote, tool steps and all, and what this server wrote
+	// before it kept to n8n's shape.
+	if _, err := admin.Exec(ctx, `INSERT INTO `+table+` (session_id, message) VALUES
+		('chat-1', '{"type":"human","content":"I live in Solo","additional_kwargs":{},"response_metadata":{}}'),
+		('chat-1', '{"type":"ai","content":"","tool_calls":[{"id":"c1","name":"look_up","args":{}}],"additional_kwargs":{}}'),
+		('chat-1', '{"type":"tool","content":"[]","tool_call_id":"c1"}'),
+		('chat-1', '{"type":"ai","content":[{"type":"text","text":"Noted"}],"tool_calls":[]}'),
+		('chat-1', '{"type":"human","data":{"content":"Thanks"}}'),
+		('chat-1', '{"type":"ai","data":{"content":"Gladly"}}')`); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
 
@@ -569,13 +581,13 @@ func TestPostgresChatMemoryOnLivePostgres(t *testing.T) {
 		t.Fatalf("agent error = %v", err)
 	}
 	got := providerMessages(t, received)
-	want := []string{"user:I am Ada", "assistant:Hello Ada", "user:what is my name?"}
+	want := []string{"user:I am Ada", "assistant:Hello Ada", "user:I live in Solo", "assistant:Noted", "user:Thanks", "assistant:Gladly", "user:what is my name?"}
 	if len(got) < len(want) || !reflect.DeepEqual(got[len(got)-len(want):], want) {
 		t.Fatalf("provider messages = %#v, want %#v at the end", got, want)
 	}
 
 	var stored []string
-	rows, err = admin.Query(ctx, `SELECT message->>'type' || ':' || (message->'data'->>'content') FROM `+table+` WHERE session_id = 'chat-1' ORDER BY id`)
+	rows, err = admin.Query(ctx, `SELECT message->>'type' || ':' || (message->>'content') FROM `+table+` WHERE session_id = 'chat-1' AND (id <= 2 OR id > 9) ORDER BY id`)
 	if err != nil {
 		t.Fatalf("select: %v", err)
 	}
@@ -592,7 +604,9 @@ func TestPostgresChatMemoryOnLivePostgres(t *testing.T) {
 	}
 
 	documents := mustRunManager(t, manager, descriptor, map[string]any{"mode": "delete", "deleteMode": "lastN", "lastMessagesCount": float64(2)}, credentials)
-	if got := groupedExchanges(t, documents); !reflect.DeepEqual(got, []any{map[string]any{"human": "I am Ada", "ai": "Hello Ada"}}) {
+	if got := groupedExchanges(t, documents); !reflect.DeepEqual(got, []any{
+		map[string]any{"human": "I am Ada", "ai": "Hello Ada"}, map[string]any{"human": "I live in Solo", "ai": "Noted"}, map[string]any{"human": "Thanks", "ai": "Gladly"},
+	}) {
 		t.Fatalf("after deleting the last exchange = %#v", got)
 	}
 	mustRunManager(t, manager, descriptor, map[string]any{"mode": "delete", "deleteMode": "all"}, credentials)

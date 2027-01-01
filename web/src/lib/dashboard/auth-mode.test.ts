@@ -39,6 +39,14 @@ describe('createAuthMode', () => {
 		expect(await mode.principal()).toBeNull();
 	});
 
+	it('names the caller: nobody without a sign-in, the person or key with one, and null when it cannot tell', async () => {
+		const as = (data: unknown, on = true) => createAuthMode({ health: health(on), me: async () => ({ status: 200, data }) }).callerId();
+		expect(await as(principal, false)).toBe('');
+		expect(await as({ ...principal, userId: 'usr_1' })).toBe('usr_1');
+		expect(await as({ ...principal, kind: 'api_key', keyId: 'key_1' })).toBe('key_1');
+		expect(await as(null)).toBeNull();
+	});
+
 	it('assumes authentication is on when the probe fails, and probes again next time', async () => {
 		const probe = vi
 			.fn()

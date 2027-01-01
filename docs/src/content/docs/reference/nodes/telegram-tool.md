@@ -33,7 +33,9 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Parse Mode<br />`parseMode` | options<br />How Telegram reads the markup in the text. One of `Markdown`, `MarkdownV2` or `HTML`. |
 | Reply Markup<br />`replyMarkup` | json<br />An inline keyboard or reply keyboard, as the Bot API's JSON. |
 | Reply To Message ID<br />`replyToMessageId` | number<br />Answer a specific message. |
+| Message Thread ID<br />`messageThreadId` | number<br />The topic of a group to post in, as `message_thread_id` of a message in it says. Leave empty for the general topic. |
 | Disable Notification<br />`disableNotification` | boolean<br />Deliver silently. |
+| Disable Link Preview<br />`disableLinkPreview` | boolean<br />Show no preview of a link in the text. |
 | Media<br />`media` | json<br />The Bot API's media array for an album. |
 | Latitude<br />`latitude` | number<br />Latitude of the point. |
 | Longitude<br />`longitude` | number<br />Longitude of the point. |
@@ -44,6 +46,9 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Title<br />`title` | string<br />The chat's new title. |
 | Description<br />`description` | string<br />The chat's new description. |
 | Query ID<br />`queryId` | string<br />The callback or inline query to answer. |
+| Show Alert<br />`showAlert` | boolean<br />Show the text in a window that has to be closed, instead of a short note at the top of the chat. |
+| URL<br />`url` | string<br />A page to open, such as a t.me link that starts the bot with a parameter. |
+| Cache Time<br />`cacheTime` | number<br />For how many seconds Telegram may give the same answer again without asking the bot. |
 | Results<br />`results` | json<br />The inline query results, as the Bot API's JSON array. |
 | File ID<br />`fileId` | string<br />The file to resolve and download. |
 | Message<br />`message` | string, required<br />The question to send. Sent in Telegram's Markdown, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired \_, \*, ` or \[) is resent once as plain text. |

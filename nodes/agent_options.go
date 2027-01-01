@@ -100,7 +100,7 @@ func (model resolvedModel) settings() ai.ModelRequest {
 		Model: model.name, Temperature: model.temperature, TopP: model.topP,
 		FrequencyPenalty: model.frequencyPenalty, PresencePenalty: model.presencePenalty,
 		MaxTokens: model.maxTokens, MaxRetries: model.maxRetries, Timeout: model.timeout,
-		ReasoningEffort: model.reasoningEffort,
+		ReasoningEffort: model.reasoningEffort, ResponseFormat: model.responseFormat,
 	}
 }
 

@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
@@ -78,8 +79,14 @@ func switchNode() node.Definition {
 				Options: []node.PropertyOption{
 					{Label: "None — drop unmatched items", Value: "none"},
 					{Label: "Extra output", Value: "extra"},
+					{Label: "The output of a rule", Value: "rule"},
 				},
 				Description: "Where an item that matched no rule goes. Without one it is dropped.",
+			},
+			{
+				Key: "fallbackRule", Label: "Rule number", Kind: node.PropertyNumber, Default: 1,
+				Description: "Unmatched items leave by the output of this rule, counted from 1.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "fallbackOutput", Equals: "rule"}},
 			},
 			{
 				Key: "allMatchingOutputs", Label: "Send to all matching outputs", Kind: node.PropertyBoolean, Default: false,
@@ -171,8 +178,31 @@ func switchPorts(parameters map[string]any, _ workflow.TypeVersion) ([]workflow.
 }
 
 func validateSwitchConfiguration(n workflow.Node) error {
-	_, err := switchRules(n.Parameters, workflow.Item{})
+	rules, err := switchRules(n.Parameters, workflow.Item{})
+	if err != nil {
+		return err
+	}
+	_, err = switchFallback(n.Parameters, len(rules))
 	return err
+}
+
+// switchFallback is the output that items go to which matched none of the
+// rules, or -1 where they are dropped.
+func switchFallback(parameters map[string]any, rules int) (int, error) {
+	switch textOf(parameters["fallbackOutput"]) {
+	case "extra":
+		return rules, nil
+	case "rule":
+		number, readable := numericParameter(parameters, "fallbackRule")
+		if parameters["fallbackRule"] == nil {
+			number, readable = 1, true
+		}
+		if !readable || number != math.Trunc(number) || number < 1 || int(number) > rules {
+			return -1, fmt.Errorf("the fallback output is that of rule %s, and the rules are 1 to %d", textValue(parameters["fallbackRule"], ""), rules)
+		}
+		return int(number) - 1, nil
+	}
+	return -1, nil
 }
 
 // executeSwitch routes each item to the branches its rules choose.
@@ -189,7 +219,6 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		output[index] = []workflow.Item{}
 	}
 
-	fallback := textOf(ir.Parameters["fallbackOutput"]) == "extra"
 	all := ir.Parameters["allMatchingOutputs"] == true
 	for index, item := range input["main"] {
 		scope := comparisonContext(item, input, request, index)
@@ -204,7 +233,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 
 		matched := false
 		for ruleIndex, rule := range rules {
-			passed, err := filterPasses(rule.filter, &scope)
+			passed, err := filterPasses(ctx, rule.filter, &scope)
 			if err != nil {
 				return nil, fmt.Errorf("node %q rule %d: %w", ir.Name, ruleIndex, err)
 			}
@@ -222,8 +251,15 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		// An unmatched item is dropped unless a fallback output exists, which
 		// is what n8n does — silently, and this node says so in the parameter's
 		// own description rather than inventing a branch.
-		if !matched && fallback && len(rules) < len(output) {
-			output[len(rules)] = append(output[len(rules)], routedItem(ir, item, index))
+		if matched {
+			continue
+		}
+		fallback, err := switchFallback(resolved, len(rules))
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if fallback >= 0 && fallback < len(output) {
+			output[fallback] = append(output[fallback], routedItem(ir, item, index))
 		}
 	}
 	return output, nil
@@ -285,7 +321,7 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		passed, err := filterPasses(filter, &scope)
+		passed, err := filterPasses(ctx, filter, &scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

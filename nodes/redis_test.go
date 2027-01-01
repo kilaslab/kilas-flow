@@ -562,3 +562,30 @@ func TestRedisStoresOnACondition(t *testing.T) {
 		}
 	}
 }
+
+// With Expire on, a key that gets no end would stay for ever, and nobody would
+// know: a session, a code, a count of tries.
+func TestRedisRefusesATTLThatIsNoTime(t *testing.T) {
+	t.Parallel()
+	server := redistest.Start(t)
+	for _, ttl := range []any{"5m", "", nil, 0.0, -1.0, "300.5", 300.5, " 30 "} {
+		for _, operation := range []string{"set", "incr"} {
+			key := strings.TrimSpace(fmt.Sprintf("%s-%v", operation, ttl))
+			_, err := runRedisWith(t, redisPolicy(server), redisCredential(server, nil), map[string]any{
+				"operation": operation, "key": key, "value": "x", "expire": true, "ttl": ttl})
+			want := map[any]string{"": "60", nil: "60", "300.5": "300", 300.5: "300", " 30 ": "30"}[ttl]
+			if want == "" {
+				if err == nil || !strings.Contains(err.Error(), "TTL") {
+					t.Errorf("%s with a TTL of %#v: error = %v, want it refused", operation, ttl, err)
+				}
+				if got := server.Value(key); got != nil {
+					t.Errorf("%s with a TTL of %#v wrote %v", operation, ttl, got)
+				}
+				continue
+			}
+			if got := server.TTL(key); err != nil || got != want {
+				t.Errorf("%s with a TTL of %#v: %v, ttl = %q, want %s", operation, ttl, err, got, want)
+			}
+		}
+	}
+}

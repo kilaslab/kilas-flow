@@ -348,24 +348,15 @@ func TestSwitchV2RulesRouteByPosition(t *testing.T) {
 		t.Errorf("wiring = %v, want %v", got, want)
 	}
 
-	// A fallback naming one of the rules' own outputs has no equivalent here,
-	// and is named with its index rather than written as an inert value.
+	// A fallback may name one of the rules' own outputs.
 	named := importFixture(t, legacySwitchFixture(2, `{
 	  "dataType": "string",
 	  "value1": "={{ $json.channel }}",
 	  "rules": {"rules": [{"value2": "email"}, {"value2": "sms"}]},
 	  "fallbackOutput": 0
 	}`, "Send email", "Send SMS"))
-	if fallback := nodeByName(named.Document, "Switch").Parameters["fallbackOutput"]; fallback != nil {
-		t.Errorf("fallbackOutput = %#v, want no inert value written", fallback)
-	}
-	reported := false
-	for _, issue := range named.Unsupported {
-		if issue.Field == "fallbackOutput" && strings.Contains(issue.Reason, "output 0") {
-			reported = true
-		}
-	}
-	if !reported {
-		t.Errorf("unsupported = %#v, want the numeric fallback named with its index", named.Unsupported)
+	held := nodeByName(named.Document, "Switch").Parameters
+	if held["fallbackOutput"] != "rule" || held["fallbackRule"] != 1.0 || len(named.Unsupported) != 0 {
+		t.Errorf("fallback = %v %v, %+v, want the first rule's output and nothing to say", held["fallbackOutput"], held["fallbackRule"], named.Unsupported)
 	}
 }

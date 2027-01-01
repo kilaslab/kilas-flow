@@ -95,6 +95,21 @@ func TestTheGuardRefusesWhatBrokeItOnce(t *testing.T) {
 			sql:       `SELECT lo_export(16384, '/tmp/whatever')`,
 		},
 		{
+			technique: "a refused function called from a string that is run as SQL",
+			dialect:   sqlguard.Postgres,
+			sql:       `SELECT query_to_xml('SELECT pg_read_file(''/etc/hostname'')', true, false, '')`,
+		},
+		{
+			technique: "the same through a full-text statistic",
+			dialect:   sqlguard.Postgres,
+			sql:       `SELECT * FROM ts_stat('SELECT to_tsvector(pg_read_file(''/etc/hostname''))')`,
+		},
+		{
+			technique: "a statement run on a second connection",
+			dialect:   sqlguard.Postgres,
+			sql:       `SELECT dblink_exec('dbname=other', 'DROP TABLE t')`,
+		},
+		{
 			// EXPLAIN ANALYZE executes the statement it claims to explain, so
 			// admitting EXPLAIN without this would have handed back every
 			// verb the allowlist refuses.

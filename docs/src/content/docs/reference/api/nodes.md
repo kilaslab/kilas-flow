@@ -133,6 +133,15 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
               "operator": "string",
               "values": []
             }
+          ],
+          "showAny": [
+            [
+              {
+                "key": "string",
+                "operator": "string",
+                "values": []
+              }
+            ]
           ]
         },
         "fields": [
@@ -153,6 +162,11 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
               ],
               "show": [
                 {}
+              ],
+              "showAny": [
+                [
+                  {}
+                ]
               ]
             },
             "fields": [
@@ -444,6 +458,15 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
               "operator": "string",
               "values": []
             }
+          ],
+          "showAny": [
+            [
+              {
+                "key": "string",
+                "operator": "string",
+                "values": []
+              }
+            ]
           ]
         },
         "fields": [
@@ -464,6 +487,11 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
               ],
               "show": [
                 {}
+              ],
+              "showAny": [
+                [
+                  {}
+                ]
               ]
             },
             "fields": [

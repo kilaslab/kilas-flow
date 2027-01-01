@@ -68,6 +68,7 @@ func TestAScopedKeyIsRefusedTheOperationsOfSectionThreeTwo(t *testing.T) {
 		// Deleting and importing are outside a key's list even with every
 		// scope: both are how a workflow stops existing or starts existing.
 		{"cannot delete", http.MethodDelete, "/api/v1/workflows/wf_1", full, http.StatusForbidden, "cannot delete a workflow"},
+		{"cannot import an export", http.MethodPost, "/api/v1/workflows/import-all", full, http.StatusForbidden, "cannot import workflows"},
 		{"cannot import", http.MethodPost, "/api/v1/workflows/import", full, http.StatusForbidden, "cannot import workflows"},
 		// The operator surface is not an agent's.
 		{"cannot list tenants", http.MethodGet, "/api/v1/tenants", full, http.StatusForbidden, "cannot use this endpoint"},

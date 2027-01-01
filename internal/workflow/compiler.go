@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -1635,7 +1637,9 @@ func validatePortCardinality(ir IR, stranded map[string]bool, issues *Validation
 
 // NormalizeToolName derives the model-facing tool name from a canvas name.
 // The model API accepts letters, digits, and underscores, so anything else
-// becomes an underscore rather than failing the run.
+// becomes an underscore rather than failing the run. OpenAI refuses the whole
+// request over a name longer than 64 characters, and Gemini over one that
+// starts with a digit.
 //
 // It lives in the graph package rather than the node one so the compiler can
 // refuse a duplicate name before activation without importing the catalogue
@@ -1655,8 +1659,21 @@ func NormalizeToolName(name string) string {
 	if builder.Len() == 0 {
 		return "http_request"
 	}
-	return builder.String()
+	normalized := builder.String()
+	if normalized[0] >= '0' && normalized[0] <= '9' {
+		normalized = "_" + normalized
+	}
+	if len(normalized) > maxToolName {
+		// Two long names that begin alike stay two names, the same on every run.
+		digest := sha256.Sum256([]byte(name))
+		suffix := "_" + hex.EncodeToString(digest[:4])
+		normalized = normalized[:maxToolName-len(suffix)] + suffix
+	}
+	return normalized
 }
+
+// maxToolName is the longest name every model provider takes for a tool.
+const maxToolName = 64
 
 // validateAgentToolNames refuses two tools claiming one model-facing name on
 // the same agent, naming both canvas nodes.

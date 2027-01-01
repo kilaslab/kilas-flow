@@ -4,6 +4,7 @@ package node
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -935,6 +936,13 @@ func validateDefinition(definition Definition) error {
 	}
 	if err := validateSubtitle(definition.Type, definition.Subtitle); err != nil {
 		return err
+	}
+	// The editor makes a link of it, and a javascript: one would run as whoever
+	// follows it.
+	if address := definition.DocumentationURL; address != "" {
+		if parsed, err := url.Parse(address); err != nil || !slices.Contains([]string{"", "http", "https"}, parsed.Scheme) {
+			return fmt.Errorf("node definition %q has a documentation URL that is no http or https address", definition.Type)
+		}
 	}
 	if definition.ExecutorID == "" {
 		return fmt.Errorf("node definition %q requires executor binding", definition.Type)

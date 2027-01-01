@@ -38,7 +38,7 @@ const (
 	// names none. LinkedIn retires a version about a year after it ships, and
 	// answers 426 to a retired one; apiVersion moves a node to a newer one
 	// without waiting for a release.
-	LinkedInAPIVersion = "202604"
+	LinkedInAPIVersion = "202611"
 	linkedInAPIRoot    = "https://api.linkedin.com"
 	// linkedInMaxUpload bounds the file one item uploads.
 	linkedInMaxUpload = 32 << 20

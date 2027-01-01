@@ -222,6 +222,25 @@ func TestOutlookFilterDatesAreInTheWorkflowsZone(t *testing.T) {
 	}
 }
 
+// {{ $now }} and {{ $today }} are dates and not text.
+func TestOutlookFiltersByADateOfAnExpression(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGraph(t, func(outlookCall, string) (int, any) { return http.StatusOK, map[string]any{"value": []any{}} })
+	expressionOf := func(template string) any { return map[string]any{"mode": "expression", "value": template} }
+	if _, err := fake.run(t, map[string]any{
+		"resource": "message", "operation": "getAll",
+		"filtersUI": map[string]any{"values": map[string]any{"filterBy": "filters", "filters": map[string]any{
+			"receivedAfter": expressionOf("{{ DateTime.fromISO('2026-12-26T07:00:00+07:00') }}"), "receivedBefore": expressionOf("{{ 1798300800000 }}"),
+		}}},
+	}, nil, engine.Request{}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	want := "receivedDateTime ge 2026-12-26T00:00:00Z and receivedDateTime le 2026-12-26T16:00:00Z"
+	if got := fake.received()[0].Query.Get("$filter"); got != want {
+		t.Errorf("$filter = %q, want %q", got, want)
+	}
+}
+
 func TestOutlookReturnAllStopsAtThePageBound(t *testing.T) {
 	t.Parallel()
 	fake := newFakeGraph(t, func(call outlookCall, root string) (int, any) {

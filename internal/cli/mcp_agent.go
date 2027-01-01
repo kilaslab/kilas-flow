@@ -437,7 +437,7 @@ var agentCatalogue = sync.OnceValues(func() (*mcpCatalogue, error) {
 // list for one leaves them out. TestToolsForAKeyAreTheOnesItMayUse
 // (internal/agentmcp) holds them to the gate that refuses.
 var mcpWorkspaceKeyVerbs = []string{
-	"workflow import", "workflow delete", "workflow publish", "workflow set-metadata",
+	"workflow import", "workflow import-all", "workflow delete", "workflow publish", "workflow set-metadata",
 	"exec delete", "exec chat-reply", "event ", "credential test", "credential test-payload",
 	"credential create", "credential update", "credential delete",
 	"datastore create", "datastore rename", "datastore delete", "datastore clear", "datastore columns ",
