@@ -76,7 +76,7 @@ with **Convert to File**:
 
 | Node | What it makes |
 | --- | --- |
-| **Convert to File** | CSV or XLSX with a row for each item, JSON, or a text file from one field. Columns come out in alphabetical order. |
+| **Convert to File** | CSV or XLSX with a row for each item, JSON, or a text file from one field. Columns come out in alphabetical order. Under *Options*, **Columns** names the ones that come first, in your order, and **Only these columns** leaves out the rest. |
 | **HTML** | A page in the field `html`, or a table in the field `table`. **Convert to File**, *Convert to text file*, makes a file of it. |
 | **Compression** | One ZIP of several fields, named with commas. It also unpacks a ZIP into `file_0`, `file_1` and so on. |
 | **Edit Image** | A picture resized, cropped or with text on it, or a blank one. |
@@ -131,7 +131,7 @@ Run it twice: the second run changes the rows and adds none.
    String, `price` and `stock` as Number, each from its field, such as
    `{{ $json.price }}`. This leaves out `id` and the dates.
 4. **Convert to File**: *Operation* **Convert to XLSX**, *Options*, *File name*
-   `products.xlsx`.
+   `products.xlsx` and *Columns* `sku, name, price, stock`.
 5. **Respond to Webhook**: *Respond with* **Binary file**.
 
 Activate it and open the webhook's address in a browser.

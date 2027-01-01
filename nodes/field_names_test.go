@@ -133,6 +133,7 @@ func TestBoxesOfFieldNamesSaySo(t *testing.T) {
 		"kilasflow.compareDatasets/mergeByFields/field2": node.FieldNamesOne,
 		"kilasflow.compareDatasets/options/skipFields":   node.FieldNamesList,
 		"kilasflow.renameKeys/keys/currentKey":           node.FieldNamesOne,
+		"kilasflow.convertToFile/options/columns":        node.FieldNamesList,
 		"kilasflow.set/includeFields":                    node.FieldNamesList,
 		"kilasflow.set/excludeFields":                    node.FieldNamesList,
 	} {

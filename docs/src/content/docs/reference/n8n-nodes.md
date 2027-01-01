@@ -335,7 +335,8 @@ placeholder, and the reason names it.
 
 - It writes CSV, XLSX, JSON, text, and a file from base64. HTML, iCalendar, ODS, RTF,
   the old XLS format and encodings other than UTF-8 become placeholders.
-- Not in the report: the columns of a CSV or XLSX file come out in alphabetical order.
+- Not in the report: the columns of a CSV or XLSX file come out in alphabetical order. Name
+  them in the option **Columns** to set the order.
 
 ### Extract From File
 
