@@ -327,6 +327,7 @@ kilasflow workflow list --limit 20 --json
 kilasflow workflow list --tag billing --json
 kilasflow workflow list --name orders --json
 kilasflow workflow list --active false --quiet
+kilasflow workflow list --metadata folder=billing --json
 
 # The workflow with its newest document
 kilasflow workflow get "$WORKFLOW_ID"
@@ -399,8 +400,9 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 ```bash
 kilasflow workflow import --file n8n.json --yes --quiet
 kilasflow workflow import --dir exports/ --yes
+kilasflow workflow import --file n8n.json --name "Orders from n8n" --yes --quiet
 
-# Translate and save nothing. --workflow n8nId=workflowId swaps ids in Execute Workflow nodes
+# Translate and save nothing
 kilasflow workflow convert --file n8n.json
 
 # The import report stored with a revision
@@ -413,6 +415,8 @@ kilasflow workflow export --all --out-dir backup/
 
 - `import` takes the file n8n wrote, as it is. The answer has the saved workflow, its
   webhook addresses and `unsupported`, the parts that did not come over.
+- `--workflow n8nId=workflowId`, on `import` and `convert`, points an Execute Workflow node
+  at the KilasFlow workflow that took the place of the n8n one. Repeat it for each.
 - `--dir` imports every `.json` in name order and stops at the first one the server refuses.
 - `export --out` writes a file that n8n's **Import from File** reads. What n8n cannot hold
   is in the envelope under `lossy`, or on stderr with `--out -`. `--all` names the files by
@@ -434,8 +438,6 @@ kilasflow workflow set-metadata "$WORKFLOW_ID" --metadata '{"folder":"billing"}'
 
 - `run-draft` takes the flags of [`run`](#kilasflow-run) except `--revision` and
   `--idempotency-key`. It needs both `workflow:write` and `workflow:run`.
-  `--destination-node` stops after that node, and `--destination-mode exclusive` before it.
-  `--test` marks a [test run](/guides/test-runs/).
 - `set-metadata` removes every key you leave out, and `{}` clears them all. It needs a
   tenant-wide key.
 
@@ -451,6 +453,9 @@ kilasflow run "$WORKFLOW_ID" --input-file payload.json --wait --quiet
 # One revision, instead of the latest saved one
 kilasflow run "$WORKFLOW_ID" --revision "$VERSION_ID"
 
+# Only up to one node, as a test run
+kilasflow run "$WORKFLOW_ID" --destination-node set --test
+
 # Safe to repeat: the second call returns the first run
 kilasflow run "$WORKFLOW_ID" --idempotency-key order-42
 kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
@@ -459,6 +464,8 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
 - `run` uses the latest **saved** revision, also when an older one is active.
 - `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`. The JSON is one object, the
   item the run starts with: a list, a text or a number exits 2.
+- `--destination-node` stops after that node, and `--destination-mode exclusive` before it.
+  `--test` marks a [test run](/guides/test-runs/).
 - Without `--wait` the command returns as soon as the server accepts the run.
 - With `--wait`, a run that succeeded exits 0 with its record in `data`. One that failed or
   was cancelled exits 1 with `execution_failed`, and `error.message` names the first node
@@ -473,9 +480,14 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
 ```bash
 # Also --trigger, --started-after and --started-before (RFC 3339)
 kilasflow exec list --workflow "$WORKFLOW_ID" --status failed --limit 10
+kilasflow exec list --custom-data order=42
 
 # The record, with every node's input, output and error
 kilasflow exec get "$EXECUTION_ID"
+
+# The steps without their data, or with at most so many bytes of it
+kilasflow exec get "$EXECUTION_ID" --no-data
+kilasflow exec get "$EXECUTION_ID" --max-data 65536
 
 kilasflow exec cancel "$EXECUTION_ID"
 
@@ -554,6 +566,7 @@ kilasflow node list --json                           # every definition, over 1 
 kilasflow node describe kilasflow.httpRequest
 kilasflow node describe httpRequest                  # the short name works too
 kilasflow node describe n8n-nodes-base.httpRequest   # and the n8n name
+kilasflow node describe set --version 1              # an older version, as a saved node may have
 kilasflow node describe htpRequst                    # exit 4: the message suggests the closest names
 
 # The choices of a dropdown field
@@ -649,6 +662,7 @@ kilasflow datastore rows import "$DATASTORE_ID" --file orders.csv
 kilasflow datastore rows import-status "$DATASTORE_ID" "$IMPORT_ID"
 kilasflow datastore export "$DATASTORE_ID" > rows.csv
 kilasflow datastore export "$DATASTORE_ID" --out rows.csv --json
+kilasflow datastore export "$DATASTORE_ID" --system-columns > rows.csv   # with id, createdAt and updatedAt
 ```
 
 - `--where column=value` means equal, and repeats. All must match, or any with
@@ -672,6 +686,7 @@ kilasflow datastore export "$DATASTORE_ID" --out rows.csv --json
 
 ```bash
 kilasflow datastore create orders --yes --quiet
+kilasflow datastore create customers --columns '[{"name":"email","type":"string","required":true,"unique":true}]' --yes --quiet
 kilasflow datastore rename "$DATASTORE_ID" orders-2026 --yes
 
 kilasflow datastore columns add "$DATASTORE_ID" note --type string --yes
@@ -689,6 +704,8 @@ kilasflow datastore clear "$DATASTORE_ID" --yes
 kilasflow datastore delete "$DATASTORE_ID" --yes
 ```
 
+- `--columns` takes a JSON array, or `@<file>`. A column has a `name` and a `type`, and may
+  have `required`, `unique`, `default`, `options`, `references` and `accept`.
 - A column's `--type` is `string`, `number`, `integer`, `decimal`, `boolean`, `date`,
   `dateOnly`, `options`, `json`, `reference` or `file`.
 - `--unique`, `--required` and `--default <json>` describe the column. An `options` column
@@ -802,8 +819,8 @@ kilasflow api-key revoke "$KEY_ID" --yes
 ```
 
 - **A key without `--scope` can do everything in the tenant.** The [scopes](/operate/tenants/#scoped-api-keys)
-  are `workflow:read`, `workflow:write`, `workflow:run`, `datastore:read` and
-  `datastore:write`.
+  are `workflow:read`, `workflow:write`, `workflow:run`, `workflow:activate`,
+  `datastore:read` and `datastore:write`.
 - The key is shown once, as `token`. For every command that makes a key, `--quiet` prints
   the key and not its id.
 - `revoke` works at once and cannot be undone.

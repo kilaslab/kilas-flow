@@ -104,6 +104,20 @@ func (ctx *Context) jsonObjectFlag(name, value string) (json.RawMessage, error) 
 	return raw, nil
 }
 
+// jsonArrayFlag is jsonFlag for a flag whose value is a list of objects.
+func (ctx *Context) jsonArrayFlag(name, value string) (json.RawMessage, error) {
+	raw, err := ctx.jsonFlag(name, value)
+	if err != nil {
+		return nil, err
+	}
+	var members []map[string]json.RawMessage
+	if json.Unmarshal(raw, &members) != nil || members == nil {
+		return nil, usageError(`%s takes a JSON array of objects, such as '[{"name":"value"}]'`, ownWords("--"+name))
+	}
+
+	return raw, nil
+}
+
 // registerIdempotencyFlag attaches --idempotency-key.
 func registerIdempotencyFlag(fs *flag.FlagSet, key *string) {
 	fs.StringVar(key, "idempotency-key", "", "make a retry safe: a repeat with the same key and the same request answers with the first outcome and writes nothing again")
