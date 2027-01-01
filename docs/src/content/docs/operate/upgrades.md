@@ -603,6 +603,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
 | `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
 | `000066_execution_custom_data_start_value` | Adds a column to `execution_custom_data`: the value a label had in the request that started the run. |
+| `000076_installation_defaults` | Adds a column to `installations`: which of the server's defaults it started with. |
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
@@ -610,7 +611,6 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
-| `000076_installation_defaults` | Adds a column to `installations`: which of the server's defaults it started with. |
 | `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
 
 On PostgreSQL nobody can write to a table while its index is built.
