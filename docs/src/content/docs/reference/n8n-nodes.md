@@ -464,7 +464,7 @@ of the missing ones.
 | Excel | Workbook: Delete. Sheet: Clear, Delete, Update, Append or Update. Table: Convert to Range, Delete |
 | GitHub | Anything but issues, files, repositories, releases, reviews, users and organizations. The GitHub Trigger |
 | Google Analytics | Universal Analytics, which Google has shut down |
-| Google Docs | Signing in with a service account. Updates that do more than insert, replace and delete text |
+| Google Docs | Updates that do more than insert, replace and delete text |
 | Google Sheets | Version 3. Creating and deleting tabs or spreadsheets in versions 1 and 2 |
 | Notion | Version 1. The User resource, downloading files, mentions and equations |
 | Outlook | Calendars, contacts, events, Send and Wait. Draft: Get, Update, Delete. Folder: all but Get Many |
@@ -639,10 +639,18 @@ Not in the report:
 Not in the report: a workflow imported with an older version lists files where n8n uploads one or
 makes a folder. Import it again, or set **Operation** by hand.
 
+### Google service accounts
+
+Google Drive, Docs, Sheets, Gmail and their triggers that signed in with a service account import
+that way. Attach a [Google Service Account](/concepts/credentials/#google-service-accounts)
+credential. For Gmail it has to name the user to act as.
+
+n8n's Calendar and Tasks nodes don't have this sign-in, so an export leaves it out and says so.
+
 ### Google Docs
 
-Not in the report: Create can put a document only in a folder that this app made. The
-credential asks Google for no more than `drive.file`.
+Not in the report: with OAuth2, Create can put a document only in a folder that this app made.
+The credential asks Google for no more than `drive.file`.
 
 ### Google Tasks
 
