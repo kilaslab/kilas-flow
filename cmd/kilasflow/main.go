@@ -1307,10 +1307,10 @@ func run(args []string) error {
 		return nil
 	}
 	// Telegram triggers that poll do so from this process, and stopped with the
-	// last one.
+	// last one. The server starts without them too.
 	telegramTriggers, err := workflows.WebhookRoutesOfType(ctx, nodes.TelegramTriggerNodeType)
 	if err != nil {
-		return fmt.Errorf("resume Telegram triggers: %w", err)
+		log.Error("the Telegram triggers that poll could not go on; switch their workflows off and on again", "error", err)
 	}
 	triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, telegramTriggers)
 	// The tenant purge is the one place that deletes across every store, so it
