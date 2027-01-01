@@ -114,7 +114,7 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.extractFromFile":            {"destinationKey"},
 	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
 	"kilasflow.googleGemini":               {"options.maxRetries"},
-	"kilasflow.httpTool":                   {"fullResponse", "requestTimeoutSeconds", "responseFormat"},
+	"kilasflow.httpTool":                   {"followRedirects", "fullResponse", "requestTimeoutSeconds", "responseFormat"},
 	"kilasflow.jsCode":                     {"scriptTimeoutSeconds"},
 	"kilasflow.lmChatAnthropic":            {"stream"},
 	"kilasflow.lmChatAzureOpenAi":          {"stream"},
@@ -231,9 +231,8 @@ var changesNothing = map[string][]string{
 	"kilasflow.vectorStore": {"queryVector", "ids", "indexType"}, "kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
 	// The report says that the whole choice has no equal.
 	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
-	// n8n's tool follows redirects, and one copy of an item is the item.
-	"kilasflow.httpTool": {"followRedirects"},
-	"kilasflow.set":      {"duplicateItem"},
+	// One copy of an item is the item.
+	"kilasflow.set": {"duplicateItem"},
 }
 
 // otherValues are values for a field that are not its default.

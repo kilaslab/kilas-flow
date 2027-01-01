@@ -49,6 +49,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- The HTTP Request Tool follows redirects unless it is told not to, as n8n's does. It used
+  to hand the model the 301 page of an API that had moved.
+- The Calculator and Calculator Tool know `abs`, `ceil`, `floor`, `round`, `sqrt`, `exp`,
+  `log`, `log10`, `pow`, `min`, `max`, `sin`, `cos` and `tan`, and the tool tells the model
+  so. A name it does not know is refused with the list of the ones it does.
 - In `make dev`, an endpoint's address on the Vite port answered the app's page instead of
   the endpoint.
 - After an AI Agent ran, the canvas marked every attached model, memory and tool as run

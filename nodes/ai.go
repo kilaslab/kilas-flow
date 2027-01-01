@@ -557,6 +557,15 @@ func httpToolNode() node.Definition {
 			Description: "What the tool does, written for the model.",
 		},
 	}, definition.Parameters...)
+	// A model cannot follow a 3xx itself, and n8n's tool always follows, so the
+	// tool defaults to following where the request node does not.
+	for index := range definition.Parameters {
+		if definition.Parameters[index].Key == "followRedirects" {
+			definition.Parameters[index].Default = true
+			definition.Parameters[index].Description = "On, the request follows up to the deployment's redirect " +
+				"ceiling. Off, the model is handed the 3xx response as it is."
+		}
+	}
 	definition.Codex = toolCodex()
 	definition.Validate = validateHTTPToolConfiguration
 	return definition
@@ -2314,6 +2323,14 @@ func (executor *AgentExecutor) httpToolFrom(ir workflow.IRNode, descriptor map[s
 		return nil, fmt.Errorf("node %q: a connected tool has no name", ir.Name)
 	}
 	parameters, _ := descriptor["parameters"].(map[string]any)
+	if _, set := parameters["followRedirects"]; !set {
+		// The tool's default, which the request executor it runs on does not share.
+		parameters = maps.Clone(parameters)
+		if parameters == nil {
+			parameters = map[string]any{}
+		}
+		parameters["followRedirects"] = true
+	}
 	credentials := map[string]string{}
 	if raw, ok := descriptor["credentials"].(map[string]any); ok {
 		for typeID, id := range raw {
@@ -2619,7 +2636,7 @@ func calculatorNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "expression", Label: "Expression", Kind: node.PropertyString, Required: true,
-				Description: "The arithmetic to evaluate, for example (19 - 32) * 5 / 9. Supports expressions; the incoming item is available as $json.",
+				Description: "The arithmetic to evaluate, for example round((19 - 32) * 5 / 9, 1). Operators + - * / % ^, pi and e, and abs, ceil, floor, round, sqrt, exp, log, log10, pow, min, max, sin, cos and tan. Supports expressions; the incoming item is available as $json.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -2927,15 +2944,20 @@ func (parser *calcParser) parsePrimary() (float64, error) {
 		nameStart := parser.pos
 		for parser.pos < len(parser.input) {
 			char := parser.input[parser.pos]
-			if char < 'a' || char > 'z' {
-				if char < 'A' || char > 'Z' {
-					break
-				}
+			letter := (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z')
+			if !letter && (parser.pos == nameStart || char < '0' || char > '9') {
+				break
 			}
 			parser.pos++
 		}
-		if name := parser.input[nameStart:parser.pos]; name != "" {
-			if constant, ok := calcConstants[strings.ToLower(name)]; ok {
+		written := parser.input[nameStart:parser.pos]
+		name := strings.ToLower(written)
+		if name != "" {
+			parser.skipSpaces()
+			if parser.pos < len(parser.input) && parser.input[parser.pos] == '(' {
+				return parser.parseCall(written, name)
+			}
+			if constant, ok := calcConstants[name]; ok {
 				return constant, nil
 			}
 		}
@@ -2946,6 +2968,107 @@ func (parser *calcParser) parsePrimary() (float64, error) {
 		return 0, fmt.Errorf("invalid number %q", parser.input[start:parser.pos])
 	}
 	return value, nil
+}
+
+// calcFunction is one function the calculator evaluates: how many arguments it
+// takes (most is -1 for any number) and what it does with them.
+type calcFunction struct {
+	least, most int
+	apply       func(arguments []float64) float64
+}
+
+// calcFunctions are the functions a model reaches for in arithmetic, under
+// the names mathjs (which n8n's Calculator tool runs) gives them. An agent
+// that wrote floor(35/20) was refused and had to guess the rest.
+var calcFunctions = map[string]calcFunction{
+	"abs":   {1, 1, func(a []float64) float64 { return math.Abs(a[0]) }},
+	"ceil":  {1, 1, func(a []float64) float64 { return math.Ceil(a[0]) }},
+	"floor": {1, 1, func(a []float64) float64 { return math.Floor(a[0]) }},
+	"round": {1, 2, calcRound},
+	"sqrt":  {1, 1, func(a []float64) float64 { return math.Sqrt(a[0]) }},
+	"exp":   {1, 1, func(a []float64) float64 { return math.Exp(a[0]) }},
+	"log":   {1, 1, func(a []float64) float64 { return math.Log(a[0]) }},
+	"log10": {1, 1, func(a []float64) float64 { return math.Log10(a[0]) }},
+	"pow":   {2, 2, func(a []float64) float64 { return math.Pow(a[0], a[1]) }},
+	"min":   {1, -1, func(a []float64) float64 { return slices.Min(a) }},
+	"max":   {1, -1, func(a []float64) float64 { return slices.Max(a) }},
+	"sin":   {1, 1, func(a []float64) float64 { return math.Sin(a[0]) }},
+	"cos":   {1, 1, func(a []float64) float64 { return math.Cos(a[0]) }},
+	"tan":   {1, 1, func(a []float64) float64 { return math.Tan(a[0]) }},
+}
+
+// calcFunctionNames lists calcFunctions for a message, in a stable order.
+func calcFunctionNames() string {
+	names := slices.Sorted(maps.Keys(calcFunctions))
+	return strings.Join(names, ", ")
+}
+
+// calcRound rounds to whole numbers, or to as many decimals as the second
+// argument says. The scaled value is settled to nine decimals first, so
+// round(2.345, 2) is 2.35 as written rather than 2.34 as 2.345 is stored.
+func calcRound(arguments []float64) float64 {
+	if len(arguments) == 1 {
+		return math.Round(arguments[0])
+	}
+	scale := math.Pow(10, math.Trunc(arguments[1]))
+	settled, _ := strconv.ParseFloat(strconv.FormatFloat(arguments[0]*scale, 'f', 9, 64), 64)
+	return math.Round(settled) / scale
+}
+
+// parseCall evaluates a function call whose name has been read and whose
+// opening bracket is next.
+func (parser *calcParser) parseCall(written, name string) (float64, error) {
+	function, known := calcFunctions[name]
+	if !known {
+		return 0, fmt.Errorf("%q is not a function this calculator knows; it knows %s, and the constants pi and e", written, calcFunctionNames())
+	}
+	parser.pos++ // the opening bracket
+	var arguments []float64
+	parser.skipSpaces()
+	if parser.pos < len(parser.input) && parser.input[parser.pos] == ')' {
+		parser.pos++
+	} else {
+		for {
+			value, err := parser.parseSum()
+			if err != nil {
+				return 0, err
+			}
+			arguments = append(arguments, value)
+			parser.skipSpaces()
+			if parser.pos >= len(parser.input) {
+				return 0, fmt.Errorf("missing closing parenthesis")
+			}
+			if parser.input[parser.pos] == ',' {
+				parser.pos++
+				continue
+			}
+			if parser.input[parser.pos] != ')' {
+				return 0, fmt.Errorf("unexpected %q at offset %d", parser.input[parser.pos:], parser.pos)
+			}
+			parser.pos++
+			break
+		}
+	}
+	switch {
+	case function.least == function.most && len(arguments) != function.least:
+		return 0, fmt.Errorf("%s takes %d argument%s, not %d", name, function.least, plural(function.least), len(arguments))
+	case len(arguments) < function.least:
+		return 0, fmt.Errorf("%s takes at least %d argument%s", name, function.least, plural(function.least))
+	case function.most >= 0 && len(arguments) > function.most:
+		return 0, fmt.Errorf("%s takes at most %d arguments, not %d", name, function.most, len(arguments))
+	}
+	result := function.apply(arguments)
+	if math.IsNaN(result) || math.IsInf(result, 0) {
+		return 0, fmt.Errorf("the result of %s is out of range", name)
+	}
+	return result, nil
+}
+
+func plural(count int) string {
+	if count == 1 {
+		return ""
+	}
+	return "s"
 }
 
 // workflowToolNode exposes another workflow of the same tenant as an agent
@@ -3400,7 +3523,7 @@ func (tool *calculatorTool) Definition() ai.ToolDefinition {
 			"properties": map[string]any{
 				"expression": map[string]any{
 					"type":        "string",
-					"description": "The arithmetic to evaluate, for example (19 - 32) * 5 / 9.",
+					"description": "The arithmetic to evaluate, for example floor((19 - 32) * 5 / 9). Operators + - * / % ^, the constants pi and e, and the functions " + calcFunctionNames() + ". Numbers only: no dates or text.",
 				},
 			},
 			"required": []string{"expression"},

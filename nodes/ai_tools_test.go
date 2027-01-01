@@ -623,6 +623,26 @@ func TestHTTPToolHandsTheModelASingleObjectResponseUnchanged(t *testing.T) {
 	}
 }
 
+// TestHTTPToolFollowsARedirectByDefault: a model cannot follow a 301 itself,
+// and n8n's tool always follows, so a tool node that never set the option must
+// hand the model the moved endpoint's answer, not the redirect page.
+func TestHTTPToolFollowsARedirectByDefault(t *testing.T) {
+	t.Parallel()
+
+	observation := observedByModel(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/users" {
+			http.Redirect(w, r, "/v2/users", http.StatusMovedPermanently)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":1,"name":"Rina Wijaya"}`))
+	})
+
+	if observation != `{"id":1,"name":"Rina Wijaya"}` {
+		t.Fatalf("observation = %q, want the answer of the endpoint the redirect points at", observation)
+	}
+}
+
 // TestHTTPToolCutsAnOversizeResponseAndSaysSo: the cap keeps an endpoint's whole
 // payload out of the model's context, and the note is what stops the cut from
 // being a silent one — a model that reads 200 rows out of 3000 must know it.
