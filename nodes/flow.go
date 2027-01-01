@@ -182,8 +182,44 @@ func validateSwitchConfiguration(n workflow.Node) error {
 	if err != nil {
 		return err
 	}
+	if err := validateSwitchSettings(n.Parameters); err != nil {
+		return err
+	}
 	_, err = switchFallback(n.Parameters, len(rules))
 	return err
+}
+
+// validateSwitchSettings refuses a setting the Switch would not run as written.
+// A fallback of 1 or "bogus", a "true" in quotes, n8n's own options object and
+// n8n's expression mode all saved, and the run then dropped every item that
+// matched no rule while it succeeded. The editor offers none of them; a
+// document written by hand, by the API or by an agent can hold any.
+func validateSwitchSettings(parameters map[string]any) error {
+	switch fallback := parameters["fallbackOutput"].(type) {
+	case nil:
+	case string:
+		if fallback != "none" && fallback != "extra" && fallback != "rule" {
+			return fmt.Errorf("fallbackOutput is %q; use none, extra or rule (with fallbackRule for the rule's number)", fallback)
+		}
+	default:
+		return fmt.Errorf("fallbackOutput is %v; use none, extra or rule (with fallbackRule for the rule's number)", fallback)
+	}
+	switch all := parameters["allMatchingOutputs"].(type) {
+	case nil, bool:
+	default:
+		return fmt.Errorf("allMatchingOutputs is %v; turn it on or off (true or false, not text)", all)
+	}
+	if options, isMap := parameters["options"].(map[string]any); isMap {
+		for _, key := range []string{"fallbackOutput", "allMatchingOutputs", "ignoreCase", "renameFallbackOutput"} {
+			if _, present := options[key]; present {
+				return fmt.Errorf("options.%s is how n8n writes it, and this Switch does not read it there; set %s on the node itself, or import the workflow from n8n", key, key)
+			}
+		}
+	}
+	if mode, present := parameters["mode"]; present && mode != nil && textOf(mode) != "rules" {
+		return fmt.Errorf("mode is %q; this Switch routes by its rules only (n8n's expression mode does not run here)", textOf(mode))
+	}
+	return nil
 }
 
 // switchFallback is the output that items go to which matched none of the
@@ -281,16 +317,17 @@ func routedItem(ir workflow.IRNode, item workflow.Item, index int) workflow.Item
 // filterNode keeps the items its conditions match.
 func filterNode() node.Definition {
 	return node.Definition{
-		Type:        FilterNodeType,
-		Version:     workflow.V(1),
-		DisplayName: "Filter",
-		Description: "Passes on only the items whose conditions match.",
-		Category:    "Flow",
-		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:filter"},
-		IconColor:   "#8b5cf6",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
+		Type:             FilterNodeType,
+		Version:          workflow.V(1),
+		DisplayName:      "Filter",
+		Description:      "Passes on only the items whose conditions match.",
+		Category:         "Flow",
+		Group:            []node.NodeGroup{node.GroupTransform},
+		Icon:             &node.NodeIcon{Light: "builtin:filter"},
+		IconColor:        "#8b5cf6",
+		Inputs:           mainInput(),
+		Outputs:          mainOutput(),
+		FailedItemOutput: workflow.FailedItemDropped,
 		Parameters: []node.PropertyDefinition{{
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Only items matching these conditions are passed on.",

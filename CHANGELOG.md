@@ -68,6 +68,62 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   attribute imported from n8n is optional unless it was required there; one added here
   stays required until you switch it off. A **Required** that is not on or off is
   refused with the attribute's number.
+- Under **Continue (using regular output)**, an item the If could not check goes to its
+  false branch as it came in, and the Filter drops it, as in n8n. Both used to pass an
+  error item on, with none of the item's fields, as if the condition had matched.
+- A step that ran out of time says which limit ended it and where to raise it: the
+  step's own Timeout, the workflow's Timeout, the server's default of two minutes, or
+  the most the server allows. It used to say only "context deadline exceeded".
+- The Switch refuses settings it would not run: a fallback other than none, extra or
+  rule, Send to all matching outputs written as text, n8n's `options` object and n8n's
+  expression mode. Such a Switch used to save, then drop every unmatched item.
+- When a node continues on failure and runs one item at a time, its error names the
+  failing item's place in the whole input. The third item used to be called "item 1".
+- The Summarization Chain's each-item mode fails only the item that failed under
+  continue on error. One blank item used to fail every item.
+- The Summarization Chain fails an item whose Text to summarize is set but resolves to
+  nothing, and names the field. It used to send every text field of the item, ids and
+  emails included, to the model.
+- Sentiment Analysis, the Text Classifier, the Information Extractor, the Q&A Chain and
+  the Summarization Chain read `chatInput` only when their text field is left empty. A
+  text field set to an expression that resolves to nothing used to fall back to
+  `chatInput` without a word. A number or an object in `chatInput` is read as text.
+- **Changed:** the AI Agent, Basic LLM Chain, Q&A Chain and Summarization Chain write
+  `finishReason` next to the answer, such as `stop`, or `length` for an answer the token
+  limit cut off, so a workflow can tell the two apart.
+- The Information Extractor, Text Classifier and Sentiment Analysis fail at once when
+  the token limit cuts the answer, and name the setting to raise. They used to ask the
+  model twice more, with the same limit, and blame the JSON.
+- The Workflow Tool refuses a missing required input, and agent tools refuse text for a
+  number or true-or-false argument. The model gets the refusal and can correct the call.
+  A number or true-or-false sent for a text argument is passed on as text.
+- The AI Agent's error for an empty prompt names the expression it read and the item.
+- A Structured Output Parser with an empty JSON Schema is refused when the workflow is
+  saved, instead of failing every run.
+- A `null` in a Structured Output Parser or Code Tool example takes any value. It used
+  to force the field to be null, so the model's real answer was refused and replaced.
+- Parser, Code Tool and endpoint schemas that use `$ref`, or that no value could match,
+  such as a minimum above the maximum, are refused when saved.
+- Numbers that settings used to replace without a word are refused when saved: Top K of
+  the vector stores, the HTTP Request and Code time limits, text splitter sizes, the
+  AI Agent's Maximum iterations (1 to 100), a data table's Limit per input row, and a
+  chat model's Maximum number of tokens, Timeout and Max retries. A model request is
+  retried at most 10 times.
+- An HTTP request that runs past its timeout names the limit and the option that raises
+  it.
+- **Changed:** the Data table Tool leaves a column the model does not send on update and
+  upsert as it was. The model had to fill every column, and wrote `0` or `false` over
+  values the user never mentioned.
+- The Data table Tool can increment a number column in one atomic step, so two chats that
+  change the same stock no longer lose one of the changes.
+- A Data table upsert fails an item with no value for its match column. It used to merge
+  every such item into one row.
+- Re-running a Qdrant or Pinecone insert replaces the documents it wrote when they have
+  an id, including a numeric id or one a data loader keeps in the metadata. It used to
+  add copies under new ids.
+- A workflow exported with a node only KilasFlow has, such as the OpenAI-compatible Chat
+  Model, imports back as that node instead of a placeholder.
+- An n8n Filter with no conditions imports as one that passes every item, and runs.
 - In `make dev`, an endpoint's address on the Vite port answered the app's page instead of
   the endpoint.
 - After an AI Agent ran, the canvas marked every attached model, memory and tool as run

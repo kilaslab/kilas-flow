@@ -224,6 +224,31 @@ func TestInformationExtractorRepairsAnAnswerThatBreaksTheSchema(t *testing.T) {
 	if parsed, _ := output[0][0].JSON["output"].(map[string]any); parsed["fullName"] != "Budi" {
 		t.Fatalf("output = %#v, want the repaired object", output[0][0].JSON)
 	}
+
+	// An answer cut by the token limit is not repaired: a repair asks with
+	// the same limit and is cut again, three paid calls that ended in "not
+	// valid JSON". It fails at once, naming the limit to raise.
+	for _, reason := range []string{"length", "max_tokens"} {
+		cut := 0
+		truncating := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			cut++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"{\"fullName\":\"Bu"},"finish_reason":"` + reason + `"}]}`))
+		}))
+		limited := chainModelDescriptor(t, truncating.URL)
+		limited.JSON["$ai"].(map[string]any)["maxTokens"] = float64(20)
+		_, err = executor.Execute(context.Background(), ir, workflow.NodeInput{
+			"main":  {{JSON: map[string]any{}}},
+			"model": {limited},
+		}, engine.Request{Credentials: bearerResolver()})
+		truncating.Close()
+		if err == nil || !strings.Contains(err.Error(), "stopped at the token limit (maxTokens 20)") {
+			t.Errorf("%s: Execute() = %v, want the token limit named", reason, err)
+		}
+		if cut != 1 {
+			t.Errorf("%s: calls = %d, want one: a cut answer is not repaired with the same limit", reason, cut)
+		}
+	}
 }
 
 // TestInformationExtractorValidationNamesTheRow: an attribute list with no
@@ -479,8 +504,35 @@ func TestChainRetrievalQaAnswersFromTheItemsReferenceText(t *testing.T) {
 		t.Fatalf("Execute() = %v, want the misshapen context field named", err)
 	}
 	_, err = runChainKind(t, nodes.ChainRetrievalQaNodeType, nil, run.provider.URL, workflow.Item{JSON: map[string]any{}})
-	if err == nil || !strings.Contains(err.Error(), "question is empty") {
-		t.Fatalf("Execute() = %v, want the empty question named", err)
+	if err == nil || !strings.Contains(err.Error(), "question is empty") || !strings.Contains(err.Error(), "item 1") {
+		t.Fatalf("Execute() = %v, want the empty question named with its item", err)
+	}
+
+	// A question the author set that resolves to nothing is refused by name.
+	// It used to fall back to chatInput, so the model answered the previous
+	// chat turn and the run succeeded. Run one item at a time under
+	// continue-on-error, as here with the third, the item is named by its
+	// place in the whole input (Request.ItemOffset).
+	calls := len(*run.bodies)
+	_, err = runChainKindWith(t, nodes.ChainRetrievalQaNodeType, map[string]any{
+		"prompt": map[string]any{"mode": "expression", "value": "{{ $json.body.message }}"},
+	}, run.provider.URL, engine.Request{Credentials: bearerResolver(), ItemOffset: 2},
+		workflow.Item{JSON: map[string]any{"chatInput": "the previous turn", "body": map[string]any{}}})
+	if err == nil || !strings.Contains(err.Error(), "item 3: the question is empty: prompt is set but resolved to no text") {
+		t.Fatalf("Execute() = %v, want the set but empty prompt named, with the item's place in the whole input", err)
+	}
+	if len(*run.bodies) != calls {
+		t.Fatal("the model was asked with the chatInput fallback in place of the prompt the author set")
+	}
+
+	// A chatInput that is a number is the question, written out, as the Basic
+	// LLM Chain reads its field.
+	_, err = runChainKind(t, nodes.ChainRetrievalQaNodeType, nil, run.provider.URL, workflow.Item{JSON: map[string]any{"chatInput": float64(42)}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v, want a number chatInput read as the question", err)
+	}
+	if prompt := promptContents(t, (*run.bodies)[len(*run.bodies)-1])[1]["content"].(string); !strings.Contains(prompt, "42") {
+		t.Fatalf("prompt = %q, want the number sent as text", prompt)
 	}
 }
 

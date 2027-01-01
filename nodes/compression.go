@@ -153,7 +153,7 @@ func executeCompression(ctx context.Context, ir workflow.IRNode, input workflow.
 		}
 		built, err := compressItem(ctx, parameters, item, request.Binaries)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		out = append(out, built)
 	}

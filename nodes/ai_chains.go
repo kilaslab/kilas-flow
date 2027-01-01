@@ -188,17 +188,45 @@ func chainSystemPrompt(parameters map[string]any, fallback string) string {
 	return fallback
 }
 
-// chainInputText reads the text a prompt-bearing chain runs on: the parameter
-// when it resolves to something, else the item's chatInput field, which is
-// what n8n's own default expression reads.
-func chainInputText(resolved map[string]any, key string, item workflow.Item) string {
-	if text := strings.TrimSpace(textValue(resolved[key], "")); text != "" {
-		return text
+// chainInputText reads the text a prompt-bearing chain runs on for the item at
+// index, its place in the node's whole input (request.ItemOffset added): the parameter when the node's stored parameters set it, else the
+// item's chatInput field, which is what n8n's own default expression reads.
+//
+// Only an unset parameter falls back. A set one that resolves to nothing is
+// refused by name: falling back there sent the model whatever chatInput held
+// (the previous chat turn, say) in place of the field the author pointed at,
+// and the run succeeded with an answer about the wrong text. chatInput is read
+// the way the Basic LLM Chain reads its field (chainFieldText), so a number or
+// an object there is text too. subject is how the error names the text.
+func chainInputText(stored, resolved map[string]any, key, subject string, item workflow.Item, index int) (string, error) {
+	if chainParameterSet(stored[key]) {
+		if text := strings.TrimSpace(textValue(resolved[key], "")); text != "" {
+			return text, nil
+		}
+		return "", fmt.Errorf("item %d: %s is empty: %s is set but resolved to no text; check the expression and the field it reads", index+1, subject, key)
 	}
-	if text, isText := item.JSON[defaultChainInputField].(string); isText {
-		return strings.TrimSpace(text)
+	if text := strings.TrimSpace(chainFieldText(item.JSON[defaultChainInputField])); text != "" {
+		return text, nil
 	}
-	return ""
+	return "", fmt.Errorf("item %d: %s is empty; set %s or give the item a %s field", index+1, subject, key, defaultChainInputField)
+}
+
+// chainParameterSet reports whether a stored parameter holds something: a
+// non-blank text, an expression with a non-blank source, or any other value.
+// Nothing, a blank text and an empty expression are unset.
+func chainParameterSet(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return false
+	case string:
+		return strings.TrimSpace(typed) != ""
+	case map[string]any:
+		if expression.IsExpression(typed) {
+			source, _ := typed["value"].(string)
+			return strings.TrimSpace(source) != ""
+		}
+	}
+	return true
 }
 
 // fixedCollectionRows reads the rows of a fixed collection that stores them
@@ -422,9 +450,9 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 		if err != nil {
 			return nil, err
 		}
-		text := chainInputText(resolved, "text", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to extract from is empty; set text or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "text", "the text to extract from", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		var prompt strings.Builder
 		prompt.WriteString(ask)
@@ -763,9 +791,9 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 		if err != nil {
 			return nil, err
 		}
-		text := chainInputText(resolved, "inputText", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to classify is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "inputText", "the text to classify", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		messages := withFormatInstructions(
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, classifierSystemPrompt)}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
@@ -827,11 +855,13 @@ func chainSummarizationNode() node.Definition {
 		Subtitle:    "{{ $parameter.operationMode }}",
 		Inputs:      chainModelInputs(),
 		Outputs:     mainOutput(),
-		// WholeBatch: the together mode answers once for the whole batch, so
-		// the runner must not split this node into one-item calls even under a
-		// tolerated failure — each call would summarize one item and every
-		// downstream reader would see a different summary.
-		WholeBatch: true,
+		// Whole-batch in the together mode only: it answers once for the
+		// whole batch, so the runner must not split it into one-item calls
+		// even under a tolerated failure — each call would summarize one item
+		// and every downstream reader would see a different summary. The
+		// each-item mode answers per item, and split it lets one failed item
+		// fail alone rather than every item with it.
+		WholeBatchFor: chainSummarizationIsTogether,
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "operationMode", Label: "Operation mode", Kind: node.PropertyOptions, Required: true, Default: SummaryModeNode,
@@ -851,6 +881,12 @@ func chainSummarizationNode() node.Definition {
 		ExecutorID:     ChainSummarizationExecutorID,
 		Validate:       validateChainSummarization,
 	}
+}
+
+// chainSummarizationIsTogether reports whether version 1 of the summarization
+// chain runs in its together mode, which is its default.
+func chainSummarizationIsTogether(parameters map[string]any) bool {
+	return textValue(parameters["operationMode"], SummaryModeNode) != SummaryModePerItem
 }
 
 func validateChainSummarization(n workflow.Node) error {
@@ -898,9 +934,9 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		}
 		models = append(models, answering)
 		systems = append(systems, chainSystemPrompt(resolved, summarySystemPrompt))
-		text := chainInputText(resolved, "textToSummarize", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to summarize is empty; set textToSummarize or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "textToSummarize", "the text to summarize", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		texts = append(texts, text)
 	}
@@ -1075,9 +1111,9 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		if err != nil {
 			return nil, err
 		}
-		question := chainInputText(resolved, "prompt", item)
-		if question == "" {
-			return nil, fmt.Errorf("node %q: the question is empty; set prompt or give the item a %s field", ir.Name, defaultChainInputField)
+		question, err := chainInputText(ir.Parameters, resolved, "prompt", "the question", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		// reference is the reference text as the user turn carries it;
 		// filled is the same documents as a {context} slot receives them.
@@ -1303,9 +1339,9 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		text := chainInputText(resolved, "inputText", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to analyse is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "inputText", "the text to analyse", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		messages := withFormatInstructions(
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, sentimentSystemPrompt)}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},
