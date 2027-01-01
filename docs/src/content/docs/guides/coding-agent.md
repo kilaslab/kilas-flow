@@ -306,7 +306,9 @@ start which subscriptions it found.
 - **Disk and memory** have no limit of their own. Put the workspace on a volume with a
   quota, and give the container a memory limit, as the Compose file does.
 - **What it writes** can run later. A changed `package.json` or git hook runs when *you*
-  next use the folder outside KilasFlow, so look at `changedFiles` first.
+  next use the folder outside KilasFlow, so look at `changedFiles` first. It names a
+  repository's own settings and hooks, but nothing in `node_modules`, `.venv` or
+  `__pycache__`.
 
 An agent cannot open a terminal, has no `/dev/shm`, and cannot set extended attributes.
 In a container without user namespaces it has no System V shared memory, which
