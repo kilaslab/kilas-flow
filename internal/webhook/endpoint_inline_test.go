@@ -833,7 +833,7 @@ type awayBefore struct {
 	away atomic.Bool
 }
 
-func (store *awayBefore) VariablesFor(context.Context, repository.TenantScope) (map[string]any, error) {
+func (store *awayBefore) VariablesFor(context.Context, repository.TenantScope, bool) (map[string]any, error) {
 	if store.away.Load() {
 		return nil, errors.New("unexpected EOF")
 	}

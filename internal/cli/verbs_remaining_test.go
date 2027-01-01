@@ -295,6 +295,8 @@ func TestVariableUpdateKeepsWhatWasLeftOut(t *testing.T) {
 		{[]string{"--value", "bandung"}, `{"key":"REGION","value":"bandung"}`},
 		{[]string{"--value", ""}, `{"key":"REGION","value":""}`},
 		{[]string{"--key", "CITY"}, `{"key":"CITY","value":"jakarta"}`},
+		{[]string{"--staging-value", "test"}, `{"key":"REGION","value":"jakarta","stagingValue":"test"}`},
+		{[]string{"--value", "bandung", "--staging-value", ""}, `{"key":"REGION","value":"bandung","stagingValue":""}`},
 	} {
 		api := newRecordingAPI(map[string]http.HandlerFunc{
 			apiPrefix + "/variables": list, apiPrefix + "/variables/var_1": jsonBody(http.StatusOK, `{"id":"var_1"}`),

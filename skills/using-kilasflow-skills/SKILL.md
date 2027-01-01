@@ -232,8 +232,8 @@ kilasflow datastore files upload        upload-datastore-file                  s
 kilasflow datastore files download      download-datastore-file                read the file one row's file column holds (--out <path> saves it)
 kilasflow datastore files clear         clear-datastore-file [guarded]         empty one row's file column and delete the file (guarded)
 kilasflow variable list                 list-variables                         list the variables workflows read as $vars.KEY, with their values
-kilasflow variable create               create-variable [guarded]              add a variable (--value, guarded)
-kilasflow variable update               update-variable [guarded]              change a variable's value or key; what is left out stays (--value, --key, guarded)
+kilasflow variable create               create-variable [guarded]              add a variable (--value, --staging-value, guarded)
+kilasflow variable update               update-variable [guarded]              change a variable's values or key; what is left out stays (--value, --staging-value, --key, guarded)
 kilasflow variable delete               delete-variable [guarded]              remove a variable; a workflow that still reads it gets an empty value (guarded)
 kilasflow schedule list                 list-schedules                         list cron schedules (--limit, --cursor)
 kilasflow schedule preview              preview-schedule                       read a cron expression in plain words with its next run times, storing nothing (--cron)

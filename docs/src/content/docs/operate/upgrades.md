@@ -114,7 +114,7 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 74 but this build of kilasflow knows
+`database is at schema version 79 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -559,6 +559,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
 | `000074_workflow_staging` | Adds columns to `workflows`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` and `execution_plans` for the [staging side of an API](/concepts/api-endpoints/#staging). Everything you have stays production. |
+| `000079_variable_staging_value` | Adds a column to `variables`: the value read [on staging](/concepts/api-endpoints/#staging). |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

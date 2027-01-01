@@ -518,8 +518,8 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 		return Result{}, err
 	}
 	request := service.newRequest(record, version.document, []string{record.WorkflowID}, resumeURLs{}, nil)
-	if request.Vars, err = service.fast.variables.Get(runCtx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
-		return service.variablesFor(ctx, record.TenantID)
+	if request.Vars, err = service.fast.variables.Get(runCtx, rememberedVariables(record.TenantID, request.Execution.FromStaging), func(ctx context.Context) (map[string]any, error) {
+		return service.variablesFor(ctx, record.TenantID, request.Execution.FromStaging)
 	}); err != nil {
 		return Result{}, err
 	}

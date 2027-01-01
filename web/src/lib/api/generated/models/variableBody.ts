@@ -17,6 +17,11 @@ export interface VariableBody {
      */
   key: string;
   /**
+     * What a run on staging reads in its place, such as the address of a test server. Empty has staging read value. An update that leaves it out keeps it.
+     * @maxLength 4096
+     */
+  stagingValue?: string;
+  /**
      * Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential.
      * @maxLength 4096
      */

@@ -24,11 +24,14 @@ import (
 // secret: it is stored unencrypted and shown to anyone who can list it, so a
 // secret belongs in a credential.
 type Variable struct {
-	ID        string
-	Key       string
-	Value     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID    string
+	Key   string
+	Value string
+	// StagingValue is what a run on staging reads in its place. Empty is none:
+	// staging then reads Value.
+	StagingValue string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // VariableKeyMaxLength and VariableValueMaxLength bound one variable.
@@ -51,12 +54,13 @@ var ErrVariableInvalid = errors.New("variable is invalid")
 // VariableRepository is the persistence boundary for a tenant's variables.
 type VariableRepository interface {
 	ListVariables(ctx context.Context, tenant TenantScope) ([]Variable, error)
-	CreateVariable(ctx context.Context, tenant TenantScope, key, value string) (Variable, error)
-	UpdateVariable(ctx context.Context, tenant TenantScope, id, key, value string) (Variable, error)
+	CreateVariable(ctx context.Context, tenant TenantScope, key, value, stagingValue string) (Variable, error)
+	// UpdateVariable keeps the staging value when it is given none.
+	UpdateVariable(ctx context.Context, tenant TenantScope, id, key, value string, stagingValue *string) (Variable, error)
 	DeleteVariable(ctx context.Context, tenant TenantScope, id string) error
 	// VariablesFor returns the tenant's variables as the `$vars` map an
-	// execution reads.
-	VariablesFor(ctx context.Context, tenant TenantScope) (map[string]any, error)
+	// execution reads, on staging or not.
+	VariablesFor(ctx context.Context, tenant TenantScope, staging bool) (map[string]any, error)
 }
 
 // GORMVariableStore stores variables in the variables table (000033).
@@ -72,12 +76,14 @@ func NewVariableStore(db *gorm.DB) *GORMVariableStore {
 }
 
 type variableModel struct {
-	ID        string    `gorm:"primaryKey;size:64"`
-	TenantID  string    `gorm:"not null;size:64;uniqueIndex:uidx_variables_tenant_key,priority:1"`
-	Key       string    `gorm:"column:key;not null;size:64;uniqueIndex:uidx_variables_tenant_key,priority:2"`
-	Value     string    `gorm:"not null"`
-	CreatedAt time.Time `gorm:"not null"`
-	UpdatedAt time.Time `gorm:"not null"`
+	ID       string `gorm:"primaryKey;size:64"`
+	TenantID string `gorm:"not null;size:64;uniqueIndex:uidx_variables_tenant_key,priority:1"`
+	Key      string `gorm:"column:key;not null;size:64;uniqueIndex:uidx_variables_tenant_key,priority:2"`
+	Value    string `gorm:"not null"`
+	// StagingValue came with 000079.
+	StagingValue string    `gorm:"not null;default:''"`
+	CreatedAt    time.Time `gorm:"not null"`
+	UpdatedAt    time.Time `gorm:"not null"`
 }
 
 func (variableModel) TableName(namer schema.Namer) string {
@@ -86,7 +92,7 @@ func (variableModel) TableName(namer schema.Namer) string {
 
 func variableFromModel(model variableModel) Variable {
 	return Variable{
-		ID: model.ID, Key: model.Key, Value: model.Value,
+		ID: model.ID, Key: model.Key, Value: model.Value, StagingValue: model.StagingValue,
 		CreatedAt: model.CreatedAt, UpdatedAt: model.UpdatedAt,
 	}
 }
@@ -96,7 +102,7 @@ func variableFromModel(model variableModel) Variable {
 //
 // Each refusal names the field it is about ("key", "value") and starts with
 // that field's label, so the settings form can put it under the right input.
-func ValidateVariable(key, value string) error {
+func ValidateVariable(key, value, stagingValue string) error {
 	switch {
 	case key == "":
 		return invalidVariable("key", "Key is required.")
@@ -108,6 +114,10 @@ func ValidateVariable(key, value string) error {
 		return invalidVariable("value", "Value is not valid UTF-8 text.")
 	case len(value) > VariableValueMaxLength:
 		return invalidVariable("value", "Value is longer than %d bytes.", VariableValueMaxLength)
+	case !utf8.ValidString(stagingValue):
+		return invalidVariable("stagingValue", "Staging value is not valid UTF-8 text.")
+	case len(stagingValue) > VariableValueMaxLength:
+		return invalidVariable("stagingValue", "Staging value is longer than %d bytes.", VariableValueMaxLength)
 	}
 	return nil
 }
@@ -138,12 +148,12 @@ func (store *GORMVariableStore) ListVariables(ctx context.Context, tenant Tenant
 
 // CreateVariable stores a new variable. A key the tenant already has is
 // ErrAlreadyExists.
-func (store *GORMVariableStore) CreateVariable(ctx context.Context, tenant TenantScope, key, value string) (Variable, error) {
+func (store *GORMVariableStore) CreateVariable(ctx context.Context, tenant TenantScope, key, value, stagingValue string) (Variable, error) {
 	if err := tenant.validate(); err != nil {
 		return Variable{}, err
 	}
 	key = strings.TrimSpace(key)
-	if err := ValidateVariable(key, value); err != nil {
+	if err := ValidateVariable(key, value, stagingValue); err != nil {
 		return Variable{}, err
 	}
 	id, err := workflow.NewID("var")
@@ -151,7 +161,7 @@ func (store *GORMVariableStore) CreateVariable(ctx context.Context, tenant Tenan
 		return Variable{}, err
 	}
 	now := time.Now().UTC()
-	model := variableModel{ID: id, TenantID: tenant.ID, Key: key, Value: value, CreatedAt: now, UpdatedAt: now}
+	model := variableModel{ID: id, TenantID: tenant.ID, Key: key, Value: value, StagingValue: stagingValue, CreatedAt: now, UpdatedAt: now}
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var count int64
 		if err := tx.Model(&variableModel{}).Where("tenant_id = ?", tenant.ID).Count(&count).Error; err != nil {
@@ -177,12 +187,16 @@ func (store *GORMVariableStore) CreateVariable(ctx context.Context, tenant Tenan
 // UpdateVariable replaces a variable's key and value. Renaming onto a key the
 // tenant already has is ErrAlreadyExists; an id the tenant does not own is
 // ErrNotFound.
-func (store *GORMVariableStore) UpdateVariable(ctx context.Context, tenant TenantScope, id, key, value string) (Variable, error) {
+func (store *GORMVariableStore) UpdateVariable(ctx context.Context, tenant TenantScope, id, key, value string, stagingValue *string) (Variable, error) {
 	if err := tenant.validate(); err != nil {
 		return Variable{}, err
 	}
 	key = strings.TrimSpace(key)
-	if err := ValidateVariable(key, value); err != nil {
+	staging := ""
+	if stagingValue != nil {
+		staging = *stagingValue
+	}
+	if err := ValidateVariable(key, value, staging); err != nil {
 		return Variable{}, err
 	}
 	var model variableModel
@@ -191,6 +205,9 @@ func (store *GORMVariableStore) UpdateVariable(ctx context.Context, tenant Tenan
 	}
 	model.Key = key
 	model.Value = value
+	if stagingValue != nil {
+		model.StagingValue = *stagingValue
+	}
 	model.UpdatedAt = time.Now().UTC()
 	if err := store.db.WithContext(ctx).Save(&model).Error; err != nil {
 		if isDuplicateVariable(err) {
@@ -217,8 +234,9 @@ func (store *GORMVariableStore) DeleteVariable(ctx context.Context, tenant Tenan
 }
 
 // VariablesFor returns the tenant's variables keyed by name, values as
-// strings: what `$vars` holds for one execution.
-func (store *GORMVariableStore) VariablesFor(ctx context.Context, tenant TenantScope) (map[string]any, error) {
+// strings: what `$vars` holds for one execution. On staging a variable that has
+// a staging value gives that one.
+func (store *GORMVariableStore) VariablesFor(ctx context.Context, tenant TenantScope, staging bool) (map[string]any, error) {
 	variables, err := store.ListVariables(ctx, tenant)
 	if err != nil {
 		return nil, err
@@ -226,6 +244,9 @@ func (store *GORMVariableStore) VariablesFor(ctx context.Context, tenant TenantS
 	values := make(map[string]any, len(variables))
 	for _, variable := range variables {
 		values[variable.Key] = variable.Value
+		if staging && variable.StagingValue != "" {
+			values[variable.Key] = variable.StagingValue
+		}
 	}
 	return values, nil
 }

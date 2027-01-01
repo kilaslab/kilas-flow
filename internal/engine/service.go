@@ -2229,7 +2229,7 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 // readFor has the request carry what is read of the database before the first step.
 func (service *Service) readFor(ctx context.Context, record execution.Record, document workflow.Document, request *Request) error {
 	return service.beforeSteps(ctx, record, func() (err error) {
-		if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+		if request.Vars, err = service.variablesFor(ctx, record.TenantID, request.Execution.FromStaging); err != nil {
 			return err
 		}
 		// A partial run that suspended resumes as the same partial run: the graph
