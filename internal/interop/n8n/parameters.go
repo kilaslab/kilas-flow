@@ -5952,6 +5952,9 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
+	if readsSpreadsheet && !readsCSV {
+		extractDatesToKilas(converted)
+	}
 	// n8n defaults a missing operation to its CSV reader; fmt.Sprint of an
 	// absent key prints "<nil>", so presence is checked before the text form.
 	raw, present := converted["operation"]
@@ -6017,6 +6020,15 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
+// extractDatesToKilas sets how an imported step writes a workbook's dates. n8n
+// gives them as the sheet shows them, such as 2/1/26, and as numbers only with
+// RAW Data. The sheet's own way is not read here, so they come as 2026-02-01.
+func extractDatesToKilas(converted map[string]any) {
+	if converted["rawData"] != true {
+		converted["dates"] = nodes.ExtractDatesISO
+	}
+}
+
 // extractFromFileToN8N writes the delimiter and RAW Data back among n8n's
 // options.
 func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -6034,6 +6046,8 @@ func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		// Spelled as n8n spells it.
 		written["operation"] = "binaryToPropery"
 	}
+	// n8n has no such setting: it writes a date the way the sheet shows it.
+	delete(written, "dates")
 	lifted := map[string]any{}
 	if rawData, present := written["rawData"]; present {
 		delete(written, "rawData")

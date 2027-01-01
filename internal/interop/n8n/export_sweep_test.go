@@ -241,7 +241,7 @@ var changesNothing = map[string][]string{
 	// n8n's forms always read their answers so.
 	"kilasflow.form": {"options.typedAnswers"}, "kilasflow.formTrigger": {"typedAnswers"}, "kilasflow.wait": {"typedAnswers"},
 	// The other choice is what n8n's node does, and what an import is set to.
-	"kilasflow.notion": {"propertyValues"}, "kilasflow.postgresTool": {"jsonColumns"},
+	"kilasflow.notion": {"propertyValues"}, "kilasflow.extractFromFile": {"dates"}, "kilasflow.postgresTool": {"jsonColumns"},
 	"kilasflow.rssFeedRead": {"entryText"}, "kilasflow.rssFeedReadTool": {"entryText"}, "kilasflow.rssFeedReadTrigger": {"entryText"},
 }
 

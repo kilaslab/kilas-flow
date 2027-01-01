@@ -180,6 +180,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case nodes.PostgresNodeType + " jsonColumns", "kilasflow.postgresTool jsonColumns", "kilasflow.mysql jsonColumns":
 		// n8n's node has one way, and the setting of an import is that one.
 		return text(field) == nodes.SQLJSONColumnsValues
+	case ExtractFromFileNodeType + " dates":
+		// What an import is set to, as the nearest to n8n's way.
+		return text(field) == nodes.ExtractDatesISO
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":
