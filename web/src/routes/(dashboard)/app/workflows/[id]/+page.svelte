@@ -274,6 +274,12 @@
 	let leaveSaving = $state(false);
 	/** Lets the navigation this page starts itself past the guard. Not state: nothing renders from it. */
 	let leaving = false;
+	/**
+	 * Autosave waits while the leave dialog asks, and while the page leaves:
+	 * "Leave without saving" must not find its edits saved behind its back.
+	 */
+	let leaveStarted = $state(false);
+	const autosaveOn = $derived(leaveTarget === null && !leaveStarted);
 	let editor = $state<ReturnType<typeof WorkflowEditorComponent>>();
 
 	/**
@@ -309,12 +315,14 @@
 	async function leave() {
 		const target = leaveTarget;
 		if (!target) return;
+		leaveStarted = true;
 		leaveTarget = null;
 		leaving = true;
 		try {
 			await goto(`${target.pathname}${target.search}${target.hash}`);
 		} finally {
 			leaving = false;
+			leaveStarted = false;
 		}
 	}
 
@@ -753,6 +761,7 @@
 				onDirtyChange={(value) => (editorDirty = value)}
 				onReloadConflict={() => void reloadTheirs()}
 				onOverwriteConflict={(draft) => void overwriteTheirs(draft)}
+				autosave={autosaveOn}
 				onSave={save}
 				onSaveConfirmed={() => toast.success(m.workflows_saved_toast())}
 				onRun={run}
