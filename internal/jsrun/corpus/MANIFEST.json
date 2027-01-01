@@ -3,18 +3,13 @@
   "source": {
     "api": "https://api.n8n.io/api/templates",
     "ranking": "search?sort=views:desc",
-    "rankedAt": "2026-12-15",
+    "rankedAt": "2027-01-01",
     "ranked": 500,
     "missing": [],
     "pythonCodeNodes": 5,
     "licence": "template authors' own work, published on n8n.io \u2014 never committed"
   },
   "templates": [
-    {
-      "template": 1,
-      "sha256": "905decfe40cabf3b7fe9e80cbc09f92ba528466fe34299947f5d8ad30db5c4b1",
-      "codeNodes": 1
-    },
     {
       "template": 154,
       "sha256": "50e60d1d0087af89810569a6af373955dcd9856dc46e717fe790249dd7d7246a",
@@ -592,7 +587,7 @@
     },
     {
       "template": 3617,
-      "sha256": "cb539c995b383359cce83fa4c69739f4c30a6fc70dc6f47ccb4996ef13a332e5",
+      "sha256": "471095416317c9480d07b13d17b7f7e0970099e5bb7f1a6a9504aa44c1b9eafd",
       "codeNodes": 7
     },
     {
