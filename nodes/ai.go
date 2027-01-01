@@ -4292,7 +4292,7 @@ func (executor *AgentExecutor) datastoreToolFrom(ir workflow.IRNode, descriptor 
 		datastoreID:   datastoreID,
 		datastoreName: textValue(descriptor["datastoreName"], ""),
 		columns:       columns,
-		store:         executor.datastore,
+		store:         stagedDatastoreStore(executor.datastore, request.Execution.Staging),
 		operation:     operation,
 		parameters:    parameters,
 		request:       request,

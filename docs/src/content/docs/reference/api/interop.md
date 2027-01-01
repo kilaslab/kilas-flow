@@ -76,6 +76,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import" \
         "pinData": {},
         "schemaVersion": 0,
         "settings": {},
+        "staging": {},
         "tags": [
           "string"
         ]
@@ -101,6 +102,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import" \
         "pinData": {},
         "schemaVersion": 0,
         "settings": {},
+        "staging": {},
         "tags": [
           "string"
         ]

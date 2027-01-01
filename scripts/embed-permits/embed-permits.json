@@ -3467,6 +3467,59 @@
         }
       }
     },
+    "get-workflow-staging": {
+      "method": "GET",
+      "path": "/api/v1/workflows/{id}/staging",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "get-workflow-version": {
       "method": "GET",
       "path": "/api/v1/workflows/{id}/versions/{versionId}",
@@ -5219,6 +5272,59 @@
         }
       }
     },
+    "promote-workflow-staging": {
+      "method": "POST",
+      "path": "/api/v1/workflows/{id}/staging/promote",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "publish-event": {
       "method": "POST",
       "path": "/api/v1/events",
@@ -5641,6 +5747,59 @@
         }
       }
     },
+    "rollback-workflow": {
+      "method": "POST",
+      "path": "/api/v1/workflows/{id}/rollback",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "run-workflow": {
       "method": "POST",
       "path": "/api/v1/workflows/{id}/run",
@@ -5959,6 +6118,59 @@
         }
       }
     },
+    "stage-workflow": {
+      "method": "PUT",
+      "path": "/api/v1/workflows/{id}/staging",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "start-credential-oauth": {
       "method": "POST",
       "path": "/api/v1/credentials/{id}/oauth/start",
@@ -6147,6 +6359,59 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
+    "unstage-workflow": {
+      "method": "DELETE",
+      "path": "/api/v1/workflows/{id}/staging",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use staging."
         }
       },
       "workspace": {

@@ -19,6 +19,7 @@ export * from './nodes/nodes';
 export * from './notifications/notifications';
 export * from './overview/overview';
 export * from './schedules/schedules';
+export * from './staging/staging';
 export * from './system/system';
 export * from './tools/tools';
 export * from './usage/usage';

@@ -110,6 +110,10 @@ type Record struct {
 	// $execution.test reads true, so a host API can answer without acting.
 	// A sub-workflow or error workflow a test run starts is a test run too.
 	Test bool `json:"test,omitempty"`
+	// FromStaging is true for a run that a run on staging started, at any depth:
+	// a sub-workflow or an error workflow has a side of its own only where it
+	// names something the whole workspace shares, such as an event channel.
+	FromStaging bool `json:"-"`
 	// Recovered is set only on the record a claim hands its worker, and only
 	// when that claim took the run over from a worker whose lease expired. It
 	// is a fact about one claim, not about the run, so it is never stored or

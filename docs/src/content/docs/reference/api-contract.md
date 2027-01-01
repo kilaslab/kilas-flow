@@ -118,7 +118,7 @@ folder session's folder. [Embed sessions](/guides/embed-sessions/) has the rest.
 ## Operations
 
 <!-- generated:api-operations -->
-The document a server serves holds 130 operations, all under `/api/v1`.
+The document a server serves holds 135 operations, all under `/api/v1`.
 <!-- /generated:api-operations -->
 
 These are the operations around workflows. The [reference](/reference/api/) has all of them, with [data
@@ -147,6 +147,11 @@ tables](/reference/api/datastores/) and [tenants](/reference/api/tenants/). Path
 | POST | `/workflows/{id}/versions/{versionId}/publish` | `publish-workflow-version` |
 | POST | `/workflows/{id}/versions/{versionId}/restore` | `restore-workflow-version` |
 | GET | `/workflows/{id}/publish-events` | `list-workflow-publish-events` |
+| GET | `/workflows/{id}/staging` | `get-workflow-staging` |
+| PUT | `/workflows/{id}/staging` | `stage-workflow` |
+| DELETE | `/workflows/{id}/staging` | `unstage-workflow` |
+| POST | `/workflows/{id}/staging/promote` | `promote-workflow-staging` |
+| POST | `/workflows/{id}/rollback` | `rollback-workflow` |
 
 ### Executions
 

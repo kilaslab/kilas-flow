@@ -326,6 +326,22 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "publish-workflow-version", args: []string{"wf_1", "wfv_1"},
 			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/versions/wfv_1/publish",
 		},
+		"workflow staging set": {
+			operation: "stage-workflow", args: []string{"wf_1", "--credential", "cred_1=cred_2"},
+			method: http.MethodPut, path: apiPrefix + "/workflows/wf_1/staging",
+		},
+		"workflow staging stop": {
+			operation: "unstage-workflow", args: []string{"wf_1"},
+			method: http.MethodDelete, path: apiPrefix + "/workflows/wf_1/staging",
+		},
+		"workflow staging promote": {
+			operation: "promote-workflow-staging", args: []string{"wf_1"},
+			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/staging/promote",
+		},
+		"workflow rollback": {
+			operation: "rollback-workflow", args: []string{"wf_1"},
+			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/rollback",
+		},
 		"datastore rows delete": {
 			operation: "delete-datastore-rows", args: []string{"ds_1", "--where", "id=1"},
 			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/rows",

@@ -20,6 +20,9 @@ import (
 // executeKilasFlow runs the operation once for each item, with that item's
 // parameters resolved, against the workspace the runtime bound to this run.
 func executeKilasFlow(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if !request.Execution.Staging.Allows(workflow.StagingSharesWorkspace) {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, &workflow.StagingRefusal{Kind: workflow.StagingShared, ID: "the workspace it runs in"})
+	}
 	if request.Workspace == nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, engine.ErrWorkspaceUnavailable)
 	}

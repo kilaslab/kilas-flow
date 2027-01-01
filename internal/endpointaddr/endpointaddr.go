@@ -5,9 +5,11 @@
 // which serves the default workspace at its root: https://api.example.com/v1/…
 // with no handle. And each workspace may name a host of its own, such as
 // api.acme.com, which serves that workspace at its root the same way. The
-// router, the management API, the editor and the OpenAPI documents all ask
-// this one value, so none of them can name an address the router does not
-// answer.
+// staging side of a workspace has a handle of its own and stays under
+// /endpoints on every host, so no path of a production endpoint leads to it,
+// and a staging address never falls through to production. The router, the
+// management API, the editor and the OpenAPI documents all ask this one value,
+// so none of them can name an address the router does not answer.
 package endpointaddr
 
 import (
@@ -82,6 +84,17 @@ func (address Address) Base(ctx context.Context, tenantID, handle string) string
 		return address.base
 	}
 	return Prefix + "/" + strings.ToLower(handle)
+}
+
+// StagingBase is where the workspace's staging endpoints start. It is the same
+// path on the instance and on every host that serves the workspace, and names
+// the host Base names.
+func (address Address) StagingBase(ctx context.Context, tenantID, stagingHandle string) string {
+	path := Prefix + "/" + strings.ToLower(stagingHandle)
+	if base := address.Base(ctx, tenantID, ""); base != Prefix+"/" {
+		return base + path
+	}
+	return path
 }
 
 // Origin is where a workspace host is reached: scheme://host[:port].
