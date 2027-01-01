@@ -102,8 +102,8 @@ func httpPageProperties() []node.PropertyDefinition {
 		{
 			Key: "pageParameters", Label: "Parameters of each page", Kind: node.PropertyFixedCollection, Required: true,
 			TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add parameter"},
-			Description: "What changes from page to page. $pageCount is 0 in the first request, so {{ $pageCount + 1 }} asks for page 1 first. " +
-				"A value that comes to nothing is left out, as {{ $response.body.next_cursor }} is in the first request.",
+			Description: "What changes from page to page. $pageCount is 0 in the first request, so an expression with $pageCount + 1 asks for page 1 first. " +
+				"A value that comes to nothing is left out, as $response.body.next_cursor is in the first request.",
 			VisibleWhen: when("pagination", HTTPPagesByParameter),
 			Groups: []node.PropertyGroup{{
 				Key: HTTPPageParameterGroup, Label: "Parameter",
@@ -121,7 +121,7 @@ func httpPageProperties() []node.PropertyDefinition {
 		},
 		{
 			Key: "nextPageUrl", Label: "Address of the next page", Kind: node.PropertyString, Required: true,
-			Description: "An expression that reads the address from the last answer, such as {{ $response.body.next }}. The step ends when it comes to nothing. " +
+			Description: "An expression that reads the address from the last answer, such as $response.body.next. The step ends when it comes to nothing. " +
 				"An address without a host belongs to the last one. Query parameters of this step that the address does not have are added to it.",
 			VisibleWhen: when("pagination", HTTPPagesByNextURL),
 		},
@@ -144,7 +144,7 @@ func httpPageProperties() []node.PropertyDefinition {
 		},
 		{
 			Key: "pagesDoneExpression", Label: "Done when this is true", Kind: node.PropertyString, Required: true,
-			Description:    "An expression that is worked out after each page, such as {{ !$response.body.has_more }} or {{ $response.body.items.length === 0 }}.",
+			Description:    "An expression that is worked out after each page, such as !$response.body.has_more or $response.body.items.length === 0.",
 			DisplayOptions: done(HTTPPagesDoneExpression),
 		},
 		{
@@ -219,10 +219,14 @@ func ValidateHTTPPages(parameters map[string]any) error {
 		return readsTheAnswer(parameters, "pagesDoneExpression", "{{ !$response.body.has_more }}")
 	default:
 		if !expression.IsExpression(parameters["pagesDoneWhen"]) {
-			return fmt.Errorf("pagesDoneWhen %q is not supported; use %s, %s or %s", done, HTTPPagesDoneEmpty, HTTPPagesDoneCodes, HTTPPagesDoneExpression)
+			return noSuchEnd(done)
 		}
 	}
 	return nil
+}
+
+func noSuchEnd(done string) error {
+	return fmt.Errorf("pagesDoneWhen %q is not supported; use %s, %s or %s", done, HTTPPagesDoneEmpty, HTTPPagesDoneCodes, HTTPPagesDoneExpression)
 }
 
 // readsTheAnswer refuses a fixed text for what has to change with each answer.
@@ -409,7 +413,9 @@ func (executor *HTTPExecutor) pages(ctx context.Context, ir workflow.IRNode, mod
 		}
 		doneWhen := textValue(done, HTTPPagesDoneEmpty)
 		page.endsEmpty, page.doneCodes = doneWhen == HTTPPagesDoneEmpty, nil
-		if doneWhen == HTTPPagesDoneCodes {
+		switch doneWhen {
+		case HTTPPagesDoneEmpty, HTTPPagesDoneExpression:
+		case HTTPPagesDoneCodes:
 			codes, err := read("pagesDoneStatusCodes")
 			if err != nil {
 				return nil, err
@@ -417,6 +423,8 @@ func (executor *HTTPExecutor) pages(ctx context.Context, ir workflow.IRNode, mod
 			if page.doneCodes, err = httpStatusCodes(codes); err != nil {
 				return nil, err
 			}
+		default:
+			return nil, noSuchEnd(doneWhen)
 		}
 		parameters := resolved
 		if mode == HTTPPagesByParameter {
@@ -466,7 +474,7 @@ func (executor *HTTPExecutor) pages(ctx context.Context, ir workflow.IRNode, mod
 			return results, nil
 		}
 		if state.Count >= HTTPMaxPages {
-			return nil, fmt.Errorf("there are more than %d pages, the most one item gets. Ask the service for larger pages, or set \"Maximum pages\" to stop earlier", HTTPMaxPages)
+			return nil, fmt.Errorf("%d pages came, the most one item gets, and none was the last. Ask the service for larger pages, or set \"Maximum pages\" to stop earlier", HTTPMaxPages)
 		}
 		if answer.sum != last {
 			same = 0

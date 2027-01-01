@@ -332,9 +332,9 @@ func TestHTTPPagesStopAtTheMost(t *testing.T) {
 	}{
 		"what the step says": {3.0, 3, ""},
 		"nothing said":       {nil, nodes.HTTPDefaultPages, ""},
-		"all of them":        {0.0, nodes.HTTPMaxPages, "more than 1000 pages"},
-		"above the limit":    {5000.0, nodes.HTTPMaxPages, "more than 1000 pages"},
-		"read of the answer": {expr("{{ $response.body[0].id + 1 }}"), nodes.HTTPMaxPages, "more than 1000 pages"},
+		"all of them":        {0.0, nodes.HTTPMaxPages, "1000 pages came"},
+		"above the limit":    {5000.0, nodes.HTTPMaxPages, "1000 pages came"},
+		"read of the answer": {expr("{{ $response.body[0].id + 1 }}"), nodes.HTTPMaxPages, "1000 pages came"},
 		"no number":          {expr("{{ $json.most }}"), 1, `"Maximum pages" must be a number`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -549,6 +549,7 @@ func TestHTTPPagesCompilerValidation(t *testing.T) {
 		"a fixed end":              {map[string]any{"pagesDoneWhen": "expression", "pagesDoneExpression": "$response.body.done"}, "has to be an expression"},
 		"codes that are none":      {map[string]any{"pagesDoneWhen": "statusCodes", "pagesDoneStatusCodes": "404;410"}, `"404;410"`},
 		"no codes":                 {map[string]any{"pagesDoneWhen": "statusCodes"}, "pagesDoneStatusCodes is required"},
+		"an unknown end":           {map[string]any{"pagesDoneWhen": "never"}, `"never" is not supported`},
 		"codes from an expression": {map[string]any{"pagesDoneWhen": "statusCodes", "pagesDoneStatusCodes": expr("{{ $json.codes }}")}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
