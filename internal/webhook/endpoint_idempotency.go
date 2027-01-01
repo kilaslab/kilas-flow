@@ -123,7 +123,13 @@ func (handler *Handler) idempotentRequest(w http.ResponseWriter, r *http.Request
 		codedProblem(w, http.StatusUnprocessableEntity, idempotencyInvalidCode, "Idempotency-Key must be 1-255 printable ASCII characters.")
 		return nil, false
 	}
-	named := digest(binding.TenantID, binding.Method, binding.Endpoint.Key, idempotencyCaller(r, binding), key)
+	route := binding.Endpoint.Key
+	if binding.Staging {
+		// The same key on staging is another request. Production's digest stays
+		// what it was, or a retry across an upgrade would run twice.
+		route = "staging\n" + route
+	}
+	named := digest(binding.TenantID, binding.Method, route, idempotencyCaller(r, binding), key)
 	request := &idempotentRequest{key: named, request: digest(named, requestText(r, delivery))}
 	if cookies := r.Header.Values("Cookie"); len(cookies) > 0 && unauthenticated(binding) {
 		request.cookies = digest(named, strings.Join(cookies, "; "))

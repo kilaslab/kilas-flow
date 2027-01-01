@@ -61,6 +61,13 @@ var fieldByAnotherName = map[string]string{
 	"run-workflow.destinationNodeId":             "--destination-node",
 	"run-workflow.triggerNodeId":                 "--trigger",
 	"run-workflow.workflowVersionId":             "--revision",
+	"stage-workflow.versionId":                   "--revision",
+	"stage-workflow.credentials":                 "--credential",
+	"stage-workflow.dataTables":                  "--data-table",
+	"stage-workflow.workflows":                   "--workflow",
+	"stage-workflow.collections":                 "--collection",
+	"promote-workflow-staging.versionId":         "--revision",
+	"rollback-workflow.versionId":                "--revision",
 }
 
 // bodyIsTheFile are the operations whose whole body is the document --file
@@ -77,6 +84,7 @@ var fieldsWithoutAFlag = map[string]string{
 	"get-execution-binary.download":         "tells a browser to save the file instead of showing it",
 	"load-node-property-options.workflowId": "confines an embed session, which is not what the CLI signs in with",
 	"load-node-property-schema.workflowId":  "confines an embed session, which is not what the CLI signs in with",
+	"set-endpoint-host.host":                "the verb's argument: `endpoint host set <host>`",
 	"update-schedule.workflowId":            "the verb reads the schedule and sends its workflow back: a schedule keeps it",
 	"update-schedule.nodeId":                "the verb reads the schedule and sends its node back: a schedule keeps it",
 }

@@ -933,8 +933,11 @@ func run(args []string) error {
 	// Each workspace may also name a host of its own, read with every request
 	// that may be sent to one and kept a moment; a change this process makes
 	// is seen by its next request.
-	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).
-		WithHosts(endpointaddr.NewHosts(workflows, &configurationChanges), cfg.Server.PublicURL)
+	var workspaceHosts *endpointaddr.Hosts
+	if cfg.Endpoints.WorkspaceHosts {
+		workspaceHosts = endpointaddr.NewHosts(workflows, hostExempt(cfg), &configurationChanges)
+	}
+	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).WithHosts(workspaceHosts, cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
 		ratelimit.BucketRun:     cfg.RateLimit.RunPerMinute,
 		ratelimit.BucketWebhook: cfg.RateLimit.WebhookPerMinute,
@@ -1408,6 +1411,8 @@ func run(args []string) error {
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
 		EndpointAddress: endpointAddress,
+		HomeTenant:      homeTenant(cfg.Auth),
+		HostExempt:      hostExempt(cfg),
 		Credentials:     credentialsRepo,
 		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {

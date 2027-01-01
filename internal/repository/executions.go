@@ -112,9 +112,13 @@ type nodeRunKey struct {
 // ExecutionFilter narrows an execution history listing. The zero value lists
 // the newest executions across every workflow in the tenant.
 type ExecutionFilter struct {
+	// WorkflowID lists the runs of one workflow, on both its sides.
 	WorkflowID string
-	Statuses   []execution.Status
-	Trigger    execution.Trigger
+	// Environment keeps the runs of one side: EnvironmentProduction or
+	// EnvironmentStaging. Empty keeps both.
+	Environment string
+	Statuses    []execution.Status
+	Trigger     execution.Trigger
 	// StartedAfter and StartedBefore bound the listing by when a run started:
 	// at or after the first, strictly before the second. A zero time leaves
 	// that side open.
@@ -304,6 +308,7 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	// A retry of a test run is a test run too, whichever revision it runs:
 	// it repeats the trial, it does not promote it to real traffic.
 	run.Test = options.Test || plan != nil && plan.Test
+	run.FromStaging = plan != nil && plan.FromStaging
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
 
@@ -349,6 +354,10 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	}
 	if workflowID == "" {
 		return execution.Record{}, fmt.Errorf("workflow ID is required")
+	}
+	if _, staging := workflow.ProductionID(workflowID); staging && run.retryOfExecution == "" {
+		// Staging answers requests and nothing else starts it.
+		return execution.Record{}, fmt.Errorf("%w: workflow", ErrNotFound)
 	}
 	if catalog == nil {
 		return execution.Record{}, fmt.Errorf("workflow catalog is required for manual run")
@@ -777,7 +786,16 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 
 	query := store.db.WithContext(ctx).Model(&executionModel{}).Where("tenant_id = ?", tenant.ID)
 	if filter.WorkflowID != "" {
-		query = query.Where("workflow_id = ?", filter.WorkflowID)
+		switch filter.Environment {
+		case EnvironmentProduction:
+			query = query.Where("workflow_id = ?", filter.WorkflowID)
+		case EnvironmentStaging:
+			query = query.Where("workflow_id = ?", workflow.StagingID(filter.WorkflowID))
+		default:
+			query = query.Where("workflow_id IN ?", []string{filter.WorkflowID, workflow.StagingID(filter.WorkflowID)})
+		}
+	} else if filter.Environment != "" {
+		query = query.Where(requestsOf(filter.Environment == EnvironmentStaging))
 	}
 	if len(filter.Statuses) > 0 {
 		statuses := make([]string, 0, len(filter.Statuses))
@@ -2343,6 +2361,8 @@ type ChildExecution struct {
 	// Test carries the parent's test mark onto the child, recorded on the
 	// child's plan so its own page and API read it too.
 	Test bool
+	// FromStaging is recorded there too: the call came from a run on staging.
+	FromStaging bool
 	// Queued leaves the run to whichever worker claims it instead of the
 	// caller. It is then a run of its own, with no parent: it takes one of the
 	// tenant's slots, may wait, and outlives its caller. Who asked for it is
@@ -2424,10 +2444,10 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if err := tx.Create(&model).Error; err != nil {
 			return err
 		}
-		if !call.Test {
+		if !call.Test && !call.FromStaging {
 			return nil
 		}
-		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: true}).Error
+		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: call.Test, FromStaging: call.FromStaging}).Error
 	})
 	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return executionFromModel(model), document, nil
@@ -2450,7 +2470,7 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		store.wakes.executionQueued(store.db, tenant.ID, model.ID)
 	}
 	record := executionFromModel(model)
-	record.Test = call.Test
+	record.Test, record.FromStaging = call.Test, call.FromStaging
 	return record, document, nil
 }
 
@@ -2494,7 +2514,7 @@ func activeCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (
 	// another tenant simply does not exist here, so a call naming one is
 	// refused as "not found" rather than reaching across.
 	var parent workflowModel
-	if err := tx.Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
+	if err := ofProduction(tx).Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
 		return workflow.Version{}, mapNotFound(err, "active workflow")
 	}
 	if parent.ActiveVersionID == nil {
@@ -2513,7 +2533,7 @@ func activeCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (
 // in activeCallableVersion.
 func latestCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (workflow.Version, error) {
 	var parent workflowModel
-	if err := tx.Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&parent).Error; err != nil {
+	if err := ofProduction(tx).Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&parent).Error; err != nil {
 		return workflow.Version{}, mapNotFound(err, "workflow")
 	}
 	var versionModel workflowVersionModel

@@ -37,6 +37,7 @@
 	} from '#lib/dashboard/cursor-page.js';
 	import {
 		EXECUTION_STATUSES,
+		type ExecutionEnvironmentFilter,
 		type ExecutionStatusFilter,
 		HEAD_POLL_INTERVAL_MS,
 		buildExecutionSearch,
@@ -129,7 +130,8 @@
 	let customData = $state(parseExecutionFilters(route.url.search).customData);
 	let customDataText = $state(parseExecutionFilters(route.url.search).customData);
 	const customDataProblem = $derived(customDataConditionProblem(normalizeCustomDataCondition(customDataText)));
-	const filters = $derived<ExecutionFilters>({ status, workflowId: workflowID, from, to, customData });
+	let environment = $state(parseExecutionFilters(route.url.search).environment);
+	const filters = $derived<ExecutionFilters>({ status, workflowId: workflowID, from, to, customData, environment });
 	// A range that ends before it begins is said under the field and not sent:
 	// the API would refuse it, and the list would trade its rows for an error.
 	const rangeBackwards = $derived(isBackwardsDateRange({ from, to }));
@@ -188,6 +190,18 @@
 		{ value: '', label: m.executions_all_statuses() },
 		...EXECUTION_STATUSES.map((option) => ({ value: option, label: statusLabel(option) }))
 	]);
+	const environmentOptions = $derived<OptionSelectOption<ExecutionEnvironmentFilter>[]>([
+		{ value: '', label: m.executions_environment_both() },
+		{ value: 'production', label: m.staging_production() },
+		{ value: 'staging', label: m.staging_title() }
+	]);
+	// A workspace that never used staging has one side, and nothing to choose.
+	// Once a run on staging was seen the choice stays, so that picking
+	// Production does not take away the control it was picked with.
+	let stagingSeen = $state(false);
+	$effect(() => {
+		if (environment !== '' || page.items.some((item) => item.environment === 'staging')) stagingSeen = true;
+	});
 	// The search field needs a value of its own for "no filter": an empty one
 	// means nothing is chosen.
 	const ANY_WORKFLOW = 'any';
@@ -468,6 +482,7 @@
 		to = '';
 		customData = '';
 		customDataText = '';
+		environment = '';
 		// The button that was pressed goes away with the filters.
 		document.getElementById('execution-status')?.focus();
 	}
@@ -583,6 +598,12 @@
 				data-testid="execution-custom-data-filter"
 			/>
 		</div>
+		{#if stagingSeen}
+			<div class="grid gap-1">
+				<label for="execution-environment" class="text-xs font-medium text-muted-foreground">{m.executions_environment()}</label>
+				<OptionSelect id="execution-environment" bind:value={environment} options={environmentOptions} class="w-full sm:w-auto sm:min-w-28" />
+			</div>
+		{/if}
 		{#if filtersActive}
 			<Button variant="ghost" onclick={clearFilters}>{m.executions_clear_filters()}</Button>
 		{/if}
@@ -678,6 +699,9 @@
 										<a href={`/executions/${item.id}`} title={name} class="min-w-0 truncate rounded text-sm font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="open-execution">{name}</a>
 										{#if isDeletedWorkflow(item.workflowId, workflowsLoaded, workflowNames)}
 											<span class="shrink-0 rounded border border-border bg-muted px-1 py-0 text-2xs font-medium text-muted-foreground">{m.executions_deleted()}</span>
+										{/if}
+										{#if item.environment === 'staging'}
+											<span class="shrink-0 rounded border border-(--kf-info)/30 bg-(--kf-info-subtle) px-1 py-0 text-2xs font-medium text-(--kf-info)" data-testid="run-on-staging">{m.staging_title()}</span>
 										{/if}
 										<span class="hidden min-w-0 shrink sm:flex"><ExecutionCustomData data={item.customData} limit={2} /></span>
 										{#if item.retryOf}

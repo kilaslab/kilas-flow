@@ -5,6 +5,7 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { NodeOutputEventEnvironment } from './nodeOutputEventEnvironment';
 
 export interface NodeOutputEvent {
   at: string;
@@ -12,6 +13,8 @@ export interface NodeOutputEvent {
   data?: unknown;
   /** The event had data that is not sent here. The run itself has it. */
   dataOmitted?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: NodeOutputEventEnvironment;
   executionId: string;
   /**
      * Monotonic per execution; send back as Last-Event-ID to resume

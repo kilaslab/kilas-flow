@@ -418,3 +418,19 @@ func TestAVersionThatWasActiveAMomentAgoStays(t *testing.T) {
 		})
 	}
 }
+
+// On staging a version is live from when it is made until the next one is.
+func TestAVersionThatWasOnStagingAMomentAgoStays(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		seed := historySeed{tenant: TenantScope{ID: "was-staged"}, workflow: workflow.StagingID("wf_was_staged"), active: 5,
+			ages: []time.Duration{48 * time.Hour, 47 * time.Hour, 46 * time.Hour, 30 * time.Minute, time.Minute}}
+		seed.save(t, db)
+		store := NewWorkflowStore(db.DB).WithRetention(RetentionPolicy{MaxVersions: 1})
+		if _, err := store.PruneAllVersions(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if kept := seed.stored(t, db); !slices.Equal(kept, []int{3, 4, 5}) {
+			t.Errorf("kept %v, want the one there and those that were within the hour: 3, 4 and 5", kept)
+		}
+	})
+}

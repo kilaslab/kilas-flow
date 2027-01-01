@@ -53,6 +53,12 @@ such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
 
 - Point the name at the server first, with a CNAME or A record, or at the proxy in front,
   which has to pass the `Host` on and answer with a certificate for it.
+- Show that the domain is yours with a second DNS record, a TXT named
+  `_kilasflow.api.acme.com`. The page gives you its value, and so does
+  `kilasflow endpoint host get --host api.acme.com`. Keep the record: once it is gone, another
+  workspace that has one may take the domain. A name under
+  `.localhost` needs none. Nor does the server's own workspace, once
+  [`server.public_url`](/operate/configuration-reference/#serverpublic_url) is set.
 - The domain answers the API only: the dashboard and `/api` stay on the server's own address,
   and no path reaches another workspace.
 - The API page, the editor and the OpenAPI documents give the domain. The
@@ -60,9 +66,12 @@ such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
 - The address has the scheme and port of the server's API host below, or of
   `server.public_url`.
 - A domain is one workspace's. Another workspace's, the server's own and its API host are
-  refused. **Remove domain** frees it, and its callers get no answer from then on.
+  refused. **Remove domain** frees it. Take its DNS records away too: a name that still points
+  here opens the server itself.
+- The operator lists and removes domains with `kilasflow tenant hosts`, and turns them off
+  with [`endpoints.workspace_hosts`](/operate/configuration-reference/#endpointsworkspace_hosts).
 - Anyone signed in to the workspace can set it, as can a key without scopes. A scoped key
-  cannot.
+  can only read it.
 
 The server can also give the API a host of its own, which serves the server's own
 workspace, the one made when the server was set up:
@@ -577,6 +586,42 @@ version to go back to it. To offer a new version beside the old one, serve it as
 You can publish while requests come in. A run that has changed something ends on the version
 it began with. Every other request goes to the new version. If you changed the API Endpoint
 node itself, a few callers get a `503` with `Retry-After`, and nothing was run.
+
+## Staging
+
+Try a new version over HTTP before your callers get it. Staging serves one version of the
+workflow at an address of its own, with test credentials and test data, while the published
+version keeps answering in production.
+
+1. Save the workflow, open **Staging** in the editor's toolbar and choose a stand-in for each
+   credential and data table it uses. A data table can get an empty copy there. Then put the
+   version on staging.
+2. Call the staging address, `https://<your instance>/endpoints/staging-<code>/v1/…`.
+3. **Promote** it. Production then runs exactly the version you tried, with its own credentials
+   and data.
+4. If something is wrong, **roll back**. Production returns to the version it ran before.
+
+```bash
+kilasflow workflow staging set "$WORKFLOW_ID" --credential "$LIVE=$TEST" --data-table "$LIVE_TABLE=$TEST_TABLE" --yes
+kilasflow workflow staging promote "$WORKFLOW_ID" --yes
+kilasflow workflow rollback "$WORKFLOW_ID" --yes
+```
+
+- **Staging never uses a production credential or table on its own.** Without a stand-in the
+  workflow does not go on staging, and the answer names what is missing. To share one on
+  purpose, give the same id twice.
+- **The same goes for** the workflows it calls, the collections of the built-in vector store, and
+  the files, commands and KilasFlow node of the server.
+- **Saving does not change staging.** Put the new version on it when you want it there.
+- **Only the API endpoints run on staging.** Schedules, webhooks and other triggers stay in
+  production.
+- **Runs, static data, event streams and idempotency keys are kept apart.** A staging run is marked in
+  Executions, and `{{ $execution.test }}` is `true` in it.
+- **An endpoint key opens one side.** Make one for your tests on the **API** page, under Staging.
+- A URL written in an HTTP Request node, a variable (`$vars`) and the time are the
+  same on both sides.
+- **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
+- Embed sessions and scoped keys cannot put a workflow on staging, promote it or roll it back.
 
 ## Monitoring
 

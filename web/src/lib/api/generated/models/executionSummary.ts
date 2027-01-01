@@ -7,6 +7,7 @@
  */
 import type { ExecutionSummaryActorKind } from './executionSummaryActorKind';
 import type { ExecutionSummaryCustomData } from './executionSummaryCustomData';
+import type { ExecutionSummaryEnvironment } from './executionSummaryEnvironment';
 
 export interface ExecutionSummary {
   /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution. */
@@ -21,6 +22,8 @@ export interface ExecutionSummary {
   customData?: ExecutionSummaryCustomData;
   /** Wall-clock duration in milliseconds, once the execution has finished */
   durationMs?: number;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionSummaryEnvironment;
   finishedAt?: string;
   id: string;
   /** The execution that called this one, for a sub-workflow run */

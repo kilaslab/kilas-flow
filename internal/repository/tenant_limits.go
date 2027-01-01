@@ -174,7 +174,7 @@ func refuseOverActiveWorkflowQuota(tx *gorm.DB, tenantID string, limit int) erro
 		return nil
 	}
 	var active int64
-	if err := tx.Model(&workflowModel{}).Where("tenant_id = ? AND active = ?", tenantID, true).Count(&active).Error; err != nil {
+	if err := ofProduction(tx.Model(&workflowModel{})).Where("tenant_id = ? AND active = ?", tenantID, true).Count(&active).Error; err != nil {
 		return fmt.Errorf("count the tenant's active workflows: %w", err)
 	}
 	if active >= int64(limit) {

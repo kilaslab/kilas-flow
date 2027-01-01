@@ -42,6 +42,8 @@ type WebhookBinding struct {
 	// Endpoint is set when the binding is an API endpoint, served under its
 	// tenant's handle rather than at /webhook/<route>.
 	Endpoint *EndpointRoute
+	// Staging is set on an endpoint of a workflow's staging side.
+	Staging bool
 }
 
 // EndpointRoute is where an API endpoint answers within its tenant's API.
@@ -219,7 +221,7 @@ func bindingFromModel(model webhookBindingModel) (WebhookBinding, error) {
 	binding := WebhookBinding{
 		TenantID: model.TenantID, WorkflowID: model.WorkflowID, WorkflowVersionID: model.WorkflowVersionID,
 		NodeID: model.NodeID, NodeType: model.NodeType, Method: model.Method,
-		Route: model.Route, Path: model.Path, Parameters: parameters,
+		Route: model.Route, Path: model.Path, Parameters: parameters, Staging: model.Staging,
 	}
 	if model.APIKey != "" {
 		binding.Endpoint = &EndpointRoute{Version: model.APIVersion, Pattern: model.APIPattern, Key: model.APIKey}
@@ -295,14 +297,15 @@ func (e *EndpointConflictError) Error() string {
 func (e *EndpointConflictError) Unwrap() error { return ErrWebhookPathClaimed }
 
 // endpointOwner names the workflow of one tenant already serving a method on
-// an endpoint key.
-func endpointOwner(tx *gorm.DB, tenantID, method, key string) (string, bool) {
+// an endpoint key, in production or on staging.
+func endpointOwner(tx *gorm.DB, tenantID, method, key string, staging bool) (string, bool) {
 	var owner webhookBindingModel
-	if err := tx.Where("tenant_id = ? AND method = ? AND api_key = ?", tenantID, method, key).
+	if err := tx.Where("tenant_id = ? AND method = ? AND api_key = ? AND staging = ?", tenantID, method, key, staging).
 		First(&owner).Error; err != nil {
 		return "", false
 	}
-	return owner.WorkflowID, true
+	workflowID, _ := workflow.ProductionID(owner.WorkflowID)
+	return workflowID, true
 }
 
 // syncWebhookBindings replaces a workflow's bindings inside the caller's
@@ -312,6 +315,7 @@ func endpointOwner(tx *gorm.DB, tenantID, method, key string) (string, bool) {
 // consistent: there is no window in which a workflow is active but unroutable,
 // or routable but inactive.
 func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, triggers []WebhookTrigger) error {
+	_, staging := workflow.ProductionID(workflowID)
 	guard, err := newEndpointOverlapGuard(tx, tenantID, workflowID)
 	if err != nil {
 		return err
@@ -336,6 +340,7 @@ func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, tr
 			TenantID: tenantID, WorkflowID: workflowID, WorkflowVersionID: versionID,
 			NodeID: trigger.NodeID, NodeType: trigger.NodeType,
 			Method: trigger.Method, Route: route, Path: trigger.Path, Parameters: parameters, CreatedAt: now,
+			Staging: staging,
 		}
 		if trigger.Endpoint != nil {
 			if trigger.Endpoint.Key == "" || trigger.Endpoint.Pattern == "" {
@@ -351,13 +356,13 @@ func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, tr
 			// violation: the index on (method, route) can refuse the same
 			// insert, and the two conflicts need different messages. The index
 			// is still what guarantees it when two activations race.
-			if owner, taken := endpointOwner(tx, tenantID, trigger.Method, trigger.Endpoint.Key); taken {
+			if owner, taken := endpointOwner(tx, tenantID, trigger.Method, trigger.Endpoint.Key, staging); taken {
 				return &EndpointConflictError{Method: trigger.Method, Pattern: trigger.Endpoint.Pattern, WorkflowID: owner}
 			}
 		}
 		if err := insertBinding(tx, &binding); err != nil {
 			if trigger.Endpoint != nil && isRouteCollision(err) {
-				if owner, taken := endpointOwner(tx, tenantID, trigger.Method, trigger.Endpoint.Key); taken {
+				if owner, taken := endpointOwner(tx, tenantID, trigger.Method, trigger.Endpoint.Key, staging); taken {
 					return &EndpointConflictError{Method: trigger.Method, Pattern: trigger.Endpoint.Pattern, WorkflowID: owner}
 				}
 			}

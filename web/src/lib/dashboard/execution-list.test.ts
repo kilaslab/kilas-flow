@@ -25,12 +25,13 @@ describe('parsing executions filters from the URL', () => {
 			workflowId: 'wf_1',
 			from: '',
 			to: '',
-			customData: ''
+			customData: '',
+			environment: ''
 		});
 	});
 
 	it('accepts a query with or without the leading question mark', () => {
-		expect(parseExecutionFilters('status=running')).toEqual({ status: 'running', workflowId: '', from: '', to: '', customData: '' });
+		expect(parseExecutionFilters('status=running')).toEqual({ status: 'running', workflowId: '', from: '', to: '', customData: '', environment: '' });
 	});
 
 	it('drops an unknown status rather than echoing it into the filter', () => {
@@ -51,25 +52,25 @@ describe('parsing executions filters from the URL', () => {
 	});
 
 	it('reads an empty query as no filters', () => {
-		expect(parseExecutionFilters('')).toEqual({ status: '', workflowId: '', from: '', to: '', customData: '' });
+		expect(parseExecutionFilters('')).toEqual({ status: '', workflowId: '', from: '', to: '', customData: '', environment: '' });
 	});
 });
 
 describe('serialising executions filters back to the URL', () => {
 	it('round-trips through the parser', () => {
-		const filters = { status: 'waiting' as const, workflowId: 'wf_9', from: '', to: '', customData: '' };
+		const filters = { status: 'waiting' as const, workflowId: 'wf_9', from: '', to: '', customData: '', environment: '' as const };
 		expect(parseExecutionFilters(`?${buildExecutionSearch(filters)}`)).toEqual(filters);
 	});
 
 	it('round-trips the start-date range', () => {
-		const filters = { status: '' as const, workflowId: '', from: '2026-12-01', to: '2026-12-03', customData: '' };
+		const filters = { status: '' as const, workflowId: '', from: '2026-12-01', to: '2026-12-03', customData: '', environment: '' as const };
 		expect(buildExecutionSearch(filters)).toBe('from=2026-12-01&to=2026-12-03');
 		expect(parseExecutionFilters(`?${buildExecutionSearch(filters)}`)).toEqual(filters);
 	});
 
 	it('omits unset filters so the URL stays short', () => {
-		expect(buildExecutionSearch({ status: '', workflowId: '', from: '', to: '', customData: '' })).toBe('');
-		expect(buildExecutionSearch({ status: 'failed', workflowId: '', from: '', to: '', customData: '' })).toBe('status=failed');
+		expect(buildExecutionSearch({ status: '', workflowId: '', from: '', to: '', customData: '', environment: '' })).toBe('');
+		expect(buildExecutionSearch({ status: 'failed', workflowId: '', from: '', to: '', customData: '', environment: '' })).toBe('status=failed');
 	});
 });
 
@@ -178,20 +179,20 @@ describe('marking executions of deleted workflows', () => {
 
 describe('separating "nothing yet" from "no match"', () => {
 	it('reports no active filters on a fresh page', () => {
-		expect(hasActiveFilters({ status: '', workflowId: '', from: '', to: '', customData: '' })).toBe(false);
+		expect(hasActiveFilters({ status: '', workflowId: '', from: '', to: '', customData: '', environment: '' })).toBe(false);
 	});
 
 	it('reports a filter as soon as any control is set', () => {
-		expect(hasActiveFilters({ status: 'failed', workflowId: '', from: '', to: '', customData: '' })).toBe(true);
-		expect(hasActiveFilters({ status: '', workflowId: 'wf_1', from: '', to: '', customData: '' })).toBe(true);
-		expect(hasActiveFilters({ status: '', workflowId: '', from: '2026-12-01', to: '', customData: '' })).toBe(true);
-		expect(hasActiveFilters({ status: '', workflowId: '', from: '', to: '2026-12-01', customData: '' })).toBe(true);
+		expect(hasActiveFilters({ status: 'failed', workflowId: '', from: '', to: '', customData: '', environment: '' })).toBe(true);
+		expect(hasActiveFilters({ status: '', workflowId: 'wf_1', from: '', to: '', customData: '', environment: '' })).toBe(true);
+		expect(hasActiveFilters({ status: '', workflowId: '', from: '2026-12-01', to: '', customData: '', environment: '' })).toBe(true);
+		expect(hasActiveFilters({ status: '', workflowId: '', from: '', to: '2026-12-01', customData: '', environment: '' })).toBe(true);
 	});
 });
 
 describe('building an executions listing request', () => {
 	it('always asks for the explicit page size', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: '' }).limit).toBe(EXECUTIONS_PAGE_LIMIT);
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: '', environment: '' }).limit).toBe(EXECUTIONS_PAGE_LIMIT);
 	});
 
 	// The API rejects a limit above 100 (MaxExecutionPageSize in
@@ -203,21 +204,21 @@ describe('building an executions listing request', () => {
 	});
 
 	it('omits filters and a cursor that are not set', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: '' })).toEqual({
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: '', environment: '' })).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT
 		});
 	});
 
 	// The API takes the status as a repeated query parameter, not a string.
 	it('sends the status as the array the API expects', () => {
-		expect(buildListExecutionsParams({ status: 'failed', workflowId: '', from: '', to: '', customData: '' })).toEqual({
+		expect(buildListExecutionsParams({ status: 'failed', workflowId: '', from: '', to: '', customData: '', environment: '' })).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT,
 			status: ['failed']
 		});
 	});
 
 	it('sends the start-date range as the instants the API bounds by', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '2026-12-01', to: '2026-12-01', customData: '' })).toEqual({
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '2026-12-01', to: '2026-12-01', customData: '', environment: '' })).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT,
 			startedAfter: new Date(2026, 11, 1).toISOString(),
 			startedBefore: new Date(2026, 11, 2).toISOString()
@@ -225,7 +226,7 @@ describe('building an executions listing request', () => {
 	});
 
 	it('passes the workflow filter as a plain id', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: 'wf_9', from: '', to: '', customData: '' })).toEqual({
+		expect(buildListExecutionsParams({ status: '', workflowId: 'wf_9', from: '', to: '', customData: '', environment: '' })).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT,
 			workflowId: 'wf_9'
 		});
@@ -234,12 +235,12 @@ describe('building an executions listing request', () => {
 	// The API takes custom data as a repeated query parameter of conditions.
 	it('sends the custom data condition as the array the API expects', () => {
 		expect(
-			buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: 'orderId=A-1' })
+			buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: 'orderId=A-1', environment: '' })
 		).toEqual({ limit: EXECUTIONS_PAGE_LIMIT, customData: ['orderId=A-1'] });
 	});
 
 	it('passes the cursor through', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: '' }, 'after:run_9')).toEqual({
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '', customData: '', environment: '' }, 'after:run_9')).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT,
 			cursor: 'after:run_9'
 		});
@@ -349,7 +350,7 @@ describe('saying what the executions list holds', () => {
 
 describe('the custom data filter', () => {
 	it('round-trips a condition through the URL', () => {
-		const filters = { status: '' as const, workflowId: '', from: '', to: '', customData: 'note=a=b, c' };
+		const filters = { status: '' as const, workflowId: '', from: '', to: '', customData: 'note=a=b, c', environment: '' as const };
 		expect(buildExecutionSearch(filters)).toBe('customData=note%3Da%3Db%2C+c');
 		expect(parseExecutionFilters(`?${buildExecutionSearch(filters)}`)).toEqual(filters);
 		expect(hasActiveFilters(filters)).toBe(true);
