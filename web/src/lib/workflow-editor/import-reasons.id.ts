@@ -18,7 +18,7 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	// Credentials.
 	[
 		'this node used {*} in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: {*} before activating.',
-		'Di n8n node ini memakai {1}. Isi credential tidak ikut di file n8n, jadi node ini belum punya credential. Sebelum workflow diaktifkan: {2;}.'
+		'Di n8n node ini memakai {1}. Isi credential tidak ikut di file n8n, jadi node ini belum punya credential. Sebelum otomasi diaktifkan: {2;}.'
 	],
 	['create {*} and attach it', 'buat {1|}, lalu pasang di node ini'],
 	['a KilasFlow {q} credential (type {*})', 'credential KilasFlow "{1}" (tipe {2})'],
@@ -30,11 +30,11 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	],
 	[
 		"this HTTP Request authenticated with n8n's {*} credential. Credentials are not imported: create {*} and attach it before running the workflow.",
-		'HTTP Request ini masuk dengan credential {1} di n8n. Credential tidak ikut diimpor: buat {2|}, lalu pasang sebelum workflow dijalankan.'
+		'HTTP Request ini masuk dengan credential {1} di n8n. Credential tidak ikut diimpor: buat {2|}, lalu pasang sebelum otomasi dijalankan.'
 	],
 	[
 		"this HTTP Request signed its request with n8n's {*} credential. Credentials are not imported: create {*} and attach it before running the workflow.",
-		'HTTP Request ini mengirim request dengan credential {1} di n8n. Credential tidak ikut diimpor: buat {2|}, lalu pasang sebelum workflow dijalankan.'
+		'HTTP Request ini mengirim request dengan credential {1} di n8n. Credential tidak ikut diimpor: buat {2|}, lalu pasang sebelum otomasi dijalankan.'
 	],
 	[
 		"this HTTP Request signed its request with n8n's {*} credential, which KilasFlow has no credential type for; switch to generic authentication with one of {*} that carries the same secret",
@@ -45,11 +45,11 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 		"attach a linkedInOAuth2Api credential and paste into it a LinkedIn member access token granted {*}; LinkedIn's member tokens expire after about 60 days and must then be pasted again, as there is no Connect button for LinkedIn yet",
 		'Pasang credential linkedInOAuth2Api, lalu tempel access token member LinkedIn dengan izin {1}. Token LinkedIn berlaku sekitar 60 hari dan harus ditempel lagi setelah itu, karena tombol Connect untuk LinkedIn belum ada.'
 	],
-	['this Webhook used n8n header auth. Attach a KilasFlow httpHeaderAuth credential before activating the workflow.', 'Webhook ini memakai header auth di n8n. Pasang credential httpHeaderAuth KilasFlow sebelum workflow diaktifkan.'],
-	['this form used n8n {*} auth. Attach the matching KilasFlow credential before activating the workflow.', 'Form ini memakai auth {1} di n8n. Pasang credential KilasFlow yang sama jenisnya sebelum workflow diaktifkan.'],
+	['this Webhook used n8n header auth. Attach a KilasFlow httpHeaderAuth credential before activating the workflow.', 'Webhook ini memakai header auth di n8n. Pasang credential httpHeaderAuth KilasFlow sebelum otomasi diaktifkan.'],
+	['this form used n8n {*} auth. Attach the matching KilasFlow credential before activating the workflow.', 'Form ini memakai auth {1} di n8n. Pasang credential KilasFlow yang sama jenisnya sebelum otomasi diaktifkan.'],
 	[
 		'the n8nApi credential is not carried and none is needed: the node now acts on this workspace, the one the workflow is imported into, rather than on the n8n instance the credential pointed at',
-		'Credential n8nApi tidak ikut diimpor dan tidak dibutuhkan: node ini sekarang bekerja di workspace ini, bukan di n8n yang dulu.'
+		'Credential n8nApi tidak ikut diimpor dan tidak dibutuhkan: node ini sekarang bekerja di ruang kerja ini, bukan di n8n yang dulu.'
 	],
 	[
 		"n8n keeps the Gemini key in a googlePalmApi credential; here the same key is a googleGeminiApi credential. The base URL was set to Gemini's OpenAI-compatible API, https://generativelanguage.googleapis.com/v1beta/openai.",
@@ -57,34 +57,34 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	],
 	[
 		"n8n's Slack OAuth2 credential acted as the person who connected it; this server's Slack OAuth2 credential acts as the app's bot, so what this node sends shows the bot as its author and it reads only the channels the bot is in. Invite the bot to those channels before activating.",
-		'Di n8n credential Slack OAuth2 bertindak sebagai orang yang menyambungkannya. Di sini ia bertindak sebagai bot aplikasinya: pesan tampil dari bot, dan hanya channel yang diikuti bot yang bisa dibaca. Undang bot ke channel-channel itu sebelum workflow diaktifkan.'
+		'Di n8n credential Slack OAuth2 bertindak sebagai orang yang menyambungkannya. Di sini ia bertindak sebagai bot aplikasinya: pesan tampil dari bot, dan hanya channel yang diikuti bot yang bisa dibaca. Undang bot ke channel-channel itu sebelum otomasi diaktifkan.'
 	],
 	// Nodes that did not import, and steps left out.
-	['{*} It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.', '{1!} Tempatnya diisi node pengganti sementara: workflow bisa diedit, tapi belum bisa dijalankan sampai node ini diganti.'],
-	['{*} It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this tool is replaced.', '{1!} Tempatnya diisi node pengganti sementara: workflow bisa diedit, tapi belum bisa dijalankan sampai tool ini diganti.'],
+	['{*} It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.', '{1!} Tempatnya diisi node pengganti sementara: otomasi bisa diedit, tapi belum bisa dijalankan sampai node ini diganti.'],
+	['{*} It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this tool is replaced.', '{1!} Tempatnya diisi node pengganti sementara: otomasi bisa diedit, tapi belum bisa dijalankan sampai tool ini diganti.'],
 	['KilasFlow has no equivalent of the n8n node {q}.', 'KilasFlow belum punya padanan untuk node n8n "{1}".'],
 	[
 		'KilasFlow has no equivalent of the n8n node {q}. Install npm package {*} in the sidecar and import the workflow again to run it here.',
-		'KilasFlow belum punya padanan untuk node n8n "{1}". Pasang paket npm {2} di sidecar lalu impor lagi workflow ini supaya node-nya jalan di sini.'
+		'KilasFlow belum punya padanan untuk node n8n "{1}". Pasang paket npm {2} di sidecar lalu impor lagi otomasi ini supaya node-nya jalan di sini.'
 	],
 	['KilasFlow imports the n8n node {q}, but not its agent-tool form {q}: there is no {*} tool here yet.', 'KilasFlow bisa mengimpor node n8n "{1}", tapi bentuk tool untuk agent-nya ("{2}") belum ada.'],
 	[
 		"KilasFlow deliberately does not offer the n8n node {q}. It {*}, and a workflow here runs inside a shared, multi-tenant engine that must not hand its host's {*} to any one workflow.",
-		'KilasFlow sengaja tidak menyediakan node n8n "{1}", karena node itu bekerja langsung di server, dan satu server bisa dipakai banyak workspace.'
+		'KilasFlow sengaja tidak menyediakan node n8n "{1}", karena node itu bekerja langsung di server, dan satu server bisa dipakai banyak ruang kerja.'
 	],
 	[
 		'this workflow uses {*} version {*}, which this installation does not have. It was imported at that version and will not run until the version is installed or the node is changed.',
-		'Workflow ini memakai {1} versi {2}, yang tidak ada di server ini. Node-nya diimpor apa adanya dan belum bisa jalan sampai versi itu dipasang atau node-nya diganti.'
+		'Otomasi ini memakai {1} versi {2}, yang tidak ada di server ini. Node-nya diimpor apa adanya dan belum bisa jalan sampai versi itu dipasang atau node-nya diganti.'
 	],
 	[
 		'This node is not connected to any trigger, so n8n never ran it. It was imported switched off, so it does not stop this workflow from running; connect it to a trigger and switch it on if it should run.',
-		'Node ini tidak tersambung ke trigger mana pun, jadi n8n juga tidak pernah menjalankannya. Node ini diimpor dalam keadaan mati supaya tidak menghalangi workflow. Kalau perlu jalan, sambungkan ke trigger lalu nyalakan.'
+		'Node ini tidak tersambung ke trigger mana pun, jadi n8n juga tidak pernah menjalankannya. Node ini diimpor dalam keadaan mati supaya tidak menghalangi otomasi. Kalau perlu jalan, sambungkan ke trigger lalu nyalakan.'
 	],
 	['the {q} connection from {q} to {q} was held back because {q} declares no {*} port for it', 'Sambungan "{1}" dari "{2}" ke "{3}" tidak ikut, karena "{4}" tidak punya port {5} untuk itu.'],
 	// What to use in place of one.
 	[
 		"A Workflow Tool (kilasflow.workflowTool) whose sub-workflow runs the {*} node gives the agent the same action, with the parameters it chooses passed in as the sub-workflow's inputs.",
-		'Pakai Workflow Tool (kilasflow.workflowTool) dengan sub-workflow yang menjalankan node {1}. Parameter yang dipilih agent masuk sebagai input sub-workflow itu.'
+		'Pakai Workflow Tool (kilasflow.workflowTool) dengan sub-otomasi yang menjalankan node {1}. Parameter yang dipilih agent masuk sebagai input sub-otomasi itu.'
 	],
 	[
 		'Store the file with the Google Drive node (kilasflow.googleDrive) or send it on with the HTTP Request node (kilasflow.httpRequest); rows that only need to persist belong in a Data table (kilasflow.datastore).',
@@ -101,14 +101,14 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	],
 	[
 		'The closest native node is Extract From File (kilasflow.extractFromFile), which parses every format this node read once the bytes are in the workflow; the path-reading half needs an HTTP Request node beside it.',
-		'Yang paling dekat Extract From File (kilasflow.extractFromFile), yang membaca semua format node ini setelah file-nya masuk ke workflow. Untuk mengambil file-nya, tambahkan HTTP Request sebelumnya.'
+		'Yang paling dekat Extract From File (kilasflow.extractFromFile), yang membaca semua format node ini setelah file-nya masuk ke otomasi. Untuk mengambil file-nya, tambahkan HTTP Request sebelumnya.'
 	],
-	['The closest native node is the Manual Trigger (kilasflow.manual), which is where a run started by hand begins: replace this node with it and keep its wire.', 'Yang paling dekat Manual Trigger (kilasflow.manual), tempat mulai saat workflow dijalankan sendiri. Ganti node ini dengannya dan biarkan sambungannya.'],
-	['Call the X API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your X app.', 'Panggil API X dengan HTTP Request (kilasflow.httpRequest) dan credential OAuth2 untuk aplikasi X milikmu.'],
+	['The closest native node is the Manual Trigger (kilasflow.manual), which is where a run started by hand begins: replace this node with it and keep its wire.', 'Yang paling dekat Manual Trigger (kilasflow.manual), tempat mulai saat otomasi dijalankan sendiri. Ganti node ini dengannya dan biarkan sambungannya.'],
+	['Call the X API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your X app.', 'Panggil API X dengan HTTP Request (kilasflow.httpRequest) dan credential OAuth2 untuk aplikasi X Anda.'],
 	["Call Twilio's REST API with the HTTP Request node (kilasflow.httpRequest), signed by a basic credential holding the account SID and auth token.", 'Panggil REST API Twilio dengan HTTP Request (kilasflow.httpRequest) dan credential basic berisi account SID dan auth token.'],
 	[
 		"This node only returns n8n's built-in sample customers: a Code node (kilasflow.jsCode) that returns the records you need, or a Data table (kilasflow.datastore) holding them, gives the workflow the same input.",
-		'Node ini hanya mengeluarkan contoh pelanggan bawaan n8n. Pakai node Code (kilasflow.jsCode) atau Data table (kilasflow.datastore) yang berisi data yang kamu butuhkan.'
+		'Node ini hanya mengeluarkan contoh pelanggan bawaan n8n. Pakai node Code (kilasflow.jsCode) atau Data table (kilasflow.datastore) yang berisi data yang Anda butuhkan.'
 	],
 	[
 		"n8n's Airtable Trigger polls the table: a Schedule node (kilasflow.schedule) followed by the Airtable node (kilasflow.airtable) searching for recently changed records does the same.",
@@ -123,22 +123,22 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 		'KilasFlow belum punya tool yang membuat agent mengirim pesan atau menunggu jawaban di tengah jalan. Hapus tool ini dan biarkan agent menulisnya di jawabannya, yang tampil kalau response mode Chat Trigger (kilasflow.chatTrigger) lastNode atau streaming. Pertanyaan dari agent menjadi balasannya, dan pesan berikutnya dari pengunjung melanjutkan percakapan.'
 	],
 	// Triggers and addresses.
-	["n8n's per-node webhook identity is meaningless in this installation; KilasFlow assigns its own webhook binding on activation", 'Alamat webhook dari n8n tidak berlaku di sini. KilasFlow memberi alamatnya sendiri saat workflow diaktifkan.'],
+	["n8n's per-node webhook identity is meaningless in this installation; KilasFlow assigns its own webhook binding on activation", 'Alamat webhook dari n8n tidak berlaku di sini. KilasFlow memberi alamatnya sendiri saat otomasi diaktifkan.'],
 	[
 		'n8n mints its own webhook route and carries no path, so this trigger was given the label {q}. The public URL is a route KilasFlow mints on activation; rename the label freely.',
-		'File n8n tidak menyebut alamat trigger ini, jadi diberi label "{1}". Alamat publiknya dibuat KilasFlow saat workflow diaktifkan, dan labelnya boleh diganti.'
+		'File n8n tidak menyebut alamat trigger ini, jadi diberi label "{1}". Alamat publiknya dibuat KilasFlow saat otomasi diaktifkan, dan labelnya boleh diganti.'
 	],
 	[
 		"n8n registers this trigger's callback with Meta on activation; here you enter the workflow's webhook URL and the credential's verify token in the Meta app's WhatsApp configuration yourself",
-		'Di n8n alamat trigger ini didaftarkan ke Meta secara otomatis. Di sini URL webhook workflow dan verify token dari credential perlu diisi sendiri di pengaturan WhatsApp pada aplikasi Meta.'
+		'Di n8n alamat trigger ini didaftarkan ke Meta secara otomatis. Di sini URL webhook otomasi dan verify token dari credential perlu diisi sendiri di pengaturan WhatsApp pada aplikasi Meta.'
 	],
 	[
 		"n8n registers this trigger's callback with Meta on activation; here you enter the workflow's webhook URL and the credential's verify token in the Meta app's WhatsApp configuration yourself; and what became of a message you sent (sent, delivered, read) starts it only when Message status updates names that status, where n8n starts on every one",
-		'Di n8n alamat trigger ini didaftarkan ke Meta secara otomatis. Di sini URL webhook workflow dan verify token dari credential perlu diisi sendiri di pengaturan WhatsApp pada aplikasi Meta. Kabar soal pesan yang dikirim (terkirim, sampai, dibaca) hanya memulai workflow kalau statusnya dipilih di Message status updates; di n8n semuanya memulai.'
+		'Di n8n alamat trigger ini didaftarkan ke Meta secara otomatis. Di sini URL webhook otomasi dan verify token dari credential perlu diisi sendiri di pengaturan WhatsApp pada aplikasi Meta. Kabar soal pesan yang dikirim (terkirim, sampai, dibaca) hanya memulai otomasi kalau statusnya dipilih di Message status updates; di n8n semuanya memulai.'
 	],
 	[
 		"n8n built this chat's public address from its webhook id, which means nothing in this installation. KilasFlow gives the chat an address of its own on activation, so every page that embeds the chat and every link shared to it must be updated to the new address",
-		'Alamat publik chat dari n8n tidak berlaku di sini. KilasFlow memberi alamat baru saat workflow diaktifkan, jadi semua halaman dan link yang memakai chat ini perlu diganti ke alamat baru.'
+		'Alamat publik chat dari n8n tidak berlaku di sini. KilasFlow memberi alamat baru saat otomasi diaktifkan, jadi semua halaman dan link yang memakai chat ini perlu diganti ke alamat baru.'
 	],
 	[
 		'this chat is not public, and n8n never asked a private chat\'s visitors to sign in, so its authentication ({*}) had no effect there and was not carried. Choose one again after making the chat public',
@@ -168,29 +168,29 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	// The workflow as a whole.
 	[
 		'n8n workflow settings beyond the timezone, the execution timeout, the error workflow, the execution order and the four execution-saving settings — the caller policy and the rest — have no KilasFlow equivalent yet and were not carried',
-		'Yang ikut dari pengaturan workflow n8n: zona waktu, batas waktu, error workflow, urutan eksekusi, dan empat pengaturan penyimpanan eksekusi. Sisanya, seperti caller policy, belum ada di KilasFlow.'
+		'Yang ikut dari pengaturan otomasi n8n: zona waktu, batas waktu, error otomasi, urutan eksekusi, dan empat pengaturan penyimpanan eksekusi. Sisanya, seperti caller policy, belum ada di KilasFlow.'
 	],
-	["n8n's error workflow is carried as the workflow ID it named; unless that workflow was imported into this workspace as well, the reference resolves to nothing", 'Error workflow masih memakai ID dari n8n. Kalau workflow itu belum diimpor ke workspace ini juga, tidak ada yang dijalankan.'],
-	["this workflow disabled n8n's execution timeout, and this server always applies one; the instance's limit applies instead", 'Di n8n batas waktu workflow ini dimatikan. Server ini selalu memakai batas waktu, jadi batas dari server yang berlaku.'],
-	["the sub-workflow is identified by its n8n workflow ID, which does not exist on this server; set this node's Workflow to the KilasFlow workflow that should run", 'Sub-workflow ini disebut dengan ID dari n8n, yang tidak ada di server ini. Pilih workflow KilasFlow yang harus dijalankan di kolom Workflow.'],
-	['the tool calls its workflow by its n8n workflow ID, which does not exist on this server; point the tool at the KilasFlow workflow that should run, or import with the ID mapped', 'Tool ini memanggil workflow dengan ID dari n8n, yang tidak ada di server ini. Arahkan ke workflow KilasFlow yang harus dijalankan.'],
-	['this tool named no workflow to call, so it imports with nothing to execute. Point it at a workflow before activating.', 'Tool ini tidak menyebut workflow yang dipanggil. Pilih satu workflow sebelum diaktifkan.'],
-	["this tool carried its workflow as inline JSON, which this server's workflow tool does not implement. Save the JSON as a workflow and point the tool at it before activating.", 'Tool ini membawa workflow-nya sebagai JSON di dalam node, yang belum didukung di sini. Simpan JSON itu sebagai workflow, lalu arahkan tool ini ke sana sebelum diaktifkan.'],
+	["n8n's error workflow is carried as the workflow ID it named; unless that workflow was imported into this workspace as well, the reference resolves to nothing", 'Error otomasi masih memakai ID dari n8n. Kalau otomasi itu belum diimpor ke ruang kerja ini juga, tidak ada yang dijalankan.'],
+	["this workflow disabled n8n's execution timeout, and this server always applies one; the instance's limit applies instead", 'Di n8n batas waktu otomasi ini dimatikan. Server ini selalu memakai batas waktu, jadi batas dari server yang berlaku.'],
+	["the sub-workflow is identified by its n8n workflow ID, which does not exist on this server; set this node's Workflow to the KilasFlow workflow that should run", 'Sub-otomasi ini disebut dengan ID dari n8n, yang tidak ada di server ini. Pilih otomasi KilasFlow yang harus dijalankan di kolom Workflow.'],
+	['the tool calls its workflow by its n8n workflow ID, which does not exist on this server; point the tool at the KilasFlow workflow that should run, or import with the ID mapped', 'Tool ini memanggil otomasi dengan ID dari n8n, yang tidak ada di server ini. Arahkan ke otomasi KilasFlow yang harus dijalankan.'],
+	['this tool named no workflow to call, so it imports with nothing to execute. Point it at a workflow before activating.', 'Tool ini tidak menyebut otomasi yang dipanggil. Pilih satu otomasi sebelum diaktifkan.'],
+	["this tool carried its workflow as inline JSON, which this server's workflow tool does not implement. Save the JSON as a workflow and point the tool at it before activating.", 'Tool ini membawa otomasi-nya sebagai JSON di dalam node, yang belum didukung di sini. Simpan JSON itu sebagai otomasi, lalu arahkan tool ini ke sana sebelum diaktifkan.'],
 	// Empty steps.
-	['this Set node has no readable assignments; add at least one field before running the workflow', 'Set ini belum punya field. Tambahkan minimal satu field sebelum workflow dijalankan.'],
-	['this node has no readable conditions; set one before running the workflow', 'Node ini belum punya kondisi. Isi satu sebelum workflow dijalankan.'],
-	['this Switch has no readable rules; add one before running the workflow', 'Switch ini belum punya aturan. Tambahkan satu sebelum workflow dijalankan.'],
-	['this Aggregate lists fields in a shape the importer could not read; add the field names before running the workflow', 'Daftar field di Aggregate ini tidak terbaca. Isi nama field-nya sebelum workflow dijalankan.'],
-	['this WordPress create has no title, which WordPress needs; set one before activating', 'Posting WordPress ini belum punya judul, padahal wajib. Isi sebelum workflow diaktifkan.'],
+	['this Set node has no readable assignments; add at least one field before running the workflow', 'Set ini belum punya field. Tambahkan minimal satu field sebelum otomasi dijalankan.'],
+	['this node has no readable conditions; set one before running the workflow', 'Node ini belum punya kondisi. Isi satu sebelum otomasi dijalankan.'],
+	['this Switch has no readable rules; add one before running the workflow', 'Switch ini belum punya aturan. Tambahkan satu sebelum otomasi dijalankan.'],
+	['this Aggregate lists fields in a shape the importer could not read; add the field names before running the workflow', 'Daftar field di Aggregate ini tidak terbaca. Isi nama field-nya sebelum otomasi dijalankan.'],
+	['this WordPress create has no title, which WordPress needs; set one before activating', 'Posting WordPress ini belum punya judul, padahal wajib. Isi sebelum otomasi diaktifkan.'],
 	// Expressions and values.
 	[
 		'the expression {*} cannot be evaluated here, {*}: {*}. Write it another way, or work the value out in a Code node before this one',
 		'Expression {1} tidak bisa dihitung di sini ({3}). Tulis dengan cara lain, atau hitung nilainya di node Code sebelum node ini.'
 	],
-	['this is the expression {*}, and {*} reads {q} as it is written, without evaluating an expression in it. Set a fixed value before activating', 'Isinya expression {1}, padahal {2} membaca "{3}" apa adanya tanpa menghitungnya. Isi dengan nilai tetap sebelum workflow diaktifkan.'],
+	['this is the expression {*}, and {*} reads {q} as it is written, without evaluating an expression in it. Set a fixed value before activating', 'Isinya expression {1}, padahal {2} membaca "{3}" apa adanya tanpa menghitungnya. Isi dengan nilai tetap sebelum otomasi diaktifkan.'],
 	[
 		'the column {q} holds the text {*}, which is not set to be an expression, so n8n writes it into the cell as it stands, and so does this server. If a value was meant, write the expression again, and check that the node it names is in this workflow',
-		'Kolom "{1}" berisi teks {2} yang tidak ditandai sebagai expression, jadi teks itu yang ditulis ke sel, sama seperti di n8n. Kalau maksudnya sebuah nilai, tulis lagi expression-nya dan cek apakah node yang disebut ada di workflow ini.'
+		'Kolom "{1}" berisi teks {2} yang tidak ditandai sebagai expression, jadi teks itu yang ditulis ke sel, sama seperti di n8n. Kalau maksudnya sebuah nilai, tulis lagi expression-nya dan cek apakah node yang disebut ada di otomasi ini.'
 	],
 	[
 		'version {*} of this node writes what an expression gives without converting it, and so do the rows here. The editor shows them as text: if you change the fields of this node, choose the type of each list, object, number or boolean again',
@@ -229,7 +229,7 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	// Files.
 	[
 		"this node reads and writes files only in the tenant's own folder under the server's files.root, and is off on a server whose operator has not set it (KILASFLOW_FILES_ROOT). A path starting with / means that folder, not the machine's root, so files the workflow expects (such as /data) have to be placed there. fileSize is a number of bytes, where n8n writes a size like 1.2 kB",
-		'Node ini hanya membaca dan menulis file di folder milik workspace ini, dan baru aktif kalau pengelola server mengisi KILASFLOW_FILES_ROOT. Path yang diawali / berarti folder itu, bukan root server, jadi file yang dibutuhkan workflow (misalnya di /data) harus ditaruh di sana. fileSize berupa jumlah byte, sedangkan n8n menulis seperti 1.2 kB.'
+		'Node ini hanya membaca dan menulis file di folder milik ruang kerja ini, dan baru aktif kalau pengelola server mengisi KILASFLOW_FILES_ROOT. Path yang diawali / berarti folder itu, bukan root server, jadi file yang dibutuhkan otomasi (misalnya di /data) harus ditaruh di sana. fileSize berupa jumlah byte, sedangkan n8n menulis seperti 1.2 kB.'
 	],
 	[
 		"this Extract From File moves the file into a field as base64 text, and here the field holds an object with that text in dataBase64 and the file's type in mimeType: where a later node reads $json.{*}, write $json.{*}.dataBase64",
@@ -246,7 +246,7 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	["this node reported everything its image library knew about the picture; KilasFlow's Edit Image node reports format, Geometry and size (width and height) only", 'Di n8n node ini melaporkan semua keterangan gambar. Edit Image di KilasFlow hanya melaporkan format, Geometry, dan ukuran (lebar dan tinggi).'],
 	[
 		"the command runs where KilasFlow runs, as its user, and starts in this workspace's files folder, the one Read/Write Files from Disk uses. The programs it calls, and files it names by a path from the machine's root, have to be there. It gets a clean environment without n8n's or this server's own variables",
-		'Perintah ini berjalan di server tempat KilasFlow jalan, mulai dari folder file workspace ini. Program dan file yang dipakainya harus ada di sana. Variabel environment milik n8n atau server ini tidak ikut.'
+		'Perintah ini berjalan di server tempat KilasFlow jalan, mulai dari folder file ruang kerja ini. Program dan file yang dipakainya harus ada di sana. Variabel environment milik n8n atau server ini tidak ikut.'
 	],
 	[
 		'the command holds an expression, and the shell runs whatever text it turns into: a quote, a $( ) or a ; in the data is a command of its own. It was imported as written. Where the data comes from somebody else, add it under Variables and write "$NAME" in the command',
@@ -264,14 +264,14 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 		'the node names no model, which n8n reads as its default, {*}; that model was written explicitly, because vectors from another model would not match the stored ones',
 		'Node ini tidak menyebut model, yang di n8n berarti memakai {1}. Model itu sekarang ditulis jelas, karena vektor dari model lain tidak akan cocok dengan yang sudah tersimpan.'
 	],
-	["this model's endpoint came from an n8n credential, which does not import; the base URL was set to {*} — point it at your deployment before running the workflow", 'Alamat model ini ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti ke alamat milikmu sebelum workflow dijalankan.'],
+	["this model's endpoint came from an n8n credential, which does not import; the base URL was set to {*} — point it at your deployment before running the workflow", 'Alamat model ini ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti ke alamat Anda sebelum otomasi dijalankan.'],
 	[
 		"this model's endpoint came from an n8n credential, which does not import; the base URL was set to {*} — point it at your deployment before running the workflow. No credential is needed: Ollama authenticates nobody",
-		'Alamat model ini ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti ke alamat milikmu sebelum workflow dijalankan. Ollama tidak butuh credential.'
+		'Alamat model ini ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti ke alamat Anda sebelum otomasi dijalankan. Ollama tidak butuh credential.'
 	],
 	[
 		"this node's Ollama address came from an n8n credential, which does not import; the base URL was set to {*}, Ollama's OpenAI-compatible API on its default port — point it at your Ollama server before running. No credential is needed: Ollama authenticates nobody",
-		'Alamat Ollama ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti ke server Ollama milikmu sebelum dijalankan. Ollama tidak butuh credential.'
+		'Alamat Ollama ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti ke server Ollama Anda sebelum dijalankan. Ollama tidak butuh credential.'
 	],
 	["the {q} option has no counterpart on this server's OpenAI-compatible chat model and was not carried; the model runs with the provider's own default for it", 'Opsi "{1}" tidak ada di model chat di sini dan tidak ikut diimpor. Model memakai nilai bawaan penyedianya.'],
 	["this node asked for the provider's raw response shape; the simplified completion is always emitted here", 'Di n8n node ini meminta respons mentah dari penyedia. Di sini yang keluar selalu bentuk ringkasnya.'],
@@ -295,7 +295,7 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	['this MCP tool named no server endpoint, so it imports with nothing to call; set the Server URL before activating.', 'Tool MCP ini belum punya alamat server. Isi Server URL sebelum diaktifkan.'],
 	[
 		"this tool started its MCP server as a local command (stdio) named in its n8n credential {*}. KilasFlow never starts a process for a workflow: it runs many tenants' workflows, embedded in other products, and a workflow that names a command would run whatever its author wrote on the server's host. Serve the MCP server over streamable HTTP (many servers can, or run it behind an MCP gateway), then set Server URL to that endpoint and attach an HTTP credential if it needs a token, before activating.",
-		'Di n8n tool ini menjalankan server MCP sebagai perintah lokal (stdio) dari credential {1}. Demi keamanan, KilasFlow tidak menjalankan perintah dari workflow. Jalankan server MCP itu lewat Streamable HTTP atau di belakang gateway MCP, lalu isi Server URL dan pasang credential HTTP kalau butuh token, sebelum diaktifkan.'
+		'Di n8n tool ini menjalankan server MCP sebagai perintah lokal (stdio) dari credential {1}. Demi keamanan, KilasFlow tidak menjalankan perintah dari otomasi. Jalankan server MCP itu lewat Streamable HTTP atau di belakang gateway MCP, lalu isi Server URL dan pasang credential HTTP kalau butuh token, sebelum diaktifkan.'
 	],
 	[
 		"this tool listed the MCP server's tools for the agent, and {q} ran them. KilasFlow's MCP Client Tool offers the agent each of the server's tools with its description and arguments, so {q} now does both, and this node was imported switched off: switched on it would offer the agent the same tools a second time.",
@@ -368,6 +368,6 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	["no person is chosen: the post is made as the member the credential's token belongs to, which needs a token granted the openid and profile scopes", 'Orangnya belum dipilih, jadi posting dibuat atas nama pemilik token di credential. Token itu butuh izin openid dan profile.'],
 	[
 		"the node returns this server's own workflow and execution objects rather than n8n's: a workflow's tags are names, its nodes and connections are KilasFlow's document form, and an execution's status reads succeeded, failed, waiting, running, queued or cancelled, with its run data under data when Include execution details is on; check the expressions that read its output",
-		'Hasil node ini mengikuti bentuk workflow dan eksekusi KilasFlow, bukan n8n. Misalnya tag berupa nama, dan statusnya succeeded, failed, waiting, running, queued, atau cancelled. Cek expression yang membaca hasilnya.'
+		'Hasil node ini mengikuti bentuk otomasi dan eksekusi KilasFlow, bukan n8n. Misalnya tag berupa nama, dan statusnya succeeded, failed, waiting, running, queued, atau cancelled. Cek expression yang membaca hasilnya.'
 	]
 ];

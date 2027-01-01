@@ -57,7 +57,7 @@ describe('importReason', () => {
 	it('says which credentials to make, each by its name', () => {
 		setLocale('id');
 		expect(importReason(unbound)).toBe(
-			'Di n8n node ini memakai gmailOAuth2 "Gmail account", googlePalmApi. Isi credential tidak ikut di file n8n, jadi node ini belum punya credential. Sebelum workflow diaktifkan: ' +
+			'Di n8n node ini memakai gmailOAuth2 "Gmail account", googlePalmApi. Isi credential tidak ikut di file n8n, jadi node ini belum punya credential. Sebelum otomasi diaktifkan: ' +
 				'buat credential KilasFlow "Gmail OAuth2" (tipe gmailOAuth2), lalu pasang di node ini; buat credential httpBearerAuth atau credential KilasFlow "Gemini" (tipe googleGeminiApi), lalu pasang di node ini.'
 		);
 	});
@@ -66,7 +66,7 @@ describe('importReason', () => {
 		setLocale('id');
 		const means = ' It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.';
 		expect(importReason(`KilasFlow has no equivalent of the n8n node "n8n-nodes-base.airtable".${means}`)).toBe(
-			'KilasFlow belum punya padanan untuk node n8n "n8n-nodes-base.airtable". Tempatnya diisi node pengganti sementara: workflow bisa diedit, tapi belum bisa dijalankan sampai node ini diganti.'
+			'KilasFlow belum punya padanan untuk node n8n "n8n-nodes-base.airtable". Tempatnya diisi node pengganti sementara: otomasi bisa diedit, tapi belum bisa dijalankan sampai node ini diganti.'
 		);
 		// A cause with no translation keeps the whole sentence as it was.
 		expect(importReason(`this Airtable node is version 1.${means}`)).toBe(`this Airtable node is version 1.${means}`);
