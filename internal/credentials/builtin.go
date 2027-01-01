@@ -1043,10 +1043,10 @@ func RegisterAll(registry *Registry) error {
 			NeverSentOverHTTP: true,
 			Dial:              &DialTest{Protocol: "rabbitmq"},
 		},
-		googleOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
+		googleDriveOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/drive"),
-		googleOAuthType("gmailOAuth2", "Gmail OAuth2",
+		gmailOAuthType("gmailOAuth2", "Gmail OAuth2",
 			"Connects to Gmail. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/gmail.modify"),
 		// n8n's two Sheets types, under the IDs an imported workflow names. Their
