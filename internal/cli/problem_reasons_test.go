@@ -37,7 +37,8 @@ func TestARefusedWorkflowSaysWhyOnATerminal(t *testing.T) {
 		}
 		for _, want := range []string{
 			"kilasflow: workflow validation failed; ",
-			"\n  connection c1 (body/connections/0): connection must reference declared source and target ports\n",
+			"\n  connection c1 (body/connections/0): connection must reference declared source and target ports; " +
+				"node \"Call API\" has no input \"nope\", only \"main\"\n",
 			"\n  node call (body/nodes/1/parameters/url): node \"call\": url is required\n",
 		} {
 			if !strings.Contains(printed, want) {

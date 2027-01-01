@@ -13,7 +13,8 @@ package cli
 // run() with the same guard and the same envelope; what differs is which verbs
 // are offered, which of their properties, and how much of an answer comes back.
 // `mcp serve --tools agent` publishes this set over stdio, and the server
-// itself serves it at /mcp (NewAgentMCPServer, internal/agentmcp).
+// itself serves it at /mcp (NewAgentMCPServer, internal/agentmcp). An agent that
+// does more asks for /mcp?tools=all, every command its key may run.
 
 import (
 	"context"
@@ -84,6 +85,12 @@ var mcpAgentTools = []agentTool{
 		properties:  []string{"workflow_id"},
 	},
 	{
+		path: "workflow convert",
+		description: "Turn a workflow exported from n8n into a document for workflow_create, and say what of it has no equal here. " +
+			"Saves nothing.",
+		properties: []string{"document"},
+	},
+	{
 		path:        "workflow validate",
 		description: "Check a workflow document and list what is wrong with it. Saves nothing.",
 		properties:  []string{"document"},
@@ -97,9 +104,10 @@ var mcpAgentTools = []agentTool{
 	},
 	{
 		path: "workflow update",
-		description: "Save a changed document as the workflow's next version. Send the whole document, not only the part you changed. " +
+		description: "Save a changed document as the workflow's next version. Send the whole document, not only the part you changed, and " +
+			"base_version. An error with code conflict says that somebody saved since you read it: read it again and redo your change. " +
 			"A workflow that is on keeps running its old version until it is switched on again.",
-		properties: []string{"workflow_id", "document"},
+		properties: []string{"workflow_id", "document", "base_version"},
 	},
 	{
 		path:        "workflow run-draft",
@@ -141,7 +149,13 @@ var mcpAgentTools = []agentTool{
 		path: "workflow activate",
 		description: "Switch a workflow on, so its schedule or other trigger starts it from now on. Only when the user asked for that, " +
 			"with confirm: true, and only if key.may in context has it. Otherwise give the user meta.open to do it. " +
-			"The answer has nextRuns, and warnings about what would stop a run.",
+			"Send the base_version you tested, because the user may be editing it. The answer has nextRuns, and warnings about what would stop a run.",
+		properties: []string{"workflow_id", "base_version"},
+	},
+	{
+		path: "workflow webhooks",
+		description: "Read the address of each webhook, form, chat and API endpoint of a workflow, to give to whoever calls it. " +
+			"It answers once the workflow is on.",
 		properties: []string{"workflow_id"},
 	},
 	{
@@ -155,6 +169,29 @@ var mcpAgentTools = []agentTool{
 			"\"credentials\":{\"<type>\":\"<id>\"}. If the one you need is missing, ask the user to add it at meta.open: say which type, and the " +
 			"host the key is for, such as api.example.com, to put under Allowed hosts. You may not use a credential that is open to any host.",
 		properties: []string{"limit", "cursor"},
+	},
+	{
+		path: "datastore list",
+		description: "List the data tables. A workflow reads and writes their rows with the node kilasflow.datastore. " +
+			"If none fits, ask the user to make one, and say which columns it needs.",
+		properties: []string{"limit", "cursor"},
+	},
+	{
+		path:        "datastore get",
+		description: "Read a data table's columns.",
+		properties:  []string{"datastore_id"},
+	},
+	{
+		path:        "datastore rows",
+		description: "Read rows of a data table.",
+		properties:  []string{"datastore_id", "where", "filter", "sort", "limit", "cursor"},
+	},
+	{
+		path: "datastore endpoint-workflow",
+		description: "Write the workflow that makes a REST API of a data table: list, read, create, change and delete. " +
+			"Saves nothing: give its document to workflow_create. Its callers need a key that the user makes on the API page, " +
+			"unless authentication is none, which lets anyone in: ask first.",
+		properties: []string{"datastore_id", "resource", "operations", "authentication"},
 	},
 	{
 		path:        "schedule preview",
@@ -242,8 +279,11 @@ func (c *mcpCatalogue) forAgents() (*mcpCatalogue, error) {
 				// Its shape is said once: more copies of it would be half of
 				// the list.
 				property = map[string]any{"type": "object", "description": "The whole workflow, in the shape workflow_create takes."}
-				if offered.path == "workflow create" {
+				switch offered.path {
+				case "workflow create":
 					property = mcpWorkflowDocumentSchema()
+				case "workflow convert":
+					property = map[string]any{"type": "object", "description": "The n8n export, as it is."}
 				}
 			}
 			properties[name] = property
@@ -266,6 +306,12 @@ func (c *mcpCatalogue) forAgents() (*mcpCatalogue, error) {
 		if strings.HasSuffix(offered.path, "activate") {
 			// The command takes no id with --all, which agents are not offered.
 			required = []string{"workflow_id", mcpConfirmProperty}
+		}
+		if _, held := properties["base_version"]; held {
+			// The editor saves while its user types, so an agent has to say what
+			// it saw. A call without it still runs: a client may hold an older
+			// list of tools.
+			required = append(required, "base_version")
 		}
 		if len(required) > 0 {
 			schema["required"] = required
@@ -291,11 +337,12 @@ func (c *mcpCatalogue) forAgents() (*mcpCatalogue, error) {
 // agentProperties replace what a flag says about itself where that is written
 // for a command line: JSON as text, or a file to read it from.
 var agentProperties = map[string]map[string]any{
-	"input":      {"type": "object", "description": "The data to start with, as a JSON object. Leave it out if the workflow needs none."},
-	"parameters": {"type": "object", "description": "The node's parameters so far, for a list that depends on them."},
-	"node_type":  {"type": "string", "description": "The type, as node_search gives it."},
-	"skill_name": {"type": "string", "description": "The guide's name."},
-	"tool_name":  {"type": "string", "description": "The name, as tool_list gives it."},
+	"input":        {"type": "object", "description": "The data to start with, as a JSON object. Leave it out if the workflow needs none."},
+	"parameters":   {"type": "object", "description": "The node's parameters so far, for a list that depends on them."},
+	"node_type":    {"type": "string", "description": "The type, as node_search gives it."},
+	"skill_name":   {"type": "string", "description": "The guide's name."},
+	"tool_name":    {"type": "string", "description": "The name, as tool_list gives it."},
+	"base_version": {"type": "string", "description": "latestVersion.id of the workflow as you last read or saved it."},
 }
 
 // mcpAgentWithheld is what a call to a tool outside the set is told.
@@ -345,7 +392,9 @@ func mcpWorkflowDocumentSchema() map[string]any {
 		"properties": map[string]any{
 			"schemaVersion": map[string]any{"type": "integer", "enum": []int{1}},
 			"name":          text,
-			"settings":      map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta","errorWorkflow":"wf_…"}; times are UTC without a zone, and errorWorkflow is a workflow with an Error Trigger that runs when this one fails`},
+			"settings":      map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta","errorWorkflow":"wf_…"}; times are UTC without a zone, and errorWorkflow is a workflow with an Error Trigger that runs when this one fails. Also executionTimeout in seconds`},
+			"tags":          map[string]any{"type": "array", "items": text},
+			"pinData":       map[string]any{"type": "object", "description": `{"<node name>":[{"json":{}}]}: output a test takes in place of running the node. A run from a trigger ignores it`},
 			"nodes": map[string]any{"type": "array", "items": map[string]any{
 				"type": "object", "required": []string{"id", "name", "type", "typeVersion", "position"},
 				"properties": map[string]any{
@@ -356,9 +405,10 @@ func mcpWorkflowDocumentSchema() map[string]any {
 						"type": "object", "required": []string{"x", "y"}, "description": "240 apart, left to right",
 						"properties": map[string]any{"x": map[string]any{"type": "number"}, "y": map[string]any{"type": "number"}},
 					},
+					"disabled":    map[string]any{"type": "boolean", "description": "true switches the node off"},
 					"parameters":  object,
 					"credentials": map[string]any{"type": "object", "description": "credential type to credential id"},
-					"settings":    map[string]any{"type": "object", "description": `for example {"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000}`},
+					"settings":    map[string]any{"type": "object", "description": `for example {"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000}. Also timeoutSeconds, executeOnce (only the first item), alwaysOutputData, notes, and onError: stopWorkflow, continueRegularOutput, or continueErrorOutput, which adds an output named error`},
 				},
 			}},
 			"connections": map[string]any{"type": "array", "items": map[string]any{
@@ -383,6 +433,64 @@ var agentCatalogue = sync.OnceValues(func() (*mcpCatalogue, error) {
 	return whole.forAgents()
 })
 
+// mcpWorkspaceKeyVerbs are the commands the API refuses every scoped key, so a
+// list for one leaves them out. TestToolsForAKeyAreTheOnesItMayUse
+// (internal/agentmcp) holds them to the gate that refuses.
+var mcpWorkspaceKeyVerbs = []string{
+	"workflow import", "workflow import-all", "workflow delete", "workflow publish", "workflow set-metadata",
+	"exec delete", "exec chat-reply", "event ", "credential test", "credential test-payload",
+	"credential create", "credential update", "credential delete",
+	"datastore create", "datastore rename", "datastore delete", "datastore clear", "datastore columns ",
+	"tenant ", "api-key ", "endpoint keys create", "endpoint keys delete", "embed create-session",
+	// About the machine and its operator, or about a command line.
+	"health", "ready", "updates", "updates check", "help", "skills export",
+}
+
+const mcpNeedsWorkspaceKey = "no key with scopes may do it; a person does it in the editor, or with the command line and a key for the whole workspace"
+
+// scopedKeyCatalogue is every command a scoped key may run, built once.
+var scopedKeyCatalogue = sync.OnceValues(func() (*mcpCatalogue, error) {
+	whole, err := buildMCPCatalogue(registry())
+	if err != nil {
+		return nil, err
+	}
+	offered := whole.overHTTP(mcpPathsRefused)
+	offered.descriptors = slices.DeleteFunc(offered.descriptors, func(tool mcp.Tool) bool {
+		path := offered.byName[tool.Name].verb.Path
+		for _, refused := range mcpWorkspaceKeyVerbs {
+			if path == refused || strings.HasSuffix(refused, " ") && strings.HasPrefix(path, refused) {
+				offered.withheld[tool.Name] = mcpNeedsWorkspaceKey
+				delete(offered.byName, tool.Name)
+
+				return true
+			}
+		}
+
+		return false
+	})
+
+	return offered, nil
+})
+
+// ScopedKeyVerbs names the operation of each command offered to a scoped key,
+// by path. Commands that are not one operation have none.
+func ScopedKeyVerbs() (offered, withheld map[string]string, err error) {
+	catalogue, err := scopedKeyCatalogue()
+	if err != nil {
+		return nil, nil, err
+	}
+	offered, withheld = map[string]string{}, map[string]string{}
+	for _, verb := range registry() {
+		if _, found := catalogue.byName[mcpToolName(verb.Path)]; found {
+			offered[verb.Path] = verb.Operation
+		} else {
+			withheld[verb.Path] = verb.Operation
+		}
+	}
+
+	return offered, withheld, nil
+}
+
 // AgentMCP is one caller of the agent set on the server itself.
 type AgentMCP struct {
 	// Version is the server's.
@@ -396,6 +504,8 @@ type AgentMCP struct {
 	Context context.Context
 	// Timeout bounds one call, a run that is waited for included.
 	Timeout time.Duration
+	// AllTools offers every command a scoped key may run, in place of the set.
+	AllTools bool
 }
 
 // agentBaseURL is a well-formed address for a client whose transport never
@@ -405,7 +515,11 @@ const agentBaseURL = "http://kilasflow.invalid"
 
 // NewAgentMCPServer answers MCP with the agent set for one caller.
 func NewAgentMCPServer(caller AgentMCP) (*mcp.Server, error) {
-	catalogue, err := agentCatalogue()
+	offered := agentCatalogue
+	if caller.AllTools {
+		offered = scopedKeyCatalogue
+	}
+	catalogue, err := offered()
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +538,7 @@ func NewAgentMCPServer(caller AgentMCP) (*mcp.Server, error) {
 		version: caller.Version,
 		paths:   mcpPathsRefused,
 		files:   deniedFiles{},
-		agent:   true,
+		agent:   !caller.AllTools,
 		ctx:     caller.Context,
 		timeout: caller.Timeout,
 		http:    &http.Client{Transport: caller.Transport},

@@ -84,6 +84,7 @@ func TestRetentionSweepersAreWired(t *testing.T) {
 	// Retention off: both starters must return without starting anything.
 	startHistorySweeper(ctx, historyCfg, workflows, log)
 	startExecutionPruner(ctx, executionCfg, executions, discard, log)
+	startRunCountPruner(ctx, executionCfg, executions, discard, log)
 	// The unsaved-execution sweep has no off switch; a nil store is the one
 	// thing it refuses to start on.
 	startUnsavedExecutionSweeper(ctx, executions, discard, log)

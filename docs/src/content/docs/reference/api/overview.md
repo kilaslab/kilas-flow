@@ -32,6 +32,7 @@ curl "$KILASFLOW_HOST/api/v1/overview" \
     "failed": 0,
     "recentFailures": [
       {
+        "error": "string",
         "finishedAt": "2026-01-02T15:04:05Z",
         "id": "string",
         "startedAt": "2026-01-02T15:04:05Z",

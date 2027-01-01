@@ -1563,6 +1563,7 @@ export interface Definition {
   outputs: Port[] | null;
   /** @nullable */
   parameters: PropertyDefinition[] | null;
+  portsFromParameters?: boolean;
   /** @nullable */
   sharedSettings: PropertyDefinition[] | null;
   source: string;
@@ -2947,6 +2948,8 @@ export interface OverviewCount {
 }
 
 export interface OverviewFailure {
+  /** Why it failed, in one sentence, as get-execution gives it in error.message; cut off after 500 characters */
+  error?: string;
   finishedAt?: string;
   id: string;
   startedAt: string;
@@ -3272,6 +3275,15 @@ export interface ScheduleTimezonesResource {
   timezones: string[] | null;
 }
 
+export interface SecurityFaultResource {
+  /** The first version without it */
+  fixedIn?: string;
+  id: string;
+  severity: string;
+  summary: string;
+  url: string;
+}
+
 export interface SetDatastoreColumnUniqueInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -3481,6 +3493,29 @@ export interface UpdateTenantInputBody {
   settings?: UpdateTenantInputBodySettings;
 }
 
+export interface UpdatesOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether the server looks once a day (updates.check). Off, it asks only when somebody calls check-updates */
+  automatic: boolean;
+  changelog: string;
+  /** When GitHub answered last. Absent if it was not asked since the server started */
+  checkedAt?: string;
+  /**
+     * Published security faults of the version that runs
+     * @nullable
+     */
+  faults: SecurityFaultResource[] | null;
+  /** Whether newest is newer than version */
+  newer: boolean;
+  /** The newest release */
+  newest?: string;
+  /** Whether that is a release. Nothing is known about the faults of any other build, and newer is false */
+  release: boolean;
+  /** The version that runs */
+  version: string;
+}
+
 /**
  * Columns to set or to insert with
  */
@@ -3610,7 +3645,7 @@ export interface ValidateWorkflowResource {
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What may still fail: a Go Code node this server has no toolchain to compile, a name that means nothing in a part of an expression that only some items reach, and {{ }} written as plain text, which is never evaluated. A warning never makes the document invalid
+     * What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -10230,6 +10265,108 @@ export const callTool = async (name: string,
 
 
 
+export type getUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type getUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUpdatesResponseSuccess = (getUpdatesResponse200) & {
+  headers: Headers;
+};
+export type getUpdatesResponseError = (getUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUpdatesResponse = (getUpdatesResponseSuccess | getUpdatesResponseError)
+
+export const getGetUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates`
+}
+
+/**
+ * What the last look at GitHub found: the newest release, and the published security faults of the version that runs. Contacts nobody. Only for the server's own workspace and the operator.
+ * @summary Whether there is a newer version, as far as known
+ */
+export const getUpdates = async ( options?: RequestInit): Promise<getUpdatesResponse> => {
+
+  const res = await fetch(getGetUpdatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUpdatesResponse
+}
+
+
+
+export type checkUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type checkUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type checkUpdatesResponseSuccess = (checkUpdatesResponse200) & {
+  headers: Headers;
+};
+export type checkUpdatesResponseError = (checkUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type checkUpdatesResponse = (checkUpdatesResponseSuccess | checkUpdatesResponseError)
+
+export const getCheckUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates/check`
+}
+
+/**
+ * Asks api.github.com for the newest release and for published security faults, and answers with what it finds. The question names neither this server nor its version. It installs nothing. Only for the server's own workspace and the operator.
+ * @summary Look for a newer version now
+ */
+export const checkUpdates = async ( options?: RequestInit): Promise<checkUpdatesResponse> => {
+
+  const res = await fetch(getCheckUpdatesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: checkUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as checkUpdatesResponse
+}
+
+
+
 export type getUsageResponse200 = {
   data: UsageResource
   status: 200
@@ -10972,7 +11109,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {

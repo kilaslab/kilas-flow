@@ -266,7 +266,7 @@ Can be missing: `warnings`.
 | --- | --- |
 | `diagnostics` | What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label. |
 | `valid` | True when the document compiles and would run. |
-| `warnings` | What may still fail: a Go Code node this server has no toolchain to compile, a name that means nothing in a part of an expression that only some items reach, and {{ }} written as plain text, which is never evaluated. A warning never makes the document invalid. |
+| `warnings` | What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
 
 **Embed sessions** need `workflow:read`.
 
@@ -750,7 +750,7 @@ A [workspace session](/guides/embed-sessions/#workspace-sessions) needs `workflo
 
 Compiles the latest revision before pinning it as active.
 
-The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
@@ -761,6 +761,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
 | --- | --- | --- | --- |
 | `id` | path | string, required | Workflow identifier. |
 | `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends. |
+| `If-Match` | header | string | The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409. |
 
 **Answers** `200`:
 

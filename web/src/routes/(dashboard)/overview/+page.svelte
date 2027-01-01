@@ -5,12 +5,14 @@
 	import { createGetOverview } from '#lib/api/generated/overview/overview.js';
 	import type { OverviewResource } from '#lib/api/generated/models/index.js';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import ServerUpdates from '#lib/components/dashboard/server-updates.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { ListRow } from '#lib/components/ui/list-row/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { exactly, whenInline } from '#lib/dashboard/when.js';
 	import { dateLocale } from '#lib/i18n/date-locale.js';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * The Overview (FEAT-a3dwj2): what the workspace holds and how the last
@@ -81,6 +83,8 @@
 		{/snippet}
 	</PageHeader>
 
+	<ServerUpdates notice />
+
 	<div class="mt-4">
 		<ListStates
 			label={m.nav_overview()}
@@ -99,7 +103,7 @@
 				<Button class="mt-3" href="/app/workflows">{m.overview_empty_action()}</Button>
 			{/snippet}
 			{#if data}
-				<div class="grid gap-6">
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-6">
 					<section aria-labelledby="overview-executions">
 						<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 							<h2 id="overview-executions" class="text-sm font-semibold">{m.overview_executions_heading({ hours })}</h2>
@@ -134,6 +138,10 @@
 										<ListRow href={`/executions/${failure.id}`} class="min-h-(--kf-row-h-2line) py-1">
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-medium" title={name}>{name}</span>
+												{#if failure.error}
+													{@const why = runFailureLine({ status: 'failed', error: { message: failure.error } })}
+													<span class="block truncate text-xs text-destructive" title={why}>{why}</span>
+												{/if}
 												<span class="block truncate text-xs text-muted-foreground" title={exactly(failure.startedAt)}>{m.overview_failure_started({ at: whenInline(failure.startedAt) })}</span>
 											</span>
 										</ListRow>

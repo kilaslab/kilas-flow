@@ -13,7 +13,7 @@ the server would resolve a document to.
 | `key`, `label`, `description` | the stored name, the caption, the help text |
 | `kind` | which control renders it and what value it stores — the closed set below |
 | `required` | required for the configurations that show it, not always |
-| `default` | what a fresh node (and an absent value) means; under `multipleValues` it describes one element |
+| `default` | what a fresh node starts with, and what an absent value means to most nodes: write the value when it matters; under `multipleValues` it describes one element |
 | `options` | a select's fixed values, and nothing else |
 | `fields` / `groups` | the nested properties of a `collection` / `fixedCollection` |
 | `modes` / `mapper` / `assignments` | a locator's modes, a mapper's declaration, an assignment collection's default rows |
@@ -85,6 +85,40 @@ like `{}` — it does not default to `{}`.
   `/nodes/N/parameters/<key>`, and
   a missing credential as `config.required` at `/nodes/N/credentials/<type>`.
 
+## Conditions
+
+IF, Filter and the trigger filters store rows of comparisons, and each Switch rule holds the same
+shape:
+
+```json
+{
+  "combinator": "and",
+  "conditions": [
+    {
+      "leftValue": { "mode": "expression", "value": "{{ $json.status }}" },
+      "operator": { "type": "string", "operation": "equals" },
+      "rightValue": "open"
+    }
+  ]
+}
+```
+
+`combinator` is `and` or `or`. An `options` object beside them takes `caseSensitive` and
+`typeValidation` (`strict` or `loose`). `exists`, `notExists`, `empty`, `notEmpty`, `true` and
+`false` need no `rightValue`. The operations of each type:
+
+| Type | Operations |
+| --- | --- |
+| `string` | `exists` `notExists` `empty` `notEmpty` `equals` `notEquals` `contains` `notContains` `startsWith` `notStartsWith` `endsWith` `notEndsWith` `regex` `notRegex` |
+| `number` | `exists` `notExists` `empty` `notEmpty` `equals` `notEquals` `gt` `lt` `gte` `lte` |
+| `boolean` | `exists` `notExists` `empty` `notEmpty` `true` `false` `equals` `notEquals` |
+| `dateTime` | `exists` `notExists` `empty` `notEmpty` `equals` `notEquals` `after` `before` `afterOrEquals` `beforeOrEquals` |
+| `array` | `exists` `notExists` `empty` `notEmpty` `contains` `notContains` `lengthEquals` `lengthNotEquals` `lengthGt` `lengthLt` `lengthGte` `lengthLte` |
+| `object` | `exists` `notExists` `empty` `notEmpty` |
+
+A SQL node's `where` is the same rows with a column name as `leftValue`, and only the
+operations in its own `typeOptions.operations`.
+
 ## Resource locator
 
 A locator is stored as a self-describing object carrying the `__rl` sentinel —
@@ -140,10 +174,27 @@ three, is refused at compile as `config.invalid` at `/nodes/N/settings`.
 
 ## Ports, versions and names
 
-- Ports come from the definition, and some are computed: `kilasflow.switch`
-  declares one output per rule (bounded by `MaxSwitchOutputs`) and
-  `kilasflow.merge` takes its input count from `numberInputs`, while the static
-  `inputs`/`outputs` are what an unconfigured node shows.
+- A connection names a port by its `name`. A definition with `portsFromParameters`
+  computes them, and its `inputs` and `outputs` are those of an unconfigured node:
+
+  | Node | Ports it has |
+  | --- | --- |
+  | `kilasflow.switch` | outputs `0`, `1` and so on, one per rule; one more after the last for `fallbackOutput: "extra"` |
+  | `kilasflow.textClassifier` | outputs `0`, `1` and so on, one per category; one more for `options.fallback: "other"` |
+  | `kilasflow.sentimentAnalysis` 2 | outputs `0`, `1` and so on, one per category in `options.categories` |
+  | `kilasflow.merge` | inputs `input1`, `input2` up to `numberInputs` |
+  | `kilasflow.modelSelector` | inputs `model1`, `model2` and so on, one per model |
+  | `kilasflow.datastore` | outputs `true` and `false` for `ifExists` and `ifNotExists`; the condition holds on `true` |
+  | `kilasflow.agent`, `kilasflow.agentTool`, `kilasflow.chainLlm` | also the input `fallbackModel` with `needsFallback` |
+  | `kilasflow.openAi` | the input `tools` only to message a model |
+  | `kilasflow.chatTrigger`, `kilasflow.respondToChat` | the input `memory` with `options.loadPreviousSession: "memory"`, or `options.memoryConnection` |
+  | `kilasflow.chainSummarization` 2 | the input `document` in place of `main` for `operationMode: "documentLoader"`; `splitter` for `chunkingMode: "advanced"` |
+  | `kilasflow.embeddings` | no `main` with `mode: "cluster"` |
+  | `kilasflow.vectorStore` and the stores of the services | by `mode`: `insert` takes `embedding` and `document`, `getMany` takes `main` and `embedding`, `retrieve` answers on `vectorStore`, `retrieve-as-tool` on `tool`; `reranker` with reranking on |
+
+  A wrong name is refused with the names the node has. A numbered port is a
+  position: put a rule in the middle and every later branch moves, so change the
+  connections after it too, the fallback's included.
 - A document's `typeVersion` resolves **downward**: the highest registered
   version not greater than the one asked for, or the highest when none is asked
   for. An unknown type is `node.unknown_type`, an unknown-or-too-high version

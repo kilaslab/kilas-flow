@@ -70,15 +70,18 @@ type Definition struct {
 	// Answers is workflow.NodeDefinition.Answers.
 	Answers bool `json:"-"`
 
-	DisplayName    string                   `json:"displayName"`
-	Description    string                   `json:"description,omitempty"`
-	Category       string                   `json:"category"`
-	Inputs         []workflow.Port          `json:"inputs"`
-	Outputs        []workflow.Port          `json:"outputs"`
-	Parameters     []PropertyDefinition     `json:"parameters"`
-	SharedSettings []PropertyDefinition     `json:"sharedSettings"`
-	ExecutorID     string                   `json:"-"`
-	Validate       workflow.ConfigValidator `json:"-"`
+	DisplayName string          `json:"displayName"`
+	Description string          `json:"description,omitempty"`
+	Category    string          `json:"category"`
+	Inputs      []workflow.Port `json:"inputs"`
+	Outputs     []workflow.Port `json:"outputs"`
+	// PortsFromParameters says that PortsFor is set: Inputs and Outputs are
+	// those of a node with nothing configured. The registry writes it.
+	PortsFromParameters bool                     `json:"portsFromParameters,omitempty"`
+	Parameters          []PropertyDefinition     `json:"parameters"`
+	SharedSettings      []PropertyDefinition     `json:"sharedSettings"`
+	ExecutorID          string                   `json:"-"`
+	Validate            workflow.ConfigValidator `json:"-"`
 	// ValidateNew is workflow.NodeDefinition.ValidateNew.
 	ValidateNew workflow.ConfigValidator `json:"-"`
 
@@ -537,6 +540,7 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	}
 	// Set here, never read from the definition.
 	definition.Source = source
+	definition.PortsFromParameters = definition.PortsFor != nil
 	// The picker's search terms come from the catalogue's own table, whatever
 	// registered the definition; see catalogueAliases.
 	definition = withCatalogueAliases(definition)

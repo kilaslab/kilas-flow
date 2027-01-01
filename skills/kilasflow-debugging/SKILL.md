@@ -93,7 +93,8 @@ something is wrong
 |        a parked run holding no worker is not a failed run
 |
 +-- the record has disappeared
-|     -> execution.retention prunes finished runs and is off by default;
+|     -> execution.retention (age) and execution.retention_runs (how many a
+|        workspace keeps) prune finished runs, and both are off by default;
 |        deleting a tenant deletes its executions and their payload files
 |
 +-- it is still running, or you cannot tell

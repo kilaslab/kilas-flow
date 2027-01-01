@@ -144,6 +144,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"reads publish events", http.MethodGet, "/api/v1/workflows/wf_1/publish-events", reader, 0, ""},
 		{"exports a workflow", http.MethodGet, "/api/v1/workflows/wf_1/export", reader, 0, ""},
 		{"reads the node catalogue", http.MethodGet, "/api/v1/node-types", reader, 0, ""},
+		{"reads the expression functions", http.MethodGet, "/api/v1/expression-grammar", reader, 0, ""},
 		{"reads credential names", http.MethodGet, "/api/v1/credentials", reader, 0, ""},
 		{"reads one credential's public half", http.MethodGet, "/api/v1/credentials/cred_1", reader, 0, ""},
 		{"reads credential types", http.MethodGet, "/api/v1/credential-types", reader, 0, ""},

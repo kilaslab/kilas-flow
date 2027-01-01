@@ -483,6 +483,35 @@ func TestARunStopsWaitingForTheRecorderWhenTheServerMayNot(t *testing.T) {
 	}
 }
 
+// A run that has a row already would run again if the server died before its outcome is
+// written, so few of them wait for that. Those that are not stored yet still have room.
+func TestFewStoredRunsWaitForTheRecorder(t *testing.T) {
+	t.Parallel()
+	recorder := recorderOn(&ledger{away: true})
+	over, end := context.WithCancel(context.Background())
+	var taken atomic.Int64
+	var waiting sync.WaitGroup
+	for index := range 2 * fastStoredRuns {
+		waiting.Go(func() {
+			run := finishedRun(fmt.Sprint(index))
+			run.Record.LeaseOwner = "here"
+			recorder.addThen(over, run, true, func() {
+				if over.Err() == nil {
+					taken.Add(1)
+				}
+			}, nil)
+		})
+	}
+	time.Sleep(50 * time.Millisecond)
+	if taken := taken.Load(); taken != fastStoredRuns {
+		t.Errorf("%d stored runs gave their places back, want %d", taken, fastStoredRuns)
+	}
+	recorder.add(over, finishedRun("not stored"), false)
+	end()
+	waiting.Wait()
+	closeRecorder(t, recorder, 200*time.Millisecond)
+}
+
 // A run its sender is told was not taken is taken back without waiting for
 // room: the sender waits for its answer meanwhile.
 func TestAWithdrawalDoesNotWaitForRoom(t *testing.T) {
