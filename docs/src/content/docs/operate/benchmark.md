@@ -32,8 +32,7 @@ average was 31.95 at the start and 36.82 at the end, where the method asks for 2
 Nobody has repeated it on a quiet machine yet.
 
 Two attempts ran. The table shows the later one, and the raw files of both are in
-`e2e/benchmark/`: `bench-2026-09-20T11-37-55.json` and `bench-2026-09-20T12-01-21.json`. Do not
-compare with the `bench-2026-09-06*.json` files there, which used an older method.
+`e2e/benchmark/`: `bench-2026-09-20T11-37-55.json` and `bench-2026-09-20T12-01-21.json`.
 
 ## What was timed
 
