@@ -230,7 +230,12 @@ func TestWorkflowToolMapperWhoseValueIsAnExpressionIsTheWholeInput(t *testing.T)
 func TestWorkflowToolMapperWithNoValuesOffersEveryColumn(t *testing.T) {
 	t.Parallel()
 
-	schema, _ := runCelsiusTool(t, map[string]any{"mappingMode": "defineBelow", "value": map[string]any{}, "matchingColumns": []any{}}, `{"tempC":37,"unit":"F"}`)
+	// unit is declared a string: the number the model sent arrives as its
+	// text, as a $fromAI string argument does.
+	schema, sent := runCelsiusTool(t, map[string]any{"mappingMode": "defineBelow", "value": map[string]any{}, "matchingColumns": []any{}}, `{"tempC":37,"roundTo":1,"unit":451,"payload":{}}`)
+	if sent["unit"] != "451" || sent["tempC"] != float64(37) {
+		t.Errorf("sub-workflow input = %#v, want unit as the text 451 and tempC the number", sent)
+	}
 	properties, _ := schema["properties"].(map[string]any)
 	names := make([]string, 0, len(properties))
 	for name := range properties {

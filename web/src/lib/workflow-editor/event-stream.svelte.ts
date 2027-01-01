@@ -1,4 +1,5 @@
 import type { Definition, Document, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
+import { attachmentsOf, callsRunStatus, callsThrough, isHandoff, parentRan, runCalls } from './attachment-runs';
 import { edgeItemCounts, nodeRunViews, parseConsole, type ConsoleDetail, type NodeRunView } from './execution';
 import type { EdgeRunView } from './run-overlay.svelte';
 
@@ -315,9 +316,28 @@ export function runOverlayViews(
 		nodes.set(nodeID, next);
 	}
 
+	// A sub-node's own row is the configuration it handed its agent before
+	// the agent started (BUG-q3jhz8). What it did is the calls made through it.
+	const attachments = attachmentsOf(document.connections);
+	if (attachments.size > 0) {
+		const calls = runCalls(nodeRuns, events);
+		const names = new Map((document.nodes ?? []).map((node) => [node.id, node.name]));
+		for (const [nodeID, attachment] of attachments) {
+			if (!isHandoff(nodes.get(nodeID)?.status)) continue;
+			const through = callsThrough(attachment, names.get(nodeID) ?? '', calls);
+			if (through === null) {
+				if (attachment.parents.some((parent) => parentRan(nodes.get(parent)?.status))) nodes.set(nodeID, { status: 'succeeded' });
+				else nodes.delete(nodeID);
+			} else if (through.length > 0) nodes.set(nodeID, { status: callsRunStatus(through), runs: through.length });
+			else nodes.delete(nodeID);
+		}
+	}
+
 	const edges = new Map<string, EdgeRunView>();
 	const counts = edgeItemCounts(document.connections, document.nodes, definitions, rows);
 	for (const connection of document.connections ?? []) {
+		// An attachment wire carries configuration, not items.
+		if (attachments.has(connection.source.nodeId)) continue;
 		const items = counts.get(connection.id);
 		const running = connection.kind === 'main' && nodes.get(connection.source.nodeId)?.status === 'running';
 		if (items === undefined && !running) continue;

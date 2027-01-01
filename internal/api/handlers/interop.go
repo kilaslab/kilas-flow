@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/datastore"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -106,7 +107,9 @@ type WorkflowDiagnosticsResource struct {
 // Interop is the n8n import and export boundary.
 type Interop struct {
 	workflows repository.WorkflowRepository
-	tenants   TenantResolver
+	// address names the API host in the endpoint addresses this handler gives.
+	address endpointaddr.Address
+	tenants TenantResolver
 	// catalog is read during import and export so a connection endpoint
 	// resolves to a port
 	// the target node actually declares. n8n names an endpoint by kind and
@@ -140,6 +143,13 @@ func (handler *Interop) WithDatastores(engine *datastore.Engine) *Interop {
 // those of data tables.
 func (handler *Interop) WithImportMemory(bytes int64) *Interop {
 	handler.importMemory = bytes
+	return handler
+}
+
+// WithEndpointAddress names the API host in the endpoint addresses this
+// handler gives.
+func (handler *Interop) WithEndpointAddress(address endpointaddr.Address) *Interop {
+	handler.address = address
 	return handler
 }
 
@@ -327,7 +337,7 @@ func (handler *Interop) saveImported(ctx context.Context, skills string, documen
 		if err != nil {
 			return stored, nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
 		}
-		webhooks, err = webhookRouteResources(ctx, handler.workflows, tenant, routes)
+		webhooks, err = webhookRouteResources(ctx, handler.workflows, handler.address, tenant, routes)
 		if err != nil {
 			return stored, nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
 		}
