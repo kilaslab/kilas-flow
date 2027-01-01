@@ -95,7 +95,8 @@ function parameterLabel(node: WorkflowNode, definition: Definition | null | unde
 		const container = (node.parameters ?? {})[key] as { assignments?: unknown } | undefined;
 		const rows = Array.isArray(container?.assignments) ? container.assignments : [];
 		const row = rows[path[2]] as { name?: unknown } | undefined;
-		const text = isExpressionMarker(row?.name) ? row.name.value : row?.name;
+		const named = row?.name;
+		const text = isExpressionMarker(named) ? named.value : named;
 		const name = typeof text === 'string' && text.trim() !== '' ? text : m.canvas_expression_row({ position: path[2] + 1 });
 		return `${label} → ${name}`;
 	}
