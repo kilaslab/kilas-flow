@@ -1,7 +1,5 @@
 
-Running 3 tests using 1 worker, shard 1 of 4
+Running 1 test using 1 worker, shard 1 of 4
 
-[1/3] [light] › docs-pictures/credentials.spec.ts:25:1 › Google
-[2/3] [light] › docs-pictures/credentials.spec.ts:44:1 › Google, connected
-[3/3] [light] › docs-pictures/credentials.spec.ts:60:1 › Google service account
-  3 passed (8.5s)
+[1/1] [light] › docs-pictures/more.spec.ts:21:1 › vector store
+  1 passed (4.8s)
