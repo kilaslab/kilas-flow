@@ -155,7 +155,7 @@
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
 	import { attachCredentialToNodes, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 	import { credentialTypesFor, onlyFittingCredential } from '#lib/workflow-editor/credentials.js';
-	import { message as apiMessage } from '#lib/api/http.js';
+	import { message as apiMessage, errorStatus } from '#lib/api/http.js';
 	import { expectedInput } from '#lib/workflow-editor/expected-input.js';
 	import { evaluationRunNumber, declaredFieldPaths, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
@@ -209,7 +209,6 @@
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
 	import { runKeeper } from '#lib/workflow-editor/run-kept.js';
 	import { canListen } from '#lib/workflow-editor/webhook-listen.js';
-	import { ApiError } from '#lib/api/http.js';
 	import { isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { toast } from 'svelte-sonner';
@@ -2969,7 +2968,7 @@
 			showRun(execution.data, ran.data.document);
 		} catch (error) {
 			// Deleted, or swept with the old runs. Any other failure leaves it for the next reload.
-			if (error instanceof ApiError && error.status === 404) keptRun?.forget();
+			if (errorStatus(error) === 404) keptRun?.forget();
 		}
 	}
 	$effect(() => untrack(() => void restoreRun()));
