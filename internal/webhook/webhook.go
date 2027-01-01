@@ -821,11 +821,7 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 	return handler.acceptRun(w, r, binding, acceptance{resume: resume, start: func(ctx context.Context) (execution.Record, error) {
-		record, err := handler.queueRun(ctx, binding, payload, files)
-		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errRouteChanged, err)
-		}
-		return record, err
+		return handler.queueRun(ctx, binding, payload, files)
 	}})
 }
 
@@ -1085,6 +1081,10 @@ func (handler *Handler) stillPending(w http.ResponseWriter, r *http.Request, bin
 
 // refuseUnqueued answers a request whose run could not be queued.
 func (handler *Handler) refuseUnqueued(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	if errors.Is(err, repository.ErrNotFound) {
+		// The workflow was switched off or replaced since its route was found.
+		err = fmt.Errorf("%w: %w", errRouteChanged, err)
+	}
 	// Logged rather than only answered: the caller gets a generic 500 on
 	// purpose, and without this the cause — a workflow that fails to compile, a
 	// version that was archived — is invisible to the operator.
