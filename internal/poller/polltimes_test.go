@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -47,6 +49,8 @@ type pollFixture struct {
 type notingHandler struct {
 	mu    sync.Mutex
 	polls []time.Time
+	// cursors holds what each poll was to go on from.
+	cursors []string
 	// answer replaces the default of no items and no error.
 	answer func(claim poller.Claim) ([]workflow.Item, error)
 }
@@ -55,6 +59,7 @@ func (handler *notingHandler) Poll(_ context.Context, claim poller.Claim) ([]wor
 	handler.mu.Lock()
 	defer handler.mu.Unlock()
 	handler.polls = append(handler.polls, claim.Now)
+	handler.cursors = append(handler.cursors, claim.Cursor.Cursor)
 	if handler.answer != nil {
 		items, err := handler.answer(claim)
 		return items, "read", err
@@ -683,9 +688,10 @@ func (handler *slowHandler) Poll(ctx context.Context, claim poller.Claim) ([]wor
 	return nil, strconv.Itoa(len(handler.polls)), ctx.Err()
 }
 
-// A workspace without runs left for the month does not poll, so what is new stays
-// with the service and the cursor stays where it was. The first poll is made all the
-// same: it starts nothing and notes where to begin.
+// A workspace without runs left for the month does not take what is new, so it stays
+// with the service, and the cursor stays where it was. The first poll is made all the
+// same: it starts nothing and notes where to begin. Later ones only look whether the
+// service answers, as a first poll does.
 func TestATriggerWithoutRunsLeftKeepsItsPlace(t *testing.T) {
 	fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 30, 10, 0, 0, 0, time.UTC))
 	fixture.publish(map[string]any{}, everyDay(9, 0))
@@ -710,15 +716,105 @@ func TestATriggerWithoutRunsLeftKeepsItsPlace(t *testing.T) {
 		options.Queue = func(context.Context, string, string, string, string, json.RawMessage) error { queued++; return nil }
 	})
 	fixture.runUntil(time.Date(2030, 1, 31, 23, 0, 0, 0, time.UTC), service)
-	fixture.wantPolls(time.UTC, "01-30 10:00")
+	fixture.wantPolls(time.UTC, "01-30 10:00", "01-31 09:00")
+	if last := fixture.handler.cursors; !slices.Equal(last, []string{"", ""}) {
+		t.Errorf("polled from %q, want no cursor that could use something up", last)
+	}
 	statuses, err := repository.NewPollCursorStore(fixture.db.DB).TriggerStatuses(t.Context(), fixture.tenant, "wf_poll_times")
 	if err != nil || len(statuses) != 1 || statuses[0].Problem != "" {
 		t.Errorf("statuses = %+v, %v; want nothing wrong with the service", statuses, err)
 	}
 	left.Store(true)
 	fixture.runUntil(time.Date(2030, 2, 1, 10, 0, 0, 0, time.UTC), service)
-	fixture.wantPolls(time.UTC, "01-30 10:00", "02-01 09:00")
+	fixture.wantPolls(time.UTC, "01-30 10:00", "01-31 09:00", "02-01 09:00")
 	if queued != 1 {
 		t.Errorf("%d runs were queued, want the new item's", queued)
+	}
+}
+
+// A login that is refused shows while the workspace has no runs left, too, and stays
+// until it works: the trigger is looked after once an hour, more seldom while it
+// fails, and at once when somebody repaired a credential.
+func TestATriggerWithoutRunsLeftShowsItsOwnProblem(t *testing.T) {
+	fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 30, 10, 0, 0, 0, time.UTC))
+	fixture.publish(map[string]any{}, map[string]any{"mode": "everyMinute"})
+	var refused atomic.Bool
+	fixture.handler.answer = func(poller.Claim) ([]workflow.Item, error) {
+		if refused.Load() {
+			return nil, triggerproblem.As(triggerproblem.LoginRefused, errors.New("535"))
+		}
+		return nil, nil
+	}
+	service := fixture.service("a", func(options *poller.Options) {
+		options.Admit = func(context.Context, string) error { return &execution.MonthlyLimitError{} }
+		options.Queue = func(context.Context, string, string, string, string, json.RawMessage) error {
+			t.Error("a run was queued")
+			return nil
+		}
+	})
+	store := repository.NewPollCursorStore(fixture.db.DB)
+	problem := func() triggerproblem.Code {
+		t.Helper()
+		statuses, err := store.TriggerStatuses(t.Context(), fixture.tenant, "wf_poll_times")
+		if err != nil || len(statuses) != 1 {
+			t.Fatalf("statuses = %+v, %v", statuses, err)
+		}
+		return statuses[0].Problem
+	}
+	tick := func(until string) {
+		t.Helper()
+		end, err := time.ParseInLocation("2006-01-02 15:04", "2030-01-30 "+until, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for now := fixture.clock(); !now.After(end); now = now.Add(time.Minute) {
+			fixture.set(now)
+			_, _ = service.Tick(t.Context())
+		}
+	}
+	tick("10:30")
+	fixture.wantPolls(time.UTC, "01-30 10:00", "01-30 10:01")
+	refused.Store(true)
+	tick("11:00")
+	if got := problem(); got != triggerproblem.None {
+		t.Errorf("problem = %q before anybody looked", got)
+	}
+	tick("13:30")
+	fixture.wantPolls(time.UTC, "01-30 10:00", "01-30 10:01", "01-30 11:01", "01-30 12:01", "01-30 13:01")
+	if got := problem(); got != triggerproblem.LoginRefused {
+		t.Errorf("problem = %q, want the refused login, which no later tick clears", got)
+	}
+	refused.Store(false)
+	fixture.makeDue()
+	tick("13:32")
+	if got := problem(); got != triggerproblem.None {
+		t.Errorf("problem = %q after the credential was repaired", got)
+	}
+}
+
+// Due polls are looked for every 15 seconds, give or take. A trigger that polls every
+// two minutes does so all the same, and not every 135 seconds.
+func TestPollsKeepTheirDistance(t *testing.T) {
+	start := time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		item map[string]any
+		want time.Duration
+	}{
+		{map[string]any{"mode": "everyMinute"}, time.Minute},
+		{map[string]any{"mode": "everyX", "value": 2.0, "unit": "minutes"}, 2 * time.Minute},
+	} {
+		fixture := newPollFixture(t, "sqlite", start)
+		fixture.publish(map[string]any{}, test.item)
+		service := fixture.service("a")
+		for tick := range 240 {
+			jitter := time.Duration(tick*7%5) * time.Millisecond
+			fixture.set(start.Add(time.Duration(tick)*poller.TickResolution + jitter))
+			if _, err := service.Tick(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, want := len(fixture.handler.polls), int(time.Hour/test.want); got < want-1 || got > want {
+			t.Errorf("%v: %d polls in an hour, want %d", test.item, got, want)
+		}
 	}
 }

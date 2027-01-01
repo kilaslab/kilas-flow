@@ -41,6 +41,11 @@ func (store *memoryCursors) Postpone(_ context.Context, due repository.DuePoll, 
 	return nil
 }
 
+func (store *memoryCursors) Defer(_ context.Context, due repository.DuePoll, _ time.Time, _ string) error {
+	store.complete = append(store.complete, due.Cursor.ID+" deferred")
+	return nil
+}
+
 func (store *memoryCursors) Extend(context.Context, repository.DuePoll, time.Time, string) (bool, error) {
 	return true, nil
 }

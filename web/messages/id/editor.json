@@ -418,6 +418,7 @@
 	"trigger_tries_again": "Trigger terus mencoba sendiri.",
 	"trigger_tries_now": "Dicoba lagi sebentar lagi.",
 	"trigger_next_try": "Dicoba lagi: {time}.",
+	"trigger_own_problem": "Trigger ini juga punya masalah sendiri: {problem}",
 	"trigger_starts_again": "Mulai lagi: {time}.",
 	"trigger_failing": "{name} tidak memulai run.",
 	"trigger_partly": "{name} hanya berjalan sebagian.",

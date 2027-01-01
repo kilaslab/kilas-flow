@@ -1883,7 +1883,8 @@ func startUnsavedExecutionSweeper(
 // database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
-// retention tick; the look is one directory that is almost always empty.
+// retention tick; the look is one directory that is almost always empty. The files
+// that a crash left half written are in another one.
 func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *repository.GORMExecutionStore, log *slog.Logger) {
 	if store == nil || executions == nil {
 		return
@@ -1905,6 +1906,13 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 			}
 			if deleted > 0 {
 				log.Info("deleted the files of requests that never became a run", "requests", deleted)
+			}
+			unfinished, err := store.DropPartial(time.Now().Add(-binary.PartialGrace))
+			if err != nil {
+				log.Error("deleting files that were never written to their end", "error", err)
+			}
+			if unfinished > 0 {
+				log.Info("deleted files that were never written to their end", "files", unfinished)
 			}
 			select {
 			case <-ctx.Done():

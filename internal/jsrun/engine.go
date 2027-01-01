@@ -184,7 +184,8 @@ type vm struct {
 	// clock is the running call's time budget, which await pauses while the
 	// code waits on nothing but the server.
 	clock *clock
-	// files are the IDs a returned item may name: the input's files and the
+	// files are the IDs a returned item may name: the files of the input
+	// and of the nodes it read, and the
 	// ones the code stored.
 	files map[string]bool
 
@@ -359,9 +360,12 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 		callbacks := v.rt.NewObject()
 		for name, function := range map[string]func(goja.FunctionCall) goja.Value{
 			"node": func(call goja.FunctionCall) goja.Value {
-				text, ok := h.node(call.Argument(0).String())
+				text, fileIDs, ok := h.node(call.Argument(0).String())
 				if !ok {
 					return goja.Null()
+				}
+				for _, id := range fileIDs {
+					v.files[id] = true
 				}
 				return v.rt.ToValue(text)
 			},

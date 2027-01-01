@@ -1571,39 +1571,30 @@ func dateBound(name string, end bool) func(*evaluator, any, []any) (any, error) 
 // boundOf is Luxon's startOf/endOf. Weeks start on Monday, as Luxon's do.
 func boundOf(at time.Time, unit string, end bool) time.Time {
 	location := at.Location()
-	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, location)
+	// days is from the first day to the one after the last.
+	days := func(from, to time.Time) time.Time {
+		if end {
+			return datetime.Midnight(to.Year(), to.Month(), to.Day(), location).Add(-time.Millisecond)
+		}
+		return datetime.Midnight(from.Year(), from.Month(), from.Day(), location)
+	}
+	// Counted in UTC, where every day has 24 hours.
+	date := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	}
 	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
 	case "year":
-		day = time.Date(at.Year(), 1, 1, 0, 0, 0, 0, location)
-		if end {
-			return time.Date(at.Year(), 12, 31, 23, 59, 59, int(999*time.Millisecond), location)
-		}
-		return day
+		return days(date(at.Year(), 1, 1), date(at.Year()+1, 1, 1))
 	case "quarter":
-		firstMonth := time.Month((int(at.Month())-1)/3*3 + 1)
-		start := time.Date(at.Year(), firstMonth, 1, 0, 0, 0, 0, location)
-		if end {
-			return start.AddDate(0, 3, 0).Add(-time.Millisecond)
-		}
-		return start
+		first := time.Month((int(at.Month())-1)/3*3 + 1)
+		return days(date(at.Year(), first, 1), date(at.Year(), first+3, 1))
 	case "month":
-		start := time.Date(at.Year(), at.Month(), 1, 0, 0, 0, 0, location)
-		if end {
-			return start.AddDate(0, 1, 0).Add(-time.Millisecond)
-		}
-		return start
+		return days(date(at.Year(), at.Month(), 1), date(at.Year(), at.Month()+1, 1))
 	case "week":
-		offset := (int(at.Weekday()) + 6) % 7
-		start := day.AddDate(0, 0, -offset)
-		if end {
-			return start.AddDate(0, 0, 7).Add(-time.Millisecond)
-		}
-		return start
+		monday := at.Day() - (int(at.Weekday())+6)%7
+		return days(date(at.Year(), at.Month(), monday), date(at.Year(), at.Month(), monday+7))
 	case "day":
-		if end {
-			return day.AddDate(0, 0, 1).Add(-time.Millisecond)
-		}
-		return day
+		return days(date(at.Year(), at.Month(), at.Day()), date(at.Year(), at.Month(), at.Day()+1))
 	case "hour":
 		hour := time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), 0, 0, 0, location)
 		if end {

@@ -46,7 +46,7 @@ const PROBLEMS: Record<Problem, () => string> = {
 /** One or two sentences on a trigger, whatever its state. */
 export function triggerStatusText(trigger: WorkflowTriggerResource, now = new Date()): string {
 	if (trigger.problem) {
-		const problem = problemText(trigger.problem);
+		const problem = fullProblem(trigger);
 		const next = triggerTone(trigger) === 'warning' || trigger.problem === Problem.over_limit ? '' : nextTry(trigger, now);
 		return next ? `${problem} ${next}` : problem;
 	}
@@ -63,6 +63,12 @@ export function triggerStatusText(trigger: WorkflowTriggerResource, now = new Da
 /** A newer server may know a problem this page does not. */
 function problemText(problem: Problem): string {
 	return (PROBLEMS[problem] ?? PROBLEMS.other)();
+}
+
+/** What is wrong, with what a trigger has of its own beside a used up month. */
+function fullProblem(trigger: WorkflowTriggerResource): string {
+	const problem = problemText(trigger.problem ?? Problem.other);
+	return trigger.ownProblem ? `${problem} ${m.trigger_own_problem({ problem: problemText(trigger.ownProblem) })}` : problem;
 }
 
 function nextTry(trigger: WorkflowTriggerResource, now: Date): string {
@@ -87,12 +93,12 @@ export function triggerNotes(triggers: readonly WorkflowTriggerResource[], nodes
 		.filter((entry): entry is { trigger: WorkflowTriggerResource; tone: 'warning' | 'failing' } => entry.tone === 'warning' || entry.tone === 'failing')
 		.sort((left, right) => Number(right.tone === 'failing') - Number(left.tone === 'failing'))
 		.map(({ trigger, tone }) => ({
-			key: `${trigger.nodeId} ${trigger.problem} ${trigger.since ?? ''}`,
+			key: `${trigger.nodeId} ${trigger.problem} ${trigger.ownProblem ? `${trigger.ownProblem} ` : ''}${trigger.since ?? ''}`,
 			nodeID: trigger.nodeId,
 			name: names.get(trigger.nodeId) ?? m.trigger_removed_name(),
 			tone,
 			text: triggerStatusText(trigger, now),
-			problem: problemText(trigger.problem ?? Problem.other)
+			problem: fullProblem(trigger)
 		}));
 }
 
