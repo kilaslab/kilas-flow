@@ -1639,7 +1639,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					     switch on the next: the switch belongs to the value it changes,
 					     and the type reads in full. -->
 					<div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-1">
-						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={assignmentName(row)} placeholder={m.properties_field_name_placeholder()} class={['h-7 min-w-0 rounded border border-input bg-background px-1 text-2xs', isExpression(row.name) ? 'font-mono' : 'font-sans']} oninput={(event) => assignmentNameInput(index, row, event)} />
+						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={assignmentName(row)} placeholder={m.properties_field_name_placeholder()} class={`h-7 min-w-0 rounded border border-input bg-background px-1 text-2xs ${isExpression(row.name) ? 'font-mono' : 'font-sans'}`} oninput={(event) => assignmentNameInput(index, row, event)} />
 						<OptionSelect aria-label={`${property.label} field type`} value={row.type} options={assignmentTypeChoices} class="w-full text-2xs" onchange={(next) => retypeAssignment(index, next)} />
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1">
