@@ -321,7 +321,7 @@ func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (
 
 // sizeOf is about what a run holds in memory.
 func sizeOf(run repository.FinishedRun) int {
-	size := 1024 + len(run.Record.Input) + len(run.Record.Output) + len(run.Record.Error)
+	size := 1024 + len(run.Record.Input) + len(run.Record.Output) + len(run.Record.Error) + len(run.Record.StaticData)
 	for _, node := range run.NodeRuns {
 		size += 512 + len(node.Input) + len(node.Output) + len(node.Error) + len(node.Response) + len(node.Console) + len(node.AILog)
 	}
