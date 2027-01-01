@@ -195,7 +195,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
   is no number.
 - [ ] **A row limit of 0 from an expression reads nothing**, in PostgreSQL, MySQL and Get of a data table.
-  It read every row, or 50. After a Select without a row the next step still runs once: put an IF before
+  It read every row, or 50. In a saved workflow the step after a Select without a row still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
