@@ -84,6 +84,20 @@ const (
 	GoogleDriveFileScope      = "https://www.googleapis.com/auth/drive.file"
 )
 
+// The scopes the other Google nodes ask a service-account token for, and what
+// their errors name when a credential lacks one: each node's OAuth type asks
+// for the same. GmailDeleteScope is the only one that deletes mail for good.
+const (
+	GoogleDriveScope             = "https://www.googleapis.com/auth/drive"
+	GoogleCalendarScope          = "https://www.googleapis.com/auth/calendar"
+	GoogleDocsScope              = "https://www.googleapis.com/auth/documents"
+	GoogleTasksScope             = "https://www.googleapis.com/auth/tasks"
+	GoogleYouTubeScope           = "https://www.googleapis.com/auth/youtube"
+	GoogleAnalyticsReadonlyScope = "https://www.googleapis.com/auth/analytics.readonly"
+	GmailModifyScope             = "https://www.googleapis.com/auth/gmail.modify"
+	GmailDeleteScope             = "https://mail.google.com/"
+)
+
 // GoogleCloudPlatformScope is what the Embeddings Google Vertex node asks a
 // token for. It is broad by name only: what the token may do is what IAM grants
 // the service account.
@@ -104,7 +118,8 @@ func googleServiceAccountType() Type {
 	return Type{
 		ID: GoogleServiceAccountType, DisplayName: "Google Service Account",
 		Description: "Signs in to Google as a service account, with its email address and private key. " +
-			"For Google Sheets, share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation. " +
+			"For Google Sheets, Drive, Docs and Calendar, share each file, folder or calendar with the account's address, " +
+			"or let it act as a Workspace user through domain-wide delegation, which Gmail and Google Tasks need. " +
 			"For Vertex AI, give the account the Vertex AI User role in the project.",
 		Properties: []property.PropertyDefinition{
 			{
@@ -183,6 +198,9 @@ type ServiceAccountKey struct {
 
 // Email is the service account's address.
 func (key ServiceAccountKey) Email() string { return key.email }
+
+// Subject is the Workspace user the account acts as, or "" for itself.
+func (key ServiceAccountKey) Subject() string { return key.subject }
 
 // ParseServiceAccount reads a googleApi credential's fields. Its errors say
 // what is wrong with the key and never repeat any of it.
@@ -650,7 +668,7 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 	}
 	parseErr := json.Unmarshal(body, &decoded)
 	if response.StatusCode >= 300 || decoded.Error != "" {
-		refusal := serviceAccountRefusal(response.StatusCode, decoded.Error, decoded.ErrorDescription, assertion, key.subject != "")
+		refusal := serviceAccountRefusal(response.StatusCode, decoded.Error, decoded.ErrorDescription, assertion, normaliseScope(scope), key.subject != "")
 		if response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500 {
 			return "", 0, &TransientTokenError{Err: busyTokenEndpoint(response.StatusCode, refusal), RetryAfter: response.Header.Get("Retry-After")}
 		}
@@ -671,7 +689,7 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 // serviceAccountRefusal words a refusal from the token endpoint. Google's own
 // code and description are kept, cut short and stripped of control
 // characters, and with the assertion withheld should the answer quote it.
-func serviceAccountRefusal(status int, code, description, assertion string, delegated bool) error {
+func serviceAccountRefusal(status int, code, description, assertion, scope string, delegated bool) error {
 	code = printable(strings.TrimSpace(code), 60)
 	description = strings.TrimSpace(description)
 	if assertion != "" {
@@ -688,7 +706,7 @@ func serviceAccountRefusal(status int, code, description, assertion string, dele
 	}
 	switch {
 	case code == "unauthorized_client" && delegated:
-		message += ". Domain-wide delegation must allow this account's client ID the scopes the node asks for, in the Workspace admin console"
+		message += ". Domain-wide delegation must allow this account's client ID the scope the step asks for (" + scope + "), in the Workspace admin console"
 	case code == "invalid_grant" && strings.Contains(strings.ToLower(description), "signature"):
 		message += ". Check that the private key belongs to this service account and has not been deleted"
 	}
@@ -735,7 +753,7 @@ func runServiceAccountTest(ctx context.Context, credentialType Type, record Reco
 		return "", fmt.Errorf("Google issued a token, but the Sheets API refused it (401)")
 	case response.StatusCode == http.StatusForbidden:
 		return "", fmt.Errorf("Google issued a token, but the Sheets API refused it (403): " +
-			"enable the Google Sheets API in the service account's Cloud project, unless the credential is only for Vertex AI")
+			"enable the Google Sheets API in the service account's Cloud project, unless the credential is for other Google services only")
 	default:
 		return "", fmt.Errorf("Google issued a token, and the Sheets API answered %d", response.StatusCode)
 	}

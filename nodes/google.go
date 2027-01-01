@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/googleerr"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
@@ -240,7 +241,7 @@ func escapeDriveQueryValue(value string) string {
 }
 
 func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir workflow.IRNode, credentialType, method, rawURL string, query url.Values, body any) ([]byte, *http.Response, error) {
-	return google.doAs(ctx, request, ir, googleAuth{credentialType: credentialType}, method, rawURL, query, body)
+	return google.doAs(ctx, request, ir, googleAuthFor(ir, credentialType, method, rawURL), method, rawURL, query, body)
 }
 
 // doAs sends one call signed as auth says.
@@ -297,8 +298,10 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 	if contentType != "" {
 		httpRequest.Header.Set("Content-Type", contentType)
 	}
+	api := googleAPIOf(rawURL)
+	var account *googleerr.Account
 	if auth.credentialType == credentials.GoogleServiceAccountType {
-		if err := google.authenticateServiceAccount(ctx, request, ir, auth.scope, httpRequest); err != nil {
+		if account, err = google.authenticateServiceAccount(ctx, request, ir, api, auth.scope, httpRequest); err != nil {
 			return nil, nil, err
 		}
 	} else if err := request.AuthenticateAs(ctx, ir, auth.credentialType, httpRequest); err != nil {
@@ -317,12 +320,11 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 		return nil, response, triggerproblem.As(triggerproblem.TooLarge, fmt.Errorf("node %q: %w", ir.Name, google.policy.TooLarge("Google's answer")))
 	}
 	if response.StatusCode >= 400 {
-		message, hint := googleRefusal(response.StatusCode, contents)
-		if hint != "" {
-			message = strings.TrimPrefix(message+". "+hint, ". ")
-		}
 		return contents, response, triggerproblem.As(googleProblem(response.StatusCode, contents),
-			fmt.Errorf("node %q: google api status %d: %s", ir.Name, response.StatusCode, message))
+			googleerr.Call{
+				Node: ir.Name, Service: api.name, API: api.api, Action: googleStep(ir, method),
+				Scope: api.scopeOf(auth.credentialType, method, rawURL), Account: account,
+			}.Refused(response.StatusCode, contents))
 	}
 	return contents, response, nil
 }
@@ -340,20 +342,21 @@ func googleProblem(status int, contents []byte) triggerproblem.Code {
 // node's googleApi credential for scope. The credential is resolved and its
 // host scope checked exactly as AuthenticateAs does for any other type, before
 // a token is minted or placed: a workflow cannot aim the token at a host the
-// credential's allowed domains do not name.
-func (google *GoogleClient) authenticateServiceAccount(ctx context.Context, request engine.Request, ir workflow.IRNode, scope string, httpRequest *http.Request) error {
+// credential's allowed domains do not name. It answers who the call acts as.
+func (google *GoogleClient) authenticateServiceAccount(ctx context.Context, request engine.Request, ir workflow.IRNode, api googleAPI, scope string, httpRequest *http.Request) (*googleerr.Account, error) {
 	if google.serviceAccounts == nil {
-		return fmt.Errorf("node %q: the Google service-account client is not configured", ir.Name)
+		return nil, fmt.Errorf("node %q: the Google service-account client is not configured", ir.Name)
 	}
-	resolved, found, err := request.ResolveAttachedCredential(ctx, ir, credentials.GoogleServiceAccountType)
+	account, resolved, err := google.serviceAccountOf(ctx, request, ir)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if !found {
-		return triggerproblem.As(triggerproblem.CredentialMissing, fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentials.GoogleServiceAccountType))
+	if api.asUser != "" && account.Subject == "" {
+		return nil, triggerproblem.As(triggerproblem.CredentialUnusable, fmt.Errorf("node %q: %s, so it has to act as a Workspace user: "+
+			"fill in Impersonate a user in the credential, or sign in with OAuth2", ir.Name, api.asUser))
 	}
 	if err := resolved.ScopeRequest(httpRequest); err != nil {
-		return fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	token, err := google.serviceAccounts.Token(ctx, resolved.Fields, scope)
 	if err != nil {
@@ -361,14 +364,14 @@ func (google *GoogleClient) authenticateServiceAccount(ctx context.Context, requ
 		if problem == triggerproblem.Other {
 			problem = triggerproblem.CredentialUnusable
 		}
-		return triggerproblem.As(problem, fmt.Errorf("node %q: %w", ir.Name, err))
+		return nil, triggerproblem.As(problem, fmt.Errorf("node %q: %w", ir.Name, err))
 	}
 	httpRequest.Header.Set("Authorization", "Bearer "+token)
-	return nil
+	return &account, nil
 }
 
 func (google *GoogleClient) json(ctx context.Context, request engine.Request, ir workflow.IRNode, credentialType, method, rawURL string, query url.Values, body any, dest any) error {
-	return google.jsonAs(ctx, request, ir, googleAuth{credentialType: credentialType}, method, rawURL, query, body, dest)
+	return google.jsonAs(ctx, request, ir, googleAuthFor(ir, credentialType, method, rawURL), method, rawURL, query, body, dest)
 }
 
 func (google *GoogleClient) jsonAs(ctx context.Context, request engine.Request, ir workflow.IRNode, auth googleAuth, method, rawURL string, query url.Values, body any, dest any) error {

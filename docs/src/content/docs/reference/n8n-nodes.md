@@ -175,9 +175,11 @@ expression gives 0. It is `blocking` when the number of outputs is an expression
 
 ### Wait
 
-A Wait for a webhook call goes on with a POST only. n8n's default is a GET, such as a link in
-an email, and the report says so. For a person's answer, use a form or [a message that waits
-for a response](/guides/ask-a-person/). Its authentication and its response are `lossy`.
+A Wait for a webhook call keeps its HTTP method. Without one it is a GET, n8n's default, where
+a new Wait here takes a POST. A `HEAD` is `lossy` and becomes a GET. So are its authentication
+and its response. Programs that preview links end a GET wait too, so for a person's answer use
+a form or [a message that waits for a response](/guides/ask-a-person/). A Wait imported before
+0.2.0 goes on with a POST until you set its *HTTP method*.
 
 ### Loop Over Items
 
@@ -335,7 +337,8 @@ placeholder, and the reason names it.
 
 - It writes CSV, XLSX, JSON, text, and a file from base64. HTML, iCalendar, ODS, RTF,
   the old XLS format and encodings other than UTF-8 become placeholders.
-- Not in the report: the columns of a CSV or XLSX file come out in alphabetical order.
+- Not in the report: the columns of a CSV or XLSX file come out in alphabetical order. Name
+  them in the option **Columns** to set the order.
 
 ### Extract From File
 
@@ -464,7 +467,7 @@ of the missing ones.
 | Excel | Workbook: Delete. Sheet: Clear, Delete, Update, Append or Update. Table: Convert to Range, Delete |
 | GitHub | Anything but issues, files, repositories, releases, reviews, users and organizations. The GitHub Trigger |
 | Google Analytics | Universal Analytics, which Google has shut down |
-| Google Docs | Signing in with a service account. Updates that do more than insert, replace and delete text |
+| Google Docs | Updates that do more than insert, replace and delete text |
 | Google Sheets | Version 3. Creating and deleting tabs or spreadsheets in versions 1 and 2 |
 | Notion | Version 1. The User resource, downloading files, mentions and equations |
 | Outlook | Calendars, contacts, events, Send and Wait. Draft: Get, Update, Delete. Folder: all but Get Many |
@@ -639,10 +642,18 @@ Not in the report:
 Not in the report: a workflow imported with an older version lists files where n8n uploads one or
 makes a folder. Import it again, or set **Operation** by hand.
 
+### Google service accounts
+
+Google Drive, Docs, Sheets, Gmail and their triggers that signed in with a service account import
+that way. Attach a [Google Service Account](/concepts/credentials/#google-service-accounts)
+credential. For Gmail it has to name the user to act as.
+
+n8n's Calendar and Tasks nodes don't have this sign-in, so an export leaves it out and says so.
+
 ### Google Docs
 
-Not in the report: Create can put a document only in a folder that this app made. The
-credential asks Google for no more than `drive.file`.
+Not in the report: with OAuth2, Create can put a document only in a folder that this app made.
+The credential asks Google for no more than `drive.file`.
 
 ### Google Tasks
 
@@ -972,7 +983,7 @@ Not in the report:
 
 It reads the files that items carry, or their text. A file is stored as one text, which
 the splitter cuts. n8n starts a new document at each page of a PDF, each row of a CSV and
-each value of a JSON file. Word and EPUB files can't be read.
+each value of a JSON file. An EPUB file can't be read.
 
 ### Question and Answer Chain
 
@@ -995,8 +1006,7 @@ text in a script without spaces between words gives larger chunks.
 A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 `blocking`. These are not in the report:
 
-- A Word or EPUB file fails the node. Extract its text first. An item without text fails
-  it too.
+- An EPUB file fails the node, and so does an item without text.
 - An item that splits into more than 100 chunks fails. Raise **Max chunks**, up to
   1,000.
 - With JSON input, the fields are read in the order of their names, not in the item's

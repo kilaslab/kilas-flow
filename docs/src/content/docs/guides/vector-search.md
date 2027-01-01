@@ -18,8 +18,9 @@ that turns text into vectors.
    field** and **Metadata field** take the name of a field instead, such as `body`.
 
    For items that carry a file, such as a PDF from a download, set **Type of data** to
-   *Files*. The loader reads the text of PDF, plain text, CSV, Markdown, HTML, XML and
-   JSON files. A scanned PDF has none, and a Word file is refused.
+   *Files*. The loader reads the text of PDF, Word (`.docx`), plain text, CSV, Markdown,
+   HTML, XML and JSON files. A scanned PDF has none. Save an old `.doc` as `.docx` first. If
+   a file comes with a wrong type, set **File format**.
 3. Add a **Vector Store**. Set **Mode** to *Insert documents* first, because the mode
    decides which inputs the node has, and give a name in **Collection**. Then connect the
    loader to its **Document** input.

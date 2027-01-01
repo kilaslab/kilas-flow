@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/googleerr"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sheetsa1"
@@ -45,6 +46,8 @@ const (
 var (
 	googleDriveBase  = "https://www.googleapis.com/drive/v3"
 	googleSheetsBase = "https://sheets.googleapis.com/v4"
+	// GoogleCalendarsLoader reads here.
+	googleCalendarBase = "https://www.googleapis.com/calendar/v3"
 )
 
 var (
@@ -63,10 +66,7 @@ func RegisterGoogleSheets(resolver *Resolver) error {
 	if resolver == nil {
 		return fmt.Errorf("an options resolver is required")
 	}
-	google := googleReader{
-		policy: resolver.policy,
-		tokens: credentials.NewServiceAccountTokens(safehttp.NewClient(resolver.policy), googleServiceAccountTokenURL),
-	}
+	google := newGoogleReader(resolver)
 	for name, loader := range map[string]InternalLoader{
 		GoogleSheetsDocumentsLoader: googleSheetsDocuments(google),
 		GoogleSheetsSheetsLoader:    googleSheetsSheets(google),
@@ -79,7 +79,14 @@ func RegisterGoogleSheets(resolver *Resolver) error {
 	return resolver.RegisterSchema(GoogleSheetsColumnsLoader, googleSheetsColumns(google))
 }
 
-// googleReader is what the Sheets loaders read Google with: the egress
+func newGoogleReader(resolver *Resolver) googleReader {
+	return googleReader{
+		policy: resolver.policy,
+		tokens: credentials.NewServiceAccountTokens(safehttp.NewClient(resolver.policy), googleServiceAccountTokenURL),
+	}
+}
+
+// googleReader is what the Google loaders read Google with: the egress
 // policy, and the service-account tokens a googleApi credential signs with.
 type googleReader struct {
 	policy safehttp.Policy
@@ -91,10 +98,11 @@ type googleReader struct {
 // service-account exchange at a stub.
 var googleServiceAccountTokenURL = ""
 
-// googleSheetsCredentialAlternates are the credential types a Sheets picker
-// accepts beside the OAuth2 type its loader names: the node signs in with
-// either, so its pickers must too.
-var googleSheetsCredentialAlternates = map[string][]string{
+// credentialAlternates are the credential types a picker accepts beside the
+// OAuth2 type its loader names: the node signs in with either, so its pickers
+// must too.
+var credentialAlternates = map[string][]string{
+	credentials.GoogleCalendarOAuthType:      {credentials.GoogleServiceAccountType},
 	credentials.GoogleSheetsOAuthType:        {credentials.GoogleServiceAccountType},
 	credentials.GoogleSheetsTriggerOAuthType: {credentials.GoogleServiceAccountType},
 }
@@ -104,7 +112,7 @@ var googleSheetsCredentialAlternates = map[string][]string{
 // answer the picker explains, not a failure.
 func googleGet(ctx context.Context, google googleReader, scope Scope, rawURL string, query url.Values) ([]byte, int, error) {
 	if scope.Credential == nil {
-		return nil, 0, fmt.Errorf("this field needs a Google Sheets credential before it can be filled in")
+		return nil, 0, fmt.Errorf("this field needs a Google credential before it can be filled in")
 	}
 	record := scope.Credential.Record
 	if !credentials.IsGoogleOAuth(record.Type) && record.Type != credentials.GoogleServiceAccountType {
@@ -158,14 +166,16 @@ func googleGet(ctx context.Context, google googleReader, scope Scope, rawURL str
 }
 
 // serviceAccountReadScope is the scope a service account's token is minted
-// with for one picker read: listing spreadsheets reads Drive's metadata, and
-// reading a spreadsheet asks for the scope the node itself runs with, so a
-// Workspace admin who delegated the node's scopes has delegated the pickers'
-// too.
+// with for one picker read, and the one a refusal names: listing spreadsheets
+// reads Drive's metadata, and every other list asks for the scope the node
+// itself runs with, so a Workspace admin who delegated the node's scopes has
+// delegated the pickers' too.
 func serviceAccountReadScope(target *url.URL, forType string) string {
 	switch {
 	case strings.HasPrefix(target.String(), googleDriveBase+"/"):
 		return credentials.GoogleDriveMetadataScope
+	case strings.HasPrefix(target.String(), googleCalendarBase+"/"):
+		return credentials.GoogleCalendarScope
 	case forType == credentials.GoogleSheetsTriggerOAuthType:
 		return credentials.GoogleSheetsReadonlyScope
 	default:
@@ -173,9 +183,32 @@ func serviceAccountReadScope(target *url.URL, forType string) string {
 	}
 }
 
-// refusedForScope is the status Google answers a token that lacks a scope with.
-func refusedForScope(status int) bool {
-	return status == http.StatusUnauthorized || status == http.StatusForbidden
+// googleRefused words a refused read of a list. What the person can put right is
+// a reason to show beside the empty list, and anything else an error.
+//
+// Google's own message is left out: whoever fills in a form may not be who owns
+// the credential, and the message can name the owner's Cloud project.
+func googleRefused(scope Scope, service, action, rawURL string, status int, body []byte) (reason string, err error) {
+	if status < http.StatusBadRequest {
+		return "", nil
+	}
+	target, err := url.Parse(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("this field's request is not a valid URL")
+	}
+	call := googleerr.Call{Service: service, API: service + " API", Action: action, Scope: serviceAccountReadScope(target, scope.Credential.For)}
+	if scope.Credential.Record.Type == credentials.GoogleServiceAccountType {
+		if key, err := credentials.ParseServiceAccount(scope.Credential.Fields); err == nil {
+			call.Account = &googleerr.Account{Email: key.Email(), Subject: key.Subject()}
+		}
+	}
+	failure := call.Refused(status, body)
+	failure.Message = ""
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return failure.Error(), nil
+	}
+	return "", failure
 }
 
 func googleSheetsDocuments(google googleReader) InternalLoader {
@@ -193,16 +226,8 @@ func googleSheetsDocuments(google googleReader) InternalLoader {
 			return Result{}, err
 		}
 		serviceAccount := scope.Credential.Record.Type == credentials.GoogleServiceAccountType
-		if refusedForScope(status) {
-			if serviceAccount {
-				return Result{Options: []Option{}, Reason: "Google did not let this service account list spreadsheets. " +
-					"Enable the Google Drive API in its Cloud project, or choose By URL or By ID."}, nil
-			}
-			return Result{Options: []Option{}, Reason: "Google did not let this credential list spreadsheets. " +
-				"Connect it again with the Drive metadata scope, or choose By URL or By ID."}, nil
-		}
-		if status >= 400 {
-			return Result{}, fmt.Errorf("Google answered %d", status)
+		if reason, err := googleRefused(scope, "Google Drive", "the list of spreadsheets", googleDriveBase+"/files", status, body); err != nil || reason != "" {
+			return Result{Options: []Option{}, Reason: reason + ". Or choose By URL or By ID."}, err
 		}
 		var payload struct {
 			NextPageToken string `json:"nextPageToken"`
@@ -260,13 +285,8 @@ func spreadsheetTabs(ctx context.Context, google googleReader, scope Scope, docu
 	if err != nil {
 		return nil, "", err
 	}
-	switch {
-	case status == http.StatusNotFound:
-		return nil, "Google has no spreadsheet with that ID, or this credential cannot see it.", nil
-	case refusedForScope(status):
-		return nil, "Google did not let this credential read that spreadsheet.", nil
-	case status >= 400:
-		return nil, "", fmt.Errorf("Google answered %d", status)
+	if reason, err := googleRefused(scope, "Google Sheets", "that spreadsheet", googleSheetsBase+"/spreadsheets", status, body); err != nil || reason != "" {
+		return nil, reason + ".", err
 	}
 	var payload struct {
 		Sheets []struct {
@@ -447,11 +467,8 @@ func sheetHeadings(ctx context.Context, google googleReader, scope Scope) (headi
 	if err != nil {
 		return headings{}, err
 	}
-	if refusedForScope(status) {
-		return headings{Reason: "Google did not let this credential read that sheet."}, nil
-	}
-	if status >= 400 {
-		return headings{}, fmt.Errorf("Google answered %d", status)
+	if reason, err := googleRefused(scope, "Google Sheets", "that sheet", googleSheetsBase+"/spreadsheets", status, body); err != nil || reason != "" {
+		return headings{Reason: reason + "."}, err
 	}
 	var payload struct {
 		Values [][]any `json:"values"`

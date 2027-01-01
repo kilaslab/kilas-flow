@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,8 +74,9 @@ func (handler *Resume) WithMaxBodyBytes(limit int64) *Resume {
 	return handler
 }
 
-// Handler routes GET (info for the approval page) and POST (resume) under
-// /resume/{token}. Any other shape under the prefix is not a resume URL.
+// Handler answers /resume/{token}. A wait for a call goes on with the method its step
+// asks for; of any other wait GET gives the info for the approval page and POST resumes
+// it. Any other shape under the prefix is not a resume URL.
 func (handler *Resume) Handler() http.Handler {
 	return http.HandlerFunc(handler.serve)
 }
@@ -90,14 +92,32 @@ func (handler *Resume) serve(writer http.ResponseWriter, request *http.Request) 
 		writeResumeProblem(writer, http.StatusNotFound, "wait.not_found", engine.ErrWaitNotFound.Error())
 		return
 	}
-	switch request.Method {
-	case http.MethodGet:
-		handler.info(writer, request, token)
-	case http.MethodPost:
-		handler.resume(writer, request, token)
+	// Unknown answers before anything else of the call is considered, so a denied
+	// call and a wrong link stay distinguishable without consuming.
+	wait, err := handler.service.WaitInfo(request.Context(), handler.tenants.Resolve(request.Context()).ID, token)
+	if err != nil {
+		writeResumeRefusal(writer, err)
+		return
+	}
+	if refuseWaitAnsweredElsewhere(writer, wait) {
+		return
+	}
+	asked := engine.ResumeMethodOf(wait)
+	allowed, detail := []string{asked}, fmt.Sprintf("this wait goes on with a %s request, and this was a %s request", asked, request.Method)
+	switch asked {
+	case "":
+		allowed, detail = []string{http.MethodGet, http.MethodPost}, "this wait goes on with a POST request; a GET request shows what it waits for"
+	case engine.ResumeAnyMethod:
+		allowed, detail = engine.ResumeMethods, fmt.Sprintf("this wait does not go on with a %s request", request.Method)
+	}
+	switch {
+	case !slices.Contains(allowed, request.Method):
+		writer.Header().Set("Allow", strings.Join(allowed, ", "))
+		writeResumeProblem(writer, http.StatusMethodNotAllowed, "wait.method_not_allowed", detail)
+	case asked == "" && request.Method == http.MethodGet:
+		handler.info(writer, wait)
 	default:
-		writer.Header().Set("Allow", "GET, POST")
-		writeResumeProblem(writer, http.StatusMethodNotAllowed, "wait.method_not_allowed", "resume URLs answer GET and POST")
+		handler.resume(writer, request, token, wait)
 	}
 }
 
@@ -111,15 +131,7 @@ type resumeInfoResource struct {
 	ExpiresAt   time.Time `json:"expiresAt"`
 }
 
-func (handler *Resume) info(writer http.ResponseWriter, request *http.Request, token string) {
-	wait, err := handler.service.WaitInfo(request.Context(), handler.tenants.Resolve(request.Context()).ID, token)
-	if err != nil {
-		writeResumeRefusal(writer, err)
-		return
-	}
-	if refuseWaitAnsweredElsewhere(writer, wait) {
-		return
-	}
+func (handler *Resume) info(writer http.ResponseWriter, wait repository.Wait) {
 	// Refused without consuming: the info call never marks anything, so each
 	// refusal is stable and asking again gets the same answer.
 	now := time.Now().UTC()
@@ -154,18 +166,10 @@ type resumeAcceptedResource struct {
 	Status      string `json:"status"`
 }
 
-func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request, token string) {
+func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request, token string, wait repository.Wait) {
 	ctx := request.Context()
-	// Like the registry: unknown answers before embed is even considered, so
-	// a denied call and a wrong link stay distinguishable without consuming.
-	wait, err := handler.service.WaitInfo(ctx, handler.tenants.Resolve(ctx).ID, token)
-	if err != nil {
-		writeResumeRefusal(writer, err)
-		return
-	}
-	if refuseWaitAnsweredElsewhere(writer, wait) {
-		return
-	}
+	// The answer to a GET is for this once.
+	writer.Header().Set("Cache-Control", "no-store")
 	_, viaEmbed := middleware.EmbedSessionFrom(ctx)
 	if viaEmbed {
 		writeResumeProblem(writer, http.StatusForbidden, "wait.embed_denied", engine.ErrWaitEmbedDenied.Error())

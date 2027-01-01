@@ -375,7 +375,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 ## Google Service Account
 
-Signs in to Google as a service account, with its email address and private key. For Google Sheets, share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation. For Vertex AI, give the account the Vertex AI User role in the project.
+Signs in to Google as a service account, with its email address and private key. For Google Sheets, Drive, Docs and Calendar, share each file, folder or calendar with the account's address, or let it act as a Workspace user through domain-wide delegation, which Gmail and Google Tasks need. For Vertex AI, give the account the Vertex AI User role in the project.
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
