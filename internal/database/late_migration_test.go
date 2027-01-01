@@ -20,6 +20,10 @@ func TestAMigrationWithALowerNumberStillRunsOnPostgres(t *testing.T) {
 }
 
 func assertLateMigration(t *testing.T, db *DB) {
+	// The next run on the same PostgreSQL finds none of them.
+	tables := []any{"came_first", "came_late"}
+	must(t, db.Migrator().DropTable(tables...))
+	t.Cleanup(func() { _ = db.Migrator().DropTable(tables...) })
 	dialect := db.Dialector.Name()
 	shipped, err := loadMigrations(migrations.FS, dialect)
 	must(t, err)
