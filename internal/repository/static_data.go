@@ -60,8 +60,12 @@ func (store *GORMStaticDataStore) SaveStaticData(ctx context.Context, tenant Ten
 	if workflowID == "" {
 		return fmt.Errorf("a workflow ID is required")
 	}
-	model := workflowStaticDataModel{TenantID: tenant.ID, WorkflowID: workflowID, Data: data, UpdatedAt: time.Now().UTC()}
-	err := store.db.WithContext(ctx).Clauses(clause.OnConflict{
+	return saveStaticData(store.db.WithContext(ctx), tenant.ID, workflowID, data)
+}
+
+func saveStaticData(db *gorm.DB, tenantID, workflowID string, data json.RawMessage) error {
+	model := workflowStaticDataModel{TenantID: tenantID, WorkflowID: workflowID, Data: data, UpdatedAt: time.Now().UTC()}
+	err := db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "tenant_id"}, {Name: "workflow_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"data", "updated_at"}),
 	}).Create(&model).Error

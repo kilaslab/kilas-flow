@@ -13,6 +13,8 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `memory` (`ai_memory`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
 
+![The settings of the Simple Memory node in the editor](../../../../assets/guides/node-simple-memory-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

@@ -55,6 +55,8 @@ API Endpoint → Database Transaction
 7. Connect **Saved** to a Respond to Webhook node with status `201` and the body
    `{{ { order: $json.id } }}`. Connect **Error** to another one with status `409`.
 
+![The finished workflow: the steps leave Database Transaction at Steps and come back to it, and Saved and Error lead to the two answers](../../../assets/guides/transaction-canvas-light.webp)
+
 **Saved** puts out what the last step returned, after the database has saved everything. **Error**
 puts out the items the transaction was given. `{{ $json.error.message }}` names the step and says why
 it failed, and `{{ $json.error.code }}` has the database's code.

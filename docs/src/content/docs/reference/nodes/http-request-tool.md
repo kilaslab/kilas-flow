@@ -14,6 +14,8 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `tool` (`ai_tool`) |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.toolHttpRequest`, `n8n-nodes-base.httpRequestTool` |
 
+![The settings of the HTTP Request Tool node in the editor](../../../../assets/guides/node-http-request-tool-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
