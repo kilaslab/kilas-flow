@@ -1354,7 +1354,7 @@ func run(args []string) error {
 		Sessions: agentMemory.tenantForgetter(),
 		// The process that ran its community nodes, with their credentials.
 		Processes: sidecarRuntime,
-		Triggers: triggerCoordinator,
+		Triggers:  triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so
 		// stopping a trigger resolves the hook its activation used.
 		TriggerLifecycles: func() map[string]string {
