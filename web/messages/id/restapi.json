@@ -115,5 +115,10 @@
 	"endpoint_keys_revoke_description": "Pemanggil yang memegang key ini ditolak dengan 401 mulai request berikutnya. Key tidak bisa dikembalikan; buat yang baru sebagai gantinya.",
 	"endpoint_keys_empty_title": "Belum ada endpoint key",
 	"endpoint_keys_empty_body": "Buat satu untuk tiap klien yang memanggil endpoint dengan autentikasi API key.",
-	"endpoint_keys_error": "Tidak bisa membaca endpoint key."
+	"endpoint_keys_error": "Tidak bisa membaca endpoint key.",
+	"endpoints_side_label": "Sisi API",
+	"endpoints_empty_staging_title": "Belum ada apa-apa di staging",
+	"endpoints_empty_staging_body": "Buka otomasi yang punya endpoint API, lalu pilih Staging di toolbar-nya.",
+	"endpoint_keys_side_label": "Berlaku untuk",
+	"endpoint_keys_side_hint": "Satu key hanya berlaku untuk satu sisi."
 }

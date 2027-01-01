@@ -39,6 +39,8 @@
 	"properties_previous_item": "Item sebelumnya",
 	"properties_next_item": "Item berikutnya",
 	"properties_expression_hint_default": "Diselesaikan per item di server, misalnya {example}.",
+	"properties_braces_as_text": "Ini teks biasa, jadi kurung kurawalnya dipakai apa adanya.",
+	"properties_make_expression": "Jadikan expression",
 	"properties_error_invalid_json": "Ini belum JSON yang valid.",
 	"properties_error_test_not_run": "Uji tidak dapat dijalankan.",
 	"properties_error_options_unavailable": "Opsi ini tidak dapat dimuat.",

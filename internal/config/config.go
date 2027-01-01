@@ -1191,7 +1191,8 @@ type Binary struct {
 	// Every process of one installation shares it, and nothing else may: a
 	// server deletes files whose execution its own database does not have,
 	// so an installation with another database, a staging copy included,
-	// needs a directory of its own.
+	// needs a directory of its own. A file that was being written when a server
+	// was killed is deleted a day later.
 	// Env: KILASFLOW_BINARY_ROOT. Default: "./data/binary".
 	Root string `koanf:"root"`
 	// MaxBytes bounds one payload. It is enforced while reading, so an

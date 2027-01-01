@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/datastore"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // The Increment Row Action (FEAT-1axhdn).
@@ -41,9 +42,9 @@ type DatastoreIncrementer interface {
 // or blank amount is one, which is the n8n-shaped default the property
 // declares. One whose expression came to nothing is refused: a missing number
 // of points or pieces would be counted as one.
-func datastoreIncrementAmount(authored, parameters map[string]any) (float64, error) {
+func datastoreIncrementAmount(ir workflow.IRNode, parameters map[string]any) (float64, error) {
 	raw, present := parameters["amount"]
-	if text, isText := raw.(string); holdsExpression(authored["amount"]) && (raw == nil || isText && strings.TrimSpace(text) == "") {
+	if text, isText := raw.(string); holdsExpression(ir.Parameters["amount"]) && (raw == nil || isText && strings.TrimSpace(text) == "") {
 		return 0, notANumber("Amount", "a number", raw)
 	}
 	if !present || raw == nil {
@@ -71,6 +72,9 @@ func datastoreIncrementAmount(authored, parameters map[string]any) (float64, err
 		trimmed := strings.TrimSpace(typed)
 		if trimmed == "" {
 			return 1, nil
+		}
+		if thousandsOrNot.MatchString(trimmed) && !workflow.KeepsOldResults(ir.Settings) {
+			return 0, notANumber("Amount", "a number", typed)
 		}
 		parsed, err := strconv.ParseFloat(trimmed, 64)
 		if err != nil {

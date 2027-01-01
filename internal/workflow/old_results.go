@@ -3,29 +3,124 @@ package workflow
 import (
 	"maps"
 	"slices"
+	"strings"
+	"sync"
 )
 
-// OldResultsSetting makes a node give the results that it gave up to version
+// OldResultsSetting, in the settings of a workflow, writes a null inside a text as the
+// word null. In the settings of a node it makes the node give the results that it gave up to version
 // 0.1.0, where its node type gives others now.
 //
 // It is never offered: KeepOldResults puts it on the nodes of documents saved
 // before, and the Settings tab shows it there so that it can be switched off.
 const OldResultsSetting = "resultsBefore020"
 
-// changedNodes are the node types whose results changed. What changed is said
-// where each is defined, in package nodes.
-var changedNodes = map[string]bool{
-	"kilasflow.httpRequest": true,
-	"kilasflow.gmail":       true,
-	"kilasflow.googleDrive": true,
-	"kilasflow.postgres":    true,
-	"kilasflow.mysql":       true,
+// changedNodes are the node types whose results changed, each with the settings
+// that the change is about: a step with others has nothing to keep. What changed
+// is said where each is defined, in package nodes.
+var changedNodes = map[string]func(parameters map[string]any) bool{
+	"kilasflow.httpRequest": always,
+	"kilasflow.gmail":       always,
+	"kilasflow.googleDrive": always,
+	"kilasflow.postgres":    always,
+	"kilasflow.mysql":       always,
+	"kilasflow.splitOut":    always,
+	"kilasflow.merge":       unless("mode", "", "append", "chooseBranch"),
+	"kilasflow.sort":        unless("type", "random", "code"),
+	"kilasflow.html":        unless("operation", "", "generateHtmlTemplate", "convertToHtmlTable"),
+	"kilasflow.set": func(parameters map[string]any) bool {
+		return unless("include", "", "all", "none")(parameters) &&
+			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"]))
+	},
+	"kilasflow.datastore":          always,
+	"kilasflow.datastoreTool":      always,
+	"kilasflow.dateTime":           always,
+	"kilasflow.redis":              always,
+	"kilasflow.readWriteFile":      always,
+	"kilasflow.memoryBuffer":       always,
+	"kilasflow.memoryPostgresChat": always,
+	"kilasflow.memoryRedisChat":    always,
+	"kilasflow.extractFromFile":    always,
+	"kilasflow.if":                 comparesDates,
+	"kilasflow.filter":             comparesDates,
+	"kilasflow.switch":             comparesDates,
+	"kilasflow.modelSelector":      comparesDates,
+	"kilasflow.summarize":          always,
+	"kilasflow.jsCode":             readsAnotherStep,
+	"kilasflow.foreignCode":        readsAnotherStep,
+}
+
+func always(map[string]any) bool { return true }
+
+// unless is true but for these values. An expression may come to any.
+func unless(key string, values ...string) func(map[string]any) bool {
+	return func(parameters map[string]any) bool {
+		if parameters[key] == nil {
+			return !slices.Contains(values, "")
+		}
+		value, fixed := parameters[key].(string)
+		return !fixed || !slices.Contains(values, value)
+	}
+}
+
+// comparesDates finds a condition on dates at any depth: a Switch has its
+// conditions in its rules.
+func comparesDates(parameters map[string]any) bool {
+	var within func(value any) bool
+	within = func(value any) bool {
+		switch typed := value.(type) {
+		case []any:
+			return slices.ContainsFunc(typed, within)
+		case map[string]any:
+			if operator, _ := typed["operator"].(map[string]any); operator["type"] == "dateTime" {
+				return true
+			}
+			for _, entry := range typed {
+				if within(entry) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return within(parameters)
+}
+
+// readsAnotherStep finds a script that may hand on items of an earlier step.
+func readsAnotherStep(parameters map[string]any) bool {
+	source, _ := parameters["jsCode"].(string)
+	return strings.Contains(source, "$(") || strings.Contains(source, "$items") || strings.Contains(source, "$node")
+}
+
+func mayHaveDot(names any) bool {
+	text, fixed := names.(string)
+	return names != nil && (!fixed || strings.Contains(text, "."))
+}
+
+// hasMixedTemplate finds a text with a {{ }} and something else in it, at any depth.
+func hasMixedTemplate(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		text := strings.TrimSpace(typed)
+		first, end := strings.Index(text, "{{"), strings.Index(text, "}}")
+		return first >= 0 && end >= 0 && (first > 0 || end != len(text)-2)
+	case []any:
+		return slices.ContainsFunc(typed, hasMixedTemplate)
+	case map[string]any:
+		for _, entry := range typed {
+			if hasMixedTemplate(entry) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // KeepOldResults marks the nodes of a document from before their results
 // changed, so that the workflow goes on as it was saved.
 func KeepOldResults(document *Document) {
 	settle(document, func(Node) (bool, bool) { return true, true })
+	settleTexts(document, true)
 }
 
 // CarryOldResults keeps the mark on the nodes that had it in the version before.
@@ -40,6 +135,9 @@ func CarryOldResults(document *Document, before Document) {
 		}
 	}
 	settle(document, func(node Node) (bool, bool) { return true, kept[node.ID] == node.Type })
+	if KeepsOldResults(before.Settings) {
+		settleTexts(document, true)
+	}
 }
 
 // SayNewResults writes down that the nodes without the mark give the new
@@ -47,6 +145,7 @@ func CarryOldResults(document *Document, before Document) {
 // written.
 func SayNewResults(document *Document) {
 	settle(document, func(Node) (bool, bool) { return false, true })
+	settleTexts(document, false)
 }
 
 // settle sets the mark on the nodes that changed and say nothing of it, where
@@ -54,7 +153,8 @@ func SayNewResults(document *Document) {
 func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || !changedNodes[node.Type] {
+		about := changedNodes[node.Type]
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSetting(node) && !holdsOneError(node) {
 			continue
 		}
 		value, set := choose(node)
@@ -73,7 +173,99 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 	}
 }
 
-// KeepsOldResults reads the setting.
+// oneErrorForAll are the steps that answer a failure of their whole batch with one
+// item (engine.BatchFailure). On the error output it held the error alone, also where
+// the batch was one item.
+var oneErrorForAll = map[string]bool{
+	"kilasflow.jsCode": true, "kilasflow.executeCommand": true, "kilasflow.sendEvent": true,
+	"kilasflow.airtable": true, "kilasflow.googleSheets": true,
+}
+
+// GivesOneErrorForAll reports such a step.
+func GivesOneErrorForAll(nodeType string) bool { return oneErrorForAll[nodeType] }
+
+func holdsOneError(node Node) bool {
+	mode, _ := node.Settings["onError"].(string)
+	return GivesOneErrorForAll(node.Type) && mode == OnErrorContinueBranch
+}
+
+// textReaders are, by node type and version, what finds a text in an on/off or a
+// number setting. Such a text counted as not set in most steps, and is read as the
+// value it says now.
+var textReaders = struct {
+	sync.RWMutex
+	byType map[string]map[TypeVersion]func(parameters map[string]any) bool
+}{byType: map[string]map[TypeVersion]func(map[string]any) bool{}}
+
+// NoteTextReader is called by the node registry for each definition it takes: what
+// reads a stored document for its old results has no catalogue.
+func NoteTextReader(nodeType string, version TypeVersion, holdsText func(parameters map[string]any) bool) {
+	textReaders.Lock()
+	defer textReaders.Unlock()
+	if textReaders.byType[nodeType] == nil {
+		textReaders.byType[nodeType] = map[TypeVersion]func(map[string]any) bool{}
+	}
+	textReaders.byType[nodeType][version] = holdsText
+}
+
+// holdsTextSetting reports a node with a text, or an expression that may come to one,
+// in an on/off or a number setting. Every other node gives what it gave.
+func holdsTextSetting(node Node) bool {
+	textReaders.RLock()
+	defer textReaders.RUnlock()
+	for _, holdsText := range textReaders.byType[node.Type] {
+		if holdsText(node.Parameters) {
+			return true
+		}
+	}
+	return false
+}
+
+// ReadTexts is the document as a run reads it: a text in an on/off or a number
+// setting is the value it says. A node that keeps its old results stays as it is,
+// and so does the caller's document.
+func ReadTexts(document Document, catalog Catalog) Document {
+	cloned := false
+	for index, node := range document.Nodes {
+		if len(node.Parameters) == 0 || KeepsOldResults(node.Settings) {
+			continue
+		}
+		definition, found := catalog.Lookup(node.Type, node.TypeVersion)
+		if !found || definition.ReadTexts == nil {
+			continue
+		}
+		parameters, changed := definition.ReadTexts(node.Parameters)
+		if !changed {
+			continue
+		}
+		if !cloned {
+			document.Nodes, cloned = slices.Clone(document.Nodes), true
+		}
+		document.Nodes[index].Parameters = parameters
+	}
+	return document
+}
+
+// settleTexts sets the mark on the workflow, where it says that a null inside a text
+// is the word null. It is about the text of every node, so it is one setting for all.
+// It also says how the filter of a trigger, which has no such setting, reads a date
+// that is a number.
+func settleTexts(document *Document, value bool) {
+	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
+		!slices.ContainsFunc(document.Nodes, func(node Node) bool {
+			return hasMixedTemplate(node.Parameters) || comparesDates(map[string]any{"": node.Parameters["triggerFilter"]})
+		}) {
+		return
+	}
+	settings := maps.Clone(document.Settings)
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	settings[OldResultsSetting] = value
+	document.Settings = settings
+}
+
+// KeepsOldResults reads the setting, of a node or of a workflow.
 func KeepsOldResults(settings map[string]any) bool {
 	keep, _ := settings[OldResultsSetting].(bool)
 	return keep

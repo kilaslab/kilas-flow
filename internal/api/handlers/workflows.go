@@ -266,7 +266,7 @@ type WorkflowVersionListResource struct {
 type WorkflowPublishEventResource struct {
 	WorkflowID string    `json:"workflowId"`
 	VersionID  string    `json:"versionId" doc:"For a restore, the revision that was restored from"`
-	Action     string    `json:"action" enum:"published,unpublished,restored"`
+	Action     string    `json:"action" enum:"published,unpublished,restored,staged,unstaged" doc:"staged and unstaged are changes to the workflow's staging side, which leave production as it is"`
 	Actor      string    `json:"actor,omitempty" doc:"Who acted, where the actor is known"`
 	ActorKind  string    `json:"actorKind,omitempty" enum:"user,key,embed,workflow" doc:"What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session, workflow for a run of a workflow that activated or deactivated this one through the KilasFlow node (actorLabel names the workflow and execution). Absent when the publish predates attribution or arrived unauthenticated."`
 	ActorLabel string    `json:"actorLabel,omitempty" doc:"The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known"`
@@ -536,6 +536,7 @@ func aiCallLog(stored json.RawMessage) *AICallLog {
 type ExecutionResource struct {
 	ID                      string            `json:"id"`
 	WorkflowID              string            `json:"workflowId"`
+	Environment             string            `json:"environment,omitempty" enum:"staging" doc:"staging for a run on the workflow's staging side. Absent for production"`
 	WorkflowVersionID       string            `json:"workflowVersionId"`
 	Status                  execution.Status  `json:"status"`
 	Trigger                 execution.Trigger `json:"trigger"`
@@ -860,6 +861,12 @@ func (handler *Workflows) GetVersion(ctx context.Context, input *workflowVersion
 		return nil, err
 	}
 	version, err := handler.workflows.GetVersionByID(ctx, handler.tenant(ctx), input.ID, input.VersionID)
+	if _, _, _, confined := confinedCaller(ctx); errors.Is(err, repository.ErrNotFound) && !confined {
+		// The revision a staging run names is its staging side's: the same graph,
+		// with the credentials staging uses.
+		version, err = handler.workflows.GetVersionByID(ctx, handler.tenant(ctx), workflow.StagingID(input.ID), input.VersionID)
+		version.WorkflowID, _ = workflow.ProductionID(version.WorkflowID)
+	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -1588,8 +1595,9 @@ func workflowVersionResource(version workflow.Version) WorkflowVersionResource {
 }
 
 func executionRequestResource(record execution.Record) ExecutionRequestResource {
+	workflowID, _ := sideOf(record.WorkflowID)
 	return ExecutionRequestResource{
-		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
+		ID: record.ID, WorkflowID: workflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
 		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft, Test: record.Test,
@@ -1601,8 +1609,9 @@ func executionRequestResource(record execution.Record) ExecutionRequestResource 
 // here rather than stored so it stays consistent with the timestamps a client
 // can already see.
 func executionSummaryResource(record execution.Record) ExecutionSummary {
+	workflowID, environment := sideOf(record.WorkflowID)
 	summary := ExecutionSummary{
-		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
+		ID: record.ID, WorkflowID: workflowID, Environment: environment, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
 		StartedAt: record.StartedAt, FinishedAt: record.FinishedAt,
@@ -1618,8 +1627,9 @@ func executionSummaryResource(record execution.Record) ExecutionSummary {
 }
 
 func executionResource(record execution.Record) ExecutionResource {
+	workflowID, environment := sideOf(record.WorkflowID)
 	resource := ExecutionResource{
-		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
+		ID: record.ID, WorkflowID: workflowID, Environment: environment, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
@@ -1705,7 +1715,6 @@ func (handler *Workflows) WithRateLimiter(limiter RateLimiter) *Workflows {
 	return handler
 }
 
-// WithCodeChecker lets the validate operation compile Go Code nodes.
 // WithEndpointAddress names the API host in the endpoint addresses this
 // handler gives.
 func (handler *Workflows) WithEndpointAddress(address endpointaddr.Address) *Workflows {
@@ -1713,6 +1722,7 @@ func (handler *Workflows) WithEndpointAddress(address endpointaddr.Address) *Wor
 	return handler
 }
 
+// WithCodeChecker lets the validate operation compile Go Code nodes.
 func (handler *Workflows) WithCodeChecker(checker CodeChecker) *Workflows {
 	handler.code = checker
 	return handler

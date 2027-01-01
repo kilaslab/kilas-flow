@@ -2,6 +2,7 @@ import { convertWorkflowFragment } from '#lib/api/generated/interop/interop.js';
 import type { Connection, Document, ImportIssue, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 import { insertNodes } from './document';
+import { withoutLargePins } from './large-pins';
 import { isRecord } from '#lib/type-guards.js';
 
 /**
@@ -87,7 +88,7 @@ export function readClipboard(text: string): ClipboardContent | null {
  * names the reason.
  */
 export async function convertN8n(workflow: Record<string, unknown>, convert = convertWorkflowFragment): Promise<PastePayload> {
-	const response = await convert({ format: 'n8n', workflow });
+	const response = await convert({ format: 'n8n', workflow: withoutLargePins(workflow) });
 	// A non-2xx answer throws inside the transport; this narrows the union
 	// the generated client declares.
 	if (response.status !== 200) throw new Error(`the n8n conversion answered ${response.status}`);

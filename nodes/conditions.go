@@ -21,8 +21,9 @@ func comparisonContext(item workflow.Item, input workflow.NodeInput, request eng
 
 // filterPasses evaluates a filter whose values were resolved in scope, reading
 // its dates in the same time zone as the expressions did. A long one stops with ctx.
-func filterPasses(ctx context.Context, filter conditions.Filter, scope *expression.Context) (bool, error) {
+func filterPasses(ctx context.Context, filter conditions.Filter, scope *expression.Context, settings map[string]any) (bool, error) {
 	filter.Options.Zone, filter.Options.Context = scope.Location(), ctx
+	filter.Options.SecondsAreMillis = workflow.KeepsOldResults(settings)
 	return conditions.Evaluate(filter)
 }
 
@@ -112,3 +113,6 @@ func textOf(value any) string {
 	text, _ := value.(string)
 	return text
 }
+
+// secondsBefore020 is what settingsSince020 says of a node that compares.
+const secondsBefore020 = "A date condition reads Unix seconds, such as 1767225600, as a day in January 1970."

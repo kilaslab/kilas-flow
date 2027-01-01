@@ -438,10 +438,18 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 	if mode == modeJSON && !ctx.Streamed {
 		writeEnvelope(stdout(env), Envelope{
 			OK:    false,
+			Data:  failure.Done,
 			Error: &ErrorEnvelope{Code: failure.ErrCode, Message: message, Status: failure.Status, Detail: detailOf(failure)},
 			Meta:  meta,
 		})
 	} else {
+		switch {
+		case failure.Done == nil:
+		case mode == modeQuiet && ctx.Primary != "":
+			fmt.Fprintln(stdout(env), ctx.Primary)
+		case mode != modeQuiet && ctx.Verb.Human != nil:
+			ctx.Verb.Human(stdout(env), failure.Done)
+		}
 		// A streamed invocation's stdout is its payload, so a failure is
 		// reported on stderr: an envelope appended to a byte stream would
 		// corrupt the thing the caller is reading.

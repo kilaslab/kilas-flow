@@ -11,12 +11,18 @@ sidebar:
 
 `GET /api/v1/endpoints` (`list-endpoints`)
 
-Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.
+Returns where this workspace's API is served and every endpoint an active workflow answers there.
+
+An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller. environment=staging returns the address and the endpoints of the staging side.
 
 ```sh
 curl "$KILASFLOW_HOST/api/v1/endpoints" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `environment` | query | string | Which side of the workspace's API: the published revisions, or the ones on staging. One of `production` or `staging`. |
 
 **Answers** `200`:
 
@@ -60,6 +66,10 @@ Each operation carries x-kilasflow-workflow naming the workflow and node that se
 curl "$KILASFLOW_HOST/api/v1/endpoints/openapi.json" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `environment` | query | string | Which side of the workspace's API: the published revisions, or the ones on staging. One of `production` or `staging`. |
 
 **Answers** `200` with a JSON object.
 
@@ -156,6 +166,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/stats" \
 
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
+| `environment` | query | string | Which side of the workspace's API: the published revisions, or the ones on staging. One of `production` or `staging`. |
 | `window` | query | string | How far back to count. One of `1h`, `24h` or `7d`. |
 
 **Answers** `200`:
@@ -204,6 +215,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/requests" \
 
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
+| `environment` | query | string | Which side of the workspace's API: the published revisions, or the ones on staging. One of `production` or `staging`. |
 | `method` | query | string | Only this request method. |
 | `pattern` | query | string | Only this route, as its pattern: /v1/users/:id. |
 | `outcome` | query | string | Only requests answered below 400, with a 4xx, or with a 5xx. One of `success`, `clientError` or `serverError`. |
@@ -265,6 +277,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoint-keys" \
     "endpoints": [
       "string"
     ],
+    "environment": "production",
     "id": "string",
     "name": "string",
     "prefix": "string",
@@ -276,6 +289,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoint-keys" \
 | Field | Description |
 | --- | --- |
 | `endpoints` | Endpoints the key may call, as METHOD /v1/path. Empty means every endpoint that uses API key authentication. |
+| `environment` | The side of the API the key opens. No key opens both. One of `production` or `staging`. |
 | `name` | A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name. |
 | `prefix` | The public part of the key, shown so two keys can be told apart. Not a secret. |
 | `rateLimitPerMinute` | Requests a minute this key may make across every endpoint it calls; 0 is no limit of its own. |
@@ -296,6 +310,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/endpoint-keys" \
 | Body field | Type | Description |
 | --- | --- | --- |
 | `endpoints` | array of string | Endpoints the key may call, as METHOD /v1/path (parameter names do not matter). Omit for every endpoint. |
+| `environment` | string | The side of the API the key opens, production when omitted. A staging key is refused by production endpoints, and the other way round. One of `production` or `staging`. |
 | `name` | string, required | A label telling keys apart, at most 64 characters. |
 | `rateLimitPerMinute` | integer | Requests a minute across every endpoint the key calls; 0 or omitted is no limit of its own. |
 
@@ -307,6 +322,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/endpoint-keys" \
   "endpoints": [
     "string"
   ],
+  "environment": "production",
   "id": "string",
   "name": "string",
   "prefix": "string",
@@ -318,6 +334,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/endpoint-keys" \
 | Field | Description |
 | --- | --- |
 | `endpoints` | Endpoints the key may call, as METHOD /v1/path. Empty means every endpoint that uses API key authentication. |
+| `environment` | The side of the API the key opens. No key opens both. One of `production` or `staging`. |
 | `name` | A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name. |
 | `prefix` | The public part of the key, shown so two keys can be told apart. Not a secret. |
 | `rateLimitPerMinute` | Requests a minute this key may make across every endpoint it calls; 0 is no limit of its own. |

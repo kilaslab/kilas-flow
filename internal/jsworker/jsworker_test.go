@@ -259,6 +259,28 @@ func TestAJobRunsInAWorkerAndTheServerAnswersItsQuestions(t *testing.T) {
 	}
 }
 
+func TestAWorkerPassesOnTheFilesOfAnEarlierNode(t *testing.T) {
+	roots := webhookRoots()
+	node := roots.Node
+	photo := workflow.BinaryRef{ID: "bin_1", FileName: "a.jpg", MediaType: "image/jpeg", Size: 9}
+	roots.Node = func(name string) (jsrun.NodeView, bool) {
+		view, found := node(name)
+		view.Files = []map[string]workflow.BinaryRef{{"data": photo}, nil}
+		return view, found
+	}
+	pool := newTestPool(t, Options{})
+	task := jsrun.Task{Items: items("a"), Roots: roots, Source: "return [$('Webhook').first()]"}
+	result, err := pool.Run(t.Context(), task)
+	if err != nil || len(result.Items) != 1 || result.Items[0].Binary["data"] != photo {
+		t.Fatalf("Run() = %+v, %v; want the file of the earlier node", result.Items, err)
+	}
+	// The worker of the job before is used again, and has to know nothing of it.
+	task.Source = "return [{ json: {}, binary: { data: { id: 'bin_1' } } }]"
+	if _, err := pool.Run(t.Context(), task); !errors.Is(err, jsrun.ErrInvalidReturn) {
+		t.Errorf("a file the next job was not shown: %v, want it refused", err)
+	}
+}
+
 // Whatever runs the code, a user reads the same failure, and the server can
 // tell the same failures apart.
 func TestAWorkerFailsExactlyAsTheRuntimeDoesInProcess(t *testing.T) {

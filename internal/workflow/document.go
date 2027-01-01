@@ -74,6 +74,9 @@ type Document struct {
 	// (CompileUnpinned). Optional, so every already-persisted document
 	// decodes unchanged.
 	PinData map[string][]Item `json:"pinData,omitempty"`
+	// Staging is set on the revisions staging runs, and on no others: what the
+	// run may reach. The store writes it, and refuses a draft that carries one.
+	Staging *StagingScope `json:"staging,omitempty"`
 }
 
 // Node is a user-configured instance of a registered node definition.

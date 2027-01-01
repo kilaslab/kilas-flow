@@ -15,15 +15,18 @@ import (
 // expression writes one.
 var isoMoment = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:\d\d)$`)
 
-// dates is what gives a column of the statement's table a date in the form that MySQL takes
-// for it (mysqlDate), or nil on another database. The table's columns are only asked for
-// where a value is a date.
+// dates is what gives a column of the statement's table a date in the form that its
+// database takes for it. That is mysqlDate on MySQL. On PostgreSQL it is only the day of a
+// `new Date()` for a DATE, which as text is the day in UTC. The table's columns are only
+// asked for where a value is a date.
 func (columns *newColumns) dates(ctx context.Context, parameters map[string]any) func(column string, value any, compared bool) any {
-	if columns.executor.driver != sqlnode.DriverMySQL {
-		return nil
-	}
+	mysql := columns.executor.driver == sqlnode.DriverMySQL
 	return func(name string, value any, compared bool) any {
-		if _, isDate := expression.DateOf(value); !isDate {
+		made, isJSDate := value.(expression.JSDate)
+		if !isJSDate && !mysql {
+			return value
+		}
+		if _, isDate := expression.DateOf(value); !isDate && !isJSDate {
 			if text, isText := value.(string); !isText || !isoMoment.MatchString(text) {
 				return value
 			}
@@ -31,12 +34,42 @@ func (columns *newColumns) dates(ctx context.Context, parameters map[string]any)
 		table := columns.must(ctx, strings.TrimSpace(locatorText(parameters["schema"])), strings.TrimSpace(locatorText(parameters["table"])))
 		for _, column := range table {
 			// MySQL does not tell the names of columns apart by their case.
-			if strings.EqualFold(column.Name, name) {
-				return mysqlDate(column.DataType, value, compared)
+			if column.Name != name && !(mysql && strings.EqualFold(column.Name, name)) {
+				continue
 			}
+			isDay := strings.EqualFold(column.DataType, "date")
+			switch {
+			case isJSDate && isDay && mysql:
+				value = made.At
+			case isJSDate && isDay:
+				return made.At.Format(time.DateOnly)
+			case isJSDate:
+				value = made.Text
+			}
+			if !mysql {
+				return value
+			}
+			value = mysqlDate(column.DataType, value, compared)
+			if text, isText := value.(string); isText && column.NoOffsets && isoMoment.MatchString(text) &&
+				(strings.EqualFold(column.DataType, "datetime") || strings.EqualFold(column.DataType, "timestamp")) {
+				// The same moment without its offset, as {{ $now }} is stored.
+				if at, err := time.Parse(time.RFC3339Nano, text); err == nil && at.Year() >= 1000 {
+					return at
+				}
+			}
+			return value
 		}
 		return value
 	}
+}
+
+// jsDateText is a `new Date()` that no column needed as a day, as the text that it is
+// everywhere else, and any other value as it is.
+func jsDateText(value any) any {
+	if made, isJSDate := value.(expression.JSDate); isJSDate {
+		return made.Text
+	}
+	return value
 }
 
 // mysqlDate is a date as a column of this type takes it, and any other value as it is.

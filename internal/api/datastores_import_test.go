@@ -127,6 +127,44 @@ func TestImportJSONArrayWritesTypedRows(t *testing.T) {
 	}
 }
 
+// A spreadsheet of Jakarta says 08:00 and means that of Jakarta. Without a zone it is UTC.
+func TestImportReadsADateInTheZoneItIsTold(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	for name, test := range map[string]struct{ query, media, body, want string }{
+		"csv":              {"", "text/csv", "at\n2026-02-01 08:00\n", "2026-02-01T08:00:00Z"},
+		"csv, zone":        {"?timezone=Asia/Jakarta", "text/csv", "at\n2026-02-01 08:00\n", "2026-02-01T01:00:00Z"},
+		"csv, day":         {"?timezone=Asia/Jakarta", "text/csv", "at\n2026-02-01\n", "2026-01-31T17:00:00Z"},
+		"csv, with offset": {"?timezone=Asia/Jakarta", "text/csv", "at\n2026-02-01T08:00:00.000Z\n", "2026-02-01T08:00:00Z"},
+		"json":             {"", "application/json", `[{"at": "2026-02-01T08:00:00"}]`, "2026-02-01T08:00:00Z"},
+		"json, zone":       {"?timezone=Asia/Jakarta", "application/json", `[{"at": "2026-02-01T08:00:00"}]`, "2026-02-01T01:00:00Z"},
+		"ndjson, zone":     {"?timezone=Asia/Jakarta", "application/x-ndjson", `{"at": "2026-02-01T08:00:00"}`, "2026-02-01T01:00:00Z"},
+	} {
+		created := createDatastoreWithColumns(t, handler, name, [2]string{"at", "date"})
+		if report := importReportOf(t, importBody(t, handler, created.ID, test.query, test.media, test.body)); report.Inserted != 1 {
+			t.Fatalf("%s: %+v", name, report)
+		}
+		if got := datastoreRowsOf(t, handler, created.ID); len(got) != 1 || got[0]["at"] != test.want {
+			t.Errorf("%s: %v, want %s", name, got, test.want)
+		}
+	}
+
+	created := createDatastoreWithColumns(t, handler, "job", [2]string{"at", "date"})
+	awaitImportJob(t, handler, created.ID, startImportJob(t, handler, created.ID, "&timezone=Asia/Jakarta", "text/csv", "at\n2026-02-01\n").ID)
+	if got := datastoreRowsOf(t, handler, created.ID); len(got) != 1 || got[0]["at"] != "2026-01-31T17:00:00Z" {
+		t.Errorf("a job wrote %v", got)
+	}
+	if refused := importBody(t, handler, created.ID, "?timezone=Jakarta", "text/csv", "at\n2026-02-01\n"); refused.Code != http.StatusUnprocessableEntity || !strings.Contains(refused.Body.String(), "Jakarta") {
+		t.Errorf("an unknown zone = %d %s, want a refusal that names it", refused.Code, refused.Body)
+	}
+}
+
+func datastoreRowsOf(t *testing.T, handler http.Handler, id string) []map[string]any {
+	t.Helper()
+	return requestJSON[struct {
+		Items []map[string]any `json:"items"`
+	}](t, handler, http.MethodGet, "/api/v1/datastores/"+id+"/rows", nil, http.StatusOK).Items
+}
+
 // Each row names its own columns, so what a CSV header refuses for the whole
 // file is refused here for the row that does it, on the line it starts on.
 func TestImportJSONArrayReportsEachRefusedRowByLine(t *testing.T) {

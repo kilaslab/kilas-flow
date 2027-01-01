@@ -121,6 +121,46 @@ publishWorkflowVersion(workflowId: string, versionId: string, reason?: string): 
 
 Publishes a revision so production traffic runs it.
 
+#### `getWorkflowStaging`
+
+```ts
+getWorkflowStaging(workflowId: string): Promise<StagingResource>
+```
+
+What a workflow has on staging beside production: the revisions, where staging answers, and in `needs` each credential, data table, workflow and collection that staging uses a counterpart for.
+
+#### `stageWorkflow`
+
+```ts
+stageWorkflow(workflowId: string, staging: StageWorkflowInputBody = {}): Promise<StagingResource>
+```
+
+Serves a revision, the latest when none is named, at the workflow's staging address with the counterparts chosen for it.
+
+#### `unstageWorkflow`
+
+```ts
+unstageWorkflow(workflowId: string): Promise<StagingResource>
+```
+
+Takes a workflow off staging.
+
+#### `promoteWorkflowStaging`
+
+```ts
+promoteWorkflowStaging(workflowId: string, move: MoveVersionInputBody = {}): Promise<ActivationResource>
+```
+
+Publishes exactly the revision on staging, with production's own credentials and data.
+
+#### `rollbackWorkflow`
+
+```ts
+rollbackWorkflow(workflowId: string, move: MoveVersionInputBody = {}): Promise<ActivationResource>
+```
+
+Publishes the revision production ran before this one.
+
 #### `restoreWorkflowVersion`
 
 ```ts
@@ -618,7 +658,7 @@ The caller's tenant's metered usage over a range of UTC days: executions by trig
 #### `listEndpoints`
 
 ```ts
-listEndpoints(): Promise<EndpointListResource>
+listEndpoints(signal?: AbortSignal, params: ListEndpointsParams = {}): Promise<EndpointListResource>
 ```
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
@@ -626,7 +666,7 @@ Lists every API Endpoint the caller's tenant has published, sorted by path and m
 #### `getEndpointsOpenAPI`
 
 ```ts
-getEndpointsOpenAPI(): Promise<Record<string, unknown>>
+getEndpointsOpenAPI(signal?: AbortSignal, params: GetEndpointsOpenapiParams = {}): Promise<Record<string, unknown>>
 ```
 
 Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
@@ -1160,6 +1200,7 @@ interface ExecutionListQuery {
   trigger?: string;
   startedAfter?: string;
   startedBefore?: string;
+  environment?: 'production' | 'staging';
   limit?: number;
   cursor?: string;
   customData?: Record<string, string | true>;
@@ -1287,6 +1328,7 @@ The formats importDatastoreRows sends, by the media type the server reads.
 interface DatastoreImportOptions {
   upsertOn?: string;
   format?: DatastoreImportFormat;
+  timezone?: string;
   async?: boolean;
   signal?: AbortSignal;
 }
@@ -1495,6 +1537,7 @@ interface MountOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;
@@ -1581,6 +1624,7 @@ interface MountExecutionsOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   filters?: ExecutionListFilters;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
@@ -1642,6 +1686,7 @@ interface MountDatastoreOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: DatastoreEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;

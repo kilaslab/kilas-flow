@@ -87,6 +87,12 @@
 		onRestored: (workflow: WorkflowResource) => void;
 		onPublished: (workflow: ActivationResource, version: WorkflowVersionSummaryResource) => void;
 		onUnpublished: (workflow: WorkflowResource) => void;
+		/**
+		 * Takes the workflow a promote or a step back returned. Absent where the
+		 * host has no staging to offer: an embedded editor, whose session may
+		 * not change what production runs this way.
+		 */
+		onPromoted?: (workflow: ActivationResource) => void;
 	};
 </script>
 
@@ -96,6 +102,7 @@
 
 	import { Background, BackgroundVariant, MiniMap, SvelteFlow, ViewportPortal, getViewportForBounds, type Connection as FlowConnection, type EdgeTypes } from '@xyflow/svelte';
 	import History from '@lucide/svelte/icons/history';
+	import Layers2 from '@lucide/svelte/icons/layers-2';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Redo2 from '@lucide/svelte/icons/redo-2';
 	import FlaskConical from '@lucide/svelte/icons/flask-conical';
@@ -186,7 +193,7 @@
 	import { chatHasMemory, chatMemoryMinutes, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
 	import { executableTriggerNodes, executeIntent, isTriggerNode, runSkip, type RunSkip } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
-	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
+	import { absoluteWebhookURL, API_ENDPOINT_NODE_TYPE } from '#lib/workflow-editor/webhook-address.js';
 	import { FORM_TRIGGER_TYPE, formSampleFields, type FormSampleField } from '#lib/workflow-editor/form-sample.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
 	import { createPressGuard } from '#lib/workflow-editor/press-guard.js';
@@ -233,11 +240,14 @@
 	import PanelSaveHint from '#lib/components/workflow-editor/panel-save-hint.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
+	import type { StagingResource } from '#lib/api/generated/models/index.js';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
+	import { createGetWorkflowStaging } from '#lib/api/generated/staging/staging.js';
 	import { createListWorkflowTriggers } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { cancelExecution, getExecution, getExecutionDocument } from '#lib/api/generated/executions/executions.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
+	import StagingPanel from './staging-panel.svelte';
 	import VersionPanel from './version-panel.svelte';
 	import PinnedDataDialog from './pinned-data-dialog.svelte';
 	import SampleInputDialog from './sample-input-dialog.svelte';
@@ -424,8 +434,19 @@
 	}
 
 	function openCredentialForm(nodeIDs: readonly string[], typeID: string, focusID: string) {
+		stagingCredentialMade = null;
 		creatingCredentialFor = { nodeIDs: [...nodeIDs], typeID };
 		lastCredentialFocus = focusID;
+		credentialEditor?.openCreate(typeID, true);
+	}
+
+	// The staging panel's own: its credential stands in for a node's and is
+	// never attached to one.
+	let stagingCredentialMade: { typeID: string; done: (id: string) => void } | null = null;
+
+	function createStagingCredential(typeID: string, done: (id: string) => void) {
+		creatingCredentialFor = null;
+		stagingCredentialMade = { typeID, done };
 		credentialEditor?.openCreate(typeID, true);
 	}
 
@@ -436,6 +457,11 @@
 
 	function credentialSaved(credential: CredentialResource, change: { created: boolean }) {
 		createdCredentials = [...createdCredentials.filter((created) => created.id !== credential.id), credential];
+		if (change.created && stagingCredentialMade?.typeID === credential.type) {
+			const { done } = stagingCredentialMade;
+			stagingCredentialMade = null;
+			return done(credential.id);
+		}
 		// Only the save that made the credential attaches it: a later edit or an
 		// OAuth reconnect of the same form only refreshes what the picker shows.
 		const target = creatingCredentialFor;
@@ -642,6 +668,31 @@
 	let canvasRegion = $state<HTMLDivElement>();
 	let inspectorRegion = $state<HTMLElement>();
 	let historyOpen = $state(false);
+	let stagingOpen = $state(false);
+	// Staging serves API endpoints, so only a workflow with one has it in its
+	// toolbar. The query goes by the saved revision: a save makes a newer one
+	// that staging does not have yet.
+	const hasStaging = $derived(Boolean(history?.onPromoted) && (draft.nodes ?? []).some((node) => node.type === API_ENDPOINT_NODE_TYPE));
+	const staging = createGetWorkflowStaging<StagingResource>(
+		() => history?.workflowID ?? '',
+		() => ({
+			query: {
+				enabled: hasStaging,
+				select: (response) => {
+					if (response.status !== 200) throw new Error(m.staging_unexpected_response());
+					return response.data;
+				}
+			}
+		})
+	);
+	let stagingRead = '';
+	$effect(() => {
+		const revision = history?.latestVersionID ?? '';
+		if (!hasStaging || stagingRead === revision) return;
+		const first = stagingRead === '';
+		stagingRead = revision;
+		if (!first) void staging.refetch();
+	});
 	let settingsOpen = $state(false);
 	/**
 	 * The stored revision being previewed on the canvas, or null for the draft.
@@ -898,7 +949,7 @@
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || canvasMenu !== null || connectMenu !== null || (narrow.current && inspecting && propertyPanelOpen));
+	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || stagingOpen || pinEditor !== null || nodeMenu !== null || canvasMenu !== null || connectMenu !== null || (narrow.current && inspecting && propertyPanelOpen));
 
 	// Whether a step can be run from a node now. A locked canvas can still run:
 	// a read-only session with the run scope executes the saved revision.
@@ -3514,6 +3565,13 @@
 				<History aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
+		{#if hasStaging}
+			{@const live = staging.data?.active ? staging.data.staged : undefined}
+			<button type="button" class="relative grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={live ? m.staging_open_live({ revision: live.revision }) : m.staging_open()} aria-label={live ? m.staging_open_live({ revision: live.revision }) : m.staging_open()} aria-haspopup="dialog" aria-expanded={stagingOpen} data-testid="open-staging" onclick={() => (stagingOpen = true)}>
+				<Layers2 aria-hidden="true" class="size-3.5" />
+				{#if live}<span aria-hidden="true" class="absolute -top-0.5 -right-0.5 size-2 rounded-full border border-background bg-(--kf-info)"></span>{/if}
+			</button>
+		{/if}
 		<!-- Not on a phone, which has no keys to learn; nor is the toolbar's
 		     Execute above, whose twin is on the canvas in reach of a thumb. The
 		     room goes to the workflow's name. -->
@@ -4125,6 +4183,23 @@
 			}}
 			onUnpublished={history.onUnpublished}
 			onIssues={(next) => (historyIssues = next)}
+		/>
+	{/if}
+
+	{#if history?.onPromoted && hasStaging}
+		<StagingPanel
+			bind:open={stagingOpen}
+			workflowID={history.workflowID}
+			status={staging.data ?? null}
+			loadError={staging.isError ? localizeServerMessage(staging.error instanceof Error ? staging.error.message : '') : null}
+			{dirty}
+			credentials={pickerCredentials}
+			onCreateCredential={offerCredentialCreate ? createStagingCredential : undefined}
+			onChanged={() => staging.refetch()}
+			onPublished={(workflow) => {
+				history.onPromoted?.(workflow);
+				void triggerQuery.refetch();
+			}}
 		/>
 	{/if}
 

@@ -24,8 +24,9 @@ type ItemOutcomes []ItemOutcome
 // when that call failed: the JavaScript Code node's "Run once for all items"
 // mode is one. No input item failed on its own, so a node that tolerates
 // failures continues with one error item for the batch, as n8n's Code node
-// does, rather than one per input item: a node after it runs once. The item
-// carries no input item's fields, on either output.
+// does, rather than one per input item: a node after it runs once. On the
+// error output the item carries the fields of the batch's first item, and on the first
+// output none.
 //
 // A node that does not tolerate failures fails with Err, which is also what
 // the error's text and Unwrap are.

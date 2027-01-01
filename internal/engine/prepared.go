@@ -158,5 +158,6 @@ func (prepared *Prepared) forRun(provided expression.WorkflowContext) expression
 	// Always the compiled graph's: it is what `$('Name')` is checked against when
 	// the node it names has no output, and a caller's list could only be staler.
 	provided.NodeNames = made.NodeNames
+	provided.NullsAsText = made.NullsAsText
 	return provided
 }

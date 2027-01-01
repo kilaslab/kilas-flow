@@ -58,6 +58,9 @@ type Store interface {
 	Hold(scope Scope) error
 	Release(scope Scope) error
 	Held(before time.Time) ([]Scope, error)
+	// DropPartial deletes what a process that died left half written before a
+	// moment: see partial.go.
+	DropPartial(before time.Time) (int, error)
 }
 
 // TenantResult names what deleting one tenant's payloads removed. It is
@@ -146,25 +149,12 @@ func (store *FileStore) Put(scope Scope, name, mediaType string, body io.Reader)
 		return workflow.BinaryRef{}, fmt.Errorf("create binary directory: %w", err)
 	}
 
-	path := filepath.Join(directory, id)
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	written, err := store.put(scope.TenantID, filepath.Join(directory, id), body, store.maxBytes)
+	if errors.Is(err, ErrTooLarge) {
+		return workflow.BinaryRef{}, err
+	}
 	if err != nil {
-		return workflow.BinaryRef{}, fmt.Errorf("create binary payload: %w", err)
-	}
-	written, copyErr := store.write(file, io.LimitReader(body, store.maxBytes+1))
-	closeErr := file.Close()
-	if copyErr != nil || closeErr != nil {
-		_ = os.Remove(path)
-		if copyErr != nil {
-			return workflow.BinaryRef{}, fmt.Errorf("write binary payload: %w", copyErr)
-		}
-		return workflow.BinaryRef{}, fmt.Errorf("write binary payload: %w", closeErr)
-	}
-	if written > store.maxBytes {
-		// Removed rather than truncated: half a media file that reports success
-		// is worse than a refusal.
-		_ = os.Remove(path)
-		return workflow.BinaryRef{}, fmt.Errorf("%w of %d bytes", ErrTooLarge, store.maxBytes)
+		return workflow.BinaryRef{}, fmt.Errorf("write binary payload: %w", err)
 	}
 
 	return workflow.BinaryRef{ID: id, FileName: name, MediaType: mediaType, Size: written}, nil
@@ -227,30 +217,25 @@ func (store *FileStore) Share(from Scope, id string, to Scope) error {
 		return ErrNotFound
 	}
 	// Not every file system has links, and none has them without end.
-	if err := copyFile(source, target); err != nil {
+	if err := store.copyFile(from.TenantID, source, target); err != nil {
 		return fmt.Errorf("copy binary payload: %w", err)
 	}
 	return nil
 }
 
 // copyFile has the copy appear whole or not at all.
-func copyFile(source, target string) error {
+func (store *FileStore) copyFile(tenantID, source, target string) error {
 	from, err := os.Open(source)
 	if err != nil {
 		return err
 	}
 	defer from.Close()
-	to, err := os.CreateTemp(filepath.Dir(target), ".copy-*")
+	// The bound may have been lowered since the payload was stored.
+	info, err := from.Stat()
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(to, from)
-	if err = errors.Join(err, to.Close()); err == nil {
-		err = os.Rename(to.Name(), target)
-	}
-	if err != nil {
-		_ = os.Remove(to.Name())
-	}
+	_, err = store.put(tenantID, target, from, info.Size())
 	return err
 }
 
@@ -299,7 +284,7 @@ func (store *FileStore) directory(scope Scope) string {
 // composes <root>/<tenant>/<execution>/<payload>, PutDatastoreFile composes
 // <root>/<tenant>/.datastore-files/<datastore>/<file>, and nothing else holds a
 // payload (the marks Hold leaves under <root>/.held are empty of any, and
-// expire on their own). What that makes easy to get wrong is the locating: the tenant id is
+// expire on their own, and the files below <root>/.partial are not whole yet). What that makes easy to get wrong is the locating: the tenant id is
 // matched against the entries the root actually holds rather than joined onto
 // the root, because safeSegment allows uppercase and the filesystem this
 // product is most often developed on is case-insensitive, so a join would let
@@ -323,6 +308,9 @@ func (store *FileStore) DeleteTenant(tenantID string) (TenantResult, error) {
 		return TenantResult{}, nil
 	}
 
+	if err := store.dropPartialOf(tenantID); err != nil {
+		return TenantResult{}, err
+	}
 	entries, err := os.ReadDir(store.root)
 	if err != nil {
 		if os.IsNotExist(err) {

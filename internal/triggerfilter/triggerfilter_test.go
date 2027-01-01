@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -188,7 +189,9 @@ func TestCheckReadsTheClockInTheWorkflowsZone(t *testing.T) {
 				"operator": map[string]any{"type": "number", "operation": "equals"},
 			}}}
 			result, err := Check(map[string]any{ParameterKey: filter}, workflow.Item{JSON: map[string]any{"at": "2026-12-24T08:00:00"}},
-				Clock{Now: now, Timezone: func() (string, error) { return test.zone, nil }})
+				Clock{Now: now, Workflow: func() (expression.WorkflowContext, error) {
+					return expression.WorkflowContext{Timezone: test.zone}, nil
+				}})
 			if err != nil || result.Matched != test.want {
 				t.Fatalf("Check() = %+v, %v, want matched = %v", result, err, test.want)
 			}
@@ -199,7 +202,9 @@ func TestCheckReadsTheClockInTheWorkflowsZone(t *testing.T) {
 // Asking for the zone can take a read of the workflow. A filter without an
 // expression does not ask, and a zone that cannot be read decides nothing.
 func TestCheckAsksForTheZoneOnlyWhenItMayMatter(t *testing.T) {
-	broken := Clock{Timezone: func() (string, error) { return "", errors.New("the database is away") }}
+	broken := Clock{Workflow: func() (expression.WorkflowContext, error) {
+		return expression.WorkflowContext{}, errors.New("the database is away")
+	}}
 
 	fixed := map[string]any{"conditions": []any{map[string]any{
 		"leftValue": "a", "rightValue": "a", "operator": map[string]any{"type": "string", "operation": "equals"},
@@ -211,5 +216,38 @@ func TestCheckAsksForTheZoneOnlyWhenItMayMatter(t *testing.T) {
 	}
 	if result, err := Check(map[string]any{ParameterKey: channelFilter("whatsapp")}, workflow.Item{}, broken); err == nil {
 		t.Errorf("Check() = %+v, want the failed read as an error", result)
+	}
+}
+
+// A filter saved before 0.2.0 reads a number as milliseconds, so 1767225600 is in 1970.
+func TestCheckReadsUnixSecondsAsTheWorkflowDoes(t *testing.T) {
+	t.Parallel()
+	parameters := map[string]any{ParameterKey: map[string]any{
+		"options": map[string]any{"typeValidation": "loose"},
+		"conditions": []any{map[string]any{
+			"leftValue": expr("{{ $json.created }}"), "rightValue": "2025-01-01", "operator": map[string]any{"type": "dateTime", "operation": "after"},
+		}},
+	}}
+	for _, saved := range []bool{true, false} {
+		clock := Clock{Workflow: func() (expression.WorkflowContext, error) { return expression.WorkflowContext{NullsAsText: saved}, nil }}
+		result, err := Check(parameters, workflow.Item{JSON: map[string]any{"created": 1767225600.0}}, clock)
+		if err != nil || result.Matched == saved {
+			t.Errorf("saved before 0.2.0 = %v: %+v, %v", saved, result, err)
+		}
+	}
+}
+
+// A filter saved before 0.2.0 was written against "order null", and goes on letting it in.
+func TestCheckWritesANullInATextAsTheWorkflowDoes(t *testing.T) {
+	t.Parallel()
+	parameters := map[string]any{ParameterKey: map[string]any{"conditions": []any{map[string]any{
+		"leftValue": expr("order {{ $json.id }}"), "rightValue": "order null", "operator": map[string]any{"type": "string", "operation": "equals"},
+	}}}}
+	for _, saved := range []bool{true, false} {
+		clock := Clock{Workflow: func() (expression.WorkflowContext, error) { return expression.WorkflowContext{NullsAsText: saved}, nil }}
+		result, err := Check(parameters, workflow.Item{JSON: map[string]any{"id": nil}}, clock)
+		if err != nil || result.Matched != saved {
+			t.Errorf("saved before 0.2.0 = %v: %+v, %v", saved, result, err)
+		}
 	}
 }

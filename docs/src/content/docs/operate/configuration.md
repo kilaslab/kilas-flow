@@ -74,6 +74,9 @@ These come from the environment and never from the file. Make each one with
 :::caution[Never replace the encryption key in one step]
 The credentials you stored with the old one could not be read any more. Follow [Key
 rotation](/operate/key-rotation/).
+
+If the old key is lost, open each credential and enter all of its secrets again, or connect
+it again where it signs in with an account. It keeps its id, so workflows go on with it.
 :::
 
 ## SQLite credentials

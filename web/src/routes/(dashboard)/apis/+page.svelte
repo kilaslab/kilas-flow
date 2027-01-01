@@ -5,14 +5,16 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
+	import { page } from '$app/state';
 	import { keepPreviousData } from '@tanstack/svelte-query';
 
-	import { createGetEndpointStats, createListEndpoints, listEndpointRequests } from '#lib/api/generated/endpoints/endpoints.js';
+	import { createGetEndpointStats, createListEndpoints, listEndpointRequests, type listEndpointsResponse } from '#lib/api/generated/endpoints/endpoints.js';
 	import type {
 		EndpointListResource,
 		EndpointRequestGapResource,
 		EndpointRequestResource,
 		EndpointStatsListResource,
+		ListEndpointsEnvironment,
 		GetEndpointStatsWindow,
 		ListEndpointRequestsOutcome
 	} from '#lib/api/generated/models/index.js';
@@ -58,17 +60,23 @@
 	let outcome = $state<ListEndpointRequestsOutcome | ''>('');
 	let route = $state<{ method: string; pattern: string } | null>(null);
 
-	const endpoints = createListEndpoints<EndpointListResource>(() => ({
-		query: {
-			refetchOnMount: 'always',
-			select: (response) => {
-				if (response.status !== 200) throw new Error(m.endpoints_error());
-				return response.data;
-			}
+	// Which side of the API the page shows. A link to the staging side names
+	// it in the address, as the editor's staging panel does.
+	let side = $state<ListEndpointsEnvironment>(page.url.searchParams.get('environment') === 'staging' ? 'staging' : 'production');
+	const listed = {
+		refetchOnMount: 'always' as const,
+		select: (response: listEndpointsResponse) => {
+			if (response.status !== 200) throw new Error(m.endpoints_error());
+			return response.data;
 		}
-	}));
+	};
+	const production = createListEndpoints<EndpointListResource>(() => ({ environment: 'production' }), () => ({ query: listed }));
+	const staging = createListEndpoints<EndpointListResource>(() => ({ environment: 'staging' }), () => ({ query: listed }));
+	const endpoints = $derived(side === 'staging' ? staging : production);
+	// A workspace with nothing on staging has one API, and nothing to choose.
+	const hasStaging = $derived(side === 'staging' || (staging.data?.items ?? []).length > 0);
 	const stats = createGetEndpointStats<EndpointStatsListResource>(
-		() => ({ window: period }),
+		() => ({ window: period, environment: side }),
 		() => ({
 			query: {
 				refetchOnMount: 'always',
@@ -107,6 +115,7 @@
 		try {
 			const response = await listEndpointRequests({
 				limit: PAGE,
+				environment: side,
 				...(outcome ? { outcome } : {}),
 				...(route ? { method: route.method, pattern: route.pattern } : {}),
 				...(more && next !== null ? { before: next } : {})
@@ -135,13 +144,23 @@
 
 	$effect(() => {
 		// Read the filters so the effect runs again when one changes.
+		void side;
 		void outcome;
 		void route;
 		void loadRequests(false);
 	});
 
+	function show(next: ListEndpointsEnvironment) {
+		if (next === side) return;
+		side = next;
+		route = null;
+		requests = [];
+		gaps = [];
+	}
+
 	function refresh() {
-		void endpoints.refetch();
+		void production.refetch();
+		void staging.refetch();
 		void stats.refetch();
 		void loadRequests(false);
 	}
@@ -177,6 +196,13 @@
 		{/snippet}
 	</PageHeader>
 
+	{#if hasStaging}
+		<div role="group" aria-label={m.endpoints_side_label()} class="mt-4 inline-flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1" data-testid="api-side">
+			<button type="button" class={segment} aria-pressed={side === 'production'} onclick={() => show('production')}>{m.staging_production()}</button>
+			<button type="button" class={segment} aria-pressed={side === 'staging'} onclick={() => show('staging')}>{m.staging_title()}</button>
+		</div>
+	{/if}
+
 	<div class="mt-4">
 		<ListStates
 			label={m.nav_endpoints()}
@@ -187,8 +213,8 @@
 			rows={4}
 			onRetry={refresh}
 			emptyIcon={Braces}
-			emptyTitle={m.endpoints_empty_title()}
-			emptyBody={m.endpoints_empty_body()}
+			emptyTitle={side === 'staging' ? m.endpoints_empty_staging_title() : m.endpoints_empty_title()}
+			emptyBody={side === 'staging' ? m.endpoints_empty_staging_body() : m.endpoints_empty_body()}
 		>
 			{#snippet emptyAction()}
 				<Button class="mt-3" href="/app/workflows">{m.endpoints_empty_action()}</Button>
@@ -214,10 +240,13 @@
 								<Button variant="outline" size="xs" aria-label={m.endpoints_copy_base_url()} onclick={() => void copyToClipboard(baseURL, m.endpoints_url_copied())}>
 									<Copy aria-hidden="true" />{m.settings_copy()}
 								</Button>
-								<EndpointHost host={endpoints.data?.host ?? ''} onChanged={() => endpoints.refetch()} />
-								<Button variant="ghost" size="xs" href="/api/v1/endpoints/docs" target="_blank" rel="noopener">
-									<ExternalLink aria-hidden="true" />{m.endpoints_reference()}
-								</Button>
+								<!-- The domain is the workspace's, and its reference describes production. -->
+								{#if side === 'production'}
+									<EndpointHost host={endpoints.data?.host ?? ''} onChanged={() => Promise.all([production.refetch(), staging.refetch()])} />
+									<Button variant="ghost" size="xs" href="/api/v1/endpoints/docs" target="_blank" rel="noopener">
+										<ExternalLink aria-hidden="true" />{m.endpoints_reference()}
+									</Button>
+								{/if}
 							</div>
 						</div>
 					{/if}
@@ -342,6 +371,6 @@
 	</div>
 
 	<div class="mt-6">
-		<EndpointKeys bind:this={keys} bind:keyless endpoints={endpoints.isSuccess ? (endpoints.data?.items ?? []) : null} />
+		<EndpointKeys bind:this={keys} bind:keyless endpoints={production.isSuccess ? (production.data?.items ?? []) : null} staging={hasStaging ? (staging.data?.items ?? []) : null} {side} />
 	</div>
 </section>

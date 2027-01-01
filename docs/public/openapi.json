@@ -15,6 +15,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -67,6 +74,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -358,6 +372,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -410,6 +431,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -464,6 +492,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -516,6 +551,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -570,6 +612,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -622,6 +671,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -676,6 +732,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -729,6 +792,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -781,6 +851,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -1406,6 +1483,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -1945,6 +2029,14 @@
               "null"
             ]
           },
+          "environment": {
+            "description": "The side of the API the key opens. No key opens both.",
+            "enum": [
+              "production",
+              "staging"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -1973,6 +2065,7 @@
           "prefix",
           "endpoints",
           "rateLimitPerMinute",
+          "environment",
           "createdAt"
         ],
         "type": "object"
@@ -2792,6 +2885,9 @@
             "additionalProperties": {},
             "type": "object"
           },
+          "staging": {
+            "$ref": "#/components/schemas/StagingScope"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -3177,6 +3273,14 @@
               "null"
             ]
           },
+          "environment": {
+            "description": "The side of the API the key opens, production when omitted. A staging key is refused by production endpoints, and the other way round.",
+            "enum": [
+              "production",
+              "staging"
+            ],
+            "type": "string"
+          },
           "name": {
             "description": "A label telling keys apart, at most 64 characters.",
             "maxLength": 64,
@@ -3213,6 +3317,14 @@
               "null"
             ]
           },
+          "environment": {
+            "description": "The side of the API the key opens. No key opens both.",
+            "enum": [
+              "production",
+              "staging"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -3236,6 +3348,7 @@
           "prefix",
           "endpoints",
           "rateLimitPerMinute",
+          "environment",
           "createdAt"
         ],
         "type": "object"
@@ -3804,6 +3917,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -3856,6 +3976,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -3936,6 +4063,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -4199,6 +4333,13 @@
             "description": "True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "error": {},
           "finishedAt": {
             "format": "date-time",
@@ -4301,6 +4442,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -4377,6 +4525,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "finishedAt": {
             "format": "date-time",
             "type": "string"
@@ -4436,6 +4591,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -5871,6 +6033,30 @@
         ],
         "type": "object"
       },
+      "MoveVersionInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/MoveVersionInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, recorded in the publish history",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "versionId": {
+            "description": "The revision you expect to publish, as staged.id or previous.id gave it. When it is another one by now the call is refused with 409 and nothing changes",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Node": {
         "additionalProperties": false,
         "properties": {
@@ -5973,6 +6159,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -6025,6 +6218,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -6091,6 +6291,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -6143,6 +6350,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -6468,6 +6682,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -7591,8 +7812,28 @@
             "type": "string"
           },
           "description": {
-            "description": "The expression in plain words, as in preview-schedule. It names no zone.",
+            "description": "When it runs, in plain words, with what it counts (every 2 days). It names no zone.",
             "type": "string"
+          },
+          "everyDays": {
+            "description": "The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "everyHours": {
+            "description": "The same in hours, for a number of hours that doesn't go evenly into a day, such as 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "everyMinutes": {
+            "description": "The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "everyMonths": {
+            "description": "The same in months, for a number of months that doesn't go evenly into a year, such as 5.",
+            "format": "int64",
+            "type": "integer"
           },
           "everyWeeks": {
             "description": "How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches.",
@@ -7801,6 +8042,298 @@
           "state",
           "codeRequired",
           "container"
+        ],
+        "type": "object"
+      },
+      "StageWorkflowInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/StageWorkflowInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allow": {
+            "description": "What staging may use although there is only one, shared with production: workspace (the KilasFlow node), files (Read/Write Files), commands (Execute Command and the coding agent). It replaces the list chosen last",
+            "items": {
+              "enum": [
+                "workspace",
+                "files",
+                "commands"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "collections": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The same for the collections of the built-in vector store, by name",
+            "maxProperties": 200,
+            "type": "object"
+          },
+          "credentials": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What staging uses for each credential: the id the workflow names, and the id of the credential to use in its place. The same id twice shares production's. What is left out stays as it was chosen last; an empty value takes the choice away",
+            "maxProperties": 200,
+            "type": "object"
+          },
+          "dataTables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The same for data tables, by id",
+            "maxProperties": 200,
+            "type": "object"
+          },
+          "reason": {
+            "description": "Why, recorded in the publish history",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "versionId": {
+            "description": "The revision to put on staging. The latest one when omitted",
+            "type": "string"
+          },
+          "workflows": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The same for the workflows it calls. The one that is called runs its published revision with its own credentials and data",
+            "maxProperties": 200,
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "StagingNeedResource": {
+        "additionalProperties": false,
+        "properties": {
+          "credentialType": {
+            "description": "The type a credential's counterpart has to have",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id the workflow names, a collection's name, or for shared one of workspace, files and commands. Empty when an expression chooses it: then add a counterpart for each it can choose, or its run is refused",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is. shared is something there is one of: the workspace the KilasFlow node manages, the files on the server, or the machine commands run on",
+            "enum": [
+              "credential",
+              "dataTable",
+              "workflow",
+              "collection",
+              "shared"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "What it is called. Absent when it no longer exists",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The nodes that use it",
+            "items": {
+              "$ref": "#/components/schemas/StagingNodeResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "using": {
+            "description": "What staging uses in its place. The same as id when it is shared with production on purpose. Absent while nobody has chosen",
+            "type": "string"
+          },
+          "usingName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "StagingNodeResource": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StagingResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/StagingResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "active": {
+            "description": "Whether staging answers requests",
+            "type": "boolean"
+          },
+          "baseUrl": {
+            "description": "Where staging answers. It is the workspace's own, unlike production's and hard to guess",
+            "type": "string"
+          },
+          "endpoints": {
+            "description": "The endpoints that answer on staging",
+            "items": {
+              "$ref": "#/components/schemas/EndpointResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "latest": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The newest saved revision"
+          },
+          "needs": {
+            "description": "What the latest revision uses and staging needs a counterpart for. Only what its API endpoints lead to counts: other triggers never run on staging",
+            "items": {
+              "$ref": "#/components/schemas/StagingNeedResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "notices": {
+            "description": "What to look at after staging a revision. Empty otherwise",
+            "items": {
+              "$ref": "#/components/schemas/ActivationNotice"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "previous": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The revision a rollback goes back to. Absent when there is none"
+          },
+          "production": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The revision production runs. Absent when the workflow is not active"
+          },
+          "stageable": {
+            "description": "Whether the latest revision can go on staging: it needs an API Endpoint node that is switched on",
+            "type": "boolean"
+          },
+          "staged": {
+            "$ref": "#/components/schemas/StagingVersionResource",
+            "description": "The revision on staging, or the last one that was. Promoting publishes this one"
+          },
+          "stagedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflowId",
+          "active",
+          "stageable",
+          "latest",
+          "endpoints",
+          "needs",
+          "notices"
+        ],
+        "type": "object"
+      },
+      "StagingScope": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "collections": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "credentials": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "dataTables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "workflows": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "versionId",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "StagingVersionResource": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision"
         ],
         "type": "object"
       },
@@ -8159,6 +8692,13 @@
               "go",
               "python",
               "json"
+            ],
+            "type": "string"
+          },
+          "fieldNames": {
+            "enum": [
+              "one",
+              "list"
             ],
             "type": "string"
           },
@@ -8733,7 +9273,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
+            "description": "What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a text in an on/off or a number setting that is neither, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },
@@ -8992,6 +9532,13 @@
           "dataOmitted": {
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
+          },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
           },
           "executionId": {
             "type": "string"
@@ -9366,10 +9913,13 @@
         "additionalProperties": false,
         "properties": {
           "action": {
+            "description": "staged and unstaged are changes to the workflow's staging side, which leave production as it is",
             "enum": [
               "published",
               "unpublished",
-              "restored"
+              "restored",
+              "staged",
+              "unstaged"
             ],
             "type": "string"
           },
@@ -9547,6 +10097,13 @@
             "description": "The event had data that is not sent here. The run itself has it.",
             "type": "boolean"
           },
+          "environment": {
+            "description": "staging for a run on the workflow's staging side. Absent for production",
+            "enum": [
+              "staging"
+            ],
+            "type": "string"
+          },
           "executionId": {
             "type": "string"
           },
@@ -9663,6 +10220,30 @@
             "type": "string"
           },
           "nodeType": {
+            "type": "string"
+          },
+          "ownProblem": {
+            "description": "With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new.",
+            "enum": [
+              "unreachable",
+              "timeout",
+              "tls",
+              "address_not_allowed",
+              "login_refused",
+              "no_access",
+              "not_found",
+              "credential_missing",
+              "credential_unusable",
+              "too_large",
+              "rate_limited",
+              "service_error",
+              "unexpected_answer",
+              "queue_full",
+              "monthly_limit",
+              "partition_offline",
+              "over_limit",
+              "other"
+            ],
             "type": "string"
           },
           "problem": {
@@ -11818,6 +12399,19 @@
             }
           },
           {
+            "description": "The IANA time zone of a date that has no offset, such as 2026-02-01 08:00. UTC when left out. A date with an offset keeps it",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "The IANA time zone of a date that has no offset, such as 2026-02-01 08:00. UTC when left out. A date with an offset keeps it",
+              "examples": [
+                "Asia/Jakarta"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB",
             "explode": false,
             "in": "query",
@@ -12615,8 +13209,25 @@
     },
     "/api/v1/endpoints": {
       "get": {
-        "description": "Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.",
+        "description": "Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller. environment=staging returns the address and the endpoints of the staging side.",
         "operationId": "list-endpoints",
+        "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12757,6 +13368,23 @@
       "get": {
         "description": "Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.",
         "operationId": "get-endpoints-openapi",
+        "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12791,6 +13419,21 @@
         "description": "Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.",
         "operationId": "list-endpoint-requests",
         "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          },
           {
             "description": "Only this request method",
             "explode": false,
@@ -12887,6 +13530,21 @@
         "description": "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.",
         "operationId": "get-endpoint-stats",
         "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          },
           {
             "description": "How far back to count",
             "explode": false,
@@ -13040,6 +13698,20 @@
             "name": "workflowId",
             "schema": {
               "description": "Only list executions of this workflow",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only list executions of this side of the workflows. Omit for both",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "description": "Only list executions of this side of the workflows. Omit for both",
+              "enum": [
+                "production",
+                "staging"
+              ],
               "type": "string"
             }
           },
@@ -15824,7 +16496,7 @@
     },
     "/api/v1/tenants/{id}/usage": {
       "get": {
-        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
         "operationId": "get-tenant-usage",
         "parameters": [
           {
@@ -17542,6 +18214,69 @@
         ]
       }
     },
+    "/api/v1/workflows/{id}/rollback": {
+      "post": {
+        "description": "Publishes the revision production ran before the one it runs now. Going back again goes back one further. 409 when there is none, or when versionId is not it. The draft and staging are not touched.",
+        "operationId": "rollback-workflow",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveVersionInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Go back to the revision published before",
+        "tags": [
+          "Staging"
+        ]
+      }
+    },
     "/api/v1/workflows/{id}/run": {
       "post": {
         "description": "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
@@ -17676,6 +18411,228 @@
         "summary": "Queue a manual run of an unsaved draft",
         "tags": [
           "Workflow lifecycle"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/staging": {
+      "delete": {
+        "description": "Its staging address answers 404 from the next request on. The choices are kept for the next time, and production is not touched.",
+        "operationId": "unstage-workflow",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagingResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a workflow off staging",
+        "tags": [
+          "Staging"
+        ]
+      },
+      "get": {
+        "description": "Returns what is on staging and where it answers, the revision in production, the one a rollback goes back to, and what staging needs a counterpart for before the latest revision can go on it.",
+        "operationId": "get-workflow-staging",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagingResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get a workflow's staging side",
+        "tags": [
+          "Staging"
+        ]
+      },
+      "put": {
+        "description": "Serves one revision of the workflow's API endpoints at the staging address, beside the published one. Staging has its own history of runs, static data and idempotency records, and reaches a credential, data table, workflow or vector collection only through the counterpart chosen for it: 422 names each that has none. Saving the workflow does not change staging; call this again to update it. Production is not touched, and no other trigger runs on staging.",
+        "operationId": "stage-workflow",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageWorkflowInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagingResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put a revision on staging",
+        "tags": [
+          "Staging"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/staging/promote": {
+      "post": {
+        "description": "Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names. A workflow that is not active is switched on by it, other triggers included. 409 when nothing is on staging, or when versionId is no longer the one there. Staging goes on as it is. Otherwise it is a publish like any other. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "operationId": "promote-workflow-staging",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded in the publish history",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveVersionInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Publish the revision on staging",
+        "tags": [
+          "Staging"
         ]
       }
     },
