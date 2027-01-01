@@ -308,6 +308,7 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	// A retry of a test run is a test run too, whichever revision it runs:
 	// it repeats the trial, it does not promote it to real traffic.
 	run.Test = options.Test || plan != nil && plan.Test
+	run.FromStaging = plan != nil && plan.FromStaging
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
 
@@ -2323,6 +2324,8 @@ type ChildExecution struct {
 	// Test carries the parent's test mark onto the child, recorded on the
 	// child's plan so its own page and API read it too.
 	Test bool
+	// FromStaging is recorded there too: the call came from a run on staging.
+	FromStaging bool
 	// Queued leaves the run to whichever worker claims it instead of the
 	// caller. It is then a run of its own, with no parent: it takes one of the
 	// tenant's slots, may wait, and outlives its caller. Who asked for it is
@@ -2404,10 +2407,10 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if err := tx.Create(&model).Error; err != nil {
 			return err
 		}
-		if !call.Test {
+		if !call.Test && !call.FromStaging {
 			return nil
 		}
-		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: true}).Error
+		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: call.Test, FromStaging: call.FromStaging}).Error
 	})
 	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return executionFromModel(model), document, nil
@@ -2419,7 +2422,7 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		store.wakes.executionQueued(store.db, tenant.ID, model.ID)
 	}
 	record := executionFromModel(model)
-	record.Test = call.Test
+	record.Test, record.FromStaging = call.Test, call.FromStaging
 	return record, document, nil
 }
 

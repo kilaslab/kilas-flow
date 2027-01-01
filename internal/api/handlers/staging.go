@@ -140,6 +140,7 @@ func (handler *Staging) Register(api huma.API) {
 		OperationID: "promote-workflow-staging", Method: http.MethodPost, Path: "/workflows/{id}/staging/promote",
 		Summary: "Publish the revision on staging", Tags: []string{"Staging"},
 		Description: "Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names. " +
+			"A workflow that is not active is switched on by it, other triggers included. " +
 			"409 when nothing is on staging, or when versionId is no longer the one there. Staging goes on as it is. Otherwise it is a publish like any other. " + activeWorkflowLimitDoc,
 	}, handler.Promote)
 	huma.Register(api, huma.Operation{
@@ -297,7 +298,9 @@ func (handler *Staging) problem(ctx context.Context, err error) error {
 		problem := &huma.ErrorModel{Status: http.StatusUnprocessableEntity, Title: http.StatusText(http.StatusUnprocessableEntity), Detail: missing.Error()}
 		for _, need := range missing.Needs {
 			problem.Errors = append(problem.Errors, &huma.ErrorDetail{
-				Message: need.Sentence(), Location: "body." + stagingFields[need.Kind],
+				// The pointer form, which tells an object of ours from a body that
+				// is given back, so that the CLI passes it on.
+				Message: need.Sentence(), Location: "body/" + stagingFields[need.Kind],
 				Value: StagingMissing{Code: "staging.missing", NodeID: need.Nodes[0].ID, Need: stagingNeedResource(need)},
 			})
 		}

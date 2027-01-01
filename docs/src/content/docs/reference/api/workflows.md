@@ -1359,9 +1359,9 @@ curl -X DELETE "$KILASFLOW_HOST/api/v1/workflows/{id}/staging" \
 
 `POST /api/v1/workflows/{id}/staging/promote` (`promote-workflow-staging`)
 
-Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names. 409 when nothing is on staging, or when versionId is no longer the one there.
+Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names.
 
-Staging goes on as it is. Otherwise it is a publish like any other. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+A workflow that is not active is switched on by it, other triggers included. 409 when nothing is on staging, or when versionId is no longer the one there. Staging goes on as it is. Otherwise it is a publish like any other. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/staging/promote" \

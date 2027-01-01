@@ -327,6 +327,9 @@ func permits(subject subject, r *http.Request) (int, string) {
 			if r.Method == http.MethodGet && subject.Kind() == kindKey && bound == "" {
 				return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 			}
+			if subject.Kind() == kindKey {
+				return http.StatusForbidden, subject.Denial("cannot use staging: a person does it in the editor, or a key for the whole workspace")
+			}
 			return http.StatusForbidden, subject.Denial("cannot use staging")
 		case strings.HasSuffix(action, "publish"):
 			// Publishing a revision is activation by another name: it pins the

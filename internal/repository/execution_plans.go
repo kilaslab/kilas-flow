@@ -41,6 +41,8 @@ type ManualRun struct {
 	// X-KilasFlow-Execution-Test: true and expressions read $execution.test,
 	// so a host API can answer without touching live data.
 	Test bool
+	// FromStaging marks the run as one that a run on staging started.
+	FromStaging bool
 
 	// retryOf is the plan of the execution being retried, whose choice of an
 	// earlier run to build on the retry keeps rather than resolving again.
@@ -75,6 +77,8 @@ type executionPlanModel struct {
 	DraftDefinition []byte
 	// Test is the caller's mark that the run is a trial (FEAT-mh4e8g).
 	Test bool `gorm:"not null;default:false"`
+	// FromStaging marks a run that a run on staging started (000074).
+	FromStaging bool `gorm:"not null;default:false"`
 }
 
 func (executionPlanModel) TableName(namer schema.Namer) string {
@@ -92,6 +96,7 @@ func (plan *executionPlanModel) describe(record *execution.Record) {
 	record.ReusedExecutionID = plan.ReuseExecutionID
 	record.Draft = len(plan.DraftDefinition) > 0
 	record.Test = plan.Test
+	record.FromStaging = plan.FromStaging
 }
 
 // draftDocument decodes the draft the plan carries, or returns nil when the
@@ -131,10 +136,10 @@ func findExecutionPlan(tx *gorm.DB, tenantID, executionID string) (*executionPla
 // outputs of it still hold is the engine's question when the run starts, but
 // which run was meant is decided while the caller is looking at it.
 func newExecutionPlan(tx *gorm.DB, tenant TenantScope, executionID string, ir workflow.IR, document workflow.Document, run ManualRun, previous *executionModel) (*executionPlanModel, error) {
-	if run.DestinationNodeID == "" && run.Draft == nil && !run.Test {
+	if run.DestinationNodeID == "" && run.Draft == nil && !run.Test && !run.FromStaging {
 		return nil, nil
 	}
-	plan := &executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: run.Test}
+	plan := &executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: run.Test, FromStaging: run.FromStaging}
 	if run.Draft != nil {
 		definition, err := json.Marshal(document)
 		if err != nil {

@@ -602,7 +602,7 @@ kilasflow workflow rollback "$WORKFLOW_ID" --yes
 - **Saving does not change staging.** Put the new version on it when you want it there.
 - **Only the API endpoints run on staging.** Schedules, webhooks and other triggers stay in
   production.
-- **Runs, static data and idempotency keys are kept apart.** A staging run is marked in
+- **Runs, static data, event streams and idempotency keys are kept apart.** A staging run is marked in
   Executions, and `{{ $execution.test }}` is `true` in it.
 - **An endpoint key opens one side.** Make one for your tests on the **API** page, under Staging.
 - A URL written in an HTTP Request node, a variable (`$vars`) and the time are the

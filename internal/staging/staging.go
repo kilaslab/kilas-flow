@@ -290,6 +290,7 @@ func (service *Service) Stage(ctx context.Context, tenant repository.TenantScope
 	if err != nil {
 		return nil, err
 	}
+	notices = append(notices, unused(needs, choices)...)
 	// The revision is named, so what was checked is what is staged.
 	if _, err := service.store.StageRevision(ctx, tenant, repository.StageRequest{
 		WorkflowID: workflowID, VersionID: version.ID, Scope: scope, Reason: reason,
@@ -407,6 +408,9 @@ func (found *workspace) name(ctx context.Context, kind, id string) (string, bool
 		}
 		name = table.Name
 	case workflow.StagingWorkflow:
+		if _, staging := workflow.ProductionID(id); staging {
+			return "", false, nil
+		}
 		var stored workflow.StoredWorkflow
 		stored, err = found.service.store.Get(ctx, found.tenant, id)
 		name = stored.Name
@@ -540,6 +544,31 @@ func (found *workspace) check(ctx context.Context, needs []Need, scope *workflow
 		}
 	}
 	return notices, nil
+}
+
+// unused names what this call chooses a counterpart for and the revision does not
+// use, which is how a mistyped id shows. With an expression that chooses the id
+// nobody can tell. What was chosen for an earlier revision is not named.
+func unused(needs []Need, choices Choices) []webhook.Notice {
+	var notices []webhook.Notice
+	for _, chosen := range []struct {
+		kind  string
+		pairs map[string]string
+	}{
+		{workflow.StagingCredential, choices.Credentials}, {workflow.StagingDataTable, choices.DataTables},
+		{workflow.StagingWorkflow, choices.Workflows}, {workflow.StagingCollection, choices.Collections},
+	} {
+		for _, id := range slices.Sorted(maps.Keys(chosen.pairs)) {
+			if chosen.pairs[id] == "" || slices.ContainsFunc(needs, func(need Need) bool {
+				return need.Kind == chosen.kind && (need.ID == "" || need.ID == id || need.ByName)
+			}) {
+				continue
+			}
+			notices = append(notices, webhook.Notice{Message: fmt.Sprintf(
+				"the %s %q is not used by this revision, so its counterpart changes nothing.", kindNames[chosen.kind], id)})
+		}
+	}
+	return notices
 }
 
 func lackingColumns(production, stage *datastore.Datastore) []string {

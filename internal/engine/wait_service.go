@@ -733,6 +733,7 @@ func adaptStoredResumeOutput(ir workflow.IR, checkpoint Checkpoint, raw json.Raw
 // parts of it. What a node may need belongs here, so that no path can miss it.
 func (service *Service) newRequest(record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) Request {
 	staging := document.Staging
+	fromStaging := staging != nil || record.FromStaging
 	if staging != nil {
 		// A workflow that calls itself is the same one on both sides.
 		stack = append([]string(nil), stack...)
@@ -742,7 +743,8 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 	}
 	request := Request{
 		Execution: ExecutionContext{
-			ID: record.ID, Mode: string(record.Trigger), Test: record.Test || staging != nil, Staging: staging,
+			ID: record.ID, Mode: string(record.Trigger), Test: record.Test || staging != nil,
+			Staging: staging, FromStaging: fromStaging,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
 			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
 			ActorKind: record.ActorKind, ActorID: record.ActorID,
@@ -755,7 +757,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		StaticData:  service.staticDataFor(record),
 		Dedupe:      service.dedupe,
 		CustomData:  service.customData,
-		SendEvents:  service.sendEventsFor(record.TenantID, staging != nil),
+		SendEvents:  service.sendEventsFor(record.TenantID, fromStaging),
 		Workspace:   service.workspaceFor(record),
 		Env:         service.environment,
 		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}, staging: staging},

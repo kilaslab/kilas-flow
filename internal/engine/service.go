@@ -2604,7 +2604,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 	defer account.Close()
 	invoked, err := service.invokeWorkflow(runmemory.With(ctx, account), ExecutionContext{
 		ID: record.ID, Mode: string(record.Trigger), Test: record.Test, TenantID: record.TenantID,
-		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID},
+		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID}, FromStaging: record.FromStaging,
 	}, WorkflowCall{WorkflowID: target, Items: []workflow.Item{item}}, service.errorTriggerSelector, true)
 	// The failed execution names what its failure started — the run, or why
 	// there is none — where its page shows the error. The child's parent link
@@ -2796,7 +2796,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
 			Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
 			LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
-			Test: parent.Test,
+			Test: parent.Test, FromStaging: parent.FromStaging,
 		})
 		return err
 	})
@@ -2907,7 +2907,7 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 		_, err := service.queueOwn(executionID, func() (execution.Record, error) {
 			record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
 				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
-				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, FromStaging: parent.FromStaging, Queued: true,
 			})
 			return record, err
 		})

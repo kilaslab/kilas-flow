@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -88,11 +89,11 @@ func TestStagingAPI(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if first := needs[0]; missing.Errors[0].Location != "body.credentials" || first.Code != "staging.missing" || first.NodeID != "ask" ||
+	if first := needs[0]; missing.Errors[0].Location != "body/credentials" || first.Code != "staging.missing" || first.NodeID != "ask" ||
 		first.Need.ID != live || first.Need.Name != "Live" || first.Need.CredentialType != "httpHeaderAuth" {
 		t.Errorf("the credential: %+v", missing.Errors[0])
 	}
-	if second := needs[1]; missing.Errors[1].Location != "body.allow" || second.Need.ID != workflow.StagingSharesCommands || second.NodeID != "run" {
+	if second := needs[1]; missing.Errors[1].Location != "body/allow" || second.Need.ID != workflow.StagingSharesCommands || second.NodeID != "run" {
 		t.Errorf("the command: %+v", missing.Errors[1])
 	}
 	choose := func(target string) map[string]any {
@@ -122,6 +123,15 @@ func TestStagingAPI(t *testing.T) {
 	if staged["active"] != true || !strings.HasPrefix(base, "/endpoints/staging-") {
 		t.Errorf("staged: %v", staged)
 	}
+	if notices, _ := staged["notices"].([]any); len(notices) != 0 {
+		t.Errorf("notices: %v", notices)
+	}
+	// An id the revision does not use is a mistyped one as often as not.
+	typo := choose(test)
+	typo["credentials"] = map[string]string{live: test, "cred_typo": test}
+	if answer := server.callJSON(t, http.MethodPut, path+"/staging", owner, typo, http.StatusOK); !strings.Contains(fmt.Sprint(answer["notices"]), "cred_typo") {
+		t.Errorf("a credential the revision does not use: %v", answer["notices"])
+	}
 	// Chosen once, it is remembered for the next revision.
 	server.callJSON(t, http.MethodPut, path+"/staging", owner, map[string]any{}, http.StatusOK)
 
@@ -148,7 +158,11 @@ func TestStagingAPI(t *testing.T) {
 			if write[0] == http.MethodPut {
 				body = choose(live)
 			}
-			if got := server.call(t, write[0], path+write[1], caller.key, body); got.Code != want {
+			got := server.call(t, write[0], path+write[1], caller.key, body)
+			if want == http.StatusForbidden && !strings.Contains(got.Body.String(), "a key for the whole workspace") {
+				t.Errorf("%s key: %s %s does not say who can: %s", name, write[0], write[1], got.Body)
+			}
+			if got.Code != want {
 				t.Errorf("%s key: %s %s = %d, want %d: %s", name, write[0], write[1], got.Code, want, got.Body)
 			}
 		}
@@ -173,6 +187,9 @@ func TestStagingAPI(t *testing.T) {
 	}
 	if got := server.call(t, http.MethodPost, "/api/v1/embed-sessions", owner, map[string]any{"workflowId": hidden, "scopes": []string{"workflow:read"}, "origin": embedOrigin}); got.Code < 400 {
 		t.Errorf("a session on staging: %d", got.Code)
+	}
+	if got := server.call(t, http.MethodPost, "/api/v1/api-keys", owner, map[string]any{"label": "hidden", "scopes": []string{"workflow:read"}, "workflowId": hidden}); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a key on staging: %d: %s", got.Code, got.Body)
 	}
 	for _, route := range []string{"/workflows", "/workflows/" + id, "/workflows/" + id + "/staging", "/workflows/" + id + "/publish-events", "/endpoints?environment=staging", "/endpoints/openapi.json?environment=staging", "/overview"} {
 		if got := server.call(t, http.MethodGet, "/api/v1"+route, owner, nil); got.Code != http.StatusOK || strings.Contains(got.Body.String(), "~staging") {
