@@ -1,6 +1,8 @@
 package conditions_test
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -248,6 +250,48 @@ func TestRegexOperators(t *testing.T) {
 		LeftValue: "x", Operator: op(conditions.TypeString, "regex"), RightValue: "[",
 	}, sensitive); err == nil {
 		t.Error("an invalid pattern was accepted")
+	}
+}
+
+// A large pattern on a long text takes half a minute. It stops with its run.
+func TestALongMatchStopsWithItsRun(t *testing.T) {
+	t.Parallel()
+	pattern, text := strings.Repeat("(a|b)?c?", 4000)+"end", strings.Repeat("abc", 30_000)
+	match := func(ctx context.Context, text string) (bool, error) {
+		return conditions.Match(conditions.Condition{
+			LeftValue: text, Operator: op(conditions.TypeString, "regex"), RightValue: pattern,
+		}, conditions.Options{CaseSensitive: true, Context: ctx})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	if matched, err := match(ctx, text); !errors.Is(err, context.DeadlineExceeded) || matched {
+		t.Errorf("Match() = (%t, %v), want it stopped", matched, err)
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it stopped after %s", took)
+	}
+	// One with an end at its start is found, whichever way it is read.
+	if matched, err := match(context.Background(), "abcend"+text); err != nil || !matched {
+		t.Errorf("Match() = (%t, %v), want a match", matched, err)
+	}
+}
+
+// Conditions that take turns find their patterns compiled.
+func TestSeveralPatternsOfANodeAreKept(t *testing.T) {
+	patterns := []string{"^first-[a-z]{1,40}$", "^second-[a-z]{1,40}$", "^third-[a-z]{1,40}$"}
+	round := func() {
+		for _, pattern := range patterns {
+			if _, err := conditions.Match(conditions.Condition{
+				LeftValue: "first-a", Operator: op(conditions.TypeString, "regex"), RightValue: pattern,
+			}, conditions.Options{CaseSensitive: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	round()
+	if made := testing.AllocsPerRun(20, round); made > 10 {
+		t.Errorf("three conditions on one item allocate %.0f times, want no pattern compiled again", made)
 	}
 }
 

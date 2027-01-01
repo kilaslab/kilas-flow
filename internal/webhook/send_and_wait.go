@@ -247,6 +247,8 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	}
 	if _, err := handler.resumeAnswered(r, token, wait, map[string]any{"data": data}, upload); err != nil {
 		switch {
+		case errors.Is(err, repository.ErrWaitCancelled):
+			writeSendAndWaitExpired(w, r)
 		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
 			writeSendAndWaitAnswered(w, r, sendAndWait.Attribution)
 		case errors.Is(err, repository.ErrWaitExpired), errors.Is(err, engine.ErrWaitExpired):
@@ -356,8 +358,8 @@ func asList(value any) []any {
 // deadline, or spent. It reports whether it answered.
 func (handler *FormWaiting) refuseSendAndWait(w http.ResponseWriter, r *http.Request, wait repository.Wait, page SendAndWaitPage) bool {
 	// The deadline first: a limited wait is spent by its limit too, and that
-	// page is no longer waiting rather than answered.
-	if !handler.clock().Before(wait.ExpiresAt) {
+	// page is no longer waiting rather than answered. So is that of a cancelled run.
+	if !handler.clock().Before(wait.ExpiresAt) || wait.Outcome == repository.WaitOutcomeCancelled {
 		writeSendAndWaitExpired(w, r)
 		return true
 	}
