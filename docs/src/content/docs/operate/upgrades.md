@@ -198,6 +198,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   It read every row, or 50. After a Select without a row the next step still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
+- [ ] **New Summarize steps add up numbers that are text**, such as `12500` from a CSV file, and *Min* and
+  *Max* compare them as numbers and skip empty text. They left them out of a *Sum*, which gave 0. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**, and the run now names the values left out.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
   `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
   `id`. It also fails when no row has the field.
