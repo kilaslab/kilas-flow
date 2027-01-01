@@ -1506,7 +1506,8 @@
           var list = read('$("' + name + '").last()', branchIndex === null ? undefined : branchIndex, runIndex);
           return list[list.length - 1];
         },
-        itemMatching: function (itemIndex) { return paired(itemIndex); },
+        // $itemIndex counts from firstItem.
+        itemMatching: function (itemIndex) { return paired(itemIndex >= snapshot.firstItem ? itemIndex - snapshot.firstItem : itemIndex); },
         params: data ? data.params : undefined,
         isExecuted: !!data,
       };
@@ -1728,9 +1729,10 @@
         codeBody = body;
         var item = input[itemIndex];
         var json = item === undefined ? undefined : item.json;
+        var place = snapshot.firstItem + itemIndex;
         var args = eachItem ?
-          [json, binaryOf(item), itemIndex, itemIndex, inputRoot, item, reword] :
-          [input, inputRoot, json, binaryOf(item), itemIndex, itemIndex, reword];
+          [json, binaryOf(item), place, place, inputRoot, item, reword] :
+          [input, inputRoot, json, binaryOf(item), place, place, reword];
         return apply(body, self, args);
       },
       // sort runs a Sort node's comparator: the wrapper hands it back, and

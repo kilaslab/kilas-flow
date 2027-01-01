@@ -27,6 +27,9 @@ type Roots struct {
 	// RunIndex is the Nth time this node runs in the execution, backing
 	// $runIndex.
 	RunIndex int `json:"runIndex"`
+	// FirstItem is the $itemIndex of the first input item: not zero in the tool of
+	// an agent, which is handed the one item the agent is answering.
+	FirstItem int `json:"firstItem,omitempty"`
 	// NodeVersion is the node's type version, backing $nodeVersion.
 	NodeVersion float64 `json:"nodeVersion"`
 	// Timezone is the workflow's time zone, which DateTime, $now and $today
@@ -142,6 +145,7 @@ type snapshot struct {
 	Env         map[string]string `json:"env"`
 	Vars        map[string]any    `json:"vars"`
 	RunIndex    int               `json:"runIndex"`
+	FirstItem   int               `json:"firstItem"`
 	NodeVersion float64           `json:"nodeVersion"`
 	Advice      string            `json:"advice"`
 	Caps        callCaps          `json:"caps"`
@@ -182,7 +186,7 @@ func (roots Roots) snapshot(preload []string) snapshot {
 		// $vars reads the tenant's variables, the same map an expression
 		// sees; empty when the tenant has defined none.
 		Vars:     vars,
-		RunIndex: roots.RunIndex, NodeVersion: version, Advice: UnsupportedAdvice,
+		RunIndex: roots.RunIndex, FirstItem: roots.FirstItem, NodeVersion: version, Advice: UnsupportedAdvice,
 		Caps:     callCaps{Elements: MaxElementsPerCall, Characters: MaxCharactersPerCall, Bytes: MaxBytesPerCall, Query: MaxQueryBytes},
 		Timezone: roots.Timezone, Modules: moduleOrder, Requirable: requirable,
 		Libraries: libraryNames(), Preload: preload,

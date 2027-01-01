@@ -606,6 +606,11 @@ type Request struct {
 	// whole input: zero, unless the runner hands over one item at a time. A
 	// node that names its work by item adds it to the item's own index.
 	ItemOffset int
+	// ToolItemIndex is the place of the item that an agent is answering among the
+	// agent's items, for a call of one of its tools. The tool is handed that item
+	// alone, and `$itemIndex` and the pairing by position go by its place. Zero for
+	// every other call.
+	ToolItemIndex int
 	// StaticData is the workflow's static data for this execution, shared by
 	// every node that reads it. The runner gives a request without one an
 	// empty handle that lives as long as the run.

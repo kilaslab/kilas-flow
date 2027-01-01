@@ -190,6 +190,9 @@ return query.toUpperCase();
 - **Input.** `query` is the text the model sent. Turn on **Specify input schema** to get
   an object instead. Arguments that don't match the schema are refused before the code
   runs.
+- **The agent's item.** `$json` is the item the agent is answering, and `$itemIndex` its
+  place. `$('Name').item` is the item of an earlier step that it came from. `$json.query`
+  is always what the model sent, also where the item has a field of that name.
 - **Answer.** Return a string or a number. For an object, return
   `JSON.stringify(value)`: anything else is the error *wrong output type returned*. An
   answer is cut at 64 KiB.

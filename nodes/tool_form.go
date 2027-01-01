@@ -575,8 +575,9 @@ func (tool *formTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 // resolves a sub-node's `$json` against its root node's input: an expression in
 // a tool form reads the item the agent is answering, and `$('Name').item`
 // pairs through that item's lineage in every tool. What `$json` is in the
-// other tools is toolCallItem's to say. A tool without expressions is returned
-// as it is.
+// other tools is toolCallItem's to say. `$itemIndex` is the item's place, which
+// a tool that runs another node's executor says in its request. A tool without
+// expressions is returned as it is.
 func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 	bound := make([]ai.Tool, len(tools))
 	for position, tool := range tools {
@@ -584,6 +585,7 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 		case *httpRequestTool:
 			copied := *typed
 			copied.item = item
+			copied.request.ToolItemIndex = index
 			bound[position] = &copied
 			continue
 		case *workflowTool:
@@ -599,17 +601,20 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 		case *codeTool:
 			copied := *typed
 			copied.item = item
+			copied.request.ToolItemIndex = index
 			bound[position] = &copied
 			continue
 		case *datastoreTool:
 			copied := *typed
 			copied.item = item
+			copied.request.ToolItemIndex = index
 			bound[position] = &copied
 			continue
 		}
 		if form, isForm := tool.(*formTool); isForm {
 			copied := *form
 			copied.item = item
+			copied.request.ToolItemIndex = index
 			bound[position] = &copied
 			continue
 		}
