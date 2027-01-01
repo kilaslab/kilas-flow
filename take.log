@@ -1,0 +1,179 @@
+cd e2e && pnpm docs:pictures -g "."
+
+> kilasflow-e2e@0.1.0 docs:pictures /home/runner/work/kilas-flow/kilas-flow/e2e
+> playwright test -c playwright.docs.config.ts -g .
+
+
+Running 170 tests using 1 worker
+
+[1/170] [light] › docs-pictures/agents.spec.ts:35:1 › agent parts
+[2/170] [light] › docs-pictures/agents.spec.ts:46:1 › agent workflow
+[3/170] [light] › docs-pictures/agents.spec.ts:66:1 › agent chat
+[4/170] [light] › docs-pictures/agents.spec.ts:85:1 › fallback model
+[5/170] [light] › docs-pictures/agents.spec.ts:94:1 › agent team
+[6/170] [light] › docs-pictures/agents.spec.ts:118:1 › human review
+[7/170] [light] › docs-pictures/agents.spec.ts:154:1 › public chat
+[8/170] [light] › docs-pictures/credentials.spec.ts:6:1 › the list and the form
+[9/170] [light] › docs-pictures/credentials.spec.ts:25:1 › Google
+[10/170] [light] › docs-pictures/credentials.spec.ts:44:1 › Google, connected
+[11/170] [light] › docs-pictures/credentials.spec.ts:60:1 › Google service account
+[12/170] [light] › docs-pictures/credentials.spec.ts:81:1 › on a node
+[13/170] [light] › docs-pictures/credentials.spec.ts:90:1 › predefined type
+[14/170] [light] › docs-pictures/data.spec.ts:16:1 › tables
+[15/170] [light] › docs-pictures/data.spec.ts:34:1 › the node
+[16/170] [light] › docs-pictures/debug.spec.ts:23:1 › toolbar
+[17/170] [light] › docs-pictures/debug.spec.ts:32:1 › execute step
+[18/170] [light] › docs-pictures/debug.spec.ts:41:1 › input and output
+[19/170] [light] › docs-pictures/debug.spec.ts:52:1 › expression
+[20/170] [light] › docs-pictures/debug.spec.ts:70:1 › executions
+[21/170] [light] › docs-pictures/debug.spec.ts:87:1 › workflow settings
+[22/170] [light] › docs-pictures/debug.spec.ts:98:1 › node settings
+[23/170] [light] › docs-pictures/debug.spec.ts:107:1 › test run
+[24/170] [light] › docs-pictures/debug.spec.ts:114:1 › files of a run
+[25/170] [light] › docs-pictures/embed.spec.ts:10:1 › embed quickstart
+[26/170] [light] › docs-pictures/import.spec.ts:17:1 › import
+[27/170] [light] › docs-pictures/more.spec.ts:13:1 › a template on the canvas
+[28/170] [light] › docs-pictures/more.spec.ts:21:1 › vector store
+[29/170] [light] › docs-pictures/more.spec.ts:56:1 › api endpoint
+[30/170] [light] › docs-pictures/more.spec.ts:78:1 › form
+[31/170] [light] › docs-pictures/more.spec.ts:116:1 › ask a person
+[32/170] [light] › docs-pictures/more.spec.ts:165:2 › a server with an owner › a key for an agent
+[33/170] [light] › docs-pictures/more.spec.ts:177:1 › transaction
+[34/170] [light] › docs-pictures/more.spec.ts:202:1 › chat widget
+[35/170] [light] › docs-pictures/more.spec.ts:228:1 › tool trigger
+[36/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-sheets
+[37/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-calendar
+[38/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-drive
+[39/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-drive-trigger
+[40/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-tasks
+[41/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node gmail
+[42/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node gmail-trigger
+[43/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node telegram
+[44/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node telegram-trigger
+[45/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node slack
+[46/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node whatsapp-business-cloud
+[47/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node github
+[48/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node send-email
+[49/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node postgresql
+[50/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node http-request
+[51/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node form
+[52/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node schedule
+[53/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node if
+[54/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node filter
+[55/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node wait
+[56/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node respond-to-webhook
+[57/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node simple-memory
+[58/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node human-review
+[59/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node ai-agent-tool
+[60/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node basic-llm-chain
+[61/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node structured-output-parser
+[62/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node text-classifier
+[63/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node openai
+[64/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node vector-store
+[65/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node extract-from-file
+[66/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node convert-to-file
+[67/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node rss-read
+[68/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node remove-duplicates
+[69/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node split-out
+[70/170] [light] › docs-pictures/nodes.spec.ts:82:2 › node aggregate
+[71/170] [light] › docs-pictures/nodes.spec.ts:103:1 › node webhook
+[72/170] [light] › docs-pictures/nodes.spec.ts:104:1 › node set
+[73/170] [light] › docs-pictures/nodes.spec.ts:111:1 › node switch
+[74/170] [light] › docs-pictures/nodes.spec.ts:112:1 › node loop over items
+[75/170] [light] › docs-pictures/nodes.spec.ts:113:1 › node merge
+[76/170] [light] › docs-pictures/nodes.spec.ts:114:1 › node code
+[77/170] [light] › docs-pictures/start.spec.ts:8:2 › a new server › owner account @new-server
+[78/170] [light] › docs-pictures/start.spec.ts:18:2 › a new server › new workflow
+[79/170] [light] › docs-pictures/start.spec.ts:27:2 › a new server › api key
+[80/170] [light] › docs-pictures/start.spec.ts:57:1 › first trigger
+[81/170] [light] › docs-pictures/start.spec.ts:68:1 › webhook settings
+[82/170] [light] › docs-pictures/start.spec.ts:81:1 › add a step
+[83/170] [light] › docs-pictures/start.spec.ts:88:1 › fields and expressions
+[84/170] [light] › docs-pictures/start.spec.ts:98:1 › run with a request
+[85/170] [light] › docs-pictures/start.spec.ts:129:1 › switch it on
+[86/170] [dark] › docs-pictures/agents.spec.ts:35:1 › agent parts
+[87/170] [dark] › docs-pictures/agents.spec.ts:46:1 › agent workflow
+[88/170] [dark] › docs-pictures/agents.spec.ts:66:1 › agent chat
+[89/170] [dark] › docs-pictures/agents.spec.ts:85:1 › fallback model
+[90/170] [dark] › docs-pictures/agents.spec.ts:94:1 › agent team
+[91/170] [dark] › docs-pictures/agents.spec.ts:118:1 › human review
+[92/170] [dark] › docs-pictures/agents.spec.ts:154:1 › public chat
+[93/170] [dark] › docs-pictures/credentials.spec.ts:6:1 › the list and the form
+[94/170] [dark] › docs-pictures/credentials.spec.ts:25:1 › Google
+[95/170] [dark] › docs-pictures/credentials.spec.ts:44:1 › Google, connected
+[96/170] [dark] › docs-pictures/credentials.spec.ts:60:1 › Google service account
+[97/170] [dark] › docs-pictures/credentials.spec.ts:81:1 › on a node
+[98/170] [dark] › docs-pictures/credentials.spec.ts:90:1 › predefined type
+[99/170] [dark] › docs-pictures/data.spec.ts:16:1 › tables
+[100/170] [dark] › docs-pictures/data.spec.ts:34:1 › the node
+[101/170] [dark] › docs-pictures/debug.spec.ts:23:1 › toolbar
+[102/170] [dark] › docs-pictures/debug.spec.ts:32:1 › execute step
+[103/170] [dark] › docs-pictures/debug.spec.ts:41:1 › input and output
+[104/170] [dark] › docs-pictures/debug.spec.ts:52:1 › expression
+[105/170] [dark] › docs-pictures/debug.spec.ts:70:1 › executions
+[106/170] [dark] › docs-pictures/debug.spec.ts:87:1 › workflow settings
+[107/170] [dark] › docs-pictures/debug.spec.ts:98:1 › node settings
+[108/170] [dark] › docs-pictures/debug.spec.ts:107:1 › test run
+[109/170] [dark] › docs-pictures/debug.spec.ts:114:1 › files of a run
+[110/170] [dark] › docs-pictures/embed.spec.ts:10:1 › embed quickstart
+[111/170] [dark] › docs-pictures/import.spec.ts:17:1 › import
+[112/170] [dark] › docs-pictures/more.spec.ts:13:1 › a template on the canvas
+[113/170] [dark] › docs-pictures/more.spec.ts:21:1 › vector store
+[114/170] [dark] › docs-pictures/more.spec.ts:56:1 › api endpoint
+[115/170] [dark] › docs-pictures/more.spec.ts:78:1 › form
+[116/170] [dark] › docs-pictures/more.spec.ts:116:1 › ask a person
+[117/170] [dark] › docs-pictures/more.spec.ts:165:2 › a server with an owner › a key for an agent
+[118/170] [dark] › docs-pictures/more.spec.ts:177:1 › transaction
+[119/170] [dark] › docs-pictures/more.spec.ts:202:1 › chat widget
+[120/170] [dark] › docs-pictures/more.spec.ts:228:1 › tool trigger
+[121/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-sheets
+[122/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-calendar
+[123/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-drive
+[124/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-drive-trigger
+[125/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-tasks
+[126/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node gmail
+[127/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node gmail-trigger
+[128/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node telegram
+[129/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node telegram-trigger
+[130/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node slack
+[131/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node whatsapp-business-cloud
+[132/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node github
+[133/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node send-email
+[134/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node postgresql
+[135/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node http-request
+[136/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node form
+[137/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node schedule
+[138/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node if
+[139/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node filter
+[140/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node wait
+[141/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node respond-to-webhook
+[142/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node simple-memory
+[143/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node human-review
+[144/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node ai-agent-tool
+[145/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node basic-llm-chain
+[146/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node structured-output-parser
+[147/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node text-classifier
+[148/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node openai
+[149/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node vector-store
+[150/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node extract-from-file
+[151/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node convert-to-file
+[152/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node rss-read
+[153/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node remove-duplicates
+[154/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node split-out
+[155/170] [dark] › docs-pictures/nodes.spec.ts:82:2 › node aggregate
+[156/170] [dark] › docs-pictures/nodes.spec.ts:103:1 › node webhook
+[157/170] [dark] › docs-pictures/nodes.spec.ts:104:1 › node set
+[158/170] [dark] › docs-pictures/nodes.spec.ts:111:1 › node switch
+[159/170] [dark] › docs-pictures/nodes.spec.ts:112:1 › node loop over items
+[160/170] [dark] › docs-pictures/nodes.spec.ts:113:1 › node merge
+[161/170] [dark] › docs-pictures/nodes.spec.ts:114:1 › node code
+[162/170] [dark] › docs-pictures/start.spec.ts:8:2 › a new server › owner account @new-server
+[163/170] [dark] › docs-pictures/start.spec.ts:18:2 › a new server › new workflow
+[164/170] [dark] › docs-pictures/start.spec.ts:27:2 › a new server › api key
+[165/170] [dark] › docs-pictures/start.spec.ts:57:1 › first trigger
+[166/170] [dark] › docs-pictures/start.spec.ts:68:1 › webhook settings
+[167/170] [dark] › docs-pictures/start.spec.ts:81:1 › add a step
+[168/170] [dark] › docs-pictures/start.spec.ts:88:1 › fields and expressions
+[169/170] [dark] › docs-pictures/start.spec.ts:98:1 › run with a request
+[170/170] [dark] › docs-pictures/start.spec.ts:129:1 › switch it on
+  170 passed (8.0m)
