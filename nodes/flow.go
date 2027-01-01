@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 
@@ -422,6 +423,7 @@ func limitNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     LimitExecutorID,
 		Validate:       validateLimitConfiguration,
+		ValidateNew:    func(n workflow.Node) error { return checkWhole(n.Parameters, "maxItems", 1, math.MaxInt32) },
 		// The first or last N are positions in the batch: one item at a time,
 		// every item is the first, and none is ever dropped.
 		WholeBatch: true,
@@ -589,6 +591,41 @@ func validateMergeMode(n workflow.Node) error {
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields && strings.TrimSpace(textOf(n.Parameters["fieldsToMatch"])) == "" {
 		return fmt.Errorf("combining by fields needs at least one field to match on")
+	}
+	return nil
+}
+
+// validateNewMerge refuses what a Merge would read as its default.
+func validateNewMerge(n workflow.Node) error {
+	parameters := n.Parameters
+	if textOf(parameters["mode"]) == MergeCombine {
+		// As executeMerge reads it.
+		parameters = maps.Clone(parameters)
+		parameters["mode"] = defaultString(textOf(parameters["combineBy"]), MergeByFields)
+		if err := validateMergeMode(workflow.Node{Parameters: parameters}); err != nil {
+			return err
+		}
+	}
+	inputs := 2
+	if count, isNumber := numericParameter(parameters, "numberInputs"); isNumber {
+		if err := checkWhole(parameters, "numberInputs", 2, MaxMergeInputs); err != nil {
+			return err
+		}
+		inputs = int(count)
+	} else if !unwritten(parameters["numberInputs"]) || holdsExpression(parameters["numberInputs"]) {
+		// The ports are drawn from it, before any run.
+		return fmt.Errorf("numberInputs must be a number from 2 to %d, and not text or an expression", MaxMergeInputs)
+	}
+	switch textOf(parameters["mode"]) {
+	case MergeChooseBranch:
+		return checkWhole(parameters, "chooseBranch", 1, inputs)
+	case MergeByPosition:
+		return checkSwitch(parameters, "includeUnpaired")
+	case MergeByFields:
+		if err := refuseExpression("Fields to match", parameters["fieldsToMatch"]); err != nil {
+			return err
+		}
+		return refuseUnlisted(mergeNode(), parameters, "joinMode", "outputDataFrom")
 	}
 	return nil
 }

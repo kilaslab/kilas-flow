@@ -32,6 +32,24 @@ func wholeInRange(raw any, name string, low, high int) (int, error) {
 	return int(value), nil
 }
 
+// checkWhole checks a parameter that says how many: a part of one is none, and was cut
+// off at run.
+func checkWhole(parameters map[string]any, key string, low, high int) error {
+	if unwritten(parameters[key]) {
+		return nil
+	}
+	_, err := wholeInRange(parameters[key], key, low, high)
+	return err
+}
+
+// checkSwitch checks a parameter that is on or off. As text it was off, whatever it said.
+func checkSwitch(parameters map[string]any, key string) error {
+	if _, isSwitch := parameters[key].(bool); isSwitch || unwritten(parameters[key]) {
+		return nil
+	}
+	return fmt.Errorf("%s must be true or false, and not text, got %v", key, parameters[key])
+}
+
 // maxModelTokens is far past what any model answers with, and stops a mistyped
 // number.
 const maxModelTokens = 10_000_000

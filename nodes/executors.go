@@ -650,7 +650,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		ir.Parameters["mode"] = defaultString(textOf(ir.Parameters["combineBy"]), MergeByFields)
 	}
 	authored := ir.Parameters
-	ir, err := batchParameters(ir, input, request, mergeNode, "mode", "joinMode", "outputDataFrom", "chooseBranch")
+	ir, err := batchParameters(ir, input, request, mergeNode, "mode", "joinMode", "outputDataFrom", "chooseBranch", "includeUnpaired")
 	if err != nil {
 		return nil, err
 	}
@@ -670,14 +670,9 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{combined}, nil
 
 	case MergeChooseBranch:
-		branch := 1
-		if holdsExpression(authored["chooseBranch"]) {
-			branch, err = countParameter(authored, ir.Parameters, "chooseBranch", "Branch to keep", 1, 1)
-			if err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-			}
-		} else if declared, ok := numericParameter(ir.Parameters, "chooseBranch"); ok {
-			branch = int(declared)
+		branch, err := countParameter(authored, ir.Parameters, "chooseBranch", "Branch to keep", 1, 1)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		if branch < 1 || branch > len(streams) {
 			return nil, fmt.Errorf("node %q: branch %d is outside this node's %d inputs", ir.Name, branch, len(streams))
@@ -685,7 +680,11 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{streams[branch-1]}, nil
 
 	case MergeByPosition:
-		return workflow.NodeOutput{mergeByPosition(streams, ir.Parameters["includeUnpaired"] == true)}, nil
+		unpaired, isSwitch := ir.Parameters["includeUnpaired"].(bool)
+		if !isSwitch && holdsExpression(authored["includeUnpaired"]) {
+			return nil, fmt.Errorf("node %q: \"Include unpaired items\" must be true or false, not %s", ir.Name, shownValue(ir.Parameters["includeUnpaired"]))
+		}
+		return workflow.NodeOutput{mergeByPosition(streams, unpaired)}, nil
 
 	case MergeCombineAll:
 		combined, err := mergeCombineAll(ctx, streams)

@@ -996,7 +996,7 @@ func validateRemoveDuplicatesConfiguration(n workflow.Node) error {
 // all of the items for the same one.
 func validateRemoveDuplicatesNames(n workflow.Node) error {
 	if operation := textOf(n.Parameters["operation"]); operation != "" && operation != "removeDuplicateInputItems" {
-		return nil
+		return validateNewDedupeHistory(n)
 	}
 	switch textOf(n.Parameters["compare"]) {
 	case "allFieldsExcept":

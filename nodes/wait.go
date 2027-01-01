@@ -194,8 +194,9 @@ func waitNode() node.Definition {
 		Pauses:         true,
 		// One wait for the whole node, however many items reach it: see
 		// executeWait.
-		WholeBatch: true,
-		Validate:   validateWaitConfiguration,
+		WholeBatch:  true,
+		Validate:    validateWaitConfiguration,
+		ValidateNew: validateNewWait,
 	}
 }
 
@@ -236,6 +237,56 @@ func validateWaitConfiguration(n workflow.Node) error {
 		}
 	}
 	return nil
+}
+
+// validateNewWait refuses what would fail every run, or be read as a default.
+func validateNewWait(n workflow.Node) error {
+	if err := refuseUnlisted(waitNode(), n.Parameters, "unit", "limitType", "limitUnit"); err != nil {
+		return err
+	}
+	length := func(amountKey, unitKey, label string) error {
+		if unwritten(n.Parameters[amountKey]) {
+			return nil
+		}
+		amount, err := waitAmount(n.Parameters[amountKey], label)
+		if err != nil {
+			return err
+		}
+		if amount < 0 {
+			return fmt.Errorf("%q cannot be negative", label)
+		}
+		if expression.IsExpression(n.Parameters[unitKey]) {
+			return nil
+		}
+		unit, err := waitUnit(textValue(n.Parameters[unitKey], "hours"))
+		if err == nil && waitOf(amount, unit) > MaxWaitDuration {
+			err = fmt.Errorf("a wait of %s is longer than this server's limit of %s", waitOf(amount, unit), MaxWaitDuration)
+		}
+		return err
+	}
+	date := func(key string) error {
+		if expression.IsExpression(n.Parameters[key]) {
+			return nil
+		}
+		if datastoreBraced(n.Parameters[key]) {
+			return fmt.Errorf("%s holds %s as plain text: switch it to Expression", key, shownValue(n.Parameters[key]))
+		}
+		_, err := datetime.Parse(n.Parameters[key], time.UTC)
+		return err
+	}
+	switch textParameter(n.Parameters, "resume") {
+	case "", waitResumeInterval:
+		return length("amount", "unit", "Wait amount")
+	case waitResumeSpecificTime:
+		return date("dateTime")
+	}
+	if err := checkSwitch(n.Parameters, "limitWaitTime"); err != nil || !boolValue(n.Parameters["limitWaitTime"]) {
+		return err
+	}
+	if textParameter(n.Parameters, "limitType") == waitLimitAtTime {
+		return date("limitAt")
+	}
+	return length("limitAmount", "limitUnit", "Limit amount")
 }
 
 // executeWait suspends the execution, then passes its items through unchanged

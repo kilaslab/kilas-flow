@@ -82,6 +82,26 @@ func parametersOn(scope expression.Context, ir workflow.IRNode, definition func(
 	return ir, nil
 }
 
+// refuseUnlisted refuses a choice that is not on its parameter's list, where the panel
+// shows it: read as it is, such a choice was the default without a word. It is for a
+// ValidateNew, with the keys that the step's Validate does not check.
+func refuseUnlisted(step node.Definition, parameters map[string]any, keys ...string) error {
+	shown := map[string]any{}
+	for _, declared := range step.Parameters {
+		if shown[declared.Key] = parameters[declared.Key]; unwritten(shown[declared.Key]) {
+			shown[declared.Key] = declared.Default
+		}
+	}
+	for _, declared := range step.Parameters {
+		if slices.Contains(keys, declared.Key) && !unwritten(parameters[declared.Key]) && property.VisibleProperty(declared, shown, step.Version.String()) {
+			if err := onTheList(declared, parameters[declared.Key]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func onTheList(declared node.PropertyDefinition, value any) error {
 	choices := make([]string, len(declared.Options))
 	for index, option := range declared.Options {

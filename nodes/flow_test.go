@@ -612,3 +612,72 @@ func TestSwitchSendsUnmatchedItemsToTheOutputOfARule(t *testing.T) {
 		}
 	}
 }
+
+// A setting that a step would read as another one is refused when the workflow is
+// saved, and a workflow that is already active runs on as it did. The closest test,
+// TestAnExpressionIsNoFieldName, runs its steps on what it refuses, and is about names.
+func TestASettingNoRunHonoursIsRefusedWhenSaved(t *testing.T) {
+	t.Parallel()
+	catalog := node.NewRegistry()
+	if err := nodes.RegisterAll(catalog); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	marked := map[string]any{"mode": "expression", "value": "{{ $json.n }}"}
+	seen := func(more map[string]any) map[string]any {
+		more["operation"] = "removeItemsSeenInPreviousExecutions"
+		return more
+	}
+	for _, test := range []struct {
+		kind       string
+		parameters map[string]any
+		want       string
+	}{
+		{"limit", map[string]any{"maxItems": 2.5}, "maxItems must be a whole number from 1"},
+		{"limit", map[string]any{"maxItems": "0"}, "maxItems must be a whole number from 1"},
+		{"limit", map[string]any{"maxItems": "2"}, ""},
+		{"limit", map[string]any{"maxItems": marked}, ""},
+		{"loop", map[string]any{"batchSize": 1.5}, "batchSize must be a whole number from 1"},
+		{"loop", map[string]any{"maxIterations": "20000"}, "maxIterations must be a whole number from 1 to 10000"},
+		{"loop", map[string]any{"batchSize": "", "maxIterations": marked}, ""},
+		{"merge", map[string]any{"mode": "chooseBranch", "chooseBranch": 3.0}, "chooseBranch must be a whole number from 1 to 2"},
+		{"merge", map[string]any{"mode": "chooseBranch", "chooseBranch": "input2"}, "chooseBranch must be a whole number from 1 to 2"},
+		{"merge", map[string]any{"mode": "chooseBranch", "chooseBranch": marked}, ""},
+		{"merge", map[string]any{"mode": "append", "chooseBranch": 3.0}, ""},
+		{"merge", map[string]any{"mode": "append", "numberInputs": "3"}, "numberInputs must be a number from 2 to 32, and not text"},
+		{"merge", map[string]any{"mode": "combineByFields", "fieldsToMatch": "n", "joinMode": "outer"}, `"Output type" must be one of`},
+		{"merge", map[string]any{"mode": "combineByFields", "fieldsToMatch": "n", "joinMode": "enrichInput1", "outputDataFrom": "input3"}, ""},
+		{"merge", map[string]any{"mode": "combine", "joinMode": "keepMatches"}, "needs at least one field to match on"},
+		{"merge", map[string]any{"mode": "combine", "combineBy": "combineAll"}, ""},
+		{"merge", map[string]any{"mode": "combineByPosition", "includeUnpaired": "true"}, "includeUnpaired must be true or false"},
+		{"wait", map[string]any{"amount": 1.0, "unit": "weeks"}, `"Wait unit" must be one of`},
+		{"wait", map[string]any{"amount": "-1"}, `"Wait amount" cannot be negative`},
+		{"wait", map[string]any{"amount": 8.0, "unit": "days"}, "longer than this server's limit"},
+		{"wait", map[string]any{"amount": marked, "unit": "days"}, ""},
+		{"wait", map[string]any{"resume": "specificTime", "dateTime": "tomorrow"}, "not a date"},
+		{"wait", map[string]any{"resume": "specificTime", "dateTime": "{{ $json.at }}"}, "switch it to Expression"},
+		{"wait", map[string]any{"resume": "specificTime", "dateTime": "2026-01-01 09:00", "unit": "weeks"}, ""},
+		{"wait", map[string]any{"resume": "webhook", "limitWaitTime": "true"}, "limitWaitTime must be true or false"},
+		{"wait", map[string]any{"resume": "webhook", "limitWaitTime": true, "limitUnit": "weeks"}, `"Limit unit" must be one of`},
+		{"wait", map[string]any{"resume": "form", "limitWaitTime": true, "limitType": "atSpecifiedTime", "limitAt": ""}, "a date is required"},
+		{"wait", map[string]any{"resume": "webhook", "limitAmount": "soon"}, ""},
+		{"removeDuplicates", seen(map[string]any{"dedupeValue": "id"}), `dedupeValue is "id" for every item`},
+		{"removeDuplicates", seen(map[string]any{"dedupeValue": "{{ $json.id }}"}), ""},
+		{"removeDuplicates", seen(map[string]any{"dedupeValue": marked, "historySize": "0.5"}), "historySize must be a whole number from 1"},
+		{"removeDuplicates", seen(map[string]any{"logic": "removeItemsUpToStoredDate", "dateDedupeValue": "2026-01-01"}), "dateDedupeValue is"},
+	} {
+		document := wired([]workflow.Node{plainNode("start", "kilasflow.manual", nil), plainNode("step", "kilasflow."+test.kind, test.parameters)}, "start>step")
+		if test.kind == "merge" {
+			second := document.Connections[0]
+			second.ID = "second"
+			document.Connections[0].Target.Port, second.Target.Port = "input1", "input2"
+			document.Connections = append(document.Connections, second)
+		}
+		_, err := workflow.Compile(document, catalog)
+		if (err == nil) != (test.want == "") || err != nil && !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s %v: %v, want %q", test.kind, test.parameters, err, test.want)
+		}
+		if _, err := workflow.CompileAdmitted(document, catalog); err != nil {
+			t.Errorf("%s %v, already active: %v", test.kind, test.parameters, err)
+		}
+	}
+}

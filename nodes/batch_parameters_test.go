@@ -23,6 +23,7 @@ func TestAStepOfTheWholeBatchWorksItsExpressionsOut(t *testing.T) {
 		five["main"] = append(five["main"], workflow.Item{JSON: map[string]any{"n": float64(n + 1), "most": 3.0, "text": " 3 ", "keep": "lastItems", "g": "a", "l": []any{float64(n)}}})
 	}
 	both := workflow.NodeInput{"input1": five["main"][:2], "input2": five["main"][1:3]}
+	longer := workflow.NodeInput{"input1": five["main"][:1], "input2": five["main"][1:4]}
 	sum := func(aggregation any) map[string]any {
 		return map[string]any{"values": []any{map[string]any{"aggregation": aggregation, "field": "n"}}}
 	}
@@ -69,6 +70,11 @@ func TestAStepOfTheWholeBatchWorksItsExpressionsOut(t *testing.T) {
 		"merge as n8n has it":      {"merge", both, map[string]any{"mode": "combine", "combineBy": "combineByFields", "fieldsToMatch": "n", "joinMode": marked("{{ 'keepNonMatches' }}")}, "1 3"},
 		"merge a branch":           {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": marked("{{ $json.n + 1 }}")}, "2 3"},
 		"merge a branch too far":   {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": marked("{{ $json.n + 8 }}")}, "branch 9 is outside this node's 2 inputs"},
+		"merge a branch as text":   {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": "2"}, "2 3"},
+		"merge a branch misspelt":  {"merge", both, map[string]any{"mode": "chooseBranch", "chooseBranch": "input2"}, `"Branch to keep" must be a number of 1 or more, not "input2"`},
+		"merge the unpaired":       {"merge", longer, map[string]any{"mode": "combineByPosition", "includeUnpaired": marked("{{ $json.n == 1 }}")}, "2 3 4"},
+		"merge the unpaired, not":  {"merge", longer, map[string]any{"mode": "combineByPosition", "includeUnpaired": marked("{{ $json.n == 2 }}")}, "2"},
+		"merge the unpaired, text": {"merge", longer, map[string]any{"mode": "combineByPosition", "includeUnpaired": marked("{{ 'yes' }}")}, `"Include unpaired items" must be true or false, not "yes"`},
 		"merge unknown":            {"merge", both, map[string]any{"mode": "combineByFields", "fieldsToMatch": "n", "joinMode": marked("{{ 'outer' }}")}, `"Output type" must be one of keepMatches, keepEverything, enrichInput1, enrichInput2, keepNonMatches, not "outer"`},
 		"merge left behind":        {"merge", both, map[string]any{"mode": "append", "joinMode": marked("{{ $json.n.nope() }}")}, "1 2 2 3"},
 		"merge with one side":      {"merge", workflow.NodeInput{"input1": {}, "input2": both["input2"]}, map[string]any{"mode": "combineByFields", "fieldsToMatch": "n", "joinMode": marked("{{ $json.n == 2 ? 'keepEverything' : '' }}")}, "2 3"},

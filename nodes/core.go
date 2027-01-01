@@ -468,7 +468,7 @@ func mergeNode() node.Definition {
 		SharedSettings:    sharedSettings(),
 		ExecutorID:        "core.merge",
 		Validate:          validateMergeConfiguration,
-		ValidateNew:       takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields),
+		ValidateNew:       validateNewMerge,
 		PortsFor:          mergePorts,
 		RequiredInputsFor: mergeRequiredInputs,
 	}

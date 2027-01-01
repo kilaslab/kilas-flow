@@ -83,6 +83,29 @@ func validateDedupeHistoryConfiguration(n workflow.Node) error {
 	return nil
 }
 
+// validateNewDedupeHistory refuses a value that is the same for every item, such as the
+// name of a field without an expression around it: one item passed, and none ever after.
+func validateNewDedupeHistory(n workflow.Node) error {
+	if textOf(n.Parameters["operation"]) == dedupeOperationClear {
+		return nil
+	}
+	valueKey := "dedupeValue"
+	switch textOf(n.Parameters["logic"]) {
+	case dedupeLogicIncremental:
+		valueKey = "incrementalDedupeValue"
+	case dedupeLogicDate:
+		valueKey = "dateDedupeValue"
+	default:
+		if err := checkWhole(n.Parameters, "historySize", 1, dedupeMaxHistory); err != nil && !datastoreBraced(n.Parameters["historySize"]) {
+			return err
+		}
+	}
+	if value := n.Parameters[valueKey]; !holdsExpression(templateStringsAsExpressions(value)) {
+		return fmt.Errorf("%s is %s for every item, so no item would pass after the first: take it from the item with an expression, such as {{ $json.id }}", valueKey, shownValue(value))
+	}
+	return nil
+}
+
 // dedupeTarget is where a node's history lives: the store, the execution's
 // tenant and workflow, and the scope.
 func dedupeTarget(ir workflow.IRNode, request engine.Request) (engine.DedupeStore, repository.TenantScope, string, string, error) {
