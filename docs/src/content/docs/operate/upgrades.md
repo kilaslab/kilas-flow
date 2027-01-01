@@ -374,6 +374,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `<img …/>`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
+- [ ] **HTTP Request keeps the item's fields beside a file it downloads.** The item came out with the file
+  alone. A later step that writes every field, such as an append to a sheet, now gets them too.
+- [ ] **A date in UTC ends in `Z`** as text, `2026-09-19T08:36:41.792Z`, where it ended in `+00:00`. Look at
+  expressions that cut such a text at a fixed place or compare it with one you wrote.
+- [ ] **`JSON.stringify()` and an object in a text keep `&`, `<` and `>`** as they are. They came out as
+  `\u0026`, `\u003c` and `\u003e`. Take out a replacement that put them right.
+- [ ] **`return null` in a Code node gives no items.** It was an error.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
   Asia/Jakarta:
 
