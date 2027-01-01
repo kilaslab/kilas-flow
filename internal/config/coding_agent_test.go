@@ -97,6 +97,18 @@ func TestCodingAgentSettingsThatCannotWorkRefuseTheBoot(t *testing.T) {
 	if err := one.Validate(); err != nil {
 		t.Errorf("one tenant's own folder was refused: %v", err)
 	}
+	// A laptop that is one person's own may use its subscription unconfined,
+	// when its owner says so: a Mac has no landlock to confine with.
+	laptop := base
+	laptop.CodingAgent.SubscriptionTenant, laptop.CodingAgent.Confine, laptop.CodingAgent.SubscriptionUnconfined = "default", false, true
+	if err := laptop.Validate(); err != nil {
+		t.Errorf("an unconfined subscription its owner allowed was refused: %v", err)
+	}
+	// Still one tenant's alone.
+	laptop.CodingAgent.SubscriptionTenant = "*"
+	if err := laptop.Validate(); err == nil || !strings.Contains(err.Error(), "codingagent.subscription_tenant") {
+		t.Errorf("everybody's unconfined subscription: error = %v, want it refused", err)
+	}
 }
 
 func TestTheAgentsPrivatePathsAreTheServersOwnData(t *testing.T) {

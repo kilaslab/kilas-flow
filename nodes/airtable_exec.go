@@ -276,7 +276,7 @@ func (run *airtableRun) itemError(index int, err error) error {
 	if len(run.items) < 2 {
 		return err
 	}
-	return &airtableItemError{index: index, err: err}
+	return &airtableItemError{index: run.request.ItemOffset + index, err: err}
 }
 
 type airtableItemError struct {

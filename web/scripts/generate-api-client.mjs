@@ -1,17 +1,37 @@
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import { dumpOpenAPISpec, run } from '../../scripts/openapi-spec.mjs';
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const generatedSpecPath = join(webDir, '.tmp', 'openapi.json');
+// The document the client was last generated from, for --if-changed. Kept
+// outside .tmp, which this script removes, and out of git with node_modules.
+const lastSpecHashPath = join(webDir, 'node_modules', '.cache', 'kilasflow-api-client.sha256');
+
+// --binary reuses a server already built (make dev passes the one Air
+// rebuilds) instead of building one; --if-changed leaves the client alone when
+// the document is the one it was last generated from, so a save that changed
+// no operation does not rewrite every file and reload the app.
+const { values: flags } = parseArgs({ options: { binary: { type: 'string' }, 'if-changed': { type: 'boolean' } } });
 
 try {
-	await dumpOpenAPISpec(generatedSpecPath);
+	await dumpOpenAPISpec(generatedSpecPath, { binary: flags.binary && resolve(flags.binary) });
 	const spec = JSON.parse(await readFile(generatedSpecPath, 'utf8'));
-	await writeFile(generatedSpecPath, JSON.stringify(normalizeQueryArrays(spec)));
-	await run('pnpm', ['exec', 'orval', '--config', 'orval.config.ts'], webDir);
+	const normalized = JSON.stringify(normalizeQueryArrays(spec));
+	const hash = createHash('sha256').update(normalized).digest('hex');
+	const last = await readFile(lastSpecHashPath, 'utf8').catch(() => '');
+	if (flags['if-changed'] && last.trim() === hash) {
+		console.log('API client is up to date.');
+	} else {
+		await writeFile(generatedSpecPath, normalized);
+		await run('pnpm', ['exec', 'orval', '--config', 'orval.config.ts'], webDir);
+		await mkdir(dirname(lastSpecHashPath), { recursive: true });
+		await writeFile(lastSpecHashPath, `${hash}\n`);
+	}
 } finally {
 	await rm(dirname(generatedSpecPath), { recursive: true, force: true });
 }

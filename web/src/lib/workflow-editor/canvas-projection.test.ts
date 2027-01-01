@@ -317,6 +317,16 @@ describe('workflowDocumentEquals', () => {
 		expect(workflowDocumentEquals({ a: 1, b: [1, 2] } as never, { b: [1, 2], a: 1 } as never)).toBe(true);
 		expect(workflowDocumentEquals({ b: [1, 2] } as never, { b: [2, 1] } as never)).toBe(false);
 	});
+
+	// A cleared number field writes `undefined`; JSON drops the key, so the
+	// saved document comes back without it and the draft must still match.
+	it('treats a key holding undefined as absent, as JSON does', () => {
+		const draft = { nodes: [{ id: 'n', parameters: { model: 'm', temperature: undefined } }] };
+		const saved = JSON.parse(JSON.stringify(draft));
+		expect(workflowDocumentEquals(saved, draft as never)).toBe(true);
+		expect(workflowDocumentEquals(draft as never, saved)).toBe(true);
+		expect(stableJSON(draft)).toBe(stableJSON(saved));
+	});
 });
 
 describe('a node with many outputs', () => {

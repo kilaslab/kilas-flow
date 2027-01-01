@@ -39,6 +39,11 @@ describe('the API page routes', () => {
 		expect(row.method).toBe('GET');
 	});
 
+	it('carries the address of a served route, and none for one only the log knows', () => {
+		const rows = mergeRoutes([endpoint('GET', '/v1/a')], [stats('DELETE', '/v1/gone', 1)]);
+		expect(rows.map((row) => row.url)).toEqual(['/endpoints/acme/v1/a', null]);
+	});
+
 	it('is empty with nothing served and nothing called', () => {
 		expect(mergeRoutes([], [])).toEqual([]);
 	});

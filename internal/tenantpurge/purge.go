@@ -213,7 +213,7 @@ func (s *Service) steps() []step {
 		{name: "stop-triggers", run: s.stopTriggers},
 		{
 			name:   "triggers",
-			tables: []string{"poll_cursors", "schedules", "host_event_deliveries", "host_event_subscriptions", "tool_bindings", "rate_limit_buckets", "webhook_deliveries", "webhook_routes", "webhook_bindings", "endpoint_handles", "endpoint_keys", "endpoint_requests", "endpoint_request_gaps"},
+			tables: []string{"poll_cursors", "schedules", "host_event_deliveries", "host_event_subscriptions", "tool_bindings", "rate_limit_buckets", "webhook_deliveries", "webhook_routes", "webhook_bindings", "endpoint_handles", "endpoint_hosts", "endpoint_keys", "endpoint_requests", "endpoint_request_gaps"},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeTriggers(ctx, tenant)
 			},
@@ -329,12 +329,12 @@ func (s *Service) Purge(ctx context.Context, tenantID string) (Result, error) {
 			return result, &StepError{Step: current.name, Err: err}
 		}
 		counts, err := current.run(ctx, tenant, &result)
+		for table, count := range counts {
+			result.Removed[table] += count
+		}
 		if err != nil {
 			s.logger.Error("tenant purge step failed", "tenant", id, "step", current.name, "error", err)
 			return result, &StepError{Step: current.name, Err: err}
-		}
-		for table, count := range counts {
-			result.Removed[table] += count
 		}
 		s.logger.Info("tenant purge step removed rows", "tenant", id, "step", current.name, "removed", counts)
 	}
@@ -432,9 +432,6 @@ func (s *Service) purgeFiles(ctx context.Context, tenant repository.TenantScope,
 // data and outlives neither.
 func (s *Service) purgeRuns(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 	purged, err := s.runs.PurgeTenant(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
 	return map[string]int64{
 		"execution_node_runs":   int64(purged.NodeRuns),
 		"execution_waits":       int64(purged.Waits),
@@ -442,7 +439,7 @@ func (s *Service) purgeRuns(ctx context.Context, tenant repository.TenantScope, 
 		"execution_custom_data": int64(purged.CustomData),
 		"executions":            int64(purged.Executions),
 		"idempotency_keys":      int64(purged.IdempotencyKeys),
-	}, nil
+	}, err
 }
 
 // forgetSessions drops the tenant's in-process conversations. Best effort by
