@@ -71,11 +71,9 @@ afterwards.
   server, so coding agents can drive it.
 - **Apache-2.0, with no n8n code.** Embed it, white-label it, resell it.
 
-## What's new since 0.1.0
+## What's new in 0.2.0
 
-Everything below came after `v0.1.0`, the first release, and is on `main`, which
-the [quick start](#quick-start) builds. The [changelog](CHANGELOG.md) has the
-full list by version, and the
+The [changelog](CHANGELOG.md) has the full list by version, and the
 [tags page](https://github.com/kilaslab/kilas-flow/tags) shows which versions you
 can pull.
 
@@ -218,10 +216,9 @@ is at <http://localhost:8080/docs>.
   the first run; data does not move between the two.
 - To run a released image instead of building, check out its
   [tag](https://github.com/kilaslab/kilas-flow/tags), set
-  `KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:vX.Y.Z` in `.env` and run
+  `KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.2.0` in `.env` and run
   `docker compose up -d`. Pin the full version: `vX.Y` and `latest` move on to
-  later releases. `v0.1.0` has none of what is new above, the API builder
-  included, and a release refuses a database that a newer build has migrated.
+  later releases. A release refuses a database that a newer build has migrated.
 
 The settings you copied keep the port on this computer. To let others in, see
 [On a server](https://kilaslab.github.io/kilas-flow/start/install/#on-a-server).

@@ -23,8 +23,8 @@ SDK first with `pnpm install && pnpm build` in `sdk/`.
 ```sh
 # 1. Pull the released image. To test the checkout instead, run `make docker`
 #    and tag its output: docker tag "kilasflow:$(git describe --tags --always
-#    --dirty)" ghcr.io/kilaslab/kilasflow:v0.1.0
-docker pull ghcr.io/kilaslab/kilasflow:v0.1.0
+#    --dirty)" ghcr.io/kilaslab/kilasflow:v0.2.0
+docker pull ghcr.io/kilaslab/kilasflow:v0.2.0
 
 # 2. KilasFlow itself: authentication and embedding for this origin, credential
 #    storage (the host stores a header credential per tenant — without the
@@ -43,7 +43,7 @@ docker run --rm -p 8080:8080 \
   -e KILASFLOW_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
   -e KILASFLOW_EMBED_SIGNING_KEY="$(openssl rand -base64 32)" \
   -e KILASFLOW_EMBED_ALLOWED_ORIGINS=http://localhost:4174 \
-  ghcr.io/kilaslab/kilasflow:v0.1.0
+  ghcr.io/kilaslab/kilasflow:v0.2.0
 
 # 3. Provision both tenants through the operator surface. The operator key is
 #    not a tenant key: it is scoped to the `operator` tenant and it is the only
@@ -83,9 +83,9 @@ KILASFLOW_URL=http://127.0.0.1:8080 \
 #    its own editor, webhook, and signups list.
 ```
 
-Pin both versions in production: the exact image tag (`v0.1.0`, not `latest`)
+Pin both versions in production: the exact image tag (`v0.2.0`, not `latest`)
 and the exact SDK version. A host outside this repository replaces the
-`file:../..` dependency with `"@kilaslab/flow-sdk": "0.1.0"`. This directory
+`file:../..` dependency with `"@kilaslab/flow-sdk": "0.2.0"`. This directory
 keeps the path, so CI tests each change to the SDK with it.
 
 On first boot the server provisions each tenant idempotently — import a

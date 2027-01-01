@@ -265,14 +265,14 @@ rm -rf .env.quickstart quickstart-data sdk/examples/reference-host/.reference-st
 This quickstart runs the latest code. Your product should run a release, with the same
 version of the image and the SDK. Look for the newest on the [tags
 page](https://github.com/kilaslab/kilas-flow/tags) and with
-`npm view @kilaslab/flow-sdk versions`. The first is `v0.1.0` with SDK `0.1.0`, and it has
-none of what the changelog lists after it.
+`npm view @kilaslab/flow-sdk versions`.
 
 To try a release here, keep your checkout on `main` and change two steps:
 
-- **Step 2.** Use `ghcr.io/kilaslab/kilasflow:v0.1.0` in place of `kilasflow:local`.
+- **Step 2.** Use `ghcr.io/kilaslab/kilasflow:v0.2.0` in place of `kilasflow:local`.
 - **Step 4.** Skip the first line, and in the host's folder run
-  `npm install --save-exact @kilaslab/flow-sdk@0.1.0` in place of `npm install`.
+  `npm install --save-exact @kilaslab/flow-sdk@0.2.0` in place of `npm install`. If npm
+  doesn't have that version yet, leave this step as it is.
 
 Name full versions, not `latest`.
 
