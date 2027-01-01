@@ -406,6 +406,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   as before and name it on the run, until *Results as before 0.2.0* is off.
 - [ ] **PostgreSQL and MySQL: Transaction saves all items or none, also when On error is set to continue.**
   The items around a failed one were saved. Choose *Single query* to keep that.
+- [ ] **PostgreSQL and MySQL: Execute query says how many rows it changed**, in new steps. `rowsAffected`
+  was 0 for every write without `RETURNING`. Steps in saved workflows still say 0 until *Results as
+  before 0.2.0* is off.
 - [ ] **Data table mapping ignores case, spaces, `_` and `-` in names.** `Full name` now fills
   `full_name`, and is refused if the value does not fit. To prevent that, set Mapping column mode to manual or remove the field.
 - [ ] **Gmail uses Search and Filters together.** It ignored the filters beside a Search. Clear those

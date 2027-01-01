@@ -185,7 +185,7 @@ func postgresV2Node() node.Definition {
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and a written query says 0 whatever it changed."),
 		ExecutorID:     PostgresV2ExecutorID,
 		WholeBatchFor:  sqlIsTransaction,
 		Validate:       validatePostgresV2Configuration,
@@ -444,11 +444,15 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 
 	out := make([]workflow.Item, 0, len(statements))
 	// Another operation without a row did its work, and the next step goes on.
-	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.KeepsOldResults(ir.Settings)
+	operation, keepsOld := textValue(ir.Parameters["operation"], PostgresOperationExecuteQuery), workflow.KeepsOldResults(ir.Settings)
+	endsBranch := operation == PostgresOperationSelect && !keepsOld
 	cutAt := 0 // the rows read of a result that had more
 	answered := func(result sqlnode.Result) {
 		if result.Truncated {
 			cutAt = len(result.Rows)
+		}
+		if keepsOld && operation == PostgresOperationExecuteQuery {
+			result.RowsAffected = 0 // An Execute query said so whatever it changed.
 		}
 		out = appendResultItems(out, result, batching, endsBranch)
 	}
@@ -607,8 +611,7 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 		}
 		// Returning, because a query the user wrote is usually a read and a
 		// read that reported only "rows affected" would be useless. A write
-		// through this operation returns its own zero rows, which the executor
-		// turns back into a rowsAffected item.
+		// without RETURNING still says how many rows it changed.
 		return sqlnode.Statement{SQL: query, Parameters: bound, Returning: true}, nil
 	}
 
