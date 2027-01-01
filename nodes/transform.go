@@ -489,6 +489,9 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			}
 			rows = max(rows, len(lists[position]))
 		}
+		// Every split item descends from the item that carried the list,
+		// which the runner cannot infer because the count changed.
+		paired := workflow.MadeFrom(ir.ID, item, index)
 		for row := range rows {
 			built := workflow.Item{JSON: map[string]any{}}
 			if withFiles {
@@ -511,17 +514,7 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 				}
 				built.JSON[names[position]] = elements[row]
 			}
-			// Every split item descends from the item that carried the list,
-			// which the runner cannot infer because the count changed.
-			built.Paired = &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}
-			if item.Paired != nil && !item.Paired.Lost {
-				inherited := *item.Paired
-				built.Paired = &inherited
-			} else if item.Paired != nil {
-				// The origin was lost upstream, but the hop to the item that
-				// carried the list is still exact, and `$('X').item` walks it.
-				built.Paired.From = item.Paired.From
-			}
+			built.Paired = paired
 			if err := gatherer.Add(runmemory.ItemOf(len(built.JSON))); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}

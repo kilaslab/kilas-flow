@@ -688,7 +688,7 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	if len(items) == 0 {
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
-	out := make([]workflow.Item, 0, len(items))
+	out, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	// The node run's call log, kept as the chains and the agent keep theirs:
 	// it is what the run's row shows and what usage metering counts this
 	// node's tokens from.
@@ -754,7 +754,9 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		default:
 			return nil, fmt.Errorf("node %q: resource %q has no operation %q this node runs", ir.Name, resource, operation)
 		}
+		ends = append(ends, len(out))
 	}
+	workflow.PairMade(ir.ID, items, out, ends)
 	return workflow.NodeOutput{out}, nil
 }
 

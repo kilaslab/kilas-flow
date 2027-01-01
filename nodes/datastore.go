@@ -668,7 +668,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 				"node":    ir.Name,
 				"item":    float64(index + 1),
 			},
-		}, Paired: &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}}
+		}, Paired: workflow.MadeFrom(ir.ID, items[index], index)}
 	}
 	for index, item := range items {
 		scope := expressionContext(item, input, request, index)
@@ -727,7 +727,7 @@ func datastoreContinueOnFail(settings map[string]any) bool {
 func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNode, tenant string, parameters map[string]any, item workflow.Item, index int, unsaved *unsavedFields) ([]workflow.Item, []workflow.Item, bool, error) {
 	resource := textValue(parameters["resource"], datastoreResourceRow)
 	operation := textValue(parameters["operation"], DatastoreOperationInsert)
-	lineage := &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}
+	lineage := workflow.MadeFrom(ir.ID, item, index)
 	emit := func(rows []datastore.Row) []workflow.Item {
 		produced := make([]workflow.Item, 0, len(rows))
 		for _, row := range rows {

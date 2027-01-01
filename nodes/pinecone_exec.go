@@ -683,7 +683,7 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 	}
 	var session *pineconeSession
 	described := map[string]pineconeIndex{}
-	output := []workflow.Item{}
+	output, ends := []workflow.Item{}, make([]int, 0, len(items))
 	for position, item := range items {
 		resolved, err := resolveGoogleIR(ir, item, input, request, position)
 		if err != nil {
@@ -744,7 +744,9 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 			return nil, err
 		}
 		output = append(output, found...)
+		ends = append(ends, len(output))
 	}
+	workflow.PairMade(ir.ID, items, output, ends)
 	return workflow.NodeOutput{output}, nil
 }
 

@@ -583,6 +583,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `{{ { reason: $json.reason ?? null } }}` if the receiver needs it.
 - [ ] **`$('X').item` fails for an item that did not come through X**, such as one from the other
   branch of an IF. Read X on the path the item took.
+- [ ] **`$('X').item` is right after a step that gives any number of items for each item**, such as HTTP
+  Request, a data table or SQL. It failed, or read another item.
 - [ ] **A blank required field is refused** at validation, activation, publishing and a manual run.
   Blank text, an empty `{{ }}` and an empty list now count as missing. Active versions keep running
   until you activate or publish again. The message is `<field> is required`, no longer `requires
