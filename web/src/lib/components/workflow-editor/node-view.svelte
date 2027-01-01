@@ -10,6 +10,7 @@
 	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import type { ExpectedInput } from '#lib/workflow-editor/expected-input.js';
 	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
 
 	/**
@@ -24,6 +25,7 @@
 		name,
 		nodeKey,
 		run,
+		expected = null,
 		executionId = null,
 		canRunStep,
 		onRunStep,
@@ -37,6 +39,8 @@
 		nodeKey: string;
 		/** The node's run in the last execution from this editor, if any. */
 		run: ExecutionNodeRunResource | null;
+		/** What the steps before it put out, for a node that has no run yet. */
+		expected?: ExpectedInput | null;
 		/** The execution that run belongs to. */
 		executionId?: string | null;
 		canRunStep: boolean;
@@ -116,6 +120,9 @@
 					<section aria-label={m.executions_input()} class="flex min-h-0 flex-col bg-muted/40 p-3" data-node-view-column="in">
 						{#if run}
 							<RunDataPane value={run.input} slot="in" {nodeKey} leftOut={run.omitted?.input} {executionId} dragFields fill pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
+						{:else if expected}
+							<p class="shrink-0 pb-2 text-xs leading-5 text-muted-foreground" data-testid="node-view-expected-input">{m.ndv_input_expected({ steps: expected.from.join(', ') })}</p>
+							<div class="min-h-0 flex-1"><RunDataPane value={expected.value} slot="in" {nodeKey} {executionId} dragFields fill /></div>
 						{:else}
 							{@render empty(m.ndv_no_input_title(), m.ndv_no_input_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-input', run: onRunStep })}
 						{/if}
@@ -124,7 +131,7 @@
 
 				<section aria-label={m.ndv_parameters()} class="flex min-h-0 flex-col border-x border-border bg-card" data-node-view-column="parameters">
 					<div class="min-h-0 flex-1">{@render parameters()}</div>
-					{#if !trigger && run}
+					{#if !trigger && (run || expected)}
 						<p class="flex shrink-0 items-center gap-1 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">
 							<ArrowRightToLine aria-hidden="true" class="size-3.5 shrink-0" />{m.ndv_drag_hint()}
 						</p>

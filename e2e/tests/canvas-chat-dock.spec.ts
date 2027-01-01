@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { chatAgentWorkflowDocument, startScriptedModel } from '../helpers/scripted-model';
-import { startServer } from '../helpers/server';
+import { operatorKey, startServer } from '../helpers/server';
 import { askingChatWorkflowDocument, blockedChatWorkflowDocument, chatWorkflowDocument, createWorkflow, respondToChatWorkflowDocument } from '../helpers/seed';
 
 // The dock under the canvas (FEAT-rwitwa): the Chat Trigger's test chat on
@@ -172,6 +172,95 @@ test('the session chip copies the whole session id, and Reset session starts ano
 
 	await send(page, 'after the reset', 1);
 	expect(runs.at(-1)?.input?.sessionId).toBe(second);
+});
+
+/** What this tab keeps between page loads, as one string. */
+function keptInTab(page: Page): Promise<string> {
+	return page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
+}
+
+test('a reload brings the conversation back in the same session, each workflow its own, until Reset session', async ({ page, server }) => {
+	const first = await createWorkflow(server.baseURL, chatWorkflowDocument('E2E Dock Reload'));
+	const second = await createWorkflow(server.baseURL, chatWorkflowDocument('E2E Dock Reload Other'));
+	const runs = recordRuns(page, first.id);
+	const open = async (id: string) => {
+		await page.goto(`${server.baseURL}/app/workflows/${id}`);
+		if ((await page.getByTestId('logs-dock').getAttribute('data-open')) !== 'true') await page.getByTestId('workflow-chat-button').click();
+	};
+	const chip = page.getByTestId('workflow-chat-session');
+	const rows = messages(page).locator('[data-role]');
+
+	await open(first.id);
+	const session = await chip.getAttribute('title');
+	await send(page, 'remember the blue shirt', 1);
+	// The ids of the session and its run, and not a word of the message.
+	expect(await keptInTab(page)).toContain(session!);
+	expect(await keptInTab(page)).not.toContain('blue shirt');
+
+	await page.reload();
+	await expect(rows).toHaveCount(2);
+	await expect(rows.nth(0)).toContainText('remember the blue shirt');
+	await expect(rows.nth(1)).toContainText('remember the blue shirt');
+	await expect(chip).toHaveAttribute('title', session!);
+	await send(page, 'after the reload', 2);
+	expect(runs).toHaveLength(2);
+	expect(runs[1].input?.sessionId).toBe(session);
+
+	await open(second.id);
+	await expect(rows).toHaveCount(0);
+	await expect(chip).not.toHaveAttribute('title', session!);
+	await open(first.id);
+	await expect(rows).toHaveCount(4);
+
+	await page.getByTestId('workflow-chat-new').click();
+	await expect(rows).toHaveCount(0);
+	await page.reload();
+	await expect(chip).toBeVisible();
+	await expect(rows).toHaveCount(0);
+	await expect(chip).not.toHaveAttribute('title', session!);
+});
+
+test('the next person to sign in on the tab gets a chat of their own, and the first one theirs back', async ({ page }) => {
+	const operator = operatorKey();
+	const server = await startServer({ operatorKey: operator });
+	const password = 'correct horse battery';
+	const post = async (path: string, data: object, headers: Record<string, string> = { origin: server.baseURL }) => {
+		const got = await page.request.post(`${server.baseURL}/api/v1${path}`, { headers, data });
+		expect(got.ok(), await got.text()).toBe(true);
+		return got;
+	};
+	// The page shares its cookies, and the tab keeps its sessionStorage.
+	const signInAs = (email: string) => post('/auth/login', { email, password });
+	try {
+		const authorization = { authorization: `Bearer ${operator}` };
+		await post('/tenants', { id: 'acme', name: 'Acme' }, authorization);
+		for (const email of ['ayu@example.com', 'budi@example.com']) await post('/tenants/acme/users', { email, name: email, password }, authorization);
+		await signInAs('ayu@example.com');
+		const workflow = await (await post('/workflows', chatWorkflowDocument('E2E Dock Two People'))).json();
+		const editor = `${server.baseURL}/app/workflows/${workflow.id}`;
+		const chip = page.getByTestId('workflow-chat-session');
+		const rows = messages(page).locator('[data-role]');
+
+		await page.goto(editor);
+		await page.getByTestId('workflow-chat-button').click();
+		const session = await chip.getAttribute('title');
+		await send(page, 'my name is Ayu', 1);
+
+		await signInAs('budi@example.com');
+		await page.reload();
+		await expect(chip).toBeVisible();
+		await expect(chip).not.toHaveAttribute('title', session!);
+		await expect(rows).toHaveCount(0);
+		await send(page, 'hello from Budi', 1);
+
+		await signInAs('ayu@example.com');
+		await page.reload();
+		await expect(chip).toHaveAttribute('title', session!);
+		await expect(rows).toHaveCount(2);
+		await expect(rows.nth(0)).toContainText('my name is Ayu');
+	} finally {
+		await server.close();
+	}
 });
 
 test('↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply', async ({ page, server }) => {
