@@ -277,13 +277,20 @@ func (pool *Pool) settleBodies() {
 	}
 	share := [places]int64{pool.limit / arrivingShare, pool.limit / readingShare}
 	full := [places]bool{}
+	// over are the largest bodies that wait because their workspace has its part.
+	over := [places]map[string]int64{{}, {}}
 	lines.waiting = slices.DeleteFunc(lines.waiting, func(waiting *bodyWaiter) bool {
 		body, at := waiting.body, waiting.to
 		if full[at] {
 			return false
 		}
-		// A workspace that has its part waits, and holds up nobody else.
-		if tenant := lines.tenants[at][body.tenant]; tenant > 0 && tenant+waiting.bytes > share[at]*3/4 {
+		// A workspace that has its part waits, and holds up nobody else. Of a thousand
+		// of its bodies that are about as large, one a little smaller would always find
+		// room before those that have waited for longer, so it waits as well. A much
+		// smaller one goes ahead: what it would wait for can be a slow sender.
+		tenant, larger := lines.tenants[at][body.tenant], over[at][body.tenant]
+		if tenant > 0 && tenant+waiting.bytes > share[at]*3/4 || larger > 0 && waiting.bytes > larger/2 {
+			over[at][body.tenant] = max(larger, waiting.bytes)
 			return false
 		}
 		// One that is larger than the share gets its turn alone.
