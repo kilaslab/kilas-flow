@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/googleerr"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -982,7 +983,7 @@ func (run youTubeRun) openUploadSession(query url.Values, metadata map[string]an
 		return nil, err
 	}
 	if status >= 300 {
-		return nil, youTubeAPI.refusal(run.ir, "videos.insert", status, contents)
+		return nil, youTubeRefusal(run.ir, "videos.insert", status, contents)
 	}
 	location := answer.Get("Location")
 	session, err := url.Parse(location)
@@ -1055,7 +1056,7 @@ func (run youTubeRun) sendChunks(session *url.URL, file youTubeVideoFile) (map[s
 				}
 				sent = int(received - offset)
 			default:
-				return nil, youTubeAPI.refusal(run.ir, "videos.insert (sending the video)", status, contents)
+				return nil, youTubeRefusal(run.ir, "videos.insert (sending the video)", status, contents)
 			}
 		}
 		offset += int64(read)
@@ -1089,7 +1090,7 @@ func (run youTubeRun) resume(session *url.URL, file youTubeVideoFile, at int64, 
 			if failure != nil {
 				last = failure.Error()
 			} else {
-				last = youTubeAPI.refusal(run.ir, "videos.insert (sending the video)", status, contents).Error()
+				last = youTubeRefusal(run.ir, "videos.insert (sending the video)", status, contents).Error()
 			}
 			return 0, nil, run.errorf("the upload failed %d times in a row near byte %d of %d and was stopped; the last failure: %s", retry, at, file.size, last)
 		}
@@ -1117,9 +1118,15 @@ func (run youTubeRun) resume(session *url.URL, file youTubeVideoFile, at int64, 
 			}
 			return received, nil, nil
 		default:
-			return 0, nil, youTubeAPI.refusal(run.ir, "videos.insert (resuming the upload)", status, contents)
+			return 0, nil, youTubeRefusal(run.ir, "videos.insert (resuming the upload)", status, contents)
 		}
 	}
+}
+
+// youTubeRefusal is a refusal of the upload, which does not go through GoogleClient.
+func youTubeRefusal(ir workflow.IRNode, action string, status int, contents []byte) *GoogleAPIError {
+	api := googleAPIOf(youTubeAPIRoot + "/")
+	return googleerr.Call{Node: ir.Name, Service: api.name, API: api.api, Action: action, Scope: api.scope}.Refused(status, contents)
 }
 
 // uploadedVideo reads the video a finished upload answers.

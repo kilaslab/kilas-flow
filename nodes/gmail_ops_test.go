@@ -340,7 +340,7 @@ func TestGmailSaysWhatDeletingNeeds(t *testing.T) {
 	fake := &fakeGmail{t: t, server: server}
 	for resource, needs := range map[string]bool{"message": true, "thread": true, "draft": false} {
 		_, err := fake.try(map[string]any{"resource": resource, "operation": "delete", "messageId": "x", "threadId": "x"}, workflow.Item{}, nil)
-		if err == nil || !strings.Contains(err.Error(), "403: Request had insufficient authentication scopes. ") ||
+		if err == nil || !strings.Contains(err.Error(), "(403): Request had insufficient authentication scopes. ") ||
 			strings.Contains(err.Error(), "https://mail.google.com/") != needs {
 			t.Errorf("deleting a %s: %v", resource, err)
 		}

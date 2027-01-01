@@ -76,8 +76,9 @@ type toolForm struct {
 var toolForms = []toolForm{
 	{
 		toolType: GmailToolNodeType, baseType: GmailNodeType, baseVersion: workflow.V(1),
-		displayName: "Gmail Tool",
-		description: "Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node.",
+		displayName:    "Gmail Tool",
+		description:    "Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node.",
+		structuralKeys: googleToolStructuralKeys,
 	},
 	{
 		toolType: PostgresToolNodeType, baseType: PostgresNodeType, baseVersion: PostgresV2Version,
@@ -108,14 +109,16 @@ var toolForms = []toolForm{
 		displayName: "Google Docs Tool",
 		description: "Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. " +
 			"You choose the operation and each edit's kind; the model only fills in the text.",
-		validate: validateGoogleDocsTool,
+		structuralKeys: googleToolStructuralKeys,
+		validate:       validateGoogleDocsTool,
 	},
 	{
 		toolType: GoogleTasksToolNodeType, baseType: GoogleTasksNodeType, baseVersion: workflow.V(1),
 		displayName: "Google Tasks Tool",
 		description: "Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. " +
 			"You choose the operation and the fields it sends; the model fills in their values.",
-		validate: validateGoogleTasksTool,
+		structuralKeys: googleToolStructuralKeys,
+		validate:       validateGoogleTasksTool,
 	},
 	{
 		toolType: AirtableToolNodeType, baseType: AirtableNodeType, baseVersion: workflow.V(1),

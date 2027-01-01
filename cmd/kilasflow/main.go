@@ -463,6 +463,9 @@ func run(args []string) error {
 	if err := loadoptions.RegisterGoogleSheets(optionLoader); err != nil {
 		return fmt.Errorf("register the Google Sheets option loaders: %w", err)
 	}
+	if err := loadoptions.RegisterGoogleCalendar(optionLoader); err != nil {
+		return fmt.Errorf("register the Google Calendar option loader: %w", err)
+	}
 	// The Airtable pickers read Airtable's metadata API as the token, under the
 	// same checks.
 	if err := loadoptions.RegisterAirtable(optionLoader); err != nil {

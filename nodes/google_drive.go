@@ -46,7 +46,7 @@ func googleDriveNode() node.Definition {
 		Subtitle:       "{{ $parameter.operation }}",
 		Inputs:         mainInput(),
 		Outputs:        mainOutput(),
-		Credentials:    []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
+		Credentials:    googleCredentials(GoogleDriveCredentialType),
 		Parameters:     googleDriveParameters(),
 		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
 		ExecutorID:     GoogleDriveExecutorID,
@@ -65,8 +65,9 @@ func googleDriveTrigger() node.Definition {
 		IconColor:   "#4285f4",
 		Subtitle:    "{{ $parameter.event }}",
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
+		Credentials: googleCredentials(GoogleDriveCredentialType),
 		Parameters: []node.PropertyDefinition{
+			googleAuthentication(googleAuthOnFiles),
 			{
 				Key: "triggerOn", Label: "Trigger on", Kind: node.PropertyOptions, Default: "specificFolder",
 				Options: []node.PropertyOption{
