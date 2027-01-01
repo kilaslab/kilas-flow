@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -168,5 +169,28 @@ func TestBackupFlagsNeedAValue(t *testing.T) {
 	*commands.restore = "x"
 	if err := commands.run(config.Load, ""); err == nil || !strings.Contains(err.Error(), "at a time") {
 		t.Errorf("two at once = %v", err)
+	}
+}
+
+// A PostgreSQL address is no file, and its password belongs in no log line.
+func TestOnlyASQLiteDatabaseIsCopiedBeforeAnUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kilasflow.db")
+	db, err := database.Open(t.Context(), config.Database{Driver: "sqlite", DSN: path}, database.Quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := database.Migrate(db, database.Quiet()); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Rollback(db, database.Quiet()); err != nil {
+		t.Fatal(err)
+	}
+	for driver, dsn := range map[string]string{"sqlite": path, "postgres": "postgres://kilas:not-in-the-log@db/kilas"} {
+		var said strings.Builder
+		copyBeforeUpgrade(t.Context(), config.Database{Driver: driver, DSN: dsn}, db, slog.New(slog.NewTextHandler(&said, nil)))
+		if copied := strings.Contains(said.String(), "kept a copy"); copied != (driver == "sqlite") || strings.Contains(said.String(), "not-in-the-log") {
+			t.Errorf("%s: %s", driver, said.String())
+		}
 	}
 }

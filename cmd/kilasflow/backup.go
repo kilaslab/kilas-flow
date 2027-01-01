@@ -279,6 +279,9 @@ func explained(err error, cfg config.Config) error {
 // copyBeforeUpgrade keeps the way back open on SQLite. Without a copy the server
 // starts all the same, as it did before it made any.
 func copyBeforeUpgrade(ctx context.Context, cfg config.Database, db *database.DB, log *slog.Logger) {
+	if cfg.Driver != "sqlite" {
+		return
+	}
 	copied, err := backup.CopyBeforeUpgrade(ctx, db, cfg.DSN)
 	switch {
 	case err != nil:
