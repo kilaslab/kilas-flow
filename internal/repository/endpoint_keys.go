@@ -40,7 +40,10 @@ type EndpointKey struct {
 	// calls. Zero is no limit of its own (the tenant's webhook allowance and an
 	// endpoint's own limit still apply).
 	RateLimitPerMinute int
-	CreatedAt          time.Time
+	// Staging says which side the key opens: the staging endpoints, or the
+	// production ones. No key opens both.
+	Staging   bool
+	CreatedAt time.Time
 }
 
 // EndpointKeySpec is what a person chooses when creating a key.
@@ -48,6 +51,7 @@ type EndpointKeySpec struct {
 	Name               string
 	Endpoints          []string
 	RateLimitPerMinute int
+	Staging            bool
 }
 
 // Bounds on one key and on a tenant's set.
@@ -101,6 +105,7 @@ type endpointKeyModel struct {
 	Hash               string    `gorm:"not null;size:64"`
 	Endpoints          string    `gorm:"not null;default:'[]'"`
 	RateLimitPerMinute int       `gorm:"column:rate_limit_per_minute;not null;default:0"`
+	Staging            bool      `gorm:"not null;default:false"`
 	CreatedAt          time.Time `gorm:"not null"`
 }
 
@@ -118,7 +123,7 @@ func endpointKeyFromModel(model endpointKeyModel) EndpointKey {
 	}
 	return EndpointKey{
 		ID: model.ID, Name: model.Name, Prefix: model.Prefix, Endpoints: endpoints,
-		RateLimitPerMinute: model.RateLimitPerMinute, CreatedAt: model.CreatedAt,
+		RateLimitPerMinute: model.RateLimitPerMinute, Staging: model.Staging, CreatedAt: model.CreatedAt,
 	}
 }
 
@@ -274,7 +279,7 @@ func (store *GORMEndpointKeyStore) CreateEndpointKey(ctx context.Context, tenant
 			}
 			model = endpointKeyModel{
 				ID: id, TenantID: tenant.ID, Name: spec.Name, Prefix: minted.Prefix, Hash: minted.Hash,
-				Endpoints: string(endpoints), RateLimitPerMinute: spec.RateLimitPerMinute, CreatedAt: time.Now().UTC(),
+				Endpoints: string(endpoints), RateLimitPerMinute: spec.RateLimitPerMinute, Staging: spec.Staging, CreatedAt: time.Now().UTC(),
 			}
 			var taken int64
 			if err := tx.Model(&endpointKeyModel{}).Where("prefix = ?", minted.Prefix).Count(&taken).Error; err != nil {

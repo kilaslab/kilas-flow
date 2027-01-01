@@ -49,3 +49,24 @@ func TestServesMatchesTheRequestHostWhateverItsPortAndCase(t *testing.T) {
 		t.Error("an instance with no API host serves none")
 	}
 }
+
+func TestStagingAddresses(t *testing.T) {
+	hosted := endpointaddr.New("https://api.example.com", "default")
+	if got := hosted.StagingBase("default", "staging-abcdefgh22223333"); got != "https://api.example.com/endpoints/staging-abcdefgh22223333" {
+		t.Errorf("on the API host: %q", got)
+	}
+	for _, address := range []endpointaddr.Address{hosted, {}} {
+		if got := address.StagingBase("other", "STAGING-abcdefgh22223333"); got != "/endpoints/staging-abcdefgh22223333" {
+			t.Errorf("on the instance: %q", got)
+		}
+	}
+	for segment, want := range map[string]bool{
+		"staging-abcdefgh22223333": true, "Staging-ABCDEFGH22223333": true,
+		"staging-": false, "staging-abcdefgh2222333": false, "staging-abcdefgh222233334": false,
+		"staging-abcdefgh2222333!": false, "staging-abcdefgh11112222": false, "abcdefgh22": false, "": false,
+	} {
+		if endpointaddr.IsStagingHandle(segment) != want {
+			t.Errorf("IsStagingHandle(%q) = %v", segment, !want)
+		}
+	}
+}

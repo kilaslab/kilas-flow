@@ -35,7 +35,7 @@ func (router *Router) matchFast(ctx context.Context, handle, method, path string
 		if err != nil {
 			return nil, err
 		}
-		return router.routesOf(ctx, tenantID)
+		return router.routesOf(ctx, sideOf(tenantID, handle))
 	})
 	if !found {
 		return Match{}, false

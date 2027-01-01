@@ -3,7 +3,10 @@
 // Every workspace is served at /endpoints/<handle> on the instance. The
 // instance may also name a host of its own for the API (endpoints.public_url),
 // which serves the default workspace at its root: https://api.example.com/v1/…
-// with no handle. The router, the management API, the editor and the OpenAPI
+// with no handle. The staging side of a workspace has a handle of its own and
+// stays under /endpoints on both hosts, so no path of a production endpoint
+// leads to it, and a staging address never falls through to production.
+// The router, the management API, the editor and the OpenAPI
 // documents all ask this one value, so none of them can name an address the
 // router does not answer.
 package endpointaddr
@@ -47,6 +50,17 @@ func (address Address) Base(tenantID, handle string) string {
 	return Prefix + "/" + strings.ToLower(handle)
 }
 
+// StagingBase is where the workspace's staging endpoints start. It is the same
+// path on the API host and on the instance, and names the host when that
+// serves the workspace.
+func (address Address) StagingBase(tenantID, stagingHandle string) string {
+	path := Prefix + "/" + strings.ToLower(stagingHandle)
+	if address.host != "" && tenantID == address.tenantID {
+		return address.base + path
+	}
+	return path
+}
+
 // TenantID is the workspace the API host serves, empty when there is no host.
 func (address Address) TenantID() string {
 	if address.host == "" {
@@ -67,4 +81,27 @@ func hostname(host string) string {
 		host = name
 	}
 	return strings.TrimSuffix(host, ".")
+}
+
+const (
+	// StagingHandlePrefix begins every staging handle, so whoever reads an
+	// address knows which side it is. No production handle has a hyphen.
+	StagingHandlePrefix = "staging-"
+	// StagingHandleLength is how many characters follow the prefix.
+	StagingHandleLength = 16
+)
+
+// IsStagingHandle reports whether a path segment is written like a staging
+// handle, whether or not a workspace has it.
+func IsStagingHandle(segment string) bool {
+	drawn, found := strings.CutPrefix(strings.ToLower(segment), StagingHandlePrefix)
+	if !found || len(drawn) != StagingHandleLength {
+		return false
+	}
+	for _, char := range drawn {
+		if (char < 'a' || char > 'z') && (char < '2' || char > '7') {
+			return false
+		}
+	}
+	return true
 }

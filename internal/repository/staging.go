@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -62,8 +63,6 @@ type StagingRepository interface {
 	// StagingHandle is the address the tenant's staging endpoints are served
 	// under, minted on first use.
 	StagingHandle(ctx context.Context, tenant TenantScope) (string, error)
-	// StagingEndpoints lists the endpoints that answer on staging.
-	StagingEndpoints(ctx context.Context, tenant TenantScope) ([]WebhookBinding, error)
 }
 
 var _ StagingRepository = (*GORMWorkflowStore)(nil)
@@ -322,16 +321,11 @@ func deleteStaging(tx *gorm.DB, tenant TenantScope, workflowID string) error {
 	return nil
 }
 
-// StagingHandlePrefix begins every handle of a staging side, so a person who
-// reads an address knows which side it is. No other handle has a hyphen.
-const StagingHandlePrefix = "staging-"
-
-// stagingHandleLength is how much is random after the prefix: 80 bits. It is
-// not made from the production handle, which every caller knows, because a
-// staging endpoint without authentication is open to whoever has its address.
-const stagingHandleLength = 16
-
 // StagingHandle returns the tenant's staging handle, making it on first use.
+//
+// It is 80 random bits, and not made from the production handle, which every
+// caller knows: a staging endpoint without authentication is open to whoever
+// has its address.
 func (store *GORMWorkflowStore) StagingHandle(ctx context.Context, tenant TenantScope) (string, error) {
 	// The row is the one of the production handle.
 	if _, err := store.EndpointHandle(ctx, tenant); err != nil {
@@ -346,14 +340,14 @@ func (store *GORMWorkflowStore) StagingHandle(ctx context.Context, tenant Tenant
 		if existing.StagingHandle != nil {
 			return *existing.StagingHandle, nil
 		}
-		drawn, err := mintHandle(stagingHandleLength)
+		drawn, err := mintHandle(endpointaddr.StagingHandleLength)
 		if err != nil {
 			return "", err
 		}
 		// Of two first requests the one that finds it unset writes it, and the
 		// next round reads what either wrote.
 		err = db.Model(&endpointHandleModel{}).Where("tenant_id = ? AND staging_handle IS NULL", tenant.ID).
-			Update("staging_handle", StagingHandlePrefix+drawn).Error
+			Update("staging_handle", endpointaddr.StagingHandlePrefix+drawn).Error
 		if err != nil && !errors.Is(err, gorm.ErrDuplicatedKey) {
 			return "", fmt.Errorf("record staging handle: %w", err)
 		}

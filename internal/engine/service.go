@@ -2238,6 +2238,9 @@ func NewTenantCredentials(store CredentialStore, tenant repository.TenantScope) 
 type tenantCredentials struct {
 	store  CredentialStore
 	tenant repository.TenantScope
+	// staging is the scope of a run on staging. Its document names staging's own
+	// credentials already; this refuses any other.
+	staging *workflow.StagingScope
 }
 
 // missingCredentialError is a node naming a credential this tenant no longer
@@ -2264,6 +2267,10 @@ func (err *missingCredentialError) TriggerProblem() triggerproblem.Code {
 func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, credentialID string) (Credential, error) {
 	if resolver == nil || resolver.store == nil {
 		return Credential{}, fmt.Errorf("credential storage is not configured")
+	}
+	credentialID, err := resolver.staging.Credential(credentialID)
+	if err != nil {
+		return Credential{}, err
 	}
 	record, fields, err := resolver.store.Resolve(ctx, resolver.tenant, credentialID)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -2735,6 +2742,11 @@ const MaxWorkflowCallDepth = 16
 // A detached call (WorkflowCall.Detach) is the exception, and safe because
 // nobody waits for it: it is queued, and a worker runs it when one is free.
 func (service *Service) InvokeWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
+	target, err := parent.Staging.Workflow(strings.TrimSpace(call.WorkflowID))
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
+	call.WorkflowID = target
 	if call.Detach {
 		return service.queueWorkflow(ctx, parent, call)
 	}
@@ -3074,7 +3086,11 @@ func (service *Service) SubworkflowTrigger(ctx context.Context, parent Execution
 	if service == nil || service.executions == nil {
 		return workflow.Node{}, false, fmt.Errorf("this runtime cannot run sub-workflows")
 	}
-	document, err := service.executions.ActiveDocument(ctx, repository.TenantScope{ID: parent.TenantID}, strings.TrimSpace(workflowID))
+	workflowID, err := parent.Staging.Workflow(strings.TrimSpace(workflowID))
+	if err != nil {
+		return workflow.Node{}, false, err
+	}
+	document, err := service.executions.ActiveDocument(ctx, repository.TenantScope{ID: parent.TenantID}, workflowID)
 	if err != nil {
 		return workflow.Node{}, false, err
 	}

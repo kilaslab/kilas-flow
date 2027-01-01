@@ -13,6 +13,7 @@ package eventstream
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -60,6 +61,14 @@ var (
 
 // CheckChannel says what is wrong with a channel's name.
 func CheckChannel(channel string) error { return checkName("the channel", channel) }
+
+// StagingChannel is the channel that stands in for one on a workflow's staging
+// side. It is a digest, so that no name a workflow in production may choose is
+// it by accident, and a long name stays within the limit.
+func StagingChannel(channel string) string {
+	sum := sha256.Sum256([]byte(channel))
+	return "staging-" + hex.EncodeToString(sum[:])
+}
 
 // CheckEvent says what is wrong with an event's name. Empty is the default one.
 func CheckEvent(name string) error {

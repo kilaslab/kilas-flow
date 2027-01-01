@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 )
 
 // EndpointRepository is what the API endpoint router and the endpoint listing
@@ -24,6 +26,9 @@ type EndpointRepository interface {
 	// Endpoints lists every API endpoint binding of one tenant, ordered by
 	// pattern and method.
 	Endpoints(ctx context.Context, tenant TenantScope) ([]WebhookBinding, error)
+	// StagingEndpoints lists the ones that answer under the tenant's staging
+	// handle, which Endpoints leaves out.
+	StagingEndpoints(ctx context.Context, tenant TenantScope) ([]WebhookBinding, error)
 }
 
 var _ EndpointRepository = (*GORMWorkflowStore)(nil)
@@ -89,7 +94,7 @@ func (store *GORMWorkflowStore) EndpointHandle(ctx context.Context, tenant Tenan
 // Like Resolve it is deliberately unscoped: the request carries no session,
 // and the handle is the only thing it names. The handle is unique, so it names
 // at most one tenant, and everything the router does after this is scoped by
-// the tenant it returns. A staging handle (OnStaging) names its tenant too.
+// the tenant it returns. A staging handle (endpointaddr.IsStagingHandle) names its tenant too.
 func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, handle string) (string, error) {
 	if !storableRoute(handle) {
 		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
@@ -99,7 +104,7 @@ func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, han
 		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
 	}
 	column := "handle"
-	if strings.HasPrefix(handle, StagingHandlePrefix) {
+	if endpointaddr.IsStagingHandle(handle) {
 		column = "staging_handle"
 	}
 	var model endpointHandleModel
@@ -110,11 +115,6 @@ func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, han
 		return "", mapNotFound(err, "endpoint handle")
 	}
 	return model.TenantID, nil
-}
-
-// OnStaging says whether a handle is the address of a tenant's staging side.
-func OnStaging(handle string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(handle)), StagingHandlePrefix)
 }
 
 // Endpoints lists one tenant's API endpoint bindings.
