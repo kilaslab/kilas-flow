@@ -1833,3 +1833,17 @@ server. It needs server.public_url with https, or http on localhost.
 
 Turning it off takes the access of the connected apps away until it is on
 again. Settings goes on listing them, so that you can disconnect them.
+
+## updates
+
+This section configures how the server learns of newer versions.
+
+### updates.check
+
+`KILASFLOW_UPDATES_CHECK` (bool). Default: `false`.
+
+Has the server ask api.github.com once a day for the newest release
+and for published security faults. What it finds is in its log and in the
+dashboard. GitHub sees the address the question comes from, and nothing
+about the server. Nothing is installed. Off, it asks only when somebody
+presses the button in Settings or runs `kilasflow updates check`.
