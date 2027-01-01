@@ -159,13 +159,17 @@ named `Set-Cookie`. This works under *Headers* of a Respond to Webhook node and 
 ```
 
 A header that can hold only one value is sent once, with the value of the last row. Among
-these are `Content-Type`, `Location`, `ETag`, `Access-Control-Allow-Origin` and security
-headers such as `Strict-Transport-Security`.
+these are `Content-Type`, `Location`, `ETag` and `Access-Control-Allow-Origin`.
+
+Headers that reach past the one answer are left out: `Strict-Transport-Security`, `Alt-Svc`,
+`NEL`, `Report-To`, `Upgrade` and `Transfer-Encoding`. Set the ones you need on the proxy in
+front of the server. A status below 200 goes out as `200`.
 
 Cookie names that begin with `kilasflow_` are the server's, also after `__Host-` or
 `__Secure-`. An answer goes out without such a cookie. The `"cookies"` and `"*"` parts of a
 `Clear-Site-Data` header are left out too, because they would clear the server's cookies. To
-remove a cookie of your own, send it empty with `Max-Age=0`.
+remove a cookie of your own, send it empty with `Max-Age=0`. A workflow doesn't see the
+server's cookies in `$json.headers.cookie` either, only the others.
 
 ### Trigger filters
 
@@ -232,7 +236,9 @@ pack's trigger while it holds a signing secret. An IP allow-list does not count.
 
 ### Limiting who may call
 
-The first two settings are on the node, the others under its *Options*.
+The first two settings are on the node, the others under its *Options*. *Authentication*,
+*Allowed origins* and *IP allow-list* take no expression, because they are read before a run
+exists.
 
 | Setting | What it does |
 | --- | --- |
