@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
@@ -36,9 +38,98 @@ func FormatInstructions(schema map[string]any) string {
 	if err != nil {
 		return "Reply with a single JSON object, and nothing else."
 	}
-	return "Reply with a single JSON object that matches this JSON Schema exactly. " +
+	kind := "object"
+	if schema["type"] == "array" {
+		// Asked for an object, a model puts the list in one.
+		kind = "array"
+	}
+	return "Reply with a single JSON " + kind + " that matches this JSON Schema exactly. " +
 		"Use every required property, use no property the schema does not declare, " +
-		"and write no prose and no code fences around the object.\n" + string(encoded)
+		"and write no prose and no code fences around the " + kind + ".\n" + string(encoded)
+}
+
+// wrappedOutputKey is the one argument of the format tool when the answer's own
+// schema cannot be a tool's parameters.
+const wrappedOutputKey = "output"
+
+// toolPropertyName is what a provider takes as the name of a tool's argument:
+// Anthropic refuses the whole request over any other.
+var toolPropertyName = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
+
+// formatToolParameters is an output schema as the format tool's parameters.
+//
+// Every provider takes an object there and nothing else: OpenAI refuses the
+// request over a list, or over an object that is one of several. Such a schema
+// goes one level down, as the tool's only argument.
+func formatToolParameters(schema map[string]any) map[string]any {
+	if isToolSchema(schema) {
+		return schema
+	}
+	parameters := map[string]any{
+		"type": "object", "properties": map[string]any{wrappedOutputKey: schema}, "required": []string{wrappedOutputKey},
+	}
+	for _, keyword := range []string{"$defs", "definitions"} {
+		// A $ref counts from the top of the document.
+		if shared, present := schema[keyword]; present {
+			parameters[keyword] = shared
+		}
+	}
+	return parameters
+}
+
+// isToolSchema reports whether a schema can be a tool's parameters as it is.
+func isToolSchema(schema map[string]any) bool {
+	if schema["type"] != "object" {
+		return false
+	}
+	for _, keyword := range []string{"anyOf", "oneOf", "allOf", "enum", "not"} {
+		if _, present := schema[keyword]; present {
+			return false
+		}
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	for name := range properties {
+		if !toolPropertyName.MatchString(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// wrappedOutput is the answer in the format tool's one argument, when that is how
+// the tool asked for it. It comes before the check of the whole: a schema without
+// required properties takes the wrapper for an answer too, and the next step
+// would find the fields one level down.
+func wrappedOutput(schema map[string]any, value any) (any, bool) {
+	object, isObject := value.(map[string]any)
+	inner, present := object[wrappedOutputKey]
+	if !isObject || !present || len(object) != 1 || isToolSchema(schema) {
+		return nil, false
+	}
+	return inner, ValidateValue(schema, inner, "output") == nil
+}
+
+// validOutput checks an answer against its schema and returns it. An answer
+// that is right but sits alone under "output" is taken out of it: that is how
+// the format tool may ask for it, and how n8n's parser words its schema, so a
+// prompt written there asks for it too.
+func validOutput(schema map[string]any, value any) (any, error) {
+	err := ValidateValue(schema, value, "output")
+	if err == nil {
+		return value, nil
+	}
+	if object, isObject := value.(map[string]any); isObject && len(object) == 1 {
+		if inner, present := object[wrappedOutputKey]; present {
+			innerErr := ValidateValue(schema, inner, "output")
+			if innerErr == nil {
+				return inner, nil
+			}
+			if properties, _ := schema["properties"].(map[string]any); properties[wrappedOutputKey] == nil {
+				err = innerErr
+			}
+		}
+	}
+	return nil, err
 }
 
 // Output parser parameter keys, shared by the node definition, its
@@ -191,10 +282,18 @@ func schemaText(value any) (string, error) {
 // checkSchemaShape enforces the shape of every keyword the validator below
 // reads, naming the offending path. A keyword it would misread is refused at
 // save, because a constraint that silently stops applying is how an
-// out-of-range answer passes as success. Keywords it does not read ($ref,
-// format, descriptions) are ignored rather than refused: a schema authored
-// for a fuller validator still constrains what this one checks.
+// out-of-range answer passes as success. A reference is refused for the same
+// reason: what it points at would constrain nothing. So are bounds and values
+// that no answer can meet, which would spend every retry and then fail the run.
+// Keywords it does not read (format, descriptions) are ignored rather than
+// refused: a schema authored for a fuller validator still constrains what this
+// one checks.
 func checkSchemaShape(schema map[string]any, path string) error {
+	for _, keyword := range []string{"$ref", "$dynamicRef", "$recursiveRef"} {
+		if _, present := schema[keyword]; present {
+			return fmt.Errorf("%s.%s: is not supported in an output schema; write the referenced schema in its place", path, keyword)
+		}
+	}
 	if schemaType, present := schema["type"]; present {
 		if _, err := schemaTypes(schemaType); err != nil {
 			return fmt.Errorf("%s.type %s", path, err)
@@ -317,6 +416,48 @@ func checkSchemaShape(schema map[string]any, path string) error {
 			}
 		}
 	}
+	return checkSatisfiable(schema, path)
+}
+
+// checkSatisfiable refuses keywords of one schema that no value can meet
+// together. It reads a schema whose keywords already have the right shape.
+func checkSatisfiable(schema map[string]any, path string) error {
+	for _, pair := range [][2]string{{"minLength", "maxLength"}, {"minItems", "maxItems"}, {"minProperties", "maxProperties"}} {
+		low, hasLow := schema[pair[0]].(float64)
+		high, hasHigh := schema[pair[1]].(float64)
+		if hasLow && hasHigh && low > high {
+			return fmt.Errorf("%s.%s %v is above %s %v, so no value can match", path, pair[0], low, pair[1], high)
+		}
+	}
+	for _, low := range []string{"minimum", "exclusiveMinimum"} {
+		floor, hasFloor := schema[low].(float64)
+		for _, high := range []string{"maximum", "exclusiveMaximum"} {
+			roof, hasRoof := schema[high].(float64)
+			if !hasFloor || !hasRoof {
+				continue
+			}
+			// Draft 4 writes an exclusive bound as a boolean beside it.
+			open := low == "exclusiveMinimum" || schema["exclusiveMinimum"] == true ||
+				high == "exclusiveMaximum" || schema["exclusiveMaximum"] == true
+			if floor > roof || open && floor == roof {
+				return fmt.Errorf("%s.%s %v and %s %v leave no number between them", path, low, floor, high, roof)
+			}
+		}
+	}
+	var names []string
+	if declared, present := schema["type"]; present {
+		names, _ = schemaTypes(declared)
+		if schema["nullable"] == true {
+			names = append(names, "null")
+		}
+	}
+	fits := func(value any) bool { return len(names) == 0 || matchesAnyType(names, value) }
+	if options, present := schema["enum"].([]any); present && !slices.ContainsFunc(options, fits) {
+		return fmt.Errorf("%s.enum holds no value the schema's type accepts", path)
+	}
+	if constant, present := schema["const"]; present && !fits(constant) {
+		return fmt.Errorf("%s.const is not a value the schema's type accepts", path)
+	}
 	return nil
 }
 
@@ -378,7 +519,14 @@ func schemaTypes(value any) ([]string, error) {
 // patterns caches compiled pattern keywords: a schema is validated once per
 // model answer, and recompiling the same expression for every answer is
 // waste.
-var patterns sync.Map
+//
+// It starts over once it holds mostPatterns, as an expression can make a new one each time.
+var (
+	patterns sync.Map
+	kept     atomic.Int32
+)
+
+const mostPatterns = 200
 
 // compilePattern compiles a pattern keyword. Go's RE2 syntax covers the
 // patterns schemas actually carry (anchors, classes, repetition); one that
@@ -391,13 +539,18 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 	if err != nil {
 		return nil, err
 	}
+	if kept.Add(1) > mostPatterns {
+		patterns.Clear()
+		kept.Store(1)
+	}
 	patterns.Store(pattern, compiled)
 	return compiled, nil
 }
 
 // inferJSONSchema derives a schema from an example document: objects
 // constrain their observed properties, arrays their first element, and
-// scalars their own type.
+// scalars their own type. A null says nothing about the type, so it takes any
+// value.
 func inferJSONSchema(example any) map[string]any {
 	switch typed := example.(type) {
 	case map[string]any:
@@ -424,12 +577,9 @@ func inferJSONSchema(example any) map[string]any {
 	case bool:
 		return map[string]any{"type": "boolean"}
 	case float64:
-		if typed == float64(int64(typed)) {
-			return map[string]any{"type": "integer"}
-		}
+		// A whole number in an example says that a number belongs there, not that
+		// 10.5 would be wrong.
 		return map[string]any{"type": "number"}
-	case nil:
-		return map[string]any{"type": "null"}
 	default:
 		return map[string]any{}
 	}
@@ -449,7 +599,8 @@ func ParseAndValidateOutput(schema map[string]any, raw string) (any, error) {
 		}
 		value = fenced
 	}
-	if err := ValidateValue(schema, value, "output"); err != nil {
+	value, err := validOutput(schema, value)
+	if err != nil {
 		return nil, fmt.Errorf("%w; raw output: %s", err, raw)
 	}
 	return value, nil
@@ -504,7 +655,7 @@ func fencedJSON(raw string) (any, bool) {
 // carries: type (one name or a nullable list), enum, const, the numeric
 // ranges, string length and pattern, array and object bounds, required,
 // properties, additionalProperties, and allOf/anyOf/oneOf/not. It ignores
-// the rest ($ref, format).
+// the rest ($ref, which an authored schema is refused for, and format).
 //
 // Every violation is reported, not just the first, so one repair turn can
 // fix them all instead of spending a retry per mistake. Past maxViolations the

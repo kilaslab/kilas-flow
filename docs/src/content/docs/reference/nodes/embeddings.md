@@ -21,5 +21,6 @@ Guide: [Vector search](/guides/vector-search/).
 | Field | What it takes |
 | --- | --- |
 | Model<br />`model` | string, required, default `text-embedding-3-small`<br />The embeddings model to call, for example text-embedding-3-small. |
-| Base URL<br />`baseUrl` | string, default `https://api.openai.com/v1`<br />Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
+| Base URL<br />`baseUrl` | string, default `https://api.openai.com/v1`<br />Any OpenAI-compatible /embeddings endpoint. Left at OpenAI's, an OpenAI credential's own base URL is used. Examples: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
+| Dimensions<br />`dimensions` | number<br />How many numbers each vector has, for a model that can shorten them, such as text-embedding-3-small. Leave it empty for the model's own size. It must match the vectors already stored. At least 1. |
 | Timeout (ms)<br />`timeout` | number, default `60000`<br />How long one embeddings call may take before it fails. |

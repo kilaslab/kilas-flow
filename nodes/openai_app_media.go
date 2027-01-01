@@ -73,7 +73,7 @@ func (executor *AppModelExecutor) appPost(ctx context.Context, ir workflow.IRNod
 	if err := executor.models.policy.CheckURL(target); err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, bound.timeout)
+	callCtx, cancel := context.WithTimeout(ctx, bound.mediaTimeout)
 	defer cancel()
 	httpRequest, err := http.NewRequestWithContext(callCtx, http.MethodPost, target.String(), bytes.NewReader(payload))
 	if err != nil {

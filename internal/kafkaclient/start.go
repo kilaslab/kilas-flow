@@ -692,7 +692,9 @@ func largeBatch(ctx context.Context, library *kgo.Client, topicID [16]byte, name
 		partition.Partition, partition.FetchOffset, partition.PartitionMaxBytes = number, offset, 1
 		topic.Partitions = append(topic.Partitions, partition)
 		fetch.Topics = append(fetch.Topics, topic)
-		if _, err := library.Broker(int(leader)).Request(ctx, fetch); tooLargeToRead(err) {
+		// The answer that was too large cost its connection, and the first request
+		// after it may still be given that one: this asks again on a new one.
+		if _, err := library.Broker(int(leader)).RetriableRequest(ctx, fetch); tooLargeToRead(err) {
 			return number, offset, true
 		}
 	}

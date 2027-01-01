@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -120,9 +121,14 @@ func (run whatsAppRun) sendMessage(operation string) (map[string]any, error) {
 	}
 	recipient := whatsAppRecipient(textValue(ir.Parameters["recipientPhoneNumber"], ""))
 	if recipient == "" {
-		return nil, fmt.Errorf("node %q: the recipient's phone number is required", ir.Name)
+		return nil, fmt.Errorf("node %q: the recipient's phone number is empty. Someone who hides it behind a WhatsApp username "+
+			"is written to by user ID: {{ $json.messages[0].from ?? $json.messages[0].from_user_id }}", ir.Name)
 	}
 	message := map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", "to": recipient}
+	if whatsAppUserID.MatchString(recipient) {
+		delete(message, "to")
+		message["recipient"] = recipient
+	}
 	if operation == WhatsAppOperationSendTemplate {
 		err = whatsAppTemplate(ir, message)
 	} else {
@@ -133,6 +139,12 @@ func (run whatsAppRun) sendMessage(operation string) (map[string]any, error) {
 	}
 	return run.callJSON(whatsAppCall{action: "sending a message", method: http.MethodPost, target: run.graphURL(sender, "messages"), json: message})
 }
+
+// whatsAppUserID is the ID Meta gives someone for one business, a country code
+// and letters or digits: US.13491208655302741918, or US.ENT.… for a group of
+// businesses. Since November 2026 a message from someone with a username can
+// come with this ID and no number.
+var whatsAppUserID = regexp.MustCompile(`^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$`)
 
 // whatsAppRecipient strips what people type around a phone number and the
 // Cloud API does not take.

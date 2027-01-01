@@ -154,6 +154,8 @@ test('a refusal sits under its field, names it by its label, and goes when the f
 	const errorOf = (key: string) => dialog.locator(`#credential-field-${key}-error`);
 
 	// Everything the form can tell by itself, at once, each under its field.
+	await expect(name).toHaveValue('HTTP Header Auth credential');
+	await name.fill('');
 	await save.click();
 	await expect(name).toBeFocused();
 	await expect(name).toHaveAttribute('aria-invalid', 'true');
@@ -228,6 +230,32 @@ test('the JWT form shows the key fields of the chosen key type only', async ({ p
 
 // A stored credential can hold a mode the list does not name, from when the
 // field was free text; opening and saving it must not change the mode.
+test('a whole Google key file is all a service account needs, and is not readable while it is pasted', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/credentials`);
+	await page.getByRole('button', { name: 'New credential' }).click();
+	const dialog = page.getByRole('dialog');
+	await pickType(page, dialog, 'Google Service Account');
+	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E robot');
+
+	const key = dialog.getByRole('textbox', { name: 'Private key' });
+	const email = dialog.getByRole('textbox', { name: 'Service account email' });
+	await expect(email).not.toHaveAttribute('aria-required', 'true');
+
+	// A key on its own does not say whose it is, and the form asks for that.
+	await key.fill('-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n');
+	expect(await key.evaluate((one) => getComputedStyle(one).getPropertyValue('-webkit-text-security'))).toBe('disc');
+	await dialog.getByRole('button', { name: 'Save credential' }).click();
+	await expect(dialog.locator('[data-credential-field="email"] [data-field-error]')).toContainText('Service account email is required');
+
+	const file = JSON.stringify({ type: 'service_account', private_key: 'x', client_email: 'sheets@example.iam.gserviceaccount.com' }, null, 2);
+	await key.fill(file);
+	await expect(key).toHaveValue(file);
+	await expect(email).toHaveValue('sheets@example.iam.gserviceaccount.com');
+	await dialog.getByRole('button', { name: 'Save credential' }).click();
+	await expect(dialog).toBeHidden();
+	expect(await credentialFields(server.baseURL, 'E2E robot')).toMatchObject({ email: 'sheets@example.iam.gserviceaccount.com', privateKey: '••••••••' });
+});
+
 test('a stored value outside the options survives an edit', async ({ page, server }) => {
 	await createCredential(server.baseURL, {
 		name: 'E2E Legacy Postgres',

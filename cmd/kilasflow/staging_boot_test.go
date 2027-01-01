@@ -225,6 +225,11 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		must(http.StatusConflict, http.MethodPost, "/workflows/"+id+move, nil, nil)
 	}
 
+	// The id a staging side is stored under is nobody's to name.
+	must(http.StatusUnprocessableEntity, http.MethodPut, "/workflows/"+id+"/staging", map[string]any{
+		"credentials": map[string]any{liveToken: testToken}, "dataTables": map[string]any{liveTable: testTable}, "workflows": map[string]any{liveChild: testChild + "~staging"},
+	}, nil)
+
 	// Revision 2 goes on staging, revision 1 stays in production.
 	edit := func(revision string) {
 		t.Helper()

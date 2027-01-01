@@ -186,7 +186,7 @@ func (store *GORMWorkflowStore) StageRevision(ctx context.Context, tenant Tenant
 		if err != nil {
 			return fmt.Errorf("marshal the staging revision: %w", err)
 		}
-		appended, err := appendVersion(tx, tenant, side, definition, staged, nil, nil, ActorFrom(ctx))
+		appended, err := appendVersion(tx, tenant, side, definition, currentDefaults, staged, nil, nil, ActorFrom(ctx))
 		if err != nil {
 			return err
 		}

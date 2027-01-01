@@ -206,7 +206,7 @@ func (executor ReadWriteFileExecutor) Execute(ctx context.Context, ir workflow.I
 			err = fmt.Errorf("operation must be read or write, not %q", operation)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		out = append(out, produced...)
 	}
@@ -647,7 +647,7 @@ func skipStars(pattern []string, reached []bool) {
 // is larger than the bound. The binary store holds one that grows after that to
 // the same bound.
 func openBounded(folder *os.Root, name string, maxBytes int64) (opened *os.File, size int64, err error) {
-	file, err := folder.Open(name)
+	file, err := folder.OpenFile(name, os.O_RDONLY|openNonBlocking, 0)
 	if err != nil {
 		return nil, 0, fmt.Errorf("/%s could not be opened: %w", name, err)
 	}
@@ -723,9 +723,14 @@ func (executor ReadWriteFileExecutor) write(folder *os.Root, tenantID string, pa
 		unlock := lockAppend(executor.root, tenantID, name)
 		defer unlock()
 	}
-	file, err := folder.OpenFile(name, flags, 0o600)
+	file, err := folder.OpenFile(name, flags|openNonBlocking, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("%q could not be opened for writing: %w", rawName, err)
+	}
+	// A command of the tenant's may have put something else there, such as a pipe.
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, fmt.Errorf("%q is not a regular file", rawName)
 	}
 	if appendTo {
 		if err := lockFile(file); err != nil {

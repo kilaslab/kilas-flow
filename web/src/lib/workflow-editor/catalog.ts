@@ -222,8 +222,24 @@ export const MANUAL_TRIGGER_TYPE = 'kilasflow.manual';
 export const HTTP_REQUEST_TYPE = 'kilasflow.httpRequest';
 
 /** The steps most workflows are made of, most used first: they lead their category. */
-// Simple Memory leads the memories: it is the one that needs no account.
-const LEADING_TYPES = [HTTP_REQUEST_TYPE, 'kilasflow.if', 'kilasflow.set', 'kilasflow.jsCode', 'kilasflow.merge', 'kilasflow.agent', 'kilasflow.memoryBuffer'];
+const LEADING_TYPES = [
+	HTTP_REQUEST_TYPE,
+	'kilasflow.if',
+	'kilasflow.set',
+	'kilasflow.jsCode',
+	'kilasflow.merge',
+	'kilasflow.agent',
+	// What starts a workflow without an app of one's own. By name alone the
+	// Webhook came last of some twenty, out of sight.
+	'kilasflow.webhook',
+	'kilasflow.schedule',
+	'kilasflow.chatTrigger',
+	'kilasflow.formTrigger',
+	// The models most people have a key for; Simple Memory needs no account.
+	'kilasflow.lmChatOpenAi',
+	'kilasflow.lmChatAnthropic',
+	'kilasflow.memoryBuffer'
+];
 
 function leads(definition: Definition): number {
 	if (definition.type === MANUAL_TRIGGER_TYPE) return LEADING_TYPES.length + 1;

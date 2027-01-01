@@ -27,11 +27,14 @@ import "net/http"
 var verbOperationMethods = map[string]string{
 	"get-health":                   http.MethodGet,
 	"get-ready":                    http.MethodGet,
+	"get-updates":                  http.MethodGet,
+	"check-updates":                http.MethodPost,
 	"get-me":                       http.MethodGet,
 	"list-workflows":               http.MethodGet,
 	"get-workflow":                 http.MethodGet,
 	"create-workflow":              http.MethodPost,
 	"import-workflow":              http.MethodPost,
+	"import-workflows":             http.MethodPost,
 	"validate-workflow-document":   http.MethodPost,
 	"duplicate-workflow":           http.MethodPost,
 	"list-workflow-versions":       http.MethodGet,
@@ -161,6 +164,7 @@ var readingPosts = map[string]bool{
 	"load-node-property-options": true,
 	"load-node-property-schema":  true,
 	"convert-workflow-fragment":  true,
+	"check-updates":              true,
 }
 
 // idempotentPosts are writes served as POST whose second call, with the same

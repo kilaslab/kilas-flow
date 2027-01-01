@@ -252,7 +252,7 @@ Most endpoints keep **Automatic**.
 | The server crashes | A run that may have changed something starts again. A run that had only read is lost. | The run starts again | Requests in flight are lost, and leave no record |
 | The server is stopped or updated | The run ends within [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout), or is cancelled | It ends, or starts again | As Automatic |
 | Records of runs that ended in the last 0.2 seconds before a crash | Lost, if they only read | Kept | Lost |
-| Too many requests | They wait in the queue | They wait in the queue | They wait up to a second, then get a `503` with `Retry-After`. Send them again. |
+| Too many requests | They wait for their turn. One whose turn is not near after a second goes to the queue | They wait in the queue | They wait up to a second, or 4 if their turn is near, then get a `503` with `Retry-After`. Send them again. |
 | Watching or cancelling a run | After its first second | Yes | No |
 | Nodes that wait: Wait, Form, Respond to Chat, *Send and Wait* | Yes | Yes | No. The workflow cannot be activated. |
 | A changed variable, credential or route | At once, or within 2 seconds with several servers | At once | Within 2 seconds |
@@ -574,6 +574,10 @@ Callers get the workflow's **published** version. Saving in the editor makes a d
 not see, until you press **Activate**, or **Publish** in the version panel. Publish an older
 version to go back to it. To offer a new version beside the old one, serve it as `v2`.
 
+You can publish while requests come in. A run that has changed something ends on the version
+it began with. Every other request goes to the new version. If you changed the API Endpoint
+node itself, a few callers get a `503` with `Retry-After`, and nothing was run.
+
 ## Staging
 
 Try a new version over HTTP before your callers get it. Staging serves one version of the
@@ -602,7 +606,7 @@ kilasflow workflow rollback "$WORKFLOW_ID" --yes
 - **Saving does not change staging.** Put the new version on it when you want it there.
 - **Only the API endpoints run on staging.** Schedules, webhooks and other triggers stay in
   production.
-- **Runs, static data and idempotency keys are kept apart.** A staging run is marked in
+- **Runs, static data, event streams and idempotency keys are kept apart.** A staging run is marked in
   Executions, and `{{ $execution.test }}` is `true` in it.
 - **An endpoint key opens one side.** Make one for your tests on the **API** page, under Staging.
 - A URL written in an HTTP Request node, a variable (`$vars`) and the time are the

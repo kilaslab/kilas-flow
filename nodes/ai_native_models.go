@@ -116,7 +116,7 @@ func anthropicChatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       validateProviderChatModel(provider),
+		Validate:       withModelOptionChecks(validateProviderChatModel(provider)),
 	}
 }
 
@@ -258,7 +258,7 @@ func azureOpenAIChatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AzureOpenAIChatModelExecutorID,
-		Validate:       validateAzureOpenAIChatModel,
+		Validate:       withModelOptionChecks(validateAzureOpenAIChatModel),
 	}
 }
 
@@ -315,6 +315,7 @@ func executeAzureOpenAIChatModel(ctx context.Context, ir workflow.IRNode, _ work
 	options := mapValue(ir.Parameters[modelOptionsKey])
 	copyPresentOptions(descriptor, options, samplingOptionKeys)
 	copyPresentOptions(descriptor, options, []string{ModelOptionTimeout, ModelOptionMaxRetries})
+	copyWordOptions(descriptor, map[string]any{ModelOptionResponseFormat: options[ModelOptionResponseFormat]})
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 }
 

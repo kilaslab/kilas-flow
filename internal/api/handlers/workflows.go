@@ -1557,8 +1557,9 @@ func workflowVersionResource(version workflow.Version) WorkflowVersionResource {
 }
 
 func executionRequestResource(record execution.Record) ExecutionRequestResource {
+	workflowID, _ := sideOf(record.WorkflowID)
 	return ExecutionRequestResource{
-		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
+		ID: record.ID, WorkflowID: workflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
 		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft, Test: record.Test,

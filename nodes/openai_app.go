@@ -81,6 +81,16 @@ const (
 	maxAppToolsIterations = 100
 )
 
+// Where else a message's answer is written, for steps that read it where n8n's
+// node puts it. AppAnswerKey and the two shapes are what the importer writes.
+const (
+	AppAnswerKey     = "answerAs"
+	AppAnswerMessage = "message"
+	AppAnswerChoices = "choices"
+
+	appAnswerContent = "content"
+)
+
 // OpenAIAppMaxToolsIterations is the most model calls the OpenAI node's tool
 // loop makes in one run, whatever its Max Tool Calls Iterations option asks;
 // 0 asks for this bound. The n8n importer names it when it writes 0 for an n8n
@@ -250,9 +260,28 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 	if fullSurface {
 		parameters = append(parameters,
 			node.PropertyDefinition{
+				Key: AppAnswerKey, Label: "Also write the answer as", Kind: node.PropertyOptions, Default: appAnswerContent,
+				Options: []node.PropertyOption{
+					{Label: "Nothing else, only content", Value: appAnswerContent},
+					{Label: "message.content", Value: AppAnswerMessage},
+					{Label: "choices[0].message.content", Value: AppAnswerChoices},
+				},
+				Description: "The answer is always in content. Steps made in n8n read it as message.content, or under choices when Simplify Output was off, " +
+					"and with JSON output they read the parsed object there.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceText}},
+			},
+			node.PropertyDefinition{
 				Key: "text", Label: "Prompt", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Required: true,
 				Description: "What to ask about the image, or the picture to draw. Supports expressions.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceImage}},
+			},
+			node.PropertyDefinition{
+				Key: "imageUrls", Label: "Image URLs", Kind: node.PropertyString,
+				Description: "Addresses of pictures that the provider can open by itself, separated by commas. Left empty, the picture is read from the binary field below. Supports expressions.",
+				DisplayOptions: node.Visibility{
+					Show: []node.Condition{{Key: "resource", Values: []any{appResourceImage}}},
+					Hide: []node.Condition{{Key: "operation", Values: []any{appOperationGenerate}}},
+				},
 			},
 			node.PropertyDefinition{
 				Key: "binaryInput", Label: "Input binary field", Kind: node.PropertyString, Default: "data",
@@ -315,7 +344,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       validateAppModelNode(provider, fullSurface),
+		Validate:       withModelOptionChecks(validateAppModelNode(provider, fullSurface)),
 	}
 }
 
@@ -615,20 +644,27 @@ func (executor *AppModelExecutor) withTools(agent *AgentExecutor) *AppModelExecu
 	return executor
 }
 
+// defaultMediaTimeout is how long a media request may take when the node names
+// no timeout. OpenAI says that a picture can take two minutes, and nothing comes
+// before it is done.
+const defaultMediaTimeout = 5 * time.Minute
+
 // resolvedAppModel is one provider app node bound to a deployment: the adapter
 // to call through, the address it calls, and the settings the node's options
 // declared.
 type resolvedAppModel struct {
-	model       ai.ChatModel
-	name        string
-	baseURL     string
-	timeout     time.Duration
-	maxRetries  int
-	maxTokens   int
-	temperature *float64
-	topP        *float64
-	frequency   *float64
-	presence    *float64
+	model   ai.ChatModel
+	name    string
+	baseURL string
+	timeout time.Duration
+	// mediaTimeout is how long a picture, speech or a transcription may take.
+	mediaTimeout time.Duration
+	maxRetries   int
+	maxTokens    int
+	temperature  *float64
+	topP         *float64
+	frequency    *float64
+	presence     *float64
 }
 
 // Execute runs the node once per incoming item.
@@ -778,6 +814,10 @@ func (executor *AppModelExecutor) boundModel(ir workflow.IRNode, secret engine.C
 	if err != nil {
 		return resolvedAppModel{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	mediaTimeout := timeout
+	if numberValue(descriptor[ModelOptionTimeout]) <= 0 {
+		mediaTimeout = max(timeout, min(defaultMediaTimeout, executor.models.runTimeout()))
+	}
 	maxRetries := defaultModelMaxRetries
 	if value, present := options[ModelOptionMaxRetries]; present && value != nil {
 		maxRetries = positiveInt(numberValue(value))
@@ -797,16 +837,17 @@ func (executor *AppModelExecutor) boundModel(ir workflow.IRNode, secret engine.C
 	// completions endpoint does not want.
 	name = strings.TrimPrefix(name, executor.provider.modelPrefix)
 	return resolvedAppModel{
-		model:       model,
-		name:        name,
-		baseURL:     baseURL,
-		timeout:     timeout,
-		maxRetries:  maxRetries,
-		maxTokens:   positiveInt(numberValue(options[ModelOptionMaxTokens])),
-		temperature: presentNumber(options, ModelOptionTemperature),
-		topP:        presentNumber(options, ModelOptionTopP),
-		frequency:   presentNumber(options, ModelOptionFrequencyPenalty),
-		presence:    presentNumber(options, ModelOptionPresencePenalty),
+		model:        model,
+		name:         name,
+		baseURL:      baseURL,
+		timeout:      timeout,
+		mediaTimeout: mediaTimeout,
+		maxRetries:   maxRetries,
+		maxTokens:    positiveInt(numberValue(options[ModelOptionMaxTokens])),
+		temperature:  presentNumber(options, ModelOptionTemperature),
+		topP:         presentNumber(options, ModelOptionTopP),
+		frequency:    presentNumber(options, ModelOptionFrequencyPenalty),
+		presence:     presentNumber(options, ModelOptionPresencePenalty),
 	}, nil
 }
 
@@ -876,7 +917,34 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 	if err != nil {
 		return workflow.Item{}, err
 	}
-	return appCompletionItem(bound.name, response, jsonOutput), nil
+	return withAnswerAs(parameters, appCompletionItem(bound.name, response, jsonOutput)), nil
+}
+
+// withAnswerAs writes a message's answer a second time in the shape the node
+// asks for: the choice OpenAI answers with, whole or in its list. Its content is
+// the parsed object when the step asked for JSON.
+func withAnswerAs(parameters map[string]any, item workflow.Item) workflow.Item {
+	shape := textValue(parameters[AppAnswerKey], "")
+	if shape != AppAnswerMessage && shape != AppAnswerChoices {
+		return item
+	}
+	content := item.JSON["content"]
+	if parsed, isJSON := item.JSON["output"]; isJSON {
+		content = parsed
+	}
+	choice := map[string]any{
+		"index":         float64(0),
+		"message":       map[string]any{"role": item.JSON["role"], "content": content},
+		"finish_reason": item.JSON["finishReason"],
+	}
+	if shape == AppAnswerChoices {
+		item.JSON["choices"] = []any{choice}
+		return item
+	}
+	for key, value := range choice {
+		item.JSON[key] = value
+	}
+	return item
 }
 
 // connectedTools builds the tools wired to the node's tools port, once per
@@ -976,7 +1044,7 @@ func (executor *AppModelExecutor) messageWithTools(ctx context.Context, ir workf
 	if result.MaxIterationsReached {
 		item.JSON["maxToolsIterationsReached"] = true
 	}
-	return item, nil
+	return withAnswerAs(parameters, item), nil
 }
 
 // analyze runs the image resource's analyze operation: the item's picture and
@@ -985,6 +1053,22 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 	prompt := strings.TrimSpace(textValue(parameters["text"], ""))
 	if prompt == "" {
 		return workflow.Item{}, fmt.Errorf("node %q: the image prompt is empty", ir.Name)
+	}
+	analyzeRequest := func(images []string) ai.ModelRequest {
+		return ai.ModelRequest{
+			Model:       bound.name,
+			Messages:    []ai.Message{{Role: ai.RoleUser, Content: prompt, Images: images}},
+			Temperature: bound.temperature, TopP: bound.topP,
+			FrequencyPenalty: bound.frequency, PresencePenalty: bound.presence,
+			MaxTokens: bound.maxTokens, MaxRetries: bound.maxRetries, Timeout: bound.timeout,
+		}
+	}
+	if addresses := imageAddresses(textValue(parameters["imageUrls"], "")); len(addresses) > 0 {
+		response, err := executor.complete(ctx, ir, request, calls, bound, analyzeRequest(addresses))
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		return appCompletionItem(bound.name, response, false), nil
 	}
 	key := strings.TrimSpace(textValue(parameters["binaryInput"], "data"))
 	if key == "" {
@@ -1014,19 +1098,22 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB a vision request carries",
 			ir.Name, key, maxVisionBytes>>20)
 	}
-	response, err := executor.complete(held.KeepOnceSent(ctx, waitingPictures), ir, request, calls, bound, ai.ModelRequest{
-		Model: bound.name,
-		Messages: []ai.Message{{
-			Role: ai.RoleUser, Content: prompt, Images: []string{image},
-		}},
-		Temperature: bound.temperature, TopP: bound.topP,
-		FrequencyPenalty: bound.frequency, PresencePenalty: bound.presence,
-		MaxTokens: bound.maxTokens, MaxRetries: bound.maxRetries, Timeout: bound.timeout,
-	})
+	response, err := executor.complete(held.KeepOnceSent(ctx, waitingPictures), ir, request, calls, bound, analyzeRequest([]string{image}))
 	if err != nil {
 		return workflow.Item{}, err
 	}
 	return appCompletionItem(bound.name, response, false), nil
+}
+
+// imageAddresses reads a list of addresses written with commas between them.
+func imageAddresses(list string) []string {
+	var addresses []string
+	for _, address := range strings.Split(list, ",") {
+		if address = strings.TrimSpace(address); address != "" {
+			addresses = append(addresses, address)
+		}
+	}
+	return addresses
 }
 
 // complete performs one model call and publishes the same nested model events

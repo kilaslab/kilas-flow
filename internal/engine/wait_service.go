@@ -533,6 +533,10 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 	if err != nil {
 		return ExpiredResolution{}, err
 	}
+	if len(checkpoint) == 0 {
+		// It was settled since it was listed, and its run waits again.
+		return ExpiredResolution{}, repository.ErrWaitConsumed
+	}
 	wait.Checkpoint = checkpoint
 	if reenters(wait) {
 		// The node decides what no answer means; an agent tells its model.
@@ -542,6 +546,9 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 		output, err := timerResumeOutput(wait.Checkpoint)
 		if err == nil {
 			return ExpiredResolution{Requeue: true, ResumeOutput: output}, nil
+		}
+		if errors.Is(err, errInputLeftOut) {
+			return ExpiredResolution{}, repository.ErrWaitConsumed
 		}
 		// A checkpoint that cannot be read cannot be continued: fail
 		// the wait rather than re-queueing a run that would crash.
@@ -586,7 +593,7 @@ func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
 		return nil, err
 	}
 	if head.InputLeftOut {
-		return nil, errors.New("the wait's items were not read")
+		return nil, errInputLeftOut
 	}
 	items := head.Input["main"]
 	if items == nil {
@@ -594,6 +601,10 @@ func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
 	}
 	return json.Marshal(workflow.NodeOutput{items})
 }
+
+// errInputLeftOut is said of the short form of a checkpoint. In the database only a wait
+// whose run waits again has that.
+var errInputLeftOut = errors.New("the wait's items were not read")
 
 // passedThrough is the stored output of a wait whose node hands on what it was
 // given. An output with items is a list.
@@ -652,7 +663,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 		// the trace write moves a run that collides to the next free index.
 		return failedResume(Checkpoint{SuspendNode: wait.NodeID}, err)
 	}
-	if emptiedWhenOver(*wait, checkpoint) {
+	if trace.overTo, err = leftWhenOver(*wait, checkpoint); err == nil {
 		trace.over = wait.ID
 	}
 	ir, err := service.compile(record, document)
@@ -678,13 +689,16 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	return service.runner.Resume(ctx, ir, request, checkpoint, output)
 }
 
-// emptiedWhenOver reports whether the checkpoint of an answered wait can go once its
-// run waits again. Only that of a pause that serves no page: a form shows its next
-// page, and a question that it was answered, at the link of the wait before, from what
-// its checkpoint says. Its mode does not tell, as a form with a time limit is held as
-// a timer too.
-func emptiedWhenOver(wait repository.Wait, checkpoint Checkpoint) bool {
-	return (wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil) && len(checkpoint.Page) == 0
+// leftWhenOver is what stays of the checkpoint of an answered wait once its run waits
+// again: nothing of a pause that serves no page, and what it says about the wait of any
+// other. A form shows its next page, and a question that it was answered, at the link of
+// the wait before. Its mode does not tell, as a form with a time limit is held as a timer
+// too.
+func leftWhenOver(wait repository.Wait, checkpoint Checkpoint) ([]byte, error) {
+	if (wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil) && len(checkpoint.Page) == 0 {
+		return nil, nil
+	}
+	return overCheckpoint(checkpoint)
 }
 
 // adaptStoredResumeOutput fits one stored resume output to its node's port
@@ -733,6 +747,7 @@ func adaptStoredResumeOutput(ir workflow.IR, checkpoint Checkpoint, raw json.Raw
 // parts of it. What a node may need belongs here, so that no path can miss it.
 func (service *Service) newRequest(record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) Request {
 	staging := document.Staging
+	fromStaging := staging != nil || record.FromStaging
 	if staging != nil {
 		// A workflow that calls itself is the same one on both sides.
 		stack = append([]string(nil), stack...)
@@ -742,7 +757,8 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 	}
 	request := Request{
 		Execution: ExecutionContext{
-			ID: record.ID, Mode: string(record.Trigger), Test: record.Test || staging != nil, Staging: staging,
+			ID: record.ID, Mode: string(record.Trigger), Test: record.Test || staging != nil,
+			Staging: staging, FromStaging: fromStaging,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
 			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
 			ActorKind: record.ActorKind, ActorID: record.ActorID,
@@ -755,7 +771,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		StaticData:  service.staticDataFor(record),
 		Dedupe:      service.dedupe,
 		CustomData:  service.customData,
-		SendEvents:  service.sendEventsFor(record.TenantID, staging != nil),
+		SendEvents:  service.sendEventsFor(record.TenantID, fromStaging),
 		Workspace:   service.workspaceFor(record),
 		Env:         service.environment,
 		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}, staging: staging},
@@ -961,7 +977,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 			Checkpoint: suspended.Checkpoint,
 			RunCount:   seqBase + len(result.NodeRuns),
 			ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
-			EmptyWait: trace.over, StaticData: service.changedStaticData(record, result.StaticData),
+			EmptyWait: trace.over, EmptyTo: trace.overTo, StaticData: service.changedStaticData(record, result.StaticData),
 		})
 		return err
 	})
@@ -990,6 +1006,37 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 		NodeID: wait.NodeID, Type: EventExecutionWaiting, Status: execution.StatusWaiting, Data: data,
 	})
 	return true, nil
+}
+
+// cancelledBeforeItWaits ends a run that was cancelled at the moment it was to wait: too
+// late for its context to stop a step, and nobody else would end it before its lease ran
+// out. The step that was to wait is where it stopped, as for one cancelled while it waits.
+func (service *Service) cancelledBeforeItWaits(ctx context.Context, tenant repository.TenantScope, record execution.Record, document *workflow.Document, suspended *SuspendError, sequence int) error {
+	checkpoint, err := unmarshalCheckpoint(suspended.Checkpoint)
+	if err != nil {
+		checkpoint = Checkpoint{SuspendNode: suspended.NodeID}
+	}
+	stopped, _ := failedResume(checkpoint, context.Canceled)
+	nodeTypes := make(map[string]string, len(document.Nodes))
+	for _, node := range document.Nodes {
+		nodeTypes[node.ID] = node.Type
+	}
+	for _, run := range stopped.NodeRuns {
+		if err := service.persistTraceRow(ctx, tenant, record, nodeTypes, run, sequence); err != nil {
+			return err
+		}
+		service.publishTraceEvent(record, run, sequence)
+	}
+	now := time.Now().UTC()
+	record.Status, record.FinishedAt = execution.StatusCancelled, &now
+	record.Error = structuredError("execution.cancelled", context.Canceled)
+	updated, err := service.storeEnd(ctx, tenant, record)
+	if err != nil {
+		return err
+	}
+	service.settled(ctx, updated, document.Name, updated.Error)
+	service.applySaving(ctx, updated, document)
+	return nil
 }
 
 // persistTraceRow writes one node-run row of a suspended segment. It mirrors

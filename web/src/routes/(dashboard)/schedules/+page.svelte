@@ -167,6 +167,15 @@
 		return () => clearTimeout(timer);
 	});
 
+	// What most schedules are, for a reader who does not write cron.
+	const PRESETS = [
+		{ cron: '0 * * * *', label: m.schedules_preset_hourly },
+		{ cron: '0 9 * * *', label: m.schedules_preset_daily },
+		{ cron: '0 9 * * 1-5', label: m.schedules_preset_weekdays },
+		{ cron: '0 9 * * 1', label: m.schedules_preset_weekly },
+		{ cron: '0 9 1 * *', label: m.schedules_preset_monthly }
+	];
+
 	/** A pasted `TZ=Area/City ` prefix moves to the zone picker, so the zone is only ever in one place. */
 	function onCronInput() {
 		errors.clear('cron');
@@ -335,6 +344,7 @@
 							<p class="truncate text-sm font-medium" title={workflowName(schedule)}>{workflowName(schedule)}</p>
 							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}`}>
 								<code class="font-mono">{expression.fields}</code> {expression.zone}
+								{#if schedule.everyWeeks}{m.schedules_row_weeks({ count: schedule.everyWeeks })}{/if}
 								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
 							</p>
 							{#if triggerOwned(schedule)}
@@ -410,6 +420,16 @@
 				</div>
 				<div class="grid gap-2">
 					<label for="schedule-cron" class="text-sm font-medium">{m.schedules_field_cron()}</label>
+					<div role="group" aria-label={m.schedules_presets()} class="flex flex-wrap gap-1" data-testid="schedule-presets">
+						{#each PRESETS as preset (preset.cron)}
+							<button
+								type="button"
+								class="rounded-full border px-2 py-1 text-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 {cron.trim() === preset.cron ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border text-muted-foreground'}"
+								aria-pressed={cron.trim() === preset.cron}
+								onclick={() => { cron = preset.cron; errors.clear('cron'); }}
+							>{preset.label()}</button>
+						{/each}
+					</div>
 					<Input
 						id="schedule-cron"
 						bind:value={cron}

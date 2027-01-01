@@ -153,7 +153,7 @@ func executeCompression(ctx context.Context, ir workflow.IRNode, input workflow.
 		}
 		built, err := compressItem(ctx, parameters, item, request.Binaries)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		out = append(out, built)
 	}
@@ -392,6 +392,9 @@ func zipEntries(memory *stepMemory, file compressionInput, most int, room int64)
 		}
 		if len(entries) == most {
 			return nil, fmt.Errorf("the archive holds more than %d files", compressionMaxEntries)
+		}
+		if entry.Flags&1 != 0 {
+			return nil, fmt.Errorf("%s in %s is protected with a password, and this step can't open such files", entry.Name, file.name)
 		}
 		if entry.UncompressedSize64 > compressionMaxFile {
 			return nil, fmt.Errorf("%s unpacks to more than %d bytes", entry.Name, compressionMaxFile)

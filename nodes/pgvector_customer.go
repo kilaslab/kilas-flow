@@ -118,6 +118,7 @@ func vectorStorePGVectorNode() node.Definition {
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 			},
 			useRerankerProperty("Top K"),
+			vectorResultsProperty(),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "Search text used with an embeddings sub-node in Get many mode.",
@@ -146,6 +147,12 @@ func validateVectorStorePGVector(n workflow.Node) error {
 			if err := validateSQLIdentifier(textValue(raw, ""), key); err != nil {
 				return err
 			}
+		}
+	}
+	// Only a mode that retrieves reads Top K.
+	if mode := vectorStoreModeOf(n.Parameters); mode == VectorModeGetMany || mode == VectorModeRetrieveAsTool {
+		if _, err := vectorStoreTopK(n.Parameters["topK"]); err != nil {
+			return err
 		}
 	}
 	// An expression arrives as a marker object and is checked when it runs.
@@ -265,9 +272,9 @@ func (executor *VectorStorePGVectorExecutor) emitTool(ir workflow.IRNode, cfg pg
 	if description == "" {
 		description = "Retrieve relevant documents from the customer PostgreSQL vector table."
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if topK <= 0 {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	descriptor := executor.sourceFields(ir, cfg, input)
 	if err := withStoreReranker(ir, input, descriptor); err != nil {
@@ -356,11 +363,16 @@ func (executor *VectorStorePGVectorExecutor) search(ctx context.Context, ir work
 	if err != nil {
 		return nil, err
 	}
+	// Read before the query is embedded, which costs a model call.
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 	if err != nil {
 		return nil, err
 	}
-	tool := cfg.searchTool(int(numberValue(ir.Parameters["topK"])), request, executor.guard)
+	tool := cfg.searchTool(topK, request, executor.guard)
 	matches, err := queryCustomerPGVector(ctx, tool, vector)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)

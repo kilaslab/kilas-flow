@@ -224,7 +224,7 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
-	case path == "/workflows/import":
+	case path == "/workflows/import", path == "/workflows/import-all":
 		// Importing creates a *new* workflow, which is outside any session's
 		// single-workflow authority and outside a scoped key's list (§3.2).
 		return http.StatusForbidden, subject.Denial("cannot import workflows")
@@ -327,13 +327,17 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// with what reads a workflow, and changes it with what switches one
 			// on; the handler holds it to the workflows it made, and keeps
 			// production's own credentials and data from it.
-			if subject.Kind() != kindKey || bound != "" {
+			if subject.Kind() != kindKey {
 				return http.StatusForbidden, subject.Denial("cannot use staging")
+			}
+			if bound != "" {
+				return http.StatusForbidden, subject.Denial("cannot use staging: a person does it in the editor, or a key for the whole workspace")
 			}
 			if r.Method == http.MethodGet {
 				return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 			}
-			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot use staging")
+			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot use staging: a person does it in the editor, a key for the whole workspace, "+
+				"or a key with workflow:activate for the workflows it made itself")
 		case strings.HasSuffix(action, "publish"):
 			// Publishing a revision is activation by another name: it pins the
 			// revision production traffic runs. A scoped key is refused it the
@@ -652,7 +656,7 @@ func workspacePermits(subject subject, r *http.Request, path string) (int, strin
 		}
 		return http.StatusForbidden, subject.Denial(outside)
 
-	case path == "/workflows/import":
+	case path == "/workflows/import", path == "/workflows/import-all":
 		// A paste of another product's JSON carries its own credentials and
 		// sub-workflow references, which nothing at mint checked; a create
 		// carries a document held to the session's confinement instead.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -36,7 +37,10 @@ type ImportedWorkflowResource struct {
 // WebhookRouteResource is one trigger's public address.
 type WebhookRouteResource struct {
 	NodeID string `json:"nodeId"`
-	Method string `json:"method"`
+	// NodeName is set in the answer to an import, which doesn't carry every
+	// document it saved.
+	NodeName string `json:"nodeName,omitempty" doc:"The trigger's name, in the answer to an import"`
+	Method   string `json:"method"`
 	// Path is what the source workflow called this endpoint, kept as a label
 	// so the author can recognise it.
 	Path string `json:"path"`
@@ -111,6 +115,35 @@ type Interop struct {
 	// the target node actually declares. n8n names an endpoint by kind and
 	// index; only the registry knows what that means here.
 	catalog workflow.Catalog
+	// credentials names what this workspace has, for an export that is moved as
+	// a whole. importMemory is Datastores.importMemory.
+	credentials  repository.CredentialRepository
+	tables       importTables
+	importMemory int64
+	api          huma.API
+}
+
+// WithCredentials lets an import of several workflows attach the workspace's
+// credentials.
+func (handler *Interop) WithCredentials(store repository.CredentialRepository) *Interop {
+	handler.credentials = store
+	return handler
+}
+
+// WithDatastores lets an import of several workflows use the workspace's data
+// tables.
+func (handler *Interop) WithDatastores(engine *datastore.Engine) *Interop {
+	if engine != nil {
+		handler.tables = engine
+	}
+	return handler
+}
+
+// WithImportMemory bounds the memory of the files being imported, together with
+// those of data tables.
+func (handler *Interop) WithImportMemory(bytes int64) *Interop {
+	handler.importMemory = bytes
+	return handler
 }
 
 // WithEndpointAddress names the API host in the endpoint addresses this
@@ -188,6 +221,8 @@ type workflowDiagnosticsOutput struct {
 
 // Register wires import, export and the stored import report.
 func (handler *Interop) Register(api huma.API) {
+	handler.api = api
+	handler.registerImportAll(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "import-workflow", Method: http.MethodPost, Path: "/workflows/import",
 		DefaultStatus: http.StatusCreated,
@@ -239,6 +274,10 @@ func (handler *Interop) Import(ctx context.Context, input *importWorkflowInput) 
 	if err != nil {
 		// A malformed file is the caller's problem and its message names the
 		// exact reason, so it is passed through rather than flattened.
+		if strings.HasPrefix(strings.TrimSpace(string(input.Body.Workflow)), "[") {
+			return nil, huma.Error422UnprocessableEntity("this is a list of workflows, and this import takes one: " +
+				"send the list to POST /workflows/import-all (kilasflow workflow import-all), which also connects the calls between them")
+		}
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	if name := input.Body.Name; name != "" {
@@ -250,15 +289,31 @@ func (handler *Interop) Import(ctx context.Context, input *importWorkflowInput) 
 		unsupported = []n8n.ImportIssue{}
 	}
 
+	stored, webhooks, err := handler.saveImported(ctx, input.SkillsUsed, result.Document, unsupported)
+	if err != nil {
+		return nil, err
+	}
+
+	return &importWorkflowOutput{
+		Status: http.StatusCreated, Location: "/api/v1/workflows/" + stored.ID,
+		Body: ImportedWorkflowResource{
+			Workflow: workflowResource(ctx, stored), Unsupported: unsupported, Webhooks: webhooks,
+		},
+	}, nil
+}
+
+// saveImported saves a translated workflow as a draft with its report, and
+// answers the addresses its triggers were given.
+func (handler *Interop) saveImported(ctx context.Context, skills string, document workflow.Document, issues []n8n.ImportIssue) (workflow.StoredWorkflow, []WebhookRouteResource, error) {
 	// The report is stored with the revision, not only returned. The response
 	// is read once and then discarded with the dialog, and the nodes an import
 	// left blocked, lossy or dropped have to still be nameable when somebody
 	// opens the workflow tomorrow (BUG-f9frth).
 	report, err := json.Marshal(importDiagnostics{
-		Source: "n8n", ImportedAt: time.Now().UTC(), Issues: unsupported,
+		Source: "n8n", ImportedAt: time.Now().UTC(), Issues: issues,
 	})
 	if err != nil {
-		return nil, serverProblem(ctx, "could not encode the import report", err)
+		return workflow.StoredWorkflow{}, nil, serverProblem(ctx, "could not encode the import report", err)
 	}
 
 	// Saved through the ordinary draft path — the same validation, the same
@@ -268,32 +323,33 @@ func (handler *Interop) Import(ctx context.Context, input *importWorkflowInput) 
 		// Answering 201 with a report that nothing kept would reproduce exactly
 		// the bug this route exists to fix, so a store that cannot hold one is
 		// named rather than quietly degraded.
-		return nil, huma.Error503ServiceUnavailable("workflow storage cannot record import diagnostics")
+		return workflow.StoredWorkflow{}, nil, huma.Error503ServiceUnavailable("workflow storage cannot record import diagnostics")
 	}
-	stored, err := store.SaveDraftWithDiagnostics(audited(ctx, input.SkillsUsed), handler.tenants.Resolve(ctx), result.Document, report)
+	tenant := handler.tenants.Resolve(ctx)
+	stored, err := store.SaveDraftWithDiagnostics(audited(ctx, skills), tenant, document, report)
 	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
+		return workflow.StoredWorkflow{}, nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 
 	webhooks := []WebhookRouteResource{}
 	if router, ok := handler.workflows.(repository.WebhookRouteMinter); ok {
-		tenant := handler.tenants.Resolve(ctx)
 		routes, err := router.EnsureWebhookRoutes(ctx, tenant, stored.ID, stored.LatestVersion.Document)
 		if err != nil {
-			return nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
+			return stored, nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
 		}
 		webhooks, err = webhookRouteResources(ctx, handler.workflows, handler.address, tenant, routes)
 		if err != nil {
-			return nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
+			return stored, nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
+		}
+		for index := range webhooks {
+			for _, node := range document.Nodes {
+				if node.ID == webhooks[index].NodeID {
+					webhooks[index].NodeName = node.Name
+				}
+			}
 		}
 	}
-
-	return &importWorkflowOutput{
-		Status: http.StatusCreated, Location: "/api/v1/workflows/" + stored.ID,
-		Body: ImportedWorkflowResource{
-			Workflow: workflowResource(ctx, stored), Unsupported: unsupported, Webhooks: webhooks,
-		},
-	}, nil
+	return stored, webhooks, nil
 }
 
 // ConvertFragment translates pasted n8n JSON without saving anything.

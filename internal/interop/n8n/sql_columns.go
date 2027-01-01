@@ -3,10 +3,12 @@ package n8n
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -315,9 +317,35 @@ func sqlVersionOneOptions(node Node, operation string, parameters map[string]any
 	return options, issues
 }
 
+// sqlQueryText is the query as the node runs it. From version 2 n8n resolves
+// the {{ }} in a query that has no expression marker too, which here would go to
+// the database as they stand.
+func sqlQueryText(node Node) any {
+	query := constantOrMarker(node.Parameters["query"])
+	text, fixed := query.(string)
+	if !fixed || node.TypeVersion < 2 {
+		return query
+	}
+	bodies, err := expression.Bodies(text)
+	if err != nil || !slices.ContainsFunc(bodies, func(body string) bool { return strings.Contains(body, "$") }) {
+		return query
+	}
+	return expressionValue(text)
+}
+
 // sqlQueryIssue is about SQL built by an expression, which the node refuses to
 // activate with: said here, the report names it before anything is run.
 func sqlQueryIssue(node Node, query any) []Unsupported {
+	if text, fixed := query.(string); fixed {
+		dialect := sqlguard.Postgres
+		if strings.Contains(strings.ToLower(node.Type), "mysql") {
+			dialect = sqlguard.MySQL
+		}
+		if err := sqlguard.Check(dialect, text); strings.TrimSpace(text) != "" && err != nil {
+			return []Unsupported{{Severity: SeverityBlocking, Field: "query", Reason: "the node does not run this query: " + strings.TrimPrefix(err.Error(), sqlguard.ErrRefused.Error()+": ")}}
+		}
+		return nil
+	}
 	if !expression.IsExpression(query) || strings.HasSuffix(node.Type, "Tool") {
 		// A tool that builds its SQL is named by postgresToolToKilas.
 		return nil
@@ -510,4 +538,30 @@ func writtenTransactionToN8N(node workflow.Node, parameters map[string]any) (map
 		Reason: "the statements of this transaction bind values, each its own, and n8n binds one list to the whole query; number the " +
 			"placeholders through and enter the values under Query Parameters in n8n before running it",
 	}}
+}
+
+// isListLiteral is whether an expression is one list as JavaScript writes it,
+// [a, b], and not a list that something is taken from or done with, [a, b][0].
+func isListLiteral(body string) bool {
+	if !strings.HasPrefix(body, "[") {
+		return false
+	}
+	depth, quote := 0, rune(0)
+	for index, character := range body {
+		switch {
+		case quote != 0:
+			if character == quote && body[index-1] != '\\' {
+				quote = 0
+			}
+		case strings.ContainsRune("\"'`", character):
+			quote = character
+		case strings.ContainsRune("[({", character):
+			depth++
+		case strings.ContainsRune("])}", character):
+			if depth--; depth == 0 {
+				return index == len(body)-1
+			}
+		}
+	}
+	return false
 }

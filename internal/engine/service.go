@@ -319,6 +319,8 @@ type Service struct {
 	hurry        chan struct{}
 	// shortage is set while a run waits in the queue for memory.
 	shortage shortage
+	// awaited are the queued runs that a request to this process waits for.
+	awaited awaitedRuns
 	// turnedAway has the runs that found no memory once they had begun.
 	turnedAway turnedAway
 	// settling has a place for each timer that settles its wait right now.
@@ -548,11 +550,15 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		if err := service.places.acquireWorkers(claimCtx, what); err != nil {
 			return false, err
 		}
-		if what == smallRuns {
+		switch what {
+		case smallRuns:
 			// Which those are may have changed while it waited.
 			of = service.smallRuns()
+		case othersRun:
+			of = service.shortage.claimOf()
+			of.NotFor = service.places.tenantsAtWork()
 		}
-		place = service.places.placeOf(workersPlace, "")
+		place = service.places.workerPlace(what)
 		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which
@@ -568,17 +574,20 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	claim := service.executions.ClaimNext
-	if of := service.smallFirst(of); !of.Any() {
+	of, over := service.sooner(of)
+	if !of.Any() {
 		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
 			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
 		}
 	}
 	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
+	over(record.TenantID, record.ID)
 	if err != nil || !claimed {
 		return claimed, err
 	}
 	if place != nil {
-		place.workflow, place.text, place.document = record.WorkflowID, len(record.Input)+int(record.InputLeftOut), &document
+		place.claimed(record.TenantID, record.WorkflowID)
+		place.text, place.document = len(record.Input)+int(record.InputLeftOut), &document
 		place.standIn = service.standIn
 	}
 	defer func() {
@@ -811,6 +820,9 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	var suspended *SuspendError
 	if runErr != nil && errors.As(runErr, &suspended) {
 		parked, err := service.suspend(persistCtx, tenant, record, document, result, suspended, seqBase, resume, trace)
+		if errors.Is(err, repository.ErrRunCancelled) {
+			return true, service.cancelledBeforeItWaits(persistCtx, tenant, record, &document, suspended, seqBase+len(result.NodeRuns)+1)
+		}
 		if err != nil {
 			// An invalid suspension (no mode, no deadline, no checkpoint)
 			// fails the run like any other error rather than parking an
@@ -1339,9 +1351,10 @@ type traceWriter struct {
 	// acted is set once the run did something that must not happen twice. It is nil
 	// where a run does not start again (see startsAgain).
 	acted *atomic.Bool
-	// over is the wait this part of the run went on from, when its checkpoint can go
-	// once the run waits again (see emptiedWhenOver).
-	over uint
+	// over is the wait this part of the run went on from, and overTo what is left of its
+	// checkpoint once the run waits again (see leftWhenOver).
+	over   uint
+	overTo []byte
 }
 
 // traceStep is one thing handed over: an event to announce, such as a node
@@ -1705,7 +1718,12 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 			service.workers.Add(1)
 			go func() {
 				defer service.workers.Done()
-				service.smallWorker(claimCtx, runCtx)
+				service.extraWorker(claimCtx, runCtx, "small", smallRuns)
+			}()
+			service.workers.Add(1)
+			go func() {
+				defer service.workers.Done()
+				service.extraWorker(claimCtx, runCtx, "others", othersRun)
 			}()
 		}
 		if service.memory != nil {
@@ -1962,17 +1980,21 @@ func (service *Service) logIteration(claimCtx context.Context, workerID string, 
 	}
 }
 
-// smallWorker is a worker beside the others, for the time in which large runs wait for
-// memory. The others get none of the places that those left, and may all be busy with
-// such a run, so a small one in the queue would wait as long as they do. This one
-// begins on such a place, one run at a time.
+// extraWorker is a worker beside the others, which begins one run at a time where they
+// can't.
 //
-// It does not keep large runs from their turn: it begins only where they could not, and
-// when a small run gives its place back, the other workers are asked first.
-func (service *Service) smallWorker(claimCtx, runCtx context.Context) {
-	workerID := service.workerID + "-small"
+// One is for smallRuns, for the time in which large runs wait for memory. The others get
+// none of the places that those left, and may all be busy with such a run, so a small
+// one in the queue would wait as long as they do. This one begins on such a place. It does not keep large runs from their turn: it begins only
+// where they could not, and when a small run gives its place back, the other workers are
+// asked first.
+//
+// The other is for othersRun, for the time in which long runs of some tenants have all
+// places.
+func (service *Service) extraWorker(claimCtx, runCtx context.Context, name, what string) {
+	workerID := service.workerID + "-" + name
 	for claimCtx.Err() == nil {
-		worked, err := service.runOnce(claimCtx, runCtx, workerID, smallRuns, repository.ClaimOf{})
+		worked, err := service.runOnce(claimCtx, runCtx, workerID, what, repository.ClaimOf{})
 		service.logIteration(claimCtx, workerID, worked, err)
 		if worked {
 			continue
@@ -2604,7 +2626,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 	defer account.Close()
 	invoked, err := service.invokeWorkflow(runmemory.With(ctx, account), ExecutionContext{
 		ID: record.ID, Mode: string(record.Trigger), Test: record.Test, TenantID: record.TenantID,
-		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID},
+		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID}, FromStaging: record.FromStaging,
 	}, WorkflowCall{WorkflowID: target, Items: []workflow.Item{item}}, service.errorTriggerSelector, true)
 	// The failed execution names what its failure started — the run, or why
 	// there is none — where its page shows the error. The child's parent link
@@ -2796,7 +2818,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
 			Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
 			LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
-			Test: parent.Test,
+			Test: parent.Test, FromStaging: parent.FromStaging,
 		})
 		return err
 	})
@@ -2907,7 +2929,7 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 		_, err := service.queueOwn(executionID, func() (execution.Record, error) {
 			record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
 				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
-				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, FromStaging: parent.FromStaging, Queued: true,
 			})
 			return record, err
 		})
@@ -3169,7 +3191,7 @@ const ExecutionTimeoutSetting = "executionTimeout"
 func (service *Service) runBudget(ctx context.Context, document workflow.Document) (context.Context, context.CancelFunc) {
 	seconds, found := settingNumber(document.Settings[ExecutionTimeoutSetting])
 	if !found || seconds == 0 {
-		return withBudget(ctx, service.defaultTimeout)
+		return withBudget(withRunLimit(ctx, runLimit{most: service.defaultTimeout, byDefault: true}), service.defaultTimeout)
 	}
 	if seconds < 0 {
 		// No timeout at all, which is what n8n's default install runs with.
@@ -3178,10 +3200,11 @@ func (service *Service) runBudget(ctx context.Context, document workflow.Documen
 		return context.WithCancel(ctx)
 	}
 	budget := time.Duration(seconds * float64(time.Second))
+	capped := false
 	if service.maxTimeout > 0 && budget > service.maxTimeout {
-		budget = service.maxTimeout
+		budget, capped = service.maxTimeout, true
 	}
-	return withBudget(ctx, budget)
+	return withBudget(withRunLimit(ctx, runLimit{most: budget, capped: capped}), budget)
 }
 
 // staticDataFor is an execution's handle on its workflow's static data,

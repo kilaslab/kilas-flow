@@ -134,6 +134,8 @@ func TestTypesDescribeTheirFieldsForAGenericEditor(t *testing.T) {
 		"jwtAuth": {
 			"keyType": credentials.FieldKindOptions, "algorithm": credentials.FieldKindOptions,
 			"publicKey": credentials.FieldKindMultiline, "secret": credentials.FieldKindString,
+			// A one-line field would drop the line breaks of the PEM key pasted in it.
+			"privateKey": credentials.FieldKindMultiline,
 		},
 		"postgres": {"port": credentials.FieldKindNumber, "sslMode": credentials.FieldKindOptions, "host": credentials.FieldKindString},
 		"mysql":    {"port": credentials.FieldKindNumber, "tls": credentials.FieldKindOptions},

@@ -13,3 +13,11 @@ import "net/url"
 func PathSegment(value string) string {
 	return url.PathEscape(value)
 }
+
+// IsDotSegment reports whether a value is "." or "..", which no escaping makes
+// a name: a server, or a proxy in front of it, resolves the two to the path
+// above, written out as %2E%2E too. A request with one in place of an ID goes to
+// another endpoint than the one it was written for, so the caller refuses it.
+func IsDotSegment(value string) bool {
+	return value == "." || value == ".."
+}

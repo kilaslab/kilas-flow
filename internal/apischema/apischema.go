@@ -27,6 +27,7 @@ import (
 	"net/url"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -471,7 +472,54 @@ func compile(document map[string]any, at string, depth int, nodes *int) (*Schema
 			return nil, refuse("required", "%q is required but additionalProperties is false and it is not among properties", name)
 		}
 	}
+	if keyword, reason := schema.unsatisfiable(); keyword != "" {
+		return nil, refuse(keyword, "%s", reason)
+	}
 	return schema, nil
+}
+
+// unsatisfiable names a keyword that, with the schema's others, no value can
+// meet, and says why. An endpoint with such a schema would refuse every
+// request.
+func (schema *Schema) unsatisfiable() (keyword, reason string) {
+	for _, pair := range []struct {
+		low, high   string
+		least, most *int
+	}{
+		{"minLength", "maxLength", schema.minLength, schema.maxLength},
+		{"minItems", "maxItems", schema.minItems, schema.maxItems},
+		{"minProperties", "maxProperties", schema.minProps, schema.maxProps},
+	} {
+		if pair.least != nil && pair.most != nil && *pair.least > *pair.most {
+			return pair.low, fmt.Sprintf("%d is above %s %d, so nothing can match", *pair.least, pair.high, *pair.most)
+		}
+	}
+	type bound struct {
+		keyword string
+		value   *float64
+		open    bool
+	}
+	for _, floor := range []bound{{"minimum", schema.minimum, false}, {"exclusiveMinimum", schema.exclusiveMin, true}} {
+		for _, roof := range []bound{{"maximum", schema.maximum, false}, {"exclusiveMaximum", schema.exclusiveMax, true}} {
+			if floor.value == nil || roof.value == nil {
+				continue
+			}
+			if *floor.value > *roof.value || (floor.open || roof.open) && *floor.value == *roof.value {
+				return floor.keyword, fmt.Sprintf("%s and %s %s leave no number between them",
+					formatNumber(*floor.value), roof.keyword, formatNumber(*roof.value))
+			}
+		}
+	}
+	if len(schema.types) == 0 {
+		return "", ""
+	}
+	if schema.enum != nil && !slices.ContainsFunc(schema.enum, schema.typeMatches) {
+		return "enum", "holds no value the type accepts"
+	}
+	if schema.hasConst && !schema.typeMatches(schema.constValue) {
+		return "const", "is not a value the type accepts"
+	}
+	return "", ""
 }
 
 func wholeNumber(value any) (int, bool) {

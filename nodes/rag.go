@@ -2,14 +2,18 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -38,12 +42,26 @@ const (
 	DefaultTextSplitterOverlap = 200
 )
 
+// What a data loader reads. Where its files are is under n8n's names, and the
+// source is not: an import from before this setting still holds n8n's
+// dataType for files, and reads the Text that was written in its place.
+const (
+	LoaderSourceKey       = "source"
+	loaderReadsText       = "text"
+	LoaderReadsFiles      = "files"
+	loaderFileModeKey     = "binaryMode"
+	loaderEveryFile       = "allInputData"
+	loaderOneFile         = "specificField"
+	loaderFilePropertyKey = "binaryDataKey"
+)
+
 func documentLoaderNode() node.Definition {
+	readsText := []node.VisibilityCondition{{Key: LoaderSourceKey, Equals: loaderReadsText}}
 	return node.Definition{
 		Type:        DocumentLoaderNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Default Data Loader",
-		Description: "Turns incoming JSON or extracted text into documents for a Vector Store. Connect a Text Splitter to chunk them.",
+		Description: "Turns the text or the files of incoming items into documents for a Vector Store. Connect a Text Splitter to chunk them.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:layers"},
@@ -55,12 +73,35 @@ func documentLoaderNode() node.Definition {
 		Outputs: []workflow.Port{{Name: "document", Kind: workflow.ConnectionDocument}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "text", Label: "Text", Kind: node.PropertyString,
+				Key: LoaderSourceKey, Label: "Type of data", Kind: node.PropertyOptions, Default: loaderReadsText,
+				Options: []node.PropertyOption{
+					{Label: "Text", Value: loaderReadsText},
+					{Label: "Files", Value: LoaderReadsFiles},
+				},
+				Description: "Files reads the text of a PDF, a plain text, CSV, Markdown, HTML, XML or JSON file that an item carries.",
+			},
+			{
+				Key: loaderFileModeKey, Label: "Files to read", Kind: node.PropertyOptions, Default: loaderEveryFile,
+				Options: []node.PropertyOption{
+					{Label: "Every file of the item", Value: loaderEveryFile},
+					{Label: "One binary property", Value: loaderOneFile},
+				},
+				VisibleWhen: []node.VisibilityCondition{{Key: LoaderSourceKey, Equals: LoaderReadsFiles}},
+			},
+			{
+				Key: loaderFilePropertyKey, Label: "Binary property", Kind: node.PropertyString, Default: DefaultSummaryBinaryKey,
+				Description: "The binary property that holds the file.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: LoaderSourceKey, Equals: LoaderReadsFiles}, {Key: loaderFileModeKey, Equals: loaderOneFile},
+				},
+			},
+			{
+				Key: "text", Label: "Text", Kind: node.PropertyString, VisibleWhen: readsText,
 				TypeOptions: &node.TypeOptions{Rows: 3},
 				Description: "The document text for each item, such as {{ $json.body.text }}. An object or a list is written as JSON. Left empty, the text comes from Text field.",
 			},
 			{
-				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text",
+				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text", VisibleWhen: readsText,
 				Description: "JSON field holding the document text. Also accepts pageContent and content.",
 			},
 			{
@@ -107,24 +148,9 @@ func textSplitterNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     TextSplitterExecutorID,
-		Validate:       validateTextSplitter,
+		Validate:       validateSplitterSizes,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Text Splitters"}}},
 	}
-}
-
-func validateTextSplitter(n workflow.Node) error {
-	size := int(numberValue(n.Parameters["chunkSize"]))
-	if _, present := n.Parameters["chunkSize"]; present && n.Parameters["chunkSize"] != nil && size <= 0 {
-		return fmt.Errorf("chunkSize must be a positive number")
-	}
-	overlap := int(numberValue(n.Parameters["chunkOverlap"]))
-	if overlap < 0 {
-		return fmt.Errorf("chunkOverlap cannot be negative")
-	}
-	if size > 0 && overlap >= size {
-		return fmt.Errorf("chunkOverlap must be smaller than chunkSize")
-	}
-	return nil
 }
 
 func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -145,7 +171,13 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 	// Only these two are evaluated: an imported node also keeps n8n options
 	// that nothing here reads, and one of those must not fail the run.
 	perItem := map[string]any{}
-	writtenText := !blankTemplate(ir.Parameters["text"])
+	readsFiles := textValue(ir.Parameters[LoaderSourceKey], loaderReadsText) == LoaderReadsFiles
+	if readsFiles && textValue(ir.Parameters[loaderFileModeKey], loaderEveryFile) == loaderOneFile {
+		perItem[loaderFilePropertyKey] = ir.Parameters[loaderFilePropertyKey]
+	}
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	writtenText := !readsFiles && !blankTemplate(ir.Parameters["text"])
 	if writtenText {
 		perItem["text"] = ir.Parameters["text"]
 	}
@@ -157,45 +189,86 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		if len(perItem) > 0 {
 			var err error
 			if resolved, err = expression.Resolve(perItem, expressionContext(item, input, request, index)); err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		}
 		var text string
-		if writtenText {
+		var texts []string
+		if readsFiles {
+			var err error
+			if texts, err = loaderFileTexts(ctx, &files, request, item, resolved); err != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
+			}
+		} else if writtenText {
 			var err error
 			if text, err = loaderText(resolved["text"]); err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			if text == "" {
-				return nil, fmt.Errorf("node %q: item %d carries no text: Text is empty for it", ir.Name, index+1)
+				return nil, fmt.Errorf("node %q: item %d carries no text: Text is empty for it", ir.Name, request.ItemOffset+index+1)
 			}
 		} else if text = documentText(item.JSON, textField); strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("node %q: item %d carries no text in %q, pageContent, content or data", ir.Name, index+1, textField)
+			return nil, fmt.Errorf("node %q: item %d carries no text in %q, pageContent, content or data", ir.Name, request.ItemOffset+index+1, textField)
 		}
 		metadata, err := vectorObject(item.JSON[metadataField])
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d carries metadata that is not a JSON object", ir.Name, index+1)
+			return nil, fmt.Errorf("node %q: item %d carries metadata that is not a JSON object", ir.Name, request.ItemOffset+index+1)
 		}
 		if metadata == nil {
 			metadata = map[string]any{}
 		}
 		if metadata, err = withLoaderMetadata(metadata, resolved["metadata"]); err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		copyDocumentIdentity(metadata, item.JSON)
-		for _, chunk := range splitter.split(text) {
-			meta, cloneErr := cloneItemJSON(metadata)
-			if cloneErr != nil {
-				return nil, fmt.Errorf("node %q: item %d metadata is not JSON-serialisable: %w", ir.Name, index+1, cloneErr)
+		if !readsFiles {
+			texts = []string{text}
+		}
+		for _, text := range texts {
+			for _, chunk := range splitter.split(text) {
+				meta, cloneErr := cloneItemJSON(metadata)
+				if cloneErr != nil {
+					return nil, fmt.Errorf("node %q: item %d metadata is not JSON-serialisable: %w", ir.Name, request.ItemOffset+index+1, cloneErr)
+				}
+				documents = append(documents, workflow.Item{JSON: map[string]any{
+					"pageContent": chunk,
+					"text":        chunk,
+					"metadata":    meta,
+				}, Paired: item.Paired})
 			}
-			documents = append(documents, workflow.Item{JSON: map[string]any{
-				"pageContent": chunk,
-				"text":        chunk,
-				"metadata":    meta,
-			}, Paired: item.Paired})
 		}
 	}
 	return workflow.NodeOutput{documents}, nil
+}
+
+// loaderFileTexts is the text of every file an item carries, or of the one in
+// the binary property that the node names.
+func loaderFileTexts(ctx context.Context, files *engine.HeldFiles, request engine.Request, item workflow.Item, resolved map[string]any) ([]string, error) {
+	keys := slices.Sorted(maps.Keys(item.Binary))
+	if named, one := resolved[loaderFilePropertyKey]; one {
+		keys = []string{strings.TrimSpace(textValue(named, DefaultSummaryBinaryKey))}
+	}
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("it carries no file: connect a step that gives one, such as a download, or set Type of data to Text")
+	}
+	texts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		ref, found := item.Binary[key]
+		if !found || ref.ID == "" {
+			return nil, fmt.Errorf("it has no file in binary property %q; set Binary property to the property that holds it", key)
+		}
+		text, asked, err := itemFileText(ctx, files, request, ref)
+		if err != nil {
+			return nil, err
+		}
+		// The chunks are part of what the step gives on, which is counted there.
+		runmemory.Return(ctx, asked)
+		if strings.TrimSpace(text) == "" {
+			return nil, fmt.Errorf("its file in binary property %q holds no text (a scanned PDF needs OCR first)", key)
+		}
+		texts = append(texts, text)
+	}
+	return texts, nil
 }
 
 // blankTemplate reports a parameter nobody filled in, as text or as an
@@ -359,6 +432,7 @@ func documentText(fields map[string]any, preferred string) string {
 
 func documentsFromItems(items []workflow.Item) []vectorDocumentDraft {
 	drafts := make([]vectorDocumentDraft, 0, len(items))
+	chunks := map[string]int{}
 	for _, item := range items {
 		content := documentText(item.JSON, "pageContent")
 		if strings.TrimSpace(content) == "" {
@@ -367,18 +441,50 @@ func documentsFromItems(items []workflow.Item) []vectorDocumentDraft {
 		metadata, _ := vectorObject(item.JSON["metadata"])
 		id, _ := item.JSON["id"].(string)
 		embedding, _ := vectorNumbers(item.JSON["embedding"])
+		documentID := documentIDText(item.JSON["id"])
+		if documentID == "" {
+			// A data loader keeps a document's id in its metadata, and splits
+			// one document into several chunks that all carry it. Each chunk
+			// after the first is numbered, so none overwrites another.
+			documentID = documentIDText(metadata["id"])
+			if documentID == "" {
+				documentID = documentIDText(metadata["fileId"])
+			}
+			if documentID != "" {
+				chunk := chunks[documentID]
+				chunks[documentID] = chunk + 1
+				if chunk > 0 {
+					documentID += "#" + strconv.Itoa(chunk)
+				}
+			}
+		}
 		drafts = append(drafts, vectorDocumentDraft{
-			ID: strings.TrimSpace(id), Content: content, Metadata: metadata, Embedding: embedding,
+			ID: strings.TrimSpace(id), DocumentID: documentID, Content: content, Metadata: metadata, Embedding: embedding,
 		})
 	}
 	return drafts
 }
 
+// documentIDText is an id as text, whether it was written as text or as a
+// number, and "" for anything else.
+func documentIDText(value any) string {
+	switch value.(type) {
+	case string, float64, int, int64, json.Number:
+		return strings.TrimSpace(textValue(value, ""))
+	}
+	return ""
+}
+
 type vectorDocumentDraft struct {
-	ID        string
-	Content   string
-	Metadata  map[string]any
-	Embedding []float64
+	// ID is the item's own text id, which every store writes under.
+	ID string
+	// DocumentID is the same for the same chunk of the same document on every
+	// run. It is for a store that replaces what it already holds under an id;
+	// one that only inserts would refuse the second run.
+	DocumentID string
+	Content    string
+	Metadata   map[string]any
+	Embedding  []float64
 }
 
 func embeddingsDescriptorOf(items []workflow.Item) map[string]any {
@@ -405,16 +511,18 @@ func embeddingsPortsFor(parameters map[string]any, _ workflow.TypeVersion) ([]wo
 }
 
 func embeddingsDescriptorItem(ir workflow.IRNode) workflow.Item {
-	return workflow.Item{JSON: map[string]any{
-		descriptorKey: map[string]any{
-			"kind":         embeddingsDescriptorKind,
-			"nodeName":     ir.Name,
-			"model":        textValue(ir.Parameters["model"], DefaultEmbeddingsModel),
-			"baseUrl":      textValue(ir.Parameters["baseUrl"], DefaultEmbeddingsBaseURL),
-			"timeout":      ir.Parameters["timeout"],
-			"credentialId": embeddingsCredentialID(ir.Credentials),
-		},
-	}}
+	descriptor := map[string]any{
+		"kind":         embeddingsDescriptorKind,
+		"nodeName":     ir.Name,
+		"model":        textValue(ir.Parameters["model"], DefaultEmbeddingsModel),
+		"baseUrl":      textValue(ir.Parameters["baseUrl"], DefaultEmbeddingsBaseURL),
+		"timeout":      ir.Parameters["timeout"],
+		"credentialId": embeddingsCredentialID(ir.Credentials),
+	}
+	if size := ir.Parameters[EmbeddingsDimensionsKey]; size != nil {
+		descriptor[EmbeddingsDimensionsKey] = size
+	}
+	return workflow.Item{JSON: map[string]any{descriptorKey: descriptor}}
 }
 
 func vectorStoreModeOf(parameters map[string]any) string {

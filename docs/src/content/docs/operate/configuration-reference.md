@@ -126,6 +126,15 @@ the populated one. A prefix is a naming convention, not access
 control: anything holding this connection can still read every
 prefixed table.
 
+### database.copy_before_upgrade
+
+`KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE` (bool). Default: `true`.
+
+Keeps a copy of a SQLite database before a new version
+changes it, beside it and with `.before-upgrade-` and the schema version
+at the end of its name. Only the newest copy is kept. None is made on a
+disk with too little room, or on PostgreSQL.
+
 ### database.max_open_conns
 
 `KILASFLOW_DATABASE_MAX_OPEN_CONNS` (integer). Default: `0`.
@@ -691,7 +700,9 @@ This section bounds workflow runs.
 
 Bounds how many workflow runs work at once. Runs with
 little data that wait for an HTTP Request step or an AI model do not
-count, unless this is set: then it bounds all runs under way. The
+count, unless this is set: then it bounds all runs under way. Nor does
+one run of a tenant with no other at work, once long runs of others have
+had all places for a second. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
 raises the pool with it; SQLite always writes on one connection. In a
 container with less than 128 MiB of memory it is 4 unless it is set.
@@ -718,6 +729,16 @@ an operator who has never configured retention must not discover that
 installing a new build deleted the run history they were about to debug.
 Turning it on is how an installation stops growing without bound, which
 until this key existed it had no way to do at all.
+
+### execution.retention_runs
+
+`KILASFLOW_EXECUTION_RETENTION_RUNS` (integer). Default: `0`.
+
+How many runs each workspace keeps. Once a minute the
+oldest finished ones beyond that are deleted, with their node runs and
+their stored binary payloads. Set it beside retention, which goes by age
+alone, so that many calls in a short time can't fill the disk. The runs of
+one workspace never push out those of another, and a run that waits stays.
 
 ### execution.wait_sweep_interval
 
@@ -1654,6 +1675,17 @@ with the agent's own program, in login_root, or puts what
 `claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
 environment of the process that runs agents.
 
+### codingagent.subscription_unconfined
+
+`KILASFLOW_CODINGAGENT_SUBSCRIPTION_UNCONFINED` (bool). Default: `false`.
+
+Lets subscription_tenant work with confine off,
+which is the only way on a Mac or on Windows: their kernels have no
+landlock. An agent is then not kept to its folder, so a program it runs
+could read the sign-in and any file this server's user can. It is for a
+laptop that is one person's own, whose workflows only that person writes.
+The server warns at every start while it is on.
+
 ### codingagent.subscription_max_permission
 
 `KILASFLOW_CODINGAGENT_SUBSCRIPTION_MAX_PERMISSION` (string). Default: `edit`.
@@ -1844,3 +1876,17 @@ server. It needs server.public_url with https, or http on localhost.
 
 Turning it off takes the access of the connected apps away until it is on
 again. Settings goes on listing them, so that you can disconnect them.
+
+## updates
+
+This section configures how the server learns of newer versions.
+
+### updates.check
+
+`KILASFLOW_UPDATES_CHECK` (bool). Default: `false`.
+
+Has the server ask api.github.com once a day for the newest release
+and for published security faults. What it finds is in its log and in the
+dashboard. GitHub sees the address the question comes from, and nothing
+about the server. Nothing is installed. Off, it asks only when somebody
+presses the button in Settings or runs `kilasflow updates check`.

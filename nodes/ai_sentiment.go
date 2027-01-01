@@ -289,9 +289,9 @@ func (executor *RootChainExecutor) executeSentimentAnalysisV2(ctx context.Contex
 		if err != nil {
 			return nil, err
 		}
-		text := chainInputText(resolved, "inputText", item)
-		if text == "" {
-			return nil, fmt.Errorf("node %q: the text to analyse is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
+		text, err := chainInputText(ir.Parameters, resolved, "inputText", "the text to analyse", item, request.ItemOffset+index)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		messages := withFormatInstructions(
 			[]ai.Message{

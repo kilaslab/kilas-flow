@@ -49,6 +49,14 @@ func Locked(err error) bool {
 	return errors.As(err, &sqlite) && slices.Contains([]int{5, 6}, sqlite.Code()&0xff)
 }
 
+// Damaged reports that a SQLite file cannot be read as a database, as when a disk
+// failed or the file is something else.
+func Damaged(err error) bool {
+	// SQLITE_CORRUPT and SQLITE_NOTADB.
+	var sqlite interface{ Code() int }
+	return errors.As(err, &sqlite) && slices.Contains([]int{11, 26}, sqlite.Code()&0xff)
+}
+
 // Refused reports whether it is certain that the database did not write, and that this
 // passes: its disk is full, another program holds its lock, it only stands by for
 // another server, or no connection to it was made. Nothing of the statement or its

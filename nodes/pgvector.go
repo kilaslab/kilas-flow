@@ -32,6 +32,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -669,7 +670,12 @@ func EmbeddingsNode(unavailable string) node.Definition {
 			},
 			{
 				Key: "baseUrl", Label: "Base URL", Kind: node.PropertyString, Default: DefaultEmbeddingsBaseURL,
-				Description: "Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini.",
+				Description: "Any OpenAI-compatible /embeddings endpoint. Left at OpenAI's, an OpenAI credential's own base URL is used. Examples: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini.",
+			},
+			{
+				Key: EmbeddingsDimensionsKey, Label: "Dimensions", Kind: node.PropertyNumber,
+				TypeOptions: &node.TypeOptions{MinValue: numberBound(1)},
+				Description: "How many numbers each vector has, for a model that can shorten them, such as text-embedding-3-small. Leave it empty for the model's own size. It must match the vectors already stored.",
 			},
 			{
 				Key: "timeout", Label: "Timeout (ms)", Kind: node.PropertyNumber, Default: float64(60000),
@@ -687,7 +693,27 @@ func validateEmbeddings(n workflow.Node) error {
 	if strings.TrimSpace(textValue(n.Parameters["model"], "")) == "" {
 		return fmt.Errorf("model is required")
 	}
+	if value := n.Parameters[EmbeddingsDimensionsKey]; value != nil && !expression.IsExpression(value) {
+		_, err := embeddingsDimensions(value)
+		return err
+	}
 	return nil
+}
+
+// EmbeddingsDimensionsKey holds the size a model shortens its vectors to.
+const EmbeddingsDimensionsKey = "dimensions"
+
+// embeddingsDimensions reads that size: zero when none is set, which sends
+// none and leaves the model its own.
+func embeddingsDimensions(value any) (int, error) {
+	if value == nil || textValue(value, "") == "" {
+		return 0, nil
+	}
+	size, whole := wholeNumber(value)
+	if !whole || size < 1 {
+		return 0, fmt.Errorf("dimensions must be a whole number of 1 or more, not %q", textValue(value, ""))
+	}
+	return size, nil
 }
 
 // embeddingsCredentialTypes are the credentials an embeddings call can be
@@ -772,6 +798,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Description: "How many matches a similarity search or retrieve-as-tool call returns.",
 			},
 			useRerankerProperty("Top K"),
+			vectorResultsProperty(),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
@@ -837,6 +864,12 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		if strings.TrimSpace(textValue(n.Parameters["collection"], "")) == "" {
 			return fmt.Errorf("collection is required")
 		}
+		// Only a mode that retrieves reads Top K.
+		if mode == VectorModeGetMany || mode == VectorModeRetrieveAsTool {
+			if _, err := vectorStoreTopK(n.Parameters["topK"]); err != nil {
+				return err
+			}
+		}
 		if raw, present := n.Parameters["distance"]; present && raw != nil && strings.TrimSpace(textValue(raw, "")) != "" {
 			if err := checkVectorDistance(textValue(raw, "")); err != nil {
 				return err
@@ -849,6 +882,15 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		}
 		return nil
 	}
+}
+
+// vectorStoreTopK is the store's Top K, held to the bound the Vector Store
+// Retriever and Tool have. An expression is checked once it has been read.
+func vectorStoreTopK(raw any) (int, error) {
+	if unwritten(raw) {
+		return DefaultVectorTopK, nil
+	}
+	return wholeInRange(raw, "topK", 1, MaxVectorTopK)
 }
 
 // EmbeddingsExecutor calls an OpenAI-compatible embeddings API through the
@@ -920,7 +962,11 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	embeddings, err := executor.embed(ctx, target, apiKey, scope, model, texts, timeout)
+	dimensions, err := embeddingsDimensions(ir.Parameters[EmbeddingsDimensionsKey])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	embeddings, err := executor.embed(ctx, target, apiKey, scope, model, dimensions, texts, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -976,7 +1022,7 @@ const (
 // The credential's scope rides on the request's context, so the redirect check
 // applies its rules to the call: the key is in an Authorization header, which
 // Go keeps on a same-host redirect, including one down to plain http.
-func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey string, scope *safehttp.CredentialScope, model string, texts []string, timeout time.Duration) ([][]float64, error) {
+func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey string, scope *safehttp.CredentialScope, model string, dimensions int, texts []string, timeout time.Duration) ([][]float64, error) {
 	if scope != nil {
 		ctx = safehttp.WithCredentialScope(ctx, *scope)
 	}
@@ -988,7 +1034,7 @@ func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey s
 		size = geminiBatchTexts
 	}
 	for _, batch := range embeddingBatches(texts, size, embeddingsBatchBytes) {
-		vectors, err := executor.embedBatch(ctx, baseURL, apiKey, model, batch, timeout)
+		vectors, err := executor.embedBatch(ctx, baseURL, apiKey, model, dimensions, batch, timeout)
 		if err != nil {
 			return nil, err
 		}
@@ -998,8 +1044,12 @@ func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey s
 }
 
 // embedBatch embeds the texts of one request.
-func (executor *EmbeddingsExecutor) embedBatch(ctx context.Context, baseURL, apiKey, model string, texts []string, timeout time.Duration) ([][]float64, error) {
-	body, err := json.Marshal(map[string]any{"model": model, "input": texts})
+func (executor *EmbeddingsExecutor) embedBatch(ctx context.Context, baseURL, apiKey, model string, dimensions int, texts []string, timeout time.Duration) ([][]float64, error) {
+	fields := map[string]any{"model": model, "input": texts}
+	if dimensions > 0 {
+		fields["dimensions"] = dimensions
+	}
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return nil, fmt.Errorf("the embeddings request does not encode as JSON: %w", err)
 	}
@@ -1084,6 +1134,21 @@ func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL,
 	return payload, 0, nil
 }
 
+// embeddingsBaseURL is where an embeddings call goes: the node's own address
+// when it names one other than OpenAI's, else the one its credential carries,
+// as providerBaseURL reads it for a chat model.
+func embeddingsBaseURL(configured string, secret engine.Credential) string {
+	if strings.TrimRight(strings.TrimSpace(configured), "/") != DefaultEmbeddingsBaseURL {
+		return configured
+	}
+	if field, carries := credentialBaseURLFields[secret.Type]; carries {
+		if fromCredential := strings.TrimSpace(secret.Fields[field]); fromCredential != "" {
+			return fromCredential
+		}
+	}
+	return configured
+}
+
 // embeddingsTarget checks where an embeddings call goes and with which key.
 //
 // With no credential the call goes out unauthenticated, the way the chat
@@ -1092,6 +1157,17 @@ func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL,
 // binds the base URL: a credential scoped to one host cannot be pointed at
 // another by editing one parameter on this node.
 func (executor *EmbeddingsExecutor) embeddingsTarget(ctx context.Context, nodeName, credentialID, baseURL string, request engine.Request) (string, string, *safehttp.CredentialScope, error) {
+	var secret engine.Credential
+	if credentialID != "" {
+		if request.Credentials == nil {
+			return "", "", nil, fmt.Errorf("node %q: credentials are not available in this runtime", nodeName)
+		}
+		resolved, err := request.Credentials.ResolveCredential(ctx, credentialID)
+		if err != nil {
+			return "", "", nil, fmt.Errorf("node %q: %w", nodeName, err)
+		}
+		secret, baseURL = resolved, embeddingsBaseURL(baseURL, resolved)
+	}
 	target, err := url.Parse(strings.TrimSuffix(strings.TrimSpace(baseURL), "/"))
 	if err != nil || strings.TrimSpace(baseURL) == "" {
 		return "", "", nil, fmt.Errorf("node %q: the embeddings base URL is not a valid URL", nodeName)
@@ -1108,13 +1184,6 @@ func (executor *EmbeddingsExecutor) embeddingsTarget(ctx context.Context, nodeNa
 				nodeName, target.Hostname(), strings.Join(embeddingsCredentialTypes, ", "))
 		}
 		return target.String(), "", nil, nil
-	}
-	if request.Credentials == nil {
-		return "", "", nil, fmt.Errorf("node %q: credentials are not available in this runtime", nodeName)
-	}
-	secret, err := request.Credentials.ResolveCredential(ctx, credentialID)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("node %q: %w", nodeName, err)
 	}
 	apiKeyField, usable := embeddingsAPIKeyFields[secret.Type]
 	if !usable {
@@ -1174,7 +1243,11 @@ func (executor *EmbeddingsExecutor) embedFromDescriptor(ctx context.Context, nod
 	if milliseconds := numberValue(descriptor["timeout"]); milliseconds > 0 {
 		timeout = time.Duration(milliseconds) * time.Millisecond
 	}
-	embeddings, err := executor.embed(ctx, target, apiKey, scope, model, texts, timeout)
+	dimensions, err := embeddingsDimensions(descriptor[EmbeddingsDimensionsKey])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", nodeName, err)
+	}
+	embeddings, err := executor.embed(ctx, target, apiKey, scope, model, dimensions, texts, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", nodeName, err)
 	}
@@ -1371,9 +1444,9 @@ func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workf
 	if len(query) == 0 {
 		return nil, fmt.Errorf("node %q: queryVector must be a JSON array of numbers, for example {{ $json.embedding }} from an Embeddings node", ir.Name)
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if _, present := ir.Parameters["topK"]; !present || ir.Parameters["topK"] == nil {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	filter, err := vectorObject(ir.Parameters["metadataFilter"])
 	if err != nil {
@@ -1404,9 +1477,9 @@ func (executor *VectorStoreExecutor) executeRetrieveAsTool(ir workflow.IRNode, c
 	if description == "" {
 		description = "Retrieve relevant documents from the " + collection + " vector store."
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if topK <= 0 {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	descriptor := executor.sourceFields(ir, collection, input)
 	if err := withStoreReranker(ir, input, descriptor); err != nil {

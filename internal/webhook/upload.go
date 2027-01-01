@@ -523,12 +523,11 @@ func (handler *Handler) queueUpload(w http.ResponseWriter, r, released *http.Req
 			return record, errors.New("this runner cannot queue a request with files")
 		}
 		err = upload.Queue(ctx, payload, func(ctx context.Context, executionID string, input json.RawMessage) error {
-			record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, input)
-			return err
+			return handler.queuePublished(ctx, binding, func(binding repository.WebhookBinding) error {
+				record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, input)
+				return err
+			})
 		})
-		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errRouteChanged, err)
-		}
 		return record, err
 	}
 	return handler.acceptRun(w, r, binding, acceptance{

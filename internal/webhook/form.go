@@ -86,6 +86,9 @@ type Form struct {
 	Description string      `json:"description,omitempty"`
 	Fields      []FormField `json:"fields"`
 	Attribution bool        `json:"attribution"`
+	// Typed has an answer read by its field's kind (see TypedAnswers) rather
+	// than as the text or list that was posted.
+	Typed bool `json:"typed,omitempty"`
 	// ButtonLabel is the submit button's text; empty is "Submit".
 	ButtonLabel string `json:"buttonLabel,omitempty"`
 	// Action is where the page submits to. Empty posts to the page's own
@@ -180,6 +183,7 @@ func FormFromParameters(parameters map[string]any) Form {
 	if attribution, ok := parameters["appendAttribution"].(bool); ok {
 		form.Attribution = attribution
 	}
+	form.Typed, _ = parameters["typedAnswers"].(bool)
 	if strings.TrimSpace(form.Title) == "" {
 		form.Title = "Form"
 	}
@@ -668,6 +672,22 @@ func SubmissionFields(body any, at time.Time) map[string]any {
 	fields["submittedAt"] = at.UTC().Format(time.RFC3339)
 	fields["formMode"] = ExecutionModeProduction
 	return fields
+}
+
+// TypedAnswers reads a submission's answers by the kinds of the form's fields
+// where the form asks for it, as n8n reads them: a number box gives a number,
+// checkboxes and a multiple-choice dropdown a list with one choice as well as
+// with three, and a field left empty null. A form that does not ask for it
+// gives what was posted, which workflows built on it read.
+func TypedAnswers(form Form, fields map[string]any) {
+	if !form.Typed {
+		return
+	}
+	for _, field := range form.Fields {
+		if field.Kind != formFieldHTML && field.Kind != formFieldUpload {
+			fields[field.Label] = typedAnswer(field, fields[field.Label])
+		}
+	}
 }
 
 // MissingRequiredFields reports the required fields a submission omitted.

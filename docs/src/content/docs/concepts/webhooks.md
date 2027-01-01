@@ -132,7 +132,8 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 - **A run that ends without reaching the node** answers `200` with an empty body. The
   usual cause is a branch that put out no items, such as a data table lookup that
   found nothing. Turn on *Always output data* on that lookup and the Respond node answers
-  `{}`. A PostgreSQL or MySQL query without a row puts out `{"rowsAffected": 0}`.
+  `{}`. An *Execute query* without a row, on PostgreSQL or MySQL, puts out
+  `{"rowsAffected": 0}`.
 - **A binary file** is sent as a download under its own name, unless you set
   `Content-Disposition`. The server needs
   [`binary.root`](/operate/configuration-reference/#binaryroot). If API and workers
@@ -159,13 +160,17 @@ named `Set-Cookie`. This works under *Headers* of a Respond to Webhook node and 
 ```
 
 A header that can hold only one value is sent once, with the value of the last row. Among
-these are `Content-Type`, `Location`, `ETag`, `Access-Control-Allow-Origin` and security
-headers such as `Strict-Transport-Security`.
+these are `Content-Type`, `Location`, `ETag` and `Access-Control-Allow-Origin`.
+
+Headers that reach past the one answer are left out: `Strict-Transport-Security`, `Alt-Svc`,
+`NEL`, `Report-To`, `Upgrade` and `Transfer-Encoding`. Set the ones you need on the proxy in
+front of the server. A status below 200 goes out as `200`.
 
 Cookie names that begin with `kilasflow_` are the server's, also after `__Host-` or
 `__Secure-`. An answer goes out without such a cookie. The `"cookies"` and `"*"` parts of a
 `Clear-Site-Data` header are left out too, because they would clear the server's cookies. To
-remove a cookie of your own, send it empty with `Max-Age=0`.
+remove a cookie of your own, send it empty with `Max-Age=0`. A workflow doesn't see the
+server's cookies in `$json.headers.cookie` either, only the others.
 
 ### Trigger filters
 
@@ -232,7 +237,9 @@ pack's trigger while it holds a signing secret. An IP allow-list does not count.
 
 ### Limiting who may call
 
-The first two settings are on the node, the others under its *Options*.
+The first two settings are on the node, the others under its *Options*. *Authentication*,
+*Allowed origins* and *IP allow-list* take no expression, because they are read before a run
+exists.
 
 | Setting | What it does |
 | --- | --- |
@@ -316,9 +323,9 @@ The item has each value under its field's label:
 }
 ```
 
-- **Every value is text**, a number field's too: `{{ Number($json.Age) + 1 }}`.
-- **Several choices** give a list, one choice gives plain text.
-  `{{ [$json.Tags ?? []].flat() }}` is a list either way.
+- **Every value is text**, a number field's too, and one choice of several is text, where
+  two are a list. Turn on **Read answers by field type** to get a number from a number field
+  and always a list from checkboxes and a multiple-choice dropdown. A form from n8n has it on.
 - **A file** is in the item's [binary field](/guides/files/) named by `binaryKey`: the
   label, with `_` for anything but a letter from a to z, a digit or `_`. With **Several
   files** on, the value is always a list, and two or more files are `CV_0`, `CV_1`.
@@ -430,8 +437,9 @@ KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
 **Polling** needs no public address, because the server asks Telegram for updates. Use
-it for testing only: it works in one server process. Activating it removes the bot's
-webhook, and activating a Webhook trigger again puts it back.
+it where one server process runs, as on a laptop: with several, each asks. Every message starts one
+run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
+trigger again puts it back.
 
 ## Triggers that look for something new
 
@@ -476,6 +484,9 @@ seconds first. Your backend can also schedule a workflow through
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
   when the workflow has none.
+- **Every 2 weeks or more** is counted from the week of the first run, and publishing
+  again keeps the count. To start in another week, use a new trigger. Weeks begin on
+  Sunday.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

@@ -9,6 +9,9 @@
 -- An endpoint is unique for each side, so a workflow answers the same path on
 -- both. The staging handle is not derived from the other: an endpoint without
 -- authentication is open to whoever knows its address. A key opens one side.
+--
+-- A run that staging starts of another workflow is marked, so that what the
+-- whole workspace shares by name, an event channel, stays on that side.
 -- Indent with spaces, never tabs (see internal/database's tab check).
 
 ALTER TABLE `workflows` ADD COLUMN `staging_of` text;
@@ -23,3 +26,5 @@ ALTER TABLE `endpoint_handles` ADD COLUMN `staging_handle` text;
 CREATE UNIQUE INDEX `uidx_endpoint_handles_staging` ON `endpoint_handles` (`staging_handle`) WHERE `staging_handle` IS NOT NULL;
 
 ALTER TABLE `endpoint_keys` ADD COLUMN `staging` numeric NOT NULL DEFAULT false;
+
+ALTER TABLE `execution_plans` ADD COLUMN `from_staging` numeric NOT NULL DEFAULT false;

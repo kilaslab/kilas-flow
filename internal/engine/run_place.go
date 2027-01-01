@@ -24,6 +24,9 @@ type runPlace struct {
 	tenant string
 	// workflow is whose run it is, which a worker knows once it has claimed one.
 	workflow string
+	// owner is whose run it is where a worker claimed it: tenant is the workers' then. It
+	// is othersRun until the worker beside the others has one.
+	owner string
 	// text is the size of what the run was started with, and document the workflow, if
 	// it was read for this run alone.
 	text     int
@@ -43,9 +46,9 @@ type runPlace struct {
 	// memory. soon ends the moment for which the run keeps its place while some do.
 	serving, asking int
 	soon            *time.Timer
-	// holds is what those steps hold that wait for a service, and got what the step has
+	// held is what those steps hold that wait for a service, and got what the step has
 	// received that is not in the run's data yet.
-	holds, got int64
+	held, got int64
 	// aside is what counts for the run while it is out.
 	aside *runmemory.Aside
 	// budgets is the time that the run, and those within it, have left.
@@ -73,10 +76,34 @@ const outAfter = 20 * time.Millisecond
 // its workflow among the small ones.
 const lightWait = 256 << 10
 
-// placeOf is the place that acquire took for a run of the workflow, or
-// acquireWorkers for one that is not known yet.
+// placeOf is the place that acquire took for a run of the workflow.
 func (slots *fastSlots) placeOf(tenant, workflow string) *runPlace {
 	return &runPlace{slots: slots, tenant: tenant, workflow: workflow, is: placed}
+}
+
+// workerPlace is the place that acquireWorkers took for a worker.
+func (slots *fastSlots) workerPlace(what string) *runPlace {
+	place := slots.placeOf(workersPlace, "")
+	if what == othersRun {
+		// It stands beside the others with whatever it finds.
+		place.owner = othersRun
+	}
+	return place
+}
+
+// holdsNone tells the places that a run which a worker claimed has none any more.
+func (place *runPlace) holdsNone() (wasBeside bool) {
+	return place.owner != "" && place.slots.holdsNone(place.owner)
+}
+
+// claimed is called by a worker that has a run for its place.
+func (place *runPlace) claimed(tenant, workflow string) {
+	was := place.owner
+	if place.workflow, place.owner = workflow, tenant; was == othersRun {
+		place.slots.found(tenant)
+		return
+	}
+	place.slots.holds(tenant)
 }
 
 // leave gives the place up until back is called, which waits for it for as long
@@ -108,6 +135,7 @@ func (place *runPlace) goAway() {
 
 func (place *runPlace) goAwayLocked() {
 	if place.is == placed {
+		place.holdsNone()
 		place.slots.goAway(place.tenant, place.workflow, false)
 		place.is, place.service = away, false
 	}
@@ -126,7 +154,7 @@ func (run waitingRun) Waits(holds int64) (done func()) {
 	place.mu.Lock()
 	defer place.mu.Unlock()
 	place.serving++
-	place.holds += holds
+	place.held += holds
 	if place.is == out && holds > 0 {
 		// It went out with less than that.
 		place.comeBack(ctx)
@@ -137,7 +165,7 @@ func (run waitingRun) Waits(holds int64) (done func()) {
 		place.mu.Lock()
 		defer place.mu.Unlock()
 		place.serving--
-		place.holds -= holds
+		place.held -= holds
 		if place.soon != nil {
 			place.soon.Stop()
 		}
@@ -183,12 +211,14 @@ func (place *runPlace) goOut(ctx context.Context) {
 	case place.is != placed || ctx.Err() != nil:
 		return
 	case place.asking > 0:
+		place.holdsNone()
 		place.slots.goAway(place.tenant, place.workflow, false)
 		place.is, place.service = away, false
 		return
 	case place.serving == 0:
 		return
 	}
+	wasBeside := place.holdsNone()
 	aside, takes, ok := runmemory.From(ctx).Aside(place.takes(), place.got)
 	if ok && place.slots.goOut(place.tenant) {
 		place.is, place.service, place.aside = out, true, aside
@@ -202,6 +232,10 @@ func (place *runPlace) goOut(ctx context.Context) {
 	// what this one receives from now on counts for nothing.
 	if place.slots.goAside(place.tenant, place.workflow, takes <= lightWait) {
 		place.is, place.service = away, true
+		return
+	}
+	if place.owner != "" {
+		place.slots.holdsStill(place.owner, wasBeside)
 	}
 }
 
@@ -216,7 +250,7 @@ func (place *runPlace) takes() int64 {
 		// It is there as it was read, and compiled.
 		place.text, place.document = place.text+int(2*runmemory.Room(nodes)), nil
 	}
-	return int64(place.text) + place.holds
+	return int64(place.text) + place.held
 }
 
 // comeBack waits for the place that the run gave up, if it did. The caller holds the
@@ -236,7 +270,7 @@ func (place *runPlace) comeBack(ctx context.Context) {
 			budget.stand()
 		}
 		place.mu.Unlock()
-		has := place.slots.comeBack(ctx, place.tenant, was == out, place.service)
+		has := place.slots.comeBack(ctx, place.tenant, place.owner, was == out, place.service)
 		place.mu.Lock()
 		for _, budget := range still {
 			budget.goOn()
@@ -343,6 +377,7 @@ func (place *runPlace) free() {
 	}
 	switch place.is {
 	case placed:
+		place.holdsNone()
 		place.slots.release(place.tenant)
 	case away, out:
 		place.slots.stayAway(place.tenant, place.is == out)

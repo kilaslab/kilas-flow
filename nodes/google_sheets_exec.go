@@ -23,10 +23,10 @@ import (
 // GoogleSheetsExecutor runs the Google Sheets node's operations: the six on a
 // tab's rows, adding and deleting tabs, and creating and deleting spreadsheets.
 //
-// For the rows, one Execute call is one batch against one spreadsheet and one
-// tab: the document and the tab are read from the first item, as n8n's node
-// does, while filters, mapped values and delete or clear spans are resolved per
-// item. The sheet is read once per batch and the writes are sent as one request
+// For the rows, the items that name one tab are one batch against it. n8n's node
+// reads the document and the tab from the first item alone, so the rows that
+// other items meant for a tab of their own all ended up in that one. Filters,
+// mapped values and delete or clear spans are resolved per item. The sheet is read once per batch and the writes are sent as one request
 // each, because Google allows about sixty reads a minute per user and a node
 // that read the sheet once per item would spend that on a hundred rows. A whole
 // spreadsheet or a whole tab is created or deleted once per item, each with its
@@ -119,40 +119,133 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 			return nil, err
 		}
 	}
+	targets, err := run.sheetsOf(resolved, docID, ref)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 1 {
+		produced, err := run.onSheet(operation, items, resolved, targets[0])
+		if err != nil {
+			return nil, err
+		}
+		return workflow.NodeOutput{produced}, nil
+	}
+	// Each sheet is known to be there before the first one is written.
+	for _, target := range targets {
+		run.aimAt(target.docID)
+		if _, err := run.findTab(target.ref); err != nil {
+			return nil, err
+		}
+	}
+	answers := make([][]workflow.Item, len(items))
+	for _, target := range targets {
+		own, parameters := make([]workflow.Item, len(target.items)), make([]workflow.IRNode, len(target.items))
+		for position, index := range target.items {
+			own[position], parameters[position] = items[index], resolved[index]
+		}
+		if operation == SheetsOperationRead {
+			// Any number of rows comes of an item, so each is read for itself.
+			for position, index := range target.items {
+				if answers[index], err = run.onSheet(operation, own[position:position+1], parameters[position:position+1], target); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		// What another run wrote since the look above counts.
+		run.aimAt("")
+		run.origin = target.items
+		written, err := run.onSheet(operation, own, parameters, target)
+		if err != nil {
+			return nil, err
+		}
+		for position := range written {
+			answers[target.items[position]] = written[position : position+1]
+		}
+	}
+	return workflow.NodeOutput{slices.Concat(answers...)}, nil
+}
+
+// sheetsTarget is one sheet and the items that name it, in their order.
+type sheetsTarget struct {
+	docID string
+	ref   sheetRef
+	items []int
+}
+
+// sheetsOf sorts the items by the sheet they name, in the order the sheets come
+// up. An item that names none goes where the first one does.
+func (run *sheetsRun) sheetsOf(resolved []workflow.IRNode, docID string, ref sheetRef) ([]sheetsTarget, error) {
+	targets := []sheetsTarget{{docID: docID, ref: ref}}
+	named := func(index int, key string) (string, bool) {
+		locator, ok := property.ReadLocator(resolved[index].Parameters[key])
+		text := strings.TrimSpace(textValue(locator.Value, ""))
+		return text, ok && text != ""
+	}
+	firstDocument, _ := named(0, "documentId")
+	firstSheet, _ := named(0, "sheetName")
+	for index := range resolved {
+		target := sheetsTarget{docID: docID, ref: ref}
+		var err error
+		if document, set := named(index, "documentId"); set && document != firstDocument {
+			if target.docID, err = sheetsDocumentID(resolved[index].Parameters["documentId"]); err != nil {
+				return nil, run.errorf("item %d: %v", run.request.ItemOffset+index, err)
+			}
+		}
+		if sheet, set := named(index, "sheetName"); set && sheet != firstSheet {
+			if target.ref, err = sheetsSheetRef(resolved[index].Parameters["sheetName"]); err != nil {
+				return nil, run.errorf("item %d: %v", run.request.ItemOffset+index, err)
+			}
+		}
+		at := slices.IndexFunc(targets, func(known sheetsTarget) bool { return known.docID == target.docID && known.ref == target.ref })
+		if at < 0 {
+			at = len(targets)
+			targets = append(targets, target)
+		}
+		targets[at].items = append(targets[at].items, index)
+	}
+	return targets, nil
+}
+
+// aimAt turns to a spreadsheet, forgetting what was read of another one.
+func (run *sheetsRun) aimAt(docID string) {
+	if docID != run.docID {
+		run.docID, run.tabs = docID, nil
+		run.wrote()
+	}
+}
+
+// onSheet runs a row operation for the items that name one sheet.
+func (run *sheetsRun) onSheet(operation string, items []workflow.Item, resolved []workflow.IRNode, target sheetsTarget) ([]workflow.Item, error) {
+	run.aimAt(target.docID)
 	// Google's own append call finds the last row itself, so nothing is held up
 	// for it.
-	appendsAtOnce := operation == SheetsOperationAppend && boolValue(sheetsMap(first["options"])["useAppend"])
+	appendsAtOnce := operation == SheetsOperationAppend && boolValue(sheetsMap(resolved[0].Parameters["options"])["useAppend"])
 	if operation != SheetsOperationRead && !appendsAtOnce {
-		release, err := sheetsWriters.acquire(ctx, request.Execution.TenantID, docID)
+		release, err := sheetsWriters.acquire(run.ctx, run.request.Execution.TenantID, target.docID)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: other runs are writing this spreadsheet: %w", ir.Name, err)
+			return nil, run.errorf("other runs are writing this spreadsheet: %w", err)
 		}
 		defer release()
 	}
-	tab, err := run.findTab(ref)
+	tab, err := run.findTab(target.ref)
 	if err != nil {
 		return nil, err
 	}
-
-	var produced []workflow.Item
 	switch operation {
 	case SheetsOperationRead:
-		produced, err = run.readAll(items, resolved, tab)
+		return run.readAll(items, resolved, tab)
 	case SheetsOperationAppend:
-		produced, err = run.appendRows(items, resolved, tab)
+		return run.appendRows(items, resolved, tab)
 	case SheetsOperationUpdate:
-		produced, err = run.updateRows(items, resolved, tab, false)
+		return run.updateRows(items, resolved, tab, false)
 	case SheetsOperationAppendOrUpdate:
-		produced, err = run.updateRows(items, resolved, tab, true)
+		return run.updateRows(items, resolved, tab, true)
 	case SheetsOperationDelete:
-		produced, err = run.deleteSpans(items, resolved, tab)
-	case SheetsOperationClear:
-		produced, err = run.clearSpans(items, resolved, tab)
+		return run.deleteSpans(items, resolved, tab)
+	default:
+		return run.clearSpans(items, resolved, tab)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return workflow.NodeOutput{produced}, nil
 }
 
 // sheetsRun is the state of one Execute call.
@@ -163,6 +256,9 @@ type sheetsRun struct {
 	ir       workflow.IRNode
 	input    workflow.NodeInput
 	docID    string
+	// origin is the place in the input of each item in hand, where only some of
+	// them go to the sheet that is written. nil is all, in their order.
+	origin []int
 	// auth is how the calls are signed: the node's OAuth credential, the
 	// trigger's own, or a service account with the scope the node needs.
 	auth googleAuth
@@ -181,7 +277,15 @@ type sheetsTab struct {
 }
 
 func (run *sheetsRun) errorf(format string, args ...any) error {
-	return fmt.Errorf("node %q: %s", run.ir.Name, fmt.Sprintf(format, args...))
+	return fmt.Errorf("node %q: %w", run.ir.Name, fmt.Errorf(format, args...))
+}
+
+// itemNumber is the place in the input of an item in hand, for an error about it.
+func (run *sheetsRun) itemNumber(index int) int {
+	if index < len(run.origin) {
+		return run.request.ItemOffset + run.origin[index]
+	}
+	return run.request.ItemOffset + index
 }
 
 // --- Locators ------------------------------------------------------------------
@@ -671,6 +775,10 @@ func readFilters(raw any) []sheetsFilter {
 // the first row found at all. AND walks the rows once.
 func matchFilters(candidates []map[string]any, filters []sheetsFilter, anyOf, firstOnly bool) []map[string]any {
 	matches := func(candidate map[string]any, filter sheetsFilter) bool {
+		if checked, isBool := candidate[filter.column].(bool); isBool {
+			// A checkbox reads TRUE in the sheet and true here.
+			return strings.EqualFold(filter.value, strconv.FormatBool(checked))
+		}
 		return sheetsCellText(candidate[filter.column]) == filter.value
 	}
 	var found []map[string]any

@@ -67,11 +67,11 @@ func extractorAttributeRows(node Node, mode string) ([]any, []Unsupported) {
 	}
 
 	var issues []Unsupported
-	optional := false
 	if mode == "manual" {
 		required, _ := document["required"].([]any)
 		for _, row := range rows {
-			optional = optional || !slices.Contains(required, row.(map[string]any)["name"])
+			attribute := row.(map[string]any)
+			attribute["required"] = slices.Contains(required, attribute["name"])
 		}
 		if description, _ := document["description"].(string); strings.TrimSpace(description) != "" {
 			issues = append(issues, Unsupported{
@@ -81,14 +81,10 @@ func extractorAttributeRows(node Node, mode string) ([]any, []Unsupported) {
 			})
 		}
 	} else {
-		optional = node.TypeVersion < 1.2
-	}
-	if optional {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: field,
-			Reason: "n8n let the model leave out some of these attributes; every attribute is required in this server's output schema, so " +
-				"the model is asked for each of them",
-		})
+		for _, row := range rows {
+			// Every field of an example is required from this version on.
+			row.(map[string]any)["required"] = node.TypeVersion >= 1.2
+		}
 	}
 	return rows, issues
 }

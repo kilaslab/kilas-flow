@@ -207,7 +207,13 @@ func (policy Policy) CheckEndpointAddress(host, port string, ip net.IP) error {
 	if policy.allowsPrivateEndpoint(host, port) {
 		return nil
 	}
-	return policy.CheckAddress(ip)
+	if err := policy.CheckAddress(ip); err != nil {
+		// The way out is named with the refusal: whoever meets it is often
+		// calling a service they run beside KilasFlow, and nothing else tells
+		// them which setting lets it through.
+		return fmt.Errorf("%w: this server keeps workflows away from its own machine and network; whoever runs it can allow this one by adding %q to outbound.allowed_private_endpoints", err, net.JoinHostPort(host, port))
+	}
+	return nil
 }
 
 // allowsPrivateEndpoint reports whether this exact host and port were named.
@@ -452,8 +458,26 @@ func NewClient(policy Policy) *http.Client {
 			if scope, ok := CredentialScopeFrom(request.Context()); ok && !scope.allowsHop(request.URL, via) {
 				return http.ErrUseLastResponse
 			}
+			shortenReferer(request, via)
 			return nil
 		},
+	}
+}
+
+// shortenReferer tells another host where a redirect came from and no more. Go
+// names the whole address, query included, and a key in it, typed by the author
+// or placed there by a credential, would go to whoever is redirected to.
+func shortenReferer(request *http.Request, via []*http.Request) {
+	if len(via) == 0 || request.Header.Get("Referer") == "" {
+		return
+	}
+	previous := via[len(via)-1].URL
+	if sameHostname(previous, request.URL) {
+		return
+	}
+	// One the author set is another address, and stays.
+	if referer, err := url.Parse(request.Header.Get("Referer")); err == nil && referer.Host == previous.Host && referer.RawQuery == previous.RawQuery {
+		request.Header.Set("Referer", previous.Scheme+"://"+previous.Host+"/")
 	}
 }
 

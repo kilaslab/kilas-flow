@@ -172,11 +172,12 @@ const (
 )
 
 // next is whose turn it is. One that has begun before goes first: it has its process, and
-// may hold the memory that the others wait for.
+// may hold the memory that the others wait for. Where all slots are taken, though, it may
+// not be able to have the one beside them (see spare), which it would keep from others.
 func (running *running) next() (next *place) {
 	for _, place := range running.line {
 		switch {
-		case place.begun:
+		case place.begun && (len(running.places) < running.most || running.atWork[place.tenant] == 0):
 			return place
 		case next == nil || running.atWork[place.tenant] < running.atWork[next.tenant]:
 			next = place

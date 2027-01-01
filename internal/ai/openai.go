@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -152,12 +153,40 @@ func (model *OpenAICompatible) Complete(ctx context.Context, request ModelReques
 		}
 		return ModelResponse{}, fmt.Errorf("model request failed: the provider ended the answer with finish reason error")
 	}
+	message := payload.Choices[0].Message.toMessage()
+	if err := emptyAnswerError(payload.Choices[0].FinishReason, message); err != nil {
+		return ModelResponse{}, err
+	}
 	return ModelResponse{
-		Message:      payload.Choices[0].Message.toMessage(),
+		Message:      message,
 		Usage:        payload.Usage.toUsage(),
 		FinishReason: payload.Choices[0].FinishReason,
 	}, nil
 }
+
+// emptyAnswerError is why a turn holds nothing, when its finish reason says so.
+//
+// A reasoning model's thinking counts against the token limit, so a small limit
+// can be spent before the first word. Returned as an answer, that reached the
+// next step as an empty text on a run that had succeeded. An answer cut short is
+// still returned: its text is usable, and its finish reason says that it is
+// partial.
+func emptyAnswerError(finishReason string, message Message) error {
+	if len(message.ToolCalls) > 0 || strings.TrimSpace(message.Content) != "" {
+		return nil
+	}
+	switch finishReason {
+	case "length":
+		return errNoRoomToAnswer
+	case "content_filter":
+		return fmt.Errorf("%w: the provider's content filter stopped the answer", ErrDeclined)
+	}
+	return nil
+}
+
+// errNoRoomToAnswer is a token limit that was spent before the answer began.
+var errNoRoomToAnswer = errors.New("the model reached its token limit before it began to answer, thinking included " +
+	"(raise the model node's Maximum number of tokens option)")
 
 // Stream emits incremental content and returns the completed turn.
 func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest, onChunk func(string)) (ModelResponse, error) {
@@ -236,7 +265,11 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 			reasoning.WriteString(text)
 			assembled.Message.ReasoningField = wireReasoningContent
 		}
-		if text := string(choice.Delta.Content); text != "" {
+		text := string(choice.Delta.Content)
+		if text == "" {
+			text = choice.Delta.Refusal
+		}
+		if text != "" {
 			content.WriteString(text)
 			if onChunk != nil {
 				onChunk(text)
@@ -267,6 +300,9 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	assembled.Message.Reasoning = reasoning.String()
 	assembled.Message = withoutLeakedReasoning(assembled.Message)
 	assembled.Message.ToolCalls = toolCalls.complete()
+	if err := emptyAnswerError(assembled.FinishReason, assembled.Message); err != nil {
+		return ModelResponse{}, err
+	}
 	return assembled, nil
 }
 
@@ -305,7 +341,7 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 	if request.ResponseFormat != "" {
 		payload.ResponseFormat = &responseFormat{Type: request.ResponseFormat}
 	}
-	if stream {
+	if stream && !model.countsStreamsUnasked() {
 		// A provider reports token usage on a streamed run only when asked to.
 		// Without this the final chunk carries no `usage` object, every
 		// streamed completion accounts for zero tokens, and every cost figure
@@ -327,10 +363,7 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		payload.Messages = append(payload.Messages, wire)
 	}
 	for _, tool := range request.Tools {
-		parameters := tool.Parameters
-		if parameters == nil {
-			parameters = map[string]any{"type": "object", "properties": map[string]any{}}
-		}
+		parameters := toolParameters(tool)
 		payload.Tools = append(payload.Tools, wireTool{
 			Type: "function",
 			Function: wireToolFunction{
@@ -346,19 +379,122 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 	}
 
 	response, err := model.sendPayload(ctx, request, stream, payload)
-	if err != nil || response.StatusCode != http.StatusBadRequest || payload.MaxTokens == 0 {
-		return response, err
+	// A field that this server cannot know to be unwelcome is taken out once the
+	// provider has named it: which model stands behind Azure or a gateway is not
+	// known before, and neither is how strict an address of the author's own is.
+	for err == nil && (response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusUnprocessableEntity) &&
+		(payload.MaxTokens != 0 || payload.StreamOptions != nil) {
+		refusal, readErr := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+		response.Body.Close()
+		switch {
+		case readErr == nil && payload.MaxTokens != 0 && bytes.Contains(refusal, []byte("max_completion_tokens")):
+			payload.MaxTokens, payload.MaxCompletionTokens = 0, payload.MaxTokens
+		case readErr == nil && payload.StreamOptions != nil && bytes.Contains(refusal, []byte("stream_options")):
+			payload.StreamOptions = nil
+		default:
+			response.Body = io.NopCloser(bytes.NewReader(refusal))
+			return response, nil
+		}
+		response, err = model.sendPayload(ctx, request, stream, payload)
 	}
-	// An OpenAI model behind Azure or a gateway refuses max_tokens and names
-	// the field it wants. Which model stands behind them is not known before.
-	refusal, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
-	response.Body.Close()
-	if err != nil || !bytes.Contains(refusal, []byte("max_completion_tokens")) {
-		response.Body = io.NopCloser(bytes.NewReader(refusal))
-		return response, nil
+	return response, err
+}
+
+// countsStreamsUnasked reports whether requests go to Mistral, which ends every
+// stream with its token count and refuses a request that holds a field it does
+// not know, stream_options among them.
+func (model *OpenAICompatible) countsStreamsUnasked() bool {
+	target, err := url.Parse(model.baseURL)
+	return err == nil && strings.EqualFold(target.Hostname(), "api.mistral.ai")
+}
+
+// toolParameters is a tool's schema as every provider takes it. One schema that a
+// provider refuses ends the whole request, and the ones MCP servers and authors
+// write leave out what their own reader does not need: OpenAI refuses an object
+// at the top without properties and a list that does not say what it holds, and
+// Anthropic and Gemini the name of the draft a schema was written in.
+func toolParameters(tool ToolDefinition) map[string]any {
+	parameters := make(map[string]any, len(tool.Parameters)+2)
+	parameters["type"], parameters["properties"] = "object", map[string]any{}
+	maps.Copy(parameters, withListItems(tool.Parameters))
+	if parameters["properties"] == nil {
+		parameters["properties"] = map[string]any{}
 	}
-	payload.MaxTokens, payload.MaxCompletionTokens = 0, payload.MaxTokens
-	return model.sendPayload(ctx, request, stream, payload)
+	delete(parameters, "$schema")
+	return parameters
+}
+
+// withListItems is a schema in which every list says what it holds, if only that
+// it may be anything. What says so already is not copied.
+func withListItems(schema map[string]any) map[string]any {
+	completed, _ := completeLists(schema)
+	return completed
+}
+
+func completeLists(schema map[string]any) (map[string]any, bool) {
+	completed, copied := schema, false
+	set := func(key string, value any) {
+		if !copied {
+			completed, copied = maps.Clone(schema), true
+		}
+		completed[key] = value
+	}
+	if _, present := schema["items"]; !present && namesType(schema["type"], "array") {
+		set("items", map[string]any{})
+	}
+	for _, key := range []string{"items", "additionalProperties"} {
+		if nested, isSchema := schema[key].(map[string]any); isSchema {
+			if fixed, changed := completeLists(nested); changed {
+				set(key, fixed)
+			}
+		}
+	}
+	for _, key := range []string{"properties", "$defs", "definitions"} {
+		members, _ := schema[key].(map[string]any)
+		var fixedMembers map[string]any
+		for name, member := range members {
+			nested, _ := member.(map[string]any)
+			if fixed, changed := completeLists(nested); changed {
+				if fixedMembers == nil {
+					fixedMembers = maps.Clone(members)
+				}
+				fixedMembers[name] = fixed
+			}
+		}
+		if fixedMembers != nil {
+			set(key, fixedMembers)
+		}
+	}
+	for _, key := range []string{"anyOf", "oneOf", "allOf"} {
+		members, _ := schema[key].([]any)
+		var fixedMembers []any
+		for index, member := range members {
+			nested, _ := member.(map[string]any)
+			if fixed, changed := completeLists(nested); changed {
+				if fixedMembers == nil {
+					fixedMembers = slices.Clone(members)
+				}
+				fixedMembers[index] = fixed
+			}
+		}
+		if fixedMembers != nil {
+			set(key, fixedMembers)
+		}
+	}
+	return completed, copied
+}
+
+// namesType reports whether a schema's type is name, or a list that holds it.
+func namesType(declared any, name string) bool {
+	switch typed := declared.(type) {
+	case string:
+		return typed == name
+	case []string:
+		return slices.Contains(typed, name)
+	case []any:
+		return slices.Contains(typed, any(name))
+	}
+	return false
 }
 
 // isOpenAI reports whether requests go to OpenAI itself.
@@ -434,10 +570,7 @@ func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.
 	// is the last point at which nothing has been consumed yet: a stream that
 	// has already emitted chunks to the caller cannot be replayed, and a
 	// retry loop one level up would duplicate half an answer.
-	attempts := request.MaxRetries + 1
-	if attempts < 1 {
-		attempts = 1
-	}
+	attempts := min(max(request.MaxRetries, 0), MaxModelRetries) + 1
 	var lastErr error
 	for attempt := range attempts {
 		if err := ctx.Err(); err != nil {
@@ -559,6 +692,12 @@ func (body cancelOnClose) Close() error {
 // three requests a millisecond apart spend the user's quota to collect the
 // same answer again.
 const (
+	// MaxModelRetries is the most a model request is sent again, whatever the
+	// node asks for: a retry waits up to ten seconds, so ten outlast a throttle
+	// of over a minute, and a mistyped number does not keep a run at a provider
+	// that is down.
+	MaxModelRetries = 10
+
 	retryBackoffBase = 250 * time.Millisecond
 	retryBackoffCap  = 10 * time.Second
 )
@@ -690,6 +829,9 @@ type wireMessage struct {
 	// replayed turn carries it back under the name it came in.
 	Reasoning        string `json:"reasoning,omitempty"`
 	ReasoningContent string `json:"reasoning_content,omitempty"`
+	// Refusal is what OpenAI answers instead of the content when the model will
+	// not do what it was asked. It is only ever read.
+	Refusal string `json:"refusal,omitempty"`
 	// Images never carry their own JSON: MarshalJSON folds them into the
 	// content parts, and a decoded response has none.
 	Images []string `json:"-"`
@@ -805,6 +947,9 @@ func (wire wireMessage) toMessage() Message {
 	message := Message{
 		Role: Role(wire.Role), Content: string(wire.Content),
 		Name: wire.Name, ToolCallID: wire.ToolCallID,
+	}
+	if message.Content == "" {
+		message.Content = wire.Refusal
 	}
 	if wire.Reasoning != "" {
 		message.Reasoning, message.ReasoningField = wire.Reasoning, wireReasoning
@@ -1043,6 +1188,7 @@ type chatCompletionChunk struct {
 			Content          wireText        `json:"content"`
 			Reasoning        string          `json:"reasoning"`
 			ReasoningContent string          `json:"reasoning_content"`
+			Refusal          string          `json:"refusal"`
 			ToolCalls        []toolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`

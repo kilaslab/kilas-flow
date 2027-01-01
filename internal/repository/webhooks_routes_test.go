@@ -43,4 +43,10 @@ func TestWebhookRoutesCarriesTriggerParameters(t *testing.T) {
 	if bindings[0].Parameters["autoRegister"] != true {
 		t.Errorf("parameters = %#v, want autoRegister carried", bindings[0].Parameters)
 	}
+	if ofType, err := store.WebhookRoutesOfType(context.Background(), "pack.wahaTrigger"); err != nil || len(ofType) != 1 || ofType[0].TenantID != "tenant-1" {
+		t.Errorf("WebhookRoutesOfType() = %#v, %v, want the one trigger with its tenant", ofType, err)
+	}
+	if other, err := store.WebhookRoutesOfType(context.Background(), "kilasflow.webhook"); err != nil || len(other) != 0 {
+		t.Errorf("WebhookRoutesOfType() = %#v, %v, want none of another type", other, err)
+	}
 }

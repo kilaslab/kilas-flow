@@ -695,3 +695,128 @@ func (setup *limited) inOrder(t *testing.T, count int, names ...string) string {
 	}
 	return strings.Join(order, " ")
 }
+
+// Long runs of one tenant that have all places held up the queued runs of every other
+// until one of them was over.
+func TestLongRunsOfOneTenantDoNotHoldUpAnothersQueue(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.waitingRuns = 8
+	setup.serve(t, setup.pool, "busy-worker")
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 4}); err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan struct{})
+	var begun atomic.Int64
+	setup.between = func(ctx context.Context) error {
+		begun.Add(1)
+		select {
+		case <-over:
+		case <-ctx.Done():
+		}
+		return ctx.Err()
+	}
+	one := setup.tenant
+	long := setup.save(t, chainOf("Long", "waits test.pause"))
+	var runs []string
+	for range 6 {
+		runs = append(runs, setup.queue(t, long))
+	}
+	setup.works(t, 4)
+	for began := time.Now(); begun.Load() < 4; time.Sleep(time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatalf("%d of the long runs have begun", begun.Load())
+		}
+	}
+	setup.tenant.ID += "-other"
+	small := setup.save(t, chainOf("Small", "little test.little"))
+	for index := range 5 {
+		if took := setup.ends(t, setup.queue(t, small), 10*time.Second); took > 3*time.Second {
+			t.Errorf("run %d of the other tenant took %s", index, took)
+		}
+	}
+	if begun.Load() != 4 {
+		t.Errorf("%d long runs have begun, want no more than there are places", begun.Load())
+	}
+	close(over)
+	setup.tenant = one
+	for _, run := range runs {
+		setup.ends(t, run, 10*time.Second)
+	}
+}
+
+// However many callers of one tenant wait in the line, the queue has its turns meanwhile,
+// that tenant's own older runs included, and so do other tenants' callers.
+func TestCallersInTheLineLeaveTheOthersTheirTurns(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.waitingRuns = 8
+	setup.serve(t, setup.pool, "busy-worker")
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 4}); err != nil {
+		t.Fatal(err)
+	}
+	setup.between = func(context.Context) error { time.Sleep(5 * time.Millisecond); return nil }
+	one, other := setup.tenant, setup.tenant
+	other.ID += "-other"
+	type small struct {
+		binding repository.WebhookBinding
+		runs    []string
+	}
+	flows := map[string]*small{}
+	for _, tenant := range []repository.TenantScope{one, other} {
+		setup.tenant = tenant
+		id := setup.save(t, chainOf("Small", "waits test.pause"))
+		stored, err := setup.workflows.Get(t.Context(), tenant, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		flow := &small{binding: repository.WebhookBinding{TenantID: tenant.ID, WorkflowID: id, WorkflowVersionID: stored.ActiveVersion.ID, NodeID: stored.ActiveVersion.Document.Nodes[0].ID}}
+		for range 30 {
+			flow.runs = append(flow.runs, setup.queue(t, id))
+		}
+		flows[tenant.ID] = flow
+	}
+	ask := func(flow *small) error {
+		run, err := setup.service.StartInline(t.Context(), flow.binding, engine.Payload{Text: []byte(`{}`)}, false)
+		if err == nil {
+			<-run.Done()
+		}
+		return err
+	}
+	ended := make(chan struct{})
+	var callers sync.WaitGroup
+	var answered atomic.Int64
+	for range 300 {
+		callers.Go(func() {
+			for {
+				select {
+				case <-ended:
+					return
+				default:
+				}
+				// On a slow machine some leave the line, which is not what this is about.
+				if ask(flows[one.ID]) == nil {
+					answered.Add(1)
+				}
+			}
+		})
+	}
+	setup.works(t, 4)
+	for range 10 {
+		began := time.Now()
+		if err := ask(flows[other.ID]); err != nil || time.Since(began) > 3*time.Second {
+			t.Errorf("another tenant's caller waited %s: %v", time.Since(began), err)
+		}
+	}
+	for _, tenant := range []repository.TenantScope{one, other} {
+		setup.tenant = tenant
+		for _, run := range flows[tenant.ID].runs {
+			setup.ends(t, run, 10*time.Second)
+		}
+	}
+	during := answered.Load()
+	close(ended)
+	callers.Wait()
+	if during < 30 {
+		t.Errorf("%d callers were answered meanwhile", during)
+	}
+	setup.tenant = one
+}

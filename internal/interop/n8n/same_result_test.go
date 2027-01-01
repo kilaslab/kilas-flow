@@ -286,6 +286,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 	for name, test := range map[string]sameResult{
 		"if":     {"n8n-nodes-base.if", 2.2, `{"conditions":` + filter("lt") + `,"options":{}}`, []string{items}, []string{low, rest}},
 		"filter": {"n8n-nodes-base.filter", 2.2, `{"conditions":` + filter("lte") + `,"options":{}}`, []string{items}, []string{low}},
+		// A Filter with no condition passes every item.
+		"filter with an empty list": {"n8n-nodes-base.filter", 2.2, `{"conditions":{"combinator":"and","conditions":[]},"options":{}}`, []string{items}, []string{items}},
+		"filter never set":          {"n8n-nodes-base.filter", 2.2, `{}`, []string{items}, []string{items}},
 		"switch": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[{"conditions":` + filter("lt") + `},{"conditions":` + filter("gte") + `}]},"options":{}}`,
 			[]string{items}, []string{low, `[{"id":4,"stock":9}]`}},
 		"if version 1": {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.stock }}","operation":"smaller","value2":5}]}}`,
@@ -295,7 +298,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			test.run(t)
+			// Running the node is not enough: a required parameter left out
+			// fails the compiler before the node is ever reached.
+			compileImported(t, test.run(t).Document, registry(t))
 		})
 	}
 }
@@ -312,16 +317,25 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 			[]string{`[{"x":1,"y":{"q":1}},{"x":2,"y":{"q":2}},{"x":3}]`}},
 		"with a field": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"b,a","include":"selectedOtherFields","fieldsToInclude":"id","options":{}}`, []string{items},
 			[]string{`[{"a":1,"b":"x","id":1},{"a":2,"id":1},{"a":3,"id":1}]`}},
-		"item lists": {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"b,a","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
-		"one list":   {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","options":{}}`, []string{items}, []string{`[{"q":1},{"q":2}]`}},
+		"item lists":                {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"b,a","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
+		"as an expression names it": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"$json.a, $json.b","options":{}}`, []string{items}, []string{`[{"a":1,"b":"x"},{"a":2},{"a":3}]`}},
+		"one list":                  {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","options":{}}`, []string{items}, []string{`[{"q":1},{"q":2}]`}},
 		// n8n takes the list out of body as well, and here it stays there.
 		"beside a namesake": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","include":"allOtherFields","options":{}}`,
-			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{"rows":[{"q":1}]},"q":1,"rows":"kept"}]`}},
+			[]string{`[{"rows":"kept","body":{"rows":[{"q":1}]}}]`}, []string{`[{"body":{"rows":[{"q":1}]},"body.rows":{"q":1},"rows":"kept"}]`}},
+		"inside a field": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"body.rows","options":{}}`,
+			[]string{`[{"body":{"rows":[{"q":1}]}}]`}, []string{`[{"q":1}]`}},
+		// Beside other fields an object stays under the name of its list, so that
+		// {{ $json.rows.q }} finds it.
+		"objects beside all others": {"n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"rows","include":"allOtherFields","options":{}}`,
+			[]string{`[{"id":1,"rows":[{"q":1},{"q":2}]}]`}, []string{`[{"id":1,"rows":{"q":1}},{"id":1,"rows":{"q":2}}]`}},
+		"objects beside some others": {"n8n-nodes-base.itemLists", 3, `{"fieldToSplitOut":"rows","include":"selectedOtherFields","fieldsToInclude":"id","options":{}}`,
+			[]string{items}, []string{`[{"id":1,"rows":{"q":1}},{"id":1,"rows":{"q":2}}]`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			own := test.run(t)
-			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == "fieldToSplitOut"; named != (name == "beside a namesake") {
+			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == "fieldToSplitOut"; named != (name == "inside a field") {
 				t.Errorf("issues = %+v, want one for a list inside another field, whose values have another name here", own.Unsupported)
 			}
 		})
@@ -443,6 +457,61 @@ func TestImportNamesWhatComesOutInAnotherShape(t *testing.T) {
 			if len(own.Unsupported) != 1 || own.Unsupported[0].Field != test.field || own.Unsupported[0].Severity != n8n.SeverityLossy {
 				t.Errorf("issues = %+v, want one lossy on %q", own.Unsupported, test.field)
 			}
+		})
+	}
+}
+
+// A value at its default is not in an export. "Is true equal to false", with
+// the false left out, sent nothing on, and a counter that an old Set starts at 0
+// started at null.
+func TestVersionOneValuesLeftAtTheirDefaults(t *testing.T) {
+	t.Parallel()
+	items := `[{"done":true,"id":1},{"done":false,"id":2}]`
+	done, open := `[{"done":true,"id":1}]`, `[{"done":false,"id":2}]`
+	condition := `{"conditions":{"boolean":[{"value1":"={{ $json.done }}"}]}}`
+	for name, test := range map[string]sameResult{
+		"if":             {"n8n-nodes-base.if", 1, condition, []string{items}, []string{open, done}},
+		"filter":         {"n8n-nodes-base.filter", 1, condition, []string{items}, []string{open}},
+		"switch":         {"n8n-nodes-base.switch", 1, `{"dataType":"boolean","value1":"={{ $json.done }}","rules":{"rules":[{}]}}`, []string{items}, []string{open}},
+		"if zero":        {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.id - 1 }}","operation":"equal"}]}}`, []string{items}, []string{done, open}},
+		"set 1":          {"n8n-nodes-base.set", 1, `{"keepOnlySet":true,"values":{"number":[{"name":"n"}],"boolean":[{"name":"b"}],"string":[{"name":"s"}]}}`, []string{done}, []string{`[{"b":false,"n":0,"s":""}]`}},
+		"set 3.2":        {"n8n-nodes-base.set", 3.2, `{"include":"none","fields":{"values":[{"name":"s"},{"name":"b","type":"booleanValue"},{"name":"o","type":"objectValue"}]}}`, []string{done}, []string{`[{"b":true,"o":{},"s":""}]`}},
+		"set 3.2 values": {"n8n-nodes-base.set", 3.2, `{"include":"none","fields":{"values":[{"name":"n","type":"numberValue","numberValue":"4"},{"name":"b","type":"booleanValue","booleanValue":"false"}]}}`, []string{done}, []string{`[{"b":false,"n":4}]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test.run(t)
+		})
+	}
+}
+
+// Every item leaves a Switch by the output it left by in n8n: one that matched
+// no rule by the output the node names, one of a Switch that works out the
+// number by that number, and a rule nobody filled in takes no other's wire.
+func TestSwitchOutputsStayWhereTheyAre(t *testing.T) {
+	t.Parallel()
+	items := `[{"id":0,"k":"a"},{"id":1,"k":"b"},{"id":2,"k":"c"}]`
+	a, b, c := `{"id":0,"k":"a"}`, `{"id":1,"k":"b"}`, `{"id":2,"k":"c"}`
+	is := func(value string) string {
+		return `{"conditions":{"options":{"typeValidation":"strict"},"combinator":"and","conditions":[{"leftValue":"={{ $json.k }}","rightValue":"` +
+			value + `","operator":{"type":"string","operation":"equals"}}]}}`
+	}
+	nothing := `{"conditions":{"options":{},"combinator":"and","conditions":[]}}`
+	for name, test := range map[string]sameResult{
+		"fallback to the first": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[` + is("a") + `,` + is("b") + `]},"options":{"fallbackOutput":0}}`,
+			[]string{items}, []string{`[` + a + `,` + c + `]`, `[` + b + `]`}},
+		"fallback to the second": {"n8n-nodes-base.switch", 1, `{"dataType":"string","value1":"={{ $json.k }}","rules":{"rules":[{"value2":"a"},{"value2":"b","output":1}]},"fallbackOutput":1}`,
+			[]string{items}, []string{`[` + a + `]`, `[` + b + `,` + c + `]`}},
+		"by expression": {"n8n-nodes-base.switch", 3.2, `{"mode":"expression","numberOutputs":3,"output":"={{ 2 - $json.id }}"}`,
+			[]string{items}, []string{`[` + c + `]`, `[` + b + `]`, `[` + a + `]`}},
+		"by expression, version 1": {"n8n-nodes-base.switch", 1, `{"mode":"expression","output":"={{ $json.id }}"}`,
+			[]string{items}, []string{`[` + a + `]`, `[` + b + `]`, `[` + c + `]`, `[]`}},
+		"an empty rule": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[` + is("a") + `,` + nothing + `,` + is("c") + `]},"options":{}}`,
+			[]string{items}, []string{`[` + a + `]`, `[]`, `[` + c + `]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test.run(t)
 		})
 	}
 }

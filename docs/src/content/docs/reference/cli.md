@@ -286,7 +286,7 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 | Needs | Commands |
 | --- | --- |
 | `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate`<br>`workflow staging set`, `promote`, `stop`, and `workflow rollback` |
-| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint host set`, `clear`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
@@ -391,7 +391,8 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 - `publish` also activates a workflow that was off. Use it to roll back.
 - A webhook's address stays the same, so you can hand it out early. It answers `404` until
   the workflow is active.
-- `--all` stops at the first workflow the server refuses and names it. `data.changed` lists
+- `activate --all` works out the order: a workflow that calls another is activated after it.
+  If the server still refuses some at the end, it names the first. `data.changed` lists
   the ids that changed.
 
 ### Staging
@@ -425,6 +426,10 @@ kilasflow workflow staging stop "$API_WORKFLOW_ID" --yes
 ```bash
 kilasflow workflow import --file n8n.json --yes --quiet
 kilasflow workflow import --dir exports/ --yes
+
+# A whole n8n export: first the report, then the import, with the calls connected
+kilasflow workflow import-all --file export.json --preview
+kilasflow workflow import-all --file export.json --connect-by-name --yes
 
 # Translate and save nothing. --workflow n8nId=workflowId swaps ids in Execute Workflow nodes
 kilasflow workflow convert --file n8n.json
@@ -1130,15 +1135,24 @@ kilasflow -config config.yaml  # with a named configuration file
 # Is it up, and can it serve? `kilasflow ready` exits 6 while it cannot
 kilasflow health
 kilasflow version
+
+# Is there a newer version? As far as the server knows, which asks nobody by itself
+kilasflow updates
 ```
 
-Three flags do one thing to the server's database and exit. They read the server's
-configuration and work while it runs:
+`kilasflow updates check` has the server [ask GitHub](/operate/upgrades/#knowing-about-a-new-version)
+for a newer version and for published security faults of its own.
+
+These flags do one thing to the server's data and exit. They read the server's configuration, and all
+but `-restore` work while it runs:
 
 ```bash
 kilasflow -create-owner you@example.com     # the owner account, for a server without a browser
 kilasflow -reset-password you@example.com   # a new password, and signs the account out everywhere
 kilasflow -reseal-credentials               # after a key rotation
+kilasflow -backup kilasflow.tar.gz          # everything the server keeps, in one file
+kilasflow -check-backup kilasflow.tar.gz    # is it whole, and does this key open it
+kilasflow -restore kilasflow.tar.gz         # put it back, with the server stopped; add -replace over data
 ```
 
 The first two ask for the password, or read it from the first line of standard input. In a

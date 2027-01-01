@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -92,7 +93,7 @@ func convertToFileNode() node.Definition {
 			},
 			{
 				Key: "sourceProperty", Label: "Source property", Kind: node.PropertyString, VisibleWhen: sourceOps,
-				Description: "The field that holds the text, or the base64 string. Dot notation reaches a nested field.",
+				Description: "The field that holds the text, or the base64 string. Dot notation reaches a nested field, and data[0].b64_json one in a list. A text file takes a number or an object as its JSON.",
 			},
 			{
 				Key: "binaryPropertyName", Label: "Put output file in field", Kind: node.PropertyString, Default: "data",
@@ -198,11 +199,11 @@ func executeConvertToFile(ctx context.Context, ir workflow.IRNode, input workflo
 		}
 		file, err := convertItemToFile(operation, parameters, item)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		reference, err := request.Binaries.Put(file.name, file.mediaType, bytes.NewReader(file.contents))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: store %s: %w", ir.Name, index+1, file.name, err)
+			return nil, fmt.Errorf("node %q: item %d: store %s: %w", ir.Name, request.ItemOffset+index+1, file.name, err)
 		}
 		built := cloneItem(item)
 		if built.JSON == nil {
@@ -298,6 +299,9 @@ func sourceString(parameters map[string]any, item workflow.Item) (string, error)
 	}
 	value, found := lookupPath(item.JSON, property)
 	if !found {
+		value, found = lookupListPath(item.JSON, property)
+	}
+	if !found {
 		return "", fmt.Errorf("the item has no field %q", property)
 	}
 	if at, isDate := expression.DateOf(value); isDate {
@@ -305,9 +309,40 @@ func sourceString(parameters map[string]any, item workflow.Item) (string, error)
 	}
 	text, isText := value.(string)
 	if !isText {
-		return "", fmt.Errorf("field %q is not text", property)
+		if value == nil || textValue(parameters["operation"], "") != ConvertToFileText {
+			return "", fmt.Errorf("field %q is not text", property)
+		}
+		return htmlCellText(value), nil
 	}
 	return text, nil
+}
+
+var listPosition = regexp.MustCompile(`\[(\d+)\]`)
+
+// lookupListPath is lookupPath for a path that goes through lists, such as
+// data[0].b64_json, which is where OpenAI answers a picture. data.0.b64_json
+// is the same.
+func lookupListPath(object map[string]any, path string) (any, bool) {
+	current := any(object)
+	for _, segment := range strings.Split(strings.TrimPrefix(listPosition.ReplaceAllString(path, ".$1"), "."), ".") {
+		switch typed := current.(type) {
+		case map[string]any:
+			next, found := typed[segment]
+			if !found {
+				return nil, false
+			}
+			current = next
+		case []any:
+			position, err := strconv.Atoi(segment)
+			if err != nil || position < 0 || position >= len(typed) {
+				return nil, false
+			}
+			current = typed[position]
+		default:
+			return nil, false
+		}
+	}
+	return current, true
 }
 
 // decodeBase64Text reads a base64 string, with or without padding and line

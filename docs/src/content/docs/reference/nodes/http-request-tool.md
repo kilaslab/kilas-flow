@@ -22,6 +22,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| $json in this tool is<br />`jsonSource` | options, default `model`<br />What `{{ $json… }}` reads in this tool's fields. A tool imported from n8n reads the agent's item, as it did there. `{{ $fromAI('name', 'what it is') }}` is a value from the model either way. One of `model` or `agentItem`. |
 | Method<br />`method` | options, required, default `GET`<br />One of `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. |
 | URL<br />`url` | string, required<br />Absolute http or https URL. Supports expressions. |
 | Authentication<br />`authentication` | options, default `genericCredentialType`<br />Generic signs with a basic, header, bearer, query, custom or OAuth2 credential. Predefined signs with a credential of any type that can sign a request, such as OpenAI or Google Sheets, held to that credential's allowed hosts. None sends no credential. One of `none`, `genericCredentialType` or `predefinedCredentialType`. |
@@ -46,6 +47,6 @@ Guide: [AI agents](/guides/ai-agents/).
 | Response format<br />`responseFormat` | options, default `autodetect`<br />Autodetect attaches a response that is not text or JSON under the binary property `data` when this server has binary storage configured, and decodes it as text otherwise. File always attaches, and says so if storage is unavailable. One of `autodetect`, `json`, `text` or `file`. |
 | Binary property<br />`outputPropertyName` | string, default `data`<br />Which binary property on the output item the response is attached to. |
 | Include response headers and status<br />`fullResponse` | boolean, default `false`<br />Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case. |
-| Follow redirects<br />`followRedirects` | boolean, default `false`<br />Off, a 3xx response is returned to the workflow as it is. On, the request follows up to the deployment's redirect ceiling. |
+| Follow redirects<br />`followRedirects` | boolean, default `true`<br />On, the request follows up to the deployment's redirect ceiling. Off, the model is handed the 3xx response as it is. |
 | Never fail on HTTP error status<br />`neverError` | boolean, default `false`<br />Return 4xx and 5xx responses as items instead of failing the node. |
 | Request timeout (seconds)<br />`requestTimeoutSeconds` | number, default `30` |

@@ -397,11 +397,12 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 	items := make([]workflow.Item, 0, len(input["main"]))
 	gatherer := runmemory.Gatherer{Context: ctx}
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(node.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(node.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
-		built, err := setItem(ctx, node, resolved, item)
+		built, err := setItem(ctx, node, resolved, item, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -430,7 +431,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 }
 
 // setItem builds one output item.
-func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any, item workflow.Item) (workflow.Item, error) {
+func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any, item workflow.Item, scope expression.Context) (workflow.Item, error) {
 	options, _ := resolved["options"].(map[string]any)
 	dotted := true
 	if declared, present := options["dotNotation"].(bool); present {
@@ -441,7 +442,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	if textOf(resolved["mode"]) == "raw" {
 		// Raw mode replaces the item outright: the JSON *is* the output, and
 		// the include choice is about the fields it did not mention.
-		body, err := rawSetBody(ctx, resolved["jsonOutput"])
+		body, err := rawSetBody(ctx, resolved["jsonOutput"], node.Parameters["jsonOutput"], scope)
 		if err != nil {
 			return workflow.Item{}, err
 		}
@@ -540,8 +541,9 @@ func includedFields(resolved map[string]any, item workflow.Item) map[string]any 
 	}
 }
 
-// rawSetBody reads the JSON mode's whole-object body.
-func rawSetBody(ctx context.Context, value any) (map[string]any, error) {
+// rawSetBody reads the JSON mode's whole-object body. Text that is not JSON is
+// read a second time the way it was meant, from the parameter as written.
+func rawSetBody(ctx context.Context, value, written any, scope expression.Context) (map[string]any, error) {
 	switch typed := value.(type) {
 	case map[string]any:
 		return typed, nil
@@ -551,7 +553,17 @@ func rawSetBody(ctx context.Context, value any) (map[string]any, error) {
 		}
 		var decoded map[string]any
 		if err := json.Unmarshal([]byte(strings.TrimSpace(typed)), &decoded); err != nil {
-			return nil, fmt.Errorf("the JSON body is not a valid object: %w", err)
+			meant, readable := jsonAsMeant(typed, written, scope)
+			if !readable {
+				return nil, fmt.Errorf("the JSON body is not a valid object: %w", err)
+			}
+			if err := runmemory.Gather(ctx, runmemory.Unpacked(meant)); err != nil {
+				return nil, err
+			}
+			decoded = nil
+			if json.Unmarshal([]byte(meant), &decoded) != nil || decoded == nil {
+				return nil, fmt.Errorf("the JSON body is not a valid object: %w", err)
+			}
 		}
 		return decoded, nil
 	case nil:
@@ -606,7 +618,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, err
 		}
-		matched, err := filterPasses(filter, &scope)
+		matched, err := filterPasses(ctx, filter, &scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -1003,7 +1015,7 @@ func validateSetConfiguration(node workflow.Node) error {
 	}
 	for _, row := range rows {
 		if strings.TrimSpace(row.Name) == "" {
-			return fmt.Errorf("assignment keys must not be empty")
+			return fmt.Errorf("a field to set has no name: name it, or remove its row")
 		}
 		if row.Type != "" && !property.KnownAssignmentType(row.Type) {
 			return fmt.Errorf("assignment %q declares type %q, which is not one of %v",

@@ -2,6 +2,8 @@
 -- staging side from a workflow, so it is switched off and deleted as a workflow
 -- is: its runs stay, and it answers nowhere. Its keys would open production.
 
+ALTER TABLE `execution_plans` DROP COLUMN `from_staging`;
+
 DELETE FROM `endpoint_keys` WHERE `staging`;
 ALTER TABLE `endpoint_keys` DROP COLUMN `staging`;
 

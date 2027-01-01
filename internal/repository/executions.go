@@ -308,6 +308,7 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	// A retry of a test run is a test run too, whichever revision it runs:
 	// it repeats the trial, it does not promote it to real traffic.
 	run.Test = options.Test || plan != nil && plan.Test
+	run.FromStaging = plan != nil && plan.FromStaging
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
 
@@ -409,6 +410,8 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		if run.Draft != nil {
 			document = *run.Draft
 			document.ID = parent.ID
+			// As saving the draft would.
+			workflow.CarryOldResults(&document, storedVersion.Document)
 		}
 		// Only a manual run replays pinned data. A retry of a webhook or
 		// schedule run stays that kind of run, and executes its nodes.
@@ -894,28 +897,43 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 type ClaimOf struct {
 	// Only is the one run to claim, if it is set.
 	Only string
+	// OneOf are the runs to claim one of, if there are any. Where Sooner answers it, one of
+	// them goes before the oldest run of its tenant although another tenant has one that
+	// waited longer: whoever answers so lets that oldest run have its turn in between.
+	OneOf []string
 	// Except are runs that are left out.
 	Except []string
 	// NotOf are workflows whose runs are left out.
 	NotOf []string
+	// NotFor are tenants whose queued runs are left out. A run of theirs whose worker
+	// died is not.
+	NotFor []string
 	// Text leaves out those with more bytes than that of input, or of what they go on
 	// with after a wait. 0 is without an end.
 	Text int64
 	// QueuedBy leaves out those that were queued after it, if it is set.
 	QueuedBy time.Time
-	// Sooner is asked which runs of a tenant go before its oldest queued one, of this
-	// workflow and queued at since, if it is set.
-	Sooner func(workflow string, since time.Time) (of ClaimOf, some bool)
+	// Sooner is asked which runs of a tenant go before its oldest queued one, if it is set.
+	Sooner func(oldest QueuedRun) (of ClaimOf, some bool)
+}
+
+// QueuedRun is a run in the queue, since when.
+type QueuedRun struct {
+	ID, TenantID, WorkflowID string
+	Since                    time.Time
 }
 
 // Any reports whether it is any run.
 func (of ClaimOf) Any() bool {
-	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
+	return of.Only == "" && len(of.OneOf) == 0 && len(of.Except) == 0 && len(of.NotOf) == 0 && len(of.NotFor) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
 }
 
 func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
 	if of.Only != "" {
 		query = query.Where("id = ?", of.Only)
+	}
+	if len(of.OneOf) > 0 {
+		query = query.Where("id IN ?", of.OneOf)
 	}
 	if len(of.Except) > 0 {
 		query = query.Where("(id NOT IN ? OR status = ?)", of.Except, string(execution.StatusCancelling))
@@ -930,6 +948,11 @@ func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
 		query = query.Where("("+lightRun(query)+" OR status = ?)", of.Text, of.Text, string(execution.StatusCancelling))
 	}
 	return query
+}
+
+// notQueued is the tenants whose queued runs are left out, with those of a claim.
+func (of ClaimOf) notQueued(excluded []string) []string {
+	return slices.Concat(excluded, of.NotFor)
 }
 
 // PutBack undoes a claim whose run has not begun: it is queued again, where it was.
@@ -1074,7 +1097,7 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 			// already holds a slot. When every queued row of that tenant is
 			// locked by another claim, the global oldest-first select runs
 			// instead, so a claim never comes back empty while work is waiting.
-			preferred, fair, err := fairClaimTenant(tx, excluded)
+			preferred, fair, err := fairClaimTenant(tx, of.notQueued(excluded))
 			if err != nil {
 				return err
 			}
@@ -1610,7 +1633,8 @@ func (store *GORMExecutionStore) cancel(ctx context.Context, tenant TenantScope,
 			return execution.Record{}, false, err
 		}
 		record, err := store.read(ctx, tenant, executionID, withoutOutput, settledNodeRunColumns...)
-		return record, record.Status == execution.StatusQueued || record.Status == execution.StatusRunning, err
+		// Waiting again: it was answered meanwhile, and got to its next wait.
+		return record, record.Status == execution.StatusQueued || record.Status == execution.StatusRunning || record.Status == execution.StatusWaiting, err
 	case execution.StatusQueued:
 		updates["status"] = string(execution.StatusCancelled)
 		updates["finished_at"] = &now
@@ -1922,7 +1946,7 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		if len(created) == 0 {
 			return nil
 		}
-		if err := tx.CreateInBatches(&created, nodeRunInsertRows).Error; err != nil {
+		if err := tx.CreateInBatches(&created, insertRows(tx)).Error; err != nil {
 			return fmt.Errorf("create execution node runs: %w", err)
 		}
 		return nil
@@ -1948,6 +1972,18 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 // long loop's whole trace does not fit in one.
 const nodeRunInsertRows = 500
 
+// sqliteInsertRows is the same for SQLite. Its driver looks for each parameter
+// among all of the statement's, so 500 rows in one statement took a hundred
+// times as long to bind as they do in short ones, and most of the time to store.
+const sqliteInsertRows = 16
+
+func insertRows(db *gorm.DB) int {
+	if db.Name() == "postgres" {
+		return nodeRunInsertRows
+	}
+	return sqliteInsertRows
+}
+
 // largeNodeRun is how much text of a row goes to PostgreSQL in two parts.
 const largeNodeRun = 8 << 20
 
@@ -1963,6 +1999,19 @@ func storeNodeRuns(db *gorm.DB, tenantID, executionID, leaseOwner string, models
 				later[index] = models[index].Output
 			}
 		}
+	}
+	if rows := insertRows(db); len(models) > rows {
+		// All of them or none, as with one statement.
+		held := true
+		err := db.Transaction(func(tx *gorm.DB) (err error) {
+			for part := range slices.Chunk(models, rows) {
+				if held, err = appendNodeRuns(tx, tenantID, executionID, leaseOwner, part); err != nil || !held {
+					return err
+				}
+			}
+			return nil
+		})
+		return held && err == nil, err
 	}
 	if len(later) == 0 {
 		return appendNodeRuns(db, tenantID, executionID, leaseOwner, models)
@@ -2298,6 +2347,8 @@ type ChildExecution struct {
 	// Test carries the parent's test mark onto the child, recorded on the
 	// child's plan so its own page and API read it too.
 	Test bool
+	// FromStaging is recorded there too: the call came from a run on staging.
+	FromStaging bool
 	// Queued leaves the run to whichever worker claims it instead of the
 	// caller. It is then a run of its own, with no parent: it takes one of the
 	// tenant's slots, may wait, and outlives its caller. Who asked for it is
@@ -2379,10 +2430,10 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if err := tx.Create(&model).Error; err != nil {
 			return err
 		}
-		if !call.Test {
+		if !call.Test && !call.FromStaging {
 			return nil
 		}
-		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: true}).Error
+		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: call.Test, FromStaging: call.FromStaging}).Error
 	})
 	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return executionFromModel(model), document, nil
@@ -2394,7 +2445,7 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		store.wakes.executionQueued(store.db, tenant.ID, model.ID)
 	}
 	record := executionFromModel(model)
-	record.Test = call.Test
+	record.Test, record.FromStaging = call.Test, call.FromStaging
 	return record, document, nil
 }
 
@@ -2606,18 +2657,8 @@ func ownBytes(text []byte) json.RawMessage {
 // locked row would sit out every other claimer until this transaction ends,
 // and could leave one of them empty-handed with work waiting.
 func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool, of ClaimOf) (executionModel, bool, error) {
-	first := func(query *gorm.DB) (executionModel, bool, error) {
-		var row candidateRow
-		err := withoutMuchInput(of.scope(query)).First(&row).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return executionModel{}, false, nil
-		}
-		if err != nil {
-			return executionModel{}, false, fmt.Errorf("find an execution to claim: %w", err)
-		}
-		row.Execution.InputLeftOut = row.InputLeftOut
-		return row.Execution, true, nil
-	}
+	notQueued := of.notQueued(excluded)
+	first := func(query *gorm.DB) (executionModel, bool, error) { return firstCandidate(of.scope(query)) }
 	head, haveHead, err := first(claimExpiredQuery(tx, excluded, now, false, lastAttempts))
 	if err != nil {
 		return executionModel{}, false, err
@@ -2634,9 +2675,9 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 	if fair {
 		tenant = preferred
 	}
-	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, excluded))); err != nil || ok {
+	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, notQueued))); err != nil || ok {
 		if ok && fair && of.Sooner != nil {
-			if sooner, goes, err := soonerThan(queued, tx, excluded, of, beforeHead); err != nil || goes {
+			if sooner, goes, err := soonerThan(queued, tx, notQueued, of, beforeHead); err != nil || goes {
 				return sooner, goes, err
 			}
 		}
@@ -2652,11 +2693,25 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 	// Nothing older is free, so any queued run: the preferred tenant's newer
 	// ones when an expired lease stood before them, then any tenant's.
 	if fair && haveHead {
-		if queued, ok, err := first(claimQueuedQuery(tx, preferred, excluded)); err != nil || ok {
+		if queued, ok, err := first(claimQueuedQuery(tx, preferred, notQueued)); err != nil || ok {
 			return queued, ok, err
 		}
 	}
-	return first(claimQueuedQuery(tx, "", excluded))
+	return first(claimQueuedQuery(tx, "", notQueued))
+}
+
+// firstCandidate is the first run that query finds, without much of its input.
+func firstCandidate(query *gorm.DB) (executionModel, bool, error) {
+	var row candidateRow
+	err := withoutMuchInput(query).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return executionModel{}, false, nil
+	}
+	if err != nil {
+		return executionModel{}, false, fmt.Errorf("find an execution to claim: %w", err)
+	}
+	row.Execution.InputLeftOut = row.InputLeftOut
+	return row.Execution, true, nil
 }
 
 // claimedInput is how much input is read with the run that a worker claims. A worker

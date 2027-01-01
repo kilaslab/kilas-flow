@@ -206,6 +206,10 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		return nil, err
 	}
 	fields := fieldNames(textOf(ir.Parameters["fieldToSplitOut"]), input["main"])
+	for position, field := range fields {
+		// The way an expression names a field, which n8n takes here too.
+		fields[position] = strings.TrimPrefix(field, "$json.")
+	}
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}

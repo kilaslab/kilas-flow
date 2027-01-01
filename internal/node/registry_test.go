@@ -413,6 +413,8 @@ func TestRegistryRefusesAnUnknownGroupOrABadSubtitle(t *testing.T) {
 		"foreign root":      func(d *node.Definition) { d.Subtitle = "{{ $json.name }}" },
 		"unclosed template": func(d *node.Definition) { d.Subtitle = "{{ $parameter.name" },
 		"empty parameter":   func(d *node.Definition) { d.Subtitle = "{{ $parameter. }}" },
+		"script as docs":    func(d *node.Definition) { d.DocumentationURL = "javascript:alert(1)//example.com" },
+		"data as docs":      func(d *node.Definition) { d.DocumentationURL = "data:text/html,x" },
 	} {
 		definition := base()
 		mutate(&definition)

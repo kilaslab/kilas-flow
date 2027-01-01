@@ -92,6 +92,8 @@ type fastVersion struct {
 	// refused is why the version does not compile any more: a node that was
 	// removed, or that the tenant may no longer use. Its runs fail with it.
 	refused error
+	// plans has it ready to run.
+	plans *preparedVersions
 	// bytes is about what it takes in memory.
 	bytes int64
 }
@@ -120,10 +122,11 @@ func newVersion(document workflow.Document, ir workflow.IR, refused error) fastV
 		steps = append(steps, workflow.Item{JSON: node.Parameters}, workflow.Item{JSON: node.Settings})
 	}
 	return fastVersion{
-		document: document, ir: ir, nodeTypes: types, refused: refused,
+		document: document, ir: ir, nodeTypes: types, refused: refused, plans: &preparedVersions{},
 		pauses: workflow.HasPauses(ir), saving: workflow.ReadExecutionSaving(document.Settings),
 		bytes: runmemory.Size(document) + runmemory.Copied(steps) +
-			int64(len(document.Nodes))*compiledStep + int64(len(document.Connections))*compiledConnection,
+			int64(len(document.Nodes))*compiledStep + int64(len(document.Connections))*compiledConnection +
+			preparedBytes(ir),
 	}
 }
 
@@ -159,6 +162,7 @@ type FastRun struct {
 	record   execution.Record
 	parked   bool
 	refused  bool
+	replaced bool
 	// place is set for a fast run that leaves its place while it waits for a service.
 	place *runPlace
 }
@@ -185,6 +189,11 @@ func (run *FastRun) Parked() bool { return run.parked }
 // did not take. Read it once Done is closed.
 func (run *FastRun) Refused() bool { return run.refused }
 
+// Replaced reports that it was refused because its version is not the active one
+// any more: the same request can be run on the one that is. Read it once Done
+// is closed.
+func (run *FastRun) Replaced() bool { return run.replaced }
+
 // EnableFast lets this process execute fast runs. Call it once, before the
 // first request, in a process that also runs workers; without it StartFast
 // reports that the run has to be queued.
@@ -206,6 +215,7 @@ func (service *Service) EnableFast(options FastOptions) error {
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
 	service.fast.slots.maxOut = service.waitingRuns
+	service.fast.slots.longerLine(longestWaitFast, service.lifecycle.drainBegun())
 	return nil
 }
 
@@ -515,7 +525,7 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 		return Result{}, err
 	}
 	request.Input, request.inputCounted, request.TriggerNodeID = item, counted, record.TriggerNodeID
-	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.fast.credentials, tenant: record.TenantID}
+	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.fast.credentials, tenant: record.TenantID, staging: request.Execution.Staging}
 	// Nobody can follow a run that has no record yet, so its events go
 	// nowhere, but for the answer the caller waits for.
 	request.Events = func(event NodeEvent) {
@@ -537,7 +547,11 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 		request.CustomData = left
 	}
 	request.Workflows = &watchedWorkflows{Service: service, left: left}
-	result, err = service.runner.Run(runCtx, version.ir, request)
+	prepared, err := version.prepared(record.TriggerNodeID)
+	if err != nil {
+		return Result{}, err
+	}
+	result, err = service.runner.RunPrepared(runCtx, prepared, request)
 	var suspended *SuspendError
 	if err != nil && errors.As(err, &suspended) {
 		err = errFastWait
@@ -628,9 +642,16 @@ type fastCredentials struct {
 	next   CredentialResolver
 	cache  *freshcache.Cache[Credential]
 	tenant string
+	// staging is the run's scope. Which credential it is comes before what is
+	// remembered of it, or a run could be handed one that its scope refuses.
+	staging *workflow.StagingScope
 }
 
 func (resolver *fastCredentials) ResolveCredential(ctx context.Context, credentialID string) (Credential, error) {
+	credentialID, err := resolver.staging.Credential(credentialID)
+	if err != nil {
+		return Credential{}, err
+	}
 	credential, err := resolver.cache.Get(ctx, resolver.tenant+"\x00"+credentialID, func(ctx context.Context) (Credential, error) {
 		return resolver.next.ResolveCredential(ctx, credentialID)
 	})

@@ -1495,15 +1495,16 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				</div>
 			{/each}
 			{#each strandedKeys as key (key)}
+				{@const label = property.fields?.find((field) => field.key === key)?.label ?? key}
 				<!-- Kept in the document, because switching the operation back
 				     must find it, and named here because a node behaving in a
 				     way nothing on screen explains is worse than a crowded
 				     panel. -->
 				<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-md border border-dashed border-input px-1 py-1">
 					<span class="text-2xs leading-4 text-muted-foreground">
-						{m.properties_stranded_option({ key })}
+						{m.properties_stranded_option({ key: label })}
 					</span>
-					<button type="button" aria-label={`Remove ${key}`} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => onChange(removeOption(value, key))}>
+					<button type="button" aria-label={m.properties_remove_property({ label })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => onChange(removeOption(value, key))}>
 						<X aria-hidden="true" class="size-3.5" />
 					</button>
 				</div>
@@ -1799,6 +1800,9 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{/if}
 					{#if rowProblem}
 						<p class="text-2xs leading-4 text-destructive" data-condition-problem>{rowProblem}</p>
+					{:else if row.leftValue === ''}
+						<!-- It runs all the same: nothing equals nothing, so everything passes. -->
+						<p class="text-2xs leading-4 text-warning" data-condition-blank>{m.properties_condition_blank({ example: '{{ $json.status }}' })}</p>
 					{/if}
 				</div>
 			{/each}

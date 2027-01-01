@@ -111,6 +111,7 @@ func vectorStoreQdrantNode() node.Definition {
 				Description: fmt.Sprintf("How many documents a search returns, from 1 to %d.", MaxVectorTopK),
 			},
 			useRerankerProperty("Limit"),
+			vectorResultsProperty(),
 			{Key: "toolName", Label: "Tool name", Kind: node.PropertyString},
 			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}},
 			{
@@ -367,7 +368,7 @@ func (executor *VectorStoreQdrantExecutor) insert(ctx context.Context, ir workfl
 		} else if len(draft.Embedding) != dimension {
 			return nil, fmt.Errorf("node %q: item %d has a %d-dimension vector where the first had %d", ir.Name, index+1, len(draft.Embedding), dimension)
 		}
-		id, err := qdrantPointID(draft.ID)
+		id, err := qdrantPointID(draft.DocumentID)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

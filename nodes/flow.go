@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
@@ -60,12 +61,11 @@ func switchNode() node.Definition {
 				Key: "rules", Label: "Routing rules", Kind: node.PropertyFixedCollection, Required: true,
 				Description: "Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to all matching outputs on.",
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				Initial:     map[string]any{"values": []any{map[string]any{"conditions": oneBlankCondition()}}},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Rule", Fields: []node.PropertyDefinition{
 					{
 						Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions,
-						Default: map[string]any{"combinator": "and", "conditions": []any{map[string]any{
-							"leftValue": "", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "",
-						}}},
+						Default: oneBlankCondition(),
 					},
 					{
 						Key: "outputKey", Label: "Output name", Kind: node.PropertyString,
@@ -78,8 +78,14 @@ func switchNode() node.Definition {
 				Options: []node.PropertyOption{
 					{Label: "None — drop unmatched items", Value: "none"},
 					{Label: "Extra output", Value: "extra"},
+					{Label: "The output of a rule", Value: "rule"},
 				},
 				Description: "Where an item that matched no rule goes. Without one it is dropped.",
+			},
+			{
+				Key: "fallbackRule", Label: "Rule number", Kind: node.PropertyNumber, Default: 1,
+				Description: "Unmatched items leave by the output of this rule, counted from 1.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "fallbackOutput", Equals: "rule"}},
 			},
 			{
 				Key: "allMatchingOutputs", Label: "Send to all matching outputs", Kind: node.PropertyBoolean, Default: false,
@@ -91,6 +97,14 @@ func switchNode() node.Definition {
 		Validate:       validateSwitchConfiguration,
 		PortsFor:       switchPorts,
 	}
+}
+
+// oneBlankCondition is what a new IF, Filter or Switch rule starts with: a row
+// to fill in, rather than an empty list with a button to press first.
+func oneBlankCondition() map[string]any {
+	return map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+		"leftValue": "", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "",
+	}}}
 }
 
 // switchRule is one branch.
@@ -171,8 +185,67 @@ func switchPorts(parameters map[string]any, _ workflow.TypeVersion) ([]workflow.
 }
 
 func validateSwitchConfiguration(n workflow.Node) error {
-	_, err := switchRules(n.Parameters, workflow.Item{})
+	rules, err := switchRules(n.Parameters, workflow.Item{})
+	if err != nil {
+		return err
+	}
+	if err := validateSwitchSettings(n.Parameters); err != nil {
+		return err
+	}
+	_, err = switchFallback(n.Parameters, len(rules))
 	return err
+}
+
+// validateSwitchSettings refuses a setting the Switch would not run as written.
+// A fallback of 1 or "bogus", a "true" in quotes, n8n's own options object and
+// n8n's expression mode all saved, and the run then dropped every item that
+// matched no rule while it succeeded. The editor offers none of them; a
+// document written by hand, by the API or by an agent can hold any.
+func validateSwitchSettings(parameters map[string]any) error {
+	switch fallback := parameters["fallbackOutput"].(type) {
+	case nil:
+	case string:
+		if fallback != "none" && fallback != "extra" && fallback != "rule" {
+			return fmt.Errorf("fallbackOutput is %q; use none, extra or rule (with fallbackRule for the rule's number)", fallback)
+		}
+	default:
+		return fmt.Errorf("fallbackOutput is %v; use none, extra or rule (with fallbackRule for the rule's number)", fallback)
+	}
+	switch all := parameters["allMatchingOutputs"].(type) {
+	case nil, bool:
+	default:
+		return fmt.Errorf("allMatchingOutputs is %v; turn it on or off (true or false, not text)", all)
+	}
+	if options, isMap := parameters["options"].(map[string]any); isMap {
+		for _, key := range []string{"fallbackOutput", "allMatchingOutputs", "ignoreCase", "renameFallbackOutput"} {
+			if _, present := options[key]; present {
+				return fmt.Errorf("options.%s is how n8n writes it, and this Switch does not read it there; set %s on the node itself, or import the workflow from n8n", key, key)
+			}
+		}
+	}
+	if mode, present := parameters["mode"]; present && mode != nil && textOf(mode) != "rules" {
+		return fmt.Errorf("mode is %q; this Switch routes by its rules only (n8n's expression mode does not run here)", textOf(mode))
+	}
+	return nil
+}
+
+// switchFallback is the output that items go to which matched none of the
+// rules, or -1 where they are dropped.
+func switchFallback(parameters map[string]any, rules int) (int, error) {
+	switch textOf(parameters["fallbackOutput"]) {
+	case "extra":
+		return rules, nil
+	case "rule":
+		number, readable := numericParameter(parameters, "fallbackRule")
+		if parameters["fallbackRule"] == nil {
+			number, readable = 1, true
+		}
+		if !readable || number != math.Trunc(number) || number < 1 || int(number) > rules {
+			return -1, fmt.Errorf("the fallback output is that of rule %s, and the rules are 1 to %d", textValue(parameters["fallbackRule"], ""), rules)
+		}
+		return int(number) - 1, nil
+	}
+	return -1, nil
 }
 
 // executeSwitch routes each item to the branches its rules choose.
@@ -189,7 +262,6 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		output[index] = []workflow.Item{}
 	}
 
-	fallback := textOf(ir.Parameters["fallbackOutput"]) == "extra"
 	all := ir.Parameters["allMatchingOutputs"] == true
 	for index, item := range input["main"] {
 		scope := comparisonContext(item, input, request, index)
@@ -204,7 +276,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 
 		matched := false
 		for ruleIndex, rule := range rules {
-			passed, err := filterPasses(rule.filter, &scope)
+			passed, err := filterPasses(ctx, rule.filter, &scope)
 			if err != nil {
 				return nil, fmt.Errorf("node %q rule %d: %w", ir.Name, ruleIndex, err)
 			}
@@ -222,8 +294,15 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		// An unmatched item is dropped unless a fallback output exists, which
 		// is what n8n does — silently, and this node says so in the parameter's
 		// own description rather than inventing a branch.
-		if !matched && fallback && len(rules) < len(output) {
-			output[len(rules)] = append(output[len(rules)], routedItem(ir, item, index))
+		if matched {
+			continue
+		}
+		fallback, err := switchFallback(resolved, len(rules))
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if fallback >= 0 && fallback < len(output) {
+			output[fallback] = append(output[fallback], routedItem(ir, item, index))
 		}
 	}
 	return output, nil
@@ -245,19 +324,21 @@ func routedItem(ir workflow.IRNode, item workflow.Item, index int) workflow.Item
 // filterNode keeps the items its conditions match.
 func filterNode() node.Definition {
 	return node.Definition{
-		Type:        FilterNodeType,
-		Version:     workflow.V(1),
-		DisplayName: "Filter",
-		Description: "Passes on only the items whose conditions match.",
-		Category:    "Flow",
-		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:filter"},
-		IconColor:   "#8b5cf6",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
+		Type:             FilterNodeType,
+		Version:          workflow.V(1),
+		DisplayName:      "Filter",
+		Description:      "Passes on only the items whose conditions match.",
+		Category:         "Flow",
+		Group:            []node.NodeGroup{node.GroupTransform},
+		Icon:             &node.NodeIcon{Light: "builtin:filter"},
+		IconColor:        "#8b5cf6",
+		Inputs:           mainInput(),
+		Outputs:          mainOutput(),
+		FailedItemOutput: workflow.FailedItemDropped,
 		Parameters: []node.PropertyDefinition{{
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Only items matching these conditions are passed on.",
+			Initial:     oneBlankCondition(),
 		}},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     FilterExecutorID,
@@ -285,7 +366,7 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		passed, err := filterPasses(filter, &scope)
+		passed, err := filterPasses(ctx, filter, &scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

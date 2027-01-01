@@ -73,14 +73,36 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 	if handler.refuseEnded(w, released, binding.TenantID) || !handler.admitMonth(w, r, binding) {
 		return true
 	}
-	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
-	defer cancel()
 	immediate := responseMode(binding) == modeImmediate
-	run, err := runner.StartInline(accept, binding, payload, immediate)
-	if errors.Is(err, engine.ErrNotInline) {
-		return false
-	}
-	if err != nil {
+	for attempt := 1; ; attempt++ {
+		run, err := handler.startInline(r, binding, payload, runner, immediate)
+		switch {
+		case errors.Is(err, engine.ErrNotInline):
+			return false
+		case err == nil:
+			noteEndpointExecution(r, run.ID)
+			if attempt == 1 {
+				handler.count(binding.TenantID, metrics.WebhookAccepted)
+			}
+			if immediate {
+				handler.respondImmediate(w, r, binding, kind)
+				return true
+			}
+			if handler.awaitFast(w, released, binding, run) {
+				return true
+			}
+			err = errRouteChanged
+		case errors.Is(err, engine.ErrReplaced), errors.Is(err, repository.ErrNotFound):
+			err = errRouteChanged
+		}
+		if errors.Is(err, errRouteChanged) && attempt < publishedAttempts {
+			if current, found := handler.published(r.Context(), binding); found {
+				// What was made of the request is the first run's. The next one
+				// reads it again, as a worker would.
+				binding, payload = current, engine.Payload{Text: payload.Text}
+				continue
+			}
+		}
 		if unexpected(err) {
 			handler.logger.Error("a webhook delivery could not be started",
 				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
@@ -93,14 +115,12 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 		}
 		return true
 	}
-	noteEndpointExecution(r, run.ID)
-	handler.count(binding.TenantID, metrics.WebhookAccepted)
-	if immediate {
-		handler.respondImmediate(w, r, binding, kind)
-		return true
-	}
-	handler.awaitFast(w, released, binding, run)
-	return true
+}
+
+func (handler *Handler) startInline(r *http.Request, binding repository.WebhookBinding, payload engine.Payload, runner InlineRunner, immediate bool) (*engine.FastRun, error) {
+	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+	defer cancel()
+	return runner.StartInline(accept, binding, payload, immediate)
 }
 
 // serveFast starts the run and answers from it. The request has passed every
@@ -119,13 +139,18 @@ func (handler *Handler) serveFast(w http.ResponseWriter, r, released *http.Reque
 		run = started
 		return execution.Record{ID: started.ID, TenantID: binding.TenantID}, nil
 	}}); accepted {
-		handler.awaitFast(w, released, binding, run)
+		if !handler.awaitFast(w, released, binding, run) {
+			answerNotStarted(w, errRouteChanged)
+		}
 	}
 }
 
 // awaitFast holds a request until its run answers or ends. It owes the caller
 // what awaitRun does; there is no event to miss and no record to poll.
-func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, run *engine.FastRun) {
+//
+// It reports false, with nothing written, for a run that changed nothing because
+// its version was replaced meanwhile.
+func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, run *engine.FastRun) bool {
 	timer := time.NewTimer(handler.limits.ResponseTimeout)
 	defer timer.Stop()
 	ctx, held := r.Context(), false
@@ -133,35 +158,38 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 		select {
 		case <-run.Answered():
 			handler.answerFast(w, r, binding, run)
-			return
+			return true
 		case <-run.Done():
 			select {
 			case <-run.Answered():
 				handler.answerFast(w, r, binding, run)
-				return
+				return true
 			default:
+			}
+			if run.Replaced() {
+				return false
 			}
 			if run.Refused() {
 				handler.count(binding.TenantID, metrics.WebhookRefused)
 				answerNotStarted(w, engine.ErrNotStored)
-				return
+				return true
 			}
 			if run.Parked() {
 				handler.awaitResponse(w, r, binding, execution.Record{ID: run.ID, TenantID: binding.TenantID})
-				return
+				return true
 			}
 			record := run.Record()
 			if held && record.Status == execution.StatusCancelled {
 				problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
-				return
+				return true
 			}
 			answerHeld(w, handler.holdAnswer(largestText(record)), func(w http.ResponseWriter) {
 				handler.respondFromExecution(w, r, binding, record)
 			})
-			return
+			return true
 		case <-timer.C:
 			problem(w, http.StatusGatewayTimeout, "The workflow did not finish before the response timeout.")
-			return
+			return true
 		case <-ctx.Done():
 		}
 		if !held {
@@ -175,7 +203,7 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 		case <-run.Answered():
 			if shutdown.WindowClosed(ctx) {
 				handler.answerFast(w, r, binding, run)
-				return
+				return true
 			}
 		default:
 		}
@@ -184,7 +212,7 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 		if shutdown.WindowClosed(ctx) {
 			problem(w, http.StatusServiceUnavailable, shutdownDetail)
 		}
-		return
+		return true
 	}
 }
 

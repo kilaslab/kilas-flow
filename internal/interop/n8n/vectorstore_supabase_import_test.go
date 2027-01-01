@@ -61,6 +61,7 @@ func TestSupabaseVectorStoreImportsInEveryMode(t *testing.T) {
 		},
 		"Load Store": {
 			"mode":                    "getMany",
+			"resultsAs":               "documents",
 			"tableName":               map[string]any{"__rl": true, "mode": "id", "value": "hr_docs"},
 			"queryName":               "match_hr_docs",
 			"query":                   map[string]any{"mode": "expression", "value": "{{ $json.question }}"},

@@ -105,6 +105,8 @@ type Pool struct {
 	rooms    []*room
 	madeFor  string
 	madeMost int64
+	// looksAgain is set while the rooms are to be looked at again (see roomAgain).
+	looksAgain bool
 }
 
 // New is a pool of limit bytes, or no pool where limit is not positive. apart

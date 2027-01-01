@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
@@ -107,14 +108,16 @@ func googleServiceAccountType() Type {
 			"For Vertex AI, give the account the Vertex AI User role in the project.",
 		Properties: []property.PropertyDefinition{
 			{
-				Key: ServiceAccountEmailField, Label: "Service account email", Kind: property.KindString, Required: true,
-				Description: "The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file.",
+				// Required only when the key does not say whose it is: see checkServiceAccount.
+				Key: ServiceAccountEmailField, Label: "Service account email", Kind: property.KindString,
+				Description: "The account's address, in the form name@project.iam.gserviceaccount.com. " +
+					"Leave it empty when you paste the whole JSON key file below: it is read from there.",
 			},
 			{
 				Key: ServiceAccountKeyField, Label: "Private key", Kind: property.KindString, Required: true,
 				TypeOptions: &property.TypeOptions{Password: true, Rows: 6},
-				Description: "The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. " +
-					"It may be pasted with its line breaks written as \\n, as the file holds it, or as the whole JSON key file.",
+				Description: "Paste the whole JSON key file. Or only its private_key, which starts -----BEGIN PRIVATE KEY-----, " +
+					"with its line breaks as they are or written as \\n; then fill in the email too.",
 			},
 			{
 				Key: ServiceAccountSubjectField, Label: "Impersonate a user", Kind: property.KindString,
@@ -134,6 +137,38 @@ func googleServiceAccountType() Type {
 		Test:           &TestRequest{URL: googleServiceAccountProbeURL},
 		DefaultDomains: GoogleDefaultDomains,
 	}
+}
+
+// completeServiceAccount fills in the account's address from a pasted JSON key
+// file, so the file is all there is to paste, and the address, which is no
+// secret, can be read afterwards: it is what a spreadsheet is shared with.
+func completeServiceAccount(fields map[string]string) {
+	if strings.TrimSpace(fields[ServiceAccountEmailField]) != "" {
+		return
+	}
+	var file struct {
+		ClientEmail string `json:"client_email"`
+	}
+	if raw := strings.TrimSpace(fields[ServiceAccountKeyField]); !strings.HasPrefix(raw, "{") || json.Unmarshal([]byte(raw), &file) != nil {
+		return
+	}
+	if email := strings.TrimSpace(file.ClientEmail); email != "" {
+		fields[ServiceAccountEmailField] = email
+	}
+}
+
+// checkServiceAccount refuses a key that comes without its account's address,
+// under the field that can put it right.
+func checkServiceAccount(fields map[string]string) error {
+	if strings.TrimSpace(fields[ServiceAccountEmailField]) != "" {
+		return nil
+	}
+	if strings.HasPrefix(strings.TrimSpace(fields[ServiceAccountKeyField]), "{") {
+		return fielderr.New(FieldPath(ServiceAccountKeyField),
+			"No service account email could be read from this JSON key file. Paste the whole file, as Google Cloud gave it.")
+	}
+	return fielderr.New(FieldPath(ServiceAccountEmailField),
+		"Service account email is required with a private key on its own. Or paste the whole JSON key file as the private key.")
 }
 
 // ServiceAccountKey is a parsed service-account credential.

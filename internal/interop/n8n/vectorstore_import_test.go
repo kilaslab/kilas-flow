@@ -327,7 +327,7 @@ func TestSimpleVectorStoreImportsOntoTheInternalStoreInEveryMode(t *testing.T) {
 	result := importFixture(t, simpleVectorStoreFixture)
 	want := map[string]map[string]any{
 		"Insert Store":   {"mode": "insert", "collection": "handbook", "clearStore": true},
-		"Load Store":     {"mode": "getMany", "collection": "handbook", "topK": float64(3)},
+		"Load Store":     {"mode": "getMany", "resultsAs": "documents", "collection": "handbook", "topK": float64(3)},
 		"Tool Store":     {"mode": "retrieve-as-tool", "collection": "vector_store_key", "toolName": "handbook", "toolDescription": "The staff handbook"},
 		"Retrieve Store": {"mode": "retrieve", "collection": "vector_store_key"},
 	}
