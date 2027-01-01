@@ -64,6 +64,10 @@ type SignIn struct {
 	Root string
 	// ClaudeToken is what `claude setup-token` printed, in place of claude/.
 	ClaudeToken Secret
+	// Unconfined is the owner's word that this machine is theirs alone, so a
+	// sign-in may be used by agents that are not confined: a Mac has no
+	// landlock. codingagent.subscription_unconfined.
+	Unconfined bool
 }
 
 // allow checks a run that asks for a sign-in.

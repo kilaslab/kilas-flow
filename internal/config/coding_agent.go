@@ -93,8 +93,9 @@ func (c Config) ValidateAgentHost() error {
 	if err := agent.validateCeilings(); err != nil {
 		return err
 	}
-	if agent.SubscriptionTenant != "" && !agent.Confine {
-		return errors.New("codingagent.subscription_tenant needs codingagent.confine: without it any agent on this machine could read the sign-ins")
+	if agent.SubscriptionTenant != "" && !agent.Confine && !agent.SubscriptionUnconfined {
+		return errors.New("codingagent.subscription_tenant needs codingagent.confine: without it any agent on this machine could read the sign-ins " +
+			"(on a laptop that is yours alone, codingagent.subscription_unconfined allows it)")
 	}
 	if agent.SharedWorkspace && (len(agent.Tenants) > 1 || (len(agent.Tenants) == 1 && agent.Tenants[0] == "*")) {
 		return errors.New("codingagent.shared_workspace gives every tenant the same folders; name the one tenant in codingagent.tenants, or turn it off")

@@ -287,3 +287,26 @@ test('edits left behind on purpose are not saved by an Execute that was waiting'
 	expect(saves.count(), 'only the save that was asked for').toBe(1);
 	expect(await listExecutionIds(server.baseURL, id)).toHaveLength(0);
 });
+
+// Its own test: the one above holds a save in flight, which already keeps
+// autosave waiting, so it cannot show the autosave timer behind the dialog.
+test('the leave dialog keeps autosave waiting, so Leave without saving saves nothing', async ({ page, server }) => {
+	const id = await open(page, server.baseURL, flow('Leave unsaved', []));
+	let saves = 0;
+	await page.route(`**/api/v1/workflows/${id}`, (route) => {
+		if (route.request().method() === 'PUT') saves += 1;
+		return route.fallback();
+	});
+	await page.keyboard.press('n');
+	await pick(page, 'manual');
+	await page.getByRole('link', { name: 'Executions', exact: true }).first().click();
+	const leave = page.getByRole('button', { name: 'Leave without saving' });
+	await expect(leave).toBeVisible();
+	// Longer than the autosave pause, with the dialog asking.
+	await page.waitForTimeout(2500);
+	expect(saves, 'nothing saved while the dialog asks').toBe(0);
+	await leave.click();
+	await expect(canvas(page)).toHaveCount(0);
+	await page.waitForTimeout(2000);
+	expect(saves, 'nothing saved on the way out').toBe(0);
+});

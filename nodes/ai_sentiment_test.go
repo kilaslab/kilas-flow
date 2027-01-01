@@ -498,6 +498,22 @@ func TestSentimentAnalysisV2ContinuesPastAFailedItemThroughTheRunner(t *testing.
 	if len(output) != 2 || len(output[1]) != 1 || len(output[0]) != 1 || errorMessageOf(output[0][0]) == "" {
 		t.Fatalf("classifier outputs = %#v, want m1 on Positive and the error item on the first output", output)
 	}
+
+	// The Summarization Chain's each-item mode is one answer per item, so one
+	// failed item fails alone. The node was WholeBatch in both modes, and one
+	// blank item failed every item, the good ones included.
+	summary := workflow.Node{Type: nodes.ChainSummarizationNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{
+		"operationMode":   nodes.SummaryModePerItem,
+		"textToSummarize": map[string]any{"mode": "expression", "value": "{{ $json.body }}"},
+	}}
+	summarized := runCategoryRouter(t, summary, failingCategoryProvider(t, "A happy customer.").URL, "continueRegularOutput")
+	output = summarized.Output["router"]
+	if len(output) != 1 || len(output[0]) != 2 {
+		t.Fatalf("summary outputs = %#v, want the summary of m1 and the error item of m2", output)
+	}
+	if output[0][0].JSON["text"] != "A happy customer." || errorMessageOf(output[0][1]) == "" {
+		t.Fatalf("summary items = %#v, want m1 summarized and m2 as an error item", output[0])
+	}
 }
 
 // A workflow saved with version 1 keeps compiling: its one wire leaves the

@@ -39,6 +39,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
 	"github.com/kilaslab/kilas-flow/internal/endpointlog"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
@@ -927,6 +928,13 @@ func run(args []string) error {
 	}
 	tenantSettings := tenantsettings.NewCache(tenantSettingsRegistry, authStore)
 	nodeRegistry.SetTenantAvailabilitySource(node.SettingsAvailability{Cache: tenantSettings})
+	// The API host serves the server's own workspace, the one a fresh
+	// installation makes and the one every caller works in without sign-in.
+	// Each workspace may also name a host of its own, read with every request
+	// that may be sent to one and kept a moment; a change this process makes
+	// is seen by its next request.
+	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).
+		WithHosts(endpointaddr.NewHosts(workflows, &configurationChanges), cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
 		ratelimit.BucketRun:     cfg.RateLimit.RunPerMinute,
 		ratelimit.BucketWebhook: cfg.RateLimit.WebhookPerMinute,
@@ -1404,9 +1412,10 @@ func run(args []string) error {
 		NotificationLog:   outbox,
 		Webhook:           webhookHandler,
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
-			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
-		Credentials:  credentialsRepo,
-		OptionLoader: optionLoader,
+			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
+		EndpointAddress: endpointAddress,
+		Credentials:     credentialsRepo,
+		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
