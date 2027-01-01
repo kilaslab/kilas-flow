@@ -48,9 +48,12 @@ func TestADryRunWarnsOfWhatTheEditorWouldShow(t *testing.T) {
 		field  string // the end of it; "" wants no warning
 		says   string
 	}{
-		"an expression as text":   {set("url", "https://partner.test/{{ $json.id }}"), "/parameters/url", `"mode":"expression"`},
-		"the way n8n writes one":  {set("url", "={{ $('Fetch').item.json.url }}"), "/parameters/url", "as plain text"},
-		"deep in a list":          {set("queryParameters", []any{map[string]any{"name": "q", "value": "{{$now}}"}}), "/parameters/queryParameters/0/value", "as plain text"},
+		"an expression as text":  {set("url", "https://partner.test/{{ $json.id }}"), "/parameters/url", `"mode":"expression"`},
+		"the way n8n writes one": {set("url", "={{ $('Fetch').item.json.url }}"), "/parameters/url", "as plain text"},
+		"deep in a list": {func(call *workflow.Node) {
+			call.Parameters["sendQuery"] = true
+			call.Parameters["queryParameters"] = []any{map[string]any{"name": "q", "value": "{{$now}}"}}
+		}, "/parameters/queryParameters/0/value", "as plain text"},
 		"an expression":           {set("url", map[string]any{"mode": "expression", "value": "https://partner.test/{{ $json.id }}"}), "", ""},
 		"braces of another maker": {set("body", "Hello {{name}}, pay {{ amount }} $"), "", ""},
 		"code": {func(call *workflow.Node) {

@@ -348,6 +348,9 @@ type WorkflowContext struct {
 	// Nil means the names are not known here, and the error says only that
 	// the node has no output.
 	NodeNames []string
+	// NullsAsText writes a null inside a text as the word null, as up to 0.1.0.
+	// A workflow saved then may count on it. It is not part of `$workflow` either.
+	NullsAsText bool
 }
 
 // hasNode reports whether the workflow has a node with this name, and whether

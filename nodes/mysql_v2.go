@@ -152,12 +152,10 @@ func mysqlV2Node() node.Definition {
 				Kind: node.PropertyNumber, Default: 30,
 			},
 			{Key: "maxRows", Label: "Maximum rows", Kind: node.PropertyNumber, Default: 10000},
-			sqlJSONColumnsProperty("How JSON columns come. As text: as the database writes them. " +
-				"As values: objects and lists, so {{ $json.meta.city }} reads inside one."),
 			sqlSortCollection(),
 			mysqlOptionsCollection(),
 		},
-		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0, and JSON columns are text. A column with a default, such as CURRENT_TIMESTAMP, can stay unwritten, and the run names it."),
 		ExecutorID:     MySQLV2ExecutorID,
 		Validate:       validateMySQLV2Configuration,
 	}

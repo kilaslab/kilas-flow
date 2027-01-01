@@ -59,6 +59,9 @@ func (store *plannedCursors) Complete(_ context.Context, due repository.DuePoll,
 func (store *plannedCursors) Postpone(_ context.Context, due repository.DuePoll, next time.Time, _ string, _ triggerproblem.Code) error {
 	return store.end(due, next)
 }
+func (store *plannedCursors) Defer(_ context.Context, due repository.DuePoll, next time.Time, _ string) error {
+	return store.end(due, next)
+}
 func (store *plannedCursors) end(due repository.DuePoll, next time.Time) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()

@@ -25,6 +25,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -137,7 +138,7 @@ func newAuthenticatedAPIWith(t *testing.T, adjust func(*api.Deps), tenantIDs ...
 		Workflows:           workflowStore,
 		Executions:          executions,
 		Credentials:         credentialStore,
-		Schedules:           repository.NewScheduleStore(db.DB),
+		Schedules:           repository.NewScheduleStore(db.DB).WithTriggers(scheduler.Extract(nodes.ScheduleType), scheduler.Next),
 		Variables:           repository.NewVariableStore(db.DB),
 		EndpointKeys:        repository.NewEndpointKeyStore(db.DB),
 		EndpointRequests:    repository.NewEndpointRequestStore(db.DB),

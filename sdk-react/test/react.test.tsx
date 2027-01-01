@@ -169,6 +169,21 @@ describe('<KilasFlowEditor>', () => {
 		expect(after.src).toBe(`${ORIGIN}/embed/wf-2`);
 	});
 
+	it('hands allowPopups to every frame, and remounts when it changes', () => {
+		for (const Component of [KilasFlowEditor, KilasFlowExecutions]) {
+			render(<Component baseUrl={ORIGIN} session={session()} />);
+			const before = frame().iframe;
+			expect(before.getAttribute('sandbox')).not.toContain('allow-popups');
+			render(<Component baseUrl={ORIGIN} session={session()} allowPopups={false} />);
+			expect(frame().iframe).toBe(before);
+			render(<Component baseUrl={ORIGIN} session={session()} allowPopups />);
+			expect(frame().iframe).not.toBe(before);
+			expect(frame().iframe.getAttribute('sandbox')).toContain('allow-popups allow-popups-to-escape-sandbox');
+		}
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={datastoreSession()} allowPopups />);
+		expect(frame().iframe.getAttribute('sandbox')).toContain('allow-popups allow-popups-to-escape-sandbox');
+	});
+
 	it('refreshes the session once when it is expiring, and hands the new one over', async () => {
 		let resolve!: (value: EmbedSessionHandle) => void;
 		const refreshSession = vi.fn(() => new Promise<EmbedSessionHandle>((r) => (resolve = r)));

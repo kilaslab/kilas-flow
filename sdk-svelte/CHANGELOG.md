@@ -10,6 +10,9 @@ was built and tested against.
 
 ## 0.2.0
 
+- **Additive**: `allowPopups` lets links in the frame open in a tab of their own.
+  Off by default, as before.
+
 - **Additive**: `<KilasFlowDatastore>` mounts the embedded data table grid with
   `mountDatastore`, from a datastore session: `onRowsChanged` and the other
   grid events as callback props (the grid's own `error` event is

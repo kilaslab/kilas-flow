@@ -155,6 +155,7 @@ func TestRunsThatWaitCancelledAndDrained(t *testing.T) {
 			t.Errorf("Drain() error = %v", err)
 		}
 	})
+	<-setup.service.DrainBegunForTest()
 	late := setup.queue(t, slow)
 	time.Sleep(100 * time.Millisecond)
 	close(service.answer)

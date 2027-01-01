@@ -2,6 +2,7 @@
 package nodes
 
 import (
+	"errors"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -320,11 +321,13 @@ func setNode() node.Definition {
 			},
 			{
 				Key: "includeFields", Label: "Fields to include", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to keep from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "selected"}},
 			},
 			{
 				Key: "excludeFields", Label: "Fields to exclude", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to drop from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "except"}},
 			},
@@ -358,7 +361,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A switch set to a text counts as not set, and a field inside another one, such as address.city, is neither kept nor left out by its name."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}
@@ -385,7 +388,7 @@ func ifNode() node.Definition {
 			Description: "Conditions evaluated for each incoming item.",
 			Initial:     oneBlankCondition(),
 		}},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     "core.if",
 		Validate:       validateIFConfiguration,
 	}
@@ -427,7 +430,14 @@ func mergeNode() node.Definition {
 			},
 			{
 				Key: "fieldsToMatch", Label: "Fields to match", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names that must be equal for two items to combine.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
+			},
+			{
+				Key: "fieldsInInput2", Label: "Fields in Input 2", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
+				Description: "What Input 2 calls these fields, in the same order, such as user_id where Input 1 has id. Left empty, they have the same names.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
@@ -455,6 +465,19 @@ func mergeNode() node.Definition {
 				},
 			},
 			{
+				Key: "multipleMatches", Label: "Multiple matches", Kind: node.PropertyOptions, Default: "all",
+				Options: []node.PropertyOption{
+					{Label: "Include all matches", Value: "all"},
+					{Label: "Include first match only", Value: MergeFirstMatch},
+				},
+				Description: "What an item of Input 1 gives that has several matches: an item for each, or one with the first.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "mode", Equals: MergeByFields},
+					{Key: "joinMode", Equals: "keepMatches"}, {Key: "joinMode", Equals: "keepEverything"},
+					{Key: "joinMode", Equals: "enrichInput1"}, {Key: "joinMode", Equals: "enrichInput2"},
+				},
+			},
+			{
 				Key: "includeUnpaired", Label: "Include unpaired items", Kind: node.PropertyBoolean, Default: false,
 				Description: "Also passes on the items of a longer input that have no counterpart.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByPosition}},
@@ -465,10 +488,13 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings:    sharedSettings(),
-		ExecutorID:        "core.merge",
-		Validate:          validateMergeConfiguration,
-		ValidateNew:       takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields),
+		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source."),
+		ExecutorID:     "core.merge",
+		Validate:       validateMergeConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			return errors.Join(takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields)(n),
+				takesNames("Fields in Input 2", "fieldsInInput2", "mode", MergeByFields)(n))
+		},
 		PortsFor:          mergePorts,
 		RequiredInputsFor: mergeRequiredInputs,
 	}
@@ -507,11 +533,7 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 // 0.2.0. before says what they were. The last setting shows only on a node that
 // has it: see workflow.OldResultsSetting.
 func settingsSince020(before string) []node.PropertyDefinition {
-	return append(sharedSettings(), node.PropertyDefinition{
-		Key: workflow.OldResultsSetting, Label: "Results as before 0.2.0", Kind: node.PropertyBoolean, Default: false,
-		Description: "This step was saved before 0.2.0 and goes on as it did then. " + before + " Switch it off for the results of a new step.",
-		VisibleWhen: []node.VisibilityCondition{{Key: workflow.OldResultsSetting, Equals: true}},
-	})
+	return append(sharedSettings(), node.OldResults(before))
 }
 
 // nothingFound is what a search puts out without a result: nothing, which ends

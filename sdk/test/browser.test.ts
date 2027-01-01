@@ -93,6 +93,26 @@ describe('mountWorkflowEditor', () => {
 		expect(mounted.iframe.getAttribute('allow')).toBe('clipboard-read; clipboard-write');
 	});
 
+	it('opens links in a tab that is not sandboxed only when the host allows popups', () => {
+		const frames = (allowPopups?: boolean) => {
+			const common = { container: document.createElement('div'), baseUrl: EDITOR_ORIGIN, allowPopups };
+			return [
+				mountWorkflowEditor({ ...common, session: session() }),
+				mountExecutions({ ...common, session: session() }),
+				mountDatastore({ ...common, session: datastoreSession() })
+			].map((mounted) => {
+				const sandbox = mounted.iframe.getAttribute('sandbox');
+				mounted.unmount();
+				return sandbox;
+			});
+		};
+		const editor = 'allow-scripts allow-same-origin allow-forms';
+		const closed = [editor, editor, `${editor} allow-downloads`];
+		expect(frames()).toEqual(closed);
+		expect(frames(false)).toEqual(closed);
+		expect(frames(true)).toEqual(closed.map((sandbox) => `${sandbox} allow-popups allow-popups-to-escape-sandbox`));
+	});
+
 	it('sends the session only after the editor announces itself, to its exact origin', () => {
 		const { mounted, frameWindow } = mount();
 

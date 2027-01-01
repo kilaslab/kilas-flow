@@ -26,7 +26,7 @@ The editor shows a field when it applies, and a field is required only then.
 | Operation<br />`operation` | options, required, default `insert`<br />One of `insert`, `get`, `update`, `upsert`, `increment`, `delete`, `ifExists`, `ifNotExists`, `create`, `list`, `rename`, `deleteTable` or `clear`. |
 | Data table<br />`dataTableId` | resourceLocator, required<br />Which data table this acts on. Modes: `list`, `name` and `id`. |
 | Name<br />`name` | string<br />The table's name. |
-| Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
+| Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. A date without an offset is one of the workflow's time zone. |
 | Column<br />`counterColumn` | string, required<br />The number column to add to. A column name, never an expression. |
 | Amount<br />`amount` | number, default `1`<br />Added in one statement; negative subtracts; an empty cell counts as zero. |
 | Must match<br />`match` | options, default `any`<br />Whether any or all of the conditions must hold for a row to match. One of `any` or `all`. |

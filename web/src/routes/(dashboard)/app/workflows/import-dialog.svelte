@@ -13,6 +13,7 @@
 	import { fetchImportText, ImportUrlError, parseImportUrl } from '#lib/dashboard/import-url.js';
 	import { holdsSeveral, importFile } from '#lib/dashboard/import-several.js';
 	import { unwrapTemplate } from '#lib/dashboard/template-envelope.js';
+	import { withoutLargePins } from '#lib/workflow-editor/large-pins.js';
 	import {
 		atMappingCap,
 		blockedReferences,
@@ -188,7 +189,7 @@
 			}
 			if (workflow == null) return { result: null };
 			if (holdsSeveral(workflow)) return { several: [{ ...(fileName ? { name: fileName } : {}), content: workflow }] };
-			workflow = unwrapTemplate(workflow).workflow;
+			workflow = withoutLargePins(unwrapTemplate(workflow).workflow);
 			try {
 				const response = await convertWorkflowFragment({ ...request, workflow });
 				if (response.status !== 200) throw new Error(m.workflows_unexpected_import());
@@ -307,7 +308,7 @@
 			const template = unwrapTemplate(document);
 			const chosenName = name.trim() || template.name;
 			const response = await importWorkflow(
-				importRequest(template.workflow, chosenName || undefined, choices, references ?? [])
+				importRequest(withoutLargePins(template.workflow), chosenName || undefined, choices, references ?? [])
 			);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_import());
 			result = response.data;

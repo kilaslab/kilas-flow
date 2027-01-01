@@ -34,6 +34,7 @@ export function useFrame(kind: 'editor' | 'executions', getProps: () => AnyProps
 		locale: props.locale,
 		title: props.title,
 		className: props.frameClass,
+		allowPopups: props.allowPopups,
 		filters: kind === 'executions' ? props.filters : undefined,
 		handshakeTimeoutMs: props.handshakeTimeoutMs,
 		commandTimeoutMs: kind === 'editor' ? props.commandTimeoutMs : undefined
@@ -97,6 +98,7 @@ export function useDatastoreFrame(getProps: () => KilasFlowDatastoreProps, conta
 		locale: props.locale,
 		title: props.title,
 		className: props.frameClass,
+		allowPopups: props.allowPopups,
 		handshakeTimeoutMs: props.handshakeTimeoutMs,
 		commandTimeoutMs: props.commandTimeoutMs
 	});
