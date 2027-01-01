@@ -3,7 +3,7 @@ import * as m from '#lib/paraglide/messages.js';
 
 import { chatReplyFromExecution, chatReplyTooLate, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatReply, type ChatSendPayload } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
-import { reduceChatStream, type ChatToolStep } from './chat-stream';
+import { reduceChatStream, settledTools, type ChatToolStep } from './chat-stream';
 import { startsOver, type ExecutionEvent } from './event-stream.svelte';
 import { hasStatus } from './save-feedback';
 import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from './validation';
@@ -247,7 +247,7 @@ export class ChatSession {
 				this.#setWaiting({ executionId: execution.id, question, ...(execution.resumeAt ? { until: execution.resumeAt } : {}) });
 			}
 			// The tools the run streamed belong to the first thing it said.
-			let tools = reduceChatStream(this.liveEvents).tools;
+			let tools = settledTools(reduceChatStream(this.liveEvents).tools, execution);
 			for (const reply of replies) {
 				if (reply.kind === 'reply') {
 					this.#append({ id: crypto.randomUUID(), role: 'assistant', text: reply.text, tools, execution, seconds });

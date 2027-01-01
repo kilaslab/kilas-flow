@@ -1,3 +1,5 @@
+import type { ExecutionResource } from '#lib/api/generated/models/index.js';
+
 import type { ExecutionEvent } from './event-stream.svelte';
 
 /**
@@ -11,6 +13,8 @@ import type { ExecutionEvent } from './event-stream.svelte';
 export type ChatToolStep = {
 	/** Stable per call: the same tool may be called more than once. */
 	key: string;
+	/** The call's entry in the node run's log, where the finished run has its outcome. */
+	call?: string;
 	name: string;
 	status: 'running' | 'done' | 'failed';
 	input?: unknown;
@@ -87,7 +91,10 @@ export function reduceChatStream(events: ExecutionEvent[]): ChatStreamState {
 				calls.set(name, count);
 				const step: ChatToolStep = { key: `${name}#${count}`, name, status: 'running' };
 				if (data.detail !== undefined) step.input = data.detail;
-				if (data.call?.id) stepOf.set(data.call.id, step.key);
+				if (data.call?.id) {
+					step.call = data.call.id;
+					stepOf.set(data.call.id, step.key);
+				}
 				state.tools = [...state.tools, step];
 				state.phase = 'tool';
 				break;
@@ -115,6 +122,24 @@ export function reduceChatStream(events: ExecutionEvent[]): ChatStreamState {
 		}
 	}
 	return state;
+}
+
+/**
+ * The tools as a run left them. The stream can lose an event when the connection
+ * drops, and a tool whose end it lost went on spinning in the finished message. The
+ * run's own record has the outcome of each call, and no tool outlives its run.
+ */
+export function settledTools(tools: ChatToolStep[], execution: Pick<ExecutionResource, 'status' | 'nodeRuns'>): ChatToolStep[] {
+	if (!tools.some((tool) => tool.status === 'running')) return tools;
+	const calls = new Map((execution.nodeRuns ?? []).flatMap((run) => run.aiLog?.entries ?? []).map((call) => [call.id, call]));
+	return tools.map((tool) => {
+		const call = tool.call === undefined ? undefined : calls.get(tool.call);
+		if (tool.status !== 'running') return tool;
+		if (call?.status === 'failed') return { ...tool, status: 'failed', error: call.error ?? '' };
+		if (call?.status === 'completed') return { ...tool, status: 'done', ...(call.output === undefined ? {} : { output: call.output }) };
+		if (execution.status === 'succeeded') return { ...tool, status: 'done' };
+		return execution.status === 'waiting' ? tool : { ...tool, status: 'failed', error: '' };
+	});
 }
 
 function findLastRunning(tools: ChatToolStep[], name: string): number {

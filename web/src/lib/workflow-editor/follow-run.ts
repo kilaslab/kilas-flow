@@ -5,6 +5,7 @@ import * as m from '#lib/paraglide/messages.js';
 
 import { waitsForMemory, type ExecutionEvent } from './event-stream.svelte';
 import { watchExecutionEvents } from './execution-watch';
+import { statusLabel } from './run-words';
 import { SHOWN_RUN } from './shown-run';
 
 /**
@@ -39,7 +40,7 @@ export function isFinished(status: string): boolean {
 
 function said(status: string, forMemory: boolean): string {
 	if (status === 'succeeded') return m.workflows_run_succeeded();
-	return forMemory && status === 'queued' ? m.executions_waiting_memory() : m.workflows_run_status({ status });
+	return forMemory && status === 'queued' ? m.executions_waiting_memory() : m.workflows_run_status({ status: statusLabel(status).toLowerCase() });
 }
 
 /** How long a run is followed with no answer about it: a line that drops, or a server that starts again, is back by then. */
