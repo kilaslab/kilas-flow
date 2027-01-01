@@ -168,9 +168,9 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	// The workflow as a whole.
 	[
 		'n8n workflow settings beyond the timezone, the execution timeout, the error workflow, the execution order and the four execution-saving settings — the caller policy and the rest — have no KilasFlow equivalent yet and were not carried',
-		'Yang ikut dari pengaturan otomasi n8n: zona waktu, batas waktu, error otomasi, urutan eksekusi, dan empat pengaturan penyimpanan eksekusi. Sisanya, seperti caller policy, belum ada di KilasFlow.'
+		'Yang ikut dari pengaturan otomasi n8n: zona waktu, batas waktu, otomasi error, urutan eksekusi, dan empat pengaturan penyimpanan eksekusi. Sisanya, seperti caller policy, belum ada di KilasFlow.'
 	],
-	["n8n's error workflow is carried as the workflow ID it named; unless that workflow was imported into this workspace as well, the reference resolves to nothing", 'Error otomasi masih memakai ID dari n8n. Kalau otomasi itu belum diimpor ke ruang kerja ini juga, tidak ada yang dijalankan.'],
+	["n8n's error workflow is carried as the workflow ID it named; unless that workflow was imported into this workspace as well, the reference resolves to nothing", 'Otomasi error masih memakai ID dari n8n. Kalau otomasi itu belum diimpor ke ruang kerja ini juga, tidak ada yang dijalankan.'],
 	["this workflow disabled n8n's execution timeout, and this server always applies one; the instance's limit applies instead", 'Di n8n batas waktu otomasi ini dimatikan. Server ini selalu memakai batas waktu, jadi batas dari server yang berlaku.'],
 	["the sub-workflow is identified by its n8n workflow ID, which does not exist on this server; set this node's Workflow to the KilasFlow workflow that should run", 'Sub-workflow ini disebut dengan ID dari n8n, yang tidak ada di server ini. Pilih otomasi KilasFlow yang harus dijalankan di kolom Workflow.'],
 	['the tool calls its workflow by its n8n workflow ID, which does not exist on this server; point the tool at the KilasFlow workflow that should run, or import with the ID mapped', 'Tool ini memanggil otomasi dengan ID dari n8n, yang tidak ada di server ini. Arahkan ke otomasi KilasFlow yang harus dijalankan.'],
@@ -268,6 +268,10 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	[
 		"this model's endpoint came from an n8n credential, which does not import; the base URL was set to {*} — point it at your deployment before running the workflow. No credential is needed: Ollama authenticates nobody",
 		'Alamat model ini ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti ke alamat Anda sebelum otomasi dijalankan. Ollama tidak butuh credential.'
+	],
+	[
+		"this model's endpoint came from an n8n credential, which does not import; the base URL was set to {*} — point it at your deployment before running the workflow; attach a local {*} credential holding the same secret n8n kept in {*}",
+		'Alamat model ini ada di credential n8n, yang tidak ikut diimpor. Base URL diisi {1}; ganti kalau Anda memakai alamat lain. Pasang credential {2} di sini, dengan kunci yang sama seperti {3} di n8n.'
 	],
 	[
 		"this node's Ollama address came from an n8n credential, which does not import; the base URL was set to {*}, Ollama's OpenAI-compatible API on its default port — point it at your Ollama server before running. No credential is needed: Ollama authenticates nobody",
