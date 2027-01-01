@@ -29,6 +29,29 @@ func TestAWorkflowFromBeforeKeepsTheItemsOfAStepThatGoesOn(t *testing.T) {
 	}
 }
 
+// Edit Fields with the name of a place in a list goes on writing that name.
+func TestEditFieldsFromBeforeKeepsItsNamesOfPlaces(t *testing.T) {
+	t.Parallel()
+	rows := func(name any) map[string]any {
+		return map[string]any{"assignments": map[string]any{"assignments": []any{map[string]any{"name": name, "value": "a[0]"}}}}
+	}
+	for _, test := range []struct {
+		parameters map[string]any
+		want       bool
+	}{
+		{rows("choices[0].message"), true}, {rows("rows.0"), true}, {rows("a.0.b"), true},
+		{rows(map[string]any{"mode": "expression", "value": "{{ $json.name }}"}), true},
+		{map[string]any{"assignments": map[string]any{"a[0]": 1.0}}, true},
+		{rows("a.b"), false}, {rows("v1.20x"), false}, {map[string]any{"assignments": map[string]any{"a": "b[0]"}}, false},
+	} {
+		old := workflow.Document{Nodes: []workflow.Node{{ID: "set", Type: "kilasflow.set", Parameters: test.parameters}}}
+		workflow.KeepOldResults(&old)
+		if got := workflow.KeepsOldResults(old.Nodes[0].Settings); got != test.want {
+			t.Errorf("%v keeps its results = %v, want %v", test.parameters, got, test.want)
+		}
+	}
+}
+
 // A null inside a text is about every node, so the workflow has the mark, and only
 // where it has such a text.
 func TestAWorkflowFromBeforeKeepsItsNullsInTexts(t *testing.T) {

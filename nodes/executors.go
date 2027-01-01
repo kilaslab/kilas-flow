@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -447,7 +448,11 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		for key, value := range includedFields(resolved, item, nested) {
+		kept, err := includedFields(resolved, item, nested)
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		for key, value := range kept {
 			built.JSON[key] = value
 		}
 		for key, value := range body {
@@ -463,12 +468,16 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		// read it from. Without one, nothing placed on the item is written to.
 		place := func(value any) any { return value }
 		for _, row := range rows {
-			if dotted && strings.Contains(row.Name, ".") {
+			if dotted && strings.ContainsAny(row.Name, ".[") {
 				place = cloneValue
 				break
 			}
 		}
-		for key, value := range includedFields(resolved, item, nested) {
+		kept, err := includedFields(resolved, item, nested)
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		for key, value := range kept {
 			built.JSON[key] = place(value)
 		}
 		ignoreErrors, _ := options["ignoreConversionErrors"].(bool)
@@ -489,7 +498,12 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				// is the only other honest answer.
 				value = row.Value
 			}
-			if err := writeField(built.JSON, row.Name, place(value), dotted); err != nil {
+			if nested {
+				err = writePath(built.JSON, row.Name, place(value))
+			} else {
+				err = writeField(built.JSON, row.Name, place(value), dotted)
+			}
+			if err != nil {
 				return workflow.Item{}, err
 			}
 		}
@@ -514,11 +528,11 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 // includedFields is the part of the incoming item that survives. With nested, a
 // name such as a.b is a field inside another one, and not only one whose own name
 // has the dot.
-func includedFields(resolved map[string]any, item workflow.Item, nested bool) map[string]any {
+func includedFields(resolved map[string]any, item workflow.Item, nested bool) (map[string]any, error) {
 	streams := []workflow.Item{item}
 	switch textOf(resolved["include"]) {
 	case "none":
-		return map[string]any{}
+		return map[string]any{}, nil
 	case "selected":
 		wanted := fieldNames(textOf(resolved["includeFields"]), streams)
 		kept := make(map[string]any, len(wanted))
@@ -526,52 +540,76 @@ func includedFields(resolved map[string]any, item workflow.Item, nested bool) ma
 			if value, present := item.JSON[name]; present {
 				kept[name] = value
 			} else if value, present := lookupPath(item.JSON, name); present && nested {
-				placeNested(kept, strings.Split(name, "."), value)
+				if err := placeNested(kept, name, value); err != nil {
+					return nil, err
+				}
 			}
 		}
-		return kept
+		return kept, nil
 	case "except":
 		kept := maps.Clone(item.JSON)
 		for _, name := range fieldNames(textOf(resolved["excludeFields"]), streams) {
 			if _, own := kept[name]; own || !nested {
 				delete(kept, name)
 			} else if _, present := lookupPath(kept, name); present {
-				kept = withoutNested(kept, strings.Split(name, "."))
+				kept = withoutNested(kept, splitPath(name))
 			}
 		}
-		return kept
+		return kept, nil
 	default:
-		return item.JSON
+		return item.JSON, nil
 	}
 }
 
 // placeNested writes a value at a path into an object that is being made. The
 // objects on the way are its own, unless one was put there whole: that one has the
 // value already.
-func placeNested(into map[string]any, path []string, value any) {
-	for _, name := range path[:len(path)-1] {
-		next, there := into[name].(map[string]any)
-		if !there {
-			next = map[string]any{}
-			into[name] = next
+func placeNested(into map[string]any, path string, value any) error {
+	current, there := any(into), true
+	for _, name := range splitPath(path) {
+		if current, there = stepInto(current, name); !there {
+			return writePath(into, path, value)
 		}
-		into = next
 	}
-	if _, there := into[path[len(path)-1]]; !there {
-		into[path[len(path)-1]] = value
+	if current == nil && value != nil {
+		// A place that a later one in the same list has left empty.
+		return writePath(into, path, value)
 	}
+	return nil
 }
 
 // withoutNested is an object less what is at a path, with new objects on the way:
 // other items share these.
 func withoutNested(object map[string]any, path []string) map[string]any {
-	object = maps.Clone(object)
-	if len(path) == 1 {
-		delete(object, path[0])
-	} else if next, ok := object[path[0]].(map[string]any); ok {
-		object[path[0]] = withoutNested(next, path[1:])
+	without, _ := withoutStep(object, path).(map[string]any)
+	return without
+}
+
+func withoutStep(value any, path []string) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		object := maps.Clone(typed)
+		if next, there := object[path[0]]; len(path) == 1 {
+			delete(object, path[0])
+		} else if there {
+			object[path[0]] = withoutStep(next, path[1:])
+		}
+		return object
+	case []any:
+		place, isPlace := placeOf(path[0])
+		if !isPlace || place >= len(typed) {
+			return value
+		}
+		list := slices.Clone(typed)
+		if len(path) == 1 {
+			// The others keep their places.
+			list[place] = nil
+		} else {
+			list[place] = withoutStep(list[place], path[1:])
+		}
+		return list
 	}
-	return object
+	return value
 }
 
 // rawSetBody reads the JSON mode's whole-object body. Text that is not JSON is

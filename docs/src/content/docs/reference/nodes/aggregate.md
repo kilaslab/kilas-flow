@@ -21,7 +21,7 @@ description: "Collapses many items into one, gathering a field or whole items in
 | Output field names<br />`outputNames` | string<br />What to call each list: one name for each field, in the same order, with commas between them. A list without a name here is called after its field. `a.b` puts the list in the field b of an object a. |
 | Merge lists<br />`mergeLists` | boolean, default `false`<br />Where a field holds a list, put its elements in the output list, in place of the list itself. |
 | Keep missing values<br />`keepMissing` | boolean, default `false`<br />Put a null in the list for an item whose field is missing or null, so that every list is as long as the items. Off, such an item adds nothing. |
-| Support dot notation<br />`dotNotation` | boolean, default `true`<br />On, `a.b` is the field b of an object a. Off, it is a field whose name contains a dot. |
+| Support dot notation<br />`dotNotation` | boolean, default `true`<br />On, `a.b` is the field b of an object a, and `a[0]` the first entry of a list. Off, it is a field whose name contains a dot. |
 | Put output in field<br />`destinationFieldName` | string, default `data` |
 | Fields of each item<br />`itemFields` | options, default `allFields`<br />Which fields of an item go into the list. An item with none of them is left out. One of `allFields`, `selectedFields` or `allFieldsExcept`. |
 | Field names<br />`itemFieldNames` | string<br />Comma-separated names of the fields to take, or to leave out. Whole fields only: a name does not reach into an object. |

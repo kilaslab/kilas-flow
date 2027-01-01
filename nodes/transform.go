@@ -100,7 +100,7 @@ func aggregateNode() node.Definition {
 			},
 			{
 				Key: "dotNotation", Label: "Support dot notation", Kind: node.PropertyBoolean, Default: true,
-				Description: "On, `a.b` is the field b of an object a. Off, it is a field whose name contains a dot.",
+				Description: "On, `a.b` is the field b of an object a, and `a[0]` the first entry of a list. Off, it is a field whose name contains a dot.",
 				VisibleWhen: individually,
 			},
 			{
@@ -438,7 +438,9 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	fields := fieldNames(textOf(ir.Parameters["fieldToSplitOut"]), input["main"])
 	for position, field := range fields {
 		// The way an expression names a field, which n8n takes here too.
-		fields[position] = strings.TrimPrefix(field, "$json.")
+		if inside, named := strings.CutPrefix(field, "$json"); named && (strings.HasPrefix(inside, ".") || strings.HasPrefix(inside, "[")) {
+			fields[position] = strings.TrimPrefix(inside, ".")
+		}
 	}
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
@@ -1712,7 +1714,7 @@ func duplicateKey(compare string, names []string, item workflow.Item) (string, e
 // name a path ends in, or the whole of it for a column that is called that, such
 // as "No. HP".
 func producedName(path string, items []workflow.Item) string {
-	if strings.Contains(path, ".") {
+	if strings.ContainsAny(path, ".[") {
 		for _, item := range items {
 			if _, found := item.JSON[path]; found {
 				return path
@@ -1725,10 +1727,8 @@ func producedName(path string, items []workflow.Item) string {
 // lastSegment is the name a dotted path ends in, which is what a produced field
 // is called.
 func lastSegment(path string) string {
-	if index := strings.LastIndex(path, "."); index >= 0 {
-		return path[index+1:]
-	}
-	return path
+	names := splitPath(path)
+	return names[len(names)-1]
 }
 
 // defaultString is the value, or the fallback when it is empty.

@@ -167,6 +167,7 @@ func registerMoments() {
 			bounds, units = noneOrOne, 0
 		}
 		moment(name, bounds, func(e *evaluator, date dateValue, args []any) (any, error) {
+			// How far this date is after the other, so one in the past is below 0.
 			other := dateValue{at: e.ctx.clock()}
 			if units == 1 {
 				var err error
@@ -174,12 +175,7 @@ func registerMoments() {
 					return nil, fmt.Errorf("diffTo(): %w", err)
 				}
 			}
-			// How far this date is after the other, and for diffToNow how long ago
-			// it was.
-			at, from := other.at, date.at
-			if units == 1 {
-				at, from = date.at, other.at
-			}
+			at, from := date.at, other.at
 			var asked any = "days"
 			if len(args) > units && !isNullish(args[units]) {
 				asked = args[units]

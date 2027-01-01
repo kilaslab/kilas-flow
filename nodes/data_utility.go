@@ -368,16 +368,12 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 // A field whose own name has the dot comes first, as in n8n: the column "No. HP"
 // of a spreadsheet is that field, not " HP" inside an object "No".
 func lookupPath(object map[string]any, path string) (any, bool) {
-	if value, found := object[path]; found || !strings.Contains(path, ".") {
+	if value, found := object[path]; found || !strings.ContainsAny(path, ".[") {
 		return value, found
 	}
 	current := any(object)
-	for _, segment := range strings.Split(path, ".") {
-		next, ok := current.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		value, found := next[segment]
+	for _, name := range splitPath(path) {
+		value, found := stepInto(current, name)
 		if !found {
 			return nil, false
 		}
@@ -397,7 +393,7 @@ func setPath(object map[string]any, path string, value any) error {
 		return nil
 	}
 	if strings.Count(path, ".") >= maxPathDepth {
-		return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
+		return tooDeep(path)
 	}
 	segments := strings.Split(path, ".")
 	current := object
@@ -413,6 +409,10 @@ func setPath(object map[string]any, path string, value any) error {
 	return nil
 }
 
+func tooDeep(path string) error {
+	return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
+}
+
 // maxPathDepth bounds the objects one dotted name makes, as the expression
 // language bounds what is written in it: the name may come from data, and
 // everything that reads the item goes into it object by object.
@@ -425,16 +425,20 @@ func unsetPath(object map[string]any, path string) {
 		delete(object, path)
 		return
 	}
-	segments := strings.Split(path, ".")
-	current := object
-	for _, segment := range segments[:len(segments)-1] {
-		next, ok := current[segment].(map[string]any)
-		if !ok {
-			return
-		}
-		current = next
+	names := splitPath(path)
+	current, last := any(object), names[len(names)-1]
+	for _, name := range names[:len(names)-1] {
+		current, _ = stepInto(current, name)
 	}
-	delete(current, segments[len(segments)-1])
+	switch typed := current.(type) {
+	case map[string]any:
+		delete(typed, last)
+	case []any:
+		// The others keep their places.
+		if place, isPlace := placeOf(last); isPlace && place < len(typed) {
+			typed[place] = nil
+		}
+	}
 }
 
 // --- Compare Datasets ----------------------------------------------------------

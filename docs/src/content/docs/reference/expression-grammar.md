@@ -291,7 +291,7 @@ That gives `Rp 15.000`. About 50 languages work. Any other one is an error.
 `toDecimalNumber`, `toDate`.
 
 `toInt()` and `toFloat()` read the number a text starts with, so `'12.7kg'.toInt()` is `12`. A text with no
-number in front is an error. `toWholeNumber` and `toDecimalNumber` are their other names. `toDate()` gives
+number in front is an error. `toInt()` rounds a number, so `(7.9).toInt()` is `8`. `toWholeNumber` and `toDecimalNumber` are their other names. `toDate()` gives
 [JavaScript's Date](#javascripts-date), and reads a day without a time as midnight in UTC.
 
 `toBoolean` reads the texts `false`, `no`, `0` and an empty one as `false`, and any other text as `true`.
@@ -345,7 +345,7 @@ These work on `$now`, `$today` and every other date:
 | `isBetween(a, b)` | Whether it is between two dates. They can be in either order, and neither counts as between. |
 | `isInLast(7, 'days')` | Whether it is in the last seven days. Without a unit the number is minutes. |
 | `equals(other)`, `hasSame(other, unit)` | Whether it is the same moment in the same zone, or the same day, month and so on |
-| `diffTo(other, unit)`, `diffToNow(unit)` | How long this date is after the other one, and how long ago it was. The unit is days if you leave it out. |
+| `diffTo(other, unit)`, `diffToNow(unit)` | How long this date is after the other one, or after now. A date before it gives a number below 0. The unit is days if you leave it out. |
 | `until(other)` | An [`Interval`](#lengths-of-time) |
 | `extract(part)` | A part as a number: `'year'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'yearDayNumber'` and so on |
 | `beginningOf(unit)`, `endOfMonth()` | The start of a unit, a week if you leave it out, and the end of the month |

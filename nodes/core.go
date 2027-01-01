@@ -340,7 +340,7 @@ func setNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "dotNotation", Label: "Support dot notation", Kind: node.PropertyBoolean, Default: true,
-						Description: "On, a field named `a.b` writes `{\"a\": {\"b\": …}}`. Off, it writes a field whose name contains a dot.",
+						Description: "On, a field named `a.b` writes `{\"a\": {\"b\": …}}`. `items[0].price` writes into a list. Off, it writes a field with that very name.",
 					},
 					{
 						Key: "ignoreConversionErrors", Label: "Ignore type conversion errors", Kind: node.PropertyBoolean, Default: false,
@@ -357,7 +357,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: settingsSince020("A field inside another one, such as address.city, is neither kept nor left out by its name."),
+		SharedSettings: settingsSince020("A field inside another one, such as address.city, is neither kept nor left out by its name, and a field named items[0].price is written under that name, not into a list."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}

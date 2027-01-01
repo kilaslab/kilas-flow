@@ -102,7 +102,7 @@ func registerTextCases() {
 			radix = toInt32(args[0])
 		}
 		return parseIntText(text, radix)
-	}, math.Trunc))
+	}, roundedHalfUp))
 	registerE("toFloat", fixed(0), readNumber("toFloat", func(_ *evaluator, text string, _ []any) float64 {
 		if strings.Contains(text, ",") {
 			// Is it 1,234 or 1,5?

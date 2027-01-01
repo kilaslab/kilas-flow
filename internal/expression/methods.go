@@ -1255,6 +1255,12 @@ func registerCommon() {
 		if format != "" && !isDate(receiver) {
 			return dateInFormat(e, receiver, format)
 		}
+		if text, isText := receiver.(string); isText && timeAlone.MatchString(text) {
+			today := e.ctx.clock().In(e.ctx.location()).Format(time.DateOnly)
+			if date, err := parseDate(today+"T"+text, e.ctx.location()); err == nil {
+				return date, nil
+			}
+		}
 		date, err := parseDate(receiver, e.ctx.location())
 		if text, isText := receiver.(string); isText && err != nil {
 			if date, read := e.mailDate(text); read {
@@ -1989,3 +1995,6 @@ func listFrom(receiver any) ([]any, bool) {
 		return nil, false
 	}
 }
+
+// timeAlone is a time of today.
+var timeAlone = regexp.MustCompile(`^\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$`)

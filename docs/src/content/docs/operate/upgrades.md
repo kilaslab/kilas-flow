@@ -348,6 +348,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | Summarize, *Count*, *Min* and *Max* of an empty text | It is a value | It is none |
   | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
   | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
+  | Edit Fields, a field named `items[0].price` | A field with that name | The `price` of the first entry in the list `items` |
+- [ ] **A name such as `items[0].price` or `['No. HP']` is read** where a step asks for the name of a field,
+  such as Aggregate, Sort and Remove Duplicates. Nothing was found there before.
 - [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.

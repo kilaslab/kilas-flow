@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -30,7 +31,8 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 	"kilasflow.html":        unless("operation", "", "generateHtmlTemplate", "convertToHtmlTable"),
 	"kilasflow.set": func(parameters map[string]any) bool {
 		return unless("include", "", "all", "none")(parameters) &&
-			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"]))
+			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"])) ||
+			namesAPlace(parameters["assignments"])
 	},
 	"kilasflow.datastore":          always,
 	"kilasflow.dateTime":           always,
@@ -83,9 +85,28 @@ func comparesDates(parameters map[string]any) bool {
 	return within(parameters)
 }
 
+// placeInName is a field's name that leads into a list, such as items[0].price.
+var placeInName = regexp.MustCompile(`\[|\.\d+(?:\.|$)`)
+
+// namesAPlace finds such a name among the fields that a step writes.
+func namesAPlace(assignments any) bool {
+	switch typed := assignments.(type) {
+	case []any:
+		return slices.ContainsFunc(typed, namesAPlace)
+	case map[string]any:
+		for key, value := range typed {
+			name, fixed := value.(string)
+			if key == "name" && (!fixed || placeInName.MatchString(name)) || placeInName.MatchString(key) || namesAPlace(value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func mayHaveDot(names any) bool {
 	text, fixed := names.(string)
-	return names != nil && (!fixed || strings.Contains(text, "."))
+	return names != nil && (!fixed || strings.ContainsAny(text, ".["))
 }
 
 // hasMixedTemplate finds a text with a {{ }} and something else in it, at any depth.

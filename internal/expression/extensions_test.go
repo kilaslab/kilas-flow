@@ -34,12 +34,15 @@ func TestN8nsFunctionsForText(t *testing.T) {
 		// The domain is the address's, and not the first thing with a dot in it.
 		"['john.doe@x.co.id', 'mailto:me@x.id', 'https://a.b@x.id/c.d', 'http://localhost:3000', 'see https://a.com/x', 'https://1.2.3.4/x', 'none'].map(x => x.extractDomain())": `["x.co.id","x.id","x.id","localhost","a.com","1.2.3.4",null]`,
 		"['12.7', '0012', '-3.9', '12px'].map(x => x.toInt())":                              `[12,12,-3,12]`,
-		"'ff'.toInt(16) + (7.9).toInt() + true.toInt()":                                     `263`,
+		"'ff'.toInt(16) + (7.1).toInt() + true.toInt()":                                     `263`,
 		"['12.7', '-3.9kg'].map(x => x.toFloat())":                                          `[12.7,-3.9]`,
 		"'12.7'.toWholeNumber() + '0.5'.toDecimalNumber()":                                  `12.5`,
 		"'2026-02-01'.toDate()":                                                             `"2026-02-01T00:00:00.000Z"`,
 		"'2026-02-01T00:00:00Z'.toDate().getTime()":                                         `1769904000000`,
 		"'Fri, 29 Mar 2024 18:08:01 +0100'.toDateTime().toMillis()":                         `1711732081000`,
+		"('10:30'.toDateTime().toMillis() - $today.toMillis()) / 60000":                     `630`,
+		"'23:59:30.5'.toDateTime().toFormat('HH:mm:ss.SSS')":                                `"23:59:30.500"`,
+		"[(1234.567).toInt(), (2.5).toInt(), (-3.9).toInt()]":                               `[1235,3,-4]`,
 		"'1711732132990'.toDateTime().toMillis()":                                           `1711732132990`,
 		"({ name: 'Mr Nathan', city: 'hanoi', q: 'a&b', n: 1, no: undefined }).urlEncode()": `"city=hanoi\u0026n=1\u0026name=Mr+Nathan\u0026q=a%26b"`,
 	})
@@ -50,6 +53,7 @@ func TestN8nsFunctionsForText(t *testing.T) {
 		"'next week'.toDate()":      "cannot read",
 		"(5).toTitleCase()":         "toTitleCase() needs a string",
 		"'1711732132'.toDateTime()": "is not a date",
+		"'25:30'.toDateTime()":      "is not a date",
 	})
 }
 
@@ -171,7 +175,7 @@ func TestDatesAnswerN8nsQuestions(t *testing.T) {
 		"[" + date + ".isYesterday(), $now.isToday(), $now.plusDays(1).isTomorrow(), " + date + ".inFuture(), " + date + ".isDst()]":                           `[true,true,true,false,false]`,
 		date + ".diffTo('2026-02-03T09:30:00+07:00')":                                        `-2`,
 		date + ".diffTo('2026-02-03T12:00:00+07:00', ['days', 'hours'])":                     `{"days":-2,"hours":-2.5}`,
-		date + ".diffToNow('hours')":                                                         `24.5`,
+		date + ".diffToNow('hours')":                                                         `-24.5`,
 		"new Date(0).extract('year')":                                                        `1970`,
 		date + ".setLocale('id').format('cccc, d LLLL yyyy')":                                `"Minggu, 1 Februari 2026"`,
 		date + ".setLocale('fr').plus(2, 'months').startOf('month').toFormat('dd LLL yyyy')": `"01 avr. 2026"`,
