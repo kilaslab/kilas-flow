@@ -127,6 +127,7 @@ func waitNode() node.Definition {
 				Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true,
 				VisibleWhen: shownFor(waitResumeForm),
 			},
+			typedAnswersProperty(shownFor(waitResumeForm)),
 			{
 				Key: "amount", Label: "Wait amount", Kind: node.PropertyNumber, Default: 1,
 				VisibleWhen: shownFor(waitResumeInterval),

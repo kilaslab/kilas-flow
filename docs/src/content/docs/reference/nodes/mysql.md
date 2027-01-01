@@ -21,7 +21,7 @@ These are the parameters of version 2. The editor shows a field when it applies,
 | --- | --- |
 | Operation<br />`operation` | options, required, default `insert`<br />One of `deleteTable`, `executeQuery`, `insert`, `upsert`, `select` or `update`. |
 | Query<br />`query` | string<br />Consider using query parameters to prevent SQL injection attacks. Put the values in Query parameters and reference them as ? in order. |
-| Query parameters<br />`queryParameters` | string<br />JSON array bound to the query's placeholders, in order. Supports expressions. |
+| Query parameters<br />`queryParameters` | string<br />JSON array bound to the query's placeholders, in order. Supports expressions. A date is sent in UTC: for a DATE column write `{{ $today.toISODate() }}`, which is the workflow's own day. |
 | Table<br />`table` | resourceLocator, required<br />The table to work on, in the database the credential names. Modes: `list` and `name`. |
 | Columns<br />`columns` | resourceMapper<br />Dates and times are read and written in UTC. A DATE column takes the day that the date itself says, so today in Jakarta stays today. |
 | Command<br />`deleteCommand` | options, default `delete`<br />Truncate and drop are DDL, which MySQL commits implicitly: inside a run over several items they commit whatever ran before them and cannot be rolled back. One of `delete`, `truncate` or `drop`. |
@@ -31,6 +31,7 @@ These are the parameters of version 2. The editor shows a field when it applies,
 | Limit<br />`limit` | number, default `50`<br />The most rows to read. An expression that gives 0 reads none. |
 | Statement timeout (seconds)<br />`statementTimeoutSeconds` | number, default `30` |
 | Maximum rows<br />`maxRows` | number, default `10000` |
+| JSON columns<br />`jsonColumns` | options, default `text`<br />How JSON columns come. As text: as the database writes them. As values: objects and lists, so `{{ $json.meta.city }}` reads inside one. One of `text` or `values`. |
 | Sort<br />`sort` | fixedCollection<br />The order rows come back in. Several rules may be added, and they apply in the order they are listed — without one, the database is free to return the rows in any order at all, which is what makes an unsorted Limit return an arbitrary subset. |
 | Options<br />`options` | collection<br />Settings that change how the statement is sent and how its results come back. |
 | Connection timeout<br />`options.connectionTimeout` | number, default `30`<br />Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |

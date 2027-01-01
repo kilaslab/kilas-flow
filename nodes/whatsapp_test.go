@@ -8,6 +8,7 @@ package nodes_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -462,6 +463,42 @@ func TestWhatsAppSurfacesGraphErrors(t *testing.T) {
 				t.Errorf("item error fields = %#v, want the status as httpCode", fields)
 			}
 		})
+	}
+}
+
+// Since November 2026 someone with a WhatsApp username can write without a
+// number. Meta takes the ID that comes instead in a field of its own.
+func TestWhatsAppWritesToAUserIDAsToANumber(t *testing.T) {
+	t.Parallel()
+	stub := newMetaStub(t, func(w http.ResponseWriter, _ metaRequest) {
+		writeJSON(w, http.StatusOK, `{"messaging_product":"whatsapp","messages":[{"id":"wamid.1"}]}`)
+	})
+	send := func(recipient string) error {
+		_, err := newMetaRun(t, stub).execute(t, stub.executor(t), map[string]any{
+			"operation": "send", "phoneNumberId": "1", "recipientPhoneNumber": recipient, "textBody": "hi",
+		}, workflow.Item{JSON: map[string]any{}})
+		return err
+	}
+	for _, test := range [][3]string{
+		{"US.13491208655302741918", "recipient", "US.13491208655302741918"}, {"ID.ENT.11815799212886844830", "recipient", "ID.ENT.11815799212886844830"},
+		{"+62 812-3456", "to", "628123456"},
+	} {
+		if err := send(test[0]); err != nil {
+			t.Fatalf("send to %s: %v", test[0], err)
+		}
+		requests := stub.received()
+		var body map[string]any
+		if err := json.Unmarshal(requests[len(requests)-1].Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		for field, want := range map[string]any{"to": nil, "recipient": nil, test[1]: test[2]} {
+			if body[field] != want {
+				t.Errorf("%s: %s = %v, want %v", test[0], field, body[field], want)
+			}
+		}
+	}
+	if err := send(""); err == nil || !strings.Contains(err.Error(), "from_user_id") {
+		t.Errorf("error = %v, want it to say where the ID is", err)
 	}
 }
 

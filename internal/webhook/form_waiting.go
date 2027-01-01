@@ -296,6 +296,7 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), handler.withFileLimit(page.Form), "", fields, missing))
 		return
 	}
+	TypedAnswers(page.Form, fields)
 	// The checked fields go to the run as items, on the server's own path:
 	// the resume URL would read a body as a webhook call, not as items.
 	run, err := handler.resumeAnswered(r, token, wait, fields, upload)

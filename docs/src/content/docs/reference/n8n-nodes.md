@@ -149,13 +149,22 @@ trigger.
 
 ### Merge
 
-- The SQL Query mode, and version 1's Pass-through and Wait modes, are `blocking`.
+- The SQL Query mode is `blocking`.
+- Where two inputs have a field of the same name, the last input's value stays, as n8n does it
+  by default. Another choice is `lossy`.
 - A join on two fields with different names uses the first name for both inputs. Rename
   one of the fields before the Merge.
 
 ### Switch
 
-Expression mode is `blocking`. Rebuild the node with rules.
+Expression mode becomes one rule for each output: output 0 takes the items for which the
+expression gives 0. It is `blocking` when the number of outputs is an expression too.
+
+### Wait
+
+A Wait for a webhook call goes on with a POST only. n8n's default is a GET, such as a link in
+an email, and the report says so. For a person's answer, use a form or [a message that waits
+for a response](/guides/ask-a-person/). Its authentication and its response are `lossy`.
 
 ### Loop Over Items
 
@@ -170,6 +179,7 @@ passed on the last one only, so check the nodes after it.
 - What the item says of a file is `fileName`, `mimeType`, `fileSize` and `binaryKey`,
   where n8n has `filename`, `mimetype` and `size`. The binary fields have n8n's names.
 - An ending that returns a file is `blocking`. Show a completion screen.
+- The time limit of a Form page is `lossy`. Use a Wait with a form and a limit.
 
 Not in the report:
 
@@ -480,6 +490,8 @@ Not in the report:
 
 - Query Replacement becomes **Query parameters**, split at every comma as n8n does it. A
   value with a comma in it was two values in n8n too. Write the values as a JSON array.
+- A query with `{{ }}` in it is `blocking`, and so is one with several statements. Put the
+  values in **Query parameters**, and give each statement a step of its own.
 - A write that maps its columns automatically is `blocking` when the file doesn't list
   them. Attach the credential, open **Columns** and load them.
 
@@ -570,6 +582,12 @@ Not in the report:
   Telegram can't read as Markdown goes out as plain text. If Telegram's answer gets
   lost, a retry asks the question twice.
 
+### Telegram
+
+- A message without **Parse Mode** is sent as Markdown, as in n8n. If Telegram can't
+  read the text that way (a single `_` or `*`), the step fails: choose another mode.
+- The line that n8n adds to messages is not sent.
+
 ### Google Sheets
 
 - Versions 1 and 2 are rewritten for the row operations. Compare the first result with
@@ -589,8 +607,8 @@ Not in the report: **After task** on an update moves the task. In n8n it has no 
 ### YouTube
 
 - An update of a video needs its category. Without one the node is `blocking`.
-- Not in the report: an update sends only what you set, and the other settings of the
-  video stay. n8n's update can reset them.
+- Not in the report: an update of a video or a playlist changes only what you set. n8n's
+  update can clear the description and the tags and reset other settings.
 - Not in the report: an HTTP Request that reads captions or comments with this credential
   needs `youtube.force-ssl` added to the scope.
 
@@ -622,6 +640,9 @@ workflow, so rebuild that node at version 2.
 - **Download** gives a link that works for a few minutes, as in n8n. **Download media**
   gives the file itself.
 - Not in the report: an upload is at most 25 MiB.
+- Someone with a WhatsApp username may write without a phone number. Then
+  `messages[0].from` and `contacts[0].wa_id` are missing, in n8n too. Answer with
+  `{{ $json.messages[0].from ?? $json.messages[0].from_user_id }}`.
 
 ### WAHA and GOWA
 

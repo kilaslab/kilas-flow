@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -217,11 +218,15 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 				}
 				identifier, _ := fields["id"].(string)
 				declared := assignmentTypeOf(kind)
-				if loneExpression(fields["value"]) {
+				value, present := fields["value"]
+				if !present {
+					value = legacyValueDefault(kind)
+				}
+				if loneExpression(value) {
 					declared, untyped = "", true
 				}
 				entries = append(entries, assignmentEntry(node, len(entries), identifier, name,
-					declared, fromN8NValue(fields["value"])))
+					declared, fromN8NValue(value)))
 			}
 		}
 	}
@@ -272,10 +277,20 @@ func fieldsValueOf(fields map[string]any) (string, any) {
 			return assignmentTypeOf(key), fields[key]
 		}
 	}
+	declared := assignmentTypeOf(fields["type"])
 	if value, ok := fields["value"]; ok {
-		return assignmentTypeOf(fields["type"]), value
+		return declared, value
 	}
-	return string(property.AssignmentString), nil
+	// The value is at its default, which an export leaves out.
+	switch property.AssignmentType(declared) {
+	case property.AssignmentString:
+		return declared, ""
+	case property.AssignmentBoolean:
+		return declared, true
+	case property.AssignmentObject:
+		return declared, map[string]any{}
+	}
+	return declared, nil
 }
 
 // setIncludeToKilas maps n8n's keep-only/include surface onto the executor's
@@ -705,9 +720,17 @@ func legacyCondition(row map[string]any, group string) map[string]any {
 	} else if mapped, ok := legacyOperations[operation]; ok {
 		operation = mapped
 	}
+	// A value left at its default is not in an export: `value2` of "is true
+	// equal to" is false until somebody changes it.
+	value := func(key string) any {
+		if held, present := row[key]; present {
+			return held
+		}
+		return legacyValueDefault(group)
+	}
 	return map[string]any{
-		"leftValue":  row["value1"],
-		"rightValue": row["value2"],
+		"leftValue":  value("value1"),
+		"rightValue": value("value2"),
 		"operator":   map[string]any{"type": group, "operation": operation},
 	}
 }
@@ -940,11 +963,7 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	if mode == "chooseBranch" && stringParameter(node.Parameters, "output") == "empty" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "output",
-			Reason: "this Merge waited for its inputs and passed on a single empty item; here it passes on the items of input 1. " +
-				"Put a Limit node after it if the next steps have to run once",
-		})
+		issues = append(issues, mergeOnlyWaits("output"))
 	}
 	if joinMode := stringParameter(node.Parameters, "joinMode"); joinMode != "" {
 		converted["joinMode"] = joinMode
@@ -1011,14 +1030,15 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 					textOf(options[strings.TrimPrefix(unmapped, "options.")])),
 			})
 		}
-		for _, key := range []string{"clashHandling", "multipleMatches"} {
-			if _, present := options[key]; present {
-				issues = append(issues, Unsupported{
-					Field: "options." + key,
-					Reason: fmt.Sprintf("the Merge option %q decides which of several matches is kept; this server "+
-						"combines every matching pair and keeps each field of each item, so the option was not carried", key),
-				})
-			}
+		if options["multipleMatches"] != nil && options["multipleMatches"] != "all" {
+			issues = append(issues, Unsupported{
+				Field: "options.multipleMatches",
+				Reason: "this Merge kept the first of several matches, and here every matching pair gives an item; " +
+					"put a Remove Duplicates node before or after it to keep one",
+			})
+		}
+		if issue, differs := mergeClashIssue(options["clashHandling"]); differs {
+			issues = append(issues, issue)
 		}
 		for key := range options {
 			switch key {
@@ -1031,8 +1051,7 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
-	if mode == "combineBySql" || stringParameter(node.Parameters, "combineBy") == "combineBySql" ||
-		mode == "passThrough" || mode == "wait" {
+	if mode == "combineBySql" || stringParameter(node.Parameters, "combineBy") == "combineBySql" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "mode",
 			Reason: fmt.Sprintf("the n8n Merge mode %q has no KilasFlow equivalent; replace it before running the workflow", stringParameter(node.Parameters, "mode")),
@@ -1058,6 +1077,11 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 		return converted, nil
 	}
 	switch stringParameter(node.Parameters, "mode") {
+	case "passThrough":
+		branch := max(1, mergeOutputBranch(stringParameter(node.Parameters, "output")))
+		return map[string]any{"mode": "chooseBranch", "chooseBranch": float64(branch)}, nil, true
+	case "wait":
+		return map[string]any{"mode": "chooseBranch", "chooseBranch": 1.0}, []Unsupported{mergeOnlyWaits("mode")}, true
 	case "mergeByIndex":
 		converted := map[string]any{"mode": "combine", "combineBy": "combineByPosition"}
 		switch defaultString(stringParameter(node.Parameters, "join"), "left") {
@@ -1084,6 +1108,37 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 		return converted, issues, true
 	}
 	return nil, nil, false
+}
+
+// mergeOnlyWaits is about a Merge that hands on nothing of what it waited for.
+func mergeOnlyWaits(field string) Unsupported {
+	return Unsupported{
+		Severity: SeverityLossy, Field: field,
+		Reason: "this Merge waited for its inputs and passed on a single empty item; here it passes on the items of input 1. " +
+			"Put a Limit node after it if the next steps have to run once",
+	}
+}
+
+// mergeClashIssue is about two inputs with a field of the same name. The last
+// input's value stays here, which is n8n's default too.
+func mergeClashIssue(option any) (Unsupported, bool) {
+	wrapper, _ := option.(map[string]any)
+	values, _ := wrapper["values"].(map[string]any)
+	reason := ""
+	switch choice := stringParameter(values, "resolveClash"); choice {
+	case "", "preferLast":
+	case "addSuffix":
+		reason = "where two inputs have a field of the same name, this Merge kept both, as name_1 and name_2"
+	default:
+		reason = fmt.Sprintf("where two inputs have a field of the same name, this Merge settled it by %q", choice)
+	}
+	if values["overrideEmpty"] == true && reason == "" {
+		reason = "where two inputs have a field of the same name and the last one's was empty, this Merge kept the other"
+	}
+	return Unsupported{
+		Field:  "options.clashHandling",
+		Reason: reason + "; here the value of the last input stays. Rename the field with an Edit Fields node before the Merge to keep both",
+	}, reason != ""
 }
 
 // mergeFieldNames says that two fields with different names are matched by the
@@ -1218,9 +1273,17 @@ func filterNodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // moved would move every wire below it.
 func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
-	if mode := stringParameter(node.Parameters, "mode"); mode != "" && mode != "rules" {
-		// n8n's `expression` mode routes by evaluating an output index, which
-		// has no rules to import at all.
+	mode := stringParameter(node.Parameters, "mode")
+	if mode == "expression" {
+		if rules := switchExpressionRules(node); rules != nil {
+			return map[string]any{"rules": rules}, append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "mode",
+				Reason: "this Switch worked out the number of the output for each item, and here each output is a rule that compares that number. " +
+					"A number that no output has stops the run in n8n, and here the item is dropped",
+			})
+		}
+	}
+	if mode != "" && mode != "rules" {
 		return map[string]any{}, append(issues, Unsupported{
 			Field:  "mode",
 			Reason: fmt.Sprintf("this Switch routes by %q rather than by rules, which KilasFlow does not support; rebuild it with routing rules", mode),
@@ -1236,7 +1299,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		// back and the workflow failed with "switch rules must be a list".
 		return legacySwitchToKilas(node)
 	}
-	converted := make([]any, 0, len(values))
+	converted, unread := make([]any, 0, len(values)), 0
 	for index, entry := range values {
 		rule, ok := entry.(map[string]any)
 		if !ok {
@@ -1244,13 +1307,20 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		filter, ruleIssues := filterToKilas(rule["conditions"])
 		for _, issue := range ruleIssues {
-			issue.Field = fmt.Sprintf("rules[%d].%s", index, issue.Field)
+			if issue.Field == "" {
+				issue.Reason = "this rule has no readable conditions, so nothing leaves by its output until you set one"
+			}
+			issue.Field = strings.TrimSuffix(fmt.Sprintf("rules[%d].%s", index, issue.Field), ".")
 			issues = append(issues, issue)
 		}
-		if filter == nil {
-			continue
+		built := legacySwitchUnusedOutput()
+		if filter != nil {
+			built = map[string]any{"conditions": filter}
+		} else {
+			// Its output stays, and nothing leaves by it: without it every
+			// output below would move up to another wire.
+			unread++
 		}
-		built := map[string]any{"conditions": filter}
 		if name, _ := rule["outputKey"].(string); name != "" {
 			built["outputKey"] = name
 		} else if name, _ := rule["renameOutput"].(string); name != "" {
@@ -1258,7 +1328,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		converted = append(converted, built)
 	}
-	if len(converted) == 0 {
+	if len(converted) == unread {
 		return map[string]any{}, append(issues, Unsupported{
 			Reason: "this Switch has no readable rules; add one before running the workflow",
 		})
@@ -1266,34 +1336,21 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 
 	built := map[string]any{"rules": converted}
 	fallback, fallbackField := switchFallback(node)
-	if fallback != nil {
-		switch value := fallback.(type) {
-		case string:
-			if value == "extra" {
-				built["fallbackOutput"] = "extra"
-			} else if value != "none" && value != "" {
-				// A numeric string is the same case as a number: it names an
-				// existing output rather than the extra one.
-				index, err := strconv.Atoi(strings.TrimSpace(value))
-				if err == nil {
-					issues = append(issues, switchNumericFallback(fallbackField, index))
-					break
-				}
-				issues = append(issues, Unsupported{
-					Field:  fallbackField,
-					Reason: fmt.Sprintf("this Switch sent unmatched items to output %v; wire that rule's own output instead", value),
-				})
-			}
-		case float64:
-			issues = append(issues, switchNumericFallback(fallbackField, int(value)))
-		case int:
-			issues = append(issues, switchNumericFallback(fallbackField, value))
-		default:
-			issues = append(issues, Unsupported{
-				Field:  fallbackField,
-				Reason: fmt.Sprintf("this Switch sent unmatched items to output %v; wire that rule's own output instead", value),
-			})
+	switch fallback {
+	case nil, "", "none":
+	case "extra":
+		built["fallbackOutput"] = "extra"
+	default:
+		// The number of an output that a rule has too, as a number or as text.
+		index, readable := numberParameter(map[string]any{"index": fallback}, "index")
+		if readable && index == math.Trunc(index) && index >= 0 && int(index) < len(converted) {
+			built["fallbackOutput"], built["fallbackRule"] = "rule", index+1
+			break
 		}
+		issues = append(issues, Unsupported{
+			Field:  fallbackField,
+			Reason: fmt.Sprintf("this Switch sent unmatched items to output %v, which it does not have; they are dropped", fallback),
+		})
 	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
 		if all, _ := options["allMatchingOutputs"].(bool); all {
@@ -1303,21 +1360,31 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	return built, issues
 }
 
-// switchNumericFallback reports an n8n fallback that names an existing output.
-//
-// A numeric fallback means "send unmatched items to output N", which is one of
-// the rules' own branches. This server's Switch routes unmatched items to a new
-// "extra" output or not at all, so the index has no equivalent — and writing it
-// into `fallbackOutput` was worse than dropping it: the executor reads only
-// "none" and "extra", so the value was inert, the items were dropped, and the
-// import report said nothing at all. The index is named here instead.
-func switchNumericFallback(field string, index int) Unsupported {
-	return Unsupported{
-		Field: field,
-		Reason: fmt.Sprintf("this Switch sent unmatched items to output %d, one of the rules' own branches; "+
-			"this server routes unmatched items to a new output or not at all, so wire that branch from the rule itself "+
-			"or expect unmatched items to be dropped", index),
+// switchExpressionRules are the outputs of a Switch that routes by expression,
+// each as the rule that the expression gives the number of it. nil when how many
+// outputs it has is not known before a run.
+func switchExpressionRules(node Node) []any {
+	_, declared := firstPresent(node.Parameters, "numberOutputs", "outputsAmount")
+	outputs, readable := numberOrExpression(defaultValue(declared, float64(legacySwitchOutputs)))
+	count, fixed := outputs.(float64)
+	if !readable || !fixed || count < 1 || count > nodes.MaxSwitchOutputs {
+		return nil
 	}
+	rules := make([]any, 0, int(count))
+	for output := range int(count) {
+		rules = append(rules, map[string]any{
+			"outputKey": fmt.Sprintf("Output %d", output),
+			"conditions": map[string]any{
+				"conditions": []any{map[string]any{
+					"leftValue":  fromN8NValue(node.Parameters["output"]),
+					"rightValue": float64(output),
+					"operator":   map[string]any{"type": "number", "operation": "equals"},
+				}},
+				"options": map[string]any{"caseSensitive": true, "typeValidation": "loose"},
+			},
+		})
+	}
+	return rules
 }
 
 // switchFallback reads the fallback output, which the versions keep in
@@ -1365,7 +1432,7 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 	dataType := defaultString(stringParameter(node.Parameters, "dataType"), "number")
 	value1, present := node.Parameters["value1"]
 	if !present {
-		value1 = legacySwitchDefault(dataType)
+		value1 = legacyValueDefault(dataType)
 	}
 	positional := node.TypeVersion >= 2
 
@@ -1400,13 +1467,11 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		last = max(last, output)
 
-		value2, present := row["value2"]
-		if !present {
-			value2 = legacySwitchDefault(dataType)
+		compared := map[string]any{"value1": value1, "operation": row["operation"]}
+		if value2, present := row["value2"]; present {
+			compared["value2"] = value2
 		}
-		condition := legacyCondition(map[string]any{
-			"value1": value1, "value2": value2, "operation": row["operation"],
-		}, dataType)
+		condition := legacyCondition(compared, dataType)
 		// Converted, so an expression in a legacy rule stays an expression
 		// rather than arriving as the literal text `={{ … }}`.
 		condition["leftValue"] = fromN8NValue(condition["leftValue"])
@@ -1442,7 +1507,7 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 		index := int(fallback)
 		switch {
 		case index < count:
-			issues = append(issues, switchNumericFallback("fallbackOutput", index))
+			built["fallbackOutput"], built["fallbackRule"] = "rule", float64(index+1)
 		case positional || index >= legacySwitchOutputs:
 			// v2 has an output per rule and no more, and v1 has four, so n8n
 			// itself refuses to route an unmatched item here.
@@ -1480,9 +1545,10 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 	return built, issues
 }
 
-// legacySwitchDefault is the value n8n uses for a `value1` or `value2` it
-// omitted because it equalled the type's default.
-func legacySwitchDefault(dataType string) any {
+// legacyValueDefault is the value n8n uses where an export omits one of a given
+// type because it is at its default: a `value1` or `value2` of an If, a Filter
+// or a Switch of version 1, and a row of a Set of version 1 or 2.
+func legacyValueDefault(dataType string) any {
 	switch dataType {
 	case "number":
 		return float64(0)
@@ -1537,8 +1603,14 @@ func switchToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 
 	options := map[string]any{}
-	if node.Parameters["fallbackOutput"] == "extra" {
+	switch node.Parameters["fallbackOutput"] {
+	case "extra":
 		options["fallbackOutput"] = "extra"
+	case "rule":
+		options["fallbackOutput"] = 0.0
+		if rule, readable := numberParameter(node.Parameters, "fallbackRule"); readable {
+			options["fallbackOutput"] = rule - 1
+		}
 	}
 	if node.Parameters["allMatchingOutputs"] == true {
 		options["allMatchingOutputs"] = true
@@ -1829,7 +1901,11 @@ func httpCurrentToKilas(node Node) (map[string]any, []Unsupported) {
 	} else {
 		if query, ok := httpCollection(node.Parameters, "sendQuery", "queryParameters", "parametersQuery"); ok {
 			parameters["sendQuery"] = true
-			parameters["queryParameters"] = query
+			if repeated := httpRepeatedQuery(node); repeated != nil {
+				parameters["specifyQuery"], parameters["jsonQuery"] = nodes.HTTPSpecifyJSON, repeated
+			} else {
+				parameters["queryParameters"] = query
+			}
 		}
 		issues = append(issues, computedNameIssues(node.Parameters, "sendQuery", "queryParameters", "parametersQuery")...)
 	}
@@ -1883,8 +1959,12 @@ func httpCurrentToKilas(node Node) (map[string]any, []Unsupported) {
 					parameters["body"] = fromN8NValue(body)
 				}
 			} else {
-				carried := httpBodyFields(node, parameters, issues)
-				issues = carried
+				issues = httpBodyFields(node, parameters, issues)
+				if nested := httpNestedBody(node); nested != nil {
+					delete(parameters, "bodyFields")
+					parameters["body"] = nested
+					break
+				}
 				if _, present := parameters["bodyFields"]; !present {
 					// No key/value body was stored either, so the node has an
 					// empty body: `jsonBody` may still be there in every shape.
@@ -2420,7 +2500,7 @@ func webhookTakesBody(parameters map[string]any) bool {
 // by the same names.
 var webhookOptions = map[string]bool{
 	"responseCode": true, "responseData": true, "responseHeaders": true, "noResponseBody": true,
-	"allowedOrigins": true, "ipWhitelist": true, "ignoreBots": true, "rawBody": true,
+	"allowedOrigins": true, "ipWhitelist": true, "ignoreBots": true,
 	"binaryPropertyName": true,
 }
 
@@ -2438,6 +2518,14 @@ func webhookOptionsToKilas(options map[string]any) (map[string]any, []Unsupporte
 			if code, nested := webhookResponseCode(value); nested {
 				carried[key] = code
 			}
+		}
+		if key == "rawBody" && value == true {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.rawBody",
+				Reason: "this webhook also gave the request's body as it was sent, as the file data, which most use to check a signature; " +
+					"here it gives only the body it read. Start with an API Endpoint node instead and choose HMAC signature, and the server checks it",
+			})
+			continue
 		}
 		if !webhookOptions[key] && value != nil && value != "" && value != false {
 			issues = append(issues, Unsupported{
@@ -2644,6 +2732,7 @@ func formTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	if value, present := node.Parameters["appendAttribution"]; present && value != nil {
 		parameters["appendAttribution"] = fromN8NValue(value)
 	}
+	parameters["typedAnswers"] = true
 	options, _ := node.Parameters["options"].(map[string]any)
 	return parameters, append(issues, formTriggerOptionsToKilas(options, parameters)...)
 }
@@ -3064,6 +3153,21 @@ func formToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["options"] = carried
 		}
 	}
+	if limited, _ := node.Parameters["limitWaitTime"].(bool); limited && operation == "page" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "limitWaitTime",
+			Reason: "this form page went on without an answer after a time of its own; here it waits for as long as a run may wait, " +
+				"and the run then fails. Use a Wait node that waits for a form and has a limit instead",
+		})
+	}
+	if operation == "page" {
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+			parameters["options"] = options
+		}
+		options["typedAnswers"] = true
+	}
 	return parameters, issues
 }
 
@@ -3091,9 +3195,13 @@ func formToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
 		written := map[string]any{}
 		for key, value := range options {
-			written[key] = toN8NValue(value)
+			if key != "typedAnswers" {
+				written[key] = toN8NValue(value)
+			}
 		}
-		parameters["options"] = written
+		if len(written) > 0 {
+			parameters["options"] = written
+		}
 	}
 	return parameters, nil
 }
@@ -4729,6 +4837,7 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, fieldIssues...)
 		if len(fields) > 0 {
 			parameters["formFields"] = map[string]any{"values": fields}
+			parameters["typedAnswers"] = true
 		} else {
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "resume",
@@ -4742,6 +4851,9 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["resume"] = "timeInterval"
 	}
 
+	if resume == "webhook" || resume == "form" {
+		issues = append(issues, waitAnswerIssues(node.Parameters, resume)...)
+	}
 	// n8n's own bound on how long the wait may last, which only a wait for a
 	// call or a form has.
 	if resume == "webhook" || resume == "form" {
@@ -4774,6 +4886,43 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// waitAnswerIssues names what an address that resumes a run does not do here:
+// ask who calls, or keep the caller until the workflow has an answer.
+func waitAnswerIssues(source map[string]any, resume string) []Unsupported {
+	var issues []Unsupported
+	if authentication := defaultString(stringParameter(source, "incomingAuthentication"), "none"); authentication != "none" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "incomingAuthentication",
+			Reason: "this Wait asked who calls for a name and a password or a key; here the address alone lets a caller resume the run, " +
+				"so send it only to whom it is for",
+		})
+	}
+	if resume != "webhook" {
+		return issues
+	}
+	if method := defaultString(stringParameter(source, "httpMethod"), "GET"); method != "POST" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "httpMethod",
+			Reason: fmt.Sprintf("this Wait went on when its address was called with %s, such as from a link in a mail; here only a POST resumes it. "+
+				"For a person's answer, have the Wait wait for a form, or use a node that sends a message and waits for the response", method),
+		})
+	}
+	if mode := defaultString(stringParameter(source, "responseMode"), "onReceived"); mode != "onReceived" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "responseMode",
+			Reason: "this Wait answered its caller with what the workflow made; here the caller is answered at once, " +
+				"with no data of the workflow",
+		})
+	}
+	if code, present := source["responseCode"]; present && code != nil && textOf(code) != "200" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "responseCode",
+			Reason: fmt.Sprintf("this Wait answered its caller with the status %s; the status of the address that resumes a run is fixed here", shownText(textOf(code))),
+		})
+	}
+	return issues
 }
 
 // waitLimitToKilas carries the limit of a wait for a call or a form.
@@ -4854,6 +5003,10 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
 		parameters["formFields"] = map[string]any{"values": values}
+	}
+	if parameters["resume"] == "webhook" {
+		// The address resumes on a POST, where n8n's default is a GET.
+		parameters["httpMethod"] = "POST"
 	}
 	// A form wait's page options live in n8n's options with the limit.
 	formOptions := map[string]any{}
@@ -5130,13 +5283,13 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 	// query needs a query" at activation, for a node that was written to insert
 	// rows. The MySQL translator already patches the same default.
 	operation := defaultString(stringParameter(node.Parameters, "operation"), "insert")
-	parameters := map[string]any{"operation": operation}
+	parameters := map[string]any{"operation": operation, "jsonColumns": nodes.SQLJSONColumnsValues}
 
 	switch operation {
 	case "executeQuery":
 		// Settled first: `=SELECT 1` is fixed text, and SQL under an
 		// expression marker is refused whatever it holds.
-		parameters["query"] = constantOrMarker(node.Parameters["query"])
+		parameters["query"] = sqlQueryText(node)
 		issues = append(issues, sqlQueryIssue(node, parameters["query"])...)
 	case "deleteTable", "insert", "upsert", "select", "update":
 		parameters["schema"] = locatorFromN8N(node.Parameters["schema"], "public")
@@ -5280,6 +5433,10 @@ func queryReplacementToKilas(value any, perSegment bool) (any, []Unsupported) {
 		if template, isExpression := strings.CutPrefix(typed, "="); isExpression {
 			template = strings.TrimLeft(template, "=")
 			if bodies, err := expression.Bodies(template); err == nil && len(bodies) > 0 {
+				if list := strings.TrimSpace(bodies[0]); len(bodies) == 1 && isListLiteral(list) {
+					// A list is the values themselves, at every version.
+					return expressionValue("{{ " + list + " }}"), nil
+				}
 				bound := make([]any, 0, len(bodies))
 				for _, body := range bodies {
 					bound = append(bound, expressionValue("{{ "+strings.TrimSpace(body)+" }}"))
@@ -5478,6 +5635,9 @@ func sqlOptionsToN8N(parameters map[string]any) (map[string]any, []Lossy) {
 // silently become two values on arrival, so the export names it as lossy.
 func queryReplacementToN8N(value any) (string, []Lossy) {
 	if expression.IsExpression(value) {
+		if bodies, err := expression.Bodies(textOf(value.(map[string]any)["value"])); err == nil && len(bodies) == 1 && strings.HasPrefix(strings.TrimSpace(bodies[0]), "[") {
+			return "={{ " + strings.TrimSpace(bodies[0]) + " }}", nil
+		}
 		return "", []Lossy{{
 			Severity: SeverityBlocking, Field: "queryParameters",
 			Reason: "the values of this query come from one expression, and n8n takes them one by one; enter them under " +
@@ -5974,6 +6134,9 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	additional := map[string]any{}
 	for n8nKey, packKey := range telegramAdditionalFieldKeys {
+		if packKey == "text" && node.Parameters["resource"] != "callback" {
+			continue // a message's text is the node's own setting
+		}
 		if value, present := node.Parameters[packKey]; present && value != nil && value != "" {
 			additional[n8nKey] = toN8NValue(value)
 			delete(parameters, packKey)
@@ -5981,6 +6144,12 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if len(additional) > 0 {
 		parameters["additionalFields"] = additional
+	}
+	for key, value := range telegramKeyboardFields(node.Parameters["replyMarkup"]) {
+		parameters[key] = value
+	}
+	if name, _ := node.Parameters["binaryPropertyName"].(string); name != "" {
+		parameters["binaryData"] = true
 	}
 	// A send and wait's collections nest their expressions (a wait limit's
 	// time, a label): each goes back with its own `=`.
@@ -6016,10 +6185,23 @@ var telegramOperations = map[string][]string{
 // Copying the collection through verbatim meant HTML formatting was silently
 // dropped and messages arrived with raw tags.
 var telegramAdditionalFieldKeys = map[string]string{
-	"parse_mode":           "parseMode",
-	"caption":              "caption",
-	"disable_notification": "disableNotification",
-	"reply_to_message_id":  "replyToMessageId",
+	"parse_mode":               "parseMode",
+	"caption":                  "caption",
+	"disable_notification":     "disableNotification",
+	"reply_to_message_id":      "replyToMessageId",
+	"message_thread_id":        "messageThreadId",
+	"disable_web_page_preview": "disableLinkPreview",
+	"text":                     "text",
+	"show_alert":               "showAlert",
+	"url":                      "url",
+	"cache_time":               "cacheTime",
+}
+
+// telegramDefaultOperations are what n8n runs for a resource whose node names
+// no operation: an export leaves out every setting that is still at its
+// default, so "get file" comes without one.
+var telegramDefaultOperations = map[string]string{
+	"message": "sendMessage", "chat": "get", "callback": "answerQuery", "file": "get",
 }
 
 // telegramToKilas maps n8n's Telegram node onto the pack.
@@ -6040,6 +6222,12 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 	if resource == "" {
 		resource = "message"
 	}
+	if operation == "" {
+		operation = telegramDefaultOperations[resource]
+		if resource != "message" && operation != "" {
+			converted["operation"] = operation
+		}
+	}
 	if operation != "" && !telegramOperationKnown(resource, operation) {
 		// Blocking, and it blocks *before* the node can activate: n8n's
 		// rich-message operations have no pack request, so the node would
@@ -6052,49 +6240,63 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	if additional, ok := node.Parameters["additionalFields"].(map[string]any); ok {
-		for _, key := range sortedKeys(additional) {
-			if value := additional[key]; value != nil && value != "" {
-				if mapped, known := telegramAdditionalFieldKeys[key]; known {
-					converted[mapped] = fromN8NValue(value)
-					continue
-				}
-			}
-			if additional[key] == nil {
+	additional, _ := node.Parameters["additionalFields"].(map[string]any)
+	for _, key := range sortedKeys(additional) {
+		if value := additional[key]; value != nil && value != "" {
+			if mapped, known := telegramAdditionalFieldKeys[key]; known {
+				converted[mapped] = fromN8NValue(value)
 				continue
 			}
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "additionalFields." + key,
-				Reason: fmt.Sprintf("the n8n Telegram option %q has no equivalent in this server's Telegram "+
-					"node and was not carried", key),
-			})
+		}
+		// Off is what this server's node does anyway.
+		if additional[key] == nil || (key == "appendAttribution" && additional[key] == false) {
+			continue
+		}
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "additionalFields." + key,
+			Reason: fmt.Sprintf("the n8n Telegram option %q has no equivalent in this server's Telegram "+
+				"node and was not carried", key),
+		})
+	}
+	if resource == "message" && operation == "sendMessage" {
+		// Two things n8n does without saying so in the node: a text with no
+		// Parse Mode is read as Markdown, and from version 1.2 on a link gets
+		// no preview.
+		if converted["parseMode"] == nil {
+			converted["parseMode"] = "Markdown"
+		}
+		if converted["disableLinkPreview"] == nil && node.TypeVersion >= 1.2 {
+			converted["disableLinkPreview"] = true
 		}
 	}
-
-	// The binary attachment: n8n keeps the property name at the top level and
-	// the pack reads it under the same name, but only on the operations that
-	// upload, so an empty one is left absent.
-	if propertyName := stringParameter(node.Parameters, "binaryPropertyName"); propertyName != "" {
-		converted["binaryPropertyName"] = propertyName
+	if media := telegramMediaGroup(node.Parameters["media"]); media != nil {
+		converted["media"] = media
 	}
-	if _, present := node.Parameters["binaryData"]; present {
-		converted["binaryData"] = node.Parameters["binaryData"]
+
+	// The binary attachment: n8n uploads the field named here, `data` unless
+	// the node says otherwise, when Binary File is on, and sends the File
+	// setting when it is off. The pack uploads whenever a field is named.
+	delete(converted, "binaryData")
+	if upload, isFixed := node.Parameters["binaryData"].(bool); upload {
+		if converted["binaryPropertyName"] == nil || converted["binaryPropertyName"] == "" {
+			converted["binaryPropertyName"] = "data"
+		}
+		delete(converted, "file")
+	} else if isFixed || node.Parameters["binaryData"] == nil {
+		delete(converted, "binaryPropertyName")
 	}
 
 	// The reply markup: n8n selects a keyboard *type* and keeps each type's
 	// rows in its own collection, while the pack takes the Bot API's JSON.
-	if markup, _ := node.Parameters["replyMarkup"].(string); markup != "" {
-		switch markup {
-		case "inlineKeyboard":
-			if keyboard := inlineKeyboardJSON(node.Parameters["inlineKeyboard"]); keyboard != nil {
-				converted["replyMarkup"] = keyboard
+	if kind, chosen := node.Parameters["replyMarkup"].(string); chosen {
+		if markup, known := telegramReplyMarkup(kind, node.Parameters); known {
+			delete(converted, "replyMarkup")
+			for _, key := range []string{"inlineKeyboard", "replyKeyboard", "replyKeyboardOptions", "forceReply", "replyKeyboardRemove"} {
+				delete(converted, key)
 			}
-		case "keyboard":
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "replyMarkup",
-				Reason: "this node sent a custom reply keyboard, which this server's Telegram node does not " +
-					"build; send the keyboard as the Bot API's JSON in Reply Markup instead",
-			})
+			if markup != nil {
+				converted["replyMarkup"] = markup
+			}
 		}
 	}
 	if resource == "message" && operation == "sendAndWait" {
@@ -6178,18 +6380,54 @@ func telegramOperationKnown(resource, operation string) bool {
 	return false
 }
 
-// inlineKeyboardJSON turns n8n's inline keyboard collection into the Bot API's
-// JSON.
+// telegramReplyMarkup is the Bot API's reply_markup for the keyboard type a
+// node chose, nil when it chose none. A type this does not know stays as it is.
+func telegramReplyMarkup(kind string, parameters map[string]any) (markup map[string]any, known bool) {
+	settings := func(key string) map[string]any {
+		markup := map[string]any{}
+		stored, _ := parameters[key].(map[string]any)
+		for name, value := range stored {
+			if value != nil {
+				markup[name] = fromN8NValue(value)
+			}
+		}
+		return markup
+	}
+	switch kind {
+	case "", "none":
+		return nil, true
+	case "inlineKeyboard":
+		if rows := telegramKeyboardRows(parameters["inlineKeyboard"]); len(rows) > 0 {
+			return map[string]any{"inline_keyboard": rows}, true
+		}
+		return nil, true
+	case "replyKeyboard":
+		rows := telegramKeyboardRows(parameters["replyKeyboard"])
+		if len(rows) == 0 {
+			return nil, true
+		}
+		markup = settings("replyKeyboardOptions")
+		markup["keyboard"] = rows
+		return markup, true
+	case "forceReply":
+		markup = settings("forceReply")
+		markup["force_reply"] = true
+		return markup, true
+	case "replyKeyboardRemove":
+		markup = settings("replyKeyboardRemove")
+		markup["remove_keyboard"] = true
+		return markup, true
+	}
+	return nil, false
+}
+
+// telegramKeyboardRows turns n8n's keyboard collection into the Bot API's rows.
 //
 // n8n's shape is a list of rows, each holding a list of buttons, each with a
 // text and its own additional fields; the Bot API wants an array of arrays of
-// button objects. The two are the same information in different shapes, and
-// the pack's Reply Markup takes the Bot API's.
-func inlineKeyboardJSON(value any) map[string]any {
-	collection, ok := value.(map[string]any)
-	if !ok {
-		return nil
-	}
+// button objects, for an inline keyboard and a reply keyboard alike.
+func telegramKeyboardRows(value any) []any {
+	collection, _ := value.(map[string]any)
 	rows, _ := collection["rows"].([]any)
 	keyboard := make([]any, 0, len(rows))
 	for _, entry := range rows {
@@ -6206,7 +6444,7 @@ func inlineKeyboardJSON(value any) map[string]any {
 			if extra, ok := button["additionalFields"].(map[string]any); ok {
 				for key, extraValue := range extra {
 					if extraValue != nil {
-						built[key] = fromN8NValue(extraValue)
+						built[key] = deepFromN8NValue(extraValue)
 					}
 				}
 			}
@@ -6218,10 +6456,84 @@ func inlineKeyboardJSON(value any) map[string]any {
 			keyboard = append(keyboard, converted)
 		}
 	}
-	if len(keyboard) == 0 {
+	return keyboard
+}
+
+// telegramKeyboardFields turns the pack's reply markup back into n8n's keyboard
+// type and the collections that go with it, nil when it is none that n8n has.
+func telegramKeyboardFields(value any) map[string]any {
+	markup, ok := value.(map[string]any)
+	if !ok {
 		return nil
 	}
-	return map[string]any{"inline_keyboard": keyboard}
+	rest := func(leftOut ...string) map[string]any {
+		settings := map[string]any{}
+		for key, value := range markup {
+			if !slices.Contains(leftOut, key) {
+				settings[key] = deepToN8NValue(value)
+			}
+		}
+		return settings
+	}
+	rows := func(list any) map[string]any {
+		keyboard, _ := list.([]any)
+		collection := make([]any, 0, len(keyboard))
+		for _, entry := range keyboard {
+			row, _ := entry.([]any)
+			buttons := make([]any, 0, len(row))
+			for _, item := range row {
+				button, isObject := item.(map[string]any)
+				if !isObject {
+					button = map[string]any{"text": item}
+				}
+				extra := map[string]any{}
+				for key, value := range button {
+					if key != "text" {
+						extra[key] = deepToN8NValue(value)
+					}
+				}
+				buttons = append(buttons, map[string]any{"text": toN8NValue(button["text"]), "additionalFields": extra})
+			}
+			collection = append(collection, map[string]any{"row": map[string]any{"buttons": buttons}})
+		}
+		return map[string]any{"rows": collection}
+	}
+	switch {
+	case markup["inline_keyboard"] != nil:
+		return map[string]any{"replyMarkup": "inlineKeyboard", "inlineKeyboard": rows(markup["inline_keyboard"])}
+	case markup["keyboard"] != nil:
+		return map[string]any{"replyMarkup": "replyKeyboard", "replyKeyboard": rows(markup["keyboard"]), "replyKeyboardOptions": rest("keyboard")}
+	case markup["force_reply"] != nil:
+		return map[string]any{"replyMarkup": "forceReply", "forceReply": rest()}
+	case markup["remove_keyboard"] != nil:
+		return map[string]any{"replyMarkup": "replyKeyboardRemove", "replyKeyboardRemove": rest()}
+	}
+	return nil
+}
+
+// telegramMediaGroup is the Bot API's media list for an album: n8n keeps each
+// entry's caption and parse mode in a collection of their own.
+func telegramMediaGroup(value any) []any {
+	collection, _ := value.(map[string]any)
+	rows, isList := collection["media"].([]any)
+	if !isList {
+		return nil
+	}
+	media := make([]any, 0, len(rows))
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		built := map[string]any{"type": "photo"}
+		extra, _ := row["additionalFields"].(map[string]any)
+		for _, fields := range []map[string]any{row, extra} {
+			for key, value := range fields {
+				if key != "additionalFields" && value != nil {
+					built[key] = fromN8NValue(value)
+				}
+			}
+		}
+		media = append(media, built)
+	}
+	return media
 }
 
 // telegramTriggerToKilas carries the trigger's parameters and names the ones
@@ -6261,6 +6573,10 @@ func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{}
 	if size, ok := numberOrExpression(node.Parameters["batchSize"]); ok {
 		converted["batchSize"] = size
+	} else if node.TypeVersion > 0 && node.TypeVersion < 3 {
+		// The default of versions 1 and 2, which an export leaves out. Version 3
+		// has this node's, one.
+		converted["batchSize"] = 10.0
 	}
 	// n8n's loop has no iteration bound: it runs until its items are exhausted.
 	// This server's fails rather than truncating, so the bound is written
@@ -6270,7 +6586,7 @@ func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
 	// limit nobody chose.
 	converted["maxIterations"] = float64(workflow.MaxLoopIterations)
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		if reset, present := options["reset"]; present && reset != nil {
+		if reset := options["reset"]; reset != nil && reset != false {
 			// Carried, so a round trip returns the node as it was authored,
 			// and still reported: n8n's `reset` restarts a running loop
 			// mid-flight from an expression, and KilasFlow's loop runs its
@@ -6413,6 +6729,8 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 		for key, meaning := range map[string]string{
 			"mergeLists":  "merged the lists it gathered into one flat list; here each stays a list of its own",
 			"keepMissing": "kept an empty entry for an item without the field; here such an item adds nothing",
+			"includeBinaries": "put the files of all items on the one it gives; here it gives none of them, " +
+				"so read the files from the node before it",
 		} {
 			if options[key] == true {
 				issues = append(issues, Unsupported{
@@ -6477,7 +6795,7 @@ func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{
-		"fieldToSplitOut": constantOrMarker(stringParameter(node.Parameters, "fieldToSplitOut")),
+		"fieldToSplitOut": splitOutFields(constantOrMarker(stringParameter(node.Parameters, "fieldToSplitOut"))),
 		"include":         defaultString(stringParameter(node.Parameters, "include"), "noOtherFields"),
 	}
 	if fields := stringParameter(node.Parameters, "fieldsToInclude"); fields != "" {
@@ -6488,11 +6806,25 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 			converted["destinationFieldName"] = constantOrMarker(name)
 		}
 	}
+	issues := make([]Unsupported, 0)
+	if options, _ := node.Parameters["options"].(map[string]any); options["includeBinary"] == true {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "options.includeBinary",
+			Reason: "this node kept the item's files on every item it gave; here it gives none of them, " +
+				"so read the files from the node before it",
+		})
+	}
 	fields, _ := converted["fieldToSplitOut"].(string)
 	if _, named := converted["destinationFieldName"]; named {
-		return converted, nil
+		return converted, issues
 	}
-	issues := make([]Unsupported, 0)
+	if converted["include"] != "noOtherFields" && fields != "" && !strings.Contains(fields, ",") {
+		// Beside other fields n8n keeps an element under the name of its list,
+		// where this node makes an object's fields the item's unless the
+		// element has a name of its own.
+		converted["destinationFieldName"] = strings.TrimSpace(fields)
+		return converted, issues
+	}
 	for _, field := range strings.Split(fields, ",") {
 		path := strings.TrimSpace(field)
 		dot := strings.LastIndex(path, ".")
@@ -6509,6 +6841,20 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
+// splitOutFields is the list of fields without the "$json." a name may be
+// written with, which n8n takes off as well.
+func splitOutFields(value any) any {
+	text, isText := value.(string)
+	if !isText || !strings.Contains(text, "$json.") {
+		return value
+	}
+	names := strings.Split(text, ",")
+	for index, name := range names {
+		names[index] = strings.TrimPrefix(strings.TrimSpace(name), "$json.")
+	}
+	return strings.Join(names, ",")
+}
+
 func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written := map[string]any{
 		"fieldToSplitOut": textOf(toN8NValue(node.Parameters["fieldToSplitOut"])),
@@ -6520,6 +6866,12 @@ func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if name := textOf(toN8NValue(node.Parameters["destinationFieldName"])); name != "" {
 		written["options"] = map[string]any{"destinationFieldName": name}
+	} else if field := textOf(written["fieldToSplitOut"]); written["include"] != "noOtherFields" && !strings.Contains(field, ",") {
+		return written, []Lossy{{
+			Severity: SeverityLossy, Field: "include",
+			Reason: fmt.Sprintf("beside other fields n8n keeps an object of the list under %q, where this node puts its fields on the item: "+
+				"in n8n, read {{ $json.%s.name }} where this workflow reads {{ $json.name }}", field, field),
+		}}
 	}
 	return written, nil
 }
@@ -6771,6 +7123,13 @@ func removeDuplicatesToKilas(node Node) (map[string]any, []Unsupported) {
 			if fields := stringParameter(node.Parameters, key); fields != "" {
 				converted[key] = constantOrMarker(fields)
 			}
+		}
+		if options, _ := node.Parameters["options"].(map[string]any); options["removeOtherFields"] == true && converted["compare"] != nil && converted["compare"] != "allFields" {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.removeOtherFields",
+				Reason: "this node gave only the fields it compared, and here an item keeps all of its fields; " +
+					"put an Edit Fields node after it to keep the ones you want",
+			})
 		}
 		return converted, issues
 	case "removeItemsSeenInPreviousExecutions", "clearDeduplicationHistory":
@@ -8822,10 +9181,12 @@ var datastoreTableOperationsToN8N = map[string]string{
 // dataTableConditionOperations are the filter conditions both servers spell
 // the same way. The node's Column select offers the system columns id,
 // createdAt and updatedAt alongside the user columns, and the operator set
-// is n8n's own filter union — eq, neq, like, ilike, gt, gte, lt, lte.
+// is n8n's own filter union — eq, neq, like, ilike, gt, gte, lt, lte — with
+// isEmpty and isNotEmpty.
 var dataTableConditionOperations = map[string]bool{
 	"eq": true, "neq": true, "like": true, "ilike": true,
 	"gt": true, "gte": true, "lt": true, "lte": true,
+	"isEmpty": true, "isNotEmpty": true,
 }
 
 // dataTableToKilas maps n8n's Data Table node onto this server's datastore
@@ -8862,15 +9223,16 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 		})
 	}
 	switch {
-	case operation == "":
+	case operation == "" && !tool:
+		// n8n's own defaults, which an export leaves out.
 		mapped = "insert"
-		if tool {
-			// A tool falls back to its own default, the read: a blocked tool
-			// that is activated anyway must not be the one that writes.
-			resource, mapped = "row", "get"
-		} else if resource == "table" {
-			mapped = "create"
+		if resource == "table" {
+			mapped = "list"
 		}
+	case operation == "":
+		// A tool falls back to its own default, the read: a blocked tool
+		// that is activated anyway must not be the one that writes.
+		resource, mapped = "row", "get"
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
 			Reason: fmt.Sprintf("this node named no operation. It was imported as %q: set the operation before activating.", mapped),
@@ -8925,14 +9287,15 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 		parameters["dataTableId"] = property.WriteLocator(property.Locator{Mode: "list"})
 	}
 
-	if name := node.Parameters["name"]; name != nil && name != "" {
+	nameField, name := firstPresent(node.Parameters, "tableName", "newName", "name")
+	if name != nil && name != "" {
 		if tool {
 			// The name is what a table operation creates or renames to, and a
 			// tool performs none: it is hidden for row operations, so a
 			// diagnostic pointing at it would point at nothing the author
 			// can see, and carried it would change nothing the tool does.
 			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "name",
+				Severity: SeverityDropped, Field: nameField,
 				Reason: "this tool carried a table name, which only creating or renaming a table reads, and a data table tool does neither. " +
 					"It was dropped.",
 			})
@@ -8940,7 +9303,16 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 			parameters["name"] = fromN8NValue(name)
 		}
 	}
-	if columns, present := node.Parameters["columns"]; present && columns != nil {
+	if columns, present := node.Parameters["columns"]; present && columns != nil && mapped == "create" {
+		wrapper, _ := columns.(map[string]any)
+		if rows, _ := wrapper["column"].([]any); len(rows) > 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "columns",
+				Reason: fmt.Sprintf("this node made its table with %d columns, and this server's node makes an empty one: "+
+					"make the table under Data tables instead, with its columns", len(rows)),
+			})
+		}
+	} else if present && columns != nil {
 		carried, columnIssues := dataTableColumnsToKilas(columns)
 		if carried != nil {
 			parameters["columns"] = carried
@@ -8956,32 +9328,42 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 	}
 	// Must Match: Any Condition or All Conditions. Absent is n8n's own
 	// default, which is Any — the same default this server applies — so only
-	// a present and unrecognised value is worth a diagnostic.
-	switch match := stringParameter(node.Parameters, "match"); match {
-	case "", "any", "all":
-		if match != "" {
-			parameters["match"] = match
-		}
+	// a present and unrecognised value is worth a diagnostic. `match` with any
+	// and all is what this server's own exports used to write.
+	matchField, _ := firstPresent(node.Parameters, "matchType", "match")
+	writes := mapped == "update" || mapped == "upsert" || mapped == "delete"
+	switch match := stringParameter(node.Parameters, matchField); match {
+	case "":
+	case "anyCondition", "any":
+		parameters["match"] = "any"
+	case "allConditions", "all":
+		parameters["match"] = "all"
 	default:
-		if tool && (mapped == "update" || mapped == "upsert" || mapped == "delete") {
-			// A tool's write takes its structure literally, and typically this
-			// is the model's choice of any or all. Of the two, all touches the
-			// fewer rows, so a write whose match cannot be carried narrows to
-			// it rather than widening to any, and is blocking: which rows a
-			// write touches is for the author to confirm.
+		if writes {
+			// Of the two, all touches the fewer rows, so a write whose match
+			// cannot be carried narrows to it rather than widening to any, and
+			// is blocking: which rows a write touches is for the author to
+			// confirm. In a tool it is typically the model's choice.
 			parameters["match"] = "all"
 			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "match",
-				Reason: fmt.Sprintf("this tool writes, and it matched rows with %q, which this server's data table tool does not take on a write. "+
+				Severity: SeverityBlocking, Field: matchField,
+				Reason: fmt.Sprintf("this node writes, and it matched rows with %q, which this server does not take on a write. "+
 					"It was imported matching all conditions, the narrower of the two: set Must match before activating.", match),
 			})
 			break
 		}
 		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "match",
+			Severity: SeverityLossy, Field: matchField,
 			Reason: fmt.Sprintf("this node matched rows with %q, which this server does not implement. "+
 				"It was imported matching any condition instead.", match),
 		})
+	}
+	if mapped == "get" {
+		if order, issue := dataTableOrderToKilas(node.Parameters); order != nil {
+			parameters["orderBy"] = order
+		} else if issue != nil {
+			issues = append(issues, *issue)
+		}
 	}
 	if value, present := node.Parameters["returnAll"]; present {
 		if fixed, ok := value.(bool); ok {
@@ -8994,19 +9376,30 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 			})
 		}
 	}
-	if value, present := node.Parameters["limitPerInputRow"]; present && value != nil {
-		if limit, ok := numberParameter(node.Parameters, "limitPerInputRow"); ok {
+	if limitField, value := firstPresent(node.Parameters, "limit", "limitPerInputRow"); value != nil && mapped != "list" {
+		if limit, ok := numberOrExpression(value); ok {
 			parameters["limitPerInputRow"] = limit
 		} else {
 			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "limitPerInputRow",
+				Severity: SeverityLossy, Field: limitField,
 				Reason: "this node carried its per-row limit in a shape this server does not read. " +
 					"It was dropped and the default limit applies instead.",
 			})
 		}
 	}
 	if options, present := node.Parameters["options"]; present && options != nil {
-		if collection, ok := options.(map[string]any); !ok || len(collection) > 0 {
+		collection, ok := options.(map[string]any)
+		if dry := collection["dryRun"]; dry != nil && dry != false {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "options.dryRun",
+				Reason: "this node only tried its change out (Dry Run), and this server's Data table node changes the rows: " +
+					"switch the node off, or set it to Get with the same conditions, before activating.",
+			})
+			if collection = maps.Clone(collection); collection != nil {
+				delete(collection, "dryRun")
+			}
+		}
+		if !ok || len(collection) > 0 && collection["dryRun"] == nil {
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: "options",
 				Reason: "this node carried an Options collection, which this server's datastore node does not implement. " +
@@ -9020,8 +9413,14 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 	// behaves differently.
 	known := map[string]bool{
 		"resource": true, "operation": true, "dataTableId": true, "columns": true,
-		"filters": true, "match": true, "returnAll": true, "limitPerInputRow": true,
-		"name": true, "options": true,
+		"filters": true, "matchType": true, "match": true, "returnAll": true,
+		"name": true, "tableName": true, "newName": true, "options": true,
+	}
+	if mapped != "list" {
+		known["limit"], known["limitPerInputRow"] = true, true
+	}
+	if mapped == "get" {
+		known["orderBy"], known["orderByColumn"], known["orderByDirection"] = true, true, true
 	}
 	if tool {
 		known["toolDescription"] = true
@@ -9036,6 +9435,43 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// firstPresent is the first of the named parameters that is set, and its name:
+// the first name when none is.
+func firstPresent(parameters map[string]any, names ...string) (string, any) {
+	for _, name := range names {
+		if value := parameters[name]; value != nil {
+			return name, value
+		}
+	}
+	return names[0], nil
+}
+
+// dataTableOrderToKilas reads the order n8n's Get returns rows in: a switch, a
+// column and a direction. Once the switch is on the newest row comes first, and
+// an export leaves both of these defaults out.
+func dataTableOrderToKilas(source map[string]any) (map[string]any, *Unsupported) {
+	if order, native := source["orderBy"].(map[string]any); native {
+		// This server's own shape.
+		return order, nil
+	}
+	settings := map[string]any{"orderBy": false, "orderByColumn": "createdAt", "orderByDirection": "DESC"}
+	for _, field := range []string{"orderBy", "orderByColumn", "orderByDirection"} {
+		settings[field] = constantOrMarker(defaultValue(source[field], settings[field]))
+		if settings["orderBy"] == false {
+			return nil, nil
+		}
+		if expression.IsExpression(settings[field]) {
+			return nil, &Unsupported{
+				Severity: SeverityLossy, Field: field,
+				Reason: "this node chose the order of its rows with an expression, and the order here is a fixed choice: set Order by again",
+			}
+		}
+	}
+	return map[string]any{"values": []any{map[string]any{
+		"keyName": settings["orderByColumn"], "direction": strings.ToLower(textOf(settings["orderByDirection"])),
+	}}}, nil
 }
 
 // dataTableLocatorToKilas carries n8n's data-table resource locator across.
@@ -9262,15 +9698,19 @@ func dataTableFiltersToKilas(value any) (map[string]any, []Unsupported) {
 					"Resolve the column to a literal name and keep the expression in the value.", index),
 			})
 		} else {
-			carried["keyName"] = row["keyName"]
+			carried["keyName"] = defaultValue(row["keyName"], "id")
 		}
 		// An absent condition is n8n's own default, which is equality. Only
 		// a condition that is present and unrecognised is worth a
 		// diagnostic: reporting the default as lossy fills the list with
 		// rows where nothing was lost.
 		condition := stringParameter(row, "condition")
-		if condition == "" {
+		value := row["keyValue"]
+		switch condition {
+		case "":
 			condition = "eq"
+		case "isTrue", "isFalse":
+			condition, value = "eq", condition == "isTrue"
 		}
 		if !dataTableConditionOperations[condition] {
 			issues = append(issues, Unsupported{
@@ -9281,7 +9721,7 @@ func dataTableFiltersToKilas(value any) (map[string]any, []Unsupported) {
 			condition = "eq"
 		}
 		carried["condition"] = condition
-		carried["keyValue"] = fromN8NValue(row["keyValue"])
+		carried["keyValue"] = fromN8NValue(value)
 		rows = append(rows, carried)
 	}
 	return map[string]any{"conditions": rows}, issues
@@ -9432,7 +9872,11 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 		})
 	}
 	if name := node.Parameters["name"]; name != nil && name != "" {
-		parameters["name"] = toN8NValue(name)
+		field := "tableName"
+		if operation == "update" {
+			field = "newName"
+		}
+		parameters[field] = toN8NValue(name)
 	}
 	if mapping, ok := property.ReadMapping(node.Parameters["columns"]); ok {
 		values := make(map[string]any, len(mapping.Values))
@@ -9511,24 +9955,35 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 				"It was not exported; add the conditions again in n8n",
 		})
 	}
-	for _, key := range []string{"match", "returnAll", "limitPerInputRow"} {
-		if value, present := node.Parameters[key]; present {
-			parameters[key] = value
-		}
+	if flatMatch == "" {
+		flatMatch = stringParameter(node.Parameters, "match")
 	}
-	if flatMatch != "" {
-		parameters["match"] = flatMatch
+	if named, known := map[string]string{"any": "anyCondition", "all": "allConditions"}[flatMatch]; known {
+		parameters["matchType"] = named
+	} else if flatMatch != "" {
+		parameters["matchType"] = flatMatch
 	}
-	// Order By has no counterpart this exporter writes, and a dropped sort
-	// changes which rows a limited read returns, so it is named rather than
-	// lost without a word.
+	if value, present := node.Parameters["returnAll"]; present {
+		parameters["returnAll"] = value
+	}
+	if value, present := node.Parameters["limitPerInputRow"]; present {
+		parameters["limit"] = toN8NValue(value)
+	}
+	// n8n orders by one column, so a second key is named: which rows a limited
+	// read returns depends on it.
 	if orderBy, ok := node.Parameters["orderBy"].(map[string]any); ok {
-		if keys, _ := orderBy["values"].([]any); len(keys) > 0 {
-			lossy = append(lossy, Lossy{
-				Severity: SeverityLossy, Field: "orderBy",
-				Reason: "this node ordered the rows it reads, which this exporter does not write to n8n's Data table node. " +
-					"The order was not exported; rows come back in n8n's default order",
-			})
+		keys, _ := orderBy["values"].([]any)
+		for index, entry := range keys {
+			key, _ := entry.(map[string]any)
+			if index > 0 {
+				lossy = append(lossy, Lossy{
+					Severity: SeverityLossy, Field: "orderBy",
+					Reason: "this node orders its rows by more than one column and n8n's Data table node by one; only the first was exported",
+				})
+				break
+			}
+			parameters["orderBy"], parameters["orderByColumn"] = true, toN8NValue(key["keyName"])
+			parameters["orderByDirection"] = strings.ToUpper(defaultString(stringParameter(key, "direction"), "asc"))
 		}
 	}
 	if tool {
@@ -9600,6 +10055,17 @@ func emailSendToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		converted["options"] = carried
 		return converted, issues
+	}
+	// Version 1 sends whatever bodies it has, version 2.0 text when it does not
+	// say, and the later ones HTML, which is this node's own default.
+	if _, chosen := node.Parameters["emailFormat"]; !chosen && node.TypeVersion <= 2 {
+		html := node.TypeVersion < 2 && stringParameter(node.Parameters, "html") != ""
+		switch {
+		case html && stringParameter(node.Parameters, "text") != "":
+			converted["emailFormat"] = "both"
+		case !html:
+			converted["emailFormat"] = "text"
+		}
 	}
 	if len(options) > 0 {
 		converted["options"] = deepFromN8NValue(options)
@@ -9724,6 +10190,10 @@ func emailReadImapToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // policy never allows.
 func rssFeedReadToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
+	if converted == nil {
+		converted = map[string]any{}
+	}
+	converted["entryText"] = "feed"
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {
@@ -9737,9 +10207,20 @@ func rssFeedReadToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
-// rssFeedReadToN8N writes the read node back; the keys round-trip.
+// rssFeedReadToolToKilas is the tool form's import. A model reads the feed as it
+// is: every entry's texts twice, with tags and without, only cost tokens.
+func rssFeedReadToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: rssFeedReadToKilas})(node)
+	delete(parameters, "entryText")
+	return parameters, issues
+}
+
+// rssFeedReadToN8N writes the read node and its trigger back; the keys
+// round-trip, but for the one that says where an entry's texts go.
 func rssFeedReadToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return packToN8N(node)
+	parameters, issues := packToN8N(node)
+	delete(parameters, "entryText")
+	return parameters, issues
 }
 
 // rssFeedReadTriggerToKilas carries the trigger across; feedUrl and pollTimes
@@ -9755,6 +10236,7 @@ func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	if _, named := converted["feedUrl"]; !named {
 		converted["feedUrl"] = "https://blog.n8n.io/rss/"
 	}
+	converted["entryText"] = "feed"
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {
