@@ -7,6 +7,9 @@ kilasflow_commands:
   - kilasflow workflow get
   - kilasflow workflow create
   - kilasflow workflow update
+  - kilasflow workflow rename-node
+  - kilasflow workflow tidy
+  - kilasflow workflow diff
   - kilasflow workflow restore
   - kilasflow workflow publish
   - kilasflow workflow validate
@@ -67,6 +70,8 @@ kilasflow_not_shipped: []
 - Start from the validated example: `kilasflow skills show kilasflow-workflow-lifecycle --reference EXAMPLE.md` is a webhook, a Set node and a Respond node that `workflow validate` accepts.
 - Check a draft with `kilasflow workflow validate --file <path>|-` (`validate-workflow-document`): it answers `valid` and a list of `diagnostics`, each with a `severity`, the `field` path, the `nodeId` where one applies and a `reason`, and writes nothing. Create with `kilasflow workflow create --file <path>|-` (`create-workflow`). The body must not choose the workflow id: the server assigns it on create, and update takes it from the path.
 - Save an edit with `kilasflow workflow update <workflowId> --file wf.json` (`update-workflow`). The file is what `kilasflow workflow get <workflowId> --json` printed, with your change made under `latestVersion.document`: the CLI unwraps it and holds the save to the revision you read, so a workflow somebody saved in the meantime answers `409` instead of losing their edit. It appends a revision and leaves what an active workflow runs alone.
+- Rename a node with `kilasflow workflow rename-node <workflowId> <node> <newName>`, never by hand in the document: expressions and scripts read a node by its name, and it rewrites them all. After you add or move steps, `kilasflow workflow tidy <workflowId>` lays them out so a person can read the canvas.
+- Before you activate somebody else's change, read `kilasflow workflow diff <workflowId>`: what differs between the live revision and the latest. `--from` and `--to` take any two revision ids.
 - A person may have the workflow open. The editor saves a draft by itself while they type, so the latest revision can be half an edit. Put live what you tested with `kilasflow workflow activate <workflowId> --base-version <versionId> --yes` (`activate-workflow`): it answers `409` when somebody saved since.
 - Go back with `kilasflow workflow restore <workflowId> <versionId>` (`restore-workflow-version`), which appends a new revision carrying the old document. To change what production runs instead, `kilasflow workflow publish <workflowId> <versionId> --yes` (`publish-workflow-version`) pins that revision; it is guarded, and `--reason` is kept in the audit trail.
 - Try an edit before you save it: `kilasflow workflow run-draft <workflowId> --file <path> --wait` (`run-workflow-draft`) runs the document as this workflow and creates no revision. `--destination-node <nodeId>` stops at one node.

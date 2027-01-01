@@ -344,6 +344,12 @@ kilasflow workflow update "$WORKFLOW_ID" --file edited.json   # exit 5: edited.j
 kilasflow workflow update "$WORKFLOW_ID" --file workflow.json --quiet
 kilasflow workflow update "$WORKFLOW_ID" --file workflow.json --base-version "$VERSION_ID"   # exit 5: a newer revision exists
 
+# Rename a node, and every expression and script that reads it by name
+kilasflow workflow rename-node "$WORKFLOW_ID" "HTTP Request" "Get orders"
+
+# Lay the nodes out from left to right, as the editor's Tidy up does
+kilasflow workflow tidy "$WORKFLOW_ID"
+
 # Copy it
 kilasflow workflow duplicate "$WORKFLOW_ID" --name "Orders (copy)" --quiet
 ```
@@ -356,6 +362,8 @@ kilasflow workflow duplicate "$WORKFLOW_ID" --name "Orders (copy)" --quiet
 - A file from `workflow get` says which revision it was read at. If somebody saved since,
   `update` exits 5: read it again and redo the edit. `--base-version` does this for a bare
   document. Without either, the save always goes through.
+- `rename-node` takes the node's name or id. `rename-node` and `tidy` save a revision, and
+  nothing when nothing changed. Notes move with the nodes they stood behind.
 - `validate` exits 0 for an invalid document too. Read `data.valid`, and `data.diagnostics`
   for the node, the field and the reason. It also reports an expression that does not
   parse or names a node that does not exist.
@@ -365,6 +373,10 @@ kilasflow workflow duplicate "$WORKFLOW_ID" --name "Orders (copy)" --quiet
 ```bash
 kilasflow workflow versions "$WORKFLOW_ID" --limit 20 --cursor "$CURSOR"
 kilasflow workflow get-version "$WORKFLOW_ID" "$VERSION_ID"
+
+# What changed since the live revision, or between any two
+kilasflow workflow diff "$WORKFLOW_ID"
+kilasflow workflow diff "$WORKFLOW_ID" --from "$VERSION_ID" --json
 
 # Save an older document as the newest revision
 kilasflow workflow restore "$WORKFLOW_ID" "$VERSION_ID" --reason "bad mapping"
@@ -392,6 +404,8 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 
 - `activate` puts live whatever is latest, which can be a draft somebody is editing. With
   `--base-version` it stops when that is not the revision you looked at.
+- `diff` lists the nodes, parameters, connections and settings that differ. `cosmeticOnly`
+  is true when only positions and notes do.
 - `publish` also activates a workflow that was off. Use it to roll back.
 - A webhook's address stays the same, so you can hand it out early. It answers `404` until
   the workflow is active.

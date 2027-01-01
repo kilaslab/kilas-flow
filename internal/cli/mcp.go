@@ -976,6 +976,8 @@ var mcpArgDescriptions = map[string]string{
 	"query":                       "What the node should do, in a few words, such as send telegram message or read rss.",
 	"operation id":                "An operation id of the running server's API, such as get-workflow; call this tool with list: true to print every id the server serves.",
 	"workflow id":                 "The workflow's identifier, as workflow_list returns it.",
+	"node":                        "The node's name, or its id, as the workflow's document has it.",
+	"new node name":               "The node's new name. No other node of the workflow may have it.",
 	"revision id":                 "The revision's identifier, as workflow_versions returns it.",
 	"execution id":                "The execution's identifier, as exec_list or run returns it.",
 	"expression":                  "The expression to evaluate, such as {{ $json.id }}, as a node parameter would hold it.",
