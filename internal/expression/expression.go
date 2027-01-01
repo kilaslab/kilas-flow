@@ -389,7 +389,7 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 // given, and each expression's value in its place.
 func (all *evaluation) render(segments []segment, literal func(string) string) (string, error) {
 	var builder strings.Builder
-	nulls := nullsIn{segments: segments}
+	nulls := nullsIn{segments: segments, always: all.ctx.Workflow.NullsAsText}
 	for index, segment := range segments {
 		if !segment.isExpression {
 			if literal != nil {
@@ -423,6 +423,8 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 // value, unless it stands between quotes, which is a text again.
 type nullsIn struct {
 	segments []segment
+	// always is set for a workflow from before this was so.
+	always bool
 	// looked says whether json is known, and quoted whether a quote is open before
 	// the segment at.
 	looked, json, quoted bool
@@ -430,6 +432,9 @@ type nullsIn struct {
 }
 
 func (nulls *nullsIn) written(index int) bool {
+	if nulls.always {
+		return true
+	}
 	if !nulls.looked {
 		first, last := nulls.segments[0], nulls.segments[len(nulls.segments)-1]
 		start, end := strings.TrimSpace(first.text), strings.TrimSpace(last.text)

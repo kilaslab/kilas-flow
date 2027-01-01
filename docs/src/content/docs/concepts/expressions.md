@@ -82,6 +82,9 @@ not between quotes. A field that does not exist is nothing there too, so write `
 {"note": {{ $json.missing ?? null }}}  →  {"note": null}
 ```
 
+A workflow saved before 0.2.0 writes the word `null` in any text, until you switch that off in its
+settings.
+
 So write `?.` or `??` before a function on a field that may be absent.
 
 An object leaves out members that are missing:

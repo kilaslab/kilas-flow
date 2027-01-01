@@ -3986,6 +3986,7 @@ func workflowContextFor(ir workflow.IR, provided expression.WorkflowContext) exp
 			provided.Timezone = timezone
 		}
 	}
+	provided.NullsAsText = workflow.KeepsOldResults(ir.Settings)
 	// Always the compiled graph's: it is what `$('Name')` is checked against
 	// when the node it names has no output, and a caller's list could only be
 	// staler.
