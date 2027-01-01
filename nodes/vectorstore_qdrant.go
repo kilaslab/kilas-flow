@@ -30,6 +30,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -588,7 +589,7 @@ func (connection *qdrantConnection) call(ctx context.Context, method, path strin
 			return nil, err
 		}
 	}
-	response, err := connection.client.Do(httpRequest)
+	response, err := awaiting.Do(connection.client, httpRequest)
 	if err != nil {
 		return nil, connection.redact(safehttp.RedactError(err))
 	}

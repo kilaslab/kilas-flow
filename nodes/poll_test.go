@@ -72,7 +72,7 @@ func pollDaily(t *testing.T, handler poller.Handler, node workflow.Node, request
 	var queued []map[string]any
 	service, err := poller.New(poller.Options{
 		Cursors: store, Versions: store, Handlers: map[string]poller.Handler{node.Type: handler}, WorkerID: "w",
-		Queue: func(_ context.Context, _, _, _, _ string, payload json.RawMessage) error {
+		Queue: func(_ context.Context, _, _, _, _, _ string, payload json.RawMessage) error {
 			var item map[string]any
 			if err := json.Unmarshal(payload, &item); err != nil {
 				return err

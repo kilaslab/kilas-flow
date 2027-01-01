@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 )
 
 // supabaseMemo holds what the Management API answered, a failure too, for as
@@ -52,7 +54,7 @@ func (memo *supabaseMemo[K, V]) get(ctx context.Context, id K, read supabaseRead
 	if !running {
 		current = &supabaseRead[V]{done: make(chan struct{})}
 		memo.reads[id] = current
-		go memo.run(context.WithoutCancel(ctx), id, current, read)
+		go memo.run(awaiting.Stay(context.WithoutCancel(ctx)), id, current, read)
 	}
 	memo.mu.Unlock()
 	select {

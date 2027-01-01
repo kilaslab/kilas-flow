@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -865,7 +866,7 @@ func (executor *Executor) download(
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return fmt.Errorf("node %q: download: %w", ir.Name, safehttp.RedactError(err))
 	}
@@ -885,6 +886,7 @@ func (executor *Executor) download(
 	if err != nil {
 		return fmt.Errorf("node %q: store the download: %w", ir.Name, err)
 	}
+	awaiting.Got(ctx, -reference.Size)
 	item.Binary = workflow.WithFile(item.Binary, property, reference)
 	return nil
 }
