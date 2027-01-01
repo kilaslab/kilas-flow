@@ -68,18 +68,12 @@ func gmailOptions(ir workflow.IRNode) map[string]any {
 }
 
 // gmailLimit is how many results a Get Many collects.
-func gmailLimit(ir workflow.IRNode) int {
+func gmailLimit(ir workflow.IRNode) (int, error) {
 	if boolValue(ir.Parameters["returnAll"]) {
-		return gmailMaxListed
+		return gmailMaxListed, nil
 	}
-	limit := int(numberValue(ir.Parameters["limit"]))
-	if _, present := ir.Parameters["limit"]; !present || limit <= 0 {
-		limit = gmailDefaultLimit
-	}
-	if limit > gmailMaxListed {
-		limit = gmailMaxListed
-	}
-	return limit
+	limit, err := googleLimit(ir, gmailDefaultLimit)
+	return min(limit, gmailMaxListed), err
 }
 
 // gmailListParams builds a messages or threads list request from the
@@ -161,7 +155,10 @@ func gmailFilterTime(raw any, location *time.Location) (int64, bool) {
 // collect pages through a Gmail list endpoint and returns up to the node's
 // limit of entries under key.
 func (executor *GmailExecutor) collect(ctx context.Context, ir workflow.IRNode, request engine.Request, path string, params url.Values, key string) ([]map[string]any, error) {
-	limit := gmailLimit(ir)
+	limit, err := gmailLimit(ir)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]map[string]any, 0)
 	pageToken := ""
 	for len(out) < limit {
@@ -941,13 +938,16 @@ func (executor *GmailExecutor) getLabel(ctx context.Context, ir workflow.IRNode,
 }
 
 func (executor *GmailExecutor) listLabels(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+	limit, err := gmailLimit(ir)
+	if err != nil {
+		return nil, err
+	}
 	var payload struct {
 		Labels []map[string]any `json:"labels"`
 	}
 	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/labels", nil, nil, &payload); err != nil {
 		return nil, err
 	}
-	limit := gmailLimit(ir)
 	items := make([]workflow.Item, 0, len(payload.Labels))
 	for _, label := range payload.Labels {
 		if len(items) >= limit {

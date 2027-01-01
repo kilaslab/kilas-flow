@@ -382,9 +382,9 @@ func (run *tasksRun) list(listID string) ([]workflow.Item, error) {
 	query.Set("showHidden", strconv.FormatBool(boolParameter(filters["showHidden"], false)))
 
 	returnAll := boolParameter(run.ir.Parameters["returnAll"], false)
-	limit := intOr(run.ir.Parameters["limit"], tasksDefaultLimit)
-	if limit <= 0 {
-		limit = tasksDefaultLimit
+	limit, err := googleLimit(run.ir, tasksDefaultLimit)
+	if err != nil && !returnAll {
+		return nil, err
 	}
 	tasks := make([]map[string]any, 0)
 	pageToken := ""

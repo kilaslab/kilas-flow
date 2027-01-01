@@ -257,6 +257,22 @@ func parseGoogleTime(raw any, location *time.Location) (time.Time, bool, error) 
 	return time.Time{}, false, fmt.Errorf("%q is not a date and time; use ISO 8601, such as 2026-12-15T09:30:00", text)
 }
 
+// googleLimit is how many results a Get many returns at most: Limit, or fallback
+// when it is empty. A limit that is no number, or none at all, is refused: read
+// as the default, a limit of 0 gave fifty results.
+func googleLimit(ir workflow.IRNode, fallback int) (int, error) {
+	raw := ir.Parameters["limit"]
+	if strings.TrimSpace(textValue(raw, "")) == "" {
+		return fallback, nil
+	}
+	limit, isNumber := numberIn(raw)
+	if !isNumber || limit < 1 {
+		return 0, fmt.Errorf("node %q: Limit must be a number of at least 1, and it is %s; for every result turn on Return all",
+			ir.Name, truncateUTF8(textValue(raw, ""), 40))
+	}
+	return int(min(limit, 1e9)), nil
+}
+
 // boolParameter reads a boolean an export may store as text ("yes", "true").
 func boolParameter(raw any, fallback bool) bool {
 	switch typed := raw.(type) {

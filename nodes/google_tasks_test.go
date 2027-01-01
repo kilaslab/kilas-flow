@@ -198,6 +198,45 @@ func TestGoogleTasksGetManyPagesUpToTheLimit(t *testing.T) {
 	}
 }
 
+// A limit of nothing read as the default gave fifty results, or twenty tasks.
+func TestAGoogleGetManyRefusesALimitThatIsNone(t *testing.T) {
+	gmail := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{"resultSizeEstimate":0}`})
+	lists := map[string]func(parameters map[string]any) error{
+		"Gmail": func(parameters map[string]any) error {
+			_, err := gmail.try(parameters, workflow.Item{}, nil)
+			return err
+		},
+		"Calendar": func(parameters map[string]any) error {
+			fake := newFakeCalendar(t)
+			fake.on("GET /calendar/v3/calendars/primary/events", func(fakeGoogleCall) (int, any) { return http.StatusOK, map[string]any{} })
+			parameters["calendar"] = "primary"
+			_, err := runCalendar(t, fake, "", parameters)
+			return err
+		},
+		"Tasks": func(parameters map[string]any) error {
+			fake := newFakeTasks(t)
+			fake.on("GET /tasks/v1/lists/@default/tasks", pagedTasks(1))
+			parameters["task"] = "@default"
+			_, err := runTasks(t, fake, "", parameters)
+			return err
+		},
+	}
+	for name, list := range lists {
+		for _, test := range []struct {
+			limit, returnAll any
+			refused          bool
+		}{
+			{0.0, nil, true}, {-1.0, nil, true}, {"many", nil, true}, {0.0, true, false},
+			{nil, nil, false}, {"", nil, false}, {"5", nil, false}, {5.0, nil, false},
+		} {
+			err := list(map[string]any{"operation": "getAll", "limit": test.limit, "returnAll": test.returnAll})
+			if refused := err != nil && strings.Contains(err.Error(), "Limit must be"); refused != test.refused || (err != nil) != refused {
+				t.Errorf("%s, limit %#v, return all %v: error %v, want it refused %v", name, test.limit, test.returnAll, err, test.refused)
+			}
+		}
+	}
+}
+
 func TestGoogleTasksGetManyReturnAllReadsEveryPageAndDefaultsTheFlags(t *testing.T) {
 	fake := newFakeTasks(t)
 	fake.on("GET /tasks/v1/lists/@default/tasks", pagedTasks(230))

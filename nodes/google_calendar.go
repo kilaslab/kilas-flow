@@ -769,9 +769,9 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 	}
 
 	returnAll := boolParameter(run.ir.Parameters["returnAll"], false)
-	limit := intOr(run.ir.Parameters["limit"], calendarDefaultLimit)
-	if limit <= 0 {
-		limit = calendarDefaultLimit
+	limit, err := googleLimit(run.ir, calendarDefaultLimit)
+	if err != nil && !returnAll {
+		return nil, err
 	}
 	events := make([]map[string]any, 0)
 	pageToken := ""
