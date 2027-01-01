@@ -1,0 +1,51 @@
+# Every locked dependency, development tools too, and the packages inside the
+# images, against the database of known faults. CI looks at what ships on each
+# pull request (the vulncheck job there); a fault can also be published for
+# what nobody has touched in weeks.
+#
+# It is red only where a version without the fault exists. What has to wait goes
+# into osv-scanner.toml with a reason and a date.
+name: Known faults
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Dockerfile*'
+      - 'scripts/known-faults*'
+      - 'osv-scanner.toml'
+      - '.github/workflows/known-faults.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dependencies:
+    name: All dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/go-install-retry.sh github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+      - run: make known-faults-all
+
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/go-install-retry.sh github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+      - run: make known-faults-images

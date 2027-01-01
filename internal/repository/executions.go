@@ -1492,6 +1492,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	// before is set for a run that ended so before: the answer to that write was lost
 	// on its way, and this is the same once more.
 	var before int64
+	store.readWaitAhead(ctx, record.LastWait.ID)
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
@@ -1523,8 +1524,11 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			if cancelled.Error != nil {
 				return cancelled.Error
 			}
-			affected = cancelled.RowsAffected
-			if affected == 0 {
+			if affected = cancelled.RowsAffected; affected > 0 {
+				if err := endWait(tx, tenant.ID, record.ID, record.LastWait); err != nil {
+					return err
+				}
+			} else {
 				return tx.Model(&executionModel{}).Where("tenant_id = ? AND id = ? AND lease_owner = '' AND finished_at = ?", tenant.ID, record.ID, record.FinishedAt).
 					Count(&before).Error
 			}
@@ -1534,6 +1538,9 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			record.SetRedactedOutput(execution.Redacted{})
 			output, errorPayload = []byte("null"), cancellationError
 			return recordUsage(tx, tenant.ID, record.ID)
+		}
+		if err := endWait(tx, tenant.ID, record.ID, record.LastWait); err != nil {
+			return err
 		}
 		// In this transaction, so the outcome and its event commit together:
 		// a worker that dies after the commit leaves the event for any

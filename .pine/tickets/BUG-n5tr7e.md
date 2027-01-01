@@ -17,10 +17,11 @@ A condition with a large pattern on a long text went on for half a minute, also 
 - [x] A long match ends with its run, in IF, Filter, Switch, Model Selector and trigger conditions: `TestALongMatchStopsWithItsRun`
 - [x] Several patterns of a node stay compiled: `TestSeveralPatternsOfANodeAreKept`
 - [x] The patterns of output schemas start over at 200
-- [x] Powers with a fraction are at most one unit in the last place from Node.js 22 on 100,000 random pairs, before more than half differed: `TestPowersAreExact`. In an expression `Math.pow` still uses Go's: nothing outside the runtime may import the engine
+- [x] Powers with a fraction are at most one unit in the last place from Node.js 22 on 100,000 random pairs, before more than half differed: `TestPowersAreExact`. In an expression and the AI Calculator: `internal/jsmath`, with a test that holds it to the engine's copy
 
 # Related Files
 internal/expression/pattern.go
 internal/conditions/conditions.go
 third_party/goja/fdlibm_pow.go
+internal/jsmath/pow.go
 third_party/goja/PROVENANCE.md

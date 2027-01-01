@@ -121,18 +121,17 @@ func TestWhichOfTheAwaitedRunsAreNext(t *testing.T) {
 	now := time.Now()
 	for _, test := range []struct {
 		name, runs, want string
-		mayWait          bool
 	}{
-		{"nobody", "", "", false},
-		{"only large ones", "large 9s, large 8s", "0 1", true},
-		{"a small one is behind large ones", "large 9s, large 8s, small 7s, large 6s, small 5s", "2 4", false},
-		{"a small one that has just come goes with one that waited", "large 9s, small 2s, small 1s", "1 2", false},
-		{"a small one that has not waited yet", "large 9s, small 1.9s", "0 1", true},
-		{"a small one is next", "small 9s, large 8s, small 7s", "0 1 2", false},
-		{"a large one waited for long", "large 60s, small 50s", "0 1", false},
-		{"a worker has the large one", "-large 9s, small 8s, large 7s", "1 2", false},
-		{"a worker has the small one", "large 9s, -small 8s", "0", true},
-		{"nobody knows whose run it is", "large 9s, ? 8s", "1", false},
+		{"nobody", "", ""},
+		{"only large ones", "large 9s, large 8s", ""},
+		{"a small one is behind large ones", "large 9s, large 8s, small 7s, large 6s, small 5s", "2 4"},
+		{"a small one that has just come goes with one that waited", "large 9s, small 2s, small 1s", "1 2"},
+		{"a small one that has not waited yet", "large 9s, small 1.9s", ""},
+		{"a small one is next", "small 9s, large 8s, small 7s", "0 1 2"},
+		{"a large one waited for long", "large 60s, small 50s", "0 1"},
+		{"a worker has the large one", "-large 9s, small 8s, large 7s", "1 2"},
+		{"a worker has the small one", "large 9s, -small 8s", ""},
+		{"nobody knows whose run it is", "large 9s, ? 8s", "1"},
 	} {
 		tenant := &awaitedTenant{}
 		for index, run := range strings.Split(test.runs, ", ") {
@@ -147,9 +146,8 @@ func TestWhichOfTheAwaitedRunsAreNext(t *testing.T) {
 			workflow, begun := strings.CutPrefix(kind, "-")
 			tenant.runs = append(tenant.runs, awaitedRun{id: fmt.Sprint(index), workflow: strings.Trim(workflow, "?"), since: now.Add(-ago), begun: begun})
 		}
-		next, mayWait := tenant.next([]string{"large", "another"}, now)
-		if got := strings.Join(next, " "); got != test.want || mayWait != test.mayWait {
-			t.Errorf("%s: %q are next and may wait: %t, want %q, %t", test.name, got, mayWait, test.want, test.mayWait)
+		if got := strings.Join(tenant.next([]string{"large", "another"}, now), " "); got != test.want {
+			t.Errorf("%s: %q are next, want %q", test.name, got, test.want)
 		}
 	}
 	// However many large ones came before it, a small one is found.
@@ -158,7 +156,7 @@ func TestWhichOfTheAwaitedRunsAreNext(t *testing.T) {
 		crowd.runs = append(crowd.runs, awaitedRun{id: fmt.Sprint(index), workflow: "large", since: now.Add(-9 * time.Second)})
 	}
 	crowd.runs = append(crowd.runs, awaitedRun{id: "small", workflow: "small", since: now.Add(-8 * time.Second)})
-	if got, _ := crowd.next([]string{"large"}, now); !slices.Equal(got, []string{"small"}) {
+	if got := crowd.next([]string{"large"}, now); !slices.Equal(got, []string{"small"}) {
 		t.Errorf("%d are next, from %q on, want the small one", len(got), got[0])
 	}
 }
