@@ -1,6 +1,6 @@
 import { apiJson } from '../fixtures/datastore';
 import { expect, test } from '../fixtures';
-import { createWorkflow } from '../helpers/seed';
+import { createWorkflow, runWorkflow } from '../helpers/seed';
 
 // The page of a run that waits says what for, and links where that happens.
 
@@ -17,9 +17,9 @@ const waiting = (parameters: Record<string, unknown>) => ({
 
 async function startWaiting(baseURL: string, parameters: Record<string, unknown>): Promise<string> {
 	const { id } = await createWorkflow(baseURL, waiting(parameters));
-	const run = await apiJson(baseURL, 'POST', `/workflows/${id}/run`, {});
-	await expect.poll(async () => (await apiJson(baseURL, 'GET', `/executions/${run.id}`)).status).toBe('waiting');
-	return run.id;
+	const run = await runWorkflow(baseURL, id);
+	await expect.poll(async () => (await apiJson(baseURL, 'GET', `/executions/${run}`)).status).toBe('waiting');
+	return run;
 }
 
 const FORM = { resume: 'form', formTitle: 'Pick a date', formFields: { values: [{ fieldLabel: 'Date', fieldType: 'date', requiredField: true }] } };

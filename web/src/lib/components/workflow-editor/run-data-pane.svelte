@@ -242,9 +242,8 @@
 		{#if structured && !leftOut}
 			<span class="text-xs text-muted-foreground" data-testid="run-pane-count">{query.trim() && branch ? m.ndv_search_matches({ shown: matches.length.toLocaleString(dateLocale()), total: itemsLabel(branch.items.length) }) : itemsLabel(total)}</span>
 		{/if}
-		<!-- In a narrow column of the node view the search field gives way first,
-		     then goes on a line of its own: a row wider than the column used to push
-		     the whole dialog sideways. -->
+		<!-- In a narrow column of the node view the search field gives way: a row
+		     wider than the column used to push the whole dialog sideways. -->
 		<span class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
 			{#if structured && total > 0}
 				<label class="focus-within-ring flex h-6 max-w-32 min-w-16 flex-[1_1_4rem] items-center gap-1 rounded-md border border-border px-2">

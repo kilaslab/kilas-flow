@@ -74,7 +74,7 @@ test("a node's second line is clear of the names of its slots, and no name is cu
 		name: 'Two hubs',
 		nodes: [
 			node('openai', 'OpenAI', 'openAi', 0, 0, { resource: 'text', operation: 'message' }),
-			node('store', 'Simple Vector Store', 'vectorStoreInMemory', 400, 0, { mode: 'insert' })
+			node('store', 'Vector Store', 'vectorStore', 400, 0, { mode: 'insert', collection: 'docs' })
 		],
 		connections: [],
 		settings: {}

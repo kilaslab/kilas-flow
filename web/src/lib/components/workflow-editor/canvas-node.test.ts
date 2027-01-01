@@ -102,7 +102,7 @@ describe('a node with slots under it', () => {
 		inputs: [{ name: 'main', kind: 'main' }, { name: 'tools', kind: 'ai_tool', displayName: 'Tools' }]
 	};
 	const { nodes } = documentFromCanvas(
-		{ ...document, nodes: [{ ...document.nodes[0], name: 'Write', type: hub.type, parameters: { resource: 'text', operation: 'message' } }] },
+		{ ...document, nodes: [{ id: 'mail', name: 'Write', type: hub.type, typeVersion: 1, position: { x: 0, y: 0 }, parameters: { resource: 'text', operation: 'message' } }] },
 		[hub]
 	);
 

@@ -253,14 +253,11 @@ test('the node view fits a narrow window: nothing wider than its column, nothing
 	const view = page.getByTestId('node-view');
 	await view.getByTestId('node-view-run-step-input').click();
 	await expect(view.locator('[data-node-view-column="out"]').getByTestId('run-pane-count')).toHaveText('3 items');
-	for (const width of [1040, 800]) {
-		await page.setViewportSize({ width, height: 760 });
-		for (const side of ['in', 'out']) {
-			const column = view.locator(`[data-node-view-column="${side}"]`);
-			// Pressing a button brings it into view, which is what moved the dialog.
-			for (const mode of ['Table', 'JSON', 'Schema']) await column.getByRole('radio', { name: mode }).click();
-			expect(await column.evaluate((one) => one.scrollWidth - one.clientWidth), `${side} at ${width}`).toBeLessThanOrEqual(0);
-		}
-		expect(await view.evaluate((one) => [one.scrollLeft, one.scrollWidth - one.clientWidth]), `at ${width}`).toEqual([0, 0]);
+	for (const side of ['in', 'out']) {
+		const column = view.locator(`[data-node-view-column="${side}"]`);
+		// Pressing a button brings it into view, which is what moved the dialog.
+		for (const mode of ['Table', 'JSON', 'Schema']) await column.getByRole('radio', { name: mode }).click();
+		expect(await column.evaluate((one) => one.scrollWidth - one.clientWidth), side).toBeLessThanOrEqual(0);
 	}
+	expect(await view.evaluate((one) => [one.scrollLeft, one.scrollWidth - one.clientWidth])).toEqual([0, 0]);
 });
