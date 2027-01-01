@@ -3,6 +3,8 @@ package datastore
 import (
 	"context"
 	"fmt"
+	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,6 +62,27 @@ func TestAStampFilterFindsItsOwnRow(t *testing.T) {
 	}
 }
 
+// Both hold milliseconds, and a bound between two of them is after the first.
+func TestABoundBelowAMillisecondIsNotMoved(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ds, err := eng.Create(context.Background(), "tenant-1", "bounds", []ColumnInput{{Name: "at", Type: "date"}})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			if _, err := eng.Insert(context.Background(), "tenant-1", ds.ID, map[string]any{"at": "2026-01-01T12:00:00Z"}); err != nil {
+				t.Fatalf("Insert: %v", err)
+			}
+			for cond, want := range map[Condition]string{CondLt: "[1]", CondLte: "[1]", CondGt: "[]", CondGte: "[]"} {
+				if got := matching(t, eng, ds.ID, FilterCondition{Column: "at", Condition: cond, Value: "2026-01-01T12:00:00.0005Z"}); got != want {
+					t.Errorf("at %s half a millisecond later = %s, want %s", cond, got, want)
+				}
+			}
+		})
+	}
+}
+
 // Patterns match the same rows on both drivers: a backslash is text, and the
 // text of a number, a time and the id takes a pattern too.
 func TestPatternsAnswerTheSameOnBothDrivers(t *testing.T) {
@@ -106,6 +129,61 @@ func TestPatternsAnswerTheSameOnBothDrivers(t *testing.T) {
 	// The escape PostgreSQL's users already write stays one.
 	if got := likePatternForPostgres(`50\% \_ \\ \x \`); got != `50\% \_ \\ \\x \\` {
 		t.Errorf("likePatternForPostgres = %s", got)
+	}
+}
+
+// The two databases write these in their own ways. A table gives the same on both.
+func TestDatesAndZeroAreTheSameOnBothDrivers(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ctx := context.Background()
+			ds, err := eng.Create(ctx, "tenant-1", "same", []ColumnInput{
+				{Name: "n", Type: "number"}, {Name: "at", Type: "date"}, {Name: "b", Type: "boolean"},
+			})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			last := "2026-01-31T23:59:59.999999Z"
+			for _, row := range []map[string]any{
+				{"n": math.Copysign(0, -1), "at": last},
+				{"n": 1.0, "at": "2026-02-01T13:45:00+07:00"},
+			} {
+				if _, err := eng.Insert(ctx, "tenant-1", ds.ID, row); err != nil {
+					t.Fatalf("Insert: %v", err)
+				}
+			}
+			page, err := eng.List(ctx, "tenant-1", ds.ID, RowQuery{ReturnAll: true})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if zero := page.Rows[0]["n"].(float64); zero != 0 || math.Signbit(zero) {
+				t.Errorf("-0 is read as %v", zero)
+			}
+			if day := page.Rows[0]["at"].(time.Time).UTC().Format(time.DateOnly); day != "2026-01-31" {
+				t.Errorf("the last microsecond of 31 January is on %s", day)
+			}
+			for _, c := range []struct {
+				condition   Condition
+				value, want string
+			}{
+				{CondEq, last, "[1]"},
+				{CondLike, "2026-02-01 06:45:00.000", "[2]"},
+				{CondILike, "%:45:00.000", "[2]"},
+				{CondLike, "2026-01-31 23:59:59.999", "[1]"},
+				{CondLike, "%+00:00", "[]"},
+			} {
+				if got := matching(t, eng, ds.ID, FilterCondition{Column: "at", Condition: c.condition, Value: c.value}); got != c.want {
+					t.Errorf("at %s %s = %s, want %s", c.condition, c.value, got, c.want)
+				}
+			}
+			for range 20 {
+				_, err := eng.Insert(ctx, "tenant-1", ds.ID, map[string]any{"n": "x", "b": "y", "at": "z"})
+				if err == nil || !strings.Contains(err.Error(), `"at"`) {
+					t.Fatalf("a row with three faults = %v, want the first by name", err)
+				}
+			}
+		})
 	}
 }
 

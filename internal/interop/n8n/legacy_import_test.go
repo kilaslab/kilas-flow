@@ -98,6 +98,11 @@ func TestALegacyCronNodeMapsOntoSchedule(t *testing.T) {
 			want:       map[string]any{"field": "hours", "hoursInterval": float64(2)},
 		},
 		{
+			name:       "every five hours begins again at midnight",
+			parameters: `{"triggerTimes":{"item":[{"mode":"everyX","unit":"hours","value":5}]}}`,
+			want:       map[string]any{"field": "cronExpression", "expression": "0 */5 * * *"},
+		},
+		{
 			name:       "every minute",
 			parameters: `{"triggerTimes":{"item":[{"mode":"everyMinute"}]}}`,
 			want:       map[string]any{"field": "minutes", "minutesInterval": float64(1)},
@@ -550,7 +555,7 @@ func TestMergeClashOptionIsReportedOnlyWhenItDiffers(t *testing.T) {
 		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:    "name_1 and name_2",
 		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`: "preferInput1",
 		`{"clashHandling":{"values":{"overrideEmpty":true}}}`:          "was empty",
-		`{"multipleMatches":"first"}`:                                  "first of several matches",
+		`{"multipleMatches":"first"}`:                                  "",
 	} {
 		_, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
 		said := ""

@@ -3,6 +3,7 @@ package expression_test
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -96,6 +97,25 @@ func TestADifferenceOverAgesIsQuick(t *testing.T) {
 	} {
 		if got := evaluateOne(t, template, parityContext()); got != want {
 			t.Errorf("Evaluate(%s) = %#v, want %#v", template, got, want)
+		}
+	}
+}
+
+// A part without a value is left out, as in Luxon. It led to the year 1734.
+func TestADateIsNotMovedByNothing(t *testing.T) {
+	const at = "DateTime.fromISO('2026-01-31T10:00', { zone: 'UTC' })"
+	for moved, want := range map[string]string{
+		".plus({ days: $json.gone })": "2026-01-31T10:00:00.000+00:00", ".plus({ days: null, hours: 1 })": "2026-01-31T11:00:00.000+00:00",
+		".minus({ months: undefined })": "2026-01-31T10:00:00.000+00:00", ".plus($json.gone, 'days')": "2026-01-31T10:00:00.000+00:00",
+		".plus({ hours: 2628000 })": "2325-11-20T10:00:00.000+00:00",
+	} {
+		if got, err := expression.Evaluate("{{ "+at+moved+".toISO() }}", expression.Context{JSON: map[string]any{}}); err != nil || got != want {
+			t.Errorf("%s = %v, %v, want %s", moved, got, err, want)
+		}
+	}
+	for _, moved := range []string{".plus({ days: 'abc' })", ".plus({ months: 1e18 })", ".minus({ days: 1e18 })", ".plus({ milliseconds: 1e300 })", ".plus({ years: 300000 })", ".plusDays(1e18)", ".plus('abc', 'days')"} {
+		if got, err := expression.Evaluate("{{ "+at+moved+" }}", expression.Context{}); err == nil || !strings.Contains(err.Error(), "needs a number that leads to a date") {
+			t.Errorf("%s = %v, %v, want it refused", moved, got, err)
 		}
 	}
 }

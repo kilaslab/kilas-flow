@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime"
 	"net/http"
@@ -348,7 +349,7 @@ func httpRequestNode() node.Definition {
 				Key: "requestTimeoutSeconds", Label: "Request timeout (seconds)", Kind: node.PropertyNumber, Default: 30,
 			},
 		},
-		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
+		SharedSettings: settingsSince020("An empty list as the answer gives one empty item, an item that gets a file loses its fields, a body field without a value is sent as null, and a switch set to a text is off."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
 	}
@@ -494,6 +495,9 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 			pinToolClock(&scope)
 		}
 		resolved, err := expression.Resolve(ir.Parameters, scope)
+		if workflow.KeepsOldResults(ir.Settings) {
+			withoutTextSwitches(resolved)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -501,6 +505,10 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 			// A JSON field is parsed after it renders, so the model's values
 			// are checked, and placed as data, before anything is sent.
 			if err := toolCall.guardToolJSONFields(resolved, scope); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else if !workflow.KeepsOldResults(ir.Settings) {
+			if err := markMissingFields(ir.Parameters, resolved, scope); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 		}
@@ -511,6 +519,27 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 		results = append(results, produced...)
 	}
 	return workflow.NodeOutput{results}, nil
+}
+
+// markMissingFields marks the body fields whose expression has no value, so that
+// requestBody leaves them out. Resolve gives null for them, as for one that is null,
+// and a service may take null for "empty this field".
+func markMissingFields(authored, resolved map[string]any, scope expression.Context) error {
+	templates := mapValue(authored["bodyFields"])
+	for name, value := range mapValue(resolved["bodyFields"]) {
+		if value != nil || !expression.IsExpression(templates[name]) {
+			continue
+		}
+		scope.KeepUndefined = true
+		value, err := expression.Evaluate(textValue(mapValue(templates[name])["value"], ""), scope)
+		if err != nil {
+			return err
+		}
+		if expression.IsUndefined(value) {
+			mapValue(resolved["bodyFields"])[name] = value
+		}
+	}
+	return nil
 }
 
 // expressionContext is the runtime's shared context builder, kept as a local
@@ -532,7 +561,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err := executor.policy.CheckURL(target); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	if boolValue(parameters["sendQuery"]) {
+	if switchedOn(parameters["sendQuery"], false) {
 		query := target.Query()
 		if textValue(parameters["specifyQuery"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
 			if err := applyJSONQuery(query, parameters["jsonQuery"], textValue(parameters["queryParameterArrays"], HTTPQueryArraysIndices)); err != nil {
@@ -553,9 +582,9 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		binaryBody  *binaryRequestBody
 	)
 	switch {
-	case boolValue(parameters["sendBody"]) && textValue(parameters["bodyType"], "json") == "multipart":
+	case switchedOn(parameters["sendBody"], false) && textValue(parameters["bodyType"], "json") == "multipart":
 		multipart, err = newMultipartBody(parameters, item, request.Binaries)
-	case boolValue(parameters["sendBody"]) && textValue(parameters["bodyType"], "json") == HTTPBodyBinary:
+	case switchedOn(parameters["sendBody"], false) && textValue(parameters["bodyType"], "json") == HTTPBodyBinary:
 		binaryBody, err = newBinaryRequestBody(parameters, item, request.Binaries)
 	default:
 		body, contentType, err = requestBody(parameters)
@@ -612,7 +641,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	}
 	// Headers are written after the body's own Content-Type, so one the author
 	// set wins over the type the body declared.
-	if boolValue(parameters["sendHeaders"]) {
+	if switchedOn(parameters["sendHeaders"], false) {
 		if textValue(parameters["specifyHeaders"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
 			if err := applyJSONHeaders(httpRequest.Header, parameters["jsonHeaders"]); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -637,9 +666,9 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 
 	format := textValue(parameters["responseFormat"], "autodetect")
 	responseType := response.Header.Get("Content-Type")
-	failed := !boolValue(parameters["neverError"]) && response.StatusCode >= 400
+	failed := !switchedOn(parameters["neverError"], false) && response.StatusCode >= 400
 	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
-		stored, err := executor.storeFile(ctx, ir, request, parameters, target, response)
+		stored, err := executor.storeFile(ctx, ir, request, parameters, target, response, item)
 		if err != nil {
 			return nil, explain(err)
 		}
@@ -669,7 +698,8 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 }
 
 // storeFile stores the answer as it arrives, so a large file is never in memory.
-func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response) ([]workflow.Item, error) {
+// The file joins what the item has.
+func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response, item workflow.Item) ([]workflow.Item, error) {
 	if request.Binaries == nil {
 		// The shared error names the setting and its environment variable,
 		// because the node that needed storage is rarely where the mistake was
@@ -689,13 +719,15 @@ func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode,
 	awaiting.Got(ctx, -reference.Size)
 	// The payload itself never enters the item, the execution record or a log
 	// line — only the reference does.
-	stored := workflow.Item{
-		JSON: map[string]any{},
-		Binary: map[string]workflow.BinaryRef{
-			textValue(parameters["outputPropertyName"], "data"): reference,
-		},
+	if item.JSON == nil || ir.Type == HTTPToolNodeType || workflow.KeepsOldResults(ir.Settings) {
+		// An agent's tool has the model's own arguments for an item.
+		item = workflow.Item{JSON: map[string]any{}}
 	}
-	if boolValue(parameters["fullResponse"]) {
+	stored := workflow.Item{
+		JSON:   item.JSON,
+		Binary: workflow.WithFile(item.Binary, textValue(parameters["outputPropertyName"], "data"), reference),
+	}
+	if switchedOn(parameters["fullResponse"], false) {
 		// n8n keeps the envelope beside the file when both were asked for, so
 		// a workflow reading `$json.statusCode` still resolves. The payload is
 		// deliberately absent from it: a stored file's bytes never enter the
@@ -827,7 +859,7 @@ func (err *HTTPStatusError) ItemErrorFields() map[string]any {
 // names.
 func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, format, contentType string, parameters map[string]any) []workflow.Item {
 	body := decodeBody(contents, format, contentType)
-	if boolValue(parameters["fullResponse"]) {
+	if switchedOn(parameters["fullResponse"], false) {
 		// The envelope carries the body as it was decoded, not as the text it
 		// arrived as: n8n keeps the parsed object under `body`, and
 		// `$json.body.<field>` is how an imported workflow reads a response.
@@ -1022,7 +1054,7 @@ func plainFileName(candidate string) string {
 }
 
 func requestBody(parameters map[string]any) (io.Reader, string, error) {
-	if !boolValue(parameters["sendBody"]) {
+	if !switchedOn(parameters["sendBody"], false) {
 		return nil, "", nil
 	}
 	kind := textValue(parameters["bodyType"], "json")
@@ -1042,10 +1074,14 @@ func requestBody(parameters map[string]any) (io.Reader, string, error) {
 		case "form":
 			form := url.Values{}
 			for key, value := range fields {
-				form.Set(key, textValue(value, ""))
+				if !expression.IsUndefined(value) {
+					form.Set(key, textValue(value, ""))
+				}
 			}
 			return strings.NewReader(form.Encode()), "application/x-www-form-urlencoded", nil
 		default:
+			fields = maps.Clone(fields)
+			maps.DeleteFunc(fields, func(_ string, value any) bool { return expression.IsUndefined(value) })
 			encoded, err := json.Marshal(fields)
 			if err != nil {
 				return nil, "", fmt.Errorf("body fields are not encodable as JSON")
@@ -1227,6 +1263,31 @@ func textValue(value any, fallback string) string {
 func boolValue(value any) bool {
 	typed, _ := value.(bool)
 	return typed
+}
+
+// withoutTextSwitches switches off what a text switches on: up to 0.1.0 a switch that
+// held one counted as off.
+func withoutTextSwitches(parameters map[string]any) {
+	for _, key := range []string{"sendQuery", "sendHeaders", "sendBody", "fullResponse", "neverError"} {
+		if _, isText := parameters[key].(string); isText {
+			delete(parameters, key)
+		}
+	}
+}
+
+// switchedOn is whether a switch is on. The text "true" or "false", as an agent or a
+// form writes one, counts as what it says; anything else leaves the switch at what it is
+// when nobody set it.
+func switchedOn(value any, unset bool) bool {
+	switch typed := value.(type) {
+	case bool:
+		return typed
+	case string:
+		if on := strings.EqualFold(strings.TrimSpace(typed), "true"); on || strings.EqualFold(strings.TrimSpace(typed), "false") {
+			return on
+		}
+	}
+	return unset
 }
 
 // numberValue is value as a number, and 0 for what is none.

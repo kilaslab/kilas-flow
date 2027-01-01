@@ -62,6 +62,7 @@ Server Action.
 | --- | --- |
 | `baseUrl`, `session` | Required. The deployment and the session your backend minted. |
 | `workflowId`, `locale`, `title`, `handshakeTimeoutMs` | As in `mountWorkflowEditor`. |
+| `allowPopups` | Lets links in the frame open in a tab of their own, outside the sandbox. Off by default: a click on one then does nothing. |
 | `executionId`, `commandTimeoutMs` | Editor only: open a run's trace; command timeout. |
 | `filters` | Run list only: `{ status, trigger }` it opens with. |
 | `refreshSession` | Called on `session-expiring` and `unauthorized`; its session is handed to the open frame. One refresh at a time. |
@@ -72,7 +73,8 @@ Server Action.
 A new `session` for the same workflow is handed to the open frame without a
 reload, even one that arrives while the frame is still loading. A change to
 anything that names a different frame (`baseUrl`, the workflow, `executionId`,
-`locale`, `title`, `frameClassName`, `filters`, the timeouts) remounts it.
+`locale`, `title`, `frameClassName`, `allowPopups`, `filters`, the timeouts)
+remounts it.
 Callbacks may change on every render; they never remount.
 
 A `ref` on `<KilasFlowEditor>` reaches `iframe`, `save()`, `run()` and
@@ -82,8 +84,8 @@ A `ref` on `<KilasFlowEditor>` reaches `iframe`, `save()`, `run()` and
 
 `<KilasFlowDatastore>` takes a datastore session and mounts the grid with
 `mountDatastore`. Its props are `baseUrl` and `session` (required),
-`datastoreId`, `locale`, `title`, `frameClassName`, `className`, `style`,
-`refreshSession`, `handshakeTimeoutMs` and `commandTimeoutMs`. Its callbacks are
+`datastoreId`, `locale`, `title`, `frameClassName`, `allowPopups`, `className`,
+`style`, `refreshSession`, `handshakeTimeoutMs` and `commandTimeoutMs`. Its callbacks are
 `onEvent`, then `onReady`, `onRowsChanged`, `onSessionExpiring`,
 `onUnauthorized` and `onGridError` (the grid's own `error` event), and `onError`
 for the component's own failures, such as a workflow session it refused. A new

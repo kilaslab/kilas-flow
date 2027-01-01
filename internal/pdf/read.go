@@ -90,6 +90,7 @@ type Reader struct {
 	loading    int // how many objects are being read, each for the one before
 	top        *branch
 	branches   map[objptr]*branch
+	held       [4]*objectStream // the last that were needed, the latest first
 }
 
 type xref struct {
@@ -775,6 +776,103 @@ func (v Value) Len() int {
 	return len(x)
 }
 
+// objectStream is a stream of the file that holds objects.
+type objectStream struct {
+	at, extends  objptr
+	value        Value
+	count, first int64
+	// data is the whole stream unpacked, and offsets where its objects begin in it. A
+	// long one has neither and is unpacked for every object.
+	data    []byte
+	offsets map[uint32]int64
+}
+
+// objectsIn finds the stream at a place in the file. The last few are kept: the objects
+// of a page lie in one or two, and so do those of the next.
+func (r *Reader) objectsIn(parent, at objptr) *objectStream {
+	for index, held := range r.held {
+		if held != nil && held.at == at {
+			copy(r.held[1:index+1], r.held[:index])
+			r.held[0] = held
+			return held
+		}
+	}
+	value := r.resolve(parent, at)
+	if value.Kind() != Stream {
+		panic("not a stream")
+	}
+	if value.Key("Type").Name() != "ObjStm" {
+		panic("not an object stream")
+	}
+	found := &objectStream{at: at, value: value, count: value.Key("N").Int64(), first: value.Key("First").Int64()}
+	if found.first == 0 {
+		panic("missing First")
+	}
+	if extends, isStream := value.data.(stream); isStream {
+		found.extends, _ = extends.hdr["Extends"].(objptr)
+	}
+	found.keep(r)
+	if oldest := r.held[len(r.held)-1]; oldest != nil {
+		r.meter.holds(-oldest.size())
+	}
+	copy(r.held[1:], r.held[:])
+	r.held[0] = found
+	r.meter.holds(found.size())
+	return found
+}
+
+// size is about what a kept stream takes in memory.
+func (stream *objectStream) size() int64 {
+	return int64(cap(stream.data) + indexSize*len(stream.offsets))
+}
+
+// keep unpacks a stream that is not too long to be kept.
+func (stream *objectStream) keep(r *Reader) {
+	data, err := io.ReadAll(io.LimitReader(stream.value.Reader(), maxHeldStream+1))
+	if err != nil || len(data) > maxHeldStream {
+		return
+	}
+	stream.data, stream.offsets = data, map[uint32]int64{}
+	b := r.buffer(bytes.NewReader(data), 0)
+	b.allowEOF = true
+	for i := int64(0); i < stream.count && !b.eof; i++ {
+		id, _ := b.readToken().(int64)
+		offset, _ := b.readToken().(int64)
+		if _, known := stream.offsets[uint32(id)]; !known {
+			stream.offsets[uint32(id)] = offset
+		}
+	}
+}
+
+// object reads an object of the stream, and answers false where it holds none of that
+// number.
+func (stream *objectStream) object(r *Reader, wanted uint32) (object, bool) {
+	if stream.offsets != nil {
+		offset, found := stream.offsets[wanted]
+		if !found {
+			return nil, false
+		}
+		offset = min(max(stream.first+offset, 0), int64(len(stream.data)))
+		b := r.buffer(bytes.NewReader(nil), int64(len(stream.data)))
+		b.allowEOF = true
+		if left := stream.data[offset:]; len(left) > 0 {
+			b.buf = left
+		}
+		return b.readObject(), true
+	}
+	b := r.buffer(stream.value.Reader(), 0)
+	b.allowEOF = true
+	for i := int64(0); i < stream.count && !b.eof; i++ {
+		id, _ := b.readToken().(int64)
+		offset, _ := b.readToken().(int64)
+		if uint32(id) == wanted {
+			b.seekForward(stream.first + offset)
+			return b.readObject(), true
+		}
+	}
+	return nil, false
+}
+
 func (r *Reader) resolve(parent objptr, x interface{}) Value {
 	if ptr, ok := x.(objptr); ok {
 		if ptr.id >= uint32(len(r.xref)) {
@@ -790,39 +888,19 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 		defer func() { r.loading-- }()
 		var obj object
 		if xref.inStream {
-			strm := r.resolve(parent, xref.stream)
-		Search:
+			at := xref.stream
 			for chain := 0; ; chain++ {
 				if chain > maxChain {
 					panic("cannot find object in stream")
 				}
-				if strm.Kind() != Stream {
-					panic("not a stream")
+				held := r.objectsIn(parent, at)
+				var found bool
+				if x, found = held.object(r, ptr.id); found {
+					break
 				}
-				if strm.Key("Type").Name() != "ObjStm" {
-					panic("not an object stream")
-				}
-				n := int(strm.Key("N").Int64())
-				first := strm.Key("First").Int64()
-				if first == 0 {
-					panic("missing First")
-				}
-				b := r.buffer(strm.Reader(), 0)
-				b.allowEOF = true
-				for i := 0; i < n && !b.eof; i++ {
-					id, _ := b.readToken().(int64)
-					off, _ := b.readToken().(int64)
-					if uint32(id) == ptr.id {
-						b.seekForward(first + off)
-						x = b.readObject()
-						break Search
-					}
-				}
-				ext := strm.Key("Extends")
-				if ext.Kind() != Stream {
+				if at = held.extends; at == (objptr{}) {
 					panic("cannot find object in stream")
 				}
-				strm = ext
 			}
 		} else {
 			b := r.buffer(io.NewSectionReader(r.f, xref.offset, r.end-xref.offset), xref.offset)

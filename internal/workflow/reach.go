@@ -158,6 +158,7 @@ type Reach struct {
 // off what a run can never reach switches off exactly what Compile would
 // otherwise refuse as disconnected.
 func ReachOf(document Document, catalog Catalog) Reach {
+	document = ReadTexts(document, catalog)
 	nodes := make(map[string]Node, len(document.Nodes))
 	definitions := make(map[string]NodeDefinition, len(document.Nodes))
 	irNodes := make([]IRNode, 0, len(document.Nodes))

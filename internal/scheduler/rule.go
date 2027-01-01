@@ -187,9 +187,9 @@ func (interval Interval) Validate() error {
 //
 // Every interval becomes cron, including the visual ones, because cron is what
 // this deployment's scheduler runs and a second scheduling engine beside it
-// would be two things to keep correct. What that costs is stated in Anchoring
-// below and reported as an import diagnostic, never silently absorbed. The one
-// thing cron can't say at all, leaving weeks out, is kept beside it: see Weeks.
+// would be two things to keep correct. The one thing cron can't say, leaving out
+// some of what it matches, is kept beside it: see Every. Where that still differs
+// from n8n, Anchoring says so and the import reports it.
 func (interval Interval) Cron() (string, error) {
 	switch interval.Field {
 	case FieldCronExpression:
@@ -219,41 +219,52 @@ func (interval Interval) Cron() (string, error) {
 // can store and read back.
 const maximumWeeks = 1000
 
-// Weeks is how many weeks lie between the weeks an interval runs in, and 1 for
-// every interval that is not in weeks.
-func (interval Interval) Weeks() int {
-	if interval.Field != FieldWeeks {
-		return 1
+// maximumMonths is a hundred years, for the same reason.
+const maximumMonths = 1200
+
+// Every is how many of its own unit lie between two runs where the expression can't
+// say it, and 1 where it can. The runs are counted from the last one then.
+//
+// `*/5` begins again at midnight, on the first of the month and in January. So hours
+// that go evenly into a day and months that go evenly into a year are left to the
+// calendar, and no number of days is, because months differ. Minutes are left to the
+// clock where they go evenly into an hour. Seconds always are, as in n8n.
+func (interval Interval) Every() int {
+	switch interval.Field {
+	case FieldMinutes:
+		if interval.MinutesInterval > 1 && 60%interval.MinutesInterval != 0 {
+			return interval.MinutesInterval
+		}
+	case FieldWeeks:
+		return min(max(interval.WeeksInterval, 1), maximumWeeks)
+	case FieldDays:
+		return max(interval.DaysInterval, 1)
+	case FieldHours:
+		if interval.HoursInterval > 1 && 24%interval.HoursInterval != 0 {
+			return interval.HoursInterval
+		}
+	case FieldMonths:
+		if interval.MonthsInterval > 1 && 12%interval.MonthsInterval != 0 {
+			return min(interval.MonthsInterval, maximumMonths)
+		}
 	}
-	return min(max(interval.WeeksInterval, 1), maximumWeeks)
+	return 1
 }
 
 // Anchoring reports how an interval's meaning differs from n8n's, or "" when
 // it does not.
 //
-// n8n counts an interval from the moment the workflow was activated and keeps
-// the count in the node's own state; cron counts from the calendar. For every
-// interval of one — every day, every month — the two agree exactly, and weeks
-// are counted from the last run here too. For more days or months than one they
-// do not, and this is the sentence that says so.
+// n8n counts an interval from its last run, and so does Every. Months that go evenly
+// into a year are the exception: every 3 months is January, April, July and October
+// here, whenever the workflow was activated, and this is the sentence that says so.
 //
-// It is a diagnostic rather than a refusal because the schedule still runs at
-// the right time of day on the right kind of day; only which of them is picked
-// differs. Refusing would take a working workflow away over a difference the
-// author can see and accept.
+// It is a diagnostic rather than a refusal because the schedule still runs on the
+// right day at the right time; only which months are picked differs. Refusing would
+// take a working workflow away over a difference the author can see and accept.
 func (interval Interval) Anchoring() string {
-	switch interval.Field {
-	case FieldDays:
-		if interval.DaysInterval > 1 {
-			return fmt.Sprintf("every %d days runs on days 1, %d, %d… of each month and restarts at each month boundary, "+
-				"rather than counting from when the workflow was activated",
-				interval.DaysInterval, 1+interval.DaysInterval, 1+2*interval.DaysInterval)
-		}
-	case FieldMonths:
-		if interval.MonthsInterval > 1 {
-			return fmt.Sprintf("every %d months counts from January rather than from when the workflow was activated",
-				interval.MonthsInterval)
-		}
+	if interval.Field == FieldMonths && interval.MonthsInterval > 1 && interval.Every() == 1 {
+		return fmt.Sprintf("every %d months counts from January rather than from when the workflow was activated",
+			interval.MonthsInterval)
 	}
 	return ""
 }

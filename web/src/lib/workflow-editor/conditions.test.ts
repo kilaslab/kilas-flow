@@ -289,4 +289,10 @@ describe('condition operands', () => {
 		const written = writeFilterValue(readFilterValue(stored));
 		expect(written.conditions).toEqual([{ leftValue: total, operator: { type: 'number', operation: 'gt' }, rightValue: 100 }]);
 	});
+
+	it('keeps the options it has no control for', () => {
+		const options = { caseSensitive: false, typeValidation: 'strict', emptyLists: true };
+		const filter = readFilterValue({ combinator: 'and', conditions: [], options });
+		expect(writeFilterValue(filter).options).toEqual(options);
+	});
 });

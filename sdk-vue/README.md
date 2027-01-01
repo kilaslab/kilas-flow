@@ -52,6 +52,9 @@ Props: `baseUrl` and `session` (required), `workflowId`, `locale`, `title`,
 `refreshSession`, `handshakeTimeoutMs`; on the editor `executionId` and
 `commandTimeoutMs`, on `<KilasFlowExecutions>` `filters`.
 
+`allowPopups` lets links in the frame open in a tab of their own, outside the
+sandbox. It is off by default, and a click on a link then does nothing.
+
 Events carry the SDK's names: `ready`, `workflow-saved`, `workflow-published`,
 `execution-started`, `execution-finished`, `dirty-changed`, `session-expiring`,
 `unauthorized`, `execution-selected`, and `editor-error` for the frame's own
@@ -65,7 +68,7 @@ loads. A session kept in `reactive()` or a `ref()` is fine: the frame is handed
 a plain copy, since `postMessage` cannot clone a reactive proxy. A write into
 the session in place is not watched; pass a new session object instead.
 Anything that names a different frame (`baseUrl`, the workflow,
-`executionId`, `locale`, `title`, `frameClass`, `filters`, the timeouts)
+`executionId`, `locale`, `title`, `frameClass`, `allowPopups`, `filters`, the timeouts)
 remounts it.
 
 A template ref on `<KilasFlowEditor>` reaches `iframe`, `save()`, `run()` and
@@ -76,7 +79,7 @@ A template ref on `<KilasFlowEditor>` reaches `iframe`, `save()`, `run()` and
 `<KilasFlowDatastore>` takes a datastore session (`datastoreId` with
 `datastore:read` or `datastore:write`) and mounts the grid with
 `mountDatastore`. Props: `baseUrl` and `session` (required), `datastoreId`,
-`locale`, `title`, `frameClass`, `refreshSession`, `handshakeTimeoutMs`,
+`locale`, `title`, `frameClass`, `allowPopups`, `refreshSession`, `handshakeTimeoutMs`,
 `commandTimeoutMs`. Events: `ready`, `rows-changed`, `session-expiring`,
 `unauthorized`, `grid-error` (the grid's own `error` event), `event` for all of
 them, and `error` for the component's own failures. A template ref reaches

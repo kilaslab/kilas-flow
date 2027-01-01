@@ -127,6 +127,17 @@ describe('<KilasFlowEditor> (Vue)', () => {
 		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/wf-2`);
 	});
 
+	it('hands allowPopups to every frame, and remounts when it changes', async () => {
+		const state = reactive({ allowPopups: false });
+		mount(() => h(KilasFlowEditor, { baseUrl: ORIGIN, session: session(), allowPopups: state.allowPopups }));
+		const { iframe } = frame();
+		expect(iframe.getAttribute('sandbox')).not.toContain('allow-popups');
+		state.allowPopups = true;
+		await nextTick();
+		expect(frame().iframe).not.toBe(iframe);
+		expect(frame().iframe.getAttribute('sandbox')).toContain('allow-popups allow-popups-to-escape-sandbox');
+	});
+
 	it('hands a session held in reactive state to the frame as a cloneable copy', async () => {
 		const onError = vi.fn();
 		const state = reactive({ session: session('t1', 'wf-1', { branding: { colors: { primary: '#123456' }, fonts: ['Inter'] } }) });

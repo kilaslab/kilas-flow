@@ -202,9 +202,9 @@ func toolFormDefinition(base node.Definition, form toolForm) node.Definition {
 	definition.Webhook = nil
 	definition.LifecycleID = ""
 	definition.Validate = validateToolForm(form, base.Validate)
-	// A model that hears "nothing" has an answer, before 0.2.0 and after.
-	definition.SharedSettings = slices.DeleteFunc(definition.SharedSettings, func(setting node.PropertyDefinition) bool {
-		return setting.Key == workflow.OldResultsSetting
+	// The Date & Time tool answers with its result alone.
+	definition.Parameters = slices.DeleteFunc(definition.Parameters, func(parameter node.PropertyDefinition) bool {
+		return parameter.Key == dateKeepsInputKey
 	})
 	return definition
 }
