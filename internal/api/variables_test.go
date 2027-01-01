@@ -57,8 +57,8 @@ func TestVariablesAPI(t *testing.T) {
 	}
 
 	updated := server.callJSON(t, http.MethodPut, "/api/v1/variables/"+id, acme,
-		map[string]any{"key": "API_URL", "value": "https://acme.example/v2"}, http.StatusOK)
-	if updated["key"] != "API_URL" || updated["value"] != "https://acme.example/v2" {
+		map[string]any{"key": "API_URL", "value": "https://acme.example/v2", "stagingValue": "https://test.acme.example"}, http.StatusOK)
+	if updated["key"] != "API_URL" || updated["value"] != "https://acme.example/v2" || updated["stagingValue"] != "https://test.acme.example" {
 		t.Fatalf("updated = %v", updated)
 	}
 	if recorder := server.call(t, http.MethodDelete, "/api/v1/variables/"+id, acme, nil); recorder.Code != http.StatusNoContent {

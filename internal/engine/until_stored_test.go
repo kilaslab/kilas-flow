@@ -341,9 +341,9 @@ type leavingVariables struct {
 	leave func(call int64)
 }
 
-func (source *leavingVariables) VariablesFor(ctx context.Context, tenant repository.TenantScope) (map[string]any, error) {
+func (source *leavingVariables) VariablesFor(ctx context.Context, tenant repository.TenantScope, staging bool) (map[string]any, error) {
 	source.leave(source.calls.Add(1))
-	return repository.NewVariableStore(source.db.DB).VariablesFor(ctx, tenant)
+	return repository.NewVariableStore(source.db.DB).VariablesFor(ctx, tenant, staging)
 }
 
 // Stopping does not wait for the database past its time, and the run is not lost.

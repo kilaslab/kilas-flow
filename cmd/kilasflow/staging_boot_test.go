@@ -28,7 +28,9 @@ type stagingSide struct {
 type stagedAnswer struct {
 	status                 int
 	Revision, Token, Child string
-	Test                   bool
+	// Shop is the variable both the workflow and the one it calls read.
+	Shop string
+	Test bool
 	// replayed says that the answer is an earlier request's.
 	replayed bool
 	Count    int
@@ -101,9 +103,9 @@ func stagedOrders(revision, upstream, credential, table, child string) map[strin
 		ask,
 		node("save", nodes.DatastoreNodeType, insert),
 		node("call", nodes.ExecuteWorkflowNodeType, map[string]any{"workflowId": map[string]any{"__rl": true, "mode": "id", "value": child}}),
-		node("count", nodes.JSCodeNodeType, map[string]any{"jsCode": `const kept = $getWorkflowStaticData('global'); kept.n = (kept.n || 0) + 1; return [{json: {token: $('ask').first().json.token, child: $input.first().json.child, n: kept.n}}]`}),
+		node("count", nodes.JSCodeNodeType, map[string]any{"jsCode": `const kept = $getWorkflowStaticData('global'); kept.n = (kept.n || 0) + 1; return [{json: {token: $('ask').first().json.token, child: $input.first().json.child, shop: $input.first().json.shop, n: kept.n}}]`}),
 		node("out", "kilasflow.respondToWebhook", map[string]any{"respondWith": "json", "responseBody": map[string]any{
-			"mode": "expression", "value": `{"revision":"` + revision + `","token":"{{ $json.token }}","child":"{{ $json.child }}","test":{{ $execution.test }},"count":{{ $json.n }}}`,
+			"mode": "expression", "value": `{"revision":"` + revision + `","token":"{{ $json.token }}","child":"{{ $json.child }}","shop":"{{ $vars.SHOP }} {{ $json.shop }}","test":{{ $execution.test }},"count":{{ $json.n }}}`,
 		}}),
 		node("hook", "kilasflow.webhook", map[string]any{"path": "orders-hook", "httpMethod": "POST"}),
 		node("hooked", nodes.DatastoreNodeType, maps.Clone(insert)),
@@ -189,12 +191,13 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 	child := func(name string) string {
 		id := create("/workflows", map[string]any{"schemaVersion": 1, "name": name, "settings": map[string]any{}, "nodes": []any{
 			map[string]any{"id": "called", "name": "called", "type": "kilasflow.executeWorkflowTrigger", "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0}, "parameters": map[string]any{}},
-			map[string]any{"id": "say", "name": "say", "type": nodes.JSCodeNodeType, "typeVersion": 1, "position": map[string]any{"x": 1, "y": 0}, "parameters": map[string]any{"jsCode": "return [{json: {child: '" + name + "'}}]"}},
+			map[string]any{"id": "say", "name": "say", "type": nodes.JSCodeNodeType, "typeVersion": 1, "position": map[string]any{"x": 1, "y": 0}, "parameters": map[string]any{"jsCode": "return [{json: {child: '" + name + "', shop: $vars.SHOP}}]"}},
 		}, "connections": []any{map[string]any{"id": "c", "kind": "main", "source": map[string]any{"nodeId": "called", "port": "main"}, "target": map[string]any{"nodeId": "say", "port": "main"}}}})
 		must(http.StatusOK, http.MethodPost, "/workflows/"+id+"/activate", nil, nil)
 		return id
 	}
 
+	shop := create("/variables", map[string]any{"key": "SHOP", "value": "live"})
 	liveChild, testChild := child("live"), child("sandbox")
 	liveTable, testTable := table("Orders"), table("Orders test")
 	liveToken, testToken := credential("Shop", "live"), credential("Shop test", "sandbox")
@@ -242,13 +245,17 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		"credentials": map[string]any{liveToken: testToken}, "dataTables": map[string]any{liveTable: testTable},
 		"workflows": map[string]any{liveChild: testChild},
 	}, &staged)
+	if len(staged.Notices) != 1 || !strings.Contains(staged.Notices[0].Message, "$vars.SHOP") {
+		t.Errorf("a variable that staging reads as production does: %+v", staged.Notices)
+	}
+	must(http.StatusOK, http.MethodPut, "/variables/"+shop, map[string]any{"key": "SHOP", "value": "live", "stagingValue": "sandbox"}, nil)
 	if !staged.Active || staged.String() != "staged 2 production 1 previous 0 latest 2" || !strings.HasPrefix(staged.BaseURL, "/endpoints/staging-") {
 		t.Fatalf("after staging: %+v", staged)
 	}
 	stage := stagingSide{base: staged.BaseURL, key: key("staging"), port: d.port}
 	check := func(when string, side stagingSide, revision, token string, test bool) {
 		t.Helper()
-		if got := side.call(t, "/v1/orders", side.key); got.status != http.StatusOK || got.Revision != revision || got.Token != token || got.Child != token || got.Test != test {
+		if got := side.call(t, "/v1/orders", side.key); got.status != http.StatusOK || got.Revision != revision || got.Token != token || got.Child != token || got.Shop != token+" "+token || got.Test != test {
 			t.Errorf("%s: %s answered %d %s, want revision %s with %s", when, side.base, got.status, got.raw, revision, token)
 		}
 	}
@@ -414,6 +421,22 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 	check("back twice", production, "one", "live", false)
 	check("back twice", stage, "three", "sandbox", true)
 	must(http.StatusConflict, http.MethodPost, "/workflows/"+id+"/rollback", nil, nil)
+
+	// An endpoint that runs without a record first remembers the variables of
+	// each side apart.
+	quick := create("/workflows", map[string]any{"schemaVersion": 1, "name": "Quick", "settings": map[string]any{}, "nodes": []any{
+		map[string]any{"id": "in", "name": "in", "type": "kilasflow.apiEndpoint", "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0}, "parameters": map[string]any{
+			"method": "POST", "version": "v1", "path": "/shop", "authentication": "none", "responseMode": "responseNode", "options": map[string]any{"execution": "fast"}}},
+		map[string]any{"id": "out", "name": "out", "type": "kilasflow.respondToWebhook", "typeVersion": 1, "position": map[string]any{"x": 1, "y": 0}, "parameters": map[string]any{
+			"respondWith": "json", "responseBody": map[string]any{"mode": "expression", "value": `{"shop":"{{ $vars.SHOP }}"}`}}},
+	}, "connections": []any{map[string]any{"id": "c", "kind": "main", "source": map[string]any{"nodeId": "in", "port": "main"}, "target": map[string]any{"nodeId": "out", "port": "main"}}}})
+	must(http.StatusOK, http.MethodPost, "/workflows/"+quick+"/activate", nil, nil)
+	must(http.StatusOK, http.MethodPut, "/workflows/"+quick+"/staging", map[string]any{}, nil)
+	for range 3 {
+		if live, test := production.call(t, "/v1/shop", ""), stage.call(t, "/v1/shop", ""); live.Shop != "live" || test.Shop != "sandbox" {
+			t.Errorf("a fast endpoint reads %s in production and %s on staging", live.raw, test.raw)
+		}
+	}
 
 	// A counterpart that cannot be one.
 	basic := create("/credentials", map[string]any{"name": "Basic", "type": "httpBasicAuth", "fields": map[string]any{"user": "a", "password": "b"}})
