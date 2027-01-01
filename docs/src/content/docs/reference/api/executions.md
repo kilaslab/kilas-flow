@@ -179,7 +179,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 }
 ```
 
-Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeMethod`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
+Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `environment`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeMethod`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
 
 | Field | Description |
 | --- | --- |
