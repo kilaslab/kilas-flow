@@ -88,6 +88,25 @@ func TestNobodyWaitsForLongerOnceTheServerStops(t *testing.T) {
 	})
 }
 
+// While large runs are at work one waits twice as long at most: how soon its turn comes is a
+// guess then. A small run passes the large ones in the queue, so to wait in the line first
+// only adds to that. Once there were none for a while it is as before.
+func TestNobodyWaitsForMuchLongerBesideLargeRuns(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(10, nil)
+		slots.note("large", true)
+		refused, last := ask(slots, "a", "w", 4000, 10*time.Millisecond)
+		if refused < 2300 || refused > 2500 || last > 2*time.Second {
+			t.Errorf("%d were turned away within %s, want about 2400 within 2s", refused, last)
+		}
+		time.Sleep(largeLately)
+		if refused, _ := ask(slots, "a", "w", 4000, 10*time.Millisecond); refused != 0 {
+			t.Errorf("%d were turned away long after the last large run", refused)
+		}
+	})
+}
+
 // Of a workflow with large runs no more wait than before, and they cost the others of
 // their tenant and other tenants nothing.
 func TestLargeRunsDoNotGetALongerLine(t *testing.T) {

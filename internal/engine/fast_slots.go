@@ -48,7 +48,7 @@ var ErrFastBusy = errors.New("every place for a fast run is taken")
 // A run in the queue costs many times what one in the line does, so those that are left
 // over are not to slow the rest down. So many may wait as there is memory for, and for
 // longer as long as their turn is near (see stays), but for those of a workflow with
-// large runs. Runs whose callers have their answer already wait beside the requests of
+// large runs, and less so beside large runs. Runs whose callers have their answer already wait beside the requests of
 // their tenant, and have every other turn while there are both.
 type fastSlots struct {
 	mu      sync.Mutex
@@ -100,8 +100,9 @@ type fastSlots struct {
 	gave  time.Time
 	looks bool
 	// ran has the workflows that had a run, and until when one counts as one with
-	// large runs.
-	ran map[string]time.Time
+	// large runs. lastLarge is when the last one was seen.
+	ran       map[string]time.Time
+	lastLarge time.Time
 }
 
 type fastTenant struct {
@@ -337,7 +338,7 @@ func (slots *fastSlots) takeFor(ctx context.Context, tenant string, waiter *fast
 		case <-ctx.Done():
 			cause = context.Cause(ctx)
 		case <-over:
-			if !slots.stays(state, waiter, wait*time.Duration(longest-waits)) {
+			if !slots.stays(state, waiter, wait, waits, longest) {
 				cause = ErrFastBusy
 			}
 		}
@@ -359,9 +360,12 @@ func (slots *fastSlots) takeFor(ctx context.Context, tenant string, waiter *fast
 	return cause
 }
 
-// stays reports whether a request goes on to wait: its turn comes within the time left
-// if its tenant goes on to have as many as just now.
-func (slots *fastSlots) stays(tenant *fastTenant, waiter *fastWaiter, left time.Duration) bool {
+// stays reports whether a request goes on to wait that waited so many times what it asked
+// for, of longest: its turn comes within the time left if its tenant goes on to have as
+// many as just now. Beside large runs that is a guess: they take the places for longer
+// than those before them did. So one may wait twice as long then and not longer, for in
+// the queue it passes them.
+func (slots *fastSlots) stays(tenant *fastTenant, waiter *fastWaiter, wait time.Duration, waits, longest int) bool {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
 	if waiter.given || waiter.lost {
@@ -379,6 +383,10 @@ func (slots *fastSlots) stays(tenant *fastTenant, waiter *fastWaiter, left time.
 	if (waiter.answered || waiter.brief) && !slots.roomy() {
 		return false // it is as well off in the queue, which is not in memory
 	}
+	if time.Since(slots.lastLarge) < largeLately {
+		longest = min(longest, 2)
+	}
+	left := wait * time.Duration(longest-waits)
 	waiter.late = !slots.hadLarge(waiter.workflow) && before < tenant.turns.within(left, time.Now())
 	return waiter.late
 }
@@ -635,6 +643,9 @@ func (slots *fastSlots) hadLarge(workflow string) bool {
 // largeFor is how long a workflow counts as one with large runs after the last.
 const largeFor = 10 * time.Minute
 
+// largeLately is for how long after a large run there may be more of them at work.
+const largeLately = 5 * time.Second
+
 // mostRan is how many workflows are remembered. A server with more forgets them
 // all now and then: the next run of each is as good as its first.
 const mostRan = 10_000
@@ -646,7 +657,8 @@ func (slots *fastSlots) note(workflow string, large bool) {
 	case workflow == "" || ran && !large:
 		return
 	case large:
-		until = time.Now().Add(largeFor)
+		slots.lastLarge = time.Now()
+		until = slots.lastLarge.Add(largeFor)
 	}
 	if !ran && len(slots.ran) >= mostRan {
 		clear(slots.ran)
