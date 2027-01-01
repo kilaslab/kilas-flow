@@ -420,7 +420,11 @@ func TestGmailThreadOperations(t *testing.T) {
 
 func TestGmailDraftOperations(t *testing.T) {
 	fake := newFakeGmail(t, map[string]string{
-		"POST /users/me/drafts":      `{"id":"d1","message":{"id":"m9","threadId":"t9"}}`,
+		"POST /users/me/drafts": `{"id":"d1","message":{"id":"m9","threadId":"t9"}}`,
+		"GET /users/me/threads/t9": `{"id":"t9","messages":[
+		  {"id":"m1","payload":{"headers":[{"name":"Message-ID","value":"<one@example.com>"}]}},
+		  {"id":"m2","payload":{"headers":[{"name":"Message-Id","value":"<two@example.com>"},{"name":"References","value":"<zero@example.com>\r\n <one@example.com>"}]}},
+		  {"id":"m3","labelIds":["DRAFT"],"payload":{"headers":[{"name":"Message-ID","value":"<draft@example.com>"}]}}]}`,
 		"GET /users/me/drafts/d1":    `{"id":"d1","message":{"id":"m9","threadId":"t9","payload":{"headers":[{"name":"Subject","value":"Draft"}]}}}`,
 		"GET /users/me/drafts":       `{"drafts":[{"id":"d1","message":{"id":"m9"}}]}`,
 		"DELETE /users/me/drafts/d1": ``,
@@ -436,6 +440,16 @@ func TestGmailDraftOperations(t *testing.T) {
 	message, _ := fake.last(t, http.MethodPost, "/users/me/drafts").body["message"].(map[string]any)
 	if message["threadId"] != "t9" || !strings.Contains(decodedRaw(t, message), "To: ops@example.com\r\n") {
 		t.Fatalf("draft message = %#v", message)
+	}
+	// Gmail files a draft in a thread when it also names the mail it answers.
+	if raw := decodedRaw(t, message); !strings.Contains(raw, "\r\nIn-Reply-To: <two@example.com>\r\n") ||
+		!strings.Contains(raw, "\r\nReferences: <zero@example.com> <one@example.com> <two@example.com>\r\n") {
+		t.Errorf("the draft does not answer the last mail of its thread:\n%s", raw)
+	}
+	fake.run(t, map[string]any{"resource": "draft", "operation": "create", "subject": "Draft", "message": "to nobody yet"}, item, nil)
+	message, _ = fake.last(t, http.MethodPost, "/users/me/drafts").body["message"].(map[string]any)
+	if raw := decodedRaw(t, message); strings.Contains(raw, "To:") {
+		t.Errorf("a draft without a recipient has an empty To:\n%s", raw)
 	}
 	got := fake.run(t, map[string]any{"resource": "draft", "operation": "get", "messageId": "d1"}, item, nil)
 	if got[0][0].JSON["id"] != "d1" || got[0][0].JSON["messageId"] != "m9" || got[0][0].JSON["subject"] != "Draft" {

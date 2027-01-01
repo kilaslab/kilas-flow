@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -359,7 +360,9 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	if outgoing.from != "" {
 		write("From: %s", gmailEncodeAddresses(outgoing.from))
 	}
-	write("To: %s", gmailEncodeAddresses(outgoing.to))
+	if outgoing.to != "" {
+		write("To: %s", gmailEncodeAddresses(outgoing.to))
+	}
 	if outgoing.cc != "" {
 		write("Cc: %s", gmailEncodeAddresses(outgoing.cc))
 	}
@@ -638,7 +641,7 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 	}
 	if originalID := strings.TrimSpace(textValue(headers["message-id"], "")); originalID != "" {
 		outgoing.inReplyTo = originalID
-		outgoing.references = strings.Join(append(strings.Fields(textValue(headers["references"], "")), originalID), " ")
+		outgoing.references = gmailReferences(headers, originalID)
 	}
 	raw, err := outgoing.raw(ir)
 	if err != nil {
@@ -856,12 +859,16 @@ func (executor *GmailExecutor) createDraft(ctx context.Context, ir workflow.IRNo
 	if err != nil {
 		return nil, err
 	}
+	threadID := strings.TrimSpace(textValue(options["threadId"], ""))
+	if threadID != "" {
+		outgoing.inReplyTo, outgoing.references = executor.lastInThread(ctx, ir, request, threadID)
+	}
 	raw, err := outgoing.raw(ir)
 	if err != nil {
 		return nil, err
 	}
 	message := map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}
-	if threadID := strings.TrimSpace(textValue(options["threadId"], "")); threadID != "" {
+	if threadID != "" {
 		message["threadId"] = threadID
 	}
 	var payload map[string]any
@@ -869,6 +876,38 @@ func (executor *GmailExecutor) createDraft(ctx context.Context, ir workflow.IRNo
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
+}
+
+// lastInThread is what a mail names to answer the last message of a thread: its
+// Message-ID, and the references up to it. Gmail files a mail in a thread by
+// these headers as well as by the thread's ID, and the recipient's mail program
+// has only them. They are empty when the thread cannot be read: a credential
+// that may only write drafts still writes one.
+func (executor *GmailExecutor) lastInThread(ctx context.Context, ir workflow.IRNode, request engine.Request, threadID string) (inReplyTo, references string) {
+	query := url.Values{"format": {"metadata"}, "metadataHeaders": {"Message-ID", "References"}}
+	var thread struct {
+		Messages []map[string]any `json:"messages"`
+	}
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/threads/"+url.PathEscape(threadID), query, nil, &thread); err != nil {
+		return "", ""
+	}
+	for _, message := range thread.Messages {
+		if slices.Contains(stringList(message["labelIds"]), "DRAFT") {
+			continue
+		}
+		payload, _ := message["payload"].(map[string]any)
+		headers := gmailHeaderMap(payload)
+		if id := gmailUnfold(textValue(headers["message-id"], "")); id != "" {
+			inReplyTo, references = id, gmailReferences(headers, id)
+		}
+	}
+	return inReplyTo, references
+}
+
+// gmailReferences are the References of an answer to a message: those it has
+// itself, and its own ID.
+func gmailReferences(headers map[string]any, messageID string) string {
+	return strings.Join(append(strings.Fields(textValue(headers["references"], "")), messageID), " ")
 }
 
 func (executor *GmailExecutor) getDraft(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, draftID string) ([]workflow.Item, error) {
