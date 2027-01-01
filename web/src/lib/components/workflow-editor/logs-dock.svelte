@@ -57,6 +57,7 @@
 	 */
 	let {
 		workflowId = '',
+		chatOwner = null,
 		chatTriggerId = null,
 		chatNodes = [],
 		chatMemory = false,
@@ -80,8 +81,9 @@
 		onSelectNode,
 		revealed = $bindable(false)
 	}: {
-		/** The workflow whose chat this tab keeps across a reload; empty keeps nothing. */
+		/** The workflow whose chat this tab keeps across a reload, and whose chat it is (AuthMode.callerId); null keeps nothing. */
 		workflowId?: string;
+		chatOwner?: string | null;
 		/** The chat trigger on the canvas; null shows the Logs column alone. */
 		chatTriggerId?: string | null;
 		chatNodes?: { id: string; name: string; type?: string; parameters?: unknown }[];
@@ -132,7 +134,7 @@
 		},
 		abandon: (executionId, leaving) => onAbandonChat?.(executionId, leaving) ?? Promise.resolve(),
 		// An editor is one workflow's for its whole life.
-		kept: untrack(() => chatKeeper(workflowId)),
+		kept: untrack(() => chatKeeper(workflowId, chatOwner)),
 		load: untrack(() => onLoadChatRun),
 		follow: untrack(() => onFollowChatRun),
 		memoryMinutes: () => chatMemoryMinutes

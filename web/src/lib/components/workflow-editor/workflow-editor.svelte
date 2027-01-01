@@ -51,7 +51,7 @@
 		/**
 		 * Follows this run, which the Chat panel started before the page was
 		 * reloaded, instead of starting one. Only an editor given a
-		 * `workflowId` keeps its chat, so only its host is asked.
+		 * `chatOwner` keeps its chat, so only its host is asked.
 		 */
 		follow?: string;
 		/**
@@ -243,6 +243,7 @@
 	let {
 		header,
 		workflowId = '',
+		chatOwner = null,
 		document,
 		definitions,
 		credentials = [],
@@ -289,6 +290,8 @@
 		header?: Snippet<[Snippet]>;
 		/** The workflow being edited; the settings dialog keeps it out of the error-workflow choices. */
 		workflowId?: string;
+		/** Whose test chat a reload brings back (AuthMode.callerId); null, and the chat starts over. */
+		chatOwner?: string | null;
 		document: Document;
 		definitions: Definition[];
 		credentials?: CredentialResource[];
@@ -3738,6 +3741,7 @@
 				chatTriggerId={showChat && chatTrigger ? chatTrigger.id : null}
 				{chatNodes}
 				{workflowId}
+				{chatOwner}
 				{chatMemory}
 				chatMemoryMinutes={chatMemoryMinutes(displayed.nodes, displayed.connections)}
 				chatResponseNodes={chatRespondsWithNodes(chatTrigger)}

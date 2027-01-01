@@ -23,13 +23,16 @@ export function parseKeptChat(raw: string | null): KeptChat | null {
 }
 
 /**
- * The keeper of one workflow's chat, in this tab's sessionStorage. Without a
- * workflow id (the embedded editor gives none) nothing is kept, and a storage
- * that refuses only costs the reload its conversation.
+ * The keeper of one person's chat with one workflow, in this tab's
+ * sessionStorage. `owner` is who is signed in ('' on a server without a
+ * sign-in): a tab outlives a sign-out, and the next person in it must not go
+ * on in somebody else's conversation. With no owner known (the embedded
+ * editor gives none) nothing is kept, and a storage that refuses only costs
+ * the reload its conversation.
  */
-export function chatKeeper(workflowId: string, storage: () => Storage = () => sessionStorage): ChatKeeper | undefined {
-	if (!workflowId) return undefined;
-	const key = `kilasflow.chat-session.${workflowId}`;
+export function chatKeeper(workflowId: string, owner: string | null, storage: () => Storage = () => sessionStorage): ChatKeeper | undefined {
+	if (!workflowId || owner === null) return undefined;
+	const key = `kilasflow.chat-session.${owner}.${workflowId}`;
 	return {
 		read: () => {
 			try {

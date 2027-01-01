@@ -750,7 +750,7 @@ describe('ChatSession', () => {
 				runs.set(id, run);
 				return run;
 			};
-			const open = (workflowId = 'wf_1', extra: Partial<ChatHost> = {}) =>
+			const open = (workflowId = 'wf_1', extra: Partial<ChatHost> = {}, owner = 'usr_1') =>
 				new ChatSession({
 					...host().value,
 					send: async (payload, _onEvent, onQueued) => {
@@ -760,7 +760,7 @@ describe('ChatSession', () => {
 						return record(id, payload.chatInput);
 					},
 					abandon: async (id) => void abandoned.push(id),
-					kept: chatKeeper(workflowId, () => storage),
+					kept: chatKeeper(workflowId, owner, () => storage),
 					load: async (id) => {
 						const run = runs.get(id);
 						if (!run) throw new ApiError(404, 'not found');
@@ -801,9 +801,25 @@ describe('ChatSession', () => {
 			const page = tab();
 			const session = page.open();
 			await session.send('a secret');
-			expect([...page.stored]).toEqual([['kilasflow.chat-session.wf_1', JSON.stringify({ sessionId: session.sessionId, runs: ['exec_1'] })]]);
-			// An editor without a workflow id, which is the embedded one, keeps nothing.
-			expect(chatKeeper('')).toBeUndefined();
+			expect([...page.stored]).toEqual([['kilasflow.chat-session.usr_1.wf_1', JSON.stringify({ sessionId: session.sessionId, runs: ['exec_1'] })]]);
+			// Whose chat it is is not known, as in the embedded editor: nothing is kept.
+			expect(chatKeeper('wf_1', null)).toBeUndefined();
+			expect(chatKeeper('', 'usr_1')).toBeUndefined();
+		});
+
+		it('gives the next person in the tab a session of their own, and the first one theirs back', async () => {
+			const page = tab();
+			const ayu = page.open('wf_1', {}, 'usr_ayu');
+			await ayu.send('my name is Ayu');
+			const beni = page.open('wf_1', {}, 'usr_beni');
+			await beni.restore();
+			expect(beni.messages).toEqual([]);
+			expect(beni.sessionId).not.toBe(ayu.sessionId);
+			await beni.send('hello');
+			const back = page.open('wf_1', {}, 'usr_ayu');
+			await back.restore();
+			expect(shown(back)).toEqual(shown(ayu));
+			expect(back.sessionId).toBe(ayu.sessionId);
 		});
 
 		it('keeps a session per workflow, and Reset session forgets its own', async () => {
@@ -830,7 +846,7 @@ describe('ChatSession', () => {
 		it('starts over on a storage that holds something else or refuses', async () => {
 			for (const raw of ['{', '[]', '{"sessionId":7,"runs":[]}', '{"sessionId":"s"}']) expect(parseKeptChat(raw)).toBeNull();
 			expect(parseKeptChat('{"sessionId":"s","runs":["a",1]}')).toEqual({ sessionId: 's', runs: ['a'] });
-			const refusing = chatKeeper('wf_1', () => {
+			const refusing = chatKeeper('wf_1', '', () => {
 				throw new Error('blocked');
 			});
 			const session = tab().open('wf_1', { kept: refusing });

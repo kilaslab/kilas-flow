@@ -39,7 +39,10 @@ agent's memory of the old session was still on the server.
   keeps the answer and not the question. The chat says so in the last two cases.
 - Memory expiry is judged from each run's age and Simple Memory's maxAgeMinutes. For Postgres or Redis
   memory, or an age set by an expression, nothing is said.
-- The embedded editor is unchanged: it gives the editor no workflow id, so nothing is kept.
+- The kept ids are per signed-in person as well as per workflow. A tab's sessionStorage outlives a sign-out,
+  and a second person of the same workspace may read the first one's runs, so a key with only the workflow
+  handed them the first one's chat. Found with sign-in on, before the merge.
+- The embedded editor is unchanged: it gives the editor no workflow id and no person, so nothing is kept.
 - Run on the real app at :5173 in WebKitGTK 2.52 with a stand-in model server.
 
 # Related Files
