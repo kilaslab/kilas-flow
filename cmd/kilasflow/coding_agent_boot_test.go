@@ -21,6 +21,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/jsworker"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
@@ -28,6 +29,10 @@ import (
 func TestMain(m *testing.M) {
 	if code, handled := codingagent.ServeRole(); handled {
 		os.Exit(code)
+	}
+	// A server run from the test binary starts its JavaScript workers from it.
+	if jsworker.IsWorker() {
+		os.Exit(jsworker.Serve(os.Stdin, os.Stdout))
 	}
 	os.Exit(m.Run())
 }

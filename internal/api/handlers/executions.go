@@ -42,6 +42,7 @@ type ExecutionEvent struct {
 	Type        string          `json:"type"`
 	ExecutionID string          `json:"executionId"`
 	WorkflowID  string          `json:"workflowId,omitempty"`
+	Environment string          `json:"environment,omitempty" enum:"staging" doc:"staging for a run on the workflow's staging side. Absent for production"`
 	NodeID      string          `json:"nodeId,omitempty"`
 	Status      string          `json:"status,omitempty"`
 	Sequence    int             `json:"sequence,omitempty"`
@@ -269,9 +270,11 @@ func (handler *Executions) read(ctx context.Context, input *getExecutionInput) (
 }
 
 type listExecutionsInput struct {
-	WorkflowID string   `query:"workflowId" doc:"Only list executions of this workflow"`
-	Status     []string `query:"status" doc:"Only list executions in these statuses"`
-	Trigger    string   `query:"trigger" doc:"Only list executions started by this trigger"`
+	WorkflowID string `query:"workflowId" doc:"Only list executions of this workflow"`
+	// A caller that is held to one workflow is shown production's only.
+	Environment string   `query:"environment" enum:"production,staging" doc:"Only list executions of this side of the workflows. Omit for both"`
+	Status      []string `query:"status" doc:"Only list executions in these statuses"`
+	Trigger     string   `query:"trigger" doc:"Only list executions started by this trigger"`
 	// The two bounds are half-open — from the first, up to but not including
 	// the second — so consecutive ranges neither overlap nor leave a gap, and
 	// a caller filtering by calendar day sends that day's start and the next
@@ -301,6 +304,7 @@ type executionListOutput struct {
 type ExecutionSummary struct {
 	ID                string            `json:"id"`
 	WorkflowID        string            `json:"workflowId"`
+	Environment       string            `json:"environment,omitempty" enum:"staging" doc:"staging for a run on the workflow's staging side. Absent for production"`
 	WorkflowVersionID string            `json:"workflowVersionId"`
 	Status            execution.Status  `json:"status"`
 	Trigger           execution.Trigger `json:"trigger"`
@@ -544,8 +548,9 @@ func syntheticTerminal(record execution.Record) (ExecutionEvent, bool) {
 		// reach a browser.
 		detail = execution.Redact(record.Error)
 	}
+	workflowID, environment := sideOf(record.WorkflowID)
 	return ExecutionEvent{
-		Type: string(eventType), ExecutionID: record.ID, WorkflowID: record.WorkflowID,
+		Type: string(eventType), ExecutionID: record.ID, WorkflowID: workflowID, Environment: environment,
 		Status: string(record.Status), At: at, Data: detail,
 	}, true
 }
@@ -631,6 +636,18 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 		if terminal, ok := syntheticTerminal(record); ok {
 			sendSyntheticTerminal(send, lastSent, terminal)
 			return
+		}
+		// A run that waits publishes nothing either, until somebody answers it. After
+		// a restart, or an hour without an event, its reader would be told nothing at all.
+		if subscription.Blank() {
+			if waiting, ok := handler.syntheticWaiting(ctx, tenant, record); ok {
+				_ = send(sse.Message{
+					// Without an id: the next event is numbered from the start again, and
+					// a client that resumes after this frame has to get it.
+					Comment: lostEventsMarker + ": the events before this frame were not retained; the execution's node runs are the complete record",
+					Data:    ExecutionWaitingEvent(waiting),
+				})
+			}
 		}
 	}
 	// released ends a stream the broker dropped: its history was released, or
@@ -731,6 +748,37 @@ func sseEventID(id uint64) string {
 	return strconv.FormatUint(id, 10)
 }
 
+// activeWaiter is the lookup of the open wait that holds an execution.
+type activeWaiter interface {
+	ActiveWait(context.Context, repository.TenantScope, string) (repository.Wait, error)
+}
+
+// syntheticWaiting builds the event a run published when it began to wait, from the
+// wait that holds it. It reports false for a run that does not wait, or not any more.
+func (handler *Executions) syntheticWaiting(ctx context.Context, tenant repository.TenantScope, record execution.Record) (ExecutionEvent, bool) {
+	waiter, ok := handler.controller.(activeWaiter)
+	if !ok || record.Status != execution.StatusWaiting {
+		return ExecutionEvent{}, false
+	}
+	wait, err := waiter.ActiveWait(ctx, tenant, record.ID)
+	if err != nil {
+		return ExecutionEvent{}, false
+	}
+	detail := map[string]any{"nodeId": wait.NodeID, "mode": wait.Mode, "expiresAt": wait.ExpiresAt.UTC().Format(time.RFC3339)}
+	// The node and the deadline alone, as the engine publishes it: never the link.
+	if linker, ok := handler.controller.(waitingLinker); ok {
+		if links, found := linker.WaitingLinks(ctx, tenant, record.ID); found && links.ResumeAt != nil &&
+			wait.Mode != engine.WaitModeInterval && wait.Mode != engine.WaitModeUntil {
+			detail["continuesAtLimit"] = true
+		}
+	}
+	data, _ := json.Marshal(detail)
+	return ExecutionEvent{
+		Type: string(engine.EventExecutionWaiting), ExecutionID: record.ID, WorkflowID: record.WorkflowID,
+		NodeID: wait.NodeID, Status: string(execution.StatusWaiting), At: wait.CreatedAt, Data: data,
+	}, true
+}
+
 func sendSyntheticTerminal(send sse.Sender, lastSent uint64, terminal ExecutionEvent) {
 	_ = send(sse.Message{
 		IDString: sseEventID(lastSent + 1),
@@ -786,9 +834,10 @@ func executionEventResource(event events.Event) ExecutionEvent {
 	if event.Type == events.WebhookResponse {
 		event.Data = execution.RedactResponse(event.Data)
 	}
+	workflowID, environment := sideOf(event.WorkflowID)
 	resource := ExecutionEvent{
 		ID: event.ID, Type: string(event.Type), ExecutionID: event.ExecutionID,
-		WorkflowID: event.WorkflowID, NodeID: event.NodeID, Status: string(event.Status),
+		WorkflowID: workflowID, Environment: environment, NodeID: event.NodeID, Status: string(event.Status),
 		Sequence: event.Sequence, At: event.At, Data: event.Data, DataOmitted: event.DataOmitted,
 	}
 	// Written out for the first run too, which is 0.
@@ -799,14 +848,33 @@ func executionEventResource(event events.Event) ExecutionEvent {
 	return resource
 }
 
+// sideOf is the workflow an id belongs to, and the environment an answer names
+// beside it: nothing for production, so that a workflow which was never on
+// staging looks the way it always has. The id of a staging side never leaves the
+// server.
+func sideOf(workflowID string) (string, string) {
+	production, staging := workflow.ProductionID(workflowID)
+	if staging {
+		return production, repository.EnvironmentStaging
+	}
+	return production, ""
+}
+
 // List returns one page of tenant-scoped execution history.
 func (handler *Executions) List(ctx context.Context, input *listExecutionsInput) (*executionListOutput, error) {
 	if handler.history == nil {
 		return nil, huma.Error503ServiceUnavailable("execution history unavailable")
 	}
 	filter := repository.ExecutionFilter{
-		WorkflowID: input.WorkflowID, Limit: input.Limit, Cursor: input.Cursor,
+		WorkflowID: input.WorkflowID, Environment: input.Environment, Limit: input.Limit, Cursor: input.Cursor,
 		StartedAfter: input.StartedAfter, StartedBefore: input.StartedBefore,
+	}
+	if _, confined := boundWorkflow(ctx); confined {
+		if input.Environment == repository.EnvironmentStaging {
+			return &executionListOutput{Body: ExecutionListResource{Items: []ExecutionSummary{}}}, nil
+		}
+		// What may be shown is what may be opened: see ownsExecution.
+		filter.Environment = repository.EnvironmentProduction
 	}
 	// A range that ends before it starts matches nothing by construction, and
 	// an empty page would read as "no runs that day" rather than as a mistake.

@@ -549,7 +549,7 @@ func memoryNode() node.Definition {
 			},
 			{Key: "maxAgeMinutes", Label: "Maximum age (minutes)", Kind: node.PropertyNumber, Default: 1440},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryExecutorID,
 		Validate:       validateMemoryConfiguration,
 	}
@@ -574,7 +574,7 @@ func httpToolNode() node.Definition {
 	// Inherited from the HTTP node it is built from: a tool makes the same
 	// outbound call and authenticates the same way.
 	definition.ExecutorID = HTTPToolExecutorID
-	definition.SharedSettings = sharedSettings()
+	definition.SharedSettings = settingsSince020("A switch set to a text is off.")
 	// The tool's own naming and description sit in front of the HTTP Request
 	// parameters, which are reused verbatim rather than re-declared.
 	definition.Parameters = append([]node.PropertyDefinition{
@@ -1111,6 +1111,7 @@ func executeMemory(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput
 		// memory nodes apart once the key is resolved downstream.
 		"nodeName":   ir.Name,
 		"parameters": parameters,
+		sharedKeyKey: workflow.KeepsOldResults(ir.Settings),
 	}}}}}, nil
 }
 
@@ -1121,11 +1122,15 @@ func resolveMemorySession(agentNode string, descriptor map[string]any, item work
 	if len(raw) == 0 {
 		return "", ai.Retention{}, fmt.Errorf("the memory node attached to node %q has no parameters", agentNode)
 	}
-	resolved, err := expression.Resolve(raw, expressionContext(item, input, request, index))
+	context := expressionContext(item, input, request, index)
+	resolved, err := expression.Resolve(raw, context)
 	if err != nil {
 		return "", ai.Retention{}, err
 	}
 	memoryNode := textValue(descriptor["nodeName"], agentNode)
+	if err := refuseSharedSession(descriptor, raw, resolved, context); err != nil {
+		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
+	}
 	sessionID, err := resolveSessionKey(memoryNode, resolved)
 	if err != nil {
 		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
@@ -1177,6 +1182,9 @@ func executeHTTPTool(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	parameters := make(map[string]any, len(ir.Parameters))
 	for key, value := range ir.Parameters {
 		parameters[key] = value
+	}
+	if workflow.KeepsOldResults(ir.Settings) {
+		withoutTextSwitches(parameters)
 	}
 	credentials := make(map[string]any, len(ir.Credentials))
 	for typeID, id := range ir.Credentials {
@@ -1570,7 +1578,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the whole
 		// node finished.
-		runCtx, cancel := awaiting.Limit(pictures.KeepOnceSent(ctx, waitingPictures), executor.runTimeout())
+		runCtx, cancel := awaiting.Limit(ctx, executor.runTimeout())
 		stream := newDeltaCoalescer(ir.ID, request, func(event ai.Event) {
 			events = append(events, event)
 			request.Events.Emit(engine.NodeEvent{
@@ -1790,12 +1798,8 @@ func inputImages(request engine.Request, item workflow.Item) ([]string, error) {
 }
 
 // pictureCopies is how often a picture is in memory at once: as text, which is a third
-// longer, and as that text in the request and in the parts it is put together from.
-const pictureCopies = 4.5
-
-// waitingPictures is how often it is while the model answers: as text. The
-// request lets go of its copy once it is sent.
-const waitingPictures = 1.4
+// longer. The requests read it from there.
+const pictureCopies = 1.4
 
 // itemPictures are the pictures that a step sends to a model with an item: those that
 // its messages name, and with others the first few of the rest, as inputImages has them.
@@ -2001,7 +2005,7 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(pictures.KeepOnceSent(ctx, waitingPictures), ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
+		output, err := executor.completeChainItem(ctx, ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
 		if err != nil {
 			return nil, err
 		}
@@ -2769,6 +2773,11 @@ func toolVariantOf(base node.Definition, toolType, displayName, description, exe
 	base.Parameters = append([]node.PropertyDefinition{toolNameProperty(), toolDescriptionProperty()}, base.Parameters...)
 	base.ExecutorID = executorID
 	base.Codex = toolCodex()
+	// A model that hears "nothing", or why a value was refused, has an answer, before
+	// 0.2.0 and after.
+	base.SharedSettings = slices.DeleteFunc(slices.Clone(base.SharedSettings), func(setting node.PropertyDefinition) bool {
+		return setting.Key == workflow.OldResultsSetting
+	})
 	return base
 }
 
@@ -4293,10 +4302,11 @@ func (executor *AgentExecutor) datastoreToolFrom(ir workflow.IRNode, descriptor 
 		datastoreID:   datastoreID,
 		datastoreName: textValue(descriptor["datastoreName"], ""),
 		columns:       columns,
-		store:         executor.datastore,
+		store:         stagedDatastoreStore(executor.datastore, request.Execution.Staging),
 		operation:     operation,
 		parameters:    parameters,
 		request:       request,
+		oldDates:      isTrue(descriptor[oldDatesKey]),
 	}, nil
 }
 
@@ -4437,7 +4447,7 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 	callCtx := ctx
 	if timeout := mcpTimeout(resolved, executor.policy); timeout > 0 {
 		var cancel context.CancelFunc
-		callCtx, cancel = context.WithTimeout(ctx, timeout)
+		callCtx, cancel = awaiting.Limit(ctx, timeout)
 		defer cancel()
 	}
 	listed, err := executor.listTools(callCtx, ir, request, endpoint)
@@ -4764,7 +4774,7 @@ func (executor *MCPClientToolExecutor) looksLikeSSE(ctx context.Context, ir work
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return false
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return false
 	}
@@ -4812,7 +4822,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return nil, "", err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		// An MCP server's credential may sit in the URL's query; the
 		// transport error prints the URL, so only its scheme and host go on.
@@ -4854,7 +4864,7 @@ func (executor *MCPClientToolExecutor) mcpNotify(ctx context.Context, ir workflo
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return fmt.Errorf("MCP notifications/initialized: %w", safehttp.RedactError(err))
 	}
@@ -5052,7 +5062,7 @@ func (tool *mcpTool) Invoke(ctx context.Context, arguments json.RawMessage) (str
 	callCtx := ctx
 	if tool.timeout > 0 {
 		var cancel context.CancelFunc
-		callCtx, cancel = context.WithTimeout(ctx, tool.timeout)
+		callCtx, cancel = awaiting.Limit(ctx, tool.timeout)
 		defer cancel()
 	}
 	target, err := url.Parse(tool.serverURL)

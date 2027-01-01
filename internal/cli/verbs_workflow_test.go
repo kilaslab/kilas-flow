@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -661,5 +662,37 @@ func TestHumanWorkflowImportPrintsTheReplacementUnderItsIssue(t *testing.T) {
 		"Manual: lossy: a connection was dropped\n"
 	if !strings.HasSuffix(out.String(), want) {
 		t.Fatalf("output =\n%s\nwant it to end with\n%s", out.String(), want)
+	}
+}
+
+// A save answers with what the server says of the document, so that whoever saves
+// from a terminal hears of braces that were written as text.
+func TestWorkflowCreateSaysWhatTheServerWarnsOf(t *testing.T) {
+	const saved = `{"id":"wf_1","latestVersion":{"document":{"schemaVersion":1,"id":"wf_1","name":"x","nodes":[],"connections":[],"settings":{}}}}`
+	srv := stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/workflows":          jsonBody(http.StatusCreated, saved),
+		apiPrefix + "/workflows/validate": jsonBody(http.StatusOK, `{"valid":true,"diagnostics":[],"warnings":[{"reason":"holds {{ }} as plain text"}]}`),
+	})
+	create := func(mode string) (string, string) {
+		code, _, stdout, stderr := runCLI(t, Env{
+			Args:   []string{"workflow", "create", "--file", "-", "--url", srv.URL, mode},
+			Stdin:  strings.NewReader(`{"schemaVersion":1,"name":"x","nodes":[],"connections":[],"settings":{}}`),
+			Getenv: homeEnv(t.TempDir(), nil),
+		})
+		if code != ExitOK {
+			t.Fatalf("exit = %d, want %d (stdout=%q stderr=%q)", code, ExitOK, stdout, stderr)
+		}
+		return stdout, stderr
+	}
+
+	stdout, stderr := create("--json")
+	if meta, _ := envelope(t, stdout)["meta"].(map[string]any); fmt.Sprint(meta["warnings"]) != "[holds {{ }} as plain text]" {
+		t.Errorf("meta = %v, want the server's warning", meta)
+	}
+	if !strings.Contains(stderr, "kilasflow: warning: holds {{ }} as plain text") {
+		t.Errorf("stderr = %q, want the server's warning", stderr)
+	}
+	if stdout, stderr = create("--quiet"); stdout != "wf_1\n" || stderr != "" {
+		t.Errorf("--quiet printed %q and %q, want the id alone", stdout, stderr)
 	}
 }

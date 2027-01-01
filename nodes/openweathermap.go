@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -443,7 +444,7 @@ func (executor *OpenWeatherMapExecutor) read(ctx context.Context, ir workflow.IR
 	// The key as the credential placed it, so this node can take it out of
 	// anything it reports even where the run's own scrubbing is not wired.
 	key := httpRequest.URL.Query().Get("appid")
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: OpenWeatherMap could not be reached: %s", ir.Name, withoutKey(safehttp.RedactError(err).Error(), key))
 	}

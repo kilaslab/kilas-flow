@@ -364,6 +364,7 @@ func NewServer(deps Deps) *Server {
 	// workflow binding, while a session, a tenant-wide key and an
 	// unauthenticated request pass through untouched.
 	router.Use(middleware.ScopeAuth())
+	router.Use(middleware.RefuseStagingIDs)
 
 	documentsSignIn := deps.SignIn.On(context.Background())
 	if !documentsSignIn {

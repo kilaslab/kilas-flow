@@ -395,8 +395,8 @@ func (store claimThenStop) ClaimNext(ctx context.Context, workerID string, lease
 }
 
 // A stop that lands between the claim and the run's first node still settles
-// the claimed run: cancelled with its lease released, never left running under
-// a lease nobody renews until it expires.
+// the claimed run: back in the queue with its lease released, never left running
+// under a lease nobody renews until it expires.
 func TestStopBetweenClaimAndRunSettlesTheClaim(t *testing.T) {
 	gate := newGate()
 	fixture := newDrainFixture(t, gate.executor(true))
@@ -415,8 +415,8 @@ func TestStopBetweenClaimAndRunSettlesTheClaim(t *testing.T) {
 	default:
 	}
 	settled := fixture.get(queued.ID)
-	if settled.Status != execution.StatusCancelled || settled.LeaseOwner != "" {
-		t.Errorf("claimed run after the stop = (%q, lease %q), want cancelled with no lease", settled.Status, settled.LeaseOwner)
+	if settled.Status != execution.StatusQueued || settled.LeaseOwner != "" {
+		t.Errorf("claimed run after the stop = (%q, lease %q), want queued with no lease", settled.Status, settled.LeaseOwner)
 	}
 }
 

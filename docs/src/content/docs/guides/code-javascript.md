@@ -53,7 +53,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 
 | Name | What it is |
 | --- | --- |
-| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, but not the files of that node's items. |
+| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, [files](#read-and-make-files) included. |
 | `$items('Name', output, run)` | n8n's older form. It reads output 0 unless you name another. |
 | `$workflow`, `$execution`, `$runIndex`, `$nodeVersion` | This workflow and run. `$execution` has `id`, `mode`, `resumeUrl`, `approvalUrl`, `resumeFormUrl`, and `test`, which is true in a [test run](/guides/test-runs/). |
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
@@ -93,6 +93,10 @@ An item's `binary` holds each file's `id`, `fileName`, `mimeType`, `fileExtensio
   of the node's input, as a `Buffer`.
 - `this.helpers.prepareBinaryData(buffer, fileName?, mimeType?)` stores a file and gives
   what you put in an item's `binary`.
+
+Items of an earlier step have their `binary` too: `$('Download').first().binary.data`. You
+can return it, which brings back a file that a step in between dropped. Its bytes can't be
+read there, only those of the step's own input.
 
 The next step gets a file only if your code returns it. An entry with base64 text in
 `data`, and optionally `fileName` and `mimeType`, also becomes a file.
@@ -158,6 +162,8 @@ a Code node. Your code may notice these:
 - **The Function and Function Item nodes are not imported.** Move their code into a Code
   node that runs once for all items (Function) or once for each item (Function Item). In a
   Function Item, `item` was the item's fields, so begin that code with `const item = $json;`.
+- **Regular expressions have no flag `v`**, and no `Script_Extensions`, `XID_Start` or `Changes_When_…`
+  in `\p{…}`. They are a syntax error.
 - **JavaScript's own `Date` is on the server's clock**, UTC in our image. `getHours()` and
   `new Date(2026, 1, 1)` don't follow the workflow's time zone. Use `DateTime`, or set `TZ` on the
   container.

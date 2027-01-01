@@ -72,6 +72,43 @@ test('typed braces suggest the step’s own fields, in a field and in a row', as
 	expect((await stored(server.baseURL, workflow.id, 'shape')).parameters.assignments.assignments[0].value).toEqual({ mode: 'expression', value: '{{ $json.customer }}' });
 });
 
+test('the suggestions are shown whole in a low window', async ({ page, server }) => {
+	await page.setViewportSize({ width: 1280, height: 560 });
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Low window',
+		nodes: [at('manual', 'Manual Trigger', 'kilasflow.manual', 0), at('render', 'Render', 'kilasflow.markdown', 180, { mode: 'markdownToHtml', markdown: 'x' })],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'render', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	// After a run the panel also has its "Last run" part, which takes room from the fields.
+	await page.getByTestId('toolbar-run').click();
+	await expect(node(page, 'render').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await node(page, 'render').click();
+	const panel = page.getByRole('region', { name: 'Render properties' });
+	await panel.getByLabel('Markdown', { exact: true }).fill('');
+	await panel.getByLabel('Markdown', { exact: true }).click();
+	await page.keyboard.type('{{');
+
+	const list = page.getByRole('listbox', { name: 'Markdown expression suggestions' });
+	await expect(list.getByRole('option')).toHaveCount(8);
+	await expect(list).toBeInViewport({ ratio: 1 });
+	const box = (await list.boundingBox())!;
+	expect(box.height).toBeGreaterThan(150);
+	// Nothing lies over its edges or cuts them off.
+	for (const y of [box.y + 6, box.y + box.height - 6]) {
+		expect(await list.evaluate((element, [x, top]) => element.contains(document.elementFromPoint(x, top)), [box.x + 20, y] as const)).toBe(true);
+	}
+	// It goes over the box where there is no room under it, never on top of it.
+	const field = (await panel.getByRole('combobox', { name: 'Markdown', exact: true }).boundingBox())!;
+	expect(box.y >= field.y + field.height || box.y + box.height <= field.y).toBe(true);
+
+	await list.getByRole('option').nth(1).click();
+	await expect(list).toHaveCount(0);
+	await expect(panel.getByRole('combobox', { name: 'Markdown', exact: true })).not.toHaveValue('{{  }}');
+});
+
 test('JSON is kept as it is typed, finished or not', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, {
 		schemaVersion: 1,

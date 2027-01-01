@@ -102,6 +102,7 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text", VisibleWhen: readsText,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 				Description: "JSON field holding the document text. Also accepts pageContent and content.",
 			},
 			{
@@ -423,7 +424,7 @@ func documentText(fields map[string]any, preferred string) string {
 		if key == "" {
 			continue
 		}
-		if text := strings.TrimSpace(textValue(fields[key], "")); text != "" {
+		if text := strings.TrimSpace(textValue(itemPath(fields, key), "")); text != "" {
 			return text
 		}
 	}

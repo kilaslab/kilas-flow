@@ -54,6 +54,7 @@ import type {
 	FilterCondition,
 	GetDatastoreEndpointWorkflowParams,
 	GetDatastoreRow200,
+	GetEndpointsOpenapiParams,
 	GetEndpointStatsParams,
 	GetNodeIconTheme,
 	GetTenantUsageParams,
@@ -70,6 +71,7 @@ import type {
 	ListAPIKeysOutputBody,
 	ListDatastoreRowsParams,
 	ListEndpointRequestsParams,
+	ListEndpointsParams,
 	ListNotificationDeliveriesParams,
 	ListEndpointHostsOutputBody,
 	ListTenantsOutputBody,
@@ -78,6 +80,7 @@ import type {
 	LoadOptionsResource,
 	LoadSchemaResource,
 	LoginInputBody,
+	MoveVersionInputBody,
 	NotificationDeliveryResource,
 	OverviewResource,
 	PreviewScheduleParams,
@@ -95,6 +98,8 @@ import type {
 	ScheduleResource,
 	ScheduleTimezonesResource,
 	SetUserPasswordInputBody,
+	StageWorkflowInputBody,
+	StagingResource,
 	StreamTicketResource,
 	TenantDeletionResource,
 	TenantResource,
@@ -271,6 +276,8 @@ export interface ExecutionListQuery {
 	startedAfter?: string;
 	/** Only executions that started before this RFC 3339 time. */
 	startedBefore?: string;
+	/** Only runs of this side of the workflows. Both when left out. */
+	environment?: 'production' | 'staging';
 	limit?: number;
 	cursor?: string;
 	/**
@@ -490,6 +497,8 @@ export interface DatastoreImportOptions {
 	upsertOn?: string;
 	/** The file's format; a string defaults to csv, an array of rows to json. */
 	format?: DatastoreImportFormat;
+	/** The IANA time zone of a date without an offset. The server's default is UTC. */
+	timezone?: string;
 	/** Answer with an import job and write in the background. */
 	async?: boolean;
 	signal?: AbortSignal;
@@ -846,6 +855,46 @@ export class KilasFlowClient {
 			`/workflows/${encodeURIComponent(workflowId)}/versions/${encodeURIComponent(versionId)}/publish`,
 			{ body: reason === undefined ? undefined : { reason }, signal }
 		);
+	}
+
+	/**
+	 * What a workflow has on staging beside production: the revisions, where
+	 * staging answers, and in `needs` each credential, data table, workflow and
+	 * collection that staging uses a counterpart for.
+	 */
+	getWorkflowStaging(workflowId: string, signal?: AbortSignal): Promise<StagingResource> {
+		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/staging`, { signal });
+	}
+
+	/**
+	 * Serves a revision, the latest when none is named, at the workflow's staging
+	 * address with the counterparts chosen for it. Production does not change.
+	 * Choices are kept, so name only new ones. Without one that is needed it
+	 * rejects with a `422` whose `problem.errors` carry the value
+	 * `{ code: 'staging.missing', need }`. Needs a tenant-wide key, as every
+	 * change of staging does.
+	 */
+	stageWorkflow(workflowId: string, staging: StageWorkflowInputBody = {}, signal?: AbortSignal): Promise<StagingResource> {
+		return this.#transport.request('PUT', `/workflows/${encodeURIComponent(workflowId)}/staging`, { body: staging, signal });
+	}
+
+	/** Takes a workflow off staging. Its choices are kept, and production does not change. */
+	unstageWorkflow(workflowId: string, signal?: AbortSignal): Promise<StagingResource> {
+		return this.#transport.request('DELETE', `/workflows/${encodeURIComponent(workflowId)}/staging`, { signal });
+	}
+
+	/**
+	 * Publishes exactly the revision on staging, with production's own credentials
+	 * and data. Give `versionId` to be refused with `409` when staging runs another
+	 * one by now.
+	 */
+	promoteWorkflowStaging(workflowId: string, move: MoveVersionInputBody = {}, signal?: AbortSignal): Promise<ActivationResource> {
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/staging/promote`, { body: move, signal });
+	}
+
+	/** Publishes the revision production ran before this one. Again goes back one further, and `409` says there is none. */
+	rollbackWorkflow(workflowId: string, move: MoveVersionInputBody = {}, signal?: AbortSignal): Promise<ActivationResource> {
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/rollback`, { body: move, signal });
 	}
 
 	/** Restores a revision's document into a new draft. Shares publish's audit reason. */
@@ -1502,8 +1551,8 @@ export class KilasFlowClient {
 	 * and method, with the public URL each answers at. Refused to embed sessions
 	 * and to keys bound to one workflow.
 	 */
-	listEndpoints(signal?: AbortSignal): Promise<EndpointListResource> {
-		return this.#transport.request('GET', '/endpoints', { signal });
+	listEndpoints(signal?: AbortSignal, params: ListEndpointsParams = {}): Promise<EndpointListResource> {
+		return this.#transport.request('GET', '/endpoints', { query: { ...params }, signal });
 	}
 
 	/**
@@ -1512,8 +1561,8 @@ export class KilasFlowClient {
 	 * given before a run. Feed it to a client generator or an API reference.
 	 * Refused to embed sessions and to keys bound to one workflow.
 	 */
-	getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>> {
-		return this.#transport.request('GET', '/endpoints/openapi.json', { signal });
+	getEndpointsOpenAPI(signal?: AbortSignal, params: GetEndpointsOpenapiParams = {}): Promise<Record<string, unknown>> {
+		return this.#transport.request('GET', '/endpoints/openapi.json', { query: { ...params }, signal });
 	}
 
 	/**
@@ -2085,8 +2134,8 @@ export class KilasFlowClient {
 	): Promise<CSVImportReport | DatastoreImportJobResource> {
 		// The third argument was the signal alone before upsertOn existed, and
 		// still may be.
-		const { upsertOn, format, async, signal } = isAbortSignal(options)
-			? { upsertOn: undefined, format: undefined, async: undefined, signal: options }
+		const { upsertOn, format, timezone, async, signal } = isAbortSignal(options)
+			? { upsertOn: undefined, format: undefined, timezone: undefined, async: undefined, signal: options }
 			: options;
 		const structured = typeof file !== 'string';
 		const chosen = format ?? (structured ? 'json' : 'csv');
@@ -2104,7 +2153,7 @@ export class KilasFlowClient {
 		return this.#transport.request('POST', `/datastores/${encodeURIComponent(datastoreId)}/rows/import`, {
 			body,
 			contentType: importMediaTypes[chosen],
-			query: { upsertOn, async: async || undefined },
+			query: { upsertOn, timezone, async: async || undefined },
 			signal
 		});
 	}

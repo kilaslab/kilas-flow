@@ -16,7 +16,7 @@ An expression is JavaScript that computes one value:
   objects and [regular expressions](#regular-expressions)
 - **Lists and objects**: `[...a, b]`, `{ ...a, name, [key]: 1 }`
 - **Access**: `.field`, `["key"]`, `[0]`, `?.field`, `?.[0]`, `?.()`
-- **Operators**: `+ - * / %`, `!`, `typeof`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and
+- **Operators**: `+ - * / % **`, `!`, `typeof`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and
   parentheses
 - **Calls**: `name(args)`, methods, and `...spread` between the arguments
 - **Functions**: `x => …`, `({ name }) => …`, `([first, ...rest]) => …` and `function (x) { … }`, for
@@ -180,7 +180,8 @@ The editor marks an unclosed `{{`, text that is not a JavaScript expression, an 
 unknown node name. `kilasflow workflow validate` (`POST /workflows/validate`) reports expressions that
 do not parse, unknown functions, unknown node names, and names that never have a value, such as
 `{{ $foo.x }}`, `{{ foo }}` or `{{ $jmespath($json, 'a') }}`. A name like that in a part only some items
-reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid.
+reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid. So is `{{ $json.a }}`
+saved as plain text, without the expression mark: it is never evaluated.
 
 Neither stops you from saving, activating or running. A mistake fails the node when a run reaches it:
 
@@ -277,6 +278,7 @@ These work on `$now`, `$today` and every other date:
 | Call | What it gives |
 | --- | --- |
 | `format(pattern)`, `toFormat(pattern)` | Text, with the [tokens](#format-tokens) below |
+| `setLocale('id')`, `toFormat(pattern, {locale: 'id'})` | The names of months and weekdays in Indonesian: `Senin, 3 Agustus 2026` for `cccc, d MMMM yyyy`. Besides `en` there is no other language, and a Code node has no Indonesian. |
 | `plus({days: 1})`, `plus(1, 'day')`, `minus(…)` | A later or earlier date |
 | `plusDays(n)`, `minusDays(n)` | The same in days |
 | `startOf(unit)`, `endOf(unit)` | The start or end of a unit. A week starts on Monday. |
@@ -341,10 +343,13 @@ and `format` write it.
 - It reads ISO 8601 and texts such as `Mar 5, 2026 10:20`, `3/5/2026` (the month first) and
   `Thu, 05 Mar 2026 10:20:30 GMT`. Any other text is an error: read it with `DateTime.fromFormat`.
 - `toLocaleString` and its two siblings write `en-US`, the usual dates in `en-GB`, and plain dates in `en-CA` and
-  `sv-SE`. For another language use `.toDateTime().toFormat(…)`.
+  `sv-SE`. For Indonesian, write `.toDateTime().toFormat('d MMMM yyyy', {locale: 'id'})`.
 - In text, say how it is written. `{{ new Date() }}` on its own is `2026-03-05T10:20:30.000Z`.
-- Saved to a `DATE` column it is the day in UTC, so before 07:00 in Jakarta it is the day before. Write
+- Mapped to a `DATE` column of a PostgreSQL or MySQL step, it is the day in the workflow's time zone. Out of
+  another step, such as Edit Fields, it is text in UTC, and that is the day before until 07:00 in Jakarta. Write
   `{{ $now.toISODate() }}` there.
+- In an *Execute query* of MySQL or MariaDB, dates are sent in UTC. To compare with a `DATE` column, write
+  `{{ $today.toISODate() }}`. MariaDB refuses a text with an offset, such as `{{ $now.toISO() }}`.
 - `plus`, `minus`, `.year` and the rest belong to `$now` and `DateTime`: add `.toDateTime()` first.
 
 #### Format tokens
@@ -385,6 +390,7 @@ today's, so `HH:mm` is a time today.
 
 ## Missing values
 
-A path that does not exist gives `null` on its own and nothing inside text. A method on it fails with
+A path that does not exist gives `null` on its own and nothing inside text. So does a field that is
+`null`, except outside quotes in a text that is JSON. A method on it fails with
 `cannot read trim() of undefined`. [Missing values](/concepts/expressions/#missing-values) shows how to
 write around that.
