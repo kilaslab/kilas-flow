@@ -4199,6 +4199,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "resumeMethod": {
+            "description": "The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person",
+            "enum": [
+              "POST",
+              "GET",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "ANY"
+            ],
+            "type": "string"
+          },
           "resumeUrl": {
             "description": "The link a call resumes a waiting run with. Absent for an embed session and a scoped API key",
             "type": "string"

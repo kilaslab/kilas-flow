@@ -357,8 +357,8 @@ func TestResumeCallPassesTheWebhookCall(t *testing.T) {
 	}
 }
 
-// Resume URLs answer GET and POST only: any other method is refused before
-// anything is consumed.
+// A wait that asks for no method, as one of a server before the setting, answers GET and
+// POST only: any other method is refused before anything is consumed.
 func TestResumeCallRefusesAnotherMethod(t *testing.T) {
 	wait := webhookResumeWait()
 	stub := &stubResumeService{info: wait, wait: wait}
@@ -369,6 +369,35 @@ func TestResumeCallRefusesAnotherMethod(t *testing.T) {
 	}
 	if allow := recorder.Header().Get("Allow"); allow != "GET, POST" {
 		t.Errorf("Allow = %q, want GET, POST", allow)
+	}
+}
+
+// Of a wait for a call, a GET is the call or nothing: it never shows what waits.
+func TestResumeTakesTheMethodTheWaitAsksFor(t *testing.T) {
+	for _, test := range []struct {
+		asked, method string
+		mode          string
+		want, calls   int
+	}{
+		{"GET", http.MethodGet, engine.WaitModeWebhook, http.StatusOK, 1},
+		{"GET", http.MethodGet, engine.WaitModeInterval, http.StatusOK, 1},
+		{"GET", http.MethodPost, engine.WaitModeWebhook, http.StatusMethodNotAllowed, 0},
+		{"GET", http.MethodHead, engine.WaitModeWebhook, http.StatusMethodNotAllowed, 0},
+		{"ANY", http.MethodPatch, engine.WaitModeWebhook, http.StatusOK, 1},
+		{"ANY", http.MethodOptions, engine.WaitModeWebhook, http.StatusMethodNotAllowed, 0},
+		{"POST", http.MethodGet, engine.WaitModeWebhook, http.StatusMethodNotAllowed, 0},
+	} {
+		wait := webhookResumeWait()
+		wait.Mode = test.mode
+		wait.Checkpoint = json.RawMessage(`{"version":2,"suspendNode":"hold","resumeMethod":"` + test.asked + `"}`)
+		stub := &stubResumeService{info: wait, wait: wait, record: execution.Record{ID: "exec_1", Status: execution.StatusQueued}}
+		recorder := resumeServe(NewResume(stub, nil).Handler(), test.method, "/resume/token-1?a=1", "")
+		if recorder.Code != test.want || stub.calls != test.calls {
+			t.Errorf("%s on a wait for %s = %d (%d calls) %s, want %d", test.method, test.asked, recorder.Code, stub.calls, recorder.Body, test.want)
+		}
+		if test.calls == 1 && (stub.call.Query["a"] != "1" || stub.call.Body != nil) {
+			t.Errorf("%s: call = %+v, want its query and no body", test.method, stub.call)
+		}
 	}
 }
 

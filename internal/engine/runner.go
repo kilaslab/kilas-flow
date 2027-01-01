@@ -1681,6 +1681,7 @@ func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node wo
 	checkpoint.Page = suspended.Page
 	checkpoint.ChatMessage = suspended.ChatMessage
 	checkpoint.ContinueAtLimit = suspended.ContinueAtLimit
+	checkpoint.ResumeMethod = suspended.ResumeMethod
 	if err := state.memory.pause(&checkpoint); err != nil {
 		state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed"}, request)
 		return nil, nodeFailure(node, err)

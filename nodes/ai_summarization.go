@@ -172,7 +172,7 @@ func chainSummarizationV2Node() node.Definition {
 					{Label: "Use node input (binary)", Value: SummaryInputBinary},
 					{Label: "Use document loader", Value: SummaryInputDocuments},
 				},
-				Description: "Summarize each incoming item, the file each item carries (PDF, plain text, CSV, Markdown, " +
+				Description: "Summarize each incoming item, the file each item carries (PDF, Word, plain text, CSV, Markdown, " +
 					"HTML or JSON), or the documents a Default Data Loader on the document port hands over.",
 			},
 			{
@@ -795,12 +795,12 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 			return "", 0, fmt.Errorf("it has no file in binary property %q to summarize", key)
 		}
 	}
-	return itemFileText(ctx, files, request, ref)
+	return itemFileText(ctx, files, request, ref, fileFormatAuto)
 }
 
 // itemFileText is the text of one file, and the memory it has besides what
 // files hold.
-func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, ref workflow.BinaryRef) (text string, asked int64, err error) {
+func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, ref workflow.BinaryRef, format string) (text string, asked int64, err error) {
 	if request.Binaries == nil {
 		return "", 0, fmt.Errorf("binary storage is not configured on this install")
 	}
@@ -825,16 +825,19 @@ func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.R
 	}
 	name := strings.ToLower(firstNonEmpty(meta.FileName, ref.FileName))
 	untyped := mediaType == "" || mediaType == "application/octet-stream"
+	detected := format == fileFormatAuto
 	switch {
-	case mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-"))):
+	case format == fileFormatPDF || detected && (mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-")))):
 		return extractPDFText(ctx, payload, summaryTextTakes)
-	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
+	case format == fileFormatWord || detected && isWordFile(mediaType, name, payload):
+		return extractText(ctx, payload, readDocumentText, summaryTextTakes)
+	case format == fileFormatText || strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
 		if !utf8.Valid(payload) {
 			return "", 0, fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
 		}
 		return string(payload), 0, nil
 	}
-	return "", 0, fmt.Errorf("its file is %s, which this step cannot read text from: it reads PDF, plain text, "+
+	return "", 0, fmt.Errorf("its file is %s, which this step cannot read text from: it reads PDF, Word (.docx), plain text, "+
 		"CSV, Markdown, HTML, XML and JSON. Convert the file to text first (Extract From File)", firstNonEmpty(mediaType, name, "of no known type"))
 }
 

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -355,5 +356,76 @@ func TestConvertToFileValidationNamesTheBadChoice(t *testing.T) {
 		if err := definition.Validate(workflow.Node{Parameters: map[string]any{"operation": "csv", "options": map[string]any{"encoding": encoding}}}); err != nil {
 			t.Errorf("Validate() of encoding %q = %v", encoding, err)
 		}
+	}
+}
+
+// Columns gives the order that items do not keep; the other fields come after it, or not at all.
+func TestConvertToFileWritesTheColumnsInTheOrderGiven(t *testing.T) {
+	t.Parallel()
+
+	store := binaryStore(t)
+	items := []workflow.Item{
+		{JSON: map[string]any{"total": float64(5), "date": "1 Jan", "customer": map[string]any{"name": "Ada"}, "No. HP": "08", "born, place": "x"}},
+		{JSON: map[string]any{"total": float64(7), "date": "2 Jan", "extra": "e"}},
+	}
+	list := func(names ...any) []any { return names }
+	for name, test := range map[string]struct {
+		columns any
+		only    any
+		want    string
+	}{
+		"first these":        {"total, date", nil, "total,date,No. HP,\"born, place\",customer,extra\n5,1 Jan,08,x,\"{\"\"name\"\":\"\"Ada\"\"}\",\n7,2 Jan,,,,e\n"},
+		"only these":         {"total, date", true, "total,date\n5,1 Jan\n7,2 Jan\n"},
+		"odd names":          {"customer.name, No. HP, born, place, [\"No. HP\"]", true, "customer.name,No. HP,\"born, place\"\nAda,08,x\n,,\n"},
+		"no item has one":    {"date, note, date", true, "date,note\n1 Jan,\n2 Jan,\n"},
+		"a list":             {list("extra", "born, place"), true, "extra,\"born, place\"\n,x\ne,\n"},
+		"a list made by one": {loaderExpression("{{ ['total'].concat('date') }}"), true, "total,date\n5,1 Jan\n7,2 Jan\n"},
+		"text made by one":   {loaderExpression("{{ 'date,' + 'total' }}"), true, "date,total\n1 Jan,5\n2 Jan,7\n"},
+		"empty":              {"", nil, "No. HP,\"born, place\",customer,date,extra,total\n08,x,\"{\"\"name\"\":\"\"Ada\"\"}\",1 Jan,,5\n,,,2 Jan,e,7\n"},
+	} {
+		options := map[string]any{"columns": test.columns}
+		if test.only != nil {
+			options["onlyColumns"] = test.only
+		}
+		if got := string(readFile(t, store, runConvert(t, store, map[string]any{"operation": "csv", "options": options}, items...)[0].Binary["data"])); got != test.want {
+			t.Errorf("%s: csv =\n%s\nwant\n%s", name, got, test.want)
+		}
+	}
+
+	file := runConvert(t, store, map[string]any{"operation": "xlsx", "options": map[string]any{"columns": "total, customer.name", "onlyColumns": true}}, items...)[0].Binary["data"]
+	archive, err := zip.NewReader(bytes.NewReader(readFile(t, store, file)), int64(len(readFile(t, store, file))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheet, err := archive.Open("xl/worksheets/sheet1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	written, err := io.ReadAll(sheet)
+	_ = sheet.Close()
+	total, customer := strings.Index(string(written), ">total<"), strings.Index(string(written), ">customer.name<")
+	if err != nil || total < 0 || customer < total || strings.Contains(string(written), ">date<") || !strings.Contains(string(written), ">Ada<") {
+		t.Errorf("sheet = %s, %v, want total and then customer.name", written, err)
+	}
+
+	for name, options := range map[string]map[string]any{
+		"takes the names of fields": {"columns": []any{float64(1)}},
+		"names none":                {"columns": " ", "onlyColumns": true},
+	} {
+		if _, err := runConvertErr(t, store, map[string]any{"operation": "csv", "options": options}, items...); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%v: error = %v, want %q", options, err, name)
+		}
+	}
+}
+
+// A field whose own name has a dot is no path where Columns does not name it.
+func TestConvertToFileKeepsAColumnWithADotApart(t *testing.T) {
+	t.Parallel()
+
+	store := binaryStore(t)
+	out := runConvert(t, store, map[string]any{"operation": "csv"},
+		workflow.Item{JSON: map[string]any{"a.b": "1"}}, workflow.Item{JSON: map[string]any{"a": map[string]any{"b": "2"}}})
+	if got, want := string(readFile(t, store, out[0].Binary["data"])), "a,a.b\n,1\n\"{\"\"b\"\":\"\"2\"\"}\",\n"; got != want {
+		t.Errorf("csv = %q, want %q", got, want)
 	}
 }

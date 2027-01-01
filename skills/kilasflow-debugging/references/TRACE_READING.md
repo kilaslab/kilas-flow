@@ -18,7 +18,7 @@ broke", and how a run failure differs from a refusal that stopped nothing.
 | `error` | a structured `{code, message}` object, present on a failed run |
 | `nodeRuns[]` | one entry per node invocation, in execution order |
 | `waitingQuestion` | what a person is asked, while the run waits for a yes or a reply: an agent's tool call held by `kilasflow.humanReview`, or a node that sent a message and waits for its answer |
-| `resumeUrl` / `approvalUrl` | present only while `status` is `waiting`; the machine link and, for an approval, the human page that end the suspension. A scoped key and an embed session may answer no such wait, so neither reads them: a waiting record without them is not an error, and a person or the tenant's own key answers it |
+| `resumeUrl`, `resumeMethod` / `approvalUrl` | present only while `status` is `waiting`; the machine link with the HTTP method it takes (`ANY` is each of them; absent where the link is a page) and, for an approval, the human page that end the suspension. A scoped key and an embed session may answer no such wait, so neither reads them: a waiting record without them is not an error, and a person or the tenant's own key answers it |
 
 Redaction runs on the way out (and on the way into storage for node runs), so a
 credential-shaped value appears as `[redacted]`: a visible marker rather than an

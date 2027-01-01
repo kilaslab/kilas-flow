@@ -15,6 +15,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -23,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -1263,6 +1265,26 @@ func FormPageOf(wait repository.Wait) (json.RawMessage, bool) {
 	return head.Page, true
 }
 
+// ResumeAnyMethod is the ResumeMethod of a wait that takes each of ResumeMethods.
+const ResumeAnyMethod = "ANY"
+
+// ResumeMethods are the methods that a wait for a call may ask for. HEAD and OPTIONS are
+// none of them: programs send those to look at a link.
+var ResumeMethods = []string{http.MethodPost, http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodDelete}
+
+// ResumeMethodOf is the method a wait for a call asks for, and empty for any other wait
+// and for one that was stored before a wait could ask.
+func ResumeMethodOf(wait repository.Wait) string {
+	if len(wait.Checkpoint) == 0 {
+		return ""
+	}
+	head, err := readCheckpointHead(wait.Checkpoint)
+	if err != nil {
+		return ""
+	}
+	return head.ResumeMethod
+}
+
 // ChatPause is what a chat wait holds for the chat that resumes it: the
 // message its node sent before waiting, and the items the node was given,
 // which the reply is merged onto.
@@ -1377,6 +1399,9 @@ type ResumeLinks struct {
 	// link is what ends it early. A wait that serves a hosted form page has
 	// that page's address here instead, because only the page resumes it.
 	ResumeURL string
+	// ResumeMethod is the HTTP method ResumeURL takes, or ResumeAnyMethod. Empty
+	// where ResumeURL is a page.
+	ResumeMethod string
 	// ApprovalURL is the human approval page, for an approval wait only. A
 	// timer or webhook wait has no decision to record, and its page offered
 	// Approve and Reject buttons that meant nothing.
@@ -1439,11 +1464,11 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 		}
 		return links, true
 	}
-	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken)}
+	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken), ResumeMethod: cmp.Or(ResumeMethodOf(wait), http.MethodPost)}
 	if page, servesPage := FormPageOf(wait); servesPage {
 		// A form page is answered only at its own address — the resume URL
 		// refuses it — so that is the link that continues this run.
-		links.ResumeURL = service.FormWaitingURL(wait.ResumeToken)
+		links.ResumeURL, links.ResumeMethod = service.FormWaitingURL(wait.ResumeToken), ""
 		links.Question = pageQuestion(page)
 	}
 	switch wait.Mode {
