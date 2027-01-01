@@ -170,10 +170,10 @@ func TestAWorkspaceOverItsPartHoldsUpNobody(t *testing.T) {
 	pool.idle(t)
 }
 
-// Of one workspace's bodies that are about as large, those that came first have
-// their turn first: with a smaller one always at hand, they would never find room.
-// A much smaller one does not wait for them, nor does another workspace.
-func TestALittleSmallerBodyWaitsBehindOlderOnes(t *testing.T) {
+// Of a workspace's bodies, smaller ones go ahead of one that waits, but never have
+// more than a quarter of its part together: with a smaller one always at hand, the
+// older one would never find room. Another workspace waits for none of them.
+func TestSmallerBodiesLeaveRoomForOlderOnes(t *testing.T) {
 	waitFor(t, 10*time.Second, time.Hour)
 	for name, test := range map[string]struct {
 		take func(*Body, int64) error
@@ -212,19 +212,28 @@ func TestALittleSmallerBodyWaitsBehindOlderOnes(t *testing.T) {
 			first, answered := send("one", 20)
 			had("the first body", answered)
 			older, olderAnswered := send("one", 12)
-			smaller, smallerAnswered := send("one", 10)
-			if len(olderAnswered) > 0 || len(smallerAnswered) > 0 {
-				t.Errorf("turns: the older body %t, the one a little smaller %t, want neither", len(olderAnswered) > 0, len(smallerAnswered) > 0)
-			}
-			much, answered := send("one", 5)
-			had("a much smaller body", answered)
+			large, largeAnswered := send("one", 10)
+			small, answered := send("one", 5)
+			had("a small body", answered)
+			next, nextAnswered := send("one", 5)
 			other, answered := send("other", 10)
 			had("another workspace's body", answered)
+			if len(olderAnswered) > 0 || len(largeAnswered) > 0 || len(nextAnswered) > 0 {
+				t.Errorf("turns: the older body %t, one a little smaller %t, a second small one %t, want none",
+					len(olderAnswered) > 0, len(largeAnswered) > 0, len(nextAnswered) > 0)
+			}
+			small.Close()
+			had("the next small body", nextAnswered)
 			first.Close()
 			had("the older body", olderAnswered)
-			had("the one a little smaller", smallerAnswered)
-			for _, body := range []*Body{older, smaller, much, other} {
+			had("the one a little smaller", largeAnswered)
+			for _, body := range []*Body{older, large, next, other} {
 				body.Close()
+			}
+			for at := range places {
+				if len(pool.bodies.tenants[at]) > 0 || len(pool.bodies.ahead[at]) > 0 {
+					t.Errorf("left behind: %v, of which went ahead %v", pool.bodies.tenants[at], pool.bodies.ahead[at])
+				}
 			}
 			pool.idle(t)
 		})
