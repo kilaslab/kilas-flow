@@ -66,8 +66,8 @@ running:
 
 `umask 077` keeps the file from other users of the machine.
 
-Without Docker, run `kilasflow -backup kilasflow.tar.gz` with the server's own settings. Given a
-folder, it makes a new file there with the date in its name. On Kubernetes, use `kubectl exec` and
+Without Docker, run `kilasflow -backup kilasflow.tar.gz` with the server's own settings. It asks
+for the encryption key too, since a backup notes which key its credentials need. Given a folder, it makes a new file there with the date in its name. On Kubernetes, use `kubectl exec` and
 `/app/kilasflow -backup -`.
 
 - **In the file:** the database, the files of runs and data tables, the SQLite files of workflows,
@@ -77,6 +77,9 @@ folder, it makes a new file there with the date in its name. On Kubernetes, use 
 
 It holds the data of everybody on the server. So no API key gets it, only whoever may run commands
 there. For a copy each night, put the command in `cron` and send the file to another machine.
+
+On PostgreSQL, whoever changes the columns of a [data table](/guides/data-tables/) or deletes it
+waits until the backup is done.
 
 Check a backup now and then. This reads all of it, and says whether the key you have opens it:
 
@@ -111,6 +114,9 @@ Nothing is replaced before the whole file was read and found good. What the serv
 kept: files with `before-restore` in their name, and on PostgreSQL a schema called
 `before_restore_` and the date. Delete them when you no longer need them.
 
+If a restore is ended in the middle of the exchange, the server doesn't start and says so. Run the
+restore again.
+
 With PostgreSQL in Compose, name both files in each command: `docker compose -f compose.yaml -f
 compose.postgres.yaml`.
 
@@ -118,8 +124,8 @@ compose.postgres.yaml`.
 
 A backup does not hold the keys from the server's environment. Store them where you keep
 secrets, and not beside the backup: together they give away every credential. If the first one is
-lost, add `-lost-key` to the restore. Everything but the credentials comes back, and you make those
-again.
+lost, add `-lost-key` to the restore. Everything but the credentials comes back. Delete each of
+those, make it again, and choose it in the steps that used it.
 
 | Key | Without the same one after a restore |
 | --- | --- |

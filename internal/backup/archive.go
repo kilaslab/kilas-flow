@@ -16,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,7 +58,61 @@ type Manifest struct {
 	// KeyCheck is a word sealed with the credential key. Whoever restores the backup
 	// learns from it whether they have that key, before anything is replaced.
 	KeyCheck []byte `json:"keyCheck,omitempty"`
+	// Credentials counts them. Without a KeyCheck nobody can tell which key they need.
+	Credentials int64 `json:"credentials,omitempty"`
 }
+
+// KeyUnknown reports credentials of which the backup does not know the key.
+func (manifest Manifest) KeyUnknown() bool {
+	return manifest.Credentials > 0 && len(manifest.KeyCheck) == 0
+}
+
+// sealedCredentials are those of a server, as they are stored.
+type sealedCredentials struct {
+	total int64
+	some  []sealedCredential
+}
+
+type sealedCredential struct {
+	ID, Tenant, Type string
+	Payload          []byte
+}
+
+func (sealedCredentials) count(prefix string) string {
+	return `SELECT count(*) FROM "` + prefix + `credentials"`
+}
+
+// newest reads enough to tell a wrong key from a few credentials that no key opens.
+func (sealedCredentials) newest(prefix string) string {
+	return `SELECT id, tenant_id, type, payload FROM "` + prefix + `credentials" ORDER BY id DESC LIMIT 20`
+}
+
+// ErrNoKey is a server with credentials whose key was not given.
+var ErrNoKey = errors.New("the server holds credentials, and its encryption key is not set here")
+
+// takeKey notes which key the credentials need, and refuses one that opens none of
+// them: a backup that names the wrong key is refused later by whoever has the right one.
+func (manifest *Manifest) takeKey(options Options, found sealedCredentials) (err error) {
+	manifest.Credentials = found.total
+	if options.LostKey {
+		return nil
+	}
+	if found.total > 0 && options.Cipher == nil {
+		return ErrNoKey
+	}
+	opens := func(one sealedCredential) bool {
+		_, err := options.Cipher.Open(one.Payload, credentials.CredentialAAD(one.Tenant, one.ID, one.Type))
+		return err == nil
+	}
+	if len(found.some) > 0 && !slices.ContainsFunc(found.some, opens) {
+		return ErrOtherKey
+	}
+	manifest.KeyCheck, err = sealKeyCheck(options.Cipher)
+	return err
+}
+
+// ErrOtherKey is a key that opens none of the server's credentials.
+var ErrOtherKey = errors.New("the encryption key that is set here opens none of the server's credentials")
 
 // Contents is what went into a backup, and what came out of one.
 type Contents struct {

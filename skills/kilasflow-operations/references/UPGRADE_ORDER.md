@@ -107,8 +107,9 @@ docker compose start kilasflow
   server runs, on both drivers. It applies no migration, so a new build can back up the
   database of an old one.
 - The encryption key is not in it. `-check-backup` and `-restore` refuse a backup whose
-  credentials the configured key does not open. With the key lost for good, `-restore -lost-key` brings
-  back everything else, and each credential has to be made again.
+  credentials the configured key does not open. `-backup` needs the key
+  too, and refuses one that opens none of them. With the key lost for good, `-lost-key` lets a
+  backup or a restore go on, and each credential has to be deleted and made again.
 - `-restore` refuses a server that holds data, unless you add `-replace`. Ask the person before you
   do. It also refuses while any process still uses the database, and replaces nothing until it has
   read the whole file. What was there stays beside it: `*.before-restore-<time>`, and the schema

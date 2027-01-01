@@ -38,7 +38,7 @@ func backupFlags(flags *flag.FlagSet) backupCommands {
 		replace: flags.Bool("replace", false,
 			"with -restore: put the backup in the place of data the server holds already, which is kept beside it"),
 		lostKey: flags.Bool("lost-key", false,
-			"with -restore: go on without the encryption key of the backup; every credential has to be made again"),
+			"with -restore or -backup: go on without the encryption key that the credentials need; each of them has to be made again"),
 	}
 }
 
@@ -71,8 +71,11 @@ func (commands backupCommands) run(load func(string) (config.Config, error), con
 			asked++
 		}
 	}
-	if (*commands.replace || *commands.lostKey) && *commands.restore == "" {
-		return errors.New("-replace and -lost-key belong to -restore")
+	if *commands.replace && *commands.restore == "" {
+		return errors.New("-replace belongs to -restore")
+	}
+	if *commands.lostKey && *commands.restore == "" && *commands.create == "" {
+		return errors.New("-lost-key belongs to -restore or -backup")
 	}
 	if asked > 1 {
 		return errors.New("use one of -backup, -restore and -check-backup at a time")
@@ -136,7 +139,7 @@ func createBackup(ctx context.Context, cfg config.Config, options backup.Options
 		manifest, contents, err = backupFile(ctx, options, to)
 	}
 	if err != nil {
-		return fmt.Errorf("no backup was made: %w", err)
+		return fmt.Errorf("no backup was made: %w", explained(err, cfg))
 	}
 	where := to
 	if to == "-" {
@@ -149,12 +152,17 @@ func createBackup(ctx context.Context, cfg config.Config, options backup.Options
 	for _, name := range contents.Skipped {
 		_, _ = fmt.Fprintf(say, "Not in the backup, because it cannot be read or is no file: %s\n", name)
 	}
-	if options.Cipher == nil {
-		_, _ = fmt.Fprintf(say, "This server has no encryption key (%s), so the backup holds no credentials.\n", cfg.Security.EncryptionKeyEnv)
-	} else {
+	switch {
+	case manifest.KeyUnknown():
+		sayKeyUnknown(say, manifest)
+	case options.Cipher != nil:
 		_, _ = fmt.Fprintf(say, "The encryption key is NOT in it. Without %s nobody can read its credentials, and a restore has to do without them: keep that key somewhere else.\n", cfg.Security.EncryptionKeyEnv)
 	}
 	return nil
+}
+
+func sayKeyUnknown(say io.Writer, manifest backup.Manifest) {
+	_, _ = fmt.Fprintf(say, "It holds %d credentials and does not know which key opens them.\n", manifest.Credentials)
 }
 
 // backupFile writes a file under another name until it is whole.
@@ -241,6 +249,9 @@ func restoreBackup(ctx context.Context, cfg config.Config, options backup.Option
 	if restored.Bare {
 		_, _ = fmt.Fprintln(say, "The file held the database alone, so the files of runs and workflows stayed as they were.")
 	}
+	if restored.Manifest.KeyUnknown() {
+		sayKeyUnknown(say, restored.Manifest)
+	}
 	if len(restored.Before) > 0 {
 		_, _ = fmt.Fprintf(say, "What was there before is kept. Delete it when you don't need it any more:\n  %s\n", strings.Join(restored.Before, "\n  "))
 	}
@@ -259,7 +270,10 @@ func checkBackup(ctx context.Context, cfg config.Config, options backup.Options,
 		return explained(err, cfg)
 	}
 	_, _ = fmt.Fprintf(say, "The backup is whole: %s.\n", described(manifest, contents))
-	if len(manifest.KeyCheck) > 0 {
+	switch {
+	case manifest.KeyUnknown():
+		sayKeyUnknown(say, manifest)
+	case manifest.Credentials > 0:
 		_, _ = fmt.Fprintln(say, "This server's encryption key opens its credentials.")
 	}
 	return nil
@@ -270,10 +284,44 @@ func explained(err error, cfg config.Config) error {
 	if errors.Is(err, backup.ErrHoldsData) {
 		return fmt.Errorf("%w: to put the backup in its place, add -replace. What is there now is kept beside it", err)
 	}
+	if errors.Is(err, backup.ErrNoKey) || errors.Is(err, backup.ErrOtherKey) {
+		return fmt.Errorf("%w: set %s as the server has it. If that key is lost, add -lost-key", err, cfg.Security.EncryptionKeyEnv)
+	}
 	if errors.Is(err, backup.ErrKey) {
 		return fmt.Errorf("%w: set %s to the one from that server. If it is lost, -restore with -lost-key brings back everything but the credentials, which you then make again", err, cfg.Security.EncryptionKeyEnv)
 	}
 	return err
+}
+
+// openDatabase opens the server's database, and not one that a restore has just put
+// aside: who waits for the lock of a restore gets the file that was there before.
+func openDatabase(ctx context.Context, cfg config.Config, log *slog.Logger) (*database.DB, error) {
+	path := ""
+	if cfg.Database.Driver == "sqlite" {
+		path, _ = database.SQLitePath(cfg.Database.DSN)
+	}
+	for {
+		if err := backup.Unfinished(backup.Options{Database: cfg.Database, Folders: backupFolders(cfg)}); err != nil {
+			return nil, err
+		}
+		before, missing := os.Stat(path)
+		say := log
+		if path != "" && missing != nil {
+			say = database.Quiet()
+		}
+		db, err := database.Open(ctx, cfg.Database, say)
+		after, gone := os.Stat(path)
+		replaced := missing == nil && gone == nil && !os.SameFile(before, after)
+		if path == "" || !replaced && (err != nil || missing == nil) {
+			return db, err
+		}
+		// It is new, or another one by now. The next round opens the one that stays.
+		if db != nil {
+			if err := db.Close(); err != nil {
+				return nil, err
+			}
+		}
+	}
 }
 
 // copyBeforeUpgrade keeps the way back open on SQLite. Without a copy the server

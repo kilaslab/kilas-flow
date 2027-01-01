@@ -160,7 +160,7 @@ func Restore(ctx context.Context, options Options, in io.Reader) (restored Resto
 	if err := fits(options, manifest); err != nil {
 		return restored, err
 	}
-	swaps := &swaps{stamp: stamp}
+	swaps := newSwaps(options, stamp)
 	defer swaps.clean()
 
 	found := Contents{Folders: map[string]Counts{}}
@@ -258,7 +258,7 @@ func restoreBare(ctx context.Context, options Options, in io.Reader, stamp strin
 	if options.Database.Driver != "sqlite" {
 		return restored, errors.New("this file is a SQLite database, and the server is set to PostgreSQL")
 	}
-	swaps := &swaps{stamp: stamp}
+	swaps := newSwaps(options, stamp)
 	defer swaps.clean()
 	staged, err := swaps.database(ctx, options)
 	if err != nil {
@@ -381,16 +381,62 @@ func (from *reader) place(ctx context.Context, root *os.Root, name string, modes
 // swaps puts what was restored beside what is there, and exchanges the two at the end.
 type swaps struct {
 	stamp string
-	all   []swap
-	kept  []string
+	// marker is there while the exchange is under way. See Unfinished.
+	marker string
+	all    []swap
+	kept   []string
+	// release lets go of the SQLite database that was there. Nil for a damaged one.
+	release func()
+	// made is a database that was made only to hold it, and logs are those of one that
+	// was gone: where they were, and where they are now. Both are taken back when
+	// nothing comes of the restore.
+	made string
+	logs map[string]string
 }
 
 // swap is a path and the new content for it.
 type swap struct {
 	staged, path string
+	// database is set for the SQLite file, which may not be opened: see holdSQLite.
+	database bool
 	// within is set for a folder that is a volume of its own, which cannot be renamed:
 	// the entries of staged, which is inside it, move up into it.
 	within bool
+}
+
+func newSwaps(options Options, stamp string) *swaps {
+	return &swaps{stamp: stamp, marker: markerOf(options), logs: map[string]string{}}
+}
+
+// markerOf is the file that stands beside the data of a server while a restore
+// exchanges it.
+func markerOf(options Options) string {
+	const name = ".restore-unfinished"
+	if options.Database.Driver == "sqlite" {
+		if path, err := database.SQLitePath(options.Database.DSN); err == nil && path != "" {
+			return path + name
+		}
+		return ""
+	}
+	for _, folder := range options.Folders {
+		if path, err := filepath.Abs(folder.Path); err == nil && folder.Path != "" {
+			return path + name
+		}
+	}
+	return ""
+}
+
+// Unfinished reports a restore that exchanges the data just now, or was ended in the
+// middle of it. A server that started on that would have a part of each.
+func Unfinished(options Options) error {
+	marker := markerOf(options)
+	if marker == "" {
+		return nil
+	}
+	if _, err := os.Lstat(marker); err != nil {
+		return nil //nolint:nilerr // Without a marker there is nothing to report.
+	}
+	return fmt.Errorf("a restore was ended before it was done: run it again. To start with what is there instead, delete %s", marker)
 }
 
 func (swaps *swaps) database(ctx context.Context, options Options) (staged string, err error) {
@@ -404,19 +450,88 @@ func (swaps *swaps) database(ctx context.Context, options Options) (staged strin
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return "", err
 	}
-	if info, err := os.Stat(path); err == nil {
-		if info.Size() > 0 && !options.Replace {
+	info, err := os.Stat(path)
+	switch {
+	case err == nil && info.Size() > 0:
+		if !options.Replace {
 			return "", ErrHoldsData
 		}
-		if err := settleSQLite(ctx, path); err != nil {
+	case err == nil || errors.Is(err, fs.ErrNotExist):
+		if err := swaps.hold(path, err != nil); err != nil {
 			return "", err
 		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	default:
 		return "", err
 	}
-	staged = path + ".restoring-" + swaps.stamp
-	swaps.all = append(swaps.all, swap{staged: staged, path: path})
+	// A damaged one is what a backup is for: it goes aside as it is. SQLite would clear
+	// away the log of one that it does not know.
+	if info == nil || info.Size() == 0 || isSQLite(path) {
+		release, err := holdSQLite(ctx, path)
+		if err == nil {
+			swaps.release = release
+		} else if !database.Damaged(err) {
+			return "", err
+		}
+	}
+	sweep(path + staging + "*")
+	staged = path + staging + swaps.stamp
+	swaps.all = append(swaps.all, swap{staged: staged, path: path, database: true})
 	return staged, nil
+}
+
+// hold prepares the place of a database that is not there, or empty, so that it can be
+// locked like any other. Its logs would be read into the new one.
+func (swaps *swaps) hold(path string, missing bool) error {
+	aside := swaps.aside(path)
+	for _, log := range sqliteLogs {
+		err := os.Rename(path+log, aside+log)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		swaps.logs[path+log] = aside + log
+	}
+	if !missing {
+		return nil
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return errInUse
+	}
+	if err != nil {
+		return err
+	}
+	swaps.made = path
+	return file.Close()
+}
+
+// aside is a free name for what is at path.
+func (swaps *swaps) aside(path string) string {
+	name := path + ".before-restore-" + swaps.stamp
+	for again := 2; ; again++ {
+		taken := slices.ContainsFunc(append([]string{""}, sqliteLogs...), func(log string) bool {
+			_, err := os.Lstat(name + log)
+			return !errors.Is(err, fs.ErrNotExist)
+		})
+		if !taken {
+			return name
+		}
+		name = fmt.Sprintf("%s.before-restore-%s-%d", path, swaps.stamp, again)
+	}
+}
+
+// staging is in the name of everything that waits for its place.
+const staging = ".restoring-"
+
+// sweep removes what a restore left that was killed. No other one is under way, since
+// the database is ours by now.
+func sweep(pattern string) {
+	left, _ := filepath.Glob(pattern)
+	for _, name := range left {
+		_ = os.RemoveAll(name)
+	}
 }
 
 func (swaps *swaps) folder(folder Folder) (string, error) {
@@ -424,14 +539,16 @@ func (swaps *swaps) folder(folder Folder) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	one := swap{path: path, staged: path + ".restoring-" + swaps.stamp}
+	one := swap{path: path, staged: path + staging + swaps.stamp}
 	if slices.ContainsFunc(swaps.all, func(other swap) bool { return other.path == path }) {
 		return "", fmt.Errorf("two folders of the backup go to %s", path)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return "", err
 	}
+	sweep(path + staging + "*")
 	if volume(path) {
+		sweep(filepath.Join(path, staging+"*"))
 		entries, err := os.ReadDir(path)
 		if err != nil {
 			return "", err
@@ -441,7 +558,7 @@ func (swaps *swaps) folder(folder Folder) (string, error) {
 		if len(entries) > 0 {
 			return "", fmt.Errorf("%s (%s) is a volume of its own and not empty: move what is in it somewhere else, then restore", path, folder.Key)
 		}
-		one.staged, one.within = filepath.Join(path, ".restoring-"+swaps.stamp), true
+		one.staged, one.within = filepath.Join(path, staging+swaps.stamp), true
 	}
 	swaps.all = append(swaps.all, one)
 	return one.staged, os.Mkdir(one.staged, 0o750)
@@ -454,14 +571,27 @@ func (swaps *swaps) has(folder Folder) bool {
 
 // run exchanges everything, then commits, and puts all back when one of them fails.
 func (swaps *swaps) run(commit func() error) (err error) {
+	if swaps.marker != "" {
+		// Where the folder above the files cannot be written to, it goes without.
+		if err := os.WriteFile(swaps.marker, nil, 0o600); err != nil && slices.ContainsFunc(swaps.all, func(one swap) bool { return one.database }) {
+			return err
+		}
+	}
 	var undo []func() error
 	defer func() {
 		if err == nil {
+			swaps.made, swaps.logs = "", nil
+			_ = os.Remove(swaps.marker)
 			return
 		}
+		var failed error
 		for _, back := range slices.Backward(undo) {
-			err = errors.Join(err, back())
+			failed = errors.Join(failed, back())
 		}
+		if failed == nil {
+			_ = os.Remove(swaps.marker)
+		}
+		err = errors.Join(err, failed)
 		swaps.kept = nil
 	}()
 	move := func(from, to string) error {
@@ -471,56 +601,99 @@ func (swaps *swaps) run(commit func() error) (err error) {
 		undo = append(undo, func() error { return os.Rename(to, from) })
 		return nil
 	}
+	swaps.kept = append(swaps.kept, slices.Sorted(maps.Values(swaps.logs))...)
 	for _, one := range swaps.all {
-		if one.within {
-			entries, err := os.ReadDir(one.staged)
-			if err != nil {
-				return err
-			}
-			for _, entry := range entries {
-				if err := move(filepath.Join(one.staged, entry.Name()), filepath.Join(one.path, entry.Name())); err != nil {
-					return err
-				}
-			}
-			continue
+		switch {
+		case one.database:
+			err = swaps.exchange(one, move)
+		case one.within:
+			err = fill(one, move)
+		default:
+			err = swaps.replace(one, move, func(back func() error) { undo = append(undo, back) })
 		}
-		if entries, err := os.ReadDir(one.path); err == nil && len(entries) == 0 {
-			// An empty folder is nothing to keep.
-			if err := os.Remove(one.path); err != nil {
-				return err
-			}
-			undo = append(undo, func() error { return os.Mkdir(one.path, 0o750) })
-			if err := move(one.staged, one.path); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := os.Lstat(one.path); err == nil {
-			aside := one.path + ".before-restore-" + swaps.stamp
-			for again := 2; ; again++ {
-				if _, err := os.Lstat(aside); errors.Is(err, fs.ErrNotExist) {
-					break
-				}
-				aside = fmt.Sprintf("%s.before-restore-%s-%d", one.path, swaps.stamp, again)
-			}
-			if err := move(one.path, aside); err != nil {
-				return err
-			}
-			swaps.kept = append(swaps.kept, aside)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if err := move(one.staged, one.path); err != nil {
+		if err != nil {
 			return err
 		}
 	}
 	return commit()
 }
 
-// clean removes what was not put in place.
+// exchange puts the SQLite database in place, and the one that was there aside with
+// the logs it still has when it could not be read.
+func (swaps *swaps) exchange(one swap, move func(from, to string) error) error {
+	info, err := os.Lstat(one.path)
+	if err != nil {
+		return err
+	}
+	if info.Size() > 0 {
+		aside := swaps.aside(one.path)
+		if err := move(one.path, aside); err != nil {
+			return err
+		}
+		swaps.kept = append(swaps.kept, aside)
+		for _, log := range sqliteLogs {
+			if swaps.release != nil {
+				// What is left of it is empty: see holdSQLite.
+				_ = os.Remove(one.path + log)
+				continue
+			}
+			if err := move(one.path+log, aside+log); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return move(one.staged, one.path)
+}
+
+// fill moves what was restored up into the folder it is in.
+func fill(one swap, move func(from, to string) error) error {
+	entries, err := os.ReadDir(one.staged)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := move(filepath.Join(one.staged, entry.Name()), filepath.Join(one.path, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// replace puts a folder in the place of another.
+func (swaps *swaps) replace(one swap, move func(from, to string) error, undo func(func() error)) error {
+	if entries, err := os.ReadDir(one.path); err == nil && len(entries) == 0 {
+		// An empty folder is nothing to keep.
+		if err := os.Remove(one.path); err != nil {
+			return err
+		}
+		undo(func() error { return os.Mkdir(one.path, 0o750) })
+		return move(one.staged, one.path)
+	}
+	if _, err := os.Lstat(one.path); err == nil {
+		aside := swaps.aside(one.path)
+		if err := move(one.path, aside); err != nil {
+			return err
+		}
+		swaps.kept = append(swaps.kept, aside)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return move(one.staged, one.path)
+}
+
+// clean removes what was not put in place, and then lets go of the database.
 func (swaps *swaps) clean() {
 	for _, one := range swaps.all {
 		_ = os.RemoveAll(one.staged)
+	}
+	if swaps.made != "" {
+		_ = os.Remove(swaps.made)
+	}
+	for was, is := range swaps.logs {
+		_ = os.Rename(is, was)
+	}
+	if swaps.release != nil {
+		swaps.release()
 	}
 }
 

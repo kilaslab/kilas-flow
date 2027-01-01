@@ -78,21 +78,66 @@ func checkSQLite(ctx context.Context, path string) (version int64, err error) {
 // errInUse is a server that still runs.
 var errInUse = errors.New("a server still uses the database: stop every kilasflow process first, then restore")
 
-// settleSQLite makes sure that nobody has the file open, and that all of it is in
-// the file and nothing in a log beside it.
-func settleSQLite(ctx context.Context, path string) (err error) {
-	db, err := openSQLite(path, "busy_timeout(0)")
+// holdSQLite takes a file for itself until release, with all of it in the file and
+// nothing in a log beside it. Whoever opens it meanwhile finds it locked.
+//
+// The system drops such a lock when this process opens the file a second time and
+// closes it again, so nothing else here may do that.
+func holdSQLite(ctx context.Context, path string) (release func(), err error) {
+	db, err := openSQLite(path, "busy_timeout(0)", "locking_mode(EXCLUSIVE)")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { err = errors.Join(err, db.Close()) }()
+	defer func() {
+		if err != nil {
+			_ = db.Close()
+			if database.Locked(err) {
+				err = errInUse
+			}
+		}
+	}()
 	// Leaving the log needs the file for oneself, and folds it in.
 	var mode string
 	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode=DELETE").Scan(&mode); err != nil {
-		if database.Locked(err) {
-			return errInUse
-		}
-		return fmt.Errorf("the present database cannot be read (%w): move %s away by hand if it is broken", err, path)
+		return nil, err
 	}
-	return nil
+	// For its one connection, which is kept: see openSQLite.
+	if _, err := db.ExecContext(context.WithoutCancel(ctx), "BEGIN EXCLUSIVE"); err != nil {
+		return nil, err
+	}
+	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+		return nil, err
+	}
+	if mode != "delete" {
+		return nil, errInUse
+	}
+	return func() { _ = db.Close() }, nil
+}
+
+// sqliteLogs are what SQLite names the files that belong to a database.
+var sqliteLogs = []string{"-wal", "-shm", "-journal"}
+
+// credentialsSQLite reads the newest credentials, still sealed.
+func credentialsSQLite(ctx context.Context, path, prefix string) (found sealedCredentials, err error) {
+	db, err := openSQLite(path)
+	if err != nil {
+		return found, err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	if err := db.QueryRowContext(ctx, found.count(prefix)).Scan(&found.total); err != nil {
+		return found, err
+	}
+	rows, err := db.QueryContext(ctx, found.newest(prefix))
+	if err != nil {
+		return found, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var one sealedCredential
+		if err := rows.Scan(&one.ID, &one.Tenant, &one.Type, &one.Payload); err != nil {
+			return found, err
+		}
+		found.some = append(found.some, one)
+	}
+	return found, rows.Err()
 }

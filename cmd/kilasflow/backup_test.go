@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/backup"
 	"github.com/kilaslab/kilas-flow/internal/config"
@@ -163,7 +165,7 @@ func TestBackupFlagsNeedAValue(t *testing.T) {
 		t.Errorf("%d empty values, asked %t", empty, commands.asked())
 	}
 	*commands.create, *commands.restore, *commands.replace = "y", "", true
-	if err := commands.run(config.Load, ""); err == nil || !strings.Contains(err.Error(), "belong to -restore") {
+	if err := commands.run(config.Load, ""); err == nil || !strings.Contains(err.Error(), "-replace belongs") {
 		t.Errorf("-replace without -restore = %v", err)
 	}
 	*commands.restore = "x"
@@ -193,4 +195,70 @@ func TestOnlyASQLiteDatabaseIsCopiedBeforeAnUpgrade(t *testing.T) {
 			t.Errorf("%s: %s", driver, said.String())
 		}
 	}
+}
+
+// A server that waited for the lock of a restore goes on with the restored database,
+// and not with the one that was there when it began to wait.
+func TestAServerThatWaitedForARestoreHasItsData(t *testing.T) {
+	from, options := serverIn(t, 1)
+	migrated(t, from)
+	mark := func(cfg config.Config, name string) {
+		db, err := database.Open(t.Context(), cfg.Database, quietLogger())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		if err := db.Exec("CREATE TABLE " + name + " (id)").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark(from, "restored")
+	var archive bytes.Buffer
+	if _, _, err := backup.Create(t.Context(), options, &archive); err != nil {
+		t.Fatal(err)
+	}
+	to, into := serverIn(t, 1)
+	migrated(t, to)
+	mark(to, "replaced")
+	into.Replace = true
+	type opened struct {
+		db  *database.DB
+		err error
+	}
+	server := make(chan opened, 1)
+	half := archive.Len() / 2
+	whole := archive.Bytes()
+	in := io.MultiReader(bytes.NewReader(whole[:half]), readerFunc(func() {
+		go func() {
+			db, err := openDatabase(context.Background(), to, quietLogger())
+			server <- opened{db, err}
+		}()
+		time.Sleep(300 * time.Millisecond)
+	}), bytes.NewReader(whole[half:]))
+	if _, err := backup.Restore(t.Context(), into, in); err != nil {
+		t.Fatal(err)
+	}
+	got := <-server
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	defer func() { _ = got.db.Close() }()
+	if !got.db.Migrator().HasTable("restored") || got.db.Migrator().HasTable("replaced") {
+		t.Error("the server has the database from before the restore")
+	}
+	marker := to.Database.DSN + ".restore-unfinished"
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openDatabase(t.Context(), to, quietLogger()); err == nil || !strings.Contains(err.Error(), marker) {
+		t.Errorf("a server started on half a restore: %v", err)
+	}
+}
+
+// readerFunc does something where a reader would read, and holds nothing.
+type readerFunc func()
+
+func (read readerFunc) Read([]byte) (int, error) {
+	read()
+	return 0, io.EOF
 }

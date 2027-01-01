@@ -695,8 +695,19 @@ func TestAFailedExchangeIsTakenBack(t *testing.T) {
 		}
 	}
 	at := func(name string) string { return filepath.Join(root, name) }
-	both := &swaps{stamp: "x", all: []swap{{staged: at("a.new"), path: at("a")}, {staged: at("b.new"), path: at("b")}}}
-	if err := both.run(func() error { return errors.New("no commit") }); err == nil || err.Error() != "no commit" {
+	swapsOf := func(all ...swap) *swaps {
+		made := newSwaps(Options{Folders: []Folder{{Path: at("a")}}}, "x")
+		made.all = all
+		return made
+	}
+	both := swapsOf(swap{staged: at("a.new"), path: at("a")}, swap{staged: at("b.new"), path: at("b")})
+	if err := both.run(func() error {
+		// A server that starts now would have a part of each.
+		if Unfinished(Options{Folders: []Folder{{Path: at("a")}}}) == nil {
+			t.Error("nothing says that an exchange is under way")
+		}
+		return errors.New("no commit")
+	}); err == nil || err.Error() != "no commit" {
 		t.Errorf("run() = %v", err)
 	}
 	for name, want := range map[string]string{"a": "old a", "b": "old b"} {
@@ -708,7 +719,7 @@ func TestAFailedExchangeIsTakenBack(t *testing.T) {
 	if err := os.WriteFile(at("a.before-restore-x"), []byte("older"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	again := &swaps{stamp: "x", all: []swap{{staged: at("a.new"), path: at("a")}}}
+	again := swapsOf(swap{staged: at("a.new"), path: at("a")})
 	if err := again.run(func() error { return nil }); err != nil || !slices.Equal(again.kept, []string{at("a.before-restore-x-2")}) {
 		t.Errorf("run() = %v, kept %v", err, again.kept)
 	}
@@ -718,5 +729,230 @@ func TestAFailedExchangeIsTakenBack(t *testing.T) {
 	both.clean()
 	if entries, _ := os.ReadDir(root); len(entries) != 4 {
 		t.Errorf("there are %v", entries)
+	}
+}
+
+// halfway is a backup that is read up to its middle, and goes on after during.
+type halfway struct {
+	io.Reader
+	during func()
+}
+
+func halfOf(archive []byte, during func()) io.Reader {
+	half := len(archive) / 2
+	return io.MultiReader(bytes.NewReader(archive[:half]), &halfway{during: during}, bytes.NewReader(archive[half:]))
+}
+
+func (reader *halfway) Read([]byte) (int, error) {
+	reader.during()
+	return 0, io.EOF
+}
+
+// A server that starts while a restore reads finds the database locked, whether there
+// was one before or not.
+func TestNoServerStartsUnderARestore(t *testing.T) {
+	from := newServer(t, config.Database{Driver: "sqlite"})
+	from.fill(t, "first")
+	archive, want := from.backup(t), from.holds(t)
+	for name, filled := range map[string]bool{"over data": true, "into nothing": false} {
+		t.Run(name, func(t *testing.T) {
+			to := newServer(t, config.Database{Driver: "sqlite"})
+			if filled {
+				to.fill(t, "second")
+			}
+			if _, err := Restore(t.Context(), to.Options, halfOf(archive, func() {
+				db, err := openSQLite(filepath.Join(to.root, "kilasflow.db"), "busy_timeout(0)")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = db.Close() }()
+				if _, err := db.ExecContext(t.Context(), "CREATE TABLE meanwhile (id)"); !database.Locked(err) {
+					t.Errorf("a server got at the database: %v", err)
+				}
+			})); err != nil {
+				t.Fatal(err)
+			}
+			if left, _ := filepath.Glob(filepath.Join(to.root, "*-journal")); len(left) > 0 {
+				t.Errorf("left %v", left)
+			}
+			if got := to.holds(t); got != want {
+				t.Errorf("the server holds\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+// The log of a database that is gone would be read into the new one.
+func TestTheLogOfALostDatabaseGoesAside(t *testing.T) {
+	from := newServer(t, config.Database{Driver: "sqlite"})
+	from.fill(t, "first")
+	archive, want := from.backup(t), from.holds(t)
+	lost := newServer(t, config.Database{Driver: "sqlite"})
+	path := filepath.Join(lost.root, "kilasflow.db")
+	db, err := openSQLite(path, "journal_mode(WAL)", "wal_autocheckpoint(0)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE old (id)"); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.ReadFile(path + "-wal")
+	if err != nil || len(log) == 0 {
+		t.Fatalf("no log: %v", err)
+	}
+	_ = db.Close()
+	_ = os.Remove(path)
+	lost.write(t, "kilasflow.db-wal", string(log))
+
+	if _, err := Restore(t.Context(), lost.Options, bytes.NewReader(archive[:len(archive)/2])); err == nil {
+		t.Error("half a backup was restored")
+	}
+	if entries, _ := os.ReadDir(lost.root); len(entries) != 1 || entries[0].Name() != "kilasflow.db-wal" {
+		t.Errorf("a restore that failed left %v", entries)
+	}
+	restored, err := Restore(t.Context(), lost.Options, bytes.NewReader(archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lost.holds(t); got != want {
+		t.Errorf("the server holds\n%s\nwant\n%s", got, want)
+	}
+	if len(restored.Before) != 1 || !strings.HasSuffix(restored.Before[0], "-wal") {
+		t.Fatalf("kept %v", restored.Before)
+	}
+	if kept, err := os.ReadFile(restored.Before[0]); err != nil || !bytes.Equal(kept, log) {
+		t.Errorf("the log that was kept is another: %v", err)
+	}
+}
+
+// A database that nothing can read any more is what a backup is for.
+func TestADamagedDatabaseIsReplaced(t *testing.T) {
+	from := newServer(t, config.Database{Driver: "sqlite"})
+	from.fill(t, "first")
+	to := newServer(t, config.Database{Driver: "sqlite"})
+	to.write(t, "kilasflow.db", strings.Repeat("damaged ", 2000))
+	to.write(t, "kilasflow.db-wal", "its log")
+	to.write(t, "kilasflow.db.restoring-20260101-000000", "left by a restore that was killed")
+	restored, err := Restore(t.Context(), to.Options, bytes.NewReader(from.backup(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := to.holds(t), from.holds(t); got != want {
+		t.Errorf("the server holds\n%s\nwant\n%s", got, want)
+	}
+	if len(restored.Before) == 0 {
+		t.Fatal("the damaged one is not kept")
+	}
+	for suffix, want := range map[string]string{"": "damaged ", "-wal": "its log"} {
+		if got, err := os.ReadFile(restored.Before[0] + suffix); err != nil || !strings.HasPrefix(string(got), want) {
+			t.Errorf("kept %q%s: %.20q, %v", restored.Before[0], suffix, got, err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(to.root, "*restoring*")); len(left) > 0 {
+		t.Errorf("left %v", left)
+	}
+}
+
+// Data tables are made, changed and dropped while a server runs.
+func TestABackupWhileDataTablesChange(t *testing.T) {
+	one := newServer(t, config.Database{Driver: "postgres", DSN: emptyPostgres(t)})
+	one.fill(t, "first")
+	db := one.open(t)
+	defer func() { _ = db.Close() }()
+	engine, err := datastore.NewEngine(db, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	changed := make(chan error, 2)
+	for worker := range 2 {
+		go func() {
+			for number := 0; ctx.Err() == nil; number++ {
+				table, err := engine.Create(context.Background(), repository.DefaultTenantID, fmt.Sprint("passing ", worker, number), []datastore.ColumnInput{{Name: "text", Type: "string"}})
+				if err == nil {
+					err = engine.Drop(context.Background(), repository.DefaultTenantID, table.ID)
+				}
+				if err != nil {
+					changed <- err
+					return
+				}
+			}
+			changed <- nil
+		}()
+	}
+	var archive []byte
+	for range 10 {
+		archive = one.backup(t)
+	}
+	stop()
+	if err := errors.Join(<-changed, <-changed); err != nil {
+		t.Fatal(err)
+	}
+	to := newServer(t, config.Database{Driver: "postgres", DSN: emptyPostgres(t)})
+	if _, err := Restore(t.Context(), to.Options, bytes.NewReader(archive)); err != nil {
+		t.Fatal(err)
+	}
+	if got := to.holds(t); !strings.Contains(got, "first[") {
+		t.Errorf("the server holds\n%s", got)
+	}
+}
+
+// A backup made without the server's key would be restored under any, and one made
+// with another is refused later by whoever has the right one.
+func TestABackupNeedsTheKeyOfTheServer(t *testing.T) {
+	onEach(t, func(t *testing.T, fresh func() *server) {
+		one := fresh()
+		one.fill(t, "first")
+		for name, test := range map[string]struct {
+			cipher *credentials.Cipher
+			want   error
+		}{"no key": {nil, ErrNoKey}, "another key": {cipherOf(t, 2), ErrOtherKey}} {
+			options := one.Options
+			options.Cipher = test.cipher
+			if _, _, err := Create(t.Context(), options, io.Discard); !errors.Is(err, test.want) {
+				t.Errorf("%s: %v, want %v", name, err, test.want)
+			}
+			options.LostKey = true
+			var archive bytes.Buffer
+			if _, _, err := Create(t.Context(), options, &archive); err != nil {
+				t.Errorf("%s, which is lost: %v", name, err)
+			}
+			if manifest, _, err := Check(t.Context(), options, &archive); err != nil || !manifest.KeyUnknown() {
+				t.Errorf("%s, which is lost: the backup is %+v, %v", name, manifest, err)
+			}
+		}
+	})
+}
+
+// What a killed backup left goes with the next one, and a living one is left alone.
+func TestFoldersOfKilledBackupsAreCleared(t *testing.T) {
+	root := t.TempDir()
+	dead, _, err := scratch(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alive, done, err := scratch(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	// The lock of a program goes with it.
+	_ = os.Remove(filepath.Join(dead, lockName))
+	for _, folder := range []string{dead, alive} {
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(folder, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, last, err := scratch(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last()
+	if _, err := os.Stat(dead); err == nil {
+		t.Error("the folder of the killed one is still there")
+	}
+	if _, err := os.Stat(alive); err != nil {
+		t.Errorf("the folder of the living one is gone: %v", err)
 	}
 }

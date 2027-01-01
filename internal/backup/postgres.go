@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -114,19 +115,11 @@ func dumpPostgres(ctx context.Context, options Options, archive *writer, manifes
 		return err
 	}
 	defer func() { _ = connection.Close(context.WithoutCancel(ctx)) }()
-	// Everything below sees the database as it is now.
-	tx, err := connection.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, names, err := still(ctx, connection, options.Database.TablePrefix)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := patient(ctx, tx); err != nil {
-		return err
-	}
-	names, err := ownTables(ctx, tx, options.Database.TablePrefix)
-	if err != nil {
-		return err
-	}
 	_, versions, err := database.Tables("postgres")
 	if err != nil {
 		return err
@@ -135,6 +128,13 @@ func dumpPostgres(ctx context.Context, options Options, archive *writer, manifes
 		return fmt.Errorf("%w: the database has no tables of kilasflow with database.table_prefix %q", ErrNoDatabase, options.Database.TablePrefix)
 	}
 	if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM "+quoted(versions)).Scan(&manifest.Schema); err != nil {
+		return err
+	}
+	sealed, err := credentialsPostgres(ctx, tx, options.Database.TablePrefix)
+	if err != nil {
+		return fmt.Errorf("read which key the credentials need: %w", err)
+	}
+	if err := manifest.takeKey(options, sealed); err != nil {
 		return err
 	}
 	schema, err := readSchema(ctx, tx, names)
@@ -161,6 +161,78 @@ func dumpPostgres(ctx context.Context, options Options, archive *writer, manifes
 		contents.Rows[table.Name] = done.RowsAffected()
 	}
 	return nil
+}
+
+// still begins a transaction that sees the database as it is now, with every table of
+// it held in its shape: rows go on changing, and who wants to change or drop a table
+// waits until the transaction ends. Data tables come and go while a server runs.
+func still(ctx context.Context, connection *pgx.Conn, prefix string) (tx pgx.Tx, names []string, err error) {
+	// Somebody was faster this often only where tables are made all the time.
+	for range 200 {
+		if tx, names, err = tryStill(ctx, connection, prefix); err == nil && tx != nil {
+			return tx, names, nil
+		}
+		var answer *pgconn.PgError
+		if err != nil && (!errors.As(err, &answer) || !slices.Contains([]string{"42P01", "40P01", "40001"}, answer.Code)) {
+			return nil, nil, err
+		}
+	}
+	return nil, nil, errors.Join(errors.New("tables are made and dropped too fast for a backup: try again when less is going on"), err)
+}
+
+// tryStill answers no transaction when the tables changed meanwhile.
+func tryStill(ctx context.Context, connection *pgx.Conn, prefix string) (_ pgx.Tx, names []string, err error) {
+	before, err := connection.Begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	names, err = ownTables(ctx, before, prefix)
+	if err = errors.Join(err, before.Rollback(ctx)); err != nil {
+		return nil, nil, err
+	}
+	tx, err := connection.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, nil, err
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+		}
+	}()
+	if err := patient(ctx, tx); err != nil {
+		return nil, nil, err
+	}
+	if len(names) > 0 {
+		all := make([]string, 0, len(names))
+		for _, name := range names {
+			all = append(all, quoted(name))
+		}
+		// Before the first query, which fixes what the transaction sees: a table that
+		// is changed until now is seen as it was changed.
+		if _, err := tx.Exec(ctx, "LOCK TABLE "+strings.Join(all, ", ")+" IN ACCESS SHARE MODE"); err != nil {
+			return nil, nil, err
+		}
+	}
+	now, err := ownTables(ctx, tx, prefix)
+	if err != nil || !slices.Equal(names, now) {
+		return nil, nil, err
+	}
+	kept = true
+	return tx, names, nil
+}
+
+// credentialsPostgres is credentialsSQLite for PostgreSQL.
+func credentialsPostgres(ctx context.Context, tx pgx.Tx, prefix string) (found sealedCredentials, err error) {
+	if err := tx.QueryRow(ctx, found.count(prefix)).Scan(&found.total); err != nil {
+		return found, err
+	}
+	rows, err := tx.Query(ctx, found.newest(prefix))
+	if err != nil {
+		return found, err
+	}
+	found.some, err = pgx.CollectRows(rows, pgx.RowToStructByPos[sealedCredential])
+	return found, err
 }
 
 // patient lifts the limits that a server sets for short work.

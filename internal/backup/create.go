@@ -28,8 +28,8 @@ type Options struct {
 	Version string
 	// Replace allows a restore where there is a database already.
 	Replace bool
-	// LostKey allows a restore without the key, after which every credential has to be
-	// made again.
+	// LostKey allows a backup or a restore without the key, after which every credential
+	// has to be made again.
 	LostKey bool
 	Now     func() time.Time
 }
@@ -51,9 +51,6 @@ func Create(ctx context.Context, options Options, out io.Writer) (Manifest, Cont
 	manifest := Manifest{Format: format, Server: options.Version, Created: options.now(), Driver: options.Database.Driver, Prefix: options.Database.TablePrefix}
 	contents := Contents{Folders: map[string]Counts{}}
 	var err error
-	if manifest.KeyCheck, err = sealKeyCheck(options.Cipher); err != nil {
-		return manifest, contents, err
-	}
 	archive := newWriter(out, manifest.Created)
 	if options.Database.Driver == "postgres" {
 		err = dumpPostgres(ctx, options, archive, &manifest, &contents)
@@ -100,6 +97,13 @@ func dumpSQLite(ctx context.Context, options Options, archive *writer, manifest 
 	if manifest.Schema, err = checkSQLite(ctx, copied); err != nil {
 		return err
 	}
+	sealed, err := credentialsSQLite(ctx, copied, options.Database.TablePrefix)
+	if err != nil {
+		return fmt.Errorf("read which key the credentials need: %w", err)
+	}
+	if err := manifest.takeKey(options, sealed); err != nil {
+		return err
+	}
 	if err := archive.json(manifestName, manifest); err != nil {
 		return err
 	}
@@ -111,21 +115,33 @@ func dumpSQLite(ctx context.Context, options Options, archive *writer, manifest 
 const scratchName = ".kilasflow-backup-"
 
 // scratch makes a folder in parent, and clears away what a backup left there that
-// was killed.
+// was killed: a living one holds the lock in its folder.
 func scratch(parent string) (folder string, done func(), err error) {
 	if old, err := filepath.Glob(filepath.Join(parent, scratchName+"*")); err == nil {
 		for _, left := range old {
-			if info, err := os.Lstat(left); err == nil && info.IsDir() && time.Since(info.ModTime()) > 24*time.Hour {
+			info, err := os.Lstat(left)
+			if err != nil || !info.IsDir() || time.Since(info.ModTime()) < time.Minute {
+				continue
+			}
+			release, abandoned := tryLock(filepath.Join(left, lockName))
+			if abandoned || time.Since(info.ModTime()) > 24*time.Hour {
 				_ = os.RemoveAll(left)
 			}
+			release()
 		}
 	}
 	folder, err = os.MkdirTemp(parent, scratchName+"*")
 	if err != nil {
 		return "", nil, err
 	}
-	return folder, func() { _ = os.RemoveAll(folder) }, nil
+	release, _ := tryLock(filepath.Join(folder, lockName))
+	return folder, func() {
+		_ = os.RemoveAll(folder)
+		release()
+	}, nil
 }
+
+const lockName = "lock"
 
 // folder writes the files below a folder. The ones that come or go meanwhile are
 // those of runs that are newer than the copy of the database.
@@ -210,7 +226,7 @@ func below(root, path string) string {
 // moment.
 func (out *writer) workflowFile(ctx context.Context, name, path string, info fs.FileInfo) (written int64, changed bool, err error) {
 	mode := int64(info.Mode().Perm())
-	for _, log := range []string{"-wal", "-shm", "-journal"} {
+	for _, log := range sqliteLogs {
 		// Of a database that is copied as a whole. Without it they belong to nothing.
 		if of, is := strings.CutSuffix(path, log); is && isSQLite(of) {
 			return 0, false, fs.ErrNotExist
