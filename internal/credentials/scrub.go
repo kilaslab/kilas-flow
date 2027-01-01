@@ -43,7 +43,7 @@ const minimumPathSecretLength = 20
 // whole rather than leaving its remainder behind.
 func SecretValues(typeID string, fields map[string]string) []string {
 	keys := make([]string, 0, len(fields))
-	credentialType, known := Default().Get(typeID)
+	credentialType, known := Default().look(typeID)
 	if known {
 		keys = append(keys, credentialType.Secrets...)
 	} else {

@@ -119,6 +119,7 @@ node's `settings`:
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
 | On error | `onError` | What to do when the last attempt failed, below. |
 | Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
+| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0. See [below](#when-a-step-finds-nothing). |
 
 | On error | What happens |
 | --- | --- |
@@ -143,6 +144,16 @@ header.
 
 A run that fails has a code: `execution.failed`, `execution.timeout` or
 `execution.cancelled`.
+
+### When a step finds nothing
+
+A search, a *Select* or an HTTP Request that answers with an empty list puts out no item, and its
+branch ends there. Turn on *Always output data* if the next step should run anyway.
+
+Up to 0.1.0, HTTP Request, Gmail and Google Drive put out one empty item, and the *Select* of
+PostgreSQL and MySQL put out `{"rowsAffected": 0}`. Steps saved before 0.2.0 still do. Their
+**Settings** tab shows *Results as before 0.2.0*. Switch it off, and the branch ends there too. Over the API, send
+`"resultsBefore020": false`: a step that leaves the key out keeps its old results.
 
 ### Running a finished run again
 
@@ -174,8 +185,11 @@ that wait count as well. Set it if a service of yours cannot take many calls at 
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. Once long runs have had all places for a second, a tenant with none at work gets one
-place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a busy server, small runs go [before older ones with much
-data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
+place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a
+busy server, small runs go [before older ones with much data](/operate/limits/#runs-with-much-data).
+A run whose caller waits for the answer goes before older ones of its tenant that nobody waits for,
+every other time. This works in a process that takes the requests and runs workflows too, which is the
+default. An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming
 

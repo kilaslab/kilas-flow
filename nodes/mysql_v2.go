@@ -157,7 +157,7 @@ func mysqlV2Node() node.Definition {
 			sqlSortCollection(),
 			mysqlOptionsCollection(),
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
 		ExecutorID:     MySQLV2ExecutorID,
 		Validate:       validateMySQLV2Configuration,
 	}

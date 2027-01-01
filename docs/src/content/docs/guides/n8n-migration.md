@@ -112,9 +112,6 @@ The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks th
 - **A Wait until a date uses UTC** unless **Timezone** is set on the node. The workflow's
   own time zone does not count there. A Date & Time step you add yourself is the same. An
   imported one has the zone it needs [written on it](/reference/n8n-nodes/#date--time).
-- **An HTTP Request whose answer is an empty list** gives one empty item, and the next step
-  runs once. In n8n it does not run. Where that matters, put a Filter after the request
-  that asks for a field every item has.
 - **A vector store's Get many** gives one item with a list of matches. n8n gives an item
   for each match, and so does Pinecone here.
 
