@@ -991,7 +991,8 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 
 	// n8n's fields-to-match is a fixed collection of `{field1, field2}` pairs, or
-	// one list of the names that both inputs have.
+	// one list of the names that both inputs have. Here it is a list of names, and
+	// a second one where input 2 calls them otherwise.
 	first, second := make([]string, 0, 2), make([]string, 0, 2)
 	if fields, ok := node.Parameters["fieldsToMatchString"].(string); ok && strings.TrimSpace(fields) != "" {
 		converted["fieldsToMatch"] = fields
@@ -1039,20 +1040,11 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 		if joinMode != "" {
 			converted["joinMode"] = joinMode
 		}
-		// n8n gives the pairs first, and says where an item without one is from.
-		switch converted["joinMode"] {
-		case "keepEverything", "enrichInput1", "enrichInput2":
-			converted["matchesFirst"] = true
-		case "keepNonMatches":
-			if from := stringParameter(converted, "outputDataFrom"); from == "" || from == "both" {
-				converted["markSource"] = true
-			}
-		}
 		if value := constantOrMarker(options["fuzzyCompare"]); value == true || expression.IsExpression(value) {
 			converted["fuzzyCompare"] = value
 		}
-		if options["multipleMatches"] == nodes.MergeMatchesFirst {
-			converted["multipleMatches"] = nodes.MergeMatchesFirst
+		if options["multipleMatches"] == nodes.MergeFirstMatch {
+			converted["multipleMatches"] = nodes.MergeFirstMatch
 		}
 		if options["disableDotNotation"] == true {
 			issues = append(issues, dotNotationIssue(append(first, second...))...)
@@ -1115,7 +1107,7 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	case "wait":
 		return map[string]any{"mode": "chooseBranch", "chooseBranch": 1.0}, []Unsupported{mergeOnlyWaits("mode")}, true
 	case "mergeByIndex":
-		converted := map[string]any{"mode": nodes.MergeByPosition}
+		converted := map[string]any{"mode": nodes.MergeByPosition, "mergeNested": false}
 		switch defaultString(stringParameter(node.Parameters, "join"), "left") {
 		case "inner":
 			return converted, nil, true
@@ -1128,9 +1120,10 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 	case "multiplex":
 		return map[string]any{"mode": nodes.MergeCombineAll}, nil, true
 	case "mergeByKey":
-		// Each item of input 1 takes the last of its matches.
+		// Each item of input 1 takes the last of its matches and stays in its place. An
+		// object that both inputs have comes whole from one.
 		converted := byField("enrichInput1")
-		converted["multipleMatches"] = nodes.MergeMatchesLast
+		converted["multipleMatches"], converted["matchesFirst"], converted["mergeNested"] = nodes.MergeLastMatch, false, false
 		switch stringParameter(node.Parameters, "overwrite") {
 		case "undefined":
 			converted["clash"] = nodes.MergeClashFirst
@@ -1210,7 +1203,7 @@ func mergeFieldsToKilas(converted map[string]any, first, second []string) {
 	}
 	converted["fieldsToMatch"] = strings.Join(first, ",")
 	if !slices.Equal(first, second) {
-		converted["secondFieldsToMatch"] = strings.Join(second, ",")
+		converted["fieldsInInput2"] = strings.Join(second, ",")
 	}
 }
 
@@ -1304,24 +1297,27 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	var lossy []Lossy
 	switch matches := node.Parameters["multipleMatches"]; {
-	case matches == nodes.MergeMatchesLast:
+	case matches == nodes.MergeLastMatch:
 		lossy = append(lossy, Lossy{
 			Severity: SeverityLossy, Field: "multipleMatches",
 			Reason: "this Merge takes the last of several matches; n8n's gives an item for each, or the first. Sort input 2 the other way round there, and let it take the first",
 		})
-	case matches == nodes.MergeMatchesFirst || expression.IsExpression(matches):
+	case matches == nodes.MergeFirstMatch || expression.IsExpression(matches):
 		options["multipleMatches"] = toN8NValue(matches)
+	}
+	if written["combineBy"] == nodes.MergeByFields {
+		lossy = append(lossy, mergeOrderToN8N(node.Parameters)...)
 	}
 	written["options"] = options
 	if fields := stringParameter(node.Parameters, "fieldsToMatch"); fields != "" {
-		values := make([]any, 0, 2)
-		second := namesBetweenCommas(stringParameter(node.Parameters, "secondFieldsToMatch"))
-		for index, name := range namesBetweenCommas(fields) {
-			other := name
-			if index < len(second) {
-				other = second[index]
-			}
-			values = append(values, map[string]any{"field1": name, "field2": other})
+		names := namesBetweenCommas(fields)
+		others := namesBetweenCommas(stringParameter(node.Parameters, "fieldsInInput2"))
+		if len(others) != len(names) {
+			others = names
+		}
+		values := make([]any, 0, len(names))
+		for index, name := range names {
+			values = append(values, map[string]any{"field1": name, "field2": others[index]})
 		}
 		// n8n reads the pairs only from a node set to advanced, and one list of
 		// names from any other.
@@ -1329,6 +1325,24 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		written["mergeByFields"] = map[string]any{"values": values}
 	}
 	return written, lossy
+}
+
+// mergeOrderToN8N names what this Merge can leave out and n8n's always does.
+func mergeOrderToN8N(parameters map[string]any) (lossy []Lossy) {
+	said := func(field, reason string) {
+		if value := parameters[field]; value != nil && value != true {
+			lossy = append(lossy, Lossy{Severity: SeverityLossy, Field: field, Reason: reason})
+		}
+	}
+	switch parameters["joinMode"] {
+	case "keepEverything", "enrichInput1", "enrichInput2":
+		said("matchesFirst", "this Merge can leave an item without a match in its place; n8n's gives those after the combined ones")
+	case "keepNonMatches":
+		if from := stringParameter(parameters, "outputDataFrom"); from == "" || from == "both" {
+			said("markSource", "this Merge can leave out the field _source; n8n's adds it to each item")
+		}
+	}
+	return lossy
 }
 
 // mergeClashToN8N is what a Merge says of fields that both inputs have.
@@ -4228,6 +4242,11 @@ func cronInterval(fields map[string]any) (scheduler.Interval, string, error) {
 	if interval.Field != scheduler.FieldCronExpression {
 		note = "n8n offset this time by a randomly chosen second so instances do not fire together; the imported schedule fires exactly on the calendar instead"
 	}
+	if interval.Field == scheduler.FieldHours && interval.Every() > 1 {
+		// This node begins again at midnight. The Schedule trigger would count on.
+		spec, err := interval.Cron()
+		return scheduler.Interval{Field: scheduler.FieldCronExpression, Expression: spec}, note, err
+	}
 	return interval, note, nil
 }
 
@@ -4374,7 +4393,7 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
 		if stringParameter(node.Parameters, "action") == "calculate" {
 			// n8n writes this one as ISO text in UTC and reads neither zone.
-			parameters["timezone"], parameters["milliseconds"] = "UTC", true
+			parameters["timezone"] = "UTC"
 		} else {
 			issues = append(issues, dateTimezonesToKilas(node, options, parameters)...)
 		}
@@ -4411,16 +4430,11 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	case "addToDate", "subtractFromDate":
 		issues = append(issues, dateShiftToKilas(node.Parameters, parameters)...)
 	case "getTimeBetweenDates":
-		unit, more := dateTimeUnits(node.Parameters["units"])
-		if unit != nil {
+		if unit := dateTimeUnits(node.Parameters["units"]); unit != nil {
 			parameters["unit"] = unit
 		}
-		if len(more) > 0 {
-			parameters["moreUnits"] = more
-		}
-		parameters["difference"] = nodes.DateDifferenceSplit
 		if options["isoString"] == true {
-			parameters["difference"] = nodes.DateDifferenceISO
+			parameters["isoString"] = true
 		}
 	case "extractDate":
 		// n8n's own default, which is not this node's.
@@ -4480,14 +4494,13 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		// Settled, because the node checks a fixed zone's name before a run.
 		parameters["timezone"] = zone
 	}
-	// n8n's default gives the new field alone, and this node's keeps the item's.
-	parameters["includeInputFields"] = false
-	if include := constantOrMarker(options["includeInputFields"]); include == true || expression.IsExpression(include) {
-		parameters["includeInputFields"] = include
-	}
-	switch parameters["operation"] {
-	case "getCurrentDate", "addToDate", "subtractFromDate", "roundDate":
-		parameters["milliseconds"] = true
+	// n8n's default keeps only the new field, and this node's the whole item. The tool
+	// answers with its result alone.
+	if !strings.HasSuffix(node.Type, "Tool") {
+		parameters["includeInputFields"] = false
+		if include := constantOrMarker(options["includeInputFields"]); include == true || expression.IsExpression(include) {
+			parameters["includeInputFields"] = include
+		}
 	}
 	return withDateOutputField(parameters, options, node, defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")), issues
 }
@@ -4615,27 +4628,26 @@ func dateUnitValue(unit string) any {
 }
 
 // dateTimeUnits reads Get Time Between Dates' `units`, which n8n keeps as a
-// list of singular units and hands to Luxon's diff whole. The first is this
-// node's unit, and the others are its further ones. nil is no units, n8n's
-// default of a day.
-func dateTimeUnits(raw any) (unit any, more []any) {
+// list of singular units. Here they are one text with commas. nil is no units,
+// n8n's default of a day.
+func dateTimeUnits(raw any) any {
 	switch typed := raw.(type) {
 	case string:
 		if strings.TrimSpace(typed) != "" {
-			unit = dateUnitValue(typed)
+			return dateUnitValue(typed)
 		}
 	case []any:
+		units := make([]string, 0, len(typed))
 		for _, entry := range typed {
-			if text, isText := entry.(string); !isText || strings.TrimSpace(text) == "" {
-				continue
-			} else if unit == nil {
-				unit = dateUnit(text)
-			} else {
-				more = append(more, dateUnit(text))
+			if text, isText := entry.(string); isText && strings.TrimSpace(text) != "" {
+				units = append(units, dateUnit(text))
 			}
 		}
+		if len(units) > 0 {
+			return strings.Join(units, ",")
+		}
 	}
-	return unit, more
+	return nil
 }
 
 // dateUnit normalises n8n's singular units onto the executor's plural ones.
@@ -4757,11 +4769,6 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				for _, unit := range namesBetweenCommas(text) {
 					units = append(units, dateUnitSingular(unit))
 				}
-				if more, _ := node.Parameters["moreUnits"].([]any); node.Parameters["difference"] != nil && node.Parameters["difference"] != nodes.DateDifferenceWhole {
-					for _, unit := range more {
-						units = append(units, dateUnitSingular(textOf(unit)))
-					}
-				}
 				parameters["units"] = units
 				return
 			}
@@ -4796,20 +4803,27 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 					"and shows %q as an unknown choice", text, text)})
 		}
 	}
+	switch operation {
+	case "getCurrentDate", "addToDate", "subtractFromDate", "roundDate":
+		if milliseconds, set := node.Parameters["milliseconds"]; set && milliseconds != nil && milliseconds != true {
+			issues = append(issues, Lossy{Severity: SeverityLossy, NodeName: node.Name, Field: "milliseconds",
+				Reason: "this node can leave the milliseconds out of the date; n8n's always writes them, as in 2026-02-01T09:30:00.000+07:00"})
+		}
+	}
 	issues = append(issues, dateZoneToN8N(node, operation, parameters)...)
 	options, _ := parameters["options"].(map[string]any)
 	if options == nil {
 		options = map[string]any{}
 	}
-	if operation == "getTimeBetweenDates" && node.Parameters["difference"] == nodes.DateDifferenceISO {
-		options["isoString"] = true
-	}
-	if include, set := node.Parameters["includeInputFields"]; node.Type != DateTimeToolNodeType && include != false {
+	if include, set := node.Parameters["includeInputFields"]; node.Type != nodes.DateTimeToolNodeType && include != false {
 		// n8n's node drops the item's fields unless it is told to keep them.
 		options["includeInputFields"] = true
 		if set {
 			options["includeInputFields"] = toN8NValue(include)
 		}
+	}
+	if iso := node.Parameters["isoString"]; iso == true || expression.IsExpression(iso) {
+		options["isoString"] = toN8NValue(iso)
 	}
 	if len(options) > 0 {
 		parameters["options"] = options

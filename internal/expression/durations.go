@@ -156,6 +156,15 @@ func (length *duration) String() string {
 	return text.String()
 }
 
+// DurationText is what Difference gives as ISO 8601 writes it: P1DT2H.
+func DurationText(between map[string]any) string {
+	length := &duration{map[string]float64{}}
+	for name, amount := range between {
+		length.units[durationUnit(name)], _ = amount.(float64)
+	}
+	return length.String()
+}
+
 // object is the units by their names, as toObject() has them.
 func (length *duration) object() map[string]any {
 	object := make(map[string]any, len(length.units))

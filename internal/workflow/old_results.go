@@ -5,12 +5,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // OldResultsSetting, in the settings of a workflow, writes a null inside a text as the
 // word null, and has a step that goes on after an error read each item as if it came
-// alone, with $itemIndex 0. In the settings of a node it makes the node give the results that it gave up to version
-// 0.1.0, where its node type gives others now.
+// alone, with $itemIndex 0. In the settings of a node it makes the node give the
+// results that it gave up to version 0.1.0, where its node type gives others now.
 //
 // It is never offered: KeepOldResults puts it on the nodes of documents saved
 // before, and the Settings tab shows it there so that it can be switched off.
@@ -35,6 +36,7 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 			namesAPlace(parameters["assignments"])
 	},
 	"kilasflow.datastore":          always,
+	"kilasflow.datastoreTool":      always,
 	"kilasflow.dateTime":           always,
 	"kilasflow.redis":              always,
 	"kilasflow.readWriteFile":      always,
@@ -47,6 +49,8 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 	"kilasflow.switch":             comparesDates,
 	"kilasflow.modelSelector":      comparesDates,
 	"kilasflow.summarize":          always,
+	"kilasflow.jsCode":             readsAnotherStep,
+	"kilasflow.foreignCode":        readsAnotherStep,
 }
 
 func always(map[string]any) bool { return true }
@@ -107,6 +111,12 @@ func namesAPlace(assignments any) bool {
 		}
 	}
 	return false
+}
+
+// readsAnotherStep finds a script that may hand on items of an earlier step.
+func readsAnotherStep(parameters map[string]any) bool {
+	source, _ := parameters["jsCode"].(string)
+	return strings.Contains(source, "$(") || strings.Contains(source, "$items") || strings.Contains(source, "$node")
 }
 
 func mayHaveDot(names any) bool {
@@ -171,7 +181,7 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
 		about := changedNodes[node.Type]
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSwitch(node) {
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSetting(node) && !holdsOneError(node) {
 			continue
 		}
 		value, set := choose(node)
@@ -217,32 +227,87 @@ func readsPlace(value any) bool {
 	return false
 }
 
-// switches are the on/off parameters of the node types that took a text in one for
-// nothing set, and read "true" and "false" as what they say now.
-var switches = map[string][]string{
-	"kilasflow.set":      {"duplicateItem", "dotNotation", "ignoreConversionErrors", "includeBinary", "stripBinary"},
-	"kilasflow.httpTool": {"sendQuery", "sendHeaders", "sendBody", "fullResponse", "neverError"},
+// oneErrorForAll are the steps that answer a failure of their whole batch with one
+// item (engine.BatchFailure). On the error output it held the error alone, also where
+// the batch was one item.
+var oneErrorForAll = map[string]bool{
+	"kilasflow.jsCode": true, "kilasflow.executeCommand": true, "kilasflow.sendEvent": true,
+	"kilasflow.airtable": true, "kilasflow.googleSheets": true,
 }
 
-// holdsTextSwitch reports a node with something else than true or false in one of its
-// switches. Every other node of its type gives what it gave, and needs no setting.
-func holdsTextSwitch(node Node) bool {
-	options, _ := node.Parameters["options"].(map[string]any)
-	for _, key := range switches[node.Type] {
-		for _, value := range []any{node.Parameters[key], options[key]} {
-			if _, isSwitch := value.(bool); value != nil && !isSwitch {
-				return true
-			}
+// GivesOneErrorForAll reports such a step.
+func GivesOneErrorForAll(nodeType string) bool { return oneErrorForAll[nodeType] }
+
+func holdsOneError(node Node) bool {
+	mode, _ := node.Settings["onError"].(string)
+	return GivesOneErrorForAll(node.Type) && mode == OnErrorContinueBranch
+}
+
+// textReaders are, by node type and version, what finds a text in an on/off or a
+// number setting. Such a text counted as not set in most steps, and is read as the
+// value it says now.
+var textReaders = struct {
+	sync.RWMutex
+	byType map[string]map[TypeVersion]func(parameters map[string]any) bool
+}{byType: map[string]map[TypeVersion]func(map[string]any) bool{}}
+
+// NoteTextReader is called by the node registry for each definition it takes: what
+// reads a stored document for its old results has no catalogue.
+func NoteTextReader(nodeType string, version TypeVersion, holdsText func(parameters map[string]any) bool) {
+	textReaders.Lock()
+	defer textReaders.Unlock()
+	if textReaders.byType[nodeType] == nil {
+		textReaders.byType[nodeType] = map[TypeVersion]func(map[string]any) bool{}
+	}
+	textReaders.byType[nodeType][version] = holdsText
+}
+
+// holdsTextSetting reports a node with a text, or an expression that may come to one,
+// in an on/off or a number setting. Every other node gives what it gave.
+func holdsTextSetting(node Node) bool {
+	textReaders.RLock()
+	defer textReaders.RUnlock()
+	for _, holdsText := range textReaders.byType[node.Type] {
+		if holdsText(node.Parameters) {
+			return true
 		}
 	}
 	return false
 }
 
+// ReadTexts is the document as a run reads it: a text in an on/off or a number
+// setting is the value it says. A node that keeps its old results stays as it is,
+// and so does the caller's document.
+func ReadTexts(document Document, catalog Catalog) Document {
+	cloned := false
+	for index, node := range document.Nodes {
+		if len(node.Parameters) == 0 || KeepsOldResults(node.Settings) {
+			continue
+		}
+		definition, found := catalog.Lookup(node.Type, node.TypeVersion)
+		if !found || definition.ReadTexts == nil {
+			continue
+		}
+		parameters, changed := definition.ReadTexts(node.Parameters)
+		if !changed {
+			continue
+		}
+		if !cloned {
+			document.Nodes, cloned = slices.Clone(document.Nodes), true
+		}
+		document.Nodes[index].Parameters = parameters
+	}
+	return document
+}
+
 // settleTexts sets the mark on the workflow, where it is about the expressions of
-// every node, so it is one setting for all: see OldResultsSetting.
+// every node, so it is one setting for all: see OldResultsSetting. It also says how the
+// filter of a trigger, which has no such setting, reads a date that is a number.
 func settleTexts(document *Document, value bool) {
 	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
-		!slices.ContainsFunc(document.Nodes, func(node Node) bool { return hasMixedTemplate(node.Parameters) }) &&
+		!slices.ContainsFunc(document.Nodes, func(node Node) bool {
+			return hasMixedTemplate(node.Parameters) || comparesDates(map[string]any{"": node.Parameters["triggerFilter"]})
+		}) &&
 			// The expression can be that of a memory or a tool of the node.
 			(!slices.ContainsFunc(document.Nodes, goesOnAfterErrors) ||
 				!slices.ContainsFunc(document.Nodes, func(node Node) bool { return readsPlace(node.Parameters) })) {

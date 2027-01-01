@@ -1,5 +1,7 @@
 import type { Condition, PropertyDefinition, PropertyOption, Visibility } from '#lib/api/generated/models/index.js';
 
+import { settled } from './texts';
+
 /**
  * Whether a property is shown, by exactly the rule the server evaluates.
  *
@@ -41,6 +43,9 @@ export function visible(
  * visibility rule has to be evaluated against that. Without it, a rule reading
  * `mode` on a node whose `mode` was never written sees nothing and hides a
  * field the user is looking at.
+ *
+ * A switch or a number that was written as text counts as what it says, as it does in
+ * a run.
  */
 export function withDefaults(
 	properties: PropertyDefinition[],
@@ -48,6 +53,7 @@ export function withDefaults(
 ): Record<string, unknown> {
 	const filled: Record<string, unknown> = { ...parameters };
 	for (const property of properties) {
+		if (property.key in filled) filled[property.key] = settled(property, filled[property.key], properties);
 		if (property.default === undefined || property.default === null) continue;
 		if (!(property.key in filled)) filled[property.key] = property.default;
 	}

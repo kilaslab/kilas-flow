@@ -67,7 +67,8 @@ constructs: async generators, `for await`, `import`/`export`, the regex flags
 `prepareBinaryData`, and `require()` of a module
 outside lodash, luxon, crypto, util, buffer and url;
 `$secrets` and `$evaluateExpression` fail by name when reached. Binary crosses as
-metadata, whose bytes `getBinaryDataBuffer` reads, and the time limit counts the
+metadata, also on items of an earlier node (`$('Name').first().binary`), and can be
+returned; `getBinaryDataBuffer` reads the bytes of the input's files. The time limit counts the
 code's own running time (docs: guides/code-javascript).
 
 **Python** becomes `kilasflow.foreignCode`, a distinct type from the generic

@@ -464,6 +464,7 @@ sample.node.itemMatching function
 sample.node.last function
 sample.node.params null
 sample.nodeItem object
+sample.nodeItem.binary get
 sample.nodeItem.isExecuted boolean
 sample.nodeItem.json object
 sample.nodeItem.json.from string

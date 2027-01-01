@@ -148,7 +148,7 @@ func datastoreNode() node.Definition {
 					MatchesLoosely:  true,
 					ValuesLabel:     "Values to send",
 				},
-				Description: "What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column.",
+				Description: "What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. A date without an offset is one of the workflow's time zone.",
 				VisibleWhen: datastoreShownFor(DatastoreOperationInsert, DatastoreOperationUpdate, DatastoreOperationUpsert),
 			},
 			{
@@ -212,7 +212,7 @@ func datastoreNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: settingsSince020("An Increment by the text 1.500 adds 1.5."),
+		SharedSettings: settingsSince020("An Increment by the text 1.500 adds 1.5, and a date without an offset, such as 2026-02-01, is read in UTC and not in the workflow's time zone."),
 		ExecutorID:     DatastoreExecutorID,
 		Validate:       validateDatastoreConfiguration,
 		PortsFor:       datastorePortsFor,
@@ -671,6 +671,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	out := make([]workflow.Item, 0, len(items))
 	second := make([]workflow.Item, 0)
 	branched := false
+	zone := datastoreZone(workflow.KeepsOldResults(ir.Settings), request)
 	unsaved := &unsavedFields{}
 	defer func() { unsaved.warn(ir, request) }()
 	failed := func(index int, cause error) workflow.Item {
@@ -693,7 +694,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 			out = append(out, failed(index, err))
 			continue
 		}
-		produced, other, isBranch, err := executor.runOne(ctx, ir, tenant, parameters, item, index, unsaved)
+		produced, other, isBranch, err := executor.runOne(ctx, ir, tenant, parameters, item, index, zone, unsaved)
 		if err != nil {
 			if !continueOnFail {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
@@ -736,7 +737,7 @@ func datastoreContinueOnFail(settings map[string]any) bool {
 
 // runOne runs the operation for one item. Branch operations return their two
 // ports; every other operation returns its items on the first.
-func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNode, tenant string, parameters map[string]any, item workflow.Item, index int, unsaved *unsavedFields) ([]workflow.Item, []workflow.Item, bool, error) {
+func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNode, tenant string, parameters map[string]any, item workflow.Item, index int, zone *time.Location, unsaved *unsavedFields) ([]workflow.Item, []workflow.Item, bool, error) {
 	resource := textValue(parameters["resource"], datastoreResourceRow)
 	operation := textValue(parameters["operation"], DatastoreOperationInsert)
 	lineage := workflow.MadeFrom(ir.ID, item, index)
@@ -753,7 +754,7 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 		return produced, nil, false, err
 	case datastoreResourceRow:
 		if operation == DatastoreOperationIfExists || operation == DatastoreOperationIfNotExists {
-			return executor.runBranch(ctx, tenant, operation, parameters, item, lineage, emit)
+			return executor.runBranch(ctx, tenant, operation, parameters, item, zone, lineage, emit)
 		}
 		if operation != DatastoreOperationGet {
 			authored := ir.Parameters
@@ -777,7 +778,7 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 				}
 			}
 		}
-		produced, err := executor.runRow(ctx, tenant, operation, ir, parameters, item, emit, unsaved)
+		produced, err := executor.runRow(ctx, tenant, operation, ir, parameters, item, zone, emit, unsaved)
 		return produced, nil, false, err
 	default:
 		return nil, nil, false, fmt.Errorf("resource %q is not supported", resource)
@@ -900,14 +901,14 @@ func (executor *DatastoreExecutor) runTable(ctx context.Context, tenant, operati
 
 // runRow runs the row operations that produce one port: insert, get, update,
 // upsert and delete.
-func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, ir workflow.IRNode, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
+func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, ir workflow.IRNode, parameters map[string]any, item workflow.Item, zone *time.Location, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
 	id, err := executor.datastoreID(ctx, tenant, parameters)
 	if err != nil {
 		return nil, err
 	}
 	switch operation {
 	case DatastoreOperationInsert:
-		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, unsaved)
+		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, zone, unsaved)
 		if err != nil {
 			return nil, err
 		}
@@ -917,7 +918,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit([]datastore.Row{row}), nil
 	case DatastoreOperationGet:
-		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters, zone)
 		if err != nil {
 			return nil, err
 		}
@@ -951,14 +952,14 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(page.Rows), nil
 	case DatastoreOperationUpdate:
-		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters, zone)
 		if err != nil {
 			return nil, err
 		}
 		if err := refuseEmptyNodeFilter(filter); err != nil {
 			return nil, err
 		}
-		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, unsaved)
+		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, zone, unsaved)
 		if err != nil {
 			return nil, err
 		}
@@ -968,14 +969,14 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(result.Rows), nil
 	case DatastoreOperationUpsert:
-		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters, zone)
 		if err != nil {
 			return nil, err
 		}
 		if err := refuseEmptyNodeFilter(filter); err != nil {
 			return nil, err
 		}
-		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, unsaved)
+		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, zone, unsaved)
 		if err != nil {
 			return nil, err
 		}
@@ -985,7 +986,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(result.Rows), nil
 	case DatastoreOperationIncrement:
-		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters, zone)
 		if err != nil {
 			return nil, err
 		}
@@ -1010,7 +1011,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		}
 		return emit(result.Rows), nil
 	case DatastoreOperationDelete:
-		filter, err := executor.itemFilter(ctx, tenant, id, parameters)
+		filter, err := executor.itemFilter(ctx, tenant, id, parameters, zone)
 		if err != nil {
 			return nil, err
 		}
@@ -1034,12 +1035,12 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 // If Exists produces the rows that matched; If Not Exists has no rows to
 // produce, so the item it tested passes on the first port when the table holds
 // no match — the fork is otherwise a first port that can never carry anything.
-func (executor *DatastoreExecutor) runBranch(ctx context.Context, tenant, operation string, parameters map[string]any, item workflow.Item, lineage *workflow.PairedItem, emit func([]datastore.Row) []workflow.Item) ([]workflow.Item, []workflow.Item, bool, error) {
+func (executor *DatastoreExecutor) runBranch(ctx context.Context, tenant, operation string, parameters map[string]any, item workflow.Item, zone *time.Location, lineage *workflow.PairedItem, emit func([]datastore.Row) []workflow.Item) ([]workflow.Item, []workflow.Item, bool, error) {
 	id, err := executor.datastoreID(ctx, tenant, parameters)
 	if err != nil {
 		return nil, nil, false, err
 	}
-	filter, err := executor.itemFilter(ctx, tenant, id, parameters)
+	filter, err := executor.itemFilter(ctx, tenant, id, parameters, zone)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -1089,7 +1090,7 @@ func (executor *DatastoreExecutor) datastoreID(ctx context.Context, tenant strin
 // item. Automatic mapping takes the intersection of the item's keys and the
 // live schema — never the schema alone, which would blank untouched columns
 // with explicit nulls — and manual mapping takes the mapped values as set.
-func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, id, operation string, parameters map[string]any, item workflow.Item, unsaved *unsavedFields) (map[string]any, error) {
+func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, id, operation string, parameters map[string]any, item workflow.Item, zone *time.Location, unsaved *unsavedFields) (map[string]any, error) {
 	schema, columns, err := executor.datastoreSchema(ctx, tenant, id)
 	if err != nil {
 		return nil, err
@@ -1127,7 +1128,7 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 		// What the hosted form stamps on every answer is not an answer: naming it
 		// would put a warning on each lead that was saved whole.
 		unsaved.add(slices.DeleteFunc(dropped, func(name string) bool { return name == "submittedAt" || name == "formMode" }))
-		fitColumns(columns, values)
+		fitColumns(columns, values, zone)
 		return asTimes(values), nil
 	}
 	values := make(map[string]any, len(mapping.Values))
@@ -1138,7 +1139,7 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 			values[column] = value
 		}
 	}
-	fitColumns(columns, values)
+	fitColumns(columns, values, zone)
 	return asTimes(values), nil
 }
 
@@ -1450,6 +1451,7 @@ func datastoreToolNode() node.Definition {
 	// The branch operations' second output belongs to the step node: a tool
 	// emits one descriptor on one port, never a fork.
 	definition.PortsFor = nil
+	definition.SharedSettings = settingsSince020("A date without an offset, such as 2026-02-01, is read in UTC and not in the workflow's time zone.")
 	definition.Parameters = datastoreToolParameters(definition.Parameters)
 	definition.Validate = validateDatastoreToolConfiguration
 	return definition
@@ -1953,6 +1955,7 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 		"columns":       columns,
 		"operation":     DatastoreToolOperation(ir.Parameters),
 		"parameters":    parameters,
+		oldDatesKey:     workflow.KeepsOldResults(ir.Settings),
 	}}}}}, nil
 }
 
@@ -2050,6 +2053,8 @@ type datastoreTool struct {
 	// substitutes the model's $fromAI arguments into. Never written to.
 	parameters map[string]any
 	request    engine.Request
+	// oldDates reads a date without an offset in UTC, as a tool from before 0.2.0 does.
+	oldDates bool
 	// item is the agent's input item this call answers (bindToolsToItem).
 	item workflow.Item
 }
@@ -2426,6 +2431,9 @@ func (tool *datastoreTool) Invoke(ctx context.Context, arguments json.RawMessage
 	if err != nil {
 		return "", err
 	}
+	if zone := datastoreZone(tool.oldDates, tool.request); filter != nil && zone != nil {
+		*filter = fitFilter(tool.dateColumns(), *filter, zone)
+	}
 	limit := args.Limit
 	if limit <= 0 {
 		limit = datastoreToolDefaultLimit
@@ -2558,7 +2566,8 @@ func (tool *datastoreTool) invokeWrite(ctx context.Context, arguments json.RawMe
 	parameters["dataTableId"] = property.WriteLocator(property.Locator{Mode: "id", Value: tool.datastoreID})
 	node := workflow.IRNode{
 		ID: tool.agentNode + ":" + tool.name, Name: tool.nodeName,
-		Type: DatastoreNodeType, TypeVersion: DatastoreVersion, Parameters: parameters,
+		Settings: map[string]any{workflow.OldResultsSetting: tool.oldDates},
+		Type:     DatastoreNodeType, TypeVersion: DatastoreVersion, Parameters: parameters,
 		Definition: workflow.NodeDefinition{
 			Type: DatastoreNodeType, Version: DatastoreVersion,
 			Outputs: mainOutput(), ExecutorID: DatastoreExecutorID,
@@ -2631,6 +2640,10 @@ func (tool *datastoreTool) columnSummary() string {
 	for _, column := range tool.columns {
 		detail := column.Type
 		switch column.Type {
+		case "date":
+			if zone := datastoreZone(tool.oldDates, tool.request); zone != nil {
+				detail = "date, in ISO 8601; without an offset it is in the time zone " + zone.String()
+			}
 		case "decimal":
 			detail = "decimal, as text such as \"12.50\""
 		case "dateOnly":
@@ -2654,6 +2667,17 @@ func (tool *datastoreTool) columnSummary() string {
 		parts = append(parts, column.Name+" ("+detail+")")
 	}
 	return strings.Join(parts, ", ")
+}
+
+// dateColumns are the frozen columns that hold a date.
+func (tool *datastoreTool) dateColumns() []datastore.ColumnDef {
+	var columns []datastore.ColumnDef
+	for _, column := range tool.columns {
+		if column.Type == string(datastore.ColumnDate) {
+			columns = append(columns, datastore.ColumnDef{Name: column.Name, Type: datastore.ColumnDate})
+		}
+	}
+	return columns
 }
 
 // sortableNames lists the frozen columns a sort may name: every one but a

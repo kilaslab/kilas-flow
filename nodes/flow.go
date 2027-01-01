@@ -539,7 +539,11 @@ const (
 	MergeChooseBranch = "chooseBranch"
 	MergeCombineAll   = "combineAll"
 	MergeByFields     = "combineByFields"
-	MergeByPosition   = "combineByPosition"
+	// The values of the Merge node's "Multiple matches".
+	MergeAllMatches = "all"
+	MergeFirstMatch = "first"
+	MergeLastMatch  = "last"
+	MergeByPosition = "combineByPosition"
 )
 
 func validateMergeMode(n workflow.Node) error {
@@ -567,8 +571,10 @@ func validateMergeMode(n workflow.Node) error {
 		}
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields {
-		if err := refuseMarker("Fields to match", n.Parameters["fieldsToMatch"]); err != nil {
-			return err
+		for _, field := range []struct{ label, key string }{{"Fields to match", "fieldsToMatch"}, {"Fields in Input 2", "fieldsInInput2"}} {
+			if err := refuseMarker(field.label, n.Parameters[field.key]); err != nil {
+				return err
+			}
 		}
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields && strings.TrimSpace(textOf(n.Parameters["fieldsToMatch"])) == "" {

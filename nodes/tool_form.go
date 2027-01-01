@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -201,6 +202,10 @@ func toolFormDefinition(base node.Definition, form toolForm) node.Definition {
 	definition.Webhook = nil
 	definition.LifecycleID = ""
 	definition.Validate = validateToolForm(form, base.Validate)
+	// The Date & Time tool answers with its result alone.
+	definition.Parameters = slices.DeleteFunc(definition.Parameters, func(parameter node.PropertyDefinition) bool {
+		return parameter.Key == dateKeepsInputKey
+	})
 	return definition
 }
 

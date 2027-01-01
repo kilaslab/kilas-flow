@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kilaslab/kilas-flow/internal/jsmath"
 )
 
 // This file is the back half of the evaluator: it gives the syntax tree
@@ -957,7 +959,7 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		}
 		equal := looselyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "=="), nil
-	case "-", "*", "/", "%":
+	case "-", "*", "/", "%", "**":
 		if err := e.scanNumbers(left, right); err != nil {
 			return nil, err
 		}
@@ -1117,6 +1119,8 @@ func arithmetic(operator string, left, right any) float64 {
 		return leftNumber * rightNumber
 	case "/":
 		return leftNumber / rightNumber
+	case "**":
+		return jsmath.Pow(leftNumber, rightNumber)
 	default:
 		return math.Mod(leftNumber, rightNumber)
 	}

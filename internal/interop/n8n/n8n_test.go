@@ -1878,7 +1878,7 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Odd","type":"n8n-nodes-base.someUnmappedThing","typeVersion":1,"position":[220,0],"parameters":{}},
 	    {"id":"c","name":"Cron","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[440,0],
-	     "parameters":{"rule":{"interval":[{"field":"months","monthsInterval":5,"triggerAtHour":9}]}}}
+	     "parameters":{"rule":{"interval":[{"field":"months","monthsInterval":6,"triggerAtHour":9}]}}}
 	  ],
 	  "connections": {"Manual": {"main": [[{"node":"Odd","type":"main","index":0}]]}}
 	}`
@@ -1898,7 +1898,7 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	if counts[n8n.SeverityDropped] == 0 {
 		t.Errorf("no dropped issue for pinData: %#v", result.Unsupported)
 	}
-	// Every 5 months is counted from January here and from activation in n8n, so
+	// Every 6 months is counted from January here and from activation in n8n, so
 	// the difference is stated. An interval the two count alike — every 30
 	// seconds, every other Monday — is carried exactly and says nothing, which is
 	// why this fixture uses one that is not.
@@ -2558,7 +2558,7 @@ func TestMergeModesSurviveImport(t *testing.T) {
 	for key, want := range map[string]any{
 		// The way to combine is the node's mode here, which its form goes by.
 		"mode": "combineByFields", "combineBy": nil,
-		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything", "matchesFirst": true,
+		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything", "matchesFirst": nil,
 	} {
 		if merged.Parameters[key] != want {
 			t.Errorf("%s = %#v, want %#v", key, merged.Parameters[key], want)

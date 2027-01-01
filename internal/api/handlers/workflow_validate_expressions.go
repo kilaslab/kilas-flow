@@ -136,6 +136,31 @@ func textExpressionWarnings(document workflow.Document, catalog workflow.Catalog
 	return warnings
 }
 
+// unreadTextWarnings names each text in an on/off or a number setting that is no such
+// value: the step runs as if nobody had set it. The text is not repeated.
+func unreadTextWarnings(document workflow.Document, catalog workflow.Catalog) []ValidationWarning {
+	var warnings []ValidationWarning
+	for index, candidate := range document.Nodes {
+		definition, found := catalog.Lookup(candidate.Type, candidate.TypeVersion)
+		if candidate.Disabled || !found || definition.UnreadTexts == nil {
+			continue
+		}
+		for _, unread := range definition.UnreadTexts(candidate.Parameters) {
+			parameter := expression.PathString(unread.Path)
+			if definition.ParameterLabel != nil {
+				if named := definition.ParameterLabel(candidate.Parameters, candidate.TypeVersion, unread.Path); named != "" {
+					parameter = named
+				}
+			}
+			warnings = append(warnings, ValidationWarning{
+				NodeID: candidate.ID, Field: parameterPointer(index, unread.Path),
+				Reason: fmt.Sprintf("node %q: parameter %q takes %s and holds another text, so it may count as not set", candidate.Name, parameter, unread.Takes),
+			})
+		}
+	}
+	return warnings
+}
+
 // parameterPointer is the JSON pointer to a place in node index's parameters.
 func parameterPointer(index int, path []any) string {
 	var builder strings.Builder

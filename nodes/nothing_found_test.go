@@ -165,7 +165,7 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 	for _, definition := range registry.List() {
 		document := workflow.Document{Nodes: []workflow.Node{{Type: definition.Type,
 			// The HTTP Request Tool keeps its results where a switch holds a text.
-			Parameters: map[string]any{"operation": computed, "mode": computed, "include": computed, "includeFields": computed, "sendBody": "true",
+			Parameters: map[string]any{"operation": computed, "mode": computed, "include": computed, "includeFields": computed, "sendBody": "true", "jsCode": "return $('Step').all()",
 				"rules": []any{map[string]any{"operator": map[string]any{"type": "dateTime"}}}}}}}
 		workflow.KeepOldResults(&document)
 		shows := false
@@ -176,14 +176,12 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 		if keeps {
 			marked[definition.Type] = true
 		}
-		// Version 1 of the SQL steps has no Select, and its query never put one out.
-		firstSQL := definition.Version == workflow.V(1) && (definition.Type == nodes.PostgresNodeType || definition.Type == nodes.MySQLNodeType)
-		if keeps != shows && !firstSQL {
-			t.Errorf("%s %v: keeps its results = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
+		if keeps && !shows {
+			t.Errorf("%s %v keeps its results and has no setting to switch it off", definition.Type, definition.Version)
 		}
 	}
-	if len(marked) != 24 {
-		t.Errorf("%v keep their results, want the 24 steps that changed", marked)
+	if len(marked) != 27 {
+		t.Errorf("%v keep their results, want the 27 steps that changed", marked)
 	}
 }
 

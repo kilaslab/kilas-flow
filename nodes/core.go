@@ -2,6 +2,7 @@
 package nodes
 
 import (
+	"errors"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -442,8 +443,9 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
-				Key: "secondFieldsToMatch", Label: "Fields of input 2", Kind: node.PropertyString,
-				Description: "What input 2 calls those fields, in the same order, when it has other names for them. Empty, the names are the same.",
+				Key: "fieldsInInput2", Label: "Fields in Input 2", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
+				Description: "What Input 2 calls these fields, in the same order, such as user_id where Input 1 has id. Left empty, they have the same names.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
@@ -476,23 +478,24 @@ func mergeNode() node.Definition {
 				},
 			},
 			{
-				Key: "markSource", Label: "Say where an item is from", Kind: node.PropertyBoolean, Default: false,
+				Key: "markSource", Label: "Say where an item is from", Kind: node.PropertyBoolean, Default: true,
 				Description: "Add a field _source to each item, with input1 or input2 in it.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "mode", Equals: MergeByFields}, {Key: "joinMode", Equals: "keepNonMatches"}, {Key: "outputDataFrom", Equals: "both"},
 				},
 			},
 			{
-				Key: "multipleMatches", Label: "When there are several matches", Kind: node.PropertyOptions, Default: MergeMatchesAll,
+				Key: "multipleMatches", Label: "Multiple matches", Kind: node.PropertyOptions, Default: MergeAllMatches,
 				Options: []node.PropertyOption{
-					{Label: "An item for each match", Value: MergeMatchesAll},
-					{Label: "Take the first one", Value: MergeMatchesFirst},
-					{Label: "Take the last one", Value: MergeMatchesLast},
+					{Label: "Include all matches", Value: MergeAllMatches},
+					{Label: "Include first match only", Value: MergeFirstMatch},
+					{Label: "Include last match only", Value: MergeLastMatch},
 				},
+				Description: "What an item of Input 1 gives that has several matches: an item for each, or one with the first or the last.",
 				VisibleWhen: paired,
 			},
 			{
-				Key: "matchesFirst", Label: "Matches first", Kind: node.PropertyBoolean, Default: false,
+				Key: "matchesFirst", Label: "Matches first", Kind: node.PropertyBoolean, Default: true,
 				Description: "Give the combined items first, in the order of input 1, and the items without a match after them. Off, each item stays in its place.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "mode", Equals: MergeByFields},
@@ -531,10 +534,13 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings:    settingsSince020("Where two items have an object of the same name, the later one replaces it."),
-		ExecutorID:        "core.merge",
-		Validate:          validateMergeConfiguration,
-		ValidateNew:       validateMergeNames,
+		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source."),
+		ExecutorID:     "core.merge",
+		Validate:       validateMergeConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			return errors.Join(takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields)(n),
+				takesNames("Fields in Input 2", "fieldsInInput2", "mode", MergeByFields)(n))
+		},
 		PortsFor:          mergePorts,
 		RequiredInputsFor: mergeRequiredInputs,
 	}
@@ -573,11 +579,7 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 // 0.2.0. before says what they were. The last setting shows only on a node that
 // has it: see workflow.OldResultsSetting.
 func settingsSince020(before string) []node.PropertyDefinition {
-	return append(sharedSettings(), node.PropertyDefinition{
-		Key: workflow.OldResultsSetting, Label: "Results as before 0.2.0", Kind: node.PropertyBoolean, Default: false,
-		Description: "This step was saved before 0.2.0 and goes on as it did then. " + before + " Switch it off for the results of a new step.",
-		VisibleWhen: []node.VisibilityCondition{{Key: workflow.OldResultsSetting, Equals: true}},
-	})
+	return append(sharedSettings(), node.OldResults(before))
 }
 
 // nothingFound is what a search puts out without a result: nothing, which ends

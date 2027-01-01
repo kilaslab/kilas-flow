@@ -14,13 +14,6 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// Which match an item takes when it has several.
-const (
-	MergeMatchesAll   = "all"
-	MergeMatchesFirst = "first"
-	MergeMatchesLast  = "last"
-)
-
 // Whose value stays when two inputs have a field of the same name.
 const (
 	MergeClashUsual  = "usual"
@@ -29,10 +22,7 @@ const (
 	MergeClashSuffix = "suffix"
 )
 
-var (
-	errFieldsToMatch = errors.New(`"Fields of input 2" needs one name for each of the fields to match`)
-	errSuffixInputs  = errors.New("keeping both values by the number of the input takes two inputs when items are matched by fields; use one Merge for each pair of inputs")
-)
+var errSuffixInputs = errors.New("keeping both values by the number of the input takes two inputs when items are matched by fields; use one Merge for each pair of inputs")
 
 // mergeRules is how a Merge chooses its pairs, and what an item made of several
 // holds.
@@ -51,11 +41,15 @@ func mergeRulesOf(parameters map[string]any, old bool) mergeRules {
 	rules := mergeRules{
 		joinMode: textOf(parameters["joinMode"]), from: textOf(parameters["outputDataFrom"]),
 		matches: textOf(parameters["multipleMatches"]), loose: parameters["fuzzyCompare"] == true,
-		clash: textOf(parameters["clash"]), nested: !old, skipEmpty: parameters["skipEmpty"] == true,
-		matchesFirst: parameters["matchesFirst"] == true, markSource: parameters["markSource"] == true,
+		clash: textOf(parameters["clash"]), skipEmpty: parameters["skipEmpty"] == true,
 	}
-	if nested, chosen := parameters["mergeNested"].(bool); chosen {
-		rules.nested = nested
+	for key, rule := range map[string]*bool{"mergeNested": &rules.nested, "matchesFirst": &rules.matchesFirst, "markSource": &rules.markSource} {
+		// A step from before 0.2.0 does none of them unless it is asked to.
+		if chosen, isSet := parameters[key].(bool); isSet {
+			*rule = chosen
+		} else {
+			*rule = !old
+		}
 	}
 	if rules.clash == MergeClashUsual {
 		rules.clash = ""
@@ -63,20 +57,10 @@ func mergeRulesOf(parameters map[string]any, old bool) mergeRules {
 	return rules
 }
 
-// validateMergeNames refuses an expression in place of a field's name.
-func validateMergeNames(n workflow.Node) error {
-	for label, key := range map[string]string{"Fields to match": "fieldsToMatch", "Fields of input 2": "secondFieldsToMatch"} {
-		if err := takesNames(label, key, "mode", MergeByFields)(n); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // validateMergeRules checks the choices that are written out.
 func validateMergeRules(n workflow.Node) error {
 	for key, choices := range map[string][]string{
-		"multipleMatches": {"", MergeMatchesAll, MergeMatchesFirst, MergeMatchesLast},
+		"multipleMatches": {"", MergeAllMatches, MergeFirstMatch, MergeLastMatch},
 		"clash":           {"", MergeClashUsual, MergeClashFirst, MergeClashLast, MergeClashSuffix},
 	} {
 		if choice := textOf(n.Parameters[key]); !slices.Contains(choices, choice) {
@@ -157,9 +141,9 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 			return nil, fmt.Errorf("node %q: combining by fields needs at least one field to match on", ir.Name)
 		}
 		second := fields
-		if names := textOf(ir.Parameters["secondFieldsToMatch"]); strings.TrimSpace(names) != "" && len(streams) > 1 {
-			if second = fieldNames(names, streams[1:]...); len(second) != len(fields) {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, errFieldsToMatch)
+		if others := textOf(ir.Parameters["fieldsInInput2"]); strings.TrimSpace(others) != "" && len(streams) > 1 {
+			if second = fieldNames(others, streams[1]); len(second) != len(fields) {
+				return nil, fmt.Errorf("node %q: %q has %d names and %q has %d; each name needs its counterpart", ir.Name, "Fields in Input 2", len(second), "Fields to match", len(fields))
 			}
 		}
 		if rules.clash == MergeClashSuffix && len(streams) > 2 {
@@ -293,7 +277,7 @@ func (rules mergeRules) byFields(ctx context.Context, streams [][]workflow.Item,
 		if next >= len(streams) {
 			return left.items, nil
 		}
-		left.input, right = 0, mergeSide{items: streams[next], fields: second, input: next + 1}
+		left.input, right = 0, mergeSide{items: streams[next], fields: fields, input: next + 1}
 		if rules.joinMode == "enrichInput2" {
 			rules.joinMode = "enrichInput1"
 		}
@@ -384,9 +368,9 @@ func (rules mergeRules) joinOnFields(ctx context.Context, left, right mergeSide)
 			continue
 		}
 		switch rules.matches {
-		case MergeMatchesFirst:
+		case MergeFirstMatch:
 			partners = partners[:1]
-		case MergeMatchesLast:
+		case MergeLastMatch:
 			partners = partners[len(partners)-1:]
 		}
 		for _, position := range partners {

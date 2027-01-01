@@ -161,8 +161,7 @@ trigger.
 - Version 1's *Merge By Index* with a left join is `lossy`.
 
 Not in the report: objects that both items have are merged, as in n8n, and a list of the
-later item replaces the other. When a Merge also keeps the items without a match, those of
-input 1 stay in their place between the matched ones.
+later item replaces the other.
 
 ### Split Out
 

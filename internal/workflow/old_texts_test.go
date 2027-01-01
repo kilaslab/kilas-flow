@@ -102,3 +102,17 @@ func TestAWorkflowFromBeforeKeepsItsNullsInTexts(t *testing.T) {
 		}
 	}
 }
+
+// A trigger has no setting of its own for what a number is in a date condition.
+func TestATriggersDateFilterFromBeforeKeepsItsReading(t *testing.T) {
+	t.Parallel()
+	for kind, want := range map[string]bool{"dateTime": true, "string": false} {
+		old := workflow.Document{Nodes: []workflow.Node{{ID: "hook", Type: "kilasflow.webhook", Parameters: map[string]any{
+			"triggerFilter": map[string]any{"conditions": []any{map[string]any{"operator": map[string]any{"type": kind, "operation": "after"}}}},
+		}}}}
+		workflow.KeepOldResults(&old)
+		if got := workflow.KeepsOldResults(old.Settings); got != want {
+			t.Errorf("a filter on a %s keeps its reading = %v, want %v", kind, got, want)
+		}
+	}
+}

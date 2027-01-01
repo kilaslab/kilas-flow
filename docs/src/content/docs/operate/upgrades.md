@@ -346,6 +346,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A Schedule trigger set to every 2 weeks or more leaves the weeks between out.** It started
   every week. It counts from the last week it ran in. If an IF step after it skips every other week,
   take that step out.
+- [ ] **A Schedule trigger set to every 2 days or more counts from its last run.** It began again on the 1st of
+  each month, so it ran on the 31st and on the 1st. The same goes for hours that don't fit into a day,
+  such as 5, which began again at midnight, for minutes that don't fit into an hour, such as 45, which ran at
+  :00 and :45, and for months that don't fit into a year. For the old days, use
+  *Custom (cron)* with `0 9 */2 * *`.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
@@ -389,6 +394,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | --- | --- | --- |
   | Sort, by a text | Capital letters first: `Zoe`, `adam` | Ignores case: `adam`, `Zoe` |
   | Merge, where both items have an object of the same name | Input 2's object replaces the other | Their fields are merged, and input 2 wins where both have one |
+  | Merge, by fields, an item without a match | Keeps its place among the matches | Comes after them, until you switch *Matches first* off. With *Keep non-matches* it gets a field `_source` |
   | Sort, by a field that an item lacks, or that no item has | That item comes first. Nothing happens | That item comes last. The step stops |
   | Split Out, of an object | One item, the object | One item for each of its values |
   | Split Out, of a field that is `null` | No item | One item with the `null` |
@@ -401,9 +407,14 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A name such as `items[0].price` or `['No. HP']` is read** where a step asks for the name of a field,
   such as Aggregate, Sort and Remove Duplicates. Nothing was found there before.
 - [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
-- [ ] **A switch written as the text `"true"` or `"false"` counts** in a new Edit Fields step, HTTP
-  Request or HTTP Request Tool, as an agent or the API can write one. It was ignored. Steps in saved
-  workflows ignore it until you switch *Results as before 0.2.0* off.
+- [ ] **The error output keeps the first item's fields when a step fails as a whole**, as in n8n: Code in
+  *Run Once for All Items*, Execute Command, Airtable, Google Sheets and Send Event. The item held only
+  `error`. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
+- [ ] **A switch or a number written as text counts**, such as `"returnAll": "true"` or
+  `"limit": "2"`, as an agent or the API can write one, and so does an expression that comes to such
+  a text. Most steps ignored it without a word. New steps read it, and `workflow validate` warns of a
+  text that is neither. Steps in saved workflows go on as before, until you switch
+  *Results as before 0.2.0* off.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
@@ -484,6 +495,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   before. Set the step's Timezone to the workflow's.
 - [ ] **Date & Time adds fractions and compares by the calendar.** 1.5 hours is an hour and a half, no
   longer one hour. January 31 to February 28 is 1 month, no longer 0.
+- [ ] **New Date & Time steps give the time between two dates with its fraction**, as n8n does: 43.4375 days, no
+  longer 43. Two units share it, as in 1 day and 3 hours, where each had it whole (1 day, 27 hours).
+  Steps saved before go on with whole units while *Results as before 0.2.0* is on. An agent's Date & Time
+  Tool has no such setting and gives the fraction.
+- [ ] **New Date & Time steps write a date with its milliseconds**, `2026-02-01T00:30:00.000+07:00`, as an
+  expression and n8n do. They left them out. Look at a step after it that cuts the text or compares it, or
+  switch *Write milliseconds* off. Steps saved before go on without them.
 - [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
   `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
   February 29 is February 28.
@@ -527,7 +545,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
 - [ ] **New If, Filter, Switch and Model Selector steps read Unix seconds in a date condition**, such as Stripe's `1767225600`.
   A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
-  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* reads seconds in both.
+  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* goes by *Expressions as
+  before 0.2.0* in the workflow's settings.
 - [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
   `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
   *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
@@ -538,6 +557,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   body field whose expression finds nothing.** It put out the file alone, and it sent `null`, which some
   services take as "empty this field". A field that is `null` is still sent: `{{ $json.phone ?? null }}` always
   sends one. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
+- [ ] **A new Code (JavaScript) step gets the files of earlier steps**, as in `$('Download').first().binary`,
+  and passes them on when it returns such an item. They were missing. Steps in saved workflows that read
+  an earlier step go on without them, until you switch *Results as before 0.2.0* off in their **Settings**.
 - [ ] **A new PostgreSQL or MySQL step gives JSON and array columns as objects and lists**, so that
   `{{ $json.meta.name }}` works. They were text. Steps in saved workflows still give text, until you switch
   *Results as before 0.2.0* off in their **Settings**. In a new step, take out a `JSON.parse` around such a
@@ -570,6 +592,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
   "after `2026-02-01`" begins at midnight there. A stored time without a zone, such as a `timestamp`
   column, is still UTC.
+- [ ] **"is equal to" on text finds a date in another form.** `{{ $today }}` is equal to
+  `2026-02-01T00:00:00.000+07:00` and to the same moment in UTC. It never was, and "is not equal to" was
+  always true. Two texts are still compared letter by letter.
+- [ ] **New Data table steps and tools read a date without an offset in the workflow's time zone.**
+  `2026-02-01` was midnight in UTC, 07:00 in Jakarta. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. An import in the editor reads such a date in your
+  browser's time zone, and over the API in UTC, or in the zone given in `timezone`.
 - [ ] **A date in a text has no quotation marks around it**, in a text condition, an Edit Fields string,
   a query parameter and a CSV cell. "doesn't start with 2026" was always true. Remove a
   `.replace(/"/g, '')` made for that.
@@ -697,7 +726,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
-| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks, days, months, hours or minutes lie between two runs, for an interval that cron has no words for. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 
 On PostgreSQL nobody can write to a table while its index is built.

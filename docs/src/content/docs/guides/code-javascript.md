@@ -53,7 +53,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 
 | Name | What it is |
 | --- | --- |
-| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, but not the files of that node's items: bring a file to this step's input with a **Merge** by position. |
+| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, [files](#read-and-make-files) included. |
 | `$items('Name', output, run)` | n8n's older form. It reads output 0 unless you name another. |
 | `$prevNode` | `.name`, `.outputIndex` and `.runIndex` of the node that handed the item over. In the first mode it is that of the first item. |
 | `$jmespath(data, query)` | Picks data with a [JMESPath](/reference/expression-grammar/#jmespath) query, as in an expression. The answer is a copy: a change to it leaves the item as it was. |
@@ -95,6 +95,10 @@ An item's `binary` holds each file's `id`, `fileName`, `mimeType`, `fileExtensio
   of the node's input, as a `Buffer`.
 - `this.helpers.prepareBinaryData(buffer, fileName?, mimeType?)` stores a file and gives
   what you put in an item's `binary`.
+
+Items of an earlier step have their `binary` too: `$('Download').first().binary.data`. You
+can return it, which brings back a file that a step in between dropped. Its bytes can't be
+read there, only those of the step's own input.
 
 The next step gets a file only if your code returns it. An entry with base64 text in
 `data`, and optionally `fileName` and `mimeType`, also becomes a file.

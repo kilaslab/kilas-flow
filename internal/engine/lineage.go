@@ -65,6 +65,32 @@ func (state *runState) lineageView(graph preparedGraph) *lineageView {
 	return &lineageView{runs: state.runs, graph: graph, upstream: map[string]map[string]bool{}}
 }
 
+// FilesOf is the files of each item of a node that ran, in the order of its Items,
+// or nil when none has one.
+func (request Request) FilesOf(node expression.NodeItem) []map[string]workflow.BinaryRef {
+	if request.lineage == nil {
+		return nil
+	}
+	runs := request.lineage.runs[node.NodeID]
+	if node.RunIndex < 0 || node.RunIndex >= len(runs) {
+		return nil
+	}
+	var files []map[string]workflow.BinaryRef
+	at := 0
+	for _, port := range runs[node.RunIndex] {
+		for _, item := range port {
+			if len(item.Binary) > 0 && at < len(node.Items) {
+				if files == nil {
+					files = make([]map[string]workflow.BinaryRef, len(node.Items))
+				}
+				files[at] = item.Binary
+			}
+			at++
+		}
+	}
+	return files
+}
+
 // feeds reports whether items can reach nodeID from target along the graph's
 // item edges: whether target lies upstream of it. A lineage path that ends at
 // nodeID can only have hidden an item of target if it does.

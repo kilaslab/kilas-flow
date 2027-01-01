@@ -184,9 +184,9 @@ func matchString(condition Condition, options Options) (bool, error) {
 	case "notEmpty":
 		return left != "", nil
 	case "equals":
-		return left == right, nil
+		return left == right || sameMoment(condition.LeftValue, condition.RightValue), nil
 	case "notEquals":
-		return left != right, nil
+		return left != right && !sameMoment(condition.LeftValue, condition.RightValue), nil
 	case "contains":
 		return strings.Contains(left, right), nil
 	case "notContains":
@@ -746,6 +746,26 @@ func asString(value any, options Options, side string) (string, error) {
 		return "", fmt.Errorf("condition %s value cannot be read as text", side)
 	}
 	return string(encoded), nil
+}
+
+// sameMoment reports a date beside another one, or beside the text of one, that are the
+// same moment. Their texts may still differ: a date alone in a field is written without
+// the .000 that it has inside a longer text, and one from a data table is in UTC. Two
+// texts are compared as texts.
+func sameMoment(left, right any) bool {
+	at, isDate := expression.DateOf(left)
+	if !isDate {
+		left, right = right, left
+		if at, isDate = expression.DateOf(left); !isDate {
+			return false
+		}
+	}
+	other, isDate := expression.DateOf(right)
+	if text, isText := right.(string); isText {
+		read, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(text))
+		other, isDate = read, err == nil
+	}
+	return isDate && at.UnixMilli() == other.UnixMilli()
 }
 
 // writtenAsText is the text a date has as JSON. It becomes that text once the item

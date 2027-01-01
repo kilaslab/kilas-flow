@@ -45,9 +45,9 @@ func TestDateTimeRoundingAndComparisonUnitsRoundTrip(t *testing.T) {
 		"Down by default":      {"roundMode": "roundDown", "roundTo": "months"},
 		"Up":                   {"roundMode": "roundUp", "roundTo": "months"},
 		"Up a day":             {"roundMode": "roundUp", "roundTo": "days"},
-		"Between":              {"unit": "hours", "moreUnits": nil, "difference": "split"},
-		"Between by default":   {"unit": nil, "difference": "split"},
-		"Between in two units": {"unit": "days", "moreUnits": []any{"hours"}, "difference": "split"},
+		"Between":              {"unit": "hours"},
+		"Between by default":   {"unit": nil},
+		"Between in two units": {"unit": "days,hours"},
 	}
 	for name, want := range imported {
 		node := nodeByName(result.Document, name)
@@ -304,18 +304,17 @@ func TestDateTimeKeepsN8nsNamesAndDefaults(t *testing.T) {
 		want       map[string]any
 		blocking   string
 	}{
-		"now":                  {2, `{}`, map[string]any{"operation": "getCurrentDate", "outputField": "currentDate", "milliseconds": true}, ""},
-		"today":                {2, `{"includeTime":false}`, map[string]any{"operation": "roundDate", "date": map[string]any{"mode": "expression", "value": "{{ $now }}"}, "roundTo": "days", "roundMode": "roundDown", "outputField": "currentDate", "milliseconds": true}, ""},
+		"now":                  {2, `{}`, map[string]any{"operation": "getCurrentDate", "outputField": "currentDate"}, ""},
+		"today":                {2, `{"includeTime":false}`, map[string]any{"operation": "roundDate", "date": map[string]any{"mode": "expression", "value": "{{ $now }}"}, "roundTo": "days", "roundMode": "roundDown", "outputField": "currentDate"}, ""},
 		"extract":              {2, `{"operation":"extractDate","date":"x"}`, map[string]any{"part": "month", "outputField": "datePart"}, ""},
 		"round":                {2, `{"operation":"roundDate","date":"x"}`, map[string]any{"outputField": "roundedDate"}, ""},
 		"add nothing":          {2, `{"operation":"addToDate","magnitude":"x"}`, map[string]any{"duration": 0.0, "unit": "days"}, ""},
 		"quarters":             {2, `{"operation":"subtractFromDate","magnitude":"x","duration":2,"timeUnit":"quarters"}`, map[string]any{"duration": 6.0, "unit": "months"}, ""},
 		"version 1, quarters":  {1, `{"action":"calculate","value":"x","duration":1,"timeUnit":"quarters"}`, map[string]any{"duration": 3.0, "unit": "months"}, ""},
 		"quarters, computed":   {2, `{"operation":"addToDate","magnitude":"x","duration":"={{ $json.n }}","timeUnit":"quarters"}`, map[string]any{"unit": "months"}, "duration"},
-		"difference as text":   {2, `{"operation":"getTimeBetweenDates","startDate":"x","endDate":"y","options":{"isoString":true}}`, map[string]any{"outputField": "timeDifference", "difference": "iso"}, ""},
-		"the result alone":     {2, `{"operation":"formatDate","date":"x"}`, map[string]any{"includeInputFields": false}, ""},
-		"the fields too":       {2, `{"operation":"formatDate","date":"x","options":{"includeInputFields":true}}`, map[string]any{"includeInputFields": true}, ""},
-		"version 1, the same":  {1, `{"value":"x"}`, map[string]any{"includeInputFields": nil}, ""},
+		"difference as text":   {2, `{"operation":"getTimeBetweenDates","startDate":"x","endDate":"y","options":{"isoString":true}}`, map[string]any{"outputField": "timeDifference", "isoString": true, "includeInputFields": false}, ""},
+		"input fields kept":    {2, `{"operation":"extractDate","date":"x","options":{"includeInputFields":true}}`, map[string]any{"includeInputFields": true}, ""},
+		"version 1 keeps them": {1, `{"value":"x"}`, map[string]any{"includeInputFields": nil}, ""},
 		"version 1, no format": {1, `{"value":"x","custom":true}`, map[string]any{"format": "yyyy-MM-dd'T'HH:mm:ssZZ"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -387,12 +386,8 @@ func TestADateTimeImportWorksInTheWorkflowsZone(t *testing.T) {
 				options = map[string]any{"timezone": "Europe/Berlin"}
 			} else if written["operation"] == "formatDate" {
 				options = map[string]any{"timezone": true}
-				if test.version < 2 {
-					// The first version keeps the item's fields without being told.
-					options = map[string]any{"timezone": true, "includeInputFields": true}
-				}
 			}
-			if !reflect.DeepEqual(written["options"], options) || len(exported.Lossy) > 0 {
+			if !reflect.DeepEqual(withoutInputFields(written, test.version == 1), options) || len(exported.Lossy) > 0 {
 				t.Errorf("exported options %#v with %+v, want %#v and no line", written["options"], exported.Lossy, options)
 			}
 		})
@@ -478,13 +473,13 @@ func TestADateTimeExportSaysItsDefaultsAndItsZone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			test.parameters["includeInputFields"] = false
 			node := workflow.Node{ID: "a", Name: "Stamp", Type: "kilasflow.dateTime", TypeVersion: workflow.V(1), Parameters: test.parameters}
 			exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{node}, Settings: test.settings}, registry(t))
 			if err != nil {
 				t.Fatal(err)
 			}
 			got := exportedNode(t, exported.Document, "Stamp").Parameters
+			got["options"] = withoutInputFields(got, true)
 			for key, want := range test.want {
 				if !reflect.DeepEqual(got[key], want) {
 					t.Errorf("%s = %#v, want %#v", key, got[key], want)
@@ -496,4 +491,18 @@ func TestADateTimeExportSaysItsDefaultsAndItsZone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withoutInputFields is an exported step's options, where the setting that keeps the
+// item's own fields is set only if this node keeps them.
+func withoutInputFields(parameters map[string]any, kept bool) any {
+	options, _ := parameters["options"].(map[string]any)
+	if options["includeInputFields"] != (map[bool]any{true: true}[kept]) {
+		return "includeInputFields is wrong"
+	}
+	delete(options, "includeInputFields")
+	if len(options) == 0 {
+		return nil
+	}
+	return options
 }

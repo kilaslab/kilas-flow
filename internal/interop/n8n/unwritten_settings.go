@@ -185,14 +185,6 @@ func settingUnread(exported workflow.Node, field string) bool {
 		})
 	case SummarizeNodeType + " emptyGroups":
 		return text(field) == nodes.SummarizeEmptyApart
-	case "kilasflow.merge matchesFirst", "kilasflow.merge markSource":
-		// n8n's only way.
-		return true
-	case DateTimeNodeType + " milliseconds", DateTimeToolNodeType + " milliseconds":
-		// n8n always writes them.
-		return true
-	case DateTimeNodeType + " difference", DateTimeToolNodeType + " difference":
-		return text(field) == nodes.DateDifferenceSplit
 	case DateTimeToolNodeType + " includeInputFields":
 		// A tool answers with the result alone.
 		return true

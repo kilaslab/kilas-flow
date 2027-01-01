@@ -243,7 +243,7 @@ func isFormatLetter(char byte) bool {
 }
 
 func startOfDay(now time.Time) time.Time {
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return datetime.Midnight(now.Year(), now.Month(), now.Day(), now.Location())
 }
 
 // parseDate reads the value types a workflow hands to a date function: an ISO

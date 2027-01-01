@@ -20,13 +20,13 @@ description: "Combines several item streams."
 | Mode<br />`mode` | options, required, default `append`<br />One of `append`, `combineByFields`, `combineByPosition`, `combineAll` or `chooseBranch`. |
 | Number of inputs<br />`numberInputs` | number, default `2`<br />How many streams this node takes. Changing it changes the node's input ports. |
 | Fields to match<br />`fieldsToMatch` | string<br />Comma-separated field names that must be equal for two items to combine. |
-| Fields of input 2<br />`secondFieldsToMatch` | string<br />What input 2 calls those fields, in the same order, when it has other names for them. Empty, the names are the same. |
+| Fields in Input 2<br />`fieldsInInput2` | string<br />What Input 2 calls these fields, in the same order, such as user_id where Input 1 has id. Left empty, they have the same names. |
 | Compare loosely<br />`fuzzyCompare` | boolean, default `false`<br />Take the number 1 and the text "1" for the same, and true and "true". |
 | Output type<br />`joinMode` | options, default `keepMatches`<br />One of `keepMatches`, `keepEverything`, `enrichInput1`, `enrichInput2` or `keepNonMatches`. |
 | Output data from<br />`outputDataFrom` | options, default `both`<br />Whose items pass. With one input its items stay as they are: those with a match in the other, or those without. One of `both`, `input1` or `input2`. |
-| Say where an item is from<br />`markSource` | boolean, default `false`<br />Add a field \_source to each item, with input1 or input2 in it. |
-| When there are several matches<br />`multipleMatches` | options, default `all`<br />One of `all`, `first` or `last`. |
-| Matches first<br />`matchesFirst` | boolean, default `false`<br />Give the combined items first, in the order of input 1, and the items without a match after them. Off, each item stays in its place. |
+| Say where an item is from<br />`markSource` | boolean, default `true`<br />Add a field \_source to each item, with input1 or input2 in it. |
+| Multiple matches<br />`multipleMatches` | options, default `all`<br />What an item of Input 1 gives that has several matches: an item for each, or one with the first or the last. One of `all`, `first` or `last`. |
+| Matches first<br />`matchesFirst` | boolean, default `true`<br />Give the combined items first, in the order of input 1, and the items without a match after them. Off, each item stays in its place. |
 | Include unpaired items<br />`includeUnpaired` | boolean, default `false`<br />Also passes on the items of a longer input that have no counterpart. |
 | When both have the same field<br />`clash` | options, default `usual`<br />Usual: the last input's value stays, and with Enrich Input 2 that of input 1. Keep both: every field gets the number of its input, such as name_1 and name_2. One of `usual`, `first`, `last` or `suffix`. |
 | Merge nested fields<br />`mergeNested` | boolean, default `true`<br />Where both have an object in the same field, merge the two objects too. Off, one of them stays whole. |

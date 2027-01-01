@@ -152,6 +152,34 @@ func TestADateBesideATextIsItsText(t *testing.T) {
 	}
 }
 
+// A date alone in a field is written without the .000 that it has inside a longer text,
+// and one from a data table is in UTC, so "is equal to" was false for the same moment.
+func TestADateIsEqualToTheSameMomentInAnotherForm(t *testing.T) {
+	t.Parallel()
+	date := time.Date(2026, 2, 1, 0, 30, 0, 0, time.FixedZone("", 7*3600))
+	for name, test := range map[string]struct {
+		left, right any
+		same        bool
+	}{
+		"with milliseconds":    {date, "2026-02-01T00:30:00.000+07:00", true},
+		"the text on the left": {"2026-02-01T00:30:00.000+07:00", date, true},
+		"two dates":            {date, date.UTC(), true},
+		"another offset":       {date, "2026-01-31T17:30:00Z", true},
+		"another moment":       {date, "2026-02-01T00:30:00.001+07:00", false},
+		"no offset":            {date, "2026-02-01T00:30:00", false},
+		"no date":              {date, "tomorrow", false},
+		"nothing":              {date, nil, false},
+		"two texts":            {"2026-02-01T00:30:00+07:00", "2026-02-01T00:30:00.000+07:00", false},
+	} {
+		for operation, want := range map[string]bool{"equals": test.same, "notEquals": !test.same} {
+			condition := conditions.Condition{LeftValue: test.left, Operator: op(conditions.TypeString, operation), RightValue: test.right}
+			if got, err := conditions.Match(condition, conditions.Options{CaseSensitive: true}); err != nil || got != want {
+				t.Errorf("%s, %s = %t, %v, want %t", name, operation, got, err, want)
+			}
+		}
+	}
+}
+
 // Several conditions, joined. IF used to accept exactly one, which made every
 // "A and B" workflow unimportable.
 func TestCombinatorsJoinSeveralConditions(t *testing.T) {

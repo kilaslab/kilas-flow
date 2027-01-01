@@ -470,6 +470,12 @@ func InScript(value map[string]any) int64 {
 	return (1+scriptTexts)*TextOf(value) + (&levels{}).inScript(value)
 }
 
+// FilesInScript is about what the description of so many files of an item takes in a
+// script: a name, type, extension, size and ID each.
+func FilesInScript(files int) int64 {
+	return scriptField + int64(files)*(2*scriptObject+6*scriptField)
+}
+
 // These are measured. A long text is there up to six times, garbage included. A
 // small field takes several times what it takes here.
 const (

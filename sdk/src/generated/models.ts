@@ -3277,6 +3277,14 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month. */
+  everyDays?: number;
+  /** The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. */
+  everyHours?: number;
+  /** The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45. */
+  everyMinutes?: number;
+  /** The same in months, for a number of months that doesn't go evenly into a year, such as 5. */
+  everyMonths?: number;
   /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */
   everyWeeks?: number;
   id: string;
@@ -3667,7 +3675,7 @@ export interface ValidateWorkflowResource {
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
+     * What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a text in an on/off or a number setting that is neither, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -3904,6 +3912,33 @@ export const WorkflowTriggerResourceKind = {
 } as const;
 
 /**
+ * With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new.
+ */
+export type WorkflowTriggerResourceOwnProblem = typeof WorkflowTriggerResourceOwnProblem[keyof typeof WorkflowTriggerResourceOwnProblem];
+
+
+export const WorkflowTriggerResourceOwnProblem = {
+  unreachable: 'unreachable',
+  timeout: 'timeout',
+  tls: 'tls',
+  address_not_allowed: 'address_not_allowed',
+  login_refused: 'login_refused',
+  no_access: 'no_access',
+  not_found: 'not_found',
+  credential_missing: 'credential_missing',
+  credential_unusable: 'credential_unusable',
+  too_large: 'too_large',
+  rate_limited: 'rate_limited',
+  service_error: 'service_error',
+  unexpected_answer: 'unexpected_answer',
+  queue_full: 'queue_full',
+  monthly_limit: 'monthly_limit',
+  partition_offline: 'partition_offline',
+  over_limit: 'over_limit',
+  other: 'other',
+} as const;
+
+/**
  * What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.
  */
 export type WorkflowTriggerResourceProblem = typeof WorkflowTriggerResourceProblem[keyof typeof WorkflowTriggerResourceProblem];
@@ -3953,6 +3988,8 @@ export interface WorkflowTriggerResource {
   /** The trigger node */
   nodeId: string;
   nodeType: string;
+  /** With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. */
+  ownProblem?: WorkflowTriggerResourceOwnProblem;
   /** What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. */
   problem?: WorkflowTriggerResourceProblem;
   /** When the problem began or, without one, when the connection was opened */
@@ -4146,6 +4183,8 @@ export type ExportDatastoreRowsParams = {
 export type ImportDatastoreRowsParams = {
   /** A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once */
   upsertOn?: string;
+  /** The IANA time zone of a date that has no offset, such as 2026-02-01 08:00. UTC when left out. A date with an offset keeps it */
+  timezone?: string;
   /** Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB */
   async?: boolean;
 };

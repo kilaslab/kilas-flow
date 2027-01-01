@@ -281,26 +281,32 @@ func TestMergeSettings(t *testing.T) {
 	merge := func(mode, more string) string { return `{"mode":"` + mode + `","fieldsToMatch":"id"` + more + `}` }
 	const byFields, byPosition = nodes.MergeByFields, nodes.MergeByPosition
 	runShapeCases(t, "kilasflow.merge", "core.merge", []string{left, right}, map[string]shapeCase{
-		"as it always was": {merge(byFields, `,"joinMode":"keepEverything"`),
+		"as it always was": {merge(byFields, `,"joinMode":"keepEverything","old":true`),
 			`[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"n":"none"},{"id":"2","n":"r2"},{"id":9,"n":null}]`},
-		"enrich input 2, as it was": {merge(byFields, `,"joinMode":"enrichInput2"`),
+		"each in its place": {merge(byFields, `,"joinMode":"keepEverything","matchesFirst":false`),
+			`[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"n":"none"},{"id":"2","n":"r2"},{"id":9,"n":null}]`},
+		"enrich input 2, as it was": {merge(byFields, `,"joinMode":"enrichInput2","old":true`),
 			`[{"id":"2","n":"r2"},{"id":3,"n":"l3","o":{"c":1}},{"id":3,"n":"l3"},{"id":9,"n":null}]`},
-		"matches first": {merge(byFields, `,"joinMode":"keepEverything","matchesFirst":true`),
+		"matches first": {merge(byFields, `,"joinMode":"keepEverything"`),
 			`[{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"n":"none"},{"id":"2","n":"r2"},{"id":9,"n":null}]`},
-		"enrich input 2, matches first": {merge(byFields, `,"joinMode":"enrichInput2","matchesFirst":true,"multipleMatches":"first"`),
+		"enrich input 2, matches first": {merge(byFields, `,"joinMode":"enrichInput2","multipleMatches":"first"`),
 			`[{"id":3,"n":"l3","o":{"c":1}},{"id":"2","n":"r2"},{"id":3,"n":"R3"},{"id":9,"n":null}]`},
 		"loosely": {merge(byFields, `,"fuzzyCompare":true,"multipleMatches":"first"`), `[{"id":"2","n":"r2","e":""},{"id":3,"n":"","o":{"c":1}}]`},
-		"the last match, filled": {merge(byFields, `,"joinMode":"enrichInput1","multipleMatches":"last","fuzzyCompare":true,"clash":"first"`),
+		"the last match, filled": {merge(byFields, `,"joinMode":"enrichInput1","matchesFirst":false,"multipleMatches":"last","fuzzyCompare":true,"clash":"first"`),
 			`[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"id":3,"n":"l3"},{"n":"none"}]`},
 		"fill empty fields": {merge(byFields, `,"skipEmpty":true`), `[{"id":3,"n":"l3","o":{"c":1}},{"id":3,"n":"R3"}]`},
-		"the last input in enrich input 2": {merge(byFields, `,"joinMode":"enrichInput2","clash":"last"`),
+		"the last input in enrich input 2": {merge(byFields, `,"joinMode":"enrichInput2","matchesFirst":false,"clash":"last"`),
 			`[{"id":"2","n":"r2"},{"id":3,"n":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":9,"n":null}]`},
-		"both, by number": {merge(byFields, `,"joinMode":"enrichInput2","clash":"suffix"`),
+		"both, by number": {merge(byFields, `,"joinMode":"enrichInput2","matchesFirst":false,"clash":"suffix"`),
 			`[{"id_2":"2","n_2":"r2"},{"id_1":3,"n_1":"l3","id_2":3,"n_2":"","o_2":{"c":1}},{"id_1":3,"n_1":"l3","id_2":3,"n_2":"R3"},{"id_2":9,"n_2":null}]`},
-		"where they are from": {merge(byFields, `,"joinMode":"keepNonMatches","markSource":true`),
+		"without matches, as it was": {merge(byFields, `,"joinMode":"keepNonMatches","old":true`),
+			`[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"n":"none"},{"id":"2","n":"r2"},{"id":9,"n":null}]`},
+		"without matches, unmarked": {merge(byFields, `,"joinMode":"keepNonMatches","markSource":false`),
+			`[{"id":1,"n":"l1","o":{"a":1,"b":1}},{"id":2,"n":"l2","e":""},{"n":"none"},{"id":"2","n":"r2"},{"id":9,"n":null}]`},
+		"where they are from": {merge(byFields, `,"joinMode":"keepNonMatches"`),
 			`[{"id":1,"n":"l1","o":{"a":1,"b":1},"_source":"input1"},{"id":2,"n":"l2","e":"","_source":"input1"},{"n":"none","_source":"input1"},{"id":"2","n":"r2","_source":"input2"},{"id":9,"n":null,"_source":"input2"}]`},
-		"other names":             {`{"mode":"combineByFields","fieldsToMatch":"n","secondFieldsToMatch":"id"}`, `[]`},
-		"one name too few":        {`{"mode":"combineByFields","fieldsToMatch":"n,id","secondFieldsToMatch":"id"}`, `error:one name for each`},
+		"other names":             {`{"mode":"combineByFields","fieldsToMatch":"n","fieldsInInput2":"id"}`, `[]`},
+		"one name too few":        {`{"mode":"combineByFields","fieldsToMatch":"n,id","fieldsInInput2":"id"}`, `error:each name needs its counterpart`},
 		"by position":             {merge(byPosition, ``), `[{"id":"2","n":"r2","o":{"a":1,"b":1}},{"id":3,"n":"","e":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":9,"n":null}]`},
 		"by position, filled":     {merge(byPosition, `,"clash":"last","skipEmpty":true`), `[{"id":"2","n":"r2","o":{"a":1,"b":1}},{"id":3,"n":"l2","e":"","o":{"c":1}},{"id":3,"n":"R3"},{"id":9,"n":"none"}]`},
 		"an unknown choice":       {merge(byFields, `,"clash":"none"`), `error:"none" is not supported`},
@@ -317,6 +323,33 @@ func TestMergeSettings(t *testing.T) {
 	})
 }
 
+// A third input is matched by the names of input 1, which the first two together have.
+func TestMergeMatchesAThirdInputByTheNamesOfInput1(t *testing.T) {
+	t.Parallel()
+	items := func(rows ...map[string]any) (items []workflow.Item) {
+		for _, row := range rows {
+			items = append(items, workflow.Item{JSON: row})
+		}
+		return items
+	}
+	input := workflow.NodeInput{
+		"input1": items(map[string]any{"id": 1.0, "a": 1.0}), "input2": items(map[string]any{"user": 1.0, "b": 1.0}), "input3": items(map[string]any{"id": 1.0, "c": 1.0}),
+	}
+	for _, joinMode := range []string{"keepMatches", "enrichInput1", "enrichInput2"} {
+		for _, old := range []bool{false, true} {
+			step := flowNode(t, "kilasflow.merge", map[string]any{"mode": "combineByFields", "numberInputs": 3.0, "fieldsToMatch": "id", "fieldsInInput2": "user", "joinMode": joinMode})
+			step.Settings = map[string]any{workflow.OldResultsSetting: old}
+			output, err := flowExecutor(t, "core.merge").Execute(context.Background(), step, input, engine.Request{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (map[string]any{"id": 1.0, "user": 1.0, "a": 1.0, "b": 1.0, "c": 1.0}); len(output[0]) != 1 || !reflect.DeepEqual(output[0][0].JSON, want) {
+				t.Errorf("%s, saved before = %v: %v, want %v", joinMode, old, output[0], want)
+			}
+		}
+	}
+}
+
 // A join of objects makes new ones: the items it is made of go on to other steps.
 func TestMergeLeavesItsInputsAsTheyWere(t *testing.T) {
 	t.Parallel()
@@ -326,7 +359,7 @@ func TestMergeLeavesItsInputsAsTheyWere(t *testing.T) {
 	for _, parameters := range []map[string]any{
 		{"mode": "combineByFields", "fieldsToMatch": "id", "mergeNested": true},
 		{"mode": "combineByFields", "fieldsToMatch": "id", "clash": "suffix"},
-		{"mode": "combineByFields", "fieldsToMatch": "o", "joinMode": "keepNonMatches", "markSource": true},
+		{"mode": "combineByFields", "fieldsToMatch": "o", "joinMode": "keepNonMatches"},
 	} {
 		if _, err := flowExecutor(t, "core.merge").Execute(context.Background(), flowNode(t, "kilasflow.merge", parameters),
 			workflow.NodeInput{"input1": {one}, "input2": {two}}, engine.Request{}); err != nil {
@@ -345,18 +378,18 @@ func TestDateTimeSettings(t *testing.T) {
 		return `{"operation":"getTimeBetweenDates","date":{"mode":"expression","value":"{{ $json.a }}"},"endDate":{"mode":"expression","value":"{{ $json.b }}"},"outputField":"t","includeInputFields":false` + more + `}`
 	}
 	runShapeCases(t, nodes.DateTimeNodeType, nodes.DateTimeExecutorID, []string{dates}, map[string]shapeCase{
-		"as it always was":     {compare(``), `[{"t":{"days":63}}]`},
-		"two units, as it was": {compare(`,"unit":"days,hours"`), `[{"t":{"days":63,"hours":1524}}]`},
-		"a fraction":           {compare(`,"difference":"split"`), `[{"t":{"days":63.5}}]`},
-		"several units":        {compare(`,"difference":"split","unit":"hours","moreUnits":["months","days"]`), `[{"t":{"months":2,"days":4,"hours":12}}]`},
-		"as text":              {compare(`,"difference":"iso","unit":"months","moreUnits":["days","hours"]`), `[{"t":"P2M4DT12H"}]`},
-		"an unknown result":    {compare(`,"difference":"most"`), `error:"most" is not supported`},
-		"an unknown unit":      {compare(`,"difference":"split","unit":"moons"`), `error:"moons" is not a unit of time`},
+		"as it always was":     {compare(`,"old":true`), `[{"t":{"days":63}}]`},
+		"two units, as it was": {compare(`,"old":true,"unit":"days,hours"`), `[{"t":{"days":63,"hours":1524}}]`},
+		"a fraction":           {compare(``), `[{"t":{"days":63.5}}]`},
+		"several units":        {compare(`,"unit":"hours,months,days"`), `[{"t":{"months":2,"days":4,"hours":12}}]`},
+		"several, computed":    {compare(`,"unit":{"mode":"expression","value":"months,days,hours"}`), `[{"t":{"months":2,"days":4,"hours":12}}]`},
+		"as text":              {compare(`,"isoString":true,"unit":"months,days,hours"`), `[{"t":"P2M4DT12H"}]`},
+		"an unknown unit":      {compare(`,"unit":"moons"`), `error:"Unit" does not know the unit "moons"`},
 		"the item's fields":    {`{"operation":"extractDate","date":"2026-02-01","part":"day","outputField":"d"}`, `[{"a":"2026-01-01","b":"2026-03-05T12:00:00","d":1}]`},
 		"the result alone":     {`{"operation":"extractDate","date":"2026-02-01","part":"day","outputField":"d","includeInputFields":false}`, `[{"d":1}]`},
-		"without milliseconds": {`{"operation":"addToDate","date":"2026-02-01","duration":1,"outputField":"d","timezone":"Asia/Jakarta","includeInputFields":false}`, `[{"d":"2026-02-02T00:00:00+07:00"}]`},
-		"with milliseconds":    {`{"operation":"addToDate","date":"2026-02-01","duration":1,"outputField":"d","timezone":"Asia/Jakarta","includeInputFields":false,"milliseconds":true}`, `[{"d":"2026-02-02T00:00:00.000+07:00"}]`},
-		"in UTC":               {`{"operation":"roundDate","date":"2026-02-01T10:20:30.45Z","roundTo":"seconds","outputField":"d","includeInputFields":false,"milliseconds":true}`, `[{"d":"2026-02-01T10:20:30.000Z"}]`},
+		"without milliseconds": {`{"operation":"addToDate","date":"2026-02-01","duration":1,"outputField":"d","timezone":"Asia/Jakarta","includeInputFields":false,"milliseconds":false}`, `[{"d":"2026-02-02T00:00:00+07:00"}]`},
+		"with milliseconds":    {`{"old":true,"operation":"addToDate","date":"2026-02-01","duration":1,"outputField":"d","timezone":"Asia/Jakarta","includeInputFields":false,"milliseconds":true}`, `[{"d":"2026-02-02T00:00:00.000+07:00"}]`},
+		"in UTC":               {`{"operation":"roundDate","date":"2026-02-01T10:20:30.45Z","roundTo":"seconds","outputField":"d","includeInputFields":false}`, `[{"d":"2026-02-01T10:20:30.000Z"}]`},
 		"seconds as a text":    {`{"operation":"formatDate","date":"1769913000","format":"yyyy-MM-dd HH:mm","outputField":"d","includeInputFields":false}`, `[{"d":"2026-02-01 02:30"}]`},
 		"milliseconds as one":  {`{"operation":"formatDate","date":" 1769913000000 ","format":"X","outputField":"d","includeInputFields":false}`, `[{"d":"1769913000"}]`},
 		"a short number":       {`{"operation":"formatDate","date":"12345","format":"X"}`, `error:is not a date`},

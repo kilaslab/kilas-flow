@@ -357,6 +357,7 @@ export * from './workflowSummary';
 export * from './workflowSummaryMetadata';
 export * from './workflowTriggerResource';
 export * from './workflowTriggerResourceKind';
+export * from './workflowTriggerResourceOwnProblem';
 export * from './workflowTriggerResourceProblem';
 export * from './workflowTriggerResourceState';
 export * from './workflowVersionListResource';

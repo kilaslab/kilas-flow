@@ -61,7 +61,9 @@ the placeholder host with your own endpoint before a run is expected to succeed.
   one trigger are two rows, not two triggers. A cron row stores
   `{ "field": "cronExpression", "expression": "0 9 * * 1-5" }`. For every second
   week use `"field": "weeks"` with `"weeksInterval": 2` (up to 1000): cron can't
-  leave weeks out. `schedule list` shows such a schedule with `everyWeeks`.
+  leave weeks out. Every 2 days (`"daysInterval": 2`) is counted from the last run too, where
+  the cron `*/2` begins again on the 1st. `schedule list` shows such a schedule with `everyWeeks`
+  or `everyDays`.
 - **Times are read in the workflow's timezone.** `settings.timezone` is where
   that is set; it falls back to UTC.
 - **Nothing fires until it is active.** Saving does not create the schedule row;
