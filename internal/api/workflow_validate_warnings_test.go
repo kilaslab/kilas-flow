@@ -57,8 +57,12 @@ func TestADryRunWarnsOfWhatTheEditorWouldShow(t *testing.T) {
 			call.Type, call.Parameters = "kilasflow.jsCode", map[string]any{"jsCode": "return [{json: {text: `{{ $json.id }}`}}]"}
 		}, "", ""},
 		"a disabled node":        {func(call *workflow.Node) { call.Disabled, call.Parameters["url"] = true, "{{ $json.url }}" }, "", ""},
-		"another product's name": {set("jsonBody", "{}"), "/parameters/jsonBody", `has no parameter "jsonBody", so it does nothing; it has "body"`},
-		"a name of nobody":       {set("colour", "red"), "/parameters/colour", `has no parameter "colour", so it does nothing`},
+		"another product's name": {set("jsonBody", "{}"), "/parameters/jsonBody", `has no parameter "jsonBody", but it has "body"`},
+		"a name of nobody":       {set("colour", "red"), "/parameters/colour", `has no parameter "colour": what it doesn't know, it ignores`},
+		"options nobody chose":   {set("options", map[string]any{}), "", ""},
+		"what an old document holds": {func(call *workflow.Node) {
+			call.Type, call.Parameters = "kilasflow.embeddings", map[string]any{"mode": "cluster", "model": "m"}
+		}, "", ""},
 		"an option of nobody": {func(call *workflow.Node) {
 			call.Type, call.Parameters = "kilasflow.webhook", map[string]any{"path": "a", "options": map[string]any{"ignoreBotz": true}}
 		}, "/parameters/options/ignoreBotz", `has no option "options.ignoreBotz"`},

@@ -68,10 +68,13 @@ func literalTemplateWarnings(document workflow.Document) []ValidationWarning {
 	return warnings
 }
 
-// readThoughNotOffered are parameters a node still reads in a document from
-// before, or from an import, and no longer shows.
-var readThoughNotOffered = map[string]bool{
-	"combineBy": true, "changeFileContent": true, "newUpdatedFileName": true, "permissionsUi": true, "waitUserReply": true,
+// readThoughNotOffered are parameters a node reads in a document from before, or
+// from an import, and doesn't show.
+var readThoughNotOffered = map[string][]string{
+	nodes.EmbeddingsNodeType:    {"mode"},
+	"kilasflow.merge":           {"combineBy"},
+	nodes.RespondToChatNodeType: {"waitUserReply"},
+	nodes.GoogleDriveNodeType:   {"changeFileContent", "inputDataFieldName", "newUpdatedFileName", "permissionsUi", "query"},
 }
 
 // unknownParameterWarnings names the parameters a node doesn't have. They are
@@ -92,14 +95,15 @@ func unknownParameterWarnings(document workflow.Document, catalog workflow.Catal
 		}
 		check := func(values map[string]any, known []property.PropertyDefinition, path []any, what string) {
 			for _, key := range slices.Sorted(maps.Keys(values)) {
-				if values[key] == nil || readThoughNotOffered[key] || slices.ContainsFunc(known, func(declared property.PropertyDefinition) bool { return declared.Key == key }) {
+				if nothingSet(values[key]) || slices.Contains(readThoughNotOffered[candidate.Type], key) || slices.ContainsFunc(known, func(declared property.PropertyDefinition) bool { return declared.Key == key }) {
 					continue
 				}
 				here := append(slices.Clone(path), key)
-				reason := fmt.Sprintf("node %q has no %s %q, so it does nothing", candidate.Name, what, expression.PathString(here))
+				reason := fmt.Sprintf("node %q has no %s %q", candidate.Name, what, expression.PathString(here))
 				if near := nearestParameter(key, known); near != "" {
-					reason += fmt.Sprintf("; it has %q", near)
+					reason += fmt.Sprintf(", but it has %q", near)
 				}
+				reason += ": what it doesn't know, it ignores"
 				warnings = append(warnings, ValidationWarning{NodeID: candidate.ID, Field: parameterPointer(index, here), Reason: reason})
 			}
 		}
@@ -111,6 +115,22 @@ func unknownParameterWarnings(document workflow.Document, catalog workflow.Catal
 		}
 	}
 	return warnings
+}
+
+// nothingSet is a value that says nothing, such as the empty group another
+// product writes for options nobody chose.
+func nothingSet(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return typed == ""
+	case map[string]any:
+		return len(typed) == 0
+	case []any:
+		return len(typed) == 0
+	}
+	return false
 }
 
 // nearestParameter is the parameter a made-up name most likely meant: the
