@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,6 +36,26 @@ func systemVerbs() []Verb {
 			Summary:   "report whether the instance can serve; exits 6 when it cannot",
 			Run:       runReady,
 			Human:     humanSystemBody,
+		},
+		{
+			Path:      "updates",
+			Example:   `kilasflow updates`,
+			Operation: "get-updates",
+			Summary:   "show the newest version the server knows of and the published security faults of its own, without asking anybody",
+			Run: func(ctx *Context, _ []string) error {
+				return runUpdates(ctx, http.MethodGet, "/updates")
+			},
+			Human: humanUpdates,
+		},
+		{
+			Path:      "updates check",
+			Example:   `kilasflow updates check`,
+			Operation: "check-updates",
+			Summary:   "have the server ask GitHub for a newer version and for published security faults now; installs nothing",
+			Run: func(ctx *Context, _ []string) error {
+				return runUpdates(ctx, http.MethodPost, "/updates/check")
+			},
+			Human: humanUpdates,
 		},
 		{
 			Path:    "help",
@@ -103,6 +124,55 @@ func runHealth(ctx *Context, _ []string) error {
 // not_ready code, which is the code an agent is told to wait on.
 func runReady(ctx *Context, _ []string) error {
 	return fetchSystem(ctx, "/ready")
+}
+
+// runUpdates reads what the server knows about newer versions.
+func runUpdates(ctx *Context, method, path string) error {
+	if err := requireServerURL(ctx); err != nil {
+		return err
+	}
+	resp, err := ctx.Client.Do(ctx.Ctx, method, apiPath(path), nil, nil, nil)
+	if err != nil {
+		return err
+	}
+	ctx.Data = jsonOrText(resp.Body)
+	ctx.Primary = fieldValue(resp.Body, "newest")
+	return nil
+}
+
+// humanUpdates says in words whether there is something to do.
+func humanUpdates(w io.Writer, data any) {
+	raw, _ := data.(json.RawMessage)
+	var found struct {
+		Version, Newest, Changelog string
+		Release, Newer             bool
+		CheckedAt                  string
+		Faults                     []struct{ ID, Severity, Summary, FixedIn, URL string }
+	}
+	if err := json.Unmarshal(raw, &found); err != nil {
+		humanSystemBody(w, data)
+		return
+	}
+	_, _ = fmt.Fprintf(w, "This server runs %s.\n", found.Version)
+	switch {
+	case found.CheckedAt == "":
+		_, _ = fmt.Fprintln(w, "It has not looked for a newer version. `kilasflow updates check` does.")
+		return
+	case found.Newest == "":
+		_, _ = fmt.Fprintln(w, "There is no release yet.")
+	case !found.Release:
+		_, _ = fmt.Fprintf(w, "That is no release, so it is not known what it lacks. The newest release is %s.\n", found.Newest)
+	case found.Newer:
+		_, _ = fmt.Fprintf(w, "%s is newer. What changed: %s\n", found.Newest, found.Changelog)
+	default:
+		_, _ = fmt.Fprintln(w, "That is the newest release.")
+	}
+	for _, fault := range found.Faults {
+		_, _ = fmt.Fprintf(w, "Security fault in this version (%s): %s\n  Fixed in %s. %s\n", fault.Severity, fault.Summary, cmp.Or(fault.FixedIn, "no version yet"), fault.URL)
+	}
+	if found.Release && len(found.Faults) == 0 {
+		_, _ = fmt.Fprintln(w, "It has no published security fault.")
+	}
 }
 
 // fetchSystem performs a probe and carries its body verbatim as the payload.

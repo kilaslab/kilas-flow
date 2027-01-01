@@ -126,6 +126,15 @@ the populated one. A prefix is a naming convention, not access
 control: anything holding this connection can still read every
 prefixed table.
 
+### database.copy_before_upgrade
+
+`KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE` (bool). Default: `true`.
+
+Keeps a copy of a SQLite database before a new version
+changes it, beside it and with `.before-upgrade-` and the schema version
+at the end of its name. Only the newest copy is kept. None is made on a
+disk with too little room, or on PostgreSQL.
+
 ### database.max_open_conns
 
 `KILASFLOW_DATABASE_MAX_OPEN_CONNS` (integer). Default: `0`.
@@ -698,6 +707,16 @@ an operator who has never configured retention must not discover that
 installing a new build deleted the run history they were about to debug.
 Turning it on is how an installation stops growing without bound, which
 until this key existed it had no way to do at all.
+
+### execution.retention_runs
+
+`KILASFLOW_EXECUTION_RETENTION_RUNS` (integer). Default: `0`.
+
+How many runs each workspace keeps. Once a minute the
+oldest finished ones beyond that are deleted, with their node runs and
+their stored binary payloads. Set it beside retention, which goes by age
+alone, so that many calls in a short time can't fill the disk. The runs of
+one workspace never push out those of another, and a run that waits stays.
 
 ### execution.wait_sweep_interval
 
@@ -1824,3 +1843,17 @@ server. It needs server.public_url with https, or http on localhost.
 
 Turning it off takes the access of the connected apps away until it is on
 again. Settings goes on listing them, so that you can disconnect them.
+
+## updates
+
+This section configures how the server learns of newer versions.
+
+### updates.check
+
+`KILASFLOW_UPDATES_CHECK` (bool). Default: `false`.
+
+Has the server ask api.github.com once a day for the newest release
+and for published security faults. What it finds is in its log and in the
+dashboard. GitHub sees the address the question comes from, and nothing
+about the server. Nothing is installed. Off, it asks only when somebody
+presses the button in Settings or runs `kilasflow updates check`.

@@ -443,7 +443,7 @@ var mcpWorkspaceKeyVerbs = []string{
 	"datastore create", "datastore rename", "datastore delete", "datastore clear", "datastore columns ",
 	"tenant ", "api-key ", "endpoint keys create", "endpoint keys delete", "embed create-session",
 	// About the machine and its operator, or about a command line.
-	"health", "ready", "help", "skills export",
+	"health", "ready", "updates", "updates check", "help", "skills export",
 }
 
 const mcpNeedsWorkspaceKey = "no key with scopes may do it; a person does it in the editor, or with the command line and a key for the whole workspace"
