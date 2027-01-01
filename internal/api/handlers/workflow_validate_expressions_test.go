@@ -360,7 +360,7 @@ func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
 			node: "kilasflow.if", parameters: map[string]any{"conditions": condition("{{ $json.tier }}", "{{ $json.a && '<b>' }}")},
 			want: [][2]string{
 				{"/nodes/2/parameters/conditions/conditions/0/leftValue", `node "Reader": parameter "Conditions → condition 1" holds {{ }} as plain text`},
-				{"/nodes/2/parameters/conditions/conditions/0/rightValue", `write {"mode": "expression", "value": "…"}`},
+				{"/nodes/2/parameters/conditions/conditions/0/rightValue", `write {"mode":"expression","value":"…"}`},
 			},
 		},
 		"a filter": {
@@ -371,7 +371,7 @@ func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
 			node: nodes.SwitchNodeType, parameters: map[string]any{"mode": "rules", "rules": map[string]any{"values": []any{
 				map[string]any{"conditions": condition("={{ $json.tier }}", "gold")},
 			}}},
-			want: [][2]string{{"/nodes/2/parameters/rules/values/0/conditions/conditions/0/leftValue", `"mode": "expression"`}},
+			want: [][2]string{{"/nodes/2/parameters/rules/values/0/conditions/conditions/0/leftValue", `"mode":"expression"`}},
 		},
 		"a value of Edit Fields": {
 			node: "kilasflow.set", parameters: setAssignments(map[string]any{"id": "a", "name": "who", "type": "string", "value": "Hi {{ $json.name }}"}),

@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/signin"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
@@ -38,8 +39,12 @@ func answersAgents(deps *api.Deps) {
 }
 
 func ask(server http.Handler, key, method string, params any) *httptest.ResponseRecorder {
+	return askAt(server, mcp.HTTPPath, key, method, params)
+}
+
+func askAt(server http.Handler, address, key, method string, params any) *httptest.ResponseRecorder {
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-	request := httptest.NewRequest(http.MethodPost, mcp.HTTPPath, strings.NewReader(string(body)))
+	request := httptest.NewRequest(http.MethodPost, address, strings.NewReader(string(body)))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	if key != "" {
@@ -54,10 +59,16 @@ func ask(server http.Handler, key, method string, params any) *httptest.Response
 // use calls one tool and returns the text of its answer.
 func use(t *testing.T, server http.Handler, key, tool string, arguments map[string]any) (answer string, failed bool) {
 	t.Helper()
+
+	return useAt(t, server, mcp.HTTPPath, key, tool, arguments)
+}
+
+func useAt(t *testing.T, server http.Handler, address, key, tool string, arguments map[string]any) (answer string, failed bool) {
+	t.Helper()
 	if arguments == nil {
 		arguments = map[string]any{}
 	}
-	got := ask(server, key, "tools/call", map[string]any{"name": tool, "arguments": arguments})
+	got := askAt(server, address, key, "tools/call", map[string]any{"name": tool, "arguments": arguments})
 	var message struct {
 		Result struct {
 			Content []struct{ Text string }
@@ -260,6 +271,51 @@ func TestAnAgentWorksInItsOwnWorkspaceOnly(t *testing.T) {
 	}
 	if got := ask(server.handler, acme, "tools/list", nil); got.Code != http.StatusUnauthorized {
 		t.Errorf("a revoked key = %d %s", got.Code, got.Body)
+	}
+}
+
+// /mcp?tools=all is every command a key with scopes may run. The key does no
+// more with it than it does over /api/v1.
+func TestAKeyCanAskForEveryToolItMayUse(t *testing.T) {
+	const everything = mcp.HTTPPath + "?tools=all"
+	server, keys := newAuthenticatedAPIWith(t, answersAgents, "acme")
+	writer := mintScopedKey(t, server, keys["acme"], "agent", map[string]any{"scopes": agentScopes})
+	reader := mintScopedKey(t, server, keys["acme"], "reader", map[string]any{"scopes": []string{"workflow:read"}})
+
+	few, all := ask(server.handler, writer, "tools/list", nil).Body.String(), askAt(server.handler, everything, writer, "tools/list", nil).Body.String()
+	for _, tool := range []string{`"variable_create"`, `"schedule_create"`, `"workflow_restore"`, `"node_schema"`, `"endpoint_list"`} {
+		if strings.Contains(few, tool) || !strings.Contains(all, tool) {
+			t.Errorf("%s: in the short list %t, in the whole one %t", tool, strings.Contains(few, tool), strings.Contains(all, tool))
+		}
+	}
+	for _, tool := range []string{`"workflow_delete"`, `"credential_create"`, `"api_key_create"`, `"tenant_list"`, `"pack_install"`, `"auth_login"`, `"auth_logout"`} {
+		if strings.Contains(all, tool) {
+			t.Errorf("%s is offered, and no key with scopes may do it", tool)
+		}
+	}
+
+	variable := map[string]any{"variable_key": "REGION", "value": "id-jkt", "confirm": true}
+	if got, failed := useAt(t, server.handler, everything, writer, "variable_create", variable); failed {
+		t.Errorf("variable_create = %s", got)
+	}
+	if got, failed := useAt(t, server.handler, everything, reader, "variable_create", variable); !failed {
+		t.Errorf("a reader made a variable: %s", got)
+	}
+
+	hook := workflow.Node{ID: "hook", Name: "Hook", Type: "kilasflow.webhook", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"path": "orders", "httpMethod": "POST"}}
+	created := server.callJSON(t, http.MethodPost, "/api/v1/workflows", writer, workflowDraft(documentReferencing("Orders", hook)), http.StatusCreated)
+	for _, address := range []string{mcp.HTTPPath, everything} {
+		if got, failed := useAt(t, server.handler, address, writer, "workflow_webhooks", map[string]any{"workflow_id": created["id"]}); failed || !strings.Contains(got, `"url":"http`) {
+			t.Errorf("%s: a webhook is not given with its whole address: %s", address, got)
+		}
+	}
+
+	if got := askAt(server.handler, mcp.HTTPPath+"?tools=some", writer, "tools/list", nil); got.Code != http.StatusBadRequest {
+		t.Errorf("tools=some = %d %s, want 400", got.Code, got.Body)
+	}
+	if got := askAt(server.handler, everything, keys["acme"], "tools/list", nil); got.Code != http.StatusForbidden {
+		t.Errorf("the workspace's whole key = %d, want 403", got.Code)
 	}
 }
 

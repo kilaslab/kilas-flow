@@ -124,7 +124,7 @@ func textExpressionWarnings(document workflow.Document, catalog workflow.Catalog
 			warnings = append(warnings, ValidationWarning{
 				NodeID: candidate.ID, Field: parameterPointer(index, site.Path),
 				Reason: fmt.Sprintf("node %q: parameter %q holds {{ }} as plain text, so it is used as it is written and never evaluated. "+
-					"To have its value, write {\"mode\": \"expression\", \"value\": \"…\"} with the text in it", candidate.Name, parameter),
+					"To have its value, write {\"mode\":\"expression\",\"value\":\"…\"} with the text in it", candidate.Name, parameter),
 			})
 		}
 	}

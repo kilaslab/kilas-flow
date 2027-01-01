@@ -61,12 +61,11 @@ func switchNode() node.Definition {
 				Key: "rules", Label: "Routing rules", Kind: node.PropertyFixedCollection, Required: true,
 				Description: "Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to all matching outputs on.",
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				Initial:     map[string]any{"values": []any{map[string]any{"conditions": oneBlankCondition()}}},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Rule", Fields: []node.PropertyDefinition{
 					{
 						Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions,
-						Default: map[string]any{"combinator": "and", "conditions": []any{map[string]any{
-							"leftValue": "", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "",
-						}}},
+						Default: oneBlankCondition(),
 					},
 					{
 						Key: "outputKey", Label: "Output name", Kind: node.PropertyString,
@@ -98,6 +97,14 @@ func switchNode() node.Definition {
 		Validate:       validateSwitchConfiguration,
 		PortsFor:       switchPorts,
 	}
+}
+
+// oneBlankCondition is what a new IF, Filter or Switch rule starts with: a row
+// to fill in, rather than an empty list with a button to press first.
+func oneBlankCondition() map[string]any {
+	return map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+		"leftValue": "", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "",
+	}}}
 }
 
 // switchRule is one branch.
@@ -294,6 +301,7 @@ func filterNode() node.Definition {
 		Parameters: []node.PropertyDefinition{{
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Only items matching these conditions are passed on.",
+			Initial:     oneBlankCondition(),
 		}},
 		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     FilterExecutorID,

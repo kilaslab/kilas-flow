@@ -4,7 +4,8 @@
 // An agent needs an address and a key, and nothing installed beside it. An app
 // that takes no key signs in instead (internal/mcpoauth), and is a caller like
 // one with a key from there on. The
-// tools are the agent set of the command line (internal/cli), and a call runs
+// tools are the agent set of the command line (internal/cli), or with
+// ?tools=all every command a scoped key may run, and a call runs
 // the same command it would there. What differs is how the command reaches the
 // API: the request is handed to the server's own router in this process, as the
 // caller the key stands for. So a tool can do what that key can do over
@@ -144,6 +145,10 @@ func (e *endpoint) admit(r *http.Request) (*mcp.Server, func(), *mcp.Refusal) {
 	if refusal != nil {
 		return nil, nil, refusal
 	}
+	all, refusal := allTools(r)
+	if refusal != nil {
+		return nil, nil, refusal
+	}
 	if refusal := e.enter(principal); refusal != nil {
 		return nil, nil, refusal
 	}
@@ -154,8 +159,9 @@ func (e *endpoint) admit(r *http.Request) (*mcp.Server, func(), *mcp.Refusal) {
 		Transport: inProcess{api: e.options.API, caller: r, principal: func(ctx context.Context) (auth.Principal, error) {
 			return e.stillAdmitted(ctx, r)
 		}},
-		Context: r.Context(),
-		Timeout: callTimeout,
+		Context:  r.Context(),
+		Timeout:  callTimeout,
+		AllTools: all,
 	})
 	if err != nil {
 		e.leave(principal)
@@ -165,6 +171,23 @@ func (e *endpoint) admit(r *http.Request) (*mcp.Server, func(), *mcp.Refusal) {
 	}
 
 	return server, func() { e.leave(principal) }, nil
+}
+
+// allTools says whether the address asks for every tool: /mcp?tools=all. Only a
+// key gets them, because it can call the API with the same scopes anyway. An
+// app that signed in can't: these tools are all it reaches.
+func allTools(r *http.Request) (bool, *mcp.Refusal) {
+	token, _ := mcp.BearerToken(r)
+	switch asked := r.URL.Query().Get("tools"); {
+	case asked == "" || asked == "agent":
+		return false, nil
+	case asked != "all":
+		return false, &mcp.Refusal{Status: http.StatusBadRequest, Message: "tools is agent or all"}
+	case !auth.LooksLikeKey(token):
+		return false, &mcp.Refusal{Status: http.StatusForbidden, Message: "tools=all is for an API key: leave it out of the address to sign in"}
+	default:
+		return true, nil
+	}
 }
 
 // caller is who a request is from, or why it is not answered.

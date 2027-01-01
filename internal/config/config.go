@@ -75,11 +75,23 @@ type Config struct {
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
 	Commands      Commands      `koanf:"commands"`
 	MCP           MCP           `koanf:"mcp"`
+	Updates       Updates       `koanf:"updates"`
 
 	// runsSet and poolSet are what an operator set of execution.max_concurrent and
 	// the connections to the database, for LowerRuns.
 	runsSet bool
 	poolSet Database
+}
+
+// Updates configures how the server learns of newer versions.
+type Updates struct {
+	// Check has the server ask api.github.com once a day for the newest release
+	// and for published security faults. What it finds is in its log and in the
+	// dashboard. GitHub sees the address the question comes from, and nothing
+	// about the server. Nothing is installed. Off, it asks only when somebody
+	// presses the button in Settings or runs `kilasflow updates check`.
+	// Env: KILASFLOW_UPDATES_CHECK. Default: false.
+	Check bool `koanf:"check"`
 }
 
 // MCP configures the address AI agents connect to, /mcp on this server.
@@ -240,6 +252,13 @@ type Database struct {
 	// prefixed table.
 	// Env: KILASFLOW_DATABASE_TABLE_PREFIX. Default: "".
 	TablePrefix string `koanf:"table_prefix"`
+
+	// CopyBeforeUpgrade keeps a copy of a SQLite database before a new version
+	// changes it, beside it and with `.before-upgrade-` and the schema version
+	// at the end of its name. Only the newest copy is kept. None is made on a
+	// disk with too little room, or on PostgreSQL.
+	// Env: KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE. Default: true.
+	CopyBeforeUpgrade bool `koanf:"copy_before_upgrade"`
 
 	// MaxOpenConns and MaxIdleConns size the connection pool. Zero on either
 	// means "work one out", which PoolSize does from the driver and the
@@ -836,6 +855,13 @@ type Execution struct {
 	// until this key existed it had no way to do at all.
 	// Env: KILASFLOW_EXECUTION_RETENTION. Default: 0 (keep everything).
 	Retention time.Duration `koanf:"retention"`
+	// RetentionRuns is how many runs each workspace keeps. Once a minute the
+	// oldest finished ones beyond that are deleted, with their node runs and
+	// their stored binary payloads. Set it beside retention, which goes by age
+	// alone, so that many calls in a short time can't fill the disk. The runs of
+	// one workspace never push out those of another, and a run that waits stays.
+	// Env: KILASFLOW_EXECUTION_RETENTION_RUNS. Default: 0 (keep everything).
+	RetentionRuns int `koanf:"retention_runs"`
 	// WaitSweepInterval is how often the server looks for waits that are over and
 	// whose own timer is lost: a wait goes on at its exact time, unless the server that
 	// held the timer has gone. The server looks once when it starts, too.
@@ -1693,8 +1719,9 @@ func Default() Config {
 			ShutdownTimeout:   15 * time.Second,
 		},
 		Database: Database{
-			Driver: "sqlite",
-			DSN:    "./data/kilasflow.db",
+			Driver:            "sqlite",
+			DSN:               "./data/kilasflow.db",
+			CopyBeforeUpgrade: true,
 			// Left at zero so PoolSize works them out after every layer has
 			// merged. A number here could not follow execution.max_concurrent,
 			// because koanf cannot tell a default of 1 apart from a file that
@@ -2457,6 +2484,9 @@ func (c Config) Validate() error {
 	// execution ever recorded is older than the future.
 	if c.Execution.Retention < 0 {
 		return fmt.Errorf("execution.retention %s must not be negative", c.Execution.Retention)
+	}
+	if c.Execution.RetentionRuns < 0 {
+		return fmt.Errorf("execution.retention_runs %d must not be negative", c.Execution.RetentionRuns)
 	}
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)
