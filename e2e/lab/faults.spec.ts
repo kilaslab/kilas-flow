@@ -54,6 +54,7 @@ test('2 waiting runs', async ({ app, page }) => {
 	await page.getByTestId('canvas-execute').click();
 	await page.waitForTimeout(4000);
 	await picture(page, '2-editor-form-1040');
+	await note(`EDITOR note: ${(await page.getByTestId('canvas-notes').innerText().catch(() => 'none')).replace(/\s*\n\s*/g, ' / ')}`);
 	await note(`EDITOR form wait: ${(await page.getByTestId('run-question').innerText().catch(() => 'nothing says how to answer')).replace(/\n/g, ' / ')}`);
 });
 

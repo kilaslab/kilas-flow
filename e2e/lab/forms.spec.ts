@@ -9,8 +9,8 @@ import { cut, note, outline, picture } from './lab';
 // from the panel, an operation chosen, its fields filled.
 class Form {
 	constructor(readonly page: Page, readonly name: string) {}
-	async pick(key: string, label: string | RegExp) {
-		await field(this.page, key).getByRole('combobox').first().click();
+	async pick(key: string, label: string | RegExp, at = 0) {
+		await field(this.page, key).getByRole('combobox').nth(at).click();
 		await this.page.getByRole('option', { name: label, exact: typeof label === 'string' }).first().click();
 	}
 	async type(key: string, text: string, at = 0) {
@@ -37,7 +37,7 @@ class Form {
 }
 type Step = (form: Form) => Promise<void>;
 const shot = (name: string): Step => (form) => form.shot(name);
-const pick = (key: string, label: string | RegExp): Step => (form) => form.pick(key, label);
+const pick = (key: string, label: string | RegExp, at = 0): Step => (form) => form.pick(key, label, at);
 const type = (key: string, text: string, at = 0): Step => (form) => form.type(key, text, at);
 const flip = (key: string): Step => (form) => form.flip(key);
 const option = (key: string, label: string): Step => (form) => form.option(key, label);
@@ -68,19 +68,19 @@ const NODES: [name: string, query: string, title: string, steps: Step[]][] = [
 	['http', 'http request', 'HTTP Request', [shot('1-added'), pick('method', 'POST'), type('url', 'https://api.kopikilas.example/orders'), flip('sendQuery'), flip('sendHeaders'), flip('sendBody'), shot('2-post'), pick('bodyType', 'Multipart form-data'), shot('3-multipart'), pick('authentication', 'Predefined credential type'), shot('4-predefined')]],
 	['agent', 'ai agent', 'AI Agent', [shot('1-added'), option('options', 'Plan first'), option('options', 'Cost limit'), shot('2-options')]],
 	['openai', 'openai', 'OpenAI', [shot('1-added'), pick('resource', /^(Image|Audio)/), shot('2-other-resource')]],
-	['extractor', 'information extractor', 'Information Extractor', [shot('1-added'), pick('schemaType', /./), shot('2-schema')]],
+	['extractor', 'information extractor', 'Information Extractor', [shot('1-added'), press('attributes', 'Add attribute'), shot('2-attribute')]],
 	['form-trigger', 'form', 'Form', [shot('1-added'), press('formFields', /^Add/), type('formFields', 'Email'), shot('2-field'), option('options', 'Button label'), shot('3-option')]],
 	['schedule', 'schedule', 'Schedule', [shot('1-added')]],
 	['webhook', 'webhook', 'Webhook', [shot('1-added')]],
 	['wait', 'wait', 'Wait', [shot('1-added'), pick('resume', 'At a specified time'), shot('2-time'), pick('resume', 'On webhook call'), flip('limitWaitTime'), shot('3-webhook'), pick('resume', 'On form submitted'), shot('4-form')]],
-	['sheets', 'google sheets', 'Google Sheets', [shot('1-added'), pick('documentId', /./), shot('2-document'), pick('operation', 'Append row'), shot('3-append'), pick('operation', 'Append or update row'), shot('4-append-or-update'), pick('operation', 'Delete rows or columns'), shot('5-delete'), pick('authentication', 'Service account'), shot('6-service-account')]],
+	['sheets', 'google sheets', 'Google Sheets', [shot('1-added'), pick('documentId', /./, 1), pick('sheetName', /./, 1), shot('2-document'), pick('operation', 'Append row'), shot('3-append'), pick('operation', 'Append or update row'), shot('4-append-or-update'), pick('operation', 'Delete rows or columns'), shot('5-delete'), pick('authentication', 'Service account'), shot('6-service-account')]],
 	['drive', 'google drive', 'Google Drive', [shot('1-added'), type('queryString', 'invoice'), option('filter', 'What to search'), shot('2-search'), pick('operation', 'Upload'), shot('3-upload'), pick('operation', 'Share'), shot('4-share')]],
-	['calendar', 'google calendar', 'Google Calendar', [shot('1-added'), option('additionalFields', 'Summary'), option('additionalFields', 'Attendees'), option('additionalFields', 'Repeat until'), shot('2-create'), pick('operation', 'Get many'), option('options', 'Recurring event handling'), shot('3-get-many'), pick('operation', 'Availability'), shot('4-availability')]],
+	['calendar', 'google calendar', 'Google Calendar', [shot('1-added'), option('additionalFields', 'Summary'), option('additionalFields', 'Attendees'), option('additionalFields', 'Repeat until'), shot('2-create'), pick('operation', 'Get many'), option('options', 'Recurring event handling'), shot('3-get-many'), pick('resource', 'Calendar'), shot('4-availability')]],
 	['gmail', 'gmail', 'Gmail', [shot('1-added'), pick('operation', 'Send'), type('to', 'ana@kopikilas.example'), option('options', 'CC'), option('options', 'Attachments'), shot('2-send'), pick('operation', 'Get many'), option('filters', 'Received after'), shot('3-get-many'), flip('simple'), shot('4-not-simple'), pick('operation', 'Send and wait for response'), shot('5-send-and-wait')]],
 	['telegram', 'telegram', 'Telegram', [shot('1-added'), pick('operation', /^Send Photo/), shot('2-photo'), pick('operation', 'Send and Wait for Response'), shot('3-send-and-wait')]],
 	['whatsapp', 'whatsapp', 'WhatsApp Business Cloud', [shot('1-added'), pick('operation', 'Send'), shot('2-send'), pick('messageType', 'Image'), shot('3-image')]],
 	['notion', 'notion', 'Notion', [shot('1-added'), pick('resource', 'Database page'), shot('2-database-page'), press('propertiesUi', /^Add/), shot('3-property'), pick('operation', 'Get many'), pick('filterType', 'Build manually'), shot('4-get-many')]],
-	['slack', 'slack', 'Slack', [shot('1-added'), option('otherOptions', 'Reply to a message'), pick('messageType', 'Blocks'), shot('2-blocks'), pick('operation', 'History'), shot('3-history')]],
+	['slack', 'slack', 'Slack', [shot('1-added'), option('otherOptions', 'Reply to a message'), pick('messageType', 'Blocks'), shot('2-blocks'), pick('resource', 'Channel'), pick('operation', 'History'), shot('3-history')]],
 	['postgres', 'postgresql', 'PostgreSQL', [shot('1-added'), pick('operation', 'Insert'), shot('2-insert'), pick('operation', 'Select'), press('where', /^Add/), shot('3-select')]],
 	['datatable', 'data table', 'Data table', [shot('1-added'), pick('operation', /^Insert/), shot('2-insert')]],
 	['rss', 'rss read', 'RSS Read', [shot('1-added'), type('url', 'https://news.example.com/feed.xml'), shot('2-url')]],
@@ -128,7 +128,7 @@ for (const [name, query, title, steps] of NODES) {
 			try {
 				await step(form);
 			} catch (error) {
-				await note(`STEP ${name} ${index}: ${String((error as Error).message).split('\n')[0]!.slice(0, 200)}`);
+				await note(`STEP ${name} ${index}: ${String((error as Error).message).replace(/\s*\n\s*/g, ' / ').slice(0, 700)} || open list: ${(await page.getByRole('option').allTextContents()).join(' | ').slice(0, 300)}`);
 				await page.keyboard.press('Escape').catch(() => undefined);
 				if (!(await panel(page).isVisible())) await page.locator('.svelte-flow__node').last().click();
 			}
@@ -156,6 +156,7 @@ test('agent with its slots filled', async ({ app, page }) => {
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Tidy up' }).click().catch(() => undefined);
 	await page.waitForTimeout(600);
+	await note(`TIDY ${JSON.stringify(await page.locator('.svelte-flow__node').evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); const name = one.querySelector('[data-node-name]')?.getBoundingClientRect(); return `${one.getAttribute('data-id')?.slice(0, 6)} ${(one.querySelector('[data-node-name]')?.textContent ?? 'hub').slice(0, 26)} x${Math.round(box.x)} w${Math.round(box.width)} name ${name ? `${Math.round(name.x)}+${Math.round(name.width)}` : '-'} t ${(one as HTMLElement).style.transform}`; })))}`);
 	await picture(page, 'agent-canvas-filled');
 });
 void snug;
