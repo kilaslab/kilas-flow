@@ -60,7 +60,7 @@ func (router *Router) remembers(parameters map[string]any) bool {
 
 // Following has the routes remembered only until one changes, which then
 // takes effect with the next request to this process. Another process notices
-// within twice fastRouteTime.
+// within twice fastRouteTime, or when a run is refused for its replaced version.
 func (router *Router) Following(changes *freshcache.Changes) *Router {
 	router.fast.Cache.Following(changes)
 	router.follows = true

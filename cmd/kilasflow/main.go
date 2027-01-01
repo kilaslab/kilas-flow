@@ -1380,7 +1380,7 @@ func run(args []string) error {
 		Usage:             repository.NewUsageStore(db.DB),
 		NotificationLog:   outbox,
 		Webhook:           webhookHandler,
-		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
+		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
 		OptionLoader: optionLoader,
