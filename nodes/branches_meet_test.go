@@ -273,6 +273,59 @@ func TestBranchesMeetWithoutTheArmNotTaken(t *testing.T) {
 	}
 }
 
+// A node that two branches feed runs once for each, and a Merge behind it gets what
+// every one of those runs put out. It got the last one alone, and the items of the
+// other branch were gone without a word. A node that a loop went back to still
+// gives its last pass.
+func TestAMergeGetsEveryBranchThatANodeBeforeItRanFor(t *testing.T) {
+	bench := newMeeting(t)
+	parts := []string{"odd.yes>a", "odd.no>b", "a>x", "b>x"}
+	for _, test := range []struct {
+		name  string
+		wires []string
+		want  string
+	}{
+		{"right before it", []string{"x>merge.input1", "numbers>merge.input2", "merge>end"}, "[1:a>x>end 3:a>x>end 2:b>x>end 1:end 2:end 3:end]"},
+		{"a step further", []string{"x>y", "y>merge.input1", "numbers>merge.input2", "merge>end"}, "[1:a>x>y>end 3:a>x>y>end 2:b>x>y>end 1:end 2:end 3:end]"},
+		{"a pause after one of them", []string{"x>y", "y>merge.input1", "numbers>c", "c>pause", "pause>merge.input2", "merge>end"},
+			"[1:a>x>y>end 3:a>x>y>end 2:b>x>y>end 1:c>end 2:c>end 3:c>end]"},
+		{"a pause in each of them", []string{"x>pause", "pause>y", "y>merge.input1", "numbers>merge.input2", "merge>end"},
+			"[1:a>x>y>end 3:a>x>y>end 2:b>x>y>end 1:end 2:end 3:end]"},
+		{"one of them from a Merge", []string{"a>merge1.input1", "b>merge1.input2", "merge1>y", "numbers>c", "c>y", "y>merge2.input1", "numbers>merge2.input2", "merge2>end"},
+			"[1:c>y>end 2:c>y>end 3:c>y>end 1:a>y>end 3:a>y>end 2:b>y>end 1:end 2:end 3:end]"},
+		{"a loop that both start", []string{"x>loop", "loop.loop>c", "c>loop", "loop.done>y", "y>merge.input1", "numbers>merge.input2", "merge>end"},
+			"[1:a>x>c>y>end 3:a>x>c>y>end 2:b>x>c>y>end 1:end 2:end 3:end]"},
+		{"Compare Datasets", []string{"x>compare.input1", "numbers>odd2", "odd2.yes>compare.input2", "compare.onlyInA>end"}, "[2:b>x>end]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bench.t = t
+			document := bench.graph(append(append([]string{"start>numbers", "numbers>odd"}, parts...), test.wires...)...)
+			if got := outputs(bench.run(document, 1.0, 2.0, 3.0), "end", 0); got != test.want {
+				t.Errorf("the node after put out %s, want %s", got, test.want)
+			}
+		})
+	}
+	// Every batch of a loop has its own, and after the loop it is the last one's.
+	for _, test := range []struct {
+		name  string
+		wires []string
+		want  string
+	}{
+		{"in the loop", []string{"x>merge.input1", "loop.loop>merge.input2", "merge>loop", "loop.done>end"},
+			"[1:a>x>end 2:b>x>end 1:end 2:end 3:a>x>end 4:b>x>end 3:end 4:end]"},
+		{"after the loop", []string{"x>loop", "x>merge.input1", "loop.done>c", "c>merge.input2", "merge>end"},
+			"[3:a>x>end 4:b>x>end 1:a>x>c>end 2:b>x>c>end 3:a>x>c>end 4:b>x>c>end]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bench.t = t
+			document := batches(bench.graph(append(append([]string{"start>numbers", "numbers>loop", "loop.loop>odd"}, parts...), test.wires...)...), 2)
+			if got := outputs(bench.run(document, 1.0, 2.0, 3.0, 4.0), "end", 0); got != test.want {
+				t.Errorf("the node after put out %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
 // Switched off, a Merge passes its first input on, as every node does.
 func TestBranchesMeetInAMergeThatIsSwitchedOff(t *testing.T) {
 	bench := newMeeting(t)

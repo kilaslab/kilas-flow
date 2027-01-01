@@ -107,6 +107,9 @@ data* on that step to keep the loop going.
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
 
+A step that two branches lead to on one input runs once for each of them. A Merge further on gets
+what all of those runs put out.
+
 ### Failure, retries and tolerance
 
 A node's **Settings** tab says what happens when it fails. In JSON these are keys of the

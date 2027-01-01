@@ -76,6 +76,10 @@ type Checkpoint struct {
 	Batches map[string]map[string]int `json:"batches,omitempty"`
 	// Floors is runState's.
 	Floors map[string]int `json:"floors,omitempty"`
+	// Ways is how each run was reached, where a node that branches meet in may be
+	// behind one that runs for each of them. Nil in every other checkpoint, and in
+	// one written before it existed, where such a node gets the last run alone.
+	Ways *CheckpointWays `json:"ways,omitempty"`
 
 	NodeOutputs map[string]map[string]any      `json:"nodeOutputs"`
 	NodeItems   map[string]expression.NodeItem `json:"nodeItems"`
@@ -175,6 +179,8 @@ type PendingNode struct {
 	Input  workflow.NodeInput `json:"input"`
 	// Back marks what a batch handed back to its loop.
 	Back bool `json:"back,omitempty"`
+	// From is the way to it, as CheckpointWays counts them.
+	From int `json:"from,omitempty"`
 }
 
 func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
