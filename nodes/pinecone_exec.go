@@ -503,19 +503,27 @@ func (executor *VectorStorePineconeExecutor) Execute(ctx context.Context, ir wor
 	default:
 		return nil, fmt.Errorf("node %q: the Pinecone store has no %q mode; it inserts, gets many, retrieves and retrieves as a tool", ir.Name, mode)
 	}
-	first := workflow.Item{}
-	if items := input["main"]; len(items) > 0 {
-		first = items[0]
+	ir.Parameters, _ = templateStringsAsExpressions(ir.Parameters).(map[string]any)
+	items, given := storeItems(input, request)
+	read := func(index int) (workflow.IRNode, error) {
+		return resolveGoogleIR(ir, items[index], given, request, index)
 	}
-	resolved, err := resolveGoogleIR(ir, first, input, request, 0)
+	resolved, err := read(0)
 	if err != nil {
+		return nil, err
+	}
+	if err := oneStore(ir, resolved, len(items), read); err != nil {
+		return nil, err
+	}
+	scope := expressionContext(items[0], given, request, 0)
+	if err := namesItsStore(ir, resolved, input, scope); err != nil {
 		return nil, err
 	}
 	config := pineconeConfigFrom(resolved.Parameters, false)
 	if config.err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, config.err)
 	}
-	if input, err = (subNodeReader{request: request}).readPorts(ctx, input, expressionContext(first, input, request, 0)); err != nil {
+	if input, err = (subNodeReader{request: request}).readPorts(ctx, input, scope); err != nil {
 		return nil, err
 	}
 	return executor.insert(ctx, resolved, config, input, request)

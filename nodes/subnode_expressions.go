@@ -47,13 +47,13 @@ func writtenSubNode(ctx context.Context, ir workflow.IRNode, kind string, input 
 		}
 	}
 	descriptor := map[string]any{
-		"kind": kind, "nodeName": ir.Name, modelNodeTypeKey: ir.Type,
+		"kind": kind, "nodeName": ir.Name, "nodeId": ir.ID, modelNodeTypeKey: ir.Type,
 		modelWrittenKey: cloneMap(ir.Parameters), modelCredentialsKey: credentials, subNodeConnectedKey: connected,
 	}
 	// A tool's name is known now, for a Human Review and for the check on two
 	// tools with one name. What an MCP server lists is not.
 	switch kind {
-	case toolKindVectorStore, toolKindWikipedia, toolKindSerpAPI:
+	case toolKindVectorStore, toolKindVectorStoreAnswer, toolKindWikipedia, toolKindSerpAPI, toolKindThink, toolKindCode:
 		if !holdsExpression(ir.Parameters["toolName"]) {
 			descriptor["name"] = toolNameFor(ir)
 		}
@@ -189,7 +189,9 @@ func (reader subNodeReader) describe(ctx context.Context, descriptor map[string]
 	if err := numericSettings(subNodeNumbers, parameters, mapValue(parameters[modelOptionsKey])); err != nil {
 		return nil, fmt.Errorf("node %q: %w", name, err)
 	}
-	ir := workflow.IRNode{Name: name, Type: nodeType, Parameters: parameters, Credentials: map[string]string{}}
+	ir := workflow.IRNode{
+		ID: textValue(descriptor["nodeId"], ""), Name: name, Type: nodeType, Parameters: parameters, Credentials: map[string]string{},
+	}
 	for typeID, id := range mapValue(descriptor[modelCredentialsKey]) {
 		ir.Credentials[typeID] = textValue(id, "")
 	}
@@ -265,6 +267,22 @@ func (reader subNodeReader) describer(kind string, ir workflow.IRNode) engine.Ex
 	case toolKindSerpAPI:
 		if ir.Type == SerpAPIToolNodeType {
 			return executeSerpAPITool
+		}
+	case toolKindThink:
+		if ir.Type == ThinkToolNodeType {
+			return executeThinkTool
+		}
+	case toolKindCode:
+		if ir.Type == CodeToolNodeType {
+			return executeCodeToolDescriptor
+		}
+	case toolKindVectorStoreAnswer:
+		if ir.Type == VectorStoreToolNodeType {
+			return executeVectorStoreTool
+		}
+	case retrieverDescriptorKind:
+		if ir.Type == RetrieverVectorStoreNodeType {
+			return executeRetrieverVectorStore
 		}
 	case toolKindMCP:
 		if ir.Type == MCPClientToolNodeType {
@@ -409,8 +427,79 @@ func reviewAsksAbout(tool map[string]any, reviewNode, name any) bool {
 	return false
 }
 
+// toolDescription is the description in a tool's descriptor. An expression is
+// handed on as it is, for connectedTools to read for each item.
+func toolDescription(ir workflow.IRNode) any {
+	written := ir.Parameters["toolDescription"]
+	if expression.IsExpression(written) {
+		return written
+	}
+	return textValue(written, "")
+}
+
+// toolParameters are the parameters in a tool's descriptor, whose expressions
+// each call reads. That of the description is read before, and not again.
+func toolParameters(ir workflow.IRNode) map[string]any {
+	parameters := cloneMap(ir.Parameters)
+	if expression.IsExpression(parameters["toolDescription"]) {
+		delete(parameters, "toolDescription")
+	}
+	return parameters
+}
+
+// writtenDescription is the expression in the description of a tool, or of the
+// one behind a Human Review. It is nil for a fixed description.
+func writtenDescription(descriptor map[string]any) any {
+	for ; descriptor != nil; descriptor, _ = descriptor["tool"].(map[string]any) {
+		if expression.IsExpression(descriptor["description"]) {
+			return descriptor["description"]
+		}
+	}
+	return nil
+}
+
+// describedAs is the tool with the description it has for an item.
+func describedAs(tool ai.Tool, description string) (ai.Tool, error) {
+	switch typed := tool.(type) {
+	case *httpRequestTool:
+		copied := *typed
+		copied.description = description
+		return &copied, nil
+	case *workflowTool:
+		copied := *typed
+		copied.description = description
+		return &copied, nil
+	case *calculatorTool:
+		copied := *typed
+		copied.description = description
+		return &copied, nil
+	case *datastoreTool:
+		copied := *typed
+		copied.description = description
+		return &copied, nil
+	case *formTool:
+		copied := *typed
+		copied.description = description
+		return &copied, nil
+	case *agentTool:
+		copied := *typed
+		copied.description = description
+		return &copied, nil
+	case *reviewedTool:
+		behind, err := describedAs(typed.tool, description)
+		if err != nil {
+			return nil, err
+		}
+		copied := *typed
+		copied.tool = behind
+		return &copied, nil
+	}
+	return nil, fmt.Errorf("tool %q: its description cannot be an expression here", tool.Definition().Name)
+}
+
 // connectedTools are the tools on a node's port, made ready once for all the
-// items the node works on. Only those that read the item are made for each.
+// items the node works on. Only those that read the item are made for each, and
+// a description that does is read for each.
 type connectedTools struct {
 	reader subNodeReader
 	node   workflow.IRNode
@@ -419,8 +508,8 @@ type connectedTools struct {
 	// one that reads the item.
 	descriptors []map[string]any
 	ready       []ai.Tool
-	// readItem says that there is one that does, and sources, when there is none,
-	// the node that each tool comes from.
+	// readItem says that there is one that does, or whose description does, and
+	// sources, when there is none, the node that each tool comes from.
 	readItem bool
 	sources  map[string]string
 }
@@ -431,6 +520,7 @@ func (executor *AgentExecutor) connectTools(ctx context.Context, ir workflow.IRN
 	build func(ctx context.Context, ir workflow.IRNode, descriptor map[string]any, request engine.Request) (ai.Tool, error),
 ) (*connectedTools, error) {
 	tools := &connectedTools{node: ir, build: build, descriptors: descriptorsFrom(items)}
+	tools.reader = subNodeReader{executor: executor, request: request, sessions: newMCPSessions(executor.mcp)}
 	if err := CheckDuplicateToolNames(tools.descriptors); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -443,12 +533,11 @@ func (executor *AgentExecutor) connectTools(ctx context.Context, ir workflow.IRN
 		if err != nil {
 			return nil, err
 		}
+		inSessions(tool, tools.reader.sessions)
 		tools.ready = append(tools.ready, tool)
+		tools.readItem = tools.readItem || writtenDescription(descriptor) != nil
 	}
-	tools.reader = subNodeReader{executor: executor, request: request}
-	if tools.readItem {
-		tools.reader.sessions = newMCPSessions(executor.mcp)
-	} else {
+	if !tools.readItem {
 		tools.sources = toolSources(tools.ready, tools.descriptors)
 	}
 	return tools, nil
@@ -465,8 +554,13 @@ func toolSources(tools []ai.Tool, descriptors []map[string]any) map[string]strin
 // forItem are the tools for one item, bound to it, and the node that each tool
 // comes from.
 func (tools *connectedTools) forItem(ctx context.Context, item workflow.Item, input workflow.NodeInput, index int) ([]ai.Tool, map[string]string, error) {
+	// An agent that is a tool itself knows only the item it was called for.
+	items := input["main"]
+	if index >= len(items) {
+		items = nil
+	}
 	if !tools.readItem {
-		return bindToolsToItem(tools.ready, item, index), tools.sources, nil
+		return bindToolsToItem(tools.ready, item, index, items), tools.sources, nil
 	}
 	var descriptors []map[string]any
 	var made []ai.Tool
@@ -476,8 +570,17 @@ func (tools *connectedTools) forItem(ctx context.Context, item workflow.Item, in
 	}
 	scope := expressionContext(read, input, tools.reader.request, index)
 	for position, descriptor := range tools.descriptors {
-		if tools.ready[position] != nil {
-			descriptors, made = append(descriptors, descriptor), append(made, tools.ready[position])
+		if tool := tools.ready[position]; tool != nil {
+			if written := writtenDescription(descriptor); written != nil {
+				description, err := expression.Resolve(map[string]any{"toolDescription": written}, scope)
+				if err == nil {
+					tool, err = describedAs(tool, textValue(description["toolDescription"], ""))
+				}
+				if err != nil {
+					return nil, nil, fmt.Errorf("node %q: %w", textValue(descriptor["nodeName"], ""), err)
+				}
+			}
+			descriptors, made = append(descriptors, descriptor), append(made, tool)
 			continue
 		}
 		read, err := tools.reader.read(ctx, descriptor, scope)
@@ -499,7 +602,7 @@ func (tools *connectedTools) forItem(ctx context.Context, item workflow.Item, in
 	if err := reviewedToolsExist(tools.descriptors, descriptors); err != nil {
 		return nil, nil, err
 	}
-	return bindToolsToItem(made, item, index), toolSources(made, descriptors), nil
+	return bindToolsToItem(made, item, index, items), toolSources(made, descriptors), nil
 }
 
 // pauses reports whether one of the tools can wait for a person.

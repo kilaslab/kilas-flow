@@ -253,6 +253,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   item.** They read them before the workflow had any data, so `docs-{{ $json.tenant }}` in *Collection*
   searched `docs-`. The agent fails now when such an expression comes to nothing. One that needs no item,
   such as `{{ $vars.mcpUrl }}`, gives what it gave.
+- [ ] **A tool's description and a Code Tool's *JSON example* read their expressions for each item.** The
+  model saw the expression's text as the description, and was asked for an object with `mode` and `value`.
+- [ ] **A vector store that a data loader fills reads its fields for the item that went into the loader.**
+  `docs-{{ $json.tenant }}` in *Collection* loaded everything into `docs-`. Load it again. The step fails
+  now when the items name different stores, or when such a field comes to nothing.
 
 **Running the server**
 
@@ -492,7 +497,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   Steps saved before go on as they did, while *Results as before 0.2.0* is on.
 - [ ] **`$itemIndex` in an agent's tool counts.** In an HTTP Request tool, a Code Tool, a Data table tool and
   an app step used as a tool it was 0 for every item, so `{{ $('Orders').all()[$itemIndex].json.id }}` read the
-  first order each time. `$input` in a tool still holds one item: read it with `$input.item`.
+  first order each time. `$input` in a tool still holds one item: read it with `$input.item`. In a Code Tool
+  `$('Orders').itemMatching(0)` is the order of the agent's first item now, and no longer that of the item it
+  is answering. Write `$('Orders').item` for that one.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,

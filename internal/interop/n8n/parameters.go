@@ -8325,7 +8325,7 @@ func toolCodeToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	for _, key := range codeToolSchemaKeys {
 		if value, present := node.Parameters[key]; present {
-			parameters[key] = value
+			parameters[key] = withConstantsSettled(fromN8NValue(value))
 		}
 	}
 	language := stringParameter(node.Parameters, "language")
@@ -8374,7 +8374,7 @@ func toolCodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	for _, key := range append([]string{"jsCode", "pythonCode"}, codeToolSchemaKeys...) {
 		if value, present := node.Parameters[key]; present {
-			parameters[key] = value
+			parameters[key] = toN8NValue(value)
 		}
 	}
 	return parameters, nil

@@ -263,6 +263,30 @@ func TestAJobRunsInAWorkerAndTheServerAnswersItsQuestions(t *testing.T) {
 	}
 }
 
+// Code that was handed item 5 alone asks the server for the partner of the item it names, by
+// its place from there, and never for its own in the place of another.
+func TestCodeNamesItemsByTheirPlaceInTheStep(t *testing.T) {
+	roots := webhookRoots()
+	roots.FirstItem = 5
+	var asked []int
+	roots.Pair = func(_ string, index int) (int, string) {
+		asked = append(asked, index)
+		if index != 0 {
+			return -1, "not given"
+		}
+		return 1, ""
+	}
+	source := "const read = (at) => { try { return $('Webhook').itemMatching(at).json.from } catch (error) { return 'refused' } }\n" +
+		"return [{ json: { read: [0, 4, 5, 6, $itemIndex].map(read).join() + ',' + $('Webhook').item.json.from } }]"
+	result, err := newTestPool(t, Options{}).Run(context.Background(), jsrun.Task{Mode: jsrun.ModeAllItems, Items: items("a"), Roots: roots, Source: source})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if read := result.Items[0].JSON["read"]; read != "refused,refused,hook-b,refused,hook-b,hook-b" || !slices.Equal(asked, []int{-5, -1, 0, 1, 0, 0}) {
+		t.Errorf("the code read %v after asking for %v", read, asked)
+	}
+}
+
 // Whatever runs the code, a user reads the same failure, and the server can
 // tell the same failures apart.
 func TestAWorkerFailsExactlyAsTheRuntimeDoesInProcess(t *testing.T) {

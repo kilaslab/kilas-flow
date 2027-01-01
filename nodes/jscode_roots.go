@@ -1,6 +1,8 @@
 package nodes
 
 import (
+	"fmt"
+
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -42,11 +44,16 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 			if !ok {
 				return -1, "node \"" + name + "\" has not run in this execution"
 			}
-			var current workflow.Item
+			place := request.ItemPlace(index)
 			if index >= 0 && index < len(items) {
-				current = items[index]
+				return request.PairedIndex(name, node, items[index], place)
 			}
-			return request.PairedIndex(name, node, current, request.ItemPlace(index))
+			current, known := request.StepItem(place)
+			position, reason := request.PairedIndex(name, node, current, place)
+			if position < 0 && !known && request.ItemPlace(0) > 0 {
+				reason = fmt.Sprintf("this code was not given item %d, only item %d; use .item, .all() or .first()", place, request.ItemPlace(0))
+			}
+			return position, reason
 		},
 		Previous: func(index int) *jsrun.PreviousNode {
 			var current workflow.Item

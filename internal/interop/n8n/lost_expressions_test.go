@@ -54,6 +54,17 @@ func TestAnExpressionArrivesWhereTheNodeEvaluatesIt(t *testing.T) {
 		"model locator": {"@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"model":{"__rl":true,"mode":"id","value":"={{ $json.model }}"},"options":{"temperature":"={{ $json.t }}"}}`,
 			map[string]any{"model": map[string]any{"__rl": true, "mode": "id", "value": expressionMarker("{{ $json.model }}")}, "options": map[string]any{"temperature": expressionMarker("{{ $json.t }}")}}},
 		"provider model": {"@n8n/n8n-nodes-langchain.lmChatGroq", 1, `{"model":"={{ $json.model }}","options":{}}`, map[string]any{"model": expressionMarker("{{ $json.model }}")}},
+		// What is connected to an agent or a chain is read for each of its items.
+		"tool description": {"@n8n/n8n-nodes-langchain.toolCode", 1.1, `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'"}`, map[string]any{"toolDescription": expressionMarker("{{ $json.d }}")}},
+		"always the same":  {"n8n-nodes-base.httpRequestTool", 4.2, `{"toolDescription":"=Looks up an order","url":"https://x.test"}`, map[string]any{"toolDescription": "Looks up an order"}},
+		"code tool's example": {"@n8n/n8n-nodes-langchain.toolCode", 1.3, `{"description":"d","jsCode":"return 'x'","specifyInputSchema":true,"jsonSchemaExample":"={{ $json.e }}"}`,
+			map[string]any{"jsonSchemaExample": expressionMarker("{{ $json.e }}")}},
+		"code tool's schema": {"@n8n/n8n-nodes-langchain.toolCode", 1.3, `{"description":"d","jsCode":"return 'x'","specifyInputSchema":true,"schemaType":"manual","inputSchema":"={{ $json.e }}"}`,
+			map[string]any{"inputSchema": expressionMarker("{{ $json.e }}")}},
+		"code tool's fixed example": {"@n8n/n8n-nodes-langchain.toolCode", 1.3, `{"description":"d","jsCode":"return 'x'","specifyInputSchema":true,"jsonSchemaExample":"={\"a\":1}"}`,
+			map[string]any{"jsonSchemaExample": `{"a":1}`}},
+		"vector store tool": {"@n8n/n8n-nodes-langchain.toolVectorStore", 1.1, `{"description":"d","topK":"={{ $json.k }}"}`, map[string]any{"topK": expressionMarker("{{ $json.k }}")}},
+		"retriever":         {"@n8n/n8n-nodes-langchain.retrieverVectorStore", 1, `{"topK":"={{ $json.k }}"}`, map[string]any{"topK": expressionMarker("{{ $json.k }}")}},
 		// A step of the whole batch works these out on its first item.
 		"limit":         {"n8n-nodes-base.limit", 1, `{"maxItems":"={{ $json.n }}"}`, map[string]any{"maxItems": expressionMarker("{{ $json.n }}")}},
 		"loop":          {"n8n-nodes-base.splitInBatches", 3, `{"batchSize":"={{ $json.n }}","options":{}}`, map[string]any{"batchSize": expressionMarker("{{ $json.n }}")}},
@@ -98,7 +109,6 @@ func TestAnExpressionNobodyWouldEvaluateIsReported(t *testing.T) {
 		"remove duplicates": {"n8n-nodes-base.removeDuplicates", 2, `{"compare":"selectedFields","fieldsToCompare":"={{ $json.f }}"}`, "fieldsToCompare", n8n.SeverityBlocking},
 		"webhook body":      {"n8n-nodes-base.webhook", 1, `{"path":"p","options":{"responseData":"={{ $json.b }}"}}`, "options.responseData", n8n.SeverityLossy},
 		"loader option":     {"@n8n/n8n-nodes-langchain.documentDefaultDataLoader", 1, `{"jsonMode":"expressionData","jsonData":"={{ $json.text }}","options":{"pointers":"={{ $json.at }}"}}`, "options.pointers", n8n.SeverityLossy},
-		"tool description":  {"@n8n/n8n-nodes-langchain.toolCode", 1.1, `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'"}`, "description", n8n.SeverityLossy},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -383,5 +393,29 @@ func TestAnAgentsComputedCountsCross(t *testing.T) {
 	memory, own := importOne(t, "@n8n/n8n-nodes-langchain.memoryBufferWindow", 1.3, `{"sessionIdType":"customKey","sessionKey":"k","contextWindowLength":"={{ $json.n }}"}`)
 	if !reflect.DeepEqual(memory.Parameters["maxMessages"], expressionMarker("{{ ($json.n) * 2 }}")) || len(own.Unsupported) > 0 {
 		t.Errorf("maxMessages = %#v with %+v", memory.Parameters["maxMessages"], own.Unsupported)
+	}
+}
+
+// They go back to n8n as they came.
+func TestAConnectedNodesExpressionsAreExported(t *testing.T) {
+	t.Parallel()
+	for nodeType, parameters := range map[string]string{
+		"@n8n/n8n-nodes-langchain.toolCode":             `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'","specifyInputSchema":true,"jsonSchemaExample":"={{ $json.e }}"}`,
+		"@n8n/n8n-nodes-langchain.toolVectorStore":      `{"description":"={{ $json.d }}","topK":"={{ $json.k }}"}`,
+		"@n8n/n8n-nodes-langchain.retrieverVectorStore": `{"topK":"={{ $json.k }}"}`,
+	} {
+		imported, _ := importOne(t, nodeType, 1, parameters)
+		exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{imported}}, registry(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		back := exportedNode(t, exported.Document, "Legacy")
+		var want map[string]any
+		_ = json.Unmarshal([]byte(parameters), &want)
+		for key, value := range want {
+			if back.Parameters[key] != value {
+				t.Errorf("%s: %s = %v, want %v", nodeType, key, back.Parameters[key], value)
+			}
+		}
 	}
 }

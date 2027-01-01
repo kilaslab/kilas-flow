@@ -403,10 +403,7 @@ func executeToolForm(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	credentials := make(map[string]any, len(ir.Credentials))
 	for typeID, id := range ir.Credentials {
 		credentials[typeID] = id
@@ -415,7 +412,7 @@ func executeToolForm(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 		"kind":        toolKindForm,
 		"toolType":    ir.Type,
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"parameters":  parameters,
 		"credentials": credentials,
@@ -578,7 +575,9 @@ func (tool *formTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 // other tools is toolCallItem's to say. `$itemIndex` is the item's place, which
 // a tool that runs another node's executor says in its request. A tool without
 // expressions is returned as it is.
-func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
+//
+// items are the agent's, or nil where only the one is known.
+func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int, items []workflow.Item) []ai.Tool {
 	bound := make([]ai.Tool, len(tools))
 	for position, tool := range tools {
 		switch typed := tool.(type) {
@@ -601,7 +600,7 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 		case *codeTool:
 			copied := *typed
 			copied.item = item
-			copied.request.ToolItemIndex = index
+			copied.request.ToolItemIndex, copied.request.ToolItems = index, items
 			bound[position] = &copied
 			continue
 		case *datastoreTool:
@@ -621,7 +620,7 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 		if review, isReview := tool.(*reviewedTool); isReview {
 			copied := *review
 			copied.item, copied.itemIndex = item, index
-			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item, index)[0]
+			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item, index, items)[0]
 			bound[position] = &copied
 			continue
 		}

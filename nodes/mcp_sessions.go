@@ -13,12 +13,10 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// mcpSessions are the sessions an agent's step holds with the MCP servers that
-// its items name: one for each server and credential, used for the list of its
-// tools and for every call, and closed when the step ends.
-//
-// A node whose server is the same for every item has none of this: it was
-// listed before the agent ran, and a call makes a session of its own (callTool).
+// mcpSessions are the sessions an agent's step holds with its MCP servers: one
+// for each server and credential, used for every call, and for the list of its
+// tools where an item names the server, and closed when the step ends. A server
+// that is the same for every item was listed before, in a session of its own.
 type mcpSessions struct {
 	server *MCPClientToolExecutor
 
@@ -75,16 +73,20 @@ func (sessions *mcpSessions) to(ctx context.Context, node workflow.IRNode, reque
 }
 
 // use runs call in the connection's session, which the first use opens. A
-// server may end a session at any time and then answers 404 without having done
-// anything, so the call goes once more in a new one.
+// server may end a session at any time and then answers 404, or 400 as many do,
+// without having done anything, so the call goes once more in a new one.
 func (connection *mcpConnection) use(ctx context.Context, call func(session mcpSession) error) error {
+	connection.mu.Lock()
+	before := connection.session
+	connection.mu.Unlock()
 	session, err := connection.opened(ctx, nil)
 	if err != nil {
 		return err
 	}
 	err = call(*session)
 	var refused *mcpStatusError
-	if session.id == "" || !errors.As(err, &refused) || refused.status != http.StatusNotFound {
+	if session.id == "" || !errors.As(err, &refused) ||
+		refused.status != http.StatusNotFound && (refused.status != http.StatusBadRequest || session != before) {
 		return err
 	}
 	if session, err = connection.opened(ctx, session); err != nil {

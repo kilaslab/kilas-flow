@@ -88,13 +88,15 @@ their own:
 
 - **Server URL** of an MCP Client Tool: `{{ $json.mcpUrl }}`
 - **Collection** of a Vector Store: `docs-{{ $('Webhook').item.json.body.tenant }}`
+- **Tool description** of any tool: `Looks up the orders of {{ $json.customer.name }}`
+- **Top K** of a Vector Store Tool or a Vector Store Retriever: `{{ $json.detailed ? 12 : 4 }}`
 
 An item whose value is missing fails and names the field, instead of searching a place
-that belongs to everyone or giving the agent every tool of a server. A tool's name and description are best left fixed: most tools
-do not read an expression there.
+that belongs to everyone or giving the agent every tool of a server. Leave **Tool name**
+fixed: most tools do not read an expression there.
 
-Items that come to the same MCP server share one connection, which closes when the agent
-is done. An address from an expression may go only where a fixed one may: see
+An agent opens one connection to each MCP server for all its items, and closes it when
+it is done. An address from an expression may go only where a fixed one may: see
 [`outbound.allowed_private_endpoints`](/operate/configuration-reference/#outboundallowed_private_endpoints)
 and the allowed domains of the credential.
 

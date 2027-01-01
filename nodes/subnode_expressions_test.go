@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -35,8 +36,10 @@ type mcpSite struct {
 	// called are the tools that were called, with the session of each call.
 	called []string
 	auth   []string
-	// forget closes every session before the next call of a tool.
+	// forget closes every session before the next call of a tool, and gone is what a
+	// session that is over is answered with, 404 when it is not set.
 	forget bool
+	gone   int
 }
 
 func newMCPSite(t *testing.T, tools ...string) *mcpSite {
@@ -70,7 +73,7 @@ func (site *mcpSite) serve(w http.ResponseWriter, r *http.Request) {
 		site.open, site.forget = map[string]bool{}, false
 	}
 	if asked.Method != "initialize" && !site.open[session] {
-		http.Error(w, "no such session", http.StatusNotFound)
+		http.Error(w, "no such session", cmp.Or(site.gone, http.StatusNotFound))
 		return
 	}
 	var result any
@@ -299,7 +302,7 @@ func TestAFixedMCPServerIsListedBeforeTheAgentRuns(t *testing.T) {
 		model("model", "gpt-test", callsFirstTool(t)).mcp(map[string]any{"serverUrl": site.URL}).run(t)
 	run.outputs(t)
 	descriptor := run.descriptor(t, "mcp")
-	if descriptor["name"] != "alpha" || site.count("tools/list") != 1 || site.count("initialize") != 3 {
+	if descriptor["name"] != "alpha" || site.count("tools/list") != 1 || site.count("initialize") != 2 {
 		t.Errorf("descriptor = %v after %q", descriptor, site.methods)
 	}
 }
@@ -534,11 +537,10 @@ func TestNoSubNodeReadsAnExpressionBeforeThereIsAnItem(t *testing.T) {
 		nodes.MemoryRedisChatNodeType:       {"sessionIdType": "customKey", "sessionKey": "k"},
 		nodes.AzureOpenAIEmbeddingsNodeType: {"model": "emb"},
 		nodes.EmbeddingsNodeType:            {"mode": "cluster", "model": "emb"},
+		nodes.CodeToolNodeType:              {"specifyInputSchema": true, "schemaType": asExpression("{{ 'manual' }}")},
 	}
-	// The fields that are read as they are written, for every item alike.
-	asWritten := func(nodeType, key string) bool {
-		return key == "toolDescription" || key == "toolName" || nodeType == nodes.CodeToolNodeType
-	}
+	// A name is read as it is written by most tools, for every item alike.
+	asWritten := func(key string) bool { return key == "toolName" || key == "pythonCode" }
 	skipped := map[string]bool{
 		nodes.DocumentLoaderNodeType: true, // It runs in the flow, on items.
 		nodes.DatastoreToolNodeType:  true, // It needs a data table; its fields are read at each call.
@@ -600,7 +602,7 @@ func TestNoSubNodeReadsAnExpressionBeforeThereIsAnItem(t *testing.T) {
 					}
 					continue
 				}
-				if asWritten(definition.Type, parameter.Key) {
+				if asWritten(parameter.Key) {
 					continue
 				}
 				tried++

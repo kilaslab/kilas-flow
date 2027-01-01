@@ -616,6 +616,9 @@ type Request struct {
 	// alone, and `$itemIndex` and the pairing by position go by its place. Zero for
 	// every other call.
 	ToolItemIndex int
+	// ToolItems are those items of the agent, for a tool that names another one than
+	// its own. Nil where they are not known.
+	ToolItems []workflow.Item
 	// StaticData is the workflow's static data for this execution, shared by
 	// every node that reads it. The runner gives a request without one an
 	// empty handle that lives as long as the run.

@@ -127,11 +127,8 @@ func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow
 	if !holdsExpressionMarker(ir.Parameters) && !portsReadItem(input) {
 		return run(ir, input)
 	}
-	items := input["main"]
-	if len(items) == 0 {
-		items = []workflow.Item{{JSON: map[string]any{}}}
-	}
-	scopeOf := func(index int) expression.Context { return expressionContext(items[index], input, request, index) }
+	items, given := storeItems(input, request)
+	scopeOf := func(index int) expression.Context { return expressionContext(items[index], given, request, index) }
 	connected := func(index int, input workflow.NodeInput) (workflow.NodeInput, error) {
 		return subNodeReader{request: request}.readPorts(ctx, input, scopeOf(index))
 	}
@@ -151,6 +148,9 @@ func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow
 		}
 		if mode == VectorModeInsert {
 			if err := oneStore(ir, resolved, len(items), read); err != nil {
+				return nil, err
+			}
+			if err := namesItsStore(ir, resolved, input, scopeOf(0)); err != nil {
 				return nil, err
 			}
 		}
@@ -185,10 +185,47 @@ func withStoreParameters(ctx context.Context, ir workflow.IRNode, input workflow
 	return workflow.NodeOutput{output}, nil
 }
 
+// storeItems are the items that the fields of a store are read for, and the input
+// that $input is there. Documents come from a data loader, so the items of a store
+// that takes them are those the loader made them from.
+func storeItems(input workflow.NodeInput, request engine.Request) ([]workflow.Item, workflow.NodeInput) {
+	if items := input["main"]; len(items) > 0 {
+		return items, input
+	}
+	if items := request.HandedTo(input["document"]); len(items) > 0 {
+		given := maps.Clone(input)
+		given["main"] = items
+		return items, given
+	}
+	return []workflow.Item{{JSON: map[string]any{}}}, input
+}
+
+// insertPlaces are the fields that say which store documents go into.
+var insertPlaces = []string{"collection", "tableName", "qdrantCollection", "pineconeIndex", "pineconeNamespace"}
+
+// namesItsStore refuses documents of a data loader for which such a field came to
+// nothing: they would go into a store that is everybody's.
+func namesItsStore(ir, resolved workflow.IRNode, input workflow.NodeInput, scope expression.Context) error {
+	if len(input["main"]) > 0 {
+		return nil
+	}
+	pick := func(parameters map[string]any) map[string]any {
+		places := map[string]any{}
+		for _, key := range insertPlaces {
+			places[key] = parameters[key]
+		}
+		return places
+	}
+	if err := namesItsPlace(pick(ir.Parameters), pick(resolved.Parameters), scope); err != nil {
+		return fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return nil
+}
+
 // oneStore refuses documents whose items name different stores. All of them go
 // into the first item's, where one customer's text would be found by another.
 func oneStore(ir, first workflow.IRNode, items int, read func(index int) (workflow.IRNode, error)) error {
-	for _, key := range []string{"collection", "tableName", "qdrantCollection"} {
+	for _, key := range insertPlaces {
 		if !holdsExpressionMarker(ir.Parameters[key]) {
 			continue
 		}

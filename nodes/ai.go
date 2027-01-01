@@ -1172,10 +1172,7 @@ func executeHTTPTool(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	credentials := make(map[string]any, len(ir.Credentials))
 	for typeID, id := range ir.Credentials {
 		credentials[typeID] = id
@@ -1183,7 +1180,7 @@ func executeHTTPTool(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":        "tool",
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"parameters":  parameters,
 		"credentials": credentials,
@@ -2821,14 +2818,11 @@ func executeCalculatorTool(ctx context.Context, ir workflow.IRNode, _ workflow.N
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":        toolKindCalculator,
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"parameters":  parameters,
 	}}}}}, nil
@@ -3127,14 +3121,11 @@ func executeWorkflowTool(ctx context.Context, ir workflow.IRNode, _ workflow.Nod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":        toolKindWorkflow,
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"workflowId":  ir.Parameters["workflowId"],
 		"parameters":  parameters,
@@ -4190,11 +4181,14 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 	if holdsExpression(ir.Parameters) {
 		return writtenSubNode(ctx, ir, toolKindMCP, input)
 	}
-	return executor.describe(ctx, ir, request, nil)
+	// The list has a session of its own: the agent that calls the tools runs later.
+	sessions := newMCPSessions(executor)
+	defer sessions.close(ctx)
+	return executor.describe(ctx, ir, request, sessions)
 }
 
-// describe is Execute with every parameter a value. The list comes from a
-// session of its own, or from the one that sessions has with the server.
+// describe is Execute with every parameter a value. The list comes from the
+// session that sessions has with the server.
 func (executor *MCPClientToolExecutor) describe(ctx context.Context, ir workflow.IRNode, request engine.Request, sessions *mcpSessions) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -4224,12 +4218,7 @@ func (executor *MCPClientToolExecutor) describe(ctx context.Context, ir workflow
 		callCtx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	var listed []mcpListedTool
-	if sessions != nil {
-		listed, err = sessions.to(ctx, ir, request, endpoint).tools(callCtx)
-	} else {
-		listed, err = executor.listTools(callCtx, ir, request, endpoint)
-	}
+	listed, err := sessions.to(ctx, ir, request, endpoint).tools(callCtx)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -4368,17 +4357,6 @@ type mcpListedTool struct {
 	schema      map[string]any
 }
 
-// listTools runs the Streamable HTTP handshake — initialize, the initialized
-// notification, then tools/list — and returns what the server publishes.
-// Resources and prompts are out of scope: this node exposes tools only.
-func (executor *MCPClientToolExecutor) listTools(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) ([]mcpListedTool, error) {
-	session, err := executor.openSession(ctx, ir, request, endpoint)
-	if err != nil {
-		return nil, err
-	}
-	return executor.listSessionTools(ctx, ir, request, endpoint, session)
-}
-
 // listSessionTools reads the list, page by page, in a session that is open.
 func (executor *MCPClientToolExecutor) listSessionTools(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string, session mcpSession) ([]mcpListedTool, error) {
 	listed := []mcpListedTool{}
@@ -4435,34 +4413,22 @@ func (executor *MCPClientToolExecutor) listToolsPage(ctx context.Context, ir wor
 	return listed, decoded.NextCursor, nil
 }
 
-// callTool runs one tools/call round trip over a fresh handshake. A fresh
-// handshake per call costs two extra round trips against holding one session
-// open for the whole agent run; it keeps the tool stateless — no shared
-// session cache with expiry and invalidation to get wrong — and MCP
-// initialize is cheap beside a model turn.
-//
-// A server that is named for each item is the exception: it was listed in this
-// step, in a session that the step closes, and sessions has it.
+// callTool runs one tools/call round trip in the session that the agent's step
+// holds with the server. A call outside a step has one of its own.
 func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow.IRNode, request engine.Request, sessions *mcpSessions, endpoint, name string, arguments map[string]any) (string, error) {
+	if sessions == nil {
+		sessions = newMCPSessions(executor)
+		defer sessions.close(ctx)
+	}
 	var raw json.RawMessage
-	call := func(session mcpSession) (err error) {
+	err := sessions.to(ctx, ir, request, endpoint).use(ctx, func(session mcpSession) (err error) {
 		raw, _, err = executor.mcpCall(ctx, ir, request, endpoint, session, "tools/call", map[string]any{
 			"name": name, "arguments": arguments,
 		})
 		return err
-	}
-	if sessions != nil {
-		if err := sessions.to(ctx, ir, request, endpoint).use(ctx, call); err != nil {
-			return "", err
-		}
-	} else {
-		session, err := executor.openSession(ctx, ir, request, endpoint)
-		if err != nil {
-			return "", err
-		}
-		if err := call(session); err != nil {
-			return "", err
-		}
+	})
+	if err != nil {
+		return "", err
 	}
 	var decoded struct {
 		Content []struct {
@@ -4834,8 +4800,7 @@ type mcpTool struct {
 	node        workflow.IRNode
 	timeout     time.Duration
 	request     engine.Request
-	// sessions holds the session of a server that is named for each item, nil
-	// for one that is the same for all.
+	// sessions are those of the step it is called in (connectedTools).
 	sessions *mcpSessions
 }
 

@@ -249,7 +249,7 @@ func TestACodeToolsItemHoldsItsQuery(t *testing.T) {
 	answers, _ := answeredForEachOrder(t, map[string]any{"kind": "code", "name": "probe", "description": "d", "nodeName": "Probe",
 		"jsCode": "const first = $input.first().json\nreturn [query, $json.query, first.query, items.length, $json.phone, $('Orders').itemMatching($itemIndex).json.phone, $('Orders').itemMatching(0).json.phone].join()"},
 		`{"query":"!"}`, nil)
-	if want := []string{"!,!,!,1,0811,0811,0811", "!,!,!,1,0822,0822,0822"}; !reflect.DeepEqual(answers, want) {
+	if want := []string{"!,!,!,1,0811,0811,0811", "!,!,!,1,0822,0822,0811"}; !reflect.DeepEqual(answers, want) {
 		t.Errorf("the code answered %q, want %q", answers, want)
 	}
 }

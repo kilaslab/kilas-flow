@@ -189,7 +189,7 @@ return query.toUpperCase();
 
 - **Input.** `query` is the text the model sent. Turn on **Specify input schema** to get
   an object instead. Arguments that don't match the schema are refused before the code
-  runs.
+  runs. The example or the schema may be an expression, read for each item of the agent.
 - **The agent's item.** `$json` is the item the agent is answering, and `$itemIndex` its
   place. `$('Name').item` is the item of an earlier step that it came from. `$json.query`
   is always what the model sent, also where the item has a field of that name.

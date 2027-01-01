@@ -267,3 +267,40 @@ func outputBounds(lengths []int, output int) (int, int, bool) {
 	}
 	return start, lengths[output], true
 }
+
+// HandedTo are the items that the step before was handed and made the given items
+// of, each once, in the order of the items: the chunks of a data loader come from
+// fewer items than there are chunks. It is nil when that is not known of one of
+// them, as with pinned data.
+func (request Request) HandedTo(items []workflow.Item) []workflow.Item {
+	if request.lineage == nil {
+		return nil
+	}
+	var sources []workflow.Item
+	seen := map[workflow.ItemRef]bool{}
+	for _, item := range items {
+		made, known := request.lineage.behind(item)
+		if !known {
+			return nil
+		}
+		source, known := request.lineage.behind(made)
+		if !known {
+			return nil
+		}
+		if ref := made.Paired.From[0]; !seen[ref] {
+			seen[ref] = true
+			// Its own hop, so that $('X').item can name the node that gave it.
+			source.Paired = made.Paired
+			sources = append(sources, source)
+		}
+	}
+	return sources
+}
+
+// behind is the one item that another is a copy of or was made from.
+func (view *lineageView) behind(item workflow.Item) (workflow.Item, bool) {
+	if item.Paired == nil || len(item.Paired.From) != 1 {
+		return workflow.Item{}, false
+	}
+	return view.item(item.Paired.From[0])
+}

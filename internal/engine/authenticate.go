@@ -289,6 +289,19 @@ func (request Request) ItemPlace(index int) int {
 	return request.ToolItemIndex + index
 }
 
+// StepItem is the item at a place that ItemPlace gives, when the call was handed
+// only some of the node's items, or of its agent's.
+func (request Request) StepItem(place int) (workflow.Item, bool) {
+	items := request.ToolItems
+	if request.whole != nil {
+		items = request.whole.input[mainPortName]
+	}
+	if place < 0 || place >= len(items) {
+		return workflow.Item{}, false
+	}
+	return items[place], true
+}
+
 func (view *inputView) contextOfAnother() func(int) expression.Context {
 	if view == nil {
 		return nil

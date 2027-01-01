@@ -1506,8 +1506,8 @@
           var list = read('$("' + name + '").last()', branchIndex === null ? undefined : branchIndex, runIndex);
           return list[list.length - 1];
         },
-        // $itemIndex counts from firstItem.
-        itemMatching: function (itemIndex) { return paired(itemIndex >= snapshot.firstItem ? itemIndex - snapshot.firstItem : itemIndex); },
+        // $itemIndex counts from firstItem. An item before it is at a negative place.
+        itemMatching: function (itemIndex) { return paired(itemIndex - snapshot.firstItem); },
         params: data ? data.params : undefined,
         isExecuted: !!data,
       };

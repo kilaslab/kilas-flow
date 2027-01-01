@@ -14,7 +14,8 @@ that turns text into vectors.
    item is stored beside the text.
 2. Add a **Default Data Loader** after it. If the text is somewhere else on the item,
    write an expression such as `{{ $json.body.text }}` in its **Text** field. The values
-   under **Metadata** take expressions too, and are stored beside the text.
+   under **Metadata** take expressions too, and are stored beside the text. **Text
+   field** and **Metadata field** take the name of a field instead, such as `body`.
 
    For items that carry a file, such as a PDF from a download, set **Type of data** to
    *Files*. The loader reads the text of PDF, plain text, CSV, Markdown, HTML, XML and
@@ -79,7 +80,12 @@ text is then in `{{ $json.document.pageContent }}`. Pinecone always answers this
 The store's fields, and those of the embeddings model, the splitter and the reranker
 connected to it, take expressions. In the modes *Retrieve as tool* and *Retrieve* they are
 read for each item of the agent or chain that searches, so `docs-{{ $json.tenant }}` in
-**Collection** keeps customers apart. An insert puts all documents into one store.
+**Collection** keeps customers apart.
+
+In the mode *Insert documents* they are read for the first item that went into the data
+loader, because all documents of a run go into one store. If the items name different
+stores, the step fails: put a Loop Over Items with a batch size of 1 before the loader.
+It also fails when the name comes to nothing.
 
 For better matches, turn on **Rerank results** and connect **Reranker Cohere**. The
 store finds **Top K** candidates, and the reranker keeps its **Top N** best. For

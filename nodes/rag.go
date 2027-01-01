@@ -100,7 +100,7 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text", VisibleWhen: readsText,
-				Description: "JSON field holding the document text. Also accepts pageContent and content.",
+				Description: "The name of the field that holds the document text, not an expression. Also accepts pageContent and content.",
 			},
 			{
 				Key: "metadata", Label: "Metadata", Kind: node.PropertyFixedCollection,
@@ -113,13 +113,27 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "metadataField", Label: "Metadata field", Kind: node.PropertyString, Default: "metadata",
-				Description: "JSON object copied onto every produced document as metadata.",
+				Description: "The name of a field that holds an object, not an expression. The object is stored beside every document.",
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     DocumentLoaderExecutorID,
+		ValidateNew:    validateDocumentLoaderNames,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Document Loaders"}}},
 	}
+}
+
+// validateDocumentLoaderNames refuses an expression where the loader takes the name
+// of a field: an item has none that is called as the expression reads.
+func validateDocumentLoaderNames(n workflow.Node) error {
+	readsText := textValue(n.Parameters[LoaderSourceKey], loaderReadsText) == loaderReadsText && blankTemplate(n.Parameters["text"])
+	if readsText && refuseExpression("Text field", n.Parameters["textField"]) != nil {
+		return fmt.Errorf("%q takes the name of a field, not an expression: switch it to Fixed and write the name, such as body, or put the expression in %q", "Text field", "Text")
+	}
+	if refuseExpression("Metadata field", n.Parameters["metadataField"]) != nil {
+		return fmt.Errorf("%q takes the name of a field, not an expression: switch it to Fixed and write the name, such as details, or put the expression in a value under %q", "Metadata field", "Metadata")
+	}
+	return nil
 }
 
 func textSplitterNode() node.Definition {

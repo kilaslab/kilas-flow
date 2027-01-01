@@ -92,10 +92,6 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 	switch {
 	case readsAsWritten[converted.Type]:
 		return true
-	case key == "toolDescription":
-		// The model is shown a tool's description before there is a call to
-		// evaluate anything for.
-		return true
 	case converted.Type == nodes.DocumentLoaderNodeType:
 		return key != "text" && key != "metadata" && key != "binaryDataKey"
 	case converted.Type == nodes.TextClassifierNodeType:
@@ -210,7 +206,8 @@ func withNestedMarkers(value any, written map[string]bool) any {
 
 // settleExpressions finishes a translated node's parameters: expressions
 // copied as n8n's text become markers, and where the node evaluates nothing, or
-// settlesConstants names it, an expression that always says the same thing becomes the value it says.
+// settlesConstants names it, an expression that always says the same thing becomes
+// the value it says. So does a tool's description, which n8n often writes as one.
 func settleExpressions(source Node, converted *workflow.Node) {
 	if len(converted.Parameters) == 0 {
 		return
@@ -232,7 +229,7 @@ func settleExpressions(source Node, converted *workflow.Node) {
 		}
 	}
 	for key, value := range parameters {
-		if settlesConstants[converted.Type] || keptAsWritten(*converted, key) {
+		if settlesConstants[converted.Type] || key == "toolDescription" || keptAsWritten(*converted, key) {
 			parameters[key] = withConstantsSettled(value)
 		}
 	}

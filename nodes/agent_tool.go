@@ -99,10 +99,7 @@ func executeAgentTool(ctx context.Context, ir workflow.IRNode, input workflow.No
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	connected := map[string]any{}
 	for _, port := range []string{"model", fallbackModelPort, "memory", "tools", "outputParser"} {
 		if port == fallbackModelPort && ir.Parameters[needsFallbackKey] != true {
@@ -118,7 +115,7 @@ func executeAgentTool(ctx context.Context, ir workflow.IRNode, input workflow.No
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind": toolKindAgent, "name": toolNameFor(ir), "nodeName": ir.Name,
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"parameters":  parameters, "connected": connected,
 	}}}}}, nil
 }

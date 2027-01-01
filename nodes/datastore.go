@@ -1859,14 +1859,11 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 	}
 	// The parameters travel as the workflow tool's do: a write substitutes
 	// the model's $fromAI arguments into them and runs the step executor.
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind":          toolKindDatastore,
 		"name":          toolNameFor(ir),
-		"description":   textValue(ir.Parameters["toolDescription"], ""),
+		"description":   toolDescription(ir),
 		"nodeName":      ir.Name,
 		"datastoreId":   definition.ID,
 		"datastoreName": definition.Name,
