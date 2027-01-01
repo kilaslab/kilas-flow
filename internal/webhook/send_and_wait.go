@@ -297,56 +297,51 @@ func SendAndWaitFormData(form Form, body map[string]any) map[string]any {
 		if field.Kind == formFieldHTML {
 			continue
 		}
-		key := sendAndWaitKey(field)
-		value, present := body[field.Label]
-		if !present || value == nil {
-			data[key] = nil
-			continue
-		}
-		switch field.Kind {
-		case "number":
-			text := strings.TrimSpace(fmt.Sprint(value))
-			if text == "" {
-				data[key] = nil
-				continue
-			}
-			number, err := strconv.ParseFloat(text, 64)
-			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
-				// A browser's number box sends nothing else; a hand-made
-				// post keeps what it sent rather than a made-up number.
-				// NaN and infinities parse but are no JSON number: kept
-				// as a number they would fail to store, so they stay the
-				// text that was posted, as any other non-number does.
-				data[key] = text
-				continue
-			}
-			data[key] = number
-		case "text", "email":
-			if typed, isText := value.(string); isText {
-				value = strings.TrimSpace(typed)
-			}
-			data[key] = value
-		case formFieldCheckbox:
-			data[key] = asList(value)
-		case formFieldRadio:
-			if list, isList := value.([]any); isList {
-				if len(list) == 0 {
-					data[key] = nil
-					continue
-				}
-				value = list[0]
-			}
-			data[key] = value
-		case "dropdown":
-			if field.Multiple {
-				value = asList(value)
-			}
-			data[key] = value
-		default:
-			data[key] = value
-		}
+		data[sendAndWaitKey(field)] = typedAnswer(field, body[field.Label])
 	}
 	return data
+}
+
+// typedAnswer is one submitted value as its field's kind has it.
+func typedAnswer(field FormField, value any) any {
+	if value == nil {
+		return nil
+	}
+	switch field.Kind {
+	case "number":
+		text := strings.TrimSpace(fmt.Sprint(value))
+		if text == "" {
+			return nil
+		}
+		number, err := strconv.ParseFloat(text, 64)
+		if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
+			// A browser's number box sends nothing else; a hand-made
+			// post keeps what it sent rather than a made-up number.
+			// NaN and infinities parse but are no JSON number: kept
+			// as a number they would fail to store, so they stay the
+			// text that was posted, as any other non-number does.
+			return text
+		}
+		return number
+	case "text", "email":
+		if typed, isText := value.(string); isText {
+			return strings.TrimSpace(typed)
+		}
+	case formFieldCheckbox:
+		return asList(value)
+	case formFieldRadio:
+		if list, isList := value.([]any); isList {
+			if len(list) == 0 {
+				return nil
+			}
+			return list[0]
+		}
+	case "dropdown":
+		if field.Multiple {
+			return asList(value)
+		}
+	}
+	return value
 }
 
 // asList is a submitted value as a list: one choice arrives on its own.

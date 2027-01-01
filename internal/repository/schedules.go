@@ -299,6 +299,11 @@ const maximumCatchUpSteps = 512
 // all: the glebarez driver drops clause.Locking silently, so there this is a
 // plain SELECT and overlapping ticks are serialized by the single-writer
 // SQLite pool database.Open configures instead.
+//
+// A tenant gets no more than SchedulesPerClaim of them, and its others stay due for
+// the next claim. Whoever claims queues the runs one after another, so without a
+// bound one workflow with ten thousand intervals held up everybody's schedules for
+// minutes.
 func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, next func(string, time.Time) (time.Time, error)) ([]DueSchedule, error) {
 	if next == nil {
 		return nil, fmt.Errorf("schedule next-run function is required")
@@ -323,7 +328,11 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 			return tx.Model(&scheduleModel{}).Where("id = ?", scheduleID).
 				Updates(map[string]any{"active": false, "next_run_at": nil, "updated_at": now}).Error
 		}
+		ofTenant := map[string]int{}
 		for _, model := range models {
+			if ofTenant[model.TenantID] == SchedulesPerClaim {
+				continue
+			}
 			var parent workflowModel
 			if err := tx.Where("tenant_id = ? AND id = ? AND active = ?", model.TenantID, model.WorkflowID, true).First(&parent).Error; err != nil {
 				// The workflow was deactivated or deleted. Deactivate the
@@ -395,6 +404,7 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 			if parent.ActiveVersionID != nil {
 				versionID = *parent.ActiveVersionID
 			}
+			ofTenant[model.TenantID]++
 			claimed = append(claimed, DueSchedule{Schedule: scheduleFromModel(model), WorkflowVersionID: versionID})
 		}
 		return nil
@@ -468,6 +478,9 @@ func removeSchedules(tx *gorm.DB, tenantID, workflowID string, triggers []Schedu
 	}
 	return nil
 }
+
+// SchedulesPerClaim is how many due schedules of one tenant ClaimDue takes at once.
+const SchedulesPerClaim = 50
 
 func scheduleFromModel(model scheduleModel) Schedule {
 	return Schedule{

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -598,6 +599,32 @@ func TestAPollerStartsOnActivationAndStopsOnDeactivation(t *testing.T) {
 	}
 	if running := pollers.Running(); len(running) != 0 {
 		t.Fatalf("running = %v, want none after deactivation", running)
+	}
+}
+
+// A server that starts again goes on polling for the workflows that are
+// active: nothing else starts a poller until somebody activates one.
+func TestAPollerGoesOnAfterARestart(t *testing.T) {
+	t.Parallel()
+
+	policy, server := telegramAPI(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":[]}`))
+	})
+	pollers := nodes.NewTelegramPollers(t.Context(), policy, stubQueue{})
+	hooks := webhook.NewLifecycleRegistry()
+	if err := nodes.RegisterLifecycles(hooks, pollers); err != nil {
+		t.Fatal(err)
+	}
+	binding := func(route, delivery string) repository.WebhookBinding {
+		return repository.WebhookBinding{TenantID: "tenant-a", WorkflowID: "wf_1", NodeID: "telegram", Route: route, Parameters: map[string]any{
+			"delivery": delivery, "$credentials": map[string]any{nodes.TelegramCredentialType: "cred-1"},
+		}}
+	}
+	webhook.NewCoordinator(hooks, nil, policy, func(string) engine.CredentialResolver { return telegramCredential{baseURL: server.URL} }, "", slog.Default()).
+		Resume(t.Context(), nodes.TelegramTriggerLifecycleID, []repository.WebhookBinding{binding("polls", "polling"), binding("waits", "webhook")})
+	if running := pollers.Running(); len(running) != 1 || running[0] != "polls" {
+		t.Fatalf("running = %v, want the trigger that polls", running)
 	}
 }
 

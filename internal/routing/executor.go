@@ -478,6 +478,20 @@ func (executor *Executor) exchange(
 
 // target assembles baseURL and url into one absolute URL.
 func (request Request) target() (*url.URL, error) {
+	// A value that is no name leaves the path of another request, often one on
+	// everything there is: "delete the message {id}" with an empty ID, or "..",
+	// is "delete the messages".
+	for name, value := range request.Path {
+		if !strings.Contains(request.URL, "{"+name+"}") {
+			continue
+		}
+		switch text := stringOf(value); {
+		case strings.TrimSpace(text) == "":
+			return nil, fmt.Errorf("%s is empty, and the address of this request needs it", name)
+		case safehttp.IsDotSegment(strings.TrimSpace(text)):
+			return nil, fmt.Errorf("%q is not a valid %s", text, name)
+		}
+	}
 	joined := substitutePath(strings.TrimSpace(request.URL), request.Path)
 	if base := strings.TrimSpace(request.BaseURL); base != "" {
 		if joined == "" {
