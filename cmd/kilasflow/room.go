@@ -45,8 +45,8 @@ const (
 )
 
 // roomKept is how many of its newest runs each tenant keeps. The later ones count only
-// while nothing new could begin otherwise, and only where the runs are what fills the
-// disk.
+// once nothing new could begin for a minute (roomShut), and only where the runs are what
+// fills the disk.
 var roomKept = []int{100, 10, 1}
 
 // roomKeeper keeps the disk of a SQLite database from filling up with runs; see
@@ -78,7 +78,7 @@ type roomKeeper struct {
 	taken [roomMemory]int64
 	looks int
 	// shut is how many looks in a row found nothing new may begin.
-	shut     int
+	shut     atomic.Int64
 	sweeping atomic.Bool
 	// rested is when the next sweep may begin, in Unix nanoseconds.
 	rested atomic.Int64
@@ -245,13 +245,13 @@ func (keeper *roomKeeper) look(ctx context.Context) {
 	}()
 }
 
-// sweep deletes the oldest finished runs until there is room. While there is so little
-// that nothing new may begin, it goes on to the newer ones.
+// sweep deletes the oldest finished runs until there is room. Where nothing new could
+// begin for a while, it goes on to the newer ones.
 func (keeper *roomKeeper) sweep(ctx context.Context) (int, error) {
 	total := 0
 	for index, keep := range roomKept {
 		full := keeper.Full()
-		if index > 0 && !full {
+		if index > 0 && (!full || keeper.shut.Load() <= roomShut) {
 			break
 		}
 		if full {
@@ -347,10 +347,12 @@ func (keeper *roomKeeper) measure() {
 		room, _ := keeper.room(folder)
 		left += room.Free
 	}
-	if keeper.shut++; !keeper.Full() {
-		keeper.shut = 0
+	shut := keeper.shut.Load() + 1
+	if !keeper.Full() {
+		shut = 0
 	}
-	if keeper.looks > 0 && (keeper.shut == 0 || keeper.shut > roomShut || keeper.left-left > slices.Max(keeper.taken[:])) {
+	keeper.shut.Store(shut)
+	if keeper.looks > 0 && (shut == 0 || shut > roomShut || keeper.left-left > slices.Max(keeper.taken[:])) {
 		keeper.taken[keeper.looks%roomMemory] = keeper.left - left
 		keeper.looks++
 	}

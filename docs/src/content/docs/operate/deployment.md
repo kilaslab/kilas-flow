@@ -277,8 +277,8 @@ less than two fifths of a disk smaller than 2.5 GB, it deletes the oldest finish
 there is that much again. Runs that wait or are at work always stay. If the disk fills up all the
 same, webhooks, forms, chats and API endpoints answer `503` until there is room.
 
-Each workspace keeps its newest 100 runs. Only while the server answers `503`, and the runs are
-what fills the disk, do newer ones go too, down to the last one. Files on another disk
+Each workspace keeps its newest 100 runs. When the server has answered `503` for a minute and the
+runs are what fills the disk, newer ones go too, down to the last one. Files on another disk
 (`binary.root`) count the same way: when that disk runs low, the oldest runs go, with or without
 a file. `KILASFLOW_EXECUTION_MAKE_ROOM=false` switches all of this off.
 

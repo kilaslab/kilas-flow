@@ -908,8 +908,8 @@ type Execution struct {
 	// as there is that much room again. Each workspace keeps its newest 100 runs,
 	// and a run that is queued, at work or waiting always stays. If the disk fills
 	// up all the same, webhooks, forms, chats and API endpoints get a 503 until
-	// there is room, and where the runs are what fills it, newer ones go too, down
-	// to the last one of each workspace.
+	// there is room. After a minute of that, where the runs are what fills it, newer
+	// ones go too, down to the last one of each workspace.
 	//
 	// auto switches this on for a new server and leaves it off where a database
 	// from before version 0.2.0 is in use, so that an upgrade deletes nothing.

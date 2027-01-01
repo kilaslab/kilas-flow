@@ -152,6 +152,11 @@ func TestTheNewestRunsGoWhenTheyFillTheDisk(t *testing.T) {
 			if !keeper.Full() {
 				t.Fatal("the disk does not count as full")
 			}
+			// The newest hundred stay while the disk may be full for a moment only.
+			if pruned, err := keeper.sweep(t.Context()); err != nil || pruned > 0 {
+				t.Fatalf("sweep() = %d, %v at once", pruned, err)
+			}
+			keeper.shut.Store(roomShut + 1)
 			if _, err := keeper.sweep(t.Context()); err != nil {
 				t.Fatal(err)
 			}
