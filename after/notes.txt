@@ -1,0 +1,1018 @@
+light | CLASH 1-node-view-table-1040: "1 item" outside by 32
+light | CLASH 1-node-view-table-1040: "Write message" over "All input fields" 56x13
+light | CLASH 1-node-view-table-1040: "1" outside by 107
+light | CLASH 1-node-view-table-1040: "Manual Trigger" outside by 179
+light | CLASH 1-node-view-table-1040: "420000" outside by 13
+light | CLASH 1-node-view-table-1040: "95000" outside by 5
+light | CLASH 1-node-view-table-1040: "610000" outside by 11
+light | VIEW Table 1040: {"scrolled":0,"tooWide":0,"columns":["0+280 tooWide 0","280+414 tooWide 0","696+280 tooWide 0"],"header":[62,62]}
+light | CLASH 1-node-view-json-1040: "1 item" outside by 32
+light | CLASH 1-node-view-json-1040: "3" over "{
+  "main": [
+    {
+      "json": {
+    " 7x5
+light | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 29x9
+light | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 39x9
+light | CLASH 1-node-view-json-1040: "Write message" over "All input fields" 56x13
+light | CLASH 1-node-view-json-1040: "1" outside by 107
+light | CLASH 1-node-view-json-1040: "Manual Trigger" outside by 179
+light | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 47x14
+light | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 118x14
+light | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 19x14
+light | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 7x14
+light | VIEW JSON 1040: {"scrolled":0,"tooWide":0,"columns":["0+280 tooWide 0","280+414 tooWide 0","696+280 tooWide 0"],"header":[62,62]}
+light | node view 1040: {"scrolled":0,"wide":976,"box":976} wf_01a2d0ff-b35d-777c-983c-bc04bf179cb7
+light | CLASH 1-node-view-table-1440: "Workflows" over "Input" 32x16
+light | CLASH 1-node-view-table-1440: "Workflows" over "3 items" 18x16
+light | CLASH 1-node-view-table-1440: "Executions" over "#" 8x15
+light | CLASH 1-node-view-table-1440: "Executions" over "customer" 21x15
+light | CLASH 1-node-view-table-1440: "Schedules" over "1" 8x11
+light | CLASH 1-node-view-table-1440: "Schedules" over "Warung Sari" 17x11
+light | CLASH 1-node-view-table-1440: "Credentials" over "2" 8x4
+light | CLASH 1-node-view-table-1440: "Credentials" over "Kopi Senja" 25x4
+light | CLASH 1-node-view-table-1440: "Credentials" over "3" 8x4
+light | CLASH 1-node-view-table-1440: "Credentials" over "Batik Lestari" 25x4
+light | CLASH 1-node-view-table-1440: "Write message" over "All input fields" 28x13
+light | VIEW Table 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+light | CLASH 1-node-view-json-1440: "Workflows" over "Input" 32x16
+light | CLASH 1-node-view-json-1440: "Workflows" over "3 items" 18x16
+light | CLASH 1-node-view-json-1440: "Executions" over "{
+  "main": [
+    {
+      "json": {
+    " 7x4
+light | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 14x14
+light | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 31x14
+light | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 42x8
+light | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 11x8
+light | CLASH 1-node-view-json-1440: "Data tables" over "{
+  "main": [
+    {
+      "json": {
+    " 54x11
+light | CLASH 1-node-view-json-1440: "API" over "{
+  "main": [
+    {
+      "json": {
+    " 6x12
+light | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x7
+light | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x4
+light | CLASH 1-node-view-json-1440: "Help" over "{
+  "main": [
+    {
+      "json": {
+    " 13x8
+light | CLASH 1-node-view-json-1440: "Theme" over "{
+  "main": [
+    {
+      "json": {
+    " 25x11
+light | CLASH 1-node-view-json-1440: "Theme" over "Show item lineage (pairedItem)" 16x14
+light | CLASH 1-node-view-json-1440: "Light" over "Show item lineage (pairedItem)" 27x14
+light | CLASH 1-node-view-json-1440: "Write message" over "All input fields" 28x13
+light | CLASH 1-node-view-json-1440: "1" over "{
+  "main": [
+    {
+      "json": {
+    " 7x13
+light | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 16x9
+light | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 70x9
+light | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 19x8
+light | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 7x8
+light | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 47x8
+light | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 118x8
+light | VIEW JSON 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+light | node view 1440: {"scrolled":0,"wide":1376,"box":1376} wf_01a2d0ff-bbf3-7978-b5a9-23e09a6d3cb3
+light | RUN form 1040: Waiting for a form / The run goes on when somebody submits the form. It can be submitted once. / Open form / Stop waiting run :: links ["http://localhost:8080/form-waiting/ORBzQlaKgbwhhZF0XIDpvw"]
+light | RUN form 1440: Waiting for a form / The run goes on when somebody submits the form. It can be submitted once. / Open form / Stop waiting run :: links ["http://localhost:8080/form-waiting/ORBzQlaKgbwhhZF0XIDpvw"]
+light | RUN form-limit 1040: Waiting for a form / The run goes on when somebody submits the form. It can be submitted once. Resumes at Jan 1, 08:25:54 PM. / Open form / Stop waiting run :: links ["http://localhost:8080/form-waiting/3SPnDmWHy94Q8XmuJNjkZQ"]
+light | RUN approval 1040: Waiting for approval / This run is suspended and holds no worker. Open the approval page to record a decision, or stop it below. / Open approval page / Stop waiting run :: links ["http://localhost:8080/approve/QcUOphh85xLfSp5tZMEOFw"]
+light | RUN webhook 1040: Waiting for a webhook call / The run goes on when something calls its resume URL. There is no decision to record. Stopping it cancels the wait. / /resume/AjFlbbBYOJXJLy-Os52jvg / Stop waiting run :: links []
+light | RUN timer 1040: Resumes at Jan 1, 08:25:56 PM / This is a timer wait, not an approval: the run continues on its own at that time. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+light | EDITOR note: Run waiting… View execution / (Opens in a new tab) / Open form
+light | EDITOR form wait: nothing says how to answer
+light | SLOTS 1040: ["Tools 144/144","embedding 91/91","document 91/91","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 188/188","embedding 167/167","Chat Model * 149/149"]
+light | TILES 1040: [" 68x68","Write a reply / text: message 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+light | SLOTS 1440: ["Tools 144/144","embedding 91/91","document 91/91","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 188/188","embedding 167/167","Chat Model * 149/149"]
+light | TILES 1440: [" 68x68","Write a reply / text: message 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+light | CLASH 4-empty-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+light | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+light | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | CLASH 4-pasted-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+light | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+light | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | KEY 1040: drawn as disc, whole, box 98px, email "sheets@kopikilas-sample.iam.gserviceaccount.com"
+light | CREDENTIAL 1040: email :: Service account email / The account's address, in the form name@project.iam.gserviceaccount.com. Leave it empty when you paste the whole JSON key file below: it is read from there. :: holds sheets@kopikilas-sample.iam.gserviceaccount.com
+light | CREDENTIAL 1040: privateKey :: Private key* / Paste the whole JSON key file. Or only its private_key, which starts -----BEGIN PRIVATE KEY-----, with its line breaks as they are or written as \n; then fill in the email too. :: holds the file
+light | CREDENTIAL 1040: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+light | CREDENTIAL 1040: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+light | CLASH 4-saved-1040: "Google Service Account
+								· googlea" outside by 8
+light | service account 1040:  saved
+light | CLASH 4-empty-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-empty-1440: "Google Service Account
+								· googlea" over "Type" 29x14
+light | CLASH 4-pasted-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-pasted-1440: "Google Service Account
+								· googlea" over "Type" 29x14
+light | KEY 1440: drawn as disc, whole, box 98px, email "sheets@kopikilas-sample.iam.gserviceaccount.com"
+light | CREDENTIAL 1440: email :: Service account email / The account's address, in the form name@project.iam.gserviceaccount.com. Leave it empty when you paste the whole JSON key file below: it is read from there. :: holds sheets@kopikilas-sample.iam.gserviceaccount.com
+light | CREDENTIAL 1440: privateKey :: Private key* / Paste the whole JSON key file. Or only its private_key, which starts -----BEGIN PRIVATE KEY-----, with its line breaks as they are or written as \n; then fill in the email too. :: holds the file
+light | CREDENTIAL 1440: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+light | CREDENTIAL 1440: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+light | service account 1440:  saved
+light | JWT private key keeps its line breaks: 29 lines of 29
+dark | CLASH 1-node-view-table-1040: "1 item" outside by 32
+dark | CLASH 1-node-view-table-1040: "Write message" over "All input fields" 56x13
+dark | CLASH 1-node-view-table-1040: "1" outside by 107
+dark | CLASH 1-node-view-table-1040: "Manual Trigger" outside by 179
+dark | CLASH 1-node-view-table-1040: "420000" outside by 13
+dark | CLASH 1-node-view-table-1040: "95000" outside by 5
+dark | CLASH 1-node-view-table-1040: "610000" outside by 11
+dark | VIEW Table 1040: {"scrolled":0,"tooWide":0,"columns":["0+280 tooWide 0","280+414 tooWide 0","696+280 tooWide 0"],"header":[62,62]}
+dark | CLASH 1-node-view-json-1040: "1 item" outside by 32
+dark | CLASH 1-node-view-json-1040: "3" over "{
+  "main": [
+    {
+      "json": {
+    " 7x5
+dark | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 29x9
+dark | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 39x9
+dark | CLASH 1-node-view-json-1040: "Write message" over "All input fields" 56x13
+dark | CLASH 1-node-view-json-1040: "1" outside by 107
+dark | CLASH 1-node-view-json-1040: "Manual Trigger" outside by 179
+dark | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 47x14
+dark | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 118x14
+dark | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 19x14
+dark | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 7x14
+dark | VIEW JSON 1040: {"scrolled":0,"tooWide":0,"columns":["0+280 tooWide 0","280+414 tooWide 0","696+280 tooWide 0"],"header":[62,62]}
+dark | node view 1040: {"scrolled":0,"wide":976,"box":976} wf_01a2d100-4806-7990-85ed-78bdf2e82a35
+dark | CLASH 1-node-view-table-1440: "Workflows" over "Input" 32x16
+dark | CLASH 1-node-view-table-1440: "Workflows" over "3 items" 18x16
+dark | CLASH 1-node-view-table-1440: "Executions" over "#" 8x15
+dark | CLASH 1-node-view-table-1440: "Executions" over "customer" 21x15
+dark | CLASH 1-node-view-table-1440: "Schedules" over "1" 8x11
+dark | CLASH 1-node-view-table-1440: "Schedules" over "Warung Sari" 17x11
+dark | CLASH 1-node-view-table-1440: "Credentials" over "2" 8x4
+dark | CLASH 1-node-view-table-1440: "Credentials" over "Kopi Senja" 25x4
+dark | CLASH 1-node-view-table-1440: "Credentials" over "3" 8x4
+dark | CLASH 1-node-view-table-1440: "Credentials" over "Batik Lestari" 25x4
+dark | CLASH 1-node-view-table-1440: "Write message" over "All input fields" 28x13
+dark | VIEW Table 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+dark | CLASH 1-node-view-json-1440: "Workflows" over "Input" 32x16
+dark | CLASH 1-node-view-json-1440: "Workflows" over "3 items" 18x16
+dark | CLASH 1-node-view-json-1440: "Executions" over "{
+  "main": [
+    {
+      "json": {
+    " 7x4
+dark | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 14x14
+dark | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 31x14
+dark | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 42x8
+dark | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 11x8
+dark | CLASH 1-node-view-json-1440: "Data tables" over "{
+  "main": [
+    {
+      "json": {
+    " 54x11
+dark | CLASH 1-node-view-json-1440: "API" over "{
+  "main": [
+    {
+      "json": {
+    " 6x12
+dark | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x7
+dark | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x4
+dark | CLASH 1-node-view-json-1440: "Help" over "{
+  "main": [
+    {
+      "json": {
+    " 13x8
+dark | CLASH 1-node-view-json-1440: "Theme" over "{
+  "main": [
+    {
+      "json": {
+    " 25x11
+dark | CLASH 1-node-view-json-1440: "Theme" over "Show item lineage (pairedItem)" 16x14
+dark | CLASH 1-node-view-json-1440: "Dark" over "Show item lineage (pairedItem)" 24x14
+dark | CLASH 1-node-view-json-1440: "Write message" over "All input fields" 28x13
+dark | CLASH 1-node-view-json-1440: "1" over "{
+  "main": [
+    {
+      "json": {
+    " 7x13
+dark | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 16x9
+dark | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 70x9
+dark | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 19x8
+dark | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 7x8
+dark | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 47x8
+dark | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 118x8
+dark | VIEW JSON 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+dark | node view 1440: {"scrolled":0,"wide":1376,"box":1376} wf_01a2d100-50c6-7d60-b72a-770a4ba9de51
+dark | RUN form 1040: Waiting for a form / The run goes on when somebody submits the form. It can be submitted once. / Open form / Stop waiting run :: links ["http://localhost:8080/form-waiting/6Uf_NS-GW0ETanBBftd0bw"]
+dark | RUN form 1440: Waiting for a form / The run goes on when somebody submits the form. It can be submitted once. / Open form / Stop waiting run :: links ["http://localhost:8080/form-waiting/6Uf_NS-GW0ETanBBftd0bw"]
+dark | RUN form-limit 1040: Waiting for a form / The run goes on when somebody submits the form. It can be submitted once. Resumes at Jan 1, 08:26:32 PM. / Open form / Stop waiting run :: links ["http://localhost:8080/form-waiting/iFSxUwmPSFpgLq3ywj559Q"]
+dark | RUN approval 1040: Waiting for approval / This run is suspended and holds no worker. Open the approval page to record a decision, or stop it below. / Open approval page / Stop waiting run :: links ["http://localhost:8080/approve/CIlbXug3p3gyaYIdJlbhkA"]
+dark | RUN webhook 1040: Waiting for a webhook call / The run goes on when something calls its resume URL. There is no decision to record. Stopping it cancels the wait. / /resume/K_oSrNNxc94udsTwmFfX4w / Stop waiting run :: links []
+dark | RUN timer 1040: Resumes at Jan 1, 08:26:34 PM / This is a timer wait, not an approval: the run continues on its own at that time. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+dark | EDITOR note: Run waiting… View execution / (Opens in a new tab) / Open form
+dark | EDITOR form wait: nothing says how to answer
+dark | SLOTS 1040: ["Tools 144/144","embedding 91/91","document 91/91","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 188/188","embedding 167/167","Chat Model * 149/149"]
+dark | TILES 1040: [" 68x68","Write a reply / text: message 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+dark | SLOTS 1440: ["Tools 144/144","embedding 91/91","document 91/91","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 188/188","embedding 167/167","Chat Model * 149/149"]
+dark | TILES 1440: [" 68x68","Write a reply / text: message 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+dark | CLASH 4-empty-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+dark | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+dark | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | CLASH 4-pasted-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+dark | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+dark | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | KEY 1040: drawn as disc, whole, box 98px, email "sheets@kopikilas-sample.iam.gserviceaccount.com"
+dark | CREDENTIAL 1040: email :: Service account email / The account's address, in the form name@project.iam.gserviceaccount.com. Leave it empty when you paste the whole JSON key file below: it is read from there. :: holds sheets@kopikilas-sample.iam.gserviceaccount.com
+dark | CREDENTIAL 1040: privateKey :: Private key* / Paste the whole JSON key file. Or only its private_key, which starts -----BEGIN PRIVATE KEY-----, with its line breaks as they are or written as \n; then fill in the email too. :: holds the file
+dark | CREDENTIAL 1040: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+dark | CREDENTIAL 1040: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+dark | CLASH 4-saved-1040: "Google Service Account
+								· googlea" outside by 8
+dark | service account 1040:  saved
+dark | CLASH 4-empty-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-empty-1440: "Google Service Account
+								· googlea" over "Type" 29x14
+dark | CLASH 4-pasted-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-pasted-1440: "Google Service Account
+								· googlea" over "Type" 29x14
+dark | KEY 1440: drawn as disc, whole, box 98px, email "sheets@kopikilas-sample.iam.gserviceaccount.com"
+dark | CREDENTIAL 1440: email :: Service account email / The account's address, in the form name@project.iam.gserviceaccount.com. Leave it empty when you paste the whole JSON key file below: it is read from there. :: holds sheets@kopikilas-sample.iam.gserviceaccount.com
+dark | CREDENTIAL 1440: privateKey :: Private key* / Paste the whole JSON key file. Or only its private_key, which starts -----BEGIN PRIVATE KEY-----, with its line breaks as they are or written as \n; then fill in the email too. :: holds the file
+dark | CREDENTIAL 1440: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+dark | CREDENTIAL 1440: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+dark | service account 1440:  saved
+dark | JWT private key keeps its line breaks: 29 lines of 29
+light | FIELD set 1-added: mode :: Mode / Fixed / Expression / Manual mapping
+light | FIELD set 1-added: assignments :: Fields to set* / Fixed / Expression / Add field / Required. The node can’t run until this is filled in.
+light | FIELD set 1-added: include :: Input fields to include / Fixed / Expression / All input fields
+light | FIELD set 1-added: duplicateItem :: Duplicate item
+light | FIELD set 1-added: options :: Options / + Add option
+light | FIELD set 2-field: mode :: Mode / Fixed / Expression / Manual mapping
+light | FIELD set 2-field: assignments :: Fields to set* / Fixed / Expression / String / value / Fixed / Expression / Add field :: holds total , ""
+light | FIELD set 2-field: include :: Input fields to include / Fixed / Expression / All input fields
+light | FIELD set 2-field: duplicateItem :: Duplicate item
+light | FIELD set 2-field: options :: Options / + Add option
+light | FIELD set 3-options: mode :: Mode / Fixed / Expression / Manual mapping
+light | FIELD set 3-options: assignments :: Fields to set* / Fixed / Expression / String / value / Fixed / Expression / Add field :: holds total , ""
+light | FIELD set 3-options: include :: Input fields to include / Fixed / Expression / Selected input fields
+light | FIELD set 3-options: includeFields :: Fields to include / Fixed / Expression :: holds ""
+light | FIELD set 3-options: duplicateItem :: Duplicate item
+light | FIELD set 3-options: duplicateCount :: Duplicate count / Fixed / Expression :: holds 1
+light | FIELD set 3-options: options :: Options / Support dot notation / + Add option
+light | FIELD set 4-json: mode :: Mode / Fixed / Expression / JSON
+light | FIELD set 4-json: jsonOutput :: JSON* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD set 4-json: include :: Input fields to include / Fixed / Expression / Selected input fields
+light | FIELD set 4-json: includeFields :: Fields to include / Fixed / Expression :: holds ""
+light | FIELD set 4-json: duplicateItem :: Duplicate item
+light | FIELD set 4-json: duplicateCount :: Duplicate count / Fixed / Expression :: holds 1
+light | FIELD set 4-json: options :: Options / Support dot notation / + Add option
+light | FIELD if 1-added: conditions :: Conditions* / Fixed / Expression / Match / All (AND) / Add condition / Required. The node can’t run until this is filled in.
+light | FIELD if 2-two-conditions: conditions :: Conditions* / Fixed / Expression / Match / All (AND) / Condition 1 / Fixed / Expression / String / equals / Fixed / Expression / Add condition :: holds <{{ $json.field }}> , ""
+light | FIELD switch 1-added: rules :: Routing rules* / Add Rule / Required. The node can’t run until this is filled in.
+light | FIELD switch 1-added: fallbackOutput :: Fallback output / Fixed / Expression / None — drop unmatched items
+light | FIELD switch 1-added: allMatchingOutputs :: Send to all matching outputs
+light | FIELD switch 2-two-rules: rules :: Routing rules* / Rule 1 / Conditions / Fixed / Expression / Match / All (AND) / Condition 1 / Fixed / Expression / String / equals / Fixed / Expression / Add condition / Output name / Fixed / Expression / Add Rule :: holds <{{ $json.field }}> , "" , ""
+light | FIELD switch 2-two-rules: fallbackOutput :: Fallback output / Fixed / Expression / None — drop unmatched items
+light | FIELD switch 2-two-rules: allMatchingOutputs :: Send to all matching outputs
+light | FIELD switch 3-fallback: rules :: Routing rules* / Rule 1 / Conditions / Fixed / Expression / Match / All (AND) / Condition 1 / Fixed / Expression / String / equals / Fixed / Expression / Add condition / Output name / Fixed / Expression / Add Rule :: holds <{{ $json.field }}> , "" , ""
+light | FIELD switch 3-fallback: fallbackOutput :: Fallback output / Fixed / Expression / The output of a rule
+light | FIELD switch 3-fallback: fallbackRule :: Rule number / Fixed / Expression :: holds 1
+light | FIELD switch 3-fallback: allMatchingOutputs :: Send to all matching outputs
+light | FIELD merge 1-added: mode :: Mode* / Fixed / Expression / Append
+light | FIELD merge 1-added: numberInputs :: Number of inputs / Fixed / Expression :: holds 2
+light | FIELD merge 2-by-fields: mode :: Mode* / Fixed / Expression / Combine by matching fields
+light | FIELD merge 2-by-fields: numberInputs :: Number of inputs / Fixed / Expression :: holds 2
+light | FIELD merge 2-by-fields: fieldsToMatch :: Fields to match / Fixed / Expression :: holds email
+light | FIELD merge 2-by-fields: joinMode :: Output type / Fixed / Expression / Keep matches
+light | FIELD merge 2-by-fields: outputDataFrom :: Output data from / Fixed / Expression / Both inputs
+light | FIELD merge 3-position: mode :: Mode* / Fixed / Expression / Combine by position
+light | FIELD merge 3-position: numberInputs :: Number of inputs / Fixed / Expression :: holds 2
+light | FIELD merge 3-position: includeUnpaired :: Include unpaired items
+light | FIELD merge 4-branch: mode :: Mode* / Fixed / Expression / Choose branch
+light | FIELD merge 4-branch: numberInputs :: Number of inputs / Fixed / Expression :: holds 2
+light | FIELD merge 4-branch: chooseBranch :: Branch to keep / Fixed / Expression :: holds 1
+light | FIELD loop 1-added: batchSize :: Batch size / Fixed / Expression :: holds 1
+light | FIELD loop 1-added: maxIterations :: Maximum iterations / Fixed / Expression :: holds 10000
+light | FIELD code 1-added: mode :: Mode / Fixed / Expression / Run once for all items
+light | FIELD code 1-added: jsCode :: JavaScript* / 1 / 2 / 3 / 4 / 5 / 6 / 7 / // The items this node receives are in `items`. Change them, or build new / // ones, and return the list to pass on. / for (const item of items) { / item.json.checked = true; / } / return items; / 
+light | FIELD code 1-added: scriptTimeoutSeconds :: Time limit (seconds) / Fixed / Expression :: holds 10
+light | FIELD http 1-added: method :: Method* / Fixed / Expression / GET
+light | FIELD http 1-added: url :: URL* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD http 1-added: sendQuery :: Send query parameters
+light | FIELD http 1-added: sendHeaders :: Send headers
+light | FIELD http 1-added: sendBody :: Send body
+light | FIELD http 1-added: responseFormat :: Response format / Fixed / Expression / Autodetect
+light | FIELD http 1-added: fullResponse :: Include response headers and status
+light | FIELD http 1-added: followRedirects :: Follow redirects
+light | FIELD http 1-added: neverError :: Never fail on HTTP error status
+light | FIELD http 1-added: requestTimeoutSeconds :: Request timeout (seconds) / Fixed / Expression :: holds 30
+light | FIELD http 2-post: method :: Method* / Fixed / Expression / POST
+light | FIELD http 2-post: url :: URL* / Fixed / Expression :: holds https://api.kopikilas.example/orders
+light | FIELD http 2-post: sendQuery :: Send query parameters
+light | FIELD http 2-post: specifyQuery :: Specify query parameters / Fixed / Expression / Using fields below
+light | FIELD http 2-post: queryParameters :: Query parameters / Fixed / Expression / Add field
+light | FIELD http 2-post: sendHeaders :: Send headers
+light | FIELD http 2-post: specifyHeaders :: Specify headers / Fixed / Expression / Using fields below
+light | FIELD http 2-post: headers :: Headers / Fixed / Expression / Add field
+light | FIELD http 2-post: sendBody :: Send body
+light | FIELD http 2-post: bodyType :: Body type / Fixed / Expression / JSON
+light | FIELD http 2-post: body :: Body / Fixed / Expression :: holds ""
+light | FIELD http 2-post: bodyFields :: Body fields / Fixed / Expression / Add field
+light | FIELD http 2-post: responseFormat :: Response format / Fixed / Expression / Autodetect
+light | FIELD http 2-post: fullResponse :: Include response headers and status
+light | FIELD http 2-post: followRedirects :: Follow redirects
+light | FIELD http 2-post: neverError :: Never fail on HTTP error status
+light | FIELD http 2-post: requestTimeoutSeconds :: Request timeout (seconds) / Fixed / Expression :: holds 30
+light | FIELD http 3-multipart: method :: Method* / Fixed / Expression / POST
+light | FIELD http 3-multipart: url :: URL* / Fixed / Expression :: holds https://api.kopikilas.example/orders
+light | FIELD http 3-multipart: sendQuery :: Send query parameters
+light | FIELD http 3-multipart: specifyQuery :: Specify query parameters / Fixed / Expression / Using fields below
+light | FIELD http 3-multipart: queryParameters :: Query parameters / Fixed / Expression / Add field
+light | FIELD http 3-multipart: sendHeaders :: Send headers
+light | FIELD http 3-multipart: specifyHeaders :: Specify headers / Fixed / Expression / Using fields below
+light | FIELD http 3-multipart: headers :: Headers / Fixed / Expression / Add field
+light | FIELD http 3-multipart: sendBody :: Send body
+light | FIELD http 3-multipart: bodyType :: Body type / Fixed / Expression / Multipart form-data
+light | FIELD http 3-multipart: formParts :: Form parts / Add part
+light | FIELD http 3-multipart: responseFormat :: Response format / Fixed / Expression / Autodetect
+light | FIELD http 3-multipart: fullResponse :: Include response headers and status
+light | FIELD http 3-multipart: followRedirects :: Follow redirects
+light | FIELD http 3-multipart: neverError :: Never fail on HTTP error status
+light | FIELD http 3-multipart: requestTimeoutSeconds :: Request timeout (seconds) / Fixed / Expression :: holds 30
+light | STEP http 9: locator.click: Timeout 10000ms exceeded. / Call log: / [2m  - waiting for getByTestId('node-inspector').locator('[data-field="authentication"]').first().getByRole('combobox').first()[22m /  || open list: 
+light | FIELD http 4-predefined: method :: Method* / Fixed / Expression / POST
+light | FIELD http 4-predefined: url :: URL* / Fixed / Expression :: holds https://api.kopikilas.example/orders
+light | FIELD http 4-predefined: sendQuery :: Send query parameters
+light | FIELD http 4-predefined: specifyQuery :: Specify query parameters / Fixed / Expression / Using fields below
+light | FIELD http 4-predefined: queryParameters :: Query parameters / Fixed / Expression / Add field
+light | FIELD http 4-predefined: sendHeaders :: Send headers
+light | FIELD http 4-predefined: specifyHeaders :: Specify headers / Fixed / Expression / Using fields below
+light | FIELD http 4-predefined: headers :: Headers / Fixed / Expression / Add field
+light | FIELD http 4-predefined: sendBody :: Send body
+light | FIELD http 4-predefined: bodyType :: Body type / Fixed / Expression / Multipart form-data
+light | FIELD http 4-predefined: formParts :: Form parts / Add part
+light | FIELD http 4-predefined: responseFormat :: Response format / Fixed / Expression / Autodetect
+light | FIELD http 4-predefined: fullResponse :: Include response headers and status
+light | FIELD http 4-predefined: followRedirects :: Follow redirects
+light | FIELD http 4-predefined: neverError :: Never fail on HTTP error status
+light | FIELD http 4-predefined: requestTimeoutSeconds :: Request timeout (seconds) / Fixed / Expression :: holds 30
+light | FIELD agent 1-added: prompt :: Prompt* / Fixed / Expression / {{ $json.chatInput }} / Run the workflow to see the result for this step’s items here. / Resolved per item on the server, for example {{ $json.id }}. :: holds {{ $json.chatInput }}
+light | FIELD agent 1-added: systemMessage :: System message / Fixed / Expression :: holds ""
+light | FIELD agent 1-added: systemPrompt :: System prompt (legacy) / Fixed / Expression :: holds ""
+light | FIELD agent 1-added: maxIterations :: Maximum tool iterations / Fixed / Expression :: holds 10
+light | FIELD agent 1-added: needsFallback :: Use a fallback model
+light | FIELD agent 1-added: returnIntermediateSteps :: Return intermediate steps
+light | FIELD agent 1-added: passthroughBinaryImages :: Passthrough binary images
+light | FIELD agent 1-added: enableStreaming :: Enable streaming
+light | FIELD agent 1-added: options :: Options / + Add option
+light | FIELD agent 2-options: prompt :: Prompt* / Fixed / Expression / {{ $json.chatInput }} / Run the workflow to see the result for this step’s items here. / Resolved per item on the server, for example {{ $json.id }}. :: holds {{ $json.chatInput }}
+light | FIELD agent 2-options: systemMessage :: System message / Fixed / Expression :: holds ""
+light | FIELD agent 2-options: systemPrompt :: System prompt (legacy) / Fixed / Expression :: holds ""
+light | FIELD agent 2-options: maxIterations :: Maximum tool iterations / Fixed / Expression :: holds 10
+light | FIELD agent 2-options: needsFallback :: Use a fallback model
+light | FIELD agent 2-options: returnIntermediateSteps :: Return intermediate steps
+light | FIELD agent 2-options: passthroughBinaryImages :: Passthrough binary images
+light | FIELD agent 2-options: enableStreaming :: Enable streaming
+light | FIELD agent 2-options: options :: Options / Plan first / Cost limit / Fixed / Expression / + Add option :: holds 1
+light | FIELD openai 1-added: resource :: Resource* / Fixed / Expression / Text
+light | FIELD openai 1-added: operation :: Operation / Fixed / Expression / Message a model
+light | FIELD openai 1-added: modelId :: Model* / Fixed / Expression / From list / gpt-4o-mini
+light | FIELD openai 1-added: baseUrl :: Base URL / Fixed / Expression :: holds https://api.openai.com/v1
+light | FIELD openai 1-added: messages :: Messages* / Add message / Required. The node can’t run until this is filled in.
+light | FIELD openai 1-added: jsonOutput :: Output content as JSON
+light | FIELD openai 1-added: answerAs :: Also write the answer as / Fixed / Expression / Nothing else, only content
+light | FIELD openai 1-added: options :: Options / + Add option
+light | FIELD openai 2-other-resource: resource :: Resource* / Fixed / Expression / Image
+light | FIELD openai 2-other-resource: operation :: Operation / Fixed / Expression / Analyze image
+light | FIELD openai 2-other-resource: modelId :: Model* / Fixed / Expression / From list / gpt-4o-mini
+light | FIELD openai 2-other-resource: baseUrl :: Base URL / Fixed / Expression :: holds https://api.openai.com/v1
+light | FIELD openai 2-other-resource: text :: Prompt* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD openai 2-other-resource: imageUrls :: Image URLs / Fixed / Expression :: holds ""
+light | FIELD openai 2-other-resource: binaryInput :: Input binary field / Fixed / Expression :: holds data
+light | FIELD openai 2-other-resource: options :: Options / + Add option
+light | FIELD extractor 1-added: text :: Text / Fixed / Expression :: holds ""
+light | FIELD extractor 1-added: attributes :: Attributes* / Add attribute / Required. The node can’t run until this is filled in.
+light | FIELD extractor 1-added: options :: Options / + Add option
+light | FIELD extractor 2-attribute: text :: Text / Fixed / Expression :: holds ""
+light | FIELD extractor 2-attribute: attributes :: Attributes* / Attribute 1 / Name* / Fixed / Expression / Description / Fixed / Expression / Type / Fixed / Expression / String / Required / Add attribute :: holds "" , ""
+light | FIELD extractor 2-attribute: options :: Options / + Add option
+light | FIELD form-trigger 1-added: formTitle :: Form title* / Fixed / Expression :: holds Form
+light | FIELD form-trigger 1-added: formDescription :: Form description / Fixed / Expression :: holds ""
+light | FIELD form-trigger 1-added: formFields :: Form fields / Field 1 / Label* / Fixed / Expression / Field type / Fixed / Expression / Text / Required field / Placeholder / Fixed / Expression / Add field :: holds Name , ""
+light | FIELD form-trigger 1-added: responseMode :: Respond* / Fixed / Expression / Immediately
+light | FIELD form-trigger 1-added: appendAttribution :: Append attribution
+light | FIELD form-trigger 1-added: typedAnswers :: Read answers by field type
+light | FIELD form-trigger 1-added: options :: Options / Thank-you text / Fixed / Expression / + Add option :: holds ""
+light | FIELD form-trigger 1-added: authentication :: Authentication* / Fixed / Expression / None
+light | FIELD form-trigger 1-added: path :: Path* / Fixed / Expression :: holds ecbb7a86-05c9-4e6a-b111-deb51c6761ec
+light | FIELD form-trigger 1-added: formMethods :: Methods / GET / POST :: holds true , true
+light | FIELD form-trigger 2-field: formTitle :: Form title* / Fixed / Expression :: holds Form
+light | FIELD form-trigger 2-field: formDescription :: Form description / Fixed / Expression :: holds ""
+light | FIELD form-trigger 2-field: formFields :: Form fields / Field 1 / Label* / Fixed / Expression / Field type / Fixed / Expression / Text / Required field / Placeholder / Fixed / Expression / Field 2 / Label* / Fixed / Expression / Field type / Fixed / Expression / Text / Required field / Placeholder / Fixed / Expression / Add field :: holds Email , "" , "" , ""
+light | FIELD form-trigger 2-field: responseMode :: Respond* / Fixed / Expression / Immediately
+light | FIELD form-trigger 2-field: appendAttribution :: Append attribution
+light | FIELD form-trigger 2-field: typedAnswers :: Read answers by field type
+light | FIELD form-trigger 2-field: options :: Options / Thank-you text / Fixed / Expression / + Add option :: holds ""
+light | FIELD form-trigger 2-field: authentication :: Authentication* / Fixed / Expression / None
+light | FIELD form-trigger 2-field: path :: Path* / Fixed / Expression :: holds ecbb7a86-05c9-4e6a-b111-deb51c6761ec
+light | FIELD form-trigger 2-field: formMethods :: Methods / GET / POST :: holds true , true
+light | STEP form-trigger 4: locator.click: Timeout 10000ms exceeded. / Call log: / [2m  - waiting for getByRole('option', { name: 'Button label', exact: true }).first()[22m /  || open list:  + Add option |  Allowed origins (CORS) |  IP allow-list
+light | FIELD form-trigger 3-option: formTitle :: Form title* / Fixed / Expression :: holds Form
+light | FIELD form-trigger 3-option: formDescription :: Form description / Fixed / Expression :: holds ""
+light | FIELD form-trigger 3-option: formFields :: Form fields / Field 1 / Label* / Fixed / Expression / Field type / Fixed / Expression / Text / Required field / Placeholder / Fixed / Expression / Field 2 / Label* / Fixed / Expression / Field type / Fixed / Expression / Text / Required field / Placeholder / Fixed / Expression / Add field :: holds Email , "" , "" , ""
+light | FIELD form-trigger 3-option: responseMode :: Respond* / Fixed / Expression / Immediately
+light | FIELD form-trigger 3-option: appendAttribution :: Append attribution
+light | FIELD form-trigger 3-option: typedAnswers :: Read answers by field type
+light | FIELD form-trigger 3-option: options :: Options / Thank-you text / Fixed / Expression / + Add option :: holds ""
+light | FIELD form-trigger 3-option: authentication :: Authentication* / Fixed / Expression / None
+light | FIELD form-trigger 3-option: path :: Path* / Fixed / Expression :: holds ecbb7a86-05c9-4e6a-b111-deb51c6761ec
+light | FIELD form-trigger 3-option: formMethods :: Methods / GET / POST :: holds true , true
+light | FIELD schedule 1-added: rule :: Trigger rules / Trigger interval 1 / Trigger interval / Fixed / Expression / Days / Days between triggers / Fixed / Expression / Trigger at hour / Fixed / Expression / Trigger at minute / Fixed / Expression / Add interval :: holds 1 , 0 , 0
+light | FIELD webhook 1-added: path :: Path* / Fixed / Expression :: holds a5783884-a6d1-4719-8f21-795491f0b9a6
+light | FIELD webhook 1-added: deliveryIdHeader :: Delivery ID header / Fixed / Expression :: holds ""
+light | FIELD webhook 1-added: httpMethod :: HTTP method* / Fixed / Expression / GET
+light | FIELD webhook 1-added: multipleMethods :: Allow multiple HTTP methods
+light | FIELD webhook 1-added: authentication :: Authentication* / Fixed / Expression / None
+light | FIELD webhook 1-added: responseMode :: Respond* / Fixed / Expression / Immediately
+light | FIELD webhook 1-added: responseCode :: Immediate response code / Fixed / Expression :: holds 200
+light | FIELD webhook 1-added: options :: Options / + Add option
+light | FIELD webhook 1-added: triggerFilter :: Only run when / Fixed / Expression / Match / All (AND) / Add condition
+light | FIELD wait 1-added: resume :: Resume* / Fixed / Expression / After a time interval
+light | FIELD wait 1-added: amount :: Wait amount / Fixed / Expression :: holds 1
+light | FIELD wait 1-added: unit :: Wait unit / Fixed / Expression / Hours
+light | FIELD wait 2-time: resume :: Resume* / Fixed / Expression / At a specified time
+light | FIELD wait 2-time: dateTime :: Date and time / Fixed / Expression :: holds ""
+light | FIELD wait 2-time: timezone :: Timezone / Fixed / Expression :: holds UTC
+light | FIELD wait 3-webhook: resume :: Resume* / Fixed / Expression / On webhook call
+light | FIELD wait 3-webhook: limitWaitTime :: Limit wait time
+light | FIELD wait 3-webhook: limitType :: Limit type / Fixed / Expression / After time interval
+light | FIELD wait 3-webhook: limitAmount :: Limit amount / Fixed / Expression :: holds 1
+light | FIELD wait 3-webhook: limitUnit :: Limit unit / Fixed / Expression / Hours
+light | FIELD wait 4-form: resume :: Resume* / Fixed / Expression / On form submitted
+light | FIELD wait 4-form: formTitle :: Form title / Fixed / Expression :: holds Form
+light | FIELD wait 4-form: formDescription :: Form description / Fixed / Expression :: holds ""
+light | FIELD wait 4-form: formFields :: Form fields / Add field
+light | FIELD wait 4-form: buttonLabel :: Button label / Fixed / Expression :: holds Submit
+light | FIELD wait 4-form: appendAttribution :: Append attribution
+light | FIELD wait 4-form: typedAnswers :: Read answers by field type
+light | FIELD wait 4-form: limitWaitTime :: Limit wait time
+light | FIELD wait 4-form: limitType :: Limit type / Fixed / Expression / After time interval
+light | FIELD wait 4-form: limitAmount :: Limit amount / Fixed / Expression :: holds 1
+light | FIELD wait 4-form: limitUnit :: Limit unit / Fixed / Expression / Hours
+light | FIELD sheets 1-added: authentication :: Authentication / Fixed / Expression / OAuth2 (recommended)
+light | FIELD sheets 1-added: resource :: Resource / Fixed / Expression / Sheet within document
+light | FIELD sheets 1-added: operation :: Operation / Fixed / Expression / Get row(s)
+light | FIELD sheets 1-added: documentId :: Document / Fixed / Expression / From list / Choose…
+light | FIELD sheets 1-added: sheetName :: Sheet* / Fixed / Expression / From list / Choose… / Required. The node can’t run until this is filled in.
+light | FIELD sheets 1-added: filtersUI :: Filters / Add filter
+light | FIELD sheets 1-added: combineFilters :: Combine filters / Fixed / Expression / AND
+light | FIELD sheets 1-added: options :: Options / + Add option
+light | FIELD sheets 2-document: authentication :: Authentication / Fixed / Expression / OAuth2 (recommended)
+light | FIELD sheets 2-document: resource :: Resource / Fixed / Expression / Sheet within document
+light | FIELD sheets 2-document: operation :: Operation / Fixed / Expression / Get row(s)
+light | FIELD sheets 2-document: documentId :: Document / Fixed / Expression / From list / Price list
+light | FIELD sheets 2-document: sheetName :: Sheet* / Fixed / Expression / From list / Prices
+light | FIELD sheets 2-document: filtersUI :: Filters / Add filter
+light | FIELD sheets 2-document: combineFilters :: Combine filters / Fixed / Expression / AND
+light | FIELD sheets 2-document: options :: Options / + Add option
+light | FIELD sheets 3-append: authentication :: Authentication / Fixed / Expression / OAuth2 (recommended)
+light | FIELD sheets 3-append: resource :: Resource / Fixed / Expression / Sheet within document
+light | FIELD sheets 3-append: operation :: Operation / Fixed / Expression / Append row
+light | FIELD sheets 3-append: documentId :: Document / Fixed / Expression / From list / Price list
+light | FIELD sheets 3-append: sheetName :: Sheet* / Fixed / Expression / From list / Prices
+light | FIELD sheets 3-append: columns :: Columns / Mapping Column Mode / Map Automatically / Columns to match on / date / customer / total / Incoming fields are matched to these columns by name: date, customer, total. A field with no matching column is not sent. :: holds false , false , false
+light | FIELD sheets 3-append: options :: Options / + Add option
+light | FIELD sheets 4-append-or-update: authentication :: Authentication / Fixed / Expression / OAuth2 (recommended)
+light | FIELD sheets 4-append-or-update: resource :: Resource / Fixed / Expression / Sheet within document
+light | FIELD sheets 4-append-or-update: operation :: Operation / Fixed / Expression / Append or update row
+light | FIELD sheets 4-append-or-update: documentId :: Document / Fixed / Expression / From list / Price list
+light | FIELD sheets 4-append-or-update: sheetName :: Sheet* / Fixed / Expression / From list / Prices
+light | FIELD sheets 4-append-or-update: columns :: Columns / Mapping Column Mode / Map Automatically / Columns to match on / date / customer / total / Incoming fields are matched to these columns by name: date, customer, total. A field with no matching column is not sent. :: holds false , false , false
+light | FIELD sheets 4-append-or-update: options :: Options / + Add option
+light | FIELD sheets 5-delete: authentication :: Authentication / Fixed / Expression / OAuth2 (recommended)
+light | FIELD sheets 5-delete: resource :: Resource / Fixed / Expression / Sheet within document
+light | FIELD sheets 5-delete: operation :: Operation / Fixed / Expression / Delete rows or columns
+light | FIELD sheets 5-delete: documentId :: Document / Fixed / Expression / From list / Price list
+light | FIELD sheets 5-delete: sheetName :: Sheet* / Fixed / Expression / From list / Prices
+light | FIELD sheets 5-delete: toDelete :: Delete / Fixed / Expression / Rows
+light | FIELD sheets 5-delete: startIndex :: Start / Fixed / Expression :: holds ""
+light | FIELD sheets 5-delete: numberToDelete :: Number to delete / Fixed / Expression :: holds 1
+light | FIELD sheets 6-service-account: authentication :: Authentication / Fixed / Expression / Service account
+light | FIELD sheets 6-service-account: resource :: Resource / Fixed / Expression / Sheet within document
+light | FIELD sheets 6-service-account: operation :: Operation / Fixed / Expression / Delete rows or columns
+light | FIELD sheets 6-service-account: documentId :: Document / Fixed / Expression / From list / Price list
+light | FIELD sheets 6-service-account: sheetName :: Sheet* / Fixed / Expression / From list / Prices
+light | FIELD sheets 6-service-account: toDelete :: Delete / Fixed / Expression / Rows
+light | FIELD sheets 6-service-account: startIndex :: Start / Fixed / Expression :: holds ""
+light | FIELD sheets 6-service-account: numberToDelete :: Number to delete / Fixed / Expression :: holds 1
+light | FIELD drive 1-added: resource :: Resource / Fixed / Expression / File
+light | FIELD drive 1-added: operation :: Operation / Fixed / Expression / Search
+light | FIELD drive 1-added: folderId :: Folder ID / Fixed / Expression :: holds ""
+light | FIELD drive 1-added: driveId :: Drive / Fixed / Expression :: holds ""
+light | FIELD drive 1-added: searchMethod :: Search method / Fixed / Expression / Name contains
+light | FIELD drive 1-added: queryString :: Query / Fixed / Expression :: holds ""
+light | FIELD drive 1-added: corpora :: Search in / Fixed / Expression / My files and files shared with me
+light | FIELD drive 1-added: filter :: Filter / + Add option
+light | FIELD drive 1-added: returnAll :: Return all
+light | FIELD drive 1-added: limit :: Limit / Fixed / Expression :: holds 100
+light | FIELD drive 2-search: resource :: Resource / Fixed / Expression / File
+light | FIELD drive 2-search: operation :: Operation / Fixed / Expression / Search
+light | FIELD drive 2-search: folderId :: Folder ID / Fixed / Expression :: holds ""
+light | FIELD drive 2-search: driveId :: Drive / Fixed / Expression :: holds ""
+light | FIELD drive 2-search: searchMethod :: Search method / Fixed / Expression / Name contains
+light | FIELD drive 2-search: queryString :: Query / Fixed / Expression :: holds invoice
+light | FIELD drive 2-search: corpora :: Search in / Fixed / Expression / My files and files shared with me
+light | FIELD drive 2-search: filter :: Filter / What to search / Fixed / Expression / Files / + Add option
+light | FIELD drive 2-search: returnAll :: Return all
+light | FIELD drive 2-search: limit :: Limit / Fixed / Expression :: holds 100
+light | FIELD drive 3-upload: resource :: Resource / Fixed / Expression / File
+light | FIELD drive 3-upload: operation :: Operation / Fixed / Expression / Upload
+light | FIELD drive 3-upload: name :: Name / Fixed / Expression :: holds ""
+light | FIELD drive 3-upload: folderId :: Folder ID / Fixed / Expression :: holds ""
+light | FIELD drive 3-upload: driveId :: Drive / Fixed / Expression :: holds ""
+light | FIELD drive 3-upload: binaryPropertyName :: Binary property / Fixed / Expression :: holds data
+light | FIELD drive 4-share: resource :: Resource / Fixed / Expression / File
+light | FIELD drive 4-share: operation :: Operation / Fixed / Expression / Share
+light | FIELD drive 4-share: fileId :: File ID / Fixed / Expression :: holds ""
+light | FIELD drive 4-share: folderId :: Folder ID / Fixed / Expression :: holds ""
+light | FIELD drive 4-share: type :: Share with / Fixed / Expression / A person
+light | FIELD drive 4-share: emailAddress :: Email address / Fixed / Expression :: holds ""
+light | FIELD drive 4-share: role :: Role / Fixed / Expression / Viewer
+light | FIELD drive 4-share: options :: Options / + Add option
+light | FIELD calendar 1-added: resource :: Resource / Fixed / Expression / Event
+light | FIELD calendar 1-added: operation :: Operation / Fixed / Expression / Create
+light | FIELD calendar 1-added: calendar :: Calendar* / Fixed / Expression / By ID :: holds primary
+light | FIELD calendar 1-added: start :: Start* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD calendar 1-added: end :: End* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD calendar 1-added: useDefaultReminders :: Use default reminders
+light | FIELD calendar 1-added: additionalFields :: Additional fields / + Add option
+light | FIELD calendar 2-create: resource :: Resource / Fixed / Expression / Event
+light | FIELD calendar 2-create: operation :: Operation / Fixed / Expression / Create
+light | FIELD calendar 2-create: calendar :: Calendar* / Fixed / Expression / By ID :: holds primary
+light | FIELD calendar 2-create: start :: Start* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD calendar 2-create: end :: End* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD calendar 2-create: useDefaultReminders :: Use default reminders
+light | FIELD calendar 2-create: additionalFields :: Additional fields / Summary / Fixed / Expression / Attendees / Fixed / Expression / Repeat until / Fixed / Expression / + Add option :: holds "" , "" , ""
+light | FIELD calendar 3-get-many: resource :: Resource / Fixed / Expression / Event
+light | FIELD calendar 3-get-many: operation :: Operation / Fixed / Expression / Get many
+light | FIELD calendar 3-get-many: calendar :: Calendar* / Fixed / Expression / By ID :: holds primary
+light | FIELD calendar 3-get-many: returnAll :: Return all
+light | FIELD calendar 3-get-many: limit :: Limit / Fixed / Expression :: holds 50
+light | FIELD calendar 3-get-many: timeMin :: After / Fixed / Expression :: holds ""
+light | FIELD calendar 3-get-many: timeMax :: Before / Fixed / Expression :: holds ""
+light | FIELD calendar 3-get-many: options :: Options / Recurring event handling / Fixed / Expression / Choose… / + Add option
+light | FIELD calendar 4-availability: resource :: Resource / Fixed / Expression / Calendar
+light | FIELD calendar 4-availability: operation :: Operation / Fixed / Expression / Availability
+light | FIELD calendar 4-availability: calendar :: Calendar* / Fixed / Expression / By ID :: holds primary
+light | FIELD calendar 4-availability: timeMin :: After / Fixed / Expression :: holds ""
+light | FIELD calendar 4-availability: timeMax :: Before / Fixed / Expression :: holds ""
+light | FIELD calendar 4-availability: options :: Options / Recurring event handling / Fixed / Expression / Choose… / + Add option
+light | FIELD gmail 1-added: resource :: Resource / Fixed / Expression / Message
+light | FIELD gmail 1-added: operation :: Operation / Fixed / Expression / Get
+light | FIELD gmail 1-added: messageId :: Message ID / Fixed / Expression :: holds ""
+light | FIELD gmail 1-added: simple :: Simplify
+light | FIELD gmail 1-added: messageFields :: Message fields / Fixed / Expression / Plain
+light | FIELD gmail 1-added: options :: Options / + Add option
+light | FIELD gmail 2-send: resource :: Resource / Fixed / Expression / Message
+light | FIELD gmail 2-send: operation :: Operation / Fixed / Expression / Send
+light | FIELD gmail 2-send: to :: To / Fixed / Expression :: holds ana@kopikilas.example
+light | FIELD gmail 2-send: subject :: Subject / Fixed / Expression :: holds ""
+light | FIELD gmail 2-send: message :: Message / Fixed / Expression :: holds ""
+light | FIELD gmail 2-send: emailType :: Email type / Fixed / Expression / Text
+light | FIELD gmail 2-send: options :: Options / Attachments / Add Attachment / CC / Fixed / Expression / + Add option :: holds ""
+light | FIELD gmail 3-get-many: resource :: Resource / Fixed / Expression / Message
+light | FIELD gmail 3-get-many: operation :: Operation / Fixed / Expression / Get many
+light | FIELD gmail 3-get-many: simple :: Simplify
+light | FIELD gmail 3-get-many: messageFields :: Message fields / Fixed / Expression / Plain
+light | FIELD gmail 3-get-many: returnAll :: Return all
+light | FIELD gmail 3-get-many: limit :: Limit / Fixed / Expression :: holds 50
+light | FIELD gmail 3-get-many: q :: Search / Fixed / Expression :: holds ""
+light | FIELD gmail 3-get-many: filters :: Filters / Received after / Fixed / Expression / + Add option :: holds ""
+light | FIELD gmail 3-get-many: options :: Options / + Add option
+light | FIELD gmail 4-not-simple: resource :: Resource / Fixed / Expression / Message
+light | FIELD gmail 4-not-simple: operation :: Operation / Fixed / Expression / Get many
+light | FIELD gmail 4-not-simple: simple :: Simplify
+light | FIELD gmail 4-not-simple: messageFields :: Message fields / Fixed / Expression / Plain
+light | FIELD gmail 4-not-simple: returnAll :: Return all
+light | FIELD gmail 4-not-simple: limit :: Limit / Fixed / Expression :: holds 50
+light | FIELD gmail 4-not-simple: q :: Search / Fixed / Expression :: holds ""
+light | FIELD gmail 4-not-simple: filters :: Filters / Received after / Fixed / Expression / + Add option :: holds ""
+light | FIELD gmail 4-not-simple: options :: Options / + Add option
+light | FIELD gmail 5-send-and-wait: resource :: Resource / Fixed / Expression / Message
+light | FIELD gmail 5-send-and-wait: operation :: Operation / Fixed / Expression / Send and wait for response
+light | FIELD gmail 5-send-and-wait: to :: To / Fixed / Expression :: holds ana@kopikilas.example
+light | FIELD gmail 5-send-and-wait: subject :: Subject / Fixed / Expression :: holds ""
+light | FIELD gmail 5-send-and-wait: message :: Message / Fixed / Expression :: holds ""
+light | FIELD gmail 5-send-and-wait: responseType :: Response type / Fixed / Expression / Approval
+light | FIELD gmail 5-send-and-wait: approvalOptions :: Approval options / Buttons / Fixed / Expression / Approve only / Approve label / Fixed / Expression / Approve style / Fixed / Expression / Primary :: holds Approve
+light | FIELD gmail 5-send-and-wait: options :: Options / + Add option
+light | FIELD telegram 1-added: resource :: Resource* / Fixed / Expression / Message
+light | FIELD telegram 1-added: operation :: Operation* / Fixed / Expression / Send Message
+light | FIELD telegram 1-added: chatId :: Chat ID* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD telegram 1-added: text :: Text / Fixed / Expression :: holds ""
+light | FIELD telegram 1-added: parseMode :: Parse Mode / Fixed / Expression / None
+light | FIELD telegram 1-added: replyMarkup :: Reply Markup / Fixed / Expression :: holds ""
+light | FIELD telegram 1-added: replyToMessageId :: Reply To Message ID / Fixed / Expression :: holds ""
+light | FIELD telegram 1-added: messageThreadId :: Message Thread ID / Fixed / Expression :: holds ""
+light | FIELD telegram 1-added: disableNotification :: Disable Notification
+light | FIELD telegram 1-added: disableLinkPreview :: Disable Link Preview
+light | FIELD telegram 2-photo: resource :: Resource* / Fixed / Expression / Message
+light | FIELD telegram 2-photo: operation :: Operation* / Fixed / Expression / Send Photo
+light | FIELD telegram 2-photo: chatId :: Chat ID* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD telegram 2-photo: file :: File / Fixed / Expression :: holds ""
+light | FIELD telegram 2-photo: binaryPropertyName :: Binary Property / Fixed / Expression :: holds ""
+light | FIELD telegram 2-photo: caption :: Caption / Fixed / Expression :: holds ""
+light | FIELD telegram 2-photo: parseMode :: Parse Mode / Fixed / Expression / None
+light | FIELD telegram 2-photo: replyMarkup :: Reply Markup / Fixed / Expression :: holds ""
+light | FIELD telegram 2-photo: replyToMessageId :: Reply To Message ID / Fixed / Expression :: holds ""
+light | FIELD telegram 2-photo: messageThreadId :: Message Thread ID / Fixed / Expression :: holds ""
+light | FIELD telegram 2-photo: disableNotification :: Disable Notification
+light | FIELD telegram 3-send-and-wait: resource :: Resource* / Fixed / Expression / Message
+light | FIELD telegram 3-send-and-wait: operation :: Operation* / Fixed / Expression / Send and Wait for Response
+light | FIELD telegram 3-send-and-wait: chatId :: Chat ID* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD telegram 3-send-and-wait: message :: Message* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD telegram 3-send-and-wait: responseType :: Response Type / Fixed / Expression / Approval
+light | FIELD telegram 3-send-and-wait: approvalOptions :: Approval Options / Buttons / Fixed / Expression / Approve only / Approve Label / Fixed / Expression :: holds ✅ Approve
+light | FIELD telegram 3-send-and-wait: options :: Options / + Add option
+light | FIELD telegram 3-send-and-wait: chatApproval :: Approve Within Chat
+light | FIELD whatsapp 1-added: resource :: Resource / Fixed / Expression / Message
+light | FIELD whatsapp 1-added: operation :: Operation / Fixed / Expression / Send template
+light | FIELD whatsapp 1-added: phoneNumberId :: Sender phone number ID* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD whatsapp 1-added: recipientPhoneNumber :: Recipient's phone number* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD whatsapp 1-added: template :: Template / Fixed / Expression :: holds ""
+light | FIELD whatsapp 1-added: components :: Components / Fixed / Expression :: holds ""
+light | FIELD whatsapp 2-send: resource :: Resource / Fixed / Expression / Message
+light | FIELD whatsapp 2-send: operation :: Operation / Fixed / Expression / Send
+light | FIELD whatsapp 2-send: phoneNumberId :: Sender phone number ID* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD whatsapp 2-send: recipientPhoneNumber :: Recipient's phone number* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD whatsapp 2-send: messageType :: Message type / Fixed / Expression / Text
+light | FIELD whatsapp 2-send: textBody :: Text body / Fixed / Expression :: holds ""
+light | FIELD whatsapp 2-send: additionalFields :: Additional fields / + Add option
+light | FIELD whatsapp 3-image: resource :: Resource / Fixed / Expression / Message
+light | FIELD whatsapp 3-image: operation :: Operation / Fixed / Expression / Send
+light | FIELD whatsapp 3-image: phoneNumberId :: Sender phone number ID* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD whatsapp 3-image: recipientPhoneNumber :: Recipient's phone number* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD whatsapp 3-image: messageType :: Message type / Fixed / Expression / Image
+light | FIELD whatsapp 3-image: mediaPath :: Take media from / Fixed / Expression / Link
+light | FIELD whatsapp 3-image: mediaLink :: Link / Fixed / Expression :: holds ""
+light | FIELD whatsapp 3-image: additionalFields :: Additional fields / + Add option
+light | FIELD notion 1-added: resource :: Resource / Fixed / Expression / Page
+light | FIELD notion 1-added: operation :: Operation / Fixed / Expression / Create
+light | FIELD notion 1-added: pageId :: Page* / Fixed / Expression / By URL / Required. The node can’t run until this is filled in. :: holds <https://www.notion.so/…>
+light | FIELD notion 1-added: title :: Title / Fixed / Expression :: holds ""
+light | FIELD notion 1-added: simple :: Simplify
+light | FIELD notion 1-added: propertyValues :: Property values / Fixed / Expression / Plain
+light | FIELD notion 1-added: blockUi :: Blocks / Add block
+light | FIELD notion 1-added: options :: Options / + Add option
+light | FIELD notion 2-database-page: resource :: Resource / Fixed / Expression / Database page
+light | FIELD notion 2-database-page: operation :: Operation / Fixed / Expression / Create
+light | FIELD notion 2-database-page: databaseId :: Database* / Fixed / Expression / By URL / Required. The node can’t run until this is filled in. :: holds <https://www.notion.so/…>
+light | FIELD notion 2-database-page: title :: Title / Fixed / Expression :: holds ""
+light | FIELD notion 2-database-page: simple :: Simplify
+light | FIELD notion 2-database-page: propertyValues :: Property values / Fixed / Expression / Plain
+light | FIELD notion 2-database-page: propertiesUi :: Properties / Add property
+light | FIELD notion 2-database-page: blockUi :: Blocks / Add block
+light | FIELD notion 2-database-page: options :: Options / + Add option
+light | FIELD notion 3-property: resource :: Resource / Fixed / Expression / Database page
+light | FIELD notion 3-property: operation :: Operation / Fixed / Expression / Create
+light | FIELD notion 3-property: databaseId :: Database* / Fixed / Expression / By URL / Required. The node can’t run until this is filled in. :: holds <https://www.notion.so/…>
+light | FIELD notion 3-property: title :: Title / Fixed / Expression :: holds ""
+light | FIELD notion 3-property: simple :: Simplify
+light | FIELD notion 3-property: propertyValues :: Property values / Fixed / Expression / Plain
+light | FIELD notion 3-property: propertiesUi :: Properties / Property 1 / Key / Fixed / Expression / Add property :: holds ""
+light | FIELD notion 3-property: blockUi :: Blocks / Add block
+light | FIELD notion 3-property: options :: Options / + Add option
+light | FIELD notion 4-get-many: resource :: Resource / Fixed / Expression / Database page
+light | FIELD notion 4-get-many: operation :: Operation / Fixed / Expression / Get many
+light | FIELD notion 4-get-many: databaseId :: Database* / Fixed / Expression / By URL / Required. The node can’t run until this is filled in. :: holds <https://www.notion.so/…>
+light | FIELD notion 4-get-many: simple :: Simplify
+light | FIELD notion 4-get-many: propertyValues :: Property values / Fixed / Expression / Plain
+light | FIELD notion 4-get-many: returnAll :: Return all
+light | FIELD notion 4-get-many: limit :: Limit / Fixed / Expression :: holds 50
+light | FIELD notion 4-get-many: filterType :: Filter / Fixed / Expression / Build manually
+light | FIELD notion 4-get-many: matchType :: Must match / Fixed / Expression / Any filter
+light | FIELD notion 4-get-many: filters :: Filters / Add condition
+light | FIELD notion 4-get-many: options :: Options / + Add option
+light | FIELD slack 1-added: authentication :: Authentication / Fixed / Expression / Access token
+light | FIELD slack 1-added: resource :: Resource / Fixed / Expression / Message
+light | FIELD slack 1-added: operation :: Operation / Fixed / Expression / Send
+light | FIELD slack 1-added: select :: Send message to / Fixed / Expression / Channel
+light | FIELD slack 1-added: channelId :: Channel / Fixed / Expression / By ID :: holds <C0123456789>
+light | FIELD slack 1-added: messageType :: Message type / Fixed / Expression / Simple text message
+light | FIELD slack 1-added: text :: Message text / Fixed / Expression :: holds ""
+light | FIELD slack 1-added: otherOptions :: Options / + Add option
+light | FIELD slack 2-blocks: authentication :: Authentication / Fixed / Expression / Access token
+light | FIELD slack 2-blocks: resource :: Resource / Fixed / Expression / Message
+light | FIELD slack 2-blocks: operation :: Operation / Fixed / Expression / Send
+light | FIELD slack 2-blocks: select :: Send message to / Fixed / Expression / Channel
+light | FIELD slack 2-blocks: channelId :: Channel / Fixed / Expression / By ID :: holds <C0123456789>
+light | FIELD slack 2-blocks: messageType :: Message type / Fixed / Expression / Blocks
+light | FIELD slack 2-blocks: text :: Message text / Fixed / Expression :: holds ""
+light | FIELD slack 2-blocks: blocksUi :: Blocks / Fixed / Expression :: holds ""
+light | FIELD slack 2-blocks: otherOptions :: Options / Reply to a message / Fixed / Expression / + Add option :: holds ""
+light | FIELD slack 3-history: authentication :: Authentication / Fixed / Expression / Access token
+light | FIELD slack 3-history: resource :: Resource / Fixed / Expression / Channel
+light | FIELD slack 3-history: operation :: Operation / Fixed / Expression / History
+light | FIELD slack 3-history: channelId :: Channel / Fixed / Expression / By ID :: holds <C0123456789>
+light | FIELD slack 3-history: returnAll :: Return all
+light | FIELD slack 3-history: limit :: Limit / Fixed / Expression :: holds 100
+light | FIELD slack 3-history: filters :: Filters / + Add option
+light | FIELD postgres 1-added: operation :: Operation* / Fixed / Expression / Execute query
+light | FIELD postgres 1-added: query :: Query / Fixed / Expression :: holds ""
+light | FIELD postgres 1-added: queryParameters :: Query parameters / Fixed / Expression :: holds ""
+light | FIELD postgres 1-added: statementTimeoutSeconds :: Statement timeout (seconds) / Fixed / Expression :: holds 30
+light | FIELD postgres 1-added: maxRows :: Maximum rows / Fixed / Expression :: holds 10000
+light | FIELD postgres 1-added: jsonColumns :: JSON columns / Fixed / Expression / As text
+light | FIELD postgres 1-added: options :: Options / + Add option
+light | FIELD postgres 2-insert: operation :: Operation* / Fixed / Expression / Insert
+light | FIELD postgres 2-insert: schema :: Schema / Fixed / Expression / From list / Choose…
+light | FIELD postgres 2-insert: table :: Table* / Fixed / Expression / From list / Choose… / Required. The node can’t run until this is filled in.
+light | FIELD postgres 2-insert: columns :: Columns / Mapping Column Mode / Map Automatically / The columns appear here once Table is chosen.
+light | FIELD postgres 2-insert: statementTimeoutSeconds :: Statement timeout (seconds) / Fixed / Expression :: holds 30
+light | FIELD postgres 2-insert: maxRows :: Maximum rows / Fixed / Expression :: holds 10000
+light | FIELD postgres 2-insert: jsonColumns :: JSON columns / Fixed / Expression / As text
+light | FIELD postgres 2-insert: options :: Options / + Add option
+light | FIELD postgres 3-select: operation :: Operation* / Fixed / Expression / Select
+light | FIELD postgres 3-select: schema :: Schema / Fixed / Expression / From list / Choose…
+light | FIELD postgres 3-select: table :: Table* / Fixed / Expression / From list / Choose… / Required. The node can’t run until this is filled in.
+light | FIELD postgres 3-select: where :: Conditions / Fixed / Expression / Match / All (AND) / Condition 1 / Fixed / Expression / equals / Fixed / Expression / Add condition :: holds <{{ $json.field }}> , ""
+light | FIELD postgres 3-select: combineConditions :: Combine conditions / Fixed / Expression / All conditions must match
+light | FIELD postgres 3-select: returnAll :: Return all
+light | FIELD postgres 3-select: limit :: Limit / Fixed / Expression :: holds 50
+light | FIELD postgres 3-select: statementTimeoutSeconds :: Statement timeout (seconds) / Fixed / Expression :: holds 30
+light | FIELD postgres 3-select: maxRows :: Maximum rows / Fixed / Expression :: holds 10000
+light | FIELD postgres 3-select: jsonColumns :: JSON columns / Fixed / Expression / As text
+light | FIELD postgres 3-select: sort :: Sort / Add sort rule
+light | FIELD postgres 3-select: options :: Options / + Add option
+light | FIELD datatable 1-added: resource :: Resource* / Fixed / Expression / Row
+light | FIELD datatable 1-added: operation :: Operation* / Fixed / Expression / Insert
+light | FIELD datatable 1-added: dataTableId :: Data table* / Fixed / Expression / From list / Choose… / Required. The node can’t run until this is filled in.
+light | FIELD datatable 1-added: columns :: Columns / Mapping Column Mode / Map Automatically / The columns appear here once Data table is chosen.
+light | FIELD datatable 2-insert: resource :: Resource* / Fixed / Expression / Row
+light | FIELD datatable 2-insert: operation :: Operation* / Fixed / Expression / Insert
+light | FIELD datatable 2-insert: dataTableId :: Data table* / Fixed / Expression / From list / Choose… / Required. The node can’t run until this is filled in.
+light | FIELD datatable 2-insert: columns :: Columns / Mapping Column Mode / Map Automatically / The columns appear here once Data table is chosen.
+light | FIELD rss 1-added: url :: URL* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD rss 1-added: options :: Options / + Add option
+light | FIELD rss 1-added: entryText :: Text / Fixed / Expression / Whole article, short snippet
+light | FIELD rss 2-url: url :: URL* / Fixed / Expression :: holds https://news.example.com/feed.xml
+light | FIELD rss 2-url: options :: Options / + Add option
+light | FIELD rss 2-url: entryText :: Text / Fixed / Expression / Whole article, short snippet
+light | FIELD gmail-trigger 1-added: simple :: Simplify
+light | FIELD gmail-trigger 1-added: messageFields :: Message fields / Fixed / Expression / Plain
+light | FIELD gmail-trigger 1-added: q :: Search / Fixed / Expression :: holds ""
+light | FIELD gmail-trigger 1-added: filters :: Filters / + Add option
+light | FIELD gmail-trigger 1-added: options :: Options / + Add option
+light | FIELD gmail-trigger 1-added: pollTimes :: Poll times / Add poll time
+light | CLASH form-telegram-trigger-1-added: "kilasflow.telegramTrigger@1" over "Unsaved changes" 94x3
+light | FIELD telegram-trigger 1-added: path :: Path* / Fixed / Expression :: holds cfd6e1c5-f787-427f-b2cc-672a27770daa
+light | FIELD telegram-trigger 1-added: oneTriggerPerBot :: One trigger per bot / Telegram allows one webhook per bot, so activating a second workflow with the same credential takes the first one's deliveries.
+light | FIELD telegram-trigger 1-added: updates :: Trigger on* / All / Message / Edited message / Channel post / Edited channel post / Callback query / Inline query / Chosen inline result / My chat member / Chat member / Chat join request / Poll / Poll answer / Pre-checkout query / Shipping query / Message reaction / Message reaction count / Chat boost / Removed chat boost / Business connection / Business message / Edited business message / Deleted business messages / Purchased paid media :: holds false , true , false , false , false , false , false , false , false , false , false , false , false , false , false , false , false , false , false , false , f
+light | FIELD telegram-trigger 1-added: attachmentsAreSeparate :: Attachments arrive separately / Every uploaded attachment triggers its own update, even when several were sent together. Group them by `media_group_id`.
+light | FIELD telegram-trigger 1-added: delivery :: Delivery / Fixed / Expression / Webhook
+light | FIELD telegram-trigger 1-added: additionalFields :: Additional fields / + Add option
+light | FIELD telegram-trigger 1-added: deliveryIdHeader :: Delivery ID header / Fixed / Expression :: holds ""
+light | FIELD sheets-trigger 1-added: authentication :: Authentication / Fixed / Expression / OAuth2 (recommended)
+light | FIELD sheets-trigger 1-added: documentId :: Document* / Fixed / Expression / From list / Choose… / Choose a credential first to load this list. / Required. The node can’t run until this is filled in.
+light | FIELD sheets-trigger 1-added: sheetName :: Sheet* / Fixed / Expression / From list / Choose… / Choose a credential first to load this list. / Required. The node can’t run until this is filled in.
+light | FIELD sheets-trigger 1-added: event :: Trigger on / Fixed / Expression / Row added or updated
+light | FIELD sheets-trigger 1-added: options :: Options / + Add option
+light | FIELD sheets-trigger 1-added: pollTimes :: Poll times / Add poll time
+light | FIELD respond 1-added: respondWith :: Respond with* / Fixed / Expression / First incoming item
+light | FIELD respond 1-added: responseCode :: Status code* / Fixed / Expression :: holds 200
+light | FIELD respond 1-added: responseHeaders :: Headers / Fixed / Expression / Add field
+light | FIELD respond 1-added: responseKey :: Response key / Fixed / Expression :: holds ""
+light | FIELD filter 1-added: conditions :: Conditions* / Fixed / Expression / Match / All (AND) / Add condition / Required. The node can’t run until this is filled in.
+light | CLASH slot-chat-model: "Supplies a model served through Hugging " outside by 152
+light | CLASH slot-chat-model: "Chooses which chat model answers each it" outside by 3
+light | CLASH slot-chat-model: "Supplies a model from OpenRouter's catal" outside by 3
+light | PICKER Chat Model "openai": OpenAI Chat Model Supplies an OpenAI cha | OpenAI-Compatible Chat Model Supplies an | Azure OpenAI Chat Model Supplies a model
+light | FIELD agent-openai-chat-model 1-added: notice :: Connect this to an AI agent / A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input.
+light | FIELD agent-openai-chat-model 1-added: model :: Model* / Fixed / Expression / From list / gpt-5-mini
+light | FIELD agent-openai-chat-model 1-added: baseUrl :: Base URL / Fixed / Expression :: holds https://api.openai.com/v1
+light | FIELD agent-openai-chat-model 1-added: stream :: Stream output
+light | FIELD agent-openai-chat-model 1-added: options :: Options / + Add option
+light | CLASH slot-memory: "Lets an AI Agent remember the last few m" outside by 31
+light | CLASH slot-memory: "Keeps an AI Agent's conversation in a Po" outside by 144
+light | CLASH slot-memory: "Keeps an AI Agent's conversation in a Re" outside by 125
+light | PICKER Memory "simple memory": Simple Memory Lets an AI Agent remember 
+light | FIELD agent-simple-memory 1-added: sessionIdType :: Session ID / Fixed / Expression / Connected Chat Trigger node
+light | FIELD agent-simple-memory 1-added: sessionKey :: Session key / Fixed / Expression / {{ $json.sessionId }} / Run the workflow to see the result for this step’s items here. / Resolved per item on the server, for example {{ $json.id }}. :: holds {{ $json.sessionId }}
+light | FIELD agent-simple-memory 1-added: sessionId :: Session ID (legacy) / Fixed / Expression :: holds ""
+light | FIELD agent-simple-memory 1-added: maxMessages :: Maximum messages / Fixed / Expression :: holds 40
+light | FIELD agent-simple-memory 1-added: maxAgeMinutes :: Maximum age (minutes) / Fixed / Expression :: holds 1440
+light | CLASH slot-tools: "An agent that another AI Agent can give " outside by 248
+light | CLASH slot-tools: "Lets an AI Agent search, read, create, u" outside by 613
+light | CLASH slot-tools: "Lets an AI Agent call JavaScript you wri" outside by 290
+light | CLASH slot-tools: "Lets an AI Agent read and write rows in " outside by 543
+light | CLASH slot-tools: "Lets an AI Agent read the current date, " outside by 674
+light | CLASH slot-tools: "Lets an AI Agent read, send and reply to" outside by 290
+light | CLASH slot-tools: "Lets an AI Agent create, read, list, upd" outside by 723
+light | CLASH slot-tools: "Lets an AI Agent create, read and edit G" outside by 533
+light | CLASH slot-tools: "Lets an AI Agent look rows up, add them," outside by 569
+light | CLASH slot-tools: "Lets an AI Agent add, read, list, change" outside by 621
+light | CLASH slot-tools: "Asks a person before an AI Agent may use" outside by 26
+light | CLASH slot-tools: "Lets an AI Agent use the tools of an MCP" outside by 56
+light | CLASH slot-tools: "Inserts documents into and retrieves the" outside by 481
+light | CLASH slot-tools: "Inserts and retrieves vectors in a Postg" outside by 555
+light | CLASH slot-tools: "Lets an AI Agent select, insert, update " outside by 351
+light | CLASH slot-tools: "Inserts and retrieves documents in a Qdr" outside by 510
+light | CLASH slot-tools: "Lets an AI Agent read an RSS or Atom fee" outside by 276
+light | CLASH slot-tools: "Lets an AI Agent search Google through S" outside by 158
+light | CLASH slot-tools: "Lets an AI Agent send, update and search" outside by 993
+light | CLASH slot-tools: "Lets an AI Agent create, read, update an" outside by 694
+light | CLASH slot-tools: "Inserts and retrieves vectors in a table" outside by 518
+light | CLASH slot-tools: "Lets an AI Agent send Telegram messages " outside by 131
+light | CLASH slot-tools: "Gives an AI Agent a scratchpad to reason" outside by 187
+light | CLASH slot-tools: "Inserts, deletes and similarity-searches" outside by 378
+light | CLASH slot-tools: "Answers an AI Agent's question from a ve" outside by 335
+light | CLASH slot-tools: "Lets an AI Agent search Wikipedia and re" outside by 86
+light | PICKER Tools "http request": HTTP Request Tool Lets an AI Agent call 
+light | FIELD agent-http-request-tool 1-added: toolName :: Tool name / Fixed / Expression :: holds ""
+light | FIELD agent-http-request-tool 1-added: toolDescription :: Tool description* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD agent-http-request-tool 1-added: jsonSource :: $json in this tool is / Fixed / Expression / What the model sends
+light | FIELD agent-http-request-tool 1-added: method :: Method* / Fixed / Expression / GET
+light | FIELD agent-http-request-tool 1-added: url :: URL* / Fixed / Expression / Required. The node can’t run until this is filled in. :: holds ""
+light | FIELD agent-http-request-tool 1-added: sendQuery :: Send query parameters
+light | FIELD agent-http-request-tool 1-added: sendHeaders :: Send headers
+light | FIELD agent-http-request-tool 1-added: sendBody :: Send body
+light | FIELD agent-http-request-tool 1-added: responseFormat :: Response format / Fixed / Expression / Autodetect
+light | FIELD agent-http-request-tool 1-added: fullResponse :: Include response headers and status
+light | FIELD agent-http-request-tool 1-added: followRedirects :: Follow redirects
+light | FIELD agent-http-request-tool 1-added: neverError :: Never fail on HTTP error status
+light | FIELD agent-http-request-tool 1-added: requestTimeoutSeconds :: Request timeout (seconds) / Fixed / Expression :: holds 30
+light | PICKER Output Parser "structured": Structured Output Parser Makes the model
+light | FIELD agent-structured-output-parser 1-added: schemaType :: Schema source / Fixed / Expression / Fields or JSON Schema
+light | FIELD agent-structured-output-parser 1-added: jsonSchema :: Answer / Fixed / Expression / Fields / JSON Schema / Add field
+light | FIELD agent-structured-output-parser 1-added: maxRetries :: Maximum retries / Fixed / Expression :: holds 2
+light | TIDY ["start Manual Trigger x478 w68 name 448+128 t translate(110px, 48px)","order Order x688 w68 name 658+128 t translate(320px, 48px)","e3f0f8 hub x416 w192 name - t translate(48px, 166px)","b81265 OpenAI Chat Model x416 w48 name 376+128 t translate(48px, 350px)","39627b Simple Memory x552 w48 name 512+128 t translate(184px, 350px)","a0e5a5 HTTP Request Tool x688 w48 name 648+128 t translate(320px, 350px)","08d302 Structured Output Parser x824 w48 name 784+128 t translate(456px, 350px)"]
