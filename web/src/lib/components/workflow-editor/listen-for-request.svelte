@@ -31,12 +31,15 @@
 	} = $props();
 
 	const POLL = 1500;
+	const WAIT_SECONDS = 300;
 
 	let listen = $state.raw<WebhookListenResource | null>(null);
 	let starting = $state(false);
 	let nobody = $state(false);
 	let failure = $state<string | null>(null);
-	let now = $state(Date.now());
+	// The end is counted on this clock, which may differ from the server's.
+	let ends = $state(0);
+	let now = $state(0);
 	let copied = $state(false);
 	let gone = false;
 
@@ -52,9 +55,12 @@
 				failure = m.editor_listen_unsaved();
 				return;
 			}
-			const response = await listenForWebhookRequest(workflowId, nodeId, { restart: true });
+			const response = await listenForWebhookRequest(workflowId, nodeId, { restart: true, seconds: WAIT_SECONDS });
 			if (gone) return void stopWebhookListen(workflowId, nodeId).catch(() => {});
-			if (response.status === 200) listen = response.data;
+			if (response.status !== 200) return;
+			now = Date.now();
+			ends = now + WAIT_SECONDS * 1000;
+			listen = response.data;
 		} catch (cause) {
 			failure = message(cause);
 		} finally {
@@ -126,7 +132,7 @@
 			</Button>
 		</div>
 		<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-			<span>{m.editor_listen_nothing_runs()} <span class="tabular-nums" aria-hidden="true">{timeLeft(listen.expiresAt, now)}</span></span>
+			<span>{m.editor_listen_nothing_runs()} <span class="tabular-nums" aria-hidden="true">{timeLeft(ends, now)}</span></span>
 			<Button type="button" variant="ghost" onclick={() => void stop()}>{m.editor_listen_stop()}</Button>
 		</div>
 	{:else}

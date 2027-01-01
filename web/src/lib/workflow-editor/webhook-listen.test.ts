@@ -19,9 +19,8 @@ describe('canListen', () => {
 describe('timeLeft', () => {
 	const now = Date.parse('2027-01-01T10:00:00Z');
 	it('counts minutes and seconds down to zero', () => {
-		expect(timeLeft('2027-01-01T10:05:00Z', now)).toBe('5:00');
-		expect(timeLeft('2027-01-01T10:00:08.2Z', now)).toBe('0:09');
-		expect(timeLeft('2027-01-01T09:59:00Z', now)).toBe('0:00');
-		expect(timeLeft(undefined, now)).toBe('0:00');
+		expect(timeLeft(now + 300_000, now)).toBe('5:00');
+		expect(timeLeft(now + 8_200, now)).toBe('0:09');
+		expect(timeLeft(now - 60_000, now)).toBe('0:00');
 	});
 });

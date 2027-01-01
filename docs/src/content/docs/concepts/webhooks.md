@@ -75,6 +75,8 @@ so you build with the data it really sends:
    service. The sender gets a `200`, and nothing runs.
 3. The request is now your sample. Press **Run with this request** to try the workflow with it.
 
+![The sample dialog while it waits, with the address to send the request to and the time left](../../../assets/guides/webhook-listen-light.webp)
+
 **Execute step** on the Webhook asks for the request too, so you can catch one before the
 steps after it exist.
 
