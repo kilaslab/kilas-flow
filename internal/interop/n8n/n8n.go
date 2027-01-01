@@ -961,7 +961,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.googleDrive", kilasType: GoogleDriveNodeType, kilasVersion: workflow.V(1),
 		alsoRuns:          map[string]bool{"deleteFile": true, "deleteFolder": true},
-		exportTypeVersion: 3, toKilas: packToKilas, toN8N: packToN8N,
+		exportTypeVersion: 3, toKilas: googleDriveToKilas, toN8N: googleDriveToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleDriveTrigger", kilasType: GoogleDriveTriggerNodeType, kilasVersion: workflow.V(1),

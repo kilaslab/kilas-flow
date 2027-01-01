@@ -64,6 +64,8 @@ with **Convert to File**:
   every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
   sheet is read. A date in a workbook comes as its serial number, `46054`:
   `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it `2026-02-01`. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
+  Semicolons or tabs between the columns are found by themselves where the first row has no
+  comma. *Delimiter* sets another character. Of two columns with the same name, only the last is kept.
 - **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
   to extract.
 
@@ -87,6 +89,9 @@ with **Convert to File**:
 | A mail | Send Email, *Options*, *Attachments (file)*: the field names, separated by commas |
 | Telegram | `sendDocument` or `sendPhoto`, with the field in *Binary property* and *File* left empty |
 | Google Drive | *Operation* **Upload** |
+
+Google Drive's **Download** makes a PDF of a Google document. For a CSV or an Excel file of a
+Google Sheet, add the option *Google file conversion*.
 
 ## Keep a file
 

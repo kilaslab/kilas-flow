@@ -597,8 +597,17 @@ Not in the report:
 
 - Versions 1 and 2 are rewritten for the row operations. Compare the first result with
   n8n's, because empty cells and rows can come out differently.
+- Not in the report: items that name different documents or sheets each go to their own. n8n sends
+  all of them to the first item's.
+- Not in the report: several items that delete rows with `{{ $json.row_number }}` delete the rows they
+  were read from. In n8n each deletion moves the rows below it.
 - Not in the report: deleting a spreadsheet needs the `drive.file` permission. Connect
   an older credential again. Only the file's owner can delete it.
+
+### Google Drive
+
+Not in the report: a workflow imported with an older version lists files where n8n uploads one or
+makes a folder. Import it again, or set **Operation** by hand.
 
 ### Google Docs
 
