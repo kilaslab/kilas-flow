@@ -45,12 +45,12 @@ var baselineTables = []string{
 // first — an omission does not fail until somebody runs the suite twice
 // against the same server, which is exactly when it is hardest to read.
 var postBaselineTables = []string{
-	"webhook_listens",
 	"oauth_tokens",
 	"oauth_grants",
 	"oauth_requests",
 	"oauth_clients",
 	"endpoint_answers",
+	"webhook_listens",
 	"execution_custom_data",
 	"dedupe_marks",
 	"dedupe_keys",

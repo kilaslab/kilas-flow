@@ -3,18 +3,27 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
+	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 func TestAWebhookWaitsForOneTestRequestOverTheAPI(t *testing.T) {
-	handler, store, _ := newWorkflowAPI(t)
+	handler, store := newListenAPI(t)
 	created := createWorkflow(t, handler, workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion, Name: "Order receiver",
 		Nodes: []workflow.Node{
@@ -72,6 +81,29 @@ func TestAWebhookWaitsForOneTestRequestOverTheAPI(t *testing.T) {
 	if code, body := call(t, handler, http.MethodPost, path); code != http.StatusConflict || !strings.Contains(body, "Executions") {
 		t.Errorf("on an active workflow = %d %s, want 409 that says where the requests are", code, body)
 	}
+}
+
+// newListenAPI is newWorkflowAPI with the windows wired as the server wires them.
+func newListenAPI(t *testing.T) (http.Handler, *repository.GORMWorkflowStore) {
+	t.Helper()
+	quiet := slog.New(slog.DiscardHandler)
+	db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "listen.db")}, quiet)
+	if err != nil {
+		t.Fatalf("database.Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, quiet); err != nil {
+		t.Fatalf("database.Migrate() error = %v", err)
+	}
+	registry, triggers := node.NewRegistry(), webhook.NewRegistry()
+	if err := errors.Join(nodes.RegisterAll(registry), nodes.RegisterTriggerKinds(triggers)); err != nil {
+		t.Fatalf("register the nodes: %v", err)
+	}
+	workflows := repository.NewWorkflowStore(db.DB).WithWebhooks(webhook.Extract(registry, nodes.WebhookPath))
+	return newTestServer(t, api.Deps{
+		DB: db, NodeRegistry: registry, Workflows: workflows, Executions: repository.NewExecutionStore(db.DB),
+		WebhookListens: workflows, CanListen: triggers.Listens,
+	}), workflows
 }
 
 func call(t *testing.T, handler http.Handler, method, path string) (int, string) {

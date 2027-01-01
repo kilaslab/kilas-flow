@@ -123,7 +123,6 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		// tenant holds no allowance to spend.
 		{table: "rate_limit_buckets", model: &ratelimit.BucketModel{}},
 		{table: "webhook_deliveries", model: &webhookDeliveryModel{}},
-		{table: "webhook_listens", model: &webhookListenModel{}},
 		{table: "webhook_routes", model: &webhookRouteModel{}},
 		{table: "webhook_bindings", model: &webhookBindingModel{}},
 		// The handle the tenant's API was served under. Removing it means a
@@ -168,6 +167,8 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		{table: "chat_memory_messages", model: &chatMemoryMessageModel{}},
 		// What the tenant's API answered its callers, kept for their retries.
 		{table: "endpoint_answers", model: &endpointAnswerModel{}},
+		// The requests kept for somebody who builds a webhook workflow.
+		{table: "webhook_listens", model: &webhookListenModel{}},
 		{table: "workflows", model: &workflowModel{}, unscoped: true},
 		// The tenant's outbound events, queued and delivered alike: a deleted
 		// tenant is owed no notification, and its delivery log goes with it.

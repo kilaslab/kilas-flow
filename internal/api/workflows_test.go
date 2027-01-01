@@ -603,18 +603,12 @@ func newWorkflowAPIWithController(t *testing.T, controller handlers.ExecutionCon
 	workflows := repository.NewWorkflowStore(db.DB).
 		WithWebhooks(webhook.Extract(registry, nodes.WebhookPath))
 	executions := repository.NewExecutionStore(db.DB)
-	triggers := webhook.NewRegistry()
-	if err := nodes.RegisterTriggerKinds(triggers); err != nil {
-		t.Fatalf("RegisterTriggerKinds() error = %v", err)
-	}
 	return newTestServer(t, api.Deps{
 		DB:                  db,
 		NodeRegistry:        registry,
 		Workflows:           workflows,
 		Executions:          executions,
 		ExecutionController: controller,
-		WebhookListens:      workflows,
-		CanListen:           triggers.Listens,
 	}), workflows, executions
 }
 
