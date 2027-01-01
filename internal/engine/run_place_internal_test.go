@@ -591,8 +591,12 @@ func TestPlacesAtRandom(t *testing.T) {
 	for seed := range uint64(300) {
 		synctest.Test(t, func(t *testing.T) {
 			random := rand.New(rand.NewPCG(seed, 0))
-			places := 1 + random.IntN(5)
+			places := 1 + random.IntN(6)
 			slots := newFastSlots(places)
+			beside := 0
+			if slots.maxOut = random.IntN(3); places > fewPlaces && slots.maxOut > 0 {
+				beside = 1
+			}
 			slots.maxWaiting = 1 + random.IntN(places*8)
 			if random.IntN(2) == 0 {
 				slots.share = places
@@ -621,7 +625,7 @@ func TestPlacesAtRandom(t *testing.T) {
 						waiting += len(tenant.queue)
 					}
 				}
-				if slots.free < 0 || slots.free+running != places || away != slots.away || waiting != slots.waiting || waiting > slots.maxWaiting || inLine != len(slots.turns) {
+				if slots.free < -beside || slots.free+running != places || away != slots.away || waiting != slots.waiting || waiting > slots.maxWaiting || inLine != len(slots.turns) {
 					t.Fatalf("seed %d, %s: %d places are free and %d taken of %d, %d and %d runs are away, %d and %d of at most %d requests wait, of %d and %d tenants",
 						seed, after, slots.free, running, places, slots.away, away, slots.waiting, waiting, slots.maxWaiting, len(slots.turns), inLine)
 				}
@@ -630,6 +634,22 @@ func TestPlacesAtRandom(t *testing.T) {
 						if slots.mayBegin(tenant, waiter.workflow) {
 							t.Fatalf("seed %d, %s: %q of %q waits and may begin", seed, after, waiter.workflow, tenant.id)
 						}
+					}
+				}
+				claimed := 0
+				for _, runs := range slots.claimed {
+					claimed += runs
+				}
+				if state := slots.tenants[workersPlace]; state != nil && claimed != state.running || state == nil && claimed > 0 {
+					t.Fatalf("seed %d, %s: %d runs of workers are known of %+v", seed, after, claimed, state)
+				}
+				for _, waiter := range slots.returning {
+					owner := waiter.owner
+					if owner == "" {
+						owner = waiter.tenant.id
+					}
+					if beside == 1 && slots.free == 0 && time.Since(slots.gave) >= besideAfter && waiter.tenant.mayRun() && slots.atWork(owner) == 0 {
+						t.Fatalf("seed %d, %s: a run of %q waits to come back and may", seed, after, owner)
 					}
 				}
 			}
@@ -653,11 +673,12 @@ func TestPlacesAtRandom(t *testing.T) {
 					}()
 					check("a request")
 				case step < 5:
-					kind, workflow := []string{anyRun, smallRuns, roomyRun}[random.IntN(3)], workflow()
+					kind, workflow := []string{anyRun, smallRuns, roomyRun, othersRun}[random.IntN(4)], workflow()
+					owner := string(rune('a' + random.IntN(5)))
 					go func() {
 						if slots.acquireWorkers(waits, kind) == nil {
 							place := slots.placeOf(workersPlace, "")
-							place.workflow = workflow
+							place.claimed(owner, workflow)
 							begun <- &run{place: place}
 						}
 					}()

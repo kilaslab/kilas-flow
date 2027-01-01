@@ -548,9 +548,13 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		if err := service.places.acquireWorkers(claimCtx, what); err != nil {
 			return false, err
 		}
-		if what == smallRuns {
+		switch what {
+		case smallRuns:
 			// Which those are may have changed while it waited.
 			of = service.smallRuns()
+		case othersRun:
+			of = service.shortage.claimOf()
+			of.NotFor = service.places.tenantsAtWork()
 		}
 		place = service.places.placeOf(workersPlace, "")
 		defer place.free()
@@ -578,7 +582,8 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return claimed, err
 	}
 	if place != nil {
-		place.workflow, place.text, place.document = record.WorkflowID, len(record.Input)+int(record.InputLeftOut), &document
+		place.claimed(record.TenantID, record.WorkflowID)
+		place.text, place.document = len(record.Input)+int(record.InputLeftOut), &document
 		place.standIn = service.standIn
 	}
 	defer func() {
@@ -1707,7 +1712,12 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 			service.workers.Add(1)
 			go func() {
 				defer service.workers.Done()
-				service.smallWorker(claimCtx, runCtx)
+				service.extraWorker(claimCtx, runCtx, "small", smallRuns)
+			}()
+			service.workers.Add(1)
+			go func() {
+				defer service.workers.Done()
+				service.extraWorker(claimCtx, runCtx, "others", othersRun)
 			}()
 		}
 		if service.memory != nil {
@@ -1964,17 +1974,21 @@ func (service *Service) logIteration(claimCtx context.Context, workerID string, 
 	}
 }
 
-// smallWorker is a worker beside the others, for the time in which large runs wait for
-// memory. The others get none of the places that those left, and may all be busy with
-// such a run, so a small one in the queue would wait as long as they do. This one
-// begins on such a place, one run at a time.
+// extraWorker is a worker beside the others, which begins one run at a time where they
+// can't.
 //
-// It does not keep large runs from their turn: it begins only where they could not, and
-// when a small run gives its place back, the other workers are asked first.
-func (service *Service) smallWorker(claimCtx, runCtx context.Context) {
-	workerID := service.workerID + "-small"
+// One is for smallRuns, for the time in which large runs wait for memory. The others get
+// none of the places that those left, and may all be busy with such a run, so a small
+// one in the queue would wait as long as they do. This one begins on such a place. It does not keep large runs from their turn: it begins only
+// where they could not, and when a small run gives its place back, the other workers are
+// asked first.
+//
+// The other is for othersRun, for the time in which long runs of some tenants have all
+// places.
+func (service *Service) extraWorker(claimCtx, runCtx context.Context, name, what string) {
+	workerID := service.workerID + "-" + name
 	for claimCtx.Err() == nil {
-		worked, err := service.runOnce(claimCtx, runCtx, workerID, smallRuns, repository.ClaimOf{})
+		worked, err := service.runOnce(claimCtx, runCtx, workerID, what, repository.ClaimOf{})
 		service.logIteration(claimCtx, workerID, worked, err)
 		if worked {
 			continue
