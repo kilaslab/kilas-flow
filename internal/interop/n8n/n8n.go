@@ -1341,7 +1341,8 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.informationExtractor", kilasType: InformationExtractorType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, publishedVersions: []float64{1, 1.1, 1.2},
-		toKilas: informationExtractorToKilas, toN8N: informationExtractorToN8N,
+		minimumExportVersion: extractorExportVersion,
+		toKilas:              informationExtractorToKilas, toN8N: informationExtractorToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textClassifier", kilasType: TextClassifierType, kilasVersion: workflow.V(1),

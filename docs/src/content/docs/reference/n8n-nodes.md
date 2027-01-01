@@ -995,12 +995,14 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 
 ### Information Extractor
 
-A JSON example or a JSON schema becomes a list of attributes when it is flat: texts,
-numbers and true or false. A list, an object, a whole number or a fixed set of
-choices in it is `blocking`. Add that attribute by hand.
+A JSON example and a JSON schema cross as they are, with lists, objects and expressions in
+them. These differ:
 
-Every attribute is required here, so the model is asked for all of them. In n8n it may
-leave out one that is not marked **Required**.
+- Before version 1.2 the model could leave any field of an example out. Such an example
+  becomes a JSON schema in which nothing is required.
+- A schema with `$ref` in it is `blocking`. Write the shared part out where it is used.
+- n8n's own built-in example or schema is not in the file, so it is `blocking`. Write
+  yours.
 
 ### Text Classifier
 

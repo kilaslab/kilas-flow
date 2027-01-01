@@ -122,7 +122,7 @@ A new server has these **165 nodes**. [Node packs](/guides/build-nodes-for-your-
 | <a id="kilasflowcodingagent"></a>[Coding Agent](/reference/nodes/coding-agent/) | Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed. |
 | <a id="kilasflowembeddings"></a>[Embeddings](/reference/nodes/embeddings/) | Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. |
 | <a id="kilasflowgooglegemini"></a>[Google Gemini](/reference/nodes/google-gemini/) | Messages a Gemini model through Google's OpenAI-compatible endpoint. |
-| <a id="kilasflowinformationextractor"></a>[Information Extractor](/reference/nodes/information-extractor/) | Extracts the attributes you name from text, as a JSON object the model fills in. |
+| <a id="kilasflowinformationextractor"></a>[Information Extractor](/reference/nodes/information-extractor/) | Extracts information from text as JSON. |
 | <a id="kilasflowopenai"></a>[OpenAI](/reference/nodes/openai/) | Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio. |
 | <a id="kilasflowvectorstorepinecone"></a>[Pinecone Vector Store](/reference/nodes/pinecone-vector-store/) | Inserts documents into and retrieves them from a Pinecone index you own. |
 | <a id="kilasflowvectorstorepgvector"></a>[Postgres PGVector Store](/reference/nodes/postgres-pgvector-store/) | Inserts and retrieves vectors in a PostgreSQL database you own. |
