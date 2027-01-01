@@ -61,7 +61,12 @@ func (output *outputSize) add(value any, depth int, asJSON bool) error {
 	case float64:
 		own = numberOutput + depth*output.indent
 		output.special = output.special || math.IsNaN(typed) || math.IsInf(typed, 0)
-	case int, int64, dateValue, time.Time:
+	case int, int64, time.Time:
+		own += numberOutput
+	case dateValue:
+		if typed.invalid != nil {
+			return typed.invalid
+		}
 		own += numberOutput
 	case nil, bool, namespaceValue:
 	case undefinedValue, closure, lineageError:
@@ -186,7 +191,7 @@ func (output *outputSize) addOther(value reflect.Value, depth int, asJSON bool) 
 var escapeLength = func() (longer [256]uint8) {
 	for char := range longer {
 		switch {
-		case char < ' ' || char == '<' || char == '>' || char == '&':
+		case char < ' ':
 			longer[char] = 5
 		case char == '"' || char == '\\':
 			longer[char] = 1

@@ -353,9 +353,9 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 	}
 }
 
-// unixTime is a date as the seconds or milliseconds since 1970. A shorter number
-// may be a date as it is written, such as 20260201.
-var unixTime = regexp.MustCompile(`^\s*-?\d{9,15}\s*$`)
+// unixTime is a date as the seconds or milliseconds since 1970, from 2001 on. A
+// number of another length may be a date as it is written, such as 202602011200.
+var unixTime = regexp.MustCompile(`^\s*(?:\d{10}|\d{13})\s*$`)
 
 // splitDuration is the time between two dates with what is left of each unit in
 // the next smaller one, and a fraction in the last.

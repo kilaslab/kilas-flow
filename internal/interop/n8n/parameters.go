@@ -1166,6 +1166,13 @@ func mergeClashToKilas(option any, inputs int, converted map[string]any) []Unsup
 		converted["clash"] = nodes.MergeClashFirst
 	case "addSuffix":
 		converted["clash"] = nodes.MergeClashSuffix
+		if inputs > 2 && converted["mode"] == nodes.MergeByFields {
+			return []Unsupported{{
+				Severity: SeverityBlocking, Field: "options.clashHandling",
+				Reason: "a Merge of more than two inputs by fields can't keep both values under the number of their input here; " +
+					"merge two inputs at a time, or let the value of the last input stay",
+			}}
+		}
 	default:
 		return []Unsupported{{
 			Field: "options.clashHandling",
@@ -6829,6 +6836,11 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 				converted["itemFieldNames"] = joinedNames(fields)
 			} else if fields := stringParameter(node.Parameters, key); fields != "" {
 				converted["itemFieldNames"] = constantOrMarker(fields)
+			} else {
+				issues = append(issues, Unsupported{
+					Severity: SeverityBlocking, Field: key,
+					Reason: "this node keeps some of each item's fields, and none is named; name them under Field names, or choose every field",
+				})
 			}
 		}
 	}
@@ -7162,7 +7174,16 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["emptyGroups"] = nodes.SummarizeEmptyText
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
-	converted["stopOnMissing"] = options["continueIfFieldNotFound"] != true
+	switch goesOn := constantOrMarker(options["continueIfFieldNotFound"]); {
+	case expression.IsExpression(goesOn):
+		converted["stopOnMissing"] = false
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "options.continueIfFieldNotFound",
+			Reason: "an expression decided whether a missing field stops this node; here it goes on, and Stop when a field is missing is the setting",
+		})
+	default:
+		converted["stopOnMissing"] = goesOn != true
+	}
 	format := constantOrMarker(options["outputFormat"])
 	if format == nil {
 		format = constantOrMarker(node.Parameters["outputFormat"])

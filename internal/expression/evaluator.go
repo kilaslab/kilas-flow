@@ -786,6 +786,9 @@ func (e *evaluator) run(function builtinFunc, args []any) (any, error) {
 	if err := e.scanArguments(args); err != nil {
 		return nil, err
 	}
+	if err := needDates(args...); err != nil {
+		return nil, err
+	}
 	return function.call(e, args)
 }
 
@@ -925,6 +928,9 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := needDates(left, right); err != nil {
+		return nil, err
+	}
 	switch expression.op {
 	case "===", "!==":
 		// Two texts of different lengths are different without a look at them.
@@ -1048,6 +1054,9 @@ func (e *evaluator) sum(expression binaryNode) (any, error) {
 			return nil, err
 		}
 		if len(pieces) == 0 {
+			if err := needDates(total, value); err != nil {
+				return nil, err
+			}
 			if isNumericOperand(total) && isNumericOperand(value) {
 				left, _ := toNumber(total)
 				right, _ := toNumber(value)

@@ -43,26 +43,28 @@ func (value dateValue) inLanguage(name any) (dateValue, error) {
 	return value, nil
 }
 
-// withoutDate is what a method of a date answers when there is none, as Luxon
-// has it. A date made of it is none either.
+// withoutDate is what a method of a date answers when there is none. Luxon goes
+// on with "Invalid DateTime" and NaN, which end in a sheet or send a run down the
+// wrong branch. Here only the question whether it is a date has an answer, and a
+// date made of it is none either.
 func (value dateValue) withoutDate(name string) (any, error) {
 	switch name {
-	case "isValid", "equals", "hasSame", "isBetween", "isInLast", "isWeekend", "isDst", "inFuture", "isToday", "isTomorrow", "isYesterday", "isEmpty":
+	case "isValid":
 		return false, nil
-	case "isNotEmpty":
-		return true, nil
-	case "toISO", "toISODate", "toISOTime", "toJSON", "toSQL", "toSQLDate", "toSQLTime", "toRFC2822", "toHTTP", "toRelative", "toRelativeCalendar":
-		return nil, nil
-	case "toFormat", "format", "toLocaleString", "toString":
-		return invalidText, nil
-	case "toMillis", "valueOf", "toSeconds", "toUnixInteger", "extract":
-		return math.NaN(), nil
-	case "toObject":
-		return map[string]any{}, nil
 	case "plus", "minus", "plusDays", "minusDays", "startOf", "beginningOf", "endOf", "endOfMonth", "set", "setZone", "setLocale", "toUTC", "toLocal", "toDateTime":
 		return value, nil
 	}
 	return nil, value.invalid
+}
+
+// needDates is the error for a date that is none beside an operator.
+func needDates(values ...any) error {
+	for _, value := range values {
+		if date, isDate := value.(dateValue); isDate && date.invalid != nil {
+			return date.invalid
+		}
+	}
+	return nil
 }
 
 func registerMoments() {

@@ -315,6 +315,7 @@ func extractHTMLValues(ctx context.Context, parameters map[string]any, item work
 	}
 
 	extracted := make(map[string]any, len(rows))
+	memory := &runmemory.Gatherer{Context: ctx}
 	for index, row := range rows {
 		if row.key == "" {
 			return nil, fmt.Errorf("extraction value %d needs a key", index+1)
@@ -322,7 +323,7 @@ func extractHTMLValues(ctx context.Context, parameters map[string]any, item work
 		if row.selector == "" {
 			return nil, fmt.Errorf("extraction value %q needs a CSS selector", row.key)
 		}
-		value, err := extractRow(document, row, reading)
+		value, err := extractRow(document, row, reading, memory)
 		if err != nil {
 			return nil, fmt.Errorf("extraction value %q: %w", row.key, err)
 		}
@@ -380,7 +381,7 @@ type htmlReading struct{ layout, trim, cleanUp bool }
 // does where it cleans a text that has its layout.
 var htmlLineBreaks = strings.NewReplacer("\r", "", "\n", "")
 
-func extractRow(document *html.Node, row extractionRow, reading htmlReading) (any, error) {
+func extractRow(document *html.Node, row extractionRow, reading htmlReading, memory *runmemory.Gatherer) (any, error) {
 	selector, err := cascadia.ParseGroup(row.selector)
 	if err != nil {
 		return nil, fmt.Errorf("the CSS selector %q is not valid: %w", row.selector, err)
@@ -418,7 +419,8 @@ func extractRow(document *html.Node, row extractionRow, reading htmlReading) (an
 		switch row.returnValue {
 		case "text":
 			if reading.layout {
-				return tidy(htmlLayoutText(prepared)), nil
+				text, err := htmlLayoutText(prepared, memory)
+				return tidy(text), err
 			}
 			return tidy(htmlText(prepared)), nil
 		case "html":

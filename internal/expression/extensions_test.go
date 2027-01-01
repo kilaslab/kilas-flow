@@ -201,24 +201,30 @@ func TestDatesAnswerN8nsQuestions(t *testing.T) {
 func TestADateThatIsNoneCanBeAsked(t *testing.T) {
 	t.Parallel()
 	answers(t, expression.Context{}, map[string]string{
-		"DateTime.fromISO('bad').isValid":                                                      `false`,
-		"DateTime.fromISO($json.missing).isValid":                                              `false`,
-		"DateTime.fromISO('bad').isValid ? 'yes' : 'no'":                                       `"no"`,
-		"DateTime.fromISO('bad').plus({ days: 1 }).startOf('day').isValid":                     `false`,
-		"DateTime.fromISO('bad').toISO() ?? 'none'":                                            `"none"`,
-		"({ at: DateTime.fromISO('bad') })":                                                    `{"at":null}`,
-		"[DateTime.fromISO('bad') > DateTime.now(), DateTime.fromISO('bad') < DateTime.now()]": `[false,false]`,
-		"DateTime.fromISO('bad') == DateTime.fromISO('bad')":                                   `false`,
-		"DateTime.fromISO('2026-02-01').isValid":                                               `true`,
-		"DateTime.local(2026, 2, 30).invalidReason":                                            `"unit out of range"`,
+		"DateTime.fromISO('bad').isValid":                                  `false`,
+		"DateTime.fromISO($json.missing).isValid":                          `false`,
+		"DateTime.fromISO('bad').isValid ? 'yes' : 'no'":                   `"no"`,
+		"DateTime.fromISO('bad').plus({ days: 1 }).startOf('day').isValid": `false`,
+		"DateTime.fromISO('2026-02-01').isValid":                           `true`,
+		"DateTime.local(2026, 2, 30).invalidReason":                        `"unit out of range"`,
 	})
 	refuses(t, expression.Context{}, map[string]string{
-		"DateTime.fromISO('bad')":            `"bad" is not a date`,
-		"'on ' + DateTime.fromISO('bad')":    `"bad" is not a date`,
-		"$now.diff(DateTime.fromISO('bad'))": `"bad" is not a date`,
-		"DateTime.fromFormat('x', 'yyyy')":   "could not read the date",
-		"'bad'.toDateTime().isValid":         `"bad" is not a date`,
-		"DateTime.fromISO(5)":                "needs an ISO string",
+		"DateTime.fromISO('bad')":                   `"bad" is not a date`,
+		"'on ' + DateTime.fromISO('bad')":           `"bad" is not a date`,
+		"$now.diff(DateTime.fromISO('bad'))":        `"bad" is not a date`,
+		"DateTime.fromISO('bad').toISO() ?? 'none'": `"bad" is not a date`,
+		"DateTime.fromISO('bad').toFormat('yyyy')":  `"bad" is not a date`,
+		"DateTime.fromISO('bad').year":              `"bad" is not a date`,
+		"({ at: DateTime.fromISO('bad') })":         `"bad" is not a date`,
+		"JSON.stringify([DateTime.fromISO('bad')])": `"bad" is not a date`,
+		"DateTime.fromISO('bad') < DateTime.now()":  `"bad" is not a date`,
+		"DateTime.fromISO('bad') == DateTime.now()": `"bad" is not a date`,
+		"DateTime.now() - DateTime.fromISO('bad')":  `"bad" is not a date`,
+		"Math.max(1, DateTime.fromISO('bad'))":      `"bad" is not a date`,
+		"[DateTime.fromISO('bad')].join()":          `"bad" is not a date`,
+		"DateTime.fromFormat('x', 'yyyy')":          "could not read the date",
+		"'bad'.toDateTime().isValid":                `"bad" is not a date`,
+		"DateTime.fromISO(5)":                       "needs an ISO string",
 	})
 	if got, err := expression.Evaluate("due {{ DateTime.fromISO('bad') }}", expression.Context{}); err == nil {
 		t.Errorf("a date that is none is written as %q", got)

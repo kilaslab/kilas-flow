@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -136,14 +135,8 @@ func (value dateValue) property(name string) (any, error) {
 			return value.invalid.reason, nil
 		case "invalidExplanation":
 			return value.invalid.explanation, nil
-		case "zoneName", "monthLong", "monthShort", "weekdayLong", "weekdayShort":
-			return nil, nil
 		}
-		property, err := dateValue{}.property(name)
-		if _, isNumber := property.(float64); isNumber {
-			property = math.NaN()
-		}
-		return property, err
+		return nil, value.invalid
 	}
 	switch name {
 	case "year":

@@ -1260,7 +1260,7 @@ func registerCommon() {
 			if date, read := e.mailDate(text); read {
 				return date, nil
 			}
-			if len(text) > 10 && len(text) < 17 && digitsInRadix(text, 10) == len(text) {
+			if len(text) == 13 && digitsInRadix(text, 10) == len(text) {
 				return dateOnClock(time.UnixMilli(int64(decimalNumber(text))), e.ctx.location()), nil
 			}
 		}

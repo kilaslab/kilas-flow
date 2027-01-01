@@ -490,7 +490,7 @@ func (copying *copying) plainValue(value any) (any, error) {
 		return jsString(typed), nil
 	case dateValue:
 		if typed.invalid != nil {
-			return nil, nil
+			return nil, typed.invalid
 		}
 		return value, nil
 	case time.Time, FromAIRequest:

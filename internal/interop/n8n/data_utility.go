@@ -54,7 +54,7 @@ func renameKeysToKilas(node Node) (map[string]any, []Unsupported) {
 	patterns := make([]any, 0, len(entries))
 	for _, entry := range entries {
 		row, isRow := entry.(map[string]any)
-		if !isRow || (isBlankText(row["searchRegex"]) && isBlankText(row["replaceRegex"])) {
+		if !isRow || (row["searchRegex"] == nil || row["searchRegex"] == "") && (row["replaceRegex"] == nil || row["replaceRegex"] == "") {
 			continue
 		}
 		settings, _ := row["options"].(map[string]any)
