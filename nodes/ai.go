@@ -556,6 +556,7 @@ func httpToolNode() node.Definition {
 			Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, Required: true,
 			Description: "What the tool does, written for the model.",
 		},
+		toolItemSourceProperty(),
 	}, definition.Parameters...)
 	definition.Codex = toolCodex()
 	definition.Validate = validateHTTPToolConfiguration
@@ -2346,6 +2347,8 @@ type httpRequestTool struct {
 	description string
 	node        workflow.IRNode
 	request     engine.Request
+	// item is the agent's input item this call answers (bindToolsToItem).
+	item workflow.Item
 }
 
 func (tool *httpRequestTool) Definition() ai.ToolDefinition {
@@ -2357,6 +2360,10 @@ func (tool *httpRequestTool) Definition() ai.ToolDefinition {
 			Description: tool.description,
 			Parameters:  ai.FromAISchema(calls),
 		}
+	}
+	if readsAgentItem(tool.node.Parameters) {
+		// Nothing in the request reads what the model would send.
+		return ai.ToolDefinition{Name: tool.name, Description: tool.description, Parameters: ai.FromAISchema(nil)}
 	}
 	return ai.ToolDefinition{
 		Name:        tool.name,
@@ -2375,7 +2382,8 @@ func (tool *httpRequestTool) Definition() ai.ToolDefinition {
 
 // Invoke runs the configured HTTP request with the model's arguments exposed
 // as the item, so `{{ $json.city }}` in the URL resolves from what the model
-// supplied. It returns the whole response, not the first item of it.
+// supplied, or with the agent's item when the tool is set to read that
+// (toolCallItem). It returns the whole response, not the first item of it.
 func (tool *httpRequestTool) Invoke(ctx context.Context, arguments json.RawMessage) (string, error) {
 	argsMap := map[string]any{}
 	item := workflow.Item{JSON: map[string]any{}}
@@ -2407,6 +2415,7 @@ func (tool *httpRequestTool) Invoke(ctx context.Context, arguments json.RawMessa
 	// schema after the first call.
 	node := tool.node
 	node.Parameters = parameters
+	item = toolCallItem(tool.node.Parameters, tool.item, item.JSON)
 
 	output, err := tool.executor.execute(ctx, node, workflow.NodeInput{"main": {item}}, tool.request,
 		&toolFromAICall{arguments: fromAI, template: tool.node.Parameters})
@@ -2542,6 +2551,50 @@ func toolNameProperty() node.PropertyDefinition {
 		Key: "toolName", Label: "Tool name", Kind: node.PropertyString,
 		Description: "Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores.",
 	}
+}
+
+// ToolItemSourceKey is the parameter that says what `$json` is in a tool's
+// expressions. Unset, as it is in every document saved before it existed, it is
+// what the model sent.
+const (
+	// ToolItemSourceKey and ToolItemSourceAgent are what the n8n importer
+	// writes on the tools it makes.
+	ToolItemSourceKey   = "jsonSource"
+	ToolItemSourceAgent = "agentItem"
+
+	toolItemSourceModel = "model"
+)
+
+// toolItemSourceProperty lets a tool's expressions read the item the agent is
+// answering, which is what `$json` means in every n8n tool.
+func toolItemSourceProperty() node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: ToolItemSourceKey, Label: "$json in this tool is", Kind: node.PropertyOptions, Default: toolItemSourceModel,
+		Options: []node.PropertyOption{
+			{Label: "What the model sends", Value: toolItemSourceModel},
+			{Label: "The item the agent is answering", Value: ToolItemSourceAgent},
+		},
+		Description: "What {{ $json… }} reads in this tool's fields. A tool imported from n8n reads the agent's item, as it did there. " +
+			"{{ $fromAI('name', 'what it is') }} is a value from the model either way.",
+	}
+}
+
+// readsAgentItem says whether a tool's `$json` is the agent's item.
+func readsAgentItem(parameters map[string]any) bool {
+	return textValue(parameters[ToolItemSourceKey], "") == ToolItemSourceAgent
+}
+
+// toolCallItem is the item a tool's expressions are resolved for: the agent's
+// own, or one that holds what the model sent and comes from the agent's, so
+// that `$('Name').item` finds the same item in both.
+func toolCallItem(parameters map[string]any, agentItem workflow.Item, arguments map[string]any) workflow.Item {
+	if !readsAgentItem(parameters) {
+		return workflow.Item{JSON: arguments, Binary: agentItem.Binary, Paired: agentItem.Paired}
+	}
+	if agentItem.JSON == nil {
+		agentItem.JSON = map[string]any{}
+	}
+	return agentItem
 }
 
 // toolDescriptionProperty is the model-facing description every tool
@@ -2998,6 +3051,7 @@ func workflowToolNode() node.Definition {
 					"A field you leave out stays the model's. Plain JSON written in this property by an earlier version still works: " +
 					"each key in it is fixed.",
 			},
+			toolItemSourceProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WorkflowToolExecutorID,
@@ -3049,6 +3103,10 @@ type workflowTool struct {
 	nodeName  string
 	agentNode string
 	request   engine.Request
+	// item is the agent's input item this call answers and itemIndex its
+	// place (bindToolsToItem).
+	item      workflow.Item
+	itemIndex int
 }
 
 // Definition offers the model the target's declared inputs and any $fromAI
@@ -3229,7 +3287,7 @@ func (tool *workflowTool) Invoke(ctx context.Context, arguments json.RawMessage)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
-	scope := expressionContext(item, nil, tool.request, 0)
+	scope := expressionContext(toolCallItem(tool.parameters, tool.item, item.JSON), nil, tool.request, tool.itemIndex)
 	scope.FromAIArguments = fromAI
 	target, err := workflowToolTarget(tool.agentNode, tool.rawWorkflow, parameters, scope)
 	if err != nil {
@@ -3386,6 +3444,10 @@ type calculatorTool struct {
 	nodeName    string
 	agentNode   string
 	request     engine.Request
+	// item is the agent's input item this call answers and itemIndex its
+	// place (bindToolsToItem).
+	item      workflow.Item
+	itemIndex int
 }
 
 func (tool *calculatorTool) Definition() ai.ToolDefinition {
@@ -3425,7 +3487,7 @@ func (tool *calculatorTool) Invoke(ctx context.Context, arguments json.RawMessag
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
-	scope := expressionContext(item, nil, tool.request, 0)
+	scope := expressionContext(toolCallItem(tool.parameters, tool.item, item.JSON), nil, tool.request, tool.itemIndex)
 	scope.FromAIArguments = fromAI
 	resolved, err := expression.Resolve(parameters, scope)
 	if err != nil {

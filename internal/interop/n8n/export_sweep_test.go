@@ -232,8 +232,8 @@ var changesNothing = map[string][]string{
 	// The report says that the whole choice has no equal.
 	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	// n8n's tool follows redirects, and one copy of an item is the item.
-	"kilasflow.httpTool": {"followRedirects"},
-	"kilasflow.set":      {"duplicateItem"},
+	"kilasflow.httpTool": {"followRedirects", "jsonSource"}, "kilasflow.workflowTool": {"jsonSource"}, "kilasflow.openAi": {"answerAs"},
+	"kilasflow.set": {"duplicateItem"},
 }
 
 // otherValues are values for a field that are not its default.

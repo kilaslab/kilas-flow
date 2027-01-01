@@ -177,6 +177,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case "kilasflow.httpTool followRedirects":
 		// n8n's tool always does.
 		return exported.Parameters["followRedirects"] == true
+	case "kilasflow.httpTool " + nodes.ToolItemSourceKey, "kilasflow.workflowTool " + nodes.ToolItemSourceKey:
+		// The agent's item is what `$json` is in every tool there.
+		return true
 	case nodes.DocumentLoaderNodeType + " text":
 		// The whole item, which n8n's loader reads in its default mode.
 		return text("text") == "="+loaderWholeItem

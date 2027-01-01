@@ -8328,6 +8328,11 @@ func httpToolToKilas(node Node) (map[string]any, []Unsupported) {
 				"This server's tool reads the model's arguments through an expression such as {{ $json.city }}, " +
 				"so rewrite the URL that way before activating.",
 		})
+	} else {
+		// `$json` in an n8n tool is the item its agent is answering. Left at
+		// this server's default it would be the model's arguments, and a field
+		// such as {{ $json.chatId }} would be sent as nothing.
+		parameters[nodes.ToolItemSourceKey] = nodes.ToolItemSourceAgent
 	}
 	if issue, cut := toolResponseIssue(node); cut {
 		issues = append(issues, issue)
@@ -8413,6 +8418,10 @@ func workflowToolToKilas(node Node) (map[string]any, []Unsupported) {
 	// derived from the canvas name the way the HTTP tool always is.
 	if name := node.Parameters["name"]; name != nil && name != "" {
 		parameters["toolName"] = fromN8NValue(name)
+		if text, isText := parameters["toolName"].(string); isText {
+			// n8n takes a hyphen and, in its first version, any character.
+			parameters["toolName"] = nodes.NormalizeToolName(strings.TrimSpace(text))
+		}
 	} else {
 		parameters["toolName"] = nodes.NormalizeToolName(node.Name)
 	}
@@ -8464,7 +8473,13 @@ func workflowToolToKilas(node Node) (map[string]any, []Unsupported) {
 					"Point it at a workflow before activating.",
 			})
 		}
-		if carried, present, reported := workflowToolInputsToKilas(node.Parameters["workflowInputs"]); reported {
+		if node.TypeVersion < 2 {
+			carried, issue := workflowToolQueryToKilas(node)
+			if issue != nil {
+				issues = append(issues, *issue)
+			}
+			parameters["workflowInputs"] = carried
+		} else if carried, present, reported := workflowToolInputsToKilas(node.Parameters["workflowInputs"]); reported {
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: "workflowInputs",
 				Reason: "this tool declared its workflow inputs in a shape this importer does not read. " +
@@ -8489,16 +8504,8 @@ func workflowToolToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	// Version-1 declarations the resource mapper replaced. Reported rather
-	// than carried: silently running a tool whose inputs changed shape is
-	// the failure this whole importer exists to prevent.
-	if fields, present := node.Parameters["fields"]; present && fields != nil {
-		issues = append(issues, Unsupported{
-			Severity: SeverityDropped, Field: "fields",
-			Reason: "this tool declared its workflow inputs in the version-1 fields collection, which has no equivalent here. " +
-				"The declarations were dropped: declare the inputs on the tool again before activating.",
-		})
-	}
+	// `$json` in the inputs is the item the agent is answering, as it was there.
+	parameters[nodes.ToolItemSourceKey] = nodes.ToolItemSourceAgent
 	if propertyName := stringParameter(node.Parameters, "responsePropertyName"); propertyName != "" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityDropped, Field: "responsePropertyName",
