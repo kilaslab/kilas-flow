@@ -154,7 +154,7 @@ server {
 | Read, make and change workflows in your workspace | Switch your workflows on or off, or delete one |
 | Run a workflow and read the results | Read a saved credential, or save one |
 | Use your saved credentials in a workflow | Use Execute Command or a coding agent node |
-| Bring in an n8n workflow, and make a REST API of a data table | Make a key for that API, or change a data table's columns |
+| Bring in an n8n workflow, and make a REST API of a data table | Make a key for that API, or a data table and its columns |
 | Read your data tables, when you tick that for the key | Read them through an app that signed in |
 
 What the agent reads goes to its model, and that includes the data in your runs, such as

@@ -58,8 +58,9 @@ a step without its credential. Don't call the workflow ready while there is one.
 - From n8n: `workflow_convert` takes the exported JSON and lists what has no equal here. Tell
   the user what that is, mend it, then `workflow_create`.
 - A REST API over a data table: `datastore_list` and `datastore_get` show the table,
-  `datastore_endpoint_workflow` writes the workflow, `workflow_create` saves it. The user
-  makes the key its callers need, on the **API** page.
+  `datastore_endpoint_workflow` writes the workflow, `workflow_create` saves it. If there is no table
+  yet, the user makes it: say which columns it needs, and their types. The user also makes
+  the key its callers need, on the **API** page.
 
 ## When a step needs an account
 

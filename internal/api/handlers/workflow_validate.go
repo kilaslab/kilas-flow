@@ -52,7 +52,7 @@ type ValidateWorkflowResource struct {
 	// Warnings never make a document invalid. They are what this dry run could
 	// not prove to fail or to work, kept apart from Diagnostics because the import vocabulary has
 	// no severity for "unchecked", and borrowing one would misreport it.
-	Warnings []ValidationWarning `json:"warnings,omitempty" doc:"What may still fail, or not do what was meant: a credential that is gone or not connected, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid"`
+	Warnings []ValidationWarning `json:"warnings,omitempty" doc:"What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid"`
 }
 
 // ValidationWarning is one thing the dry run left unproven.
@@ -143,6 +143,7 @@ func (handler *Workflows) ValidateDocument(ctx context.Context, input *validateW
 		warnings = append(unsure, unchecked...)
 		warnings = append(warnings, runtimeWarnings(document)...)
 		warnings = append(warnings, literalTemplateWarnings(document)...)
+		warnings = append(warnings, unknownParameterWarnings(document, handler.catalog)...)
 		warnings = append(warnings, handler.credentialWarnings(ctx, tenant, document)...)
 	}
 	return &validateWorkflowOutput{Body: ValidateWorkflowResource{

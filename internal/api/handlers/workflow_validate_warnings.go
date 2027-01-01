@@ -12,6 +12,8 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -64,6 +66,64 @@ func literalTemplateWarnings(document workflow.Document) []ValidationWarning {
 		walk(candidate.Parameters, nil)
 	}
 	return warnings
+}
+
+// readThoughNotOffered are parameters a node still reads in a document from
+// before, or from an import, and no longer shows.
+var readThoughNotOffered = map[string]bool{
+	"combineBy": true, "changeFileContent": true, "newUpdatedFileName": true, "permissionsUi": true, "waitUserReply": true,
+}
+
+// unknownParameterWarnings names the parameters a node doesn't have. They are
+// kept and do nothing, and whoever wrote them from memory, or from another
+// product's documentation, sees a run that succeeds without them.
+func unknownParameterWarnings(document workflow.Document, catalog workflow.Catalog) []ValidationWarning {
+	definitions, ok := catalog.(interface {
+		Resolve(nodeType string, version workflow.TypeVersion) (node.Definition, bool)
+	})
+	if !ok {
+		return nil
+	}
+	var warnings []ValidationWarning
+	for index, candidate := range document.Nodes {
+		definition, found := definitions.Resolve(candidate.Type, candidate.TypeVersion)
+		if !found || candidate.Disabled {
+			continue
+		}
+		check := func(values map[string]any, known []property.PropertyDefinition, path []any, what string) {
+			for _, key := range slices.Sorted(maps.Keys(values)) {
+				if values[key] == nil || readThoughNotOffered[key] || slices.ContainsFunc(known, func(declared property.PropertyDefinition) bool { return declared.Key == key }) {
+					continue
+				}
+				here := append(slices.Clone(path), key)
+				reason := fmt.Sprintf("node %q has no %s %q, so it does nothing", candidate.Name, what, expression.PathString(here))
+				if near := nearestParameter(key, known); near != "" {
+					reason += fmt.Sprintf("; it has %q", near)
+				}
+				warnings = append(warnings, ValidationWarning{NodeID: candidate.ID, Field: parameterPointer(index, here), Reason: reason})
+			}
+		}
+		check(candidate.Parameters, definition.Parameters, nil, "parameter")
+		for _, declared := range definition.Parameters {
+			if options, set := candidate.Parameters[declared.Key].(map[string]any); set && declared.Kind == property.KindCollection && !expression.IsExpression(options) {
+				check(options, declared.Fields, []any{declared.Key}, "option")
+			}
+		}
+	}
+	return warnings
+}
+
+// nearestParameter is the parameter a made-up name most likely meant: the
+// longest one that is part of it, or that it is part of.
+func nearestParameter(key string, known []property.PropertyDefinition) string {
+	key, nearest := strings.ToLower(key), ""
+	for _, declared := range known {
+		name := strings.ToLower(declared.Key)
+		if (strings.Contains(key, name) || strings.Contains(name, key)) && len(name) > len(nearest) {
+			nearest = declared.Key
+		}
+	}
+	return nearest
 }
 
 // mostCredentialsChecked bounds the reads one dry run makes of the store.

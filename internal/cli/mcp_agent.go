@@ -171,9 +171,10 @@ var mcpAgentTools = []agentTool{
 		properties: []string{"limit", "cursor"},
 	},
 	{
-		path:        "datastore list",
-		description: "List the data tables. A workflow reads and writes them with the node kilasflow.dataTable, and makes new ones.",
-		properties:  []string{"limit", "cursor"},
+		path: "datastore list",
+		description: "List the data tables. A workflow reads and writes their rows with the node kilasflow.datastore. " +
+			"If none fits, ask the user to make one, and say which columns it needs.",
+		properties: []string{"limit", "cursor"},
 	},
 	{
 		path:        "datastore get",
@@ -391,9 +392,9 @@ func mcpWorkflowDocumentSchema() map[string]any {
 		"properties": map[string]any{
 			"schemaVersion": map[string]any{"type": "integer", "enum": []int{1}},
 			"name":          text,
-			"settings": map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta","errorWorkflow":"wf_…"}; times are UTC without a zone, and errorWorkflow is a workflow with an Error Trigger that runs when this one fails. Also executionTimeout in seconds`},
-			"tags":     map[string]any{"type": "array", "items": text},
-			"pinData":  map[string]any{"type": "object", "description": `{"<node name>":[{"json":{}}]}: output a test takes in place of running the node. A run from a trigger ignores it`},
+			"settings":      map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta","errorWorkflow":"wf_…"}; times are UTC without a zone, and errorWorkflow is a workflow with an Error Trigger that runs when this one fails. Also executionTimeout in seconds`},
+			"tags":          map[string]any{"type": "array", "items": text},
+			"pinData":       map[string]any{"type": "object", "description": `{"<node name>":[{"json":{}}]}: output a test takes in place of running the node. A run from a trigger ignores it`},
 			"nodes": map[string]any{"type": "array", "items": map[string]any{
 				"type": "object", "required": []string{"id", "name", "type", "typeVersion", "position"},
 				"properties": map[string]any{

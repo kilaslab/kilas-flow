@@ -48,13 +48,20 @@ func TestADryRunWarnsOfWhatTheEditorWouldShow(t *testing.T) {
 		field  string // the end of it; "" wants no warning
 		says   string
 	}{
-		"an expression as text":      {set("url", "https://partner.test/{{ $json.id }}"), "/parameters/url", `"mode":"expression"`},
-		"the way n8n writes one":     {set("url", "={{ $('Fetch').item.json.url }}"), "/parameters/url", "as plain text"},
-		"deep in a list":             {set("queryParameters", []any{map[string]any{"name": "q", "value": "{{$now}}"}}), "/parameters/queryParameters/0/value", "as plain text"},
-		"an expression":              {set("url", map[string]any{"mode": "expression", "value": "https://partner.test/{{ $json.id }}"}), "", ""},
-		"braces of another maker":    {set("body", "Hello {{name}}, pay {{ amount }} $"), "", ""},
-		"code":                       {set("jsCode", "return `{{ $json.id }}`"), "", ""},
-		"a disabled node":            {func(call *workflow.Node) { call.Disabled, call.Parameters["url"] = true, "{{ $json.url }}" }, "", ""},
+		"an expression as text":   {set("url", "https://partner.test/{{ $json.id }}"), "/parameters/url", `"mode":"expression"`},
+		"the way n8n writes one":  {set("url", "={{ $('Fetch').item.json.url }}"), "/parameters/url", "as plain text"},
+		"deep in a list":          {set("queryParameters", []any{map[string]any{"name": "q", "value": "{{$now}}"}}), "/parameters/queryParameters/0/value", "as plain text"},
+		"an expression":           {set("url", map[string]any{"mode": "expression", "value": "https://partner.test/{{ $json.id }}"}), "", ""},
+		"braces of another maker": {set("body", "Hello {{name}}, pay {{ amount }} $"), "", ""},
+		"code": {func(call *workflow.Node) {
+			call.Type, call.Parameters = "kilasflow.jsCode", map[string]any{"jsCode": "return [{json: {text: `{{ $json.id }}`}}]"}
+		}, "", ""},
+		"a disabled node":        {func(call *workflow.Node) { call.Disabled, call.Parameters["url"] = true, "{{ $json.url }}" }, "", ""},
+		"another product's name": {set("jsonBody", "{}"), "/parameters/jsonBody", `has no parameter "jsonBody", so it does nothing; it has "body"`},
+		"a name of nobody":       {set("colour", "red"), "/parameters/colour", `has no parameter "colour", so it does nothing`},
+		"an option of nobody": {func(call *workflow.Node) {
+			call.Type, call.Parameters = "kilasflow.webhook", map[string]any{"path": "a", "options": map[string]any{"ignoreBotz": true}}
+		}, "/parameters/options/ignoreBotz", `has no option "options.ignoreBotz"`},
 		"a credential":               {attach("httpHeaderAuth", plain), "", ""},
 		"one that is not connected":  {attach("gmailOAuth2", unconnected), "/credentials/gmailOAuth2", `"Our mailbox" is not connected yet`},
 		"one that is gone":           {attach("httpHeaderAuth", "cred_gone"), "/credentials/httpHeaderAuth", "cred_gone does not exist in this workspace"},
