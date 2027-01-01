@@ -460,6 +460,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message came back.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
+- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives. `/\p{L}+/u`
+  matched nothing, and `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in

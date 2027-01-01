@@ -329,19 +329,23 @@ func htmlSource(ctx context.Context, parameters map[string]any, item workflow.It
 		if err != nil {
 			return "", fmt.Errorf("the item %w", err)
 		}
-		body, _, err := request.Binaries.Get(reference.ID)
+		body, stored, err := request.Binaries.Get(reference.ID)
 		if err != nil {
 			return "", err
 		}
-		contents, readErr := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(body, htmlMaxInput+1)))
-		_ = body.Close()
-		if readErr != nil {
-			return "", fmt.Errorf("binary field %q could not be read: %w", property, readErr)
-		}
-		if len(contents) > htmlMaxInput {
+		defer body.Close()
+		if stored.Size > htmlMaxInput {
 			return "", fmt.Errorf("binary field %q is larger than %d bytes", property, htmlMaxInput)
 		}
-		return string(contents), nil
+		if err := runmemory.Gather(ctx, stored.Size); err != nil {
+			return "", fmt.Errorf("binary field %q could not be read: %w", property, err)
+		}
+		var contents strings.Builder
+		contents.Grow(int(stored.Size))
+		if _, err := io.Copy(&contents, io.LimitReader(body, stored.Size)); err != nil {
+			return "", fmt.Errorf("binary field %q could not be read: %w", property, err)
+		}
+		return contents.String(), nil
 	}
 	value, found := lookupPath(item.JSON, property)
 	if !found {

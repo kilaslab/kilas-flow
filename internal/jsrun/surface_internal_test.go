@@ -175,7 +175,9 @@ func (surfaceHelpers) HTTPRequest(context.Context, HTTPRequest, []byte) (HTTPRes
 	return HTTPResponse{StatusCode: 200, StatusMessage: "OK", Headers: map[string]any{"content-type": "text/plain"}}, []byte("ok"), nil
 }
 
-func (surfaceHelpers) ReadFile(context.Context, int, string) ([]byte, error) { return []byte("x"), nil }
+func (surfaceHelpers) ReadFile(context.Context, int, string) (File, error) {
+	return *FileOf([]byte("x")), nil
+}
 
 func (surfaceHelpers) WriteFile(_ context.Context, data []byte, fileName, mimeType string) (workflow.BinaryRef, error) {
 	return workflow.BinaryRef{ID: "bin_stored", FileName: fileName, MediaType: mimeType, Size: int64(len(data))}, nil

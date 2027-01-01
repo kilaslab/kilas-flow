@@ -82,24 +82,21 @@ func drain(t *testing.T, answer string) *httptest.Server {
 	return server
 }
 
-// openAIApp makes the OpenAI step ready to run with these parameters. That takes more
-// memory than some files, so it is done before anything is measured.
-func openAIApp(t *testing.T, address string, parameters map[string]any) func(context.Context, []workflow.Item, engine.BinaryStore) error {
+func runOpenAIApp(t *testing.T, ctx context.Context, address string, parameters map[string]any, items []workflow.Item, store engine.BinaryStore) error {
 	t.Helper()
 	parameters["modelId"], parameters["baseUrl"] = modelLocator("whisper-1"), address
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	step := appNodeIR(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, parameters)
-	executor, found := executors.Lookup(step.Definition.ExecutorID)
+	definition, _ := aiRegistry(t).Lookup(nodes.OpenAIAppNodeType, workflow.V(1))
+	executor, found := executors.Lookup(definition.ExecutorID)
 	if !found {
 		t.Fatal("the node has no executor")
 	}
-	return func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
-		_, err := executor.Execute(ctx, step, workflow.NodeInput{"main": items}, engine.Request{Credentials: openAICredentialWithURL(address), Binaries: store})
-		return err
-	}
+	_, err := executor.Execute(ctx, appNodeIR(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, parameters),
+		workflow.NodeInput{"main": items}, engine.Request{Credentials: openAICredentialWithURL(address), Binaries: store})
+	return err
 }
 
 // drainMail is a mail server that keeps no mail.
@@ -158,7 +155,6 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 	for index := range contents {
 		contents[index] = byte(random.Uint32())
 	}
-	kinds := aiRegistry(t)
 	model := drain(t, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"text":"ok"}`)
 	google := drain(t, `{"id":"1"}`)
 	t.Cleanup(nodes.SetGoogleAPIRootsForTest(google.URL+"/drive/v3", google.URL+"/gmail"))
@@ -188,7 +184,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			}}, workflow.NodeInput{"main": items}, engine.Request{Binaries: store, Credentials: smtpCredential(map[string]string{"host": host, "port": port, "secure": "false"})})
 			return err
 		}},
-		"Gmail": {5, []float64{5}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Gmail": {1.9, []float64{1.9}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			request := secretRequest(google, nodes.GmailCredentialType)
 			request.Binaries = store
 			_, err := nodes.NewGmailExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Gmail", Type: nodes.GmailNodeType, Credentials: map[string]string{nodes.GmailCredentialType: "cred"},
@@ -210,16 +206,16 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				Parameters: map[string]any{"operation": "update", "fileId": "1", "changeFileContent": true}}, workflow.NodeInput{"main": items}, request)
 			return err
 		}},
-		"AI Agent": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
-			definition, _ := kinds.Lookup(nodes.AgentNodeType, workflow.V(1))
+		"AI Agent": {1.4, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			definition, _ := aiRegistry(t).Lookup(nodes.AgentNodeType, workflow.V(1))
 			input := agentModelInput(model.URL)
 			input["main"] = items
 			_, err := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil).Execute(ctx, workflow.IRNode{ID: "agent", Name: "Agent", Type: nodes.AgentNodeType, TypeVersion: workflow.V(1),
 				Parameters: map[string]any{"prompt": "hi"}, Definition: definition}, input, engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
 		}},
-		"Basic LLM Chain": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
-			definition, _ := kinds.Lookup(nodes.ChainNodeType, workflow.V(1))
+		"Basic LLM Chain": {1.4, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			definition, _ := aiRegistry(t).Lookup(nodes.ChainNodeType, workflow.V(1))
 			_, err := nodes.NewChainExecutor(localPolicy(), 0).Execute(ctx, workflow.IRNode{ID: "chain", Name: "Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
 				Parameters: map[string]any{"promptType": "define", "text": "hi"}, Definition: definition}, chainModelInput(model.URL, items...), engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
@@ -258,8 +254,12 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			}}})
 			return err
 		}},
-		"Transcribe audio":  {1, []float64{1}, "audio/mpeg", openAIApp(t, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"})},
-		"Analyze a picture": {4.5, []float64{1.4}, "image/png", openAIApp(t, model.URL, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"})},
+		"Transcribe audio": {1, []float64{1}, "audio/mpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"}, items, store)
+		}},
+		"Analyze a picture": {1.4, []float64{1.4}, "image/png", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+			return runOpenAIApp(t, ctx, model.URL, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"}, items, store)
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			size := float64(size)
@@ -488,11 +488,11 @@ func TestAModelStepAsksForThePicturesThatItSends(t *testing.T) {
 				Parameters: test.parameters, Definition: definition}, chainModelInput(server.URL, item), engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
 		}
-		if err := run(int64(test.times*4.5*size) + 2<<20); err != nil {
+		if err := run(int64(test.times*1.4*size) + 2<<20); err != nil {
 			t.Errorf("%s: %v", test.name, err)
 		}
 		if test.times > 0 {
-			if err := run(int64(test.times*4.5*size) - 1); !runmemory.Refused(err) {
+			if err := run(int64(test.times*1.4*size) - 1); !runmemory.Refused(err) {
 				t.Errorf("%s: %v, want a refusal with less", test.name, err)
 			}
 		}

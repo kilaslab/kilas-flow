@@ -40,7 +40,7 @@ func TestInputViewFollowsTheListItIsGiven(t *testing.T) {
 
 	// Its files are the list's too, each at its item's place.
 	three[1].Binary = map[string]workflow.BinaryRef{"data": {ID: "bin_1", FileName: "a.pdf"}}
-	if _, files := (&inputView{}).of(workflow.NodeInput{"main": three, "second": list(7)}); len(files) != 1 || len(files["main"]) != 3 || files["main"][0] != nil || files["main"][1]["data"] == nil {
+	if _, files := (&inputView{}).of(workflow.NodeInput{"main": three, "second": list(7)}); len(files) != 1 || len(files["main"]) != 3 || !files["main"][0].IsZero() || files["main"][1].Metadata()["data"] == nil {
 		t.Errorf("the files are %v, want those of the second item at its place", files)
 	}
 }
