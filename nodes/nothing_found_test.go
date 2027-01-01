@@ -165,7 +165,7 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 	for _, definition := range registry.List() {
 		document := workflow.Document{Nodes: []workflow.Node{{Type: definition.Type,
 			// The HTTP Request Tool keeps its results where a switch holds a text.
-			Parameters: map[string]any{"operation": computed, "mode": computed, "include": computed, "includeFields": computed, "sendBody": "true",
+			Parameters: map[string]any{"operation": computed, "mode": computed, "include": computed, "includeFields": computed, "sendBody": "true", "jsCode": "return $('Step').all()",
 				"rules": []any{map[string]any{"operator": map[string]any{"type": "dateTime"}}}}}}}
 		workflow.KeepOldResults(&document)
 		shows := false
@@ -182,8 +182,8 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 			t.Errorf("%s %v: keeps its results = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
 		}
 	}
-	if len(marked) != 24 {
-		t.Errorf("%v keep their results, want the 24 steps that changed", marked)
+	if len(marked) != 26 {
+		t.Errorf("%v keep their results, want the 26 steps that changed", marked)
 	}
 }
 
