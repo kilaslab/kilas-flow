@@ -443,6 +443,41 @@ func TestImportRefusesDuplicateNodeNames(t *testing.T) {
 	}
 }
 
+// Two nodes of one ID are no such problem: n8n connects by name, and a file a
+// script or a model wrote often repeats an ID.
+func TestImportGivesARepeatedNodeIDANewOne(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "One ID",
+	  "nodes": [
+	    {"id":"n8n-2","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1},
+	    {"id":"n8n-2","name":"One","type":"n8n-nodes-base.noOp","typeVersion":1},
+	    {"id":"c","name":"Two","type":"n8n-nodes-base.noOp","typeVersion":1}
+	  ],
+	  "connections": {
+	    "Manual": {"main": [[{"node":"One","type":"main","index":0}]]},
+	    "One": {"main": [[{"node":"Two","type":"main","index":0}]]}
+	  }
+	}`)
+	result.Document.ID = "one-id"
+	if _, err := workflow.Compile(result.Document, registry(t)); err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	names := map[string]string{}
+	for _, node := range result.Document.Nodes {
+		names[node.ID] = node.Name
+	}
+	var edges []string
+	for _, edge := range result.Document.Connections {
+		edges = append(edges, names[edge.Source.NodeID]+" > "+names[edge.Target.NodeID])
+	}
+	slices.Sort(edges)
+	if !slices.Equal(edges, []string{"Manual > One", "One > Two"}) {
+		t.Errorf("connections = %v, want the file's own", edges)
+	}
+}
+
 func TestImportReportsAConnectionToAMissingNode(t *testing.T) {
 	t.Parallel()
 

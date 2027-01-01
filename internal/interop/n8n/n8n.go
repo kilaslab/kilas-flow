@@ -2075,8 +2075,14 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		seenName[name] = true
 
 		id := strings.TrimSpace(node.ID)
-		if id == "" {
-			id = fmt.Sprintf("n8n-%d", index+1)
+		if _, taken := sourceByID[id]; id == "" || taken {
+			// n8n connects nodes by name, so a file with two nodes of one ID, as
+			// scripts and models write them, runs there.
+			for id = fmt.Sprintf("n8n-%d", index+1); ; id += "-n8n" {
+				if !slices.ContainsFunc(source.Nodes, func(other Node) bool { return strings.TrimSpace(other.ID) == id }) {
+					break
+				}
+			}
 		}
 		idByName[name] = id
 		sourceByID[id] = node
@@ -2705,7 +2711,7 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 			})
 			continue
 		}
-		items, err := pinnedItems(value)
+		items, files, err := pinnedItems(value)
 		if err != nil {
 			issues = append(issues, ImportIssue{
 				Severity: SeverityDropped, Field: "pinData", NodeName: name,
@@ -2714,6 +2720,12 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 			continue
 		}
 		pinned[name] = items
+		if files {
+			issues = append(issues, ImportIssue{
+				Severity: SeverityDropped, Field: "pinData", NodeName: name,
+				Reason: "the pinned items had files, which were not carried: a step that reads one fails until this node runs or its pin is set again",
+			})
+		}
 	}
 	if len(pinned) == 0 {
 		// Nothing was carried, so the document gets no pinData at all — an
@@ -2723,26 +2735,29 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 	return pinned, issues
 }
 
-// pinnedItems reads one node's pinned data as n8n writes it: a list of
-// `{json: …}` items, binary attachments aside.
-func pinnedItems(value any) ([]workflow.Item, error) {
+// pinnedItems reads one node's pinned data: a list of `{json: …}` items, or of
+// objects that are the items themselves, which n8n's editor takes too. files says
+// whether any had a file.
+func pinnedItems(value any) (items []workflow.Item, files bool, err error) {
 	list, ok := value.([]any)
 	if !ok {
-		return nil, fmt.Errorf("not a list")
+		return nil, false, fmt.Errorf("not a list")
 	}
-	items := make([]workflow.Item, 0, len(list))
+	items = make([]workflow.Item, 0, len(list))
 	for _, entry := range list {
 		object, ok := entry.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("not a list of items")
+			return nil, false, fmt.Errorf("not a list of items")
 		}
-		item := workflow.Item{}
-		if payload, ok := object["json"].(map[string]any); ok {
-			item.JSON = payload
+		attached, _ := object["binary"].(map[string]any)
+		payload, wrapped := object["json"].(map[string]any)
+		if !wrapped && attached == nil {
+			payload = object
 		}
-		items = append(items, item)
+		items = append(items, workflow.Item{JSON: payload})
+		files = files || len(attached) > 0
 	}
-	return items, nil
+	return items, files, nil
 }
 
 // importConnections converts n8n's name-keyed connection map into canonical
