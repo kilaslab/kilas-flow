@@ -492,12 +492,7 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 		}
 		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if workflow.KeepsOldResults(ir.Settings) {
-			// Up to 0.1.0 a switch that held a text counted as off.
-			for _, key := range []string{"sendQuery", "sendHeaders", "sendBody", "fullResponse", "neverError"} {
-				if _, isText := resolved[key].(string); isText {
-					delete(resolved, key)
-				}
-			}
+			withoutTextSwitches(resolved)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1245,6 +1240,16 @@ func textValue(value any, fallback string) string {
 func boolValue(value any) bool {
 	typed, _ := value.(bool)
 	return typed
+}
+
+// withoutTextSwitches switches off what a text switches on: up to 0.1.0 a switch that
+// held one counted as off.
+func withoutTextSwitches(parameters map[string]any) {
+	for _, key := range []string{"sendQuery", "sendHeaders", "sendBody", "fullResponse", "neverError"} {
+		if _, isText := parameters[key].(string); isText {
+			delete(parameters, key)
+		}
+	}
 }
 
 // switchedOn is whether a switch is on. The text "true" or "false", as an agent or a

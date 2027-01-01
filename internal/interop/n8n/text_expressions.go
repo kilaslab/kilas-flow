@@ -20,6 +20,19 @@ type TextExpression struct {
 	Text string
 }
 
+// evaluatesBraces are the node types that evaluate a {{ }} without the mark too, in
+// every text they have. The editor has the same list (written-as-text.ts).
+var evaluatesBraces = nodeTypeSet(
+	nodes.GmailNodeType, nodes.GmailToolNodeType, nodes.GoogleSheetsNodeType, nodes.GoogleSheetsToolNodeType,
+	nodes.GoogleDriveNodeType, nodes.AirtableNodeType, nodes.AirtableToolNodeType, nodes.MicrosoftExcelNodeType,
+	nodes.MicrosoftOutlookNodeType, nodes.SlackNodeType, nodes.SlackToolNodeType, nodes.DiscordNodeType,
+	nodes.WhatsAppNodeType, nodes.VectorStorePineconeNodeType, nodes.GitHubNodeType, nodes.NotionNodeType,
+	nodes.LinkedInNodeType, nodes.RedditNodeType, nodes.SupabaseNodeType, nodes.SupabaseToolNodeType,
+	nodes.WordPressNodeType, nodes.FacebookGraphAPINodeType, nodes.HackerNewsNodeType, nodes.OpenWeatherMapNodeType,
+	nodes.KilasFlowNodeType, nodes.APITemplateIoNodeType, nodes.CodingAgentNodeType, nodes.ExecutionDataNodeType,
+	nodes.StopAndErrorNodeType, nodes.RemoveDuplicatesNodeType,
+)
+
 // TextExpressions finds the texts in a node's parameters that hold a {{ }} reading
 // something only an expression knows ($json, $now) and that lack the expression mark,
 // so the node takes the braces for what was written.
@@ -30,7 +43,7 @@ type TextExpression struct {
 // which has no item yet. A parameter that the node does not show does not count.
 func TextExpressions(catalog workflow.Catalog, candidate workflow.Node) []TextExpression {
 	definitions, answers := catalog.(operationCatalog)
-	if !answers || candidate.Type == nodes.StickyNoteNodeType {
+	if !answers || candidate.Type == nodes.StickyNoteNodeType || evaluatesBraces[candidate.Type] {
 		return nil
 	}
 	definition, found := definitions.Resolve(candidate.Type, candidate.TypeVersion)

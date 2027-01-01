@@ -359,7 +359,7 @@ func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
 			node: "kilasflow.if", parameters: map[string]any{"conditions": condition("{{ $json.tier }}", "{{ $json.a && '<b>' }}")},
 			want: [][2]string{
 				{"/nodes/2/parameters/conditions/conditions/0/leftValue", `node "Reader": parameter "Conditions → condition 1" holds {{ }} as plain text`},
-				{"/nodes/2/parameters/conditions/conditions/0/rightValue", `write {"mode": "expression", "value": "{{ $json.a && '<b>' }}"}`},
+				{"/nodes/2/parameters/conditions/conditions/0/rightValue", `write {"mode": "expression", "value": "…"}`},
 			},
 		},
 		"a filter": {
@@ -370,7 +370,7 @@ func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
 			node: nodes.SwitchNodeType, parameters: map[string]any{"mode": "rules", "rules": map[string]any{"values": []any{
 				map[string]any{"conditions": condition("={{ $json.tier }}", "gold")},
 			}}},
-			want: [][2]string{{"/nodes/2/parameters/rules/values/0/conditions/conditions/0/leftValue", `"value": "{{ $json.tier }}"`}},
+			want: [][2]string{{"/nodes/2/parameters/rules/values/0/conditions/conditions/0/leftValue", `"mode": "expression"`}},
 		},
 		"a value of Edit Fields": {
 			node: "kilasflow.set", parameters: setAssignments(map[string]any{"id": "a", "name": "who", "type": "string", "value": "Hi {{ $json.name }}"}),
@@ -382,6 +382,12 @@ func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
 		},
 		"a program": {node: "kilasflow.jsCode", parameters: map[string]any{"mode": "runOnceForAllItems", "jsCode": "// {{ $json.x }}\nreturn items"}},
 		"a note":    {node: nodes.StickyNoteNodeType, parameters: map[string]any{"content": "{{ $json.x }}"}},
+		"what another template reads": {
+			node: "kilasflow.if", parameters: map[string]any{"conditions": condition("{{ $jsonPath }}", "{{ $nodeName | quote }}")},
+		},
+		"a node that evaluates it all the same": {
+			node: nodes.GmailNodeType, parameters: map[string]any{"operation": "send", "to": "a@example.com", "subject": "Hi {{ $json.name }}", "message": "x"},
+		},
 		"a parameter the node does not show": {
 			node: "kilasflow.httpRequest", parameters: map[string]any{"url": "https://example.com", "sendBody": false, "body": "{{ $json.x }}"},
 		},
@@ -394,6 +400,9 @@ func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
 			}
 			var found []ValidationWarning
 			for _, warning := range answer.Body.Warnings {
+				if strings.Contains(warning.Reason, "$json") {
+					t.Errorf("warning %q repeats the text, which may hold a key", warning.Reason)
+				}
 				if strings.Contains(warning.Reason, "plain text") {
 					found = append(found, warning)
 				}

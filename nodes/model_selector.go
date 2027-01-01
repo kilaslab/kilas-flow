@@ -81,7 +81,7 @@ func modelSelectorNode() node.Definition {
 				}},
 			},
 		},
-		SharedSettings: settingsSince020("A date condition reads Unix seconds, such as 1767225600, as a day in January 1970."),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     ModelSelectorExecutorID,
 		Validate:       validateModelSelector,
 		PortsFor:       modelSelectorPorts,

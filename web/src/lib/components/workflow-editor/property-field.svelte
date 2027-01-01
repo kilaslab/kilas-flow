@@ -134,6 +134,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		upstreamFieldPaths = [],
 		workflowNodeNames = [],
 		preview,
+		bracesEvaluated = false,
 		missing = false
 	}: {
 		property: PropertyDefinition;
@@ -181,6 +182,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		 * `not-run` when the last run never reached the node.
 		 */
 		preview?: ExpressionPreviewSource;
+		/** The node evaluates a `{{ }}` without the expression mark as well, so a text with one needs no notice. */
+		bracesEvaluated?: boolean;
 		/** A required field the node shows and leaves empty: outlined, with a line saying so. */
 		missing?: boolean;
 	} = $props();
@@ -635,7 +638,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	/** The field's own text when it holds an expression that lacks the mark, in a box that may hold one. */
 	const bracesAsText = $derived.by(() => {
 		// The names of fields take no expression, and the model is shown a tool's description before there is anything to evaluate.
-		if (!expressionCapable || ROW_KINDS.has(property.kind) || typeOptions.password || typeOptions.editor === 'jsonSchema' || typeOptions.fieldNames || property.key === 'toolDescription') return null;
+		if (bracesEvaluated || !expressionCapable || ROW_KINDS.has(property.kind) || typeOptions.password || typeOptions.editor === 'jsonSchema' || typeOptions.fieldNames || property.key === 'toolDescription') return null;
 		if (isExpression(value)) return null;
 		const text = property.kind === 'json' ? jsonText(value) : property.kind === 'resourceLocator' ? locatorDisplay : value;
 		return writtenAsText(text) ? text : null;
@@ -1192,7 +1195,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 <!-- An expression that was saved without its mark looks like any other, and is
      compared or sent as it is written. -->
 {#snippet bracesNotice(text: unknown, turn: (meant: ExpressionValue) => void)}
-	{#if writtenAsText(text)}
+	{#if !bracesEvaluated && writtenAsText(text)}
 		<div class="flex items-start gap-1 text-2xs leading-4 text-muted-foreground" data-braces-as-text>
 			<TriangleAlert aria-hidden="true" class="size-3.5 shrink-0 text-warning" />
 			<p>{m.properties_braces_as_text()} <button type="button" class="rounded font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring" onclick={() => turn(asMeant(text))}>{m.properties_make_expression()}</button></p>
@@ -1444,6 +1447,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 							shownWith={filled}
 							{contextKey}
 							{ownerKey}
+							{bracesEvaluated}
 							{upstreamNodeNames}
 							{upstreamFieldPaths}
 							{workflowNodeNames}
@@ -1471,6 +1475,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					shownWith={{ ...shown, ...withDefaults(fieldsGroup.fields ?? [], stored) }}
 					{contextKey}
 					{ownerKey}
+					{bracesEvaluated}
 					{upstreamNodeNames}
 					{upstreamFieldPaths}
 					{workflowNodeNames}
@@ -1508,6 +1513,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 						shownWith={{ ...shown, ...collectionValue(value) }}
 						{contextKey}
 						{ownerKey}
+						{bracesEvaluated}
 						{upstreamNodeNames}
 						{upstreamFieldPaths}
 						{workflowNodeNames}
@@ -1567,6 +1573,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{shownWith}
 					{contextKey}
 					{ownerKey}
+					{bracesEvaluated}
 					{upstreamNodeNames}
 					{upstreamFieldPaths}
 					{workflowNodeNames}

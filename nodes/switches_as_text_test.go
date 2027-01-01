@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/ai/openaitest"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -82,4 +83,34 @@ func setExecutor(t *testing.T) engine.Executor {
 		t.Fatal("there is no Edit Fields")
 	}
 	return executor
+}
+
+// The setting of an HTTP Request Tool reaches the request an agent makes with it.
+func TestAToolFromBeforeKeepsATextInASwitchOff(t *testing.T) {
+	t.Parallel()
+	var sent string
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent = string(body)
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	t.Cleanup(service.Close)
+	for _, old := range []bool{false, true} {
+		sent = ""
+		model := openaitest.New(t, openaitest.Calls(openaitest.Call{ID: "1", Name: "order", Arguments: `{}`}), openaitest.Text("Done."))
+		graph := newAgentGraph(nodes.AgentNodeType, map[string]any{"prompt": "Go"}).model("model", "m", model).attach(workflow.Node{
+			ID: "tool", Name: "Order", Type: nodes.HTTPToolNodeType,
+			Parameters: map[string]any{"toolName": "order", "toolDescription": "orders", "method": "POST", "url": service.URL,
+				"sendBody": "true", "bodyType": "json", "specifyBody": "json", "body": `{"a":"1"}`},
+		}, workflow.ConnectionTool, "tool", "tools")
+		want := `{"a":"1"}`
+		if old {
+			workflow.KeepOldResults(&graph.document)
+			want = ""
+		}
+		graph.run(t).output(t)
+		if sent != want {
+			t.Errorf("saved before 0.2.0 = %t: the tool sent %q, want %q", old, sent, want)
+		}
+	}
 }

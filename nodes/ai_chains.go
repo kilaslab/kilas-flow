@@ -933,8 +933,8 @@ func qaContext(item workflow.Item, field string) (string, error) {
 	if field == "" {
 		field = "context"
 	}
-	value, present := item.JSON[field]
-	if !present || value == nil {
+	value := itemPath(item.JSON, field)
+	if value == nil {
 		return "", nil
 	}
 	switch typed := value.(type) {

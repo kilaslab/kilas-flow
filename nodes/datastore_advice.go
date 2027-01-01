@@ -231,7 +231,8 @@ var bracedExpression = func() *regexp.Regexp {
 	for index, root := range roots {
 		roots[index] = regexp.QuoteMeta(root)
 	}
-	return regexp.MustCompile(`\{\{[^{}]*(?:` + strings.Join(roots, "|") + `)[^{}]*\}\}`)
+	// Whole names: $items is one, and $itemsTotal is a template's own.
+	return regexp.MustCompile(`\{\{[^{}]*(?:` + strings.Join(roots, "|") + `)(?:[^\w{}$][^{}]*)?\}\}`)
 }()
 
 // HoldsExpression reports a text with an expression typed into it. Without the

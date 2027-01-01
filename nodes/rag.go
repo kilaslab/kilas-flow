@@ -351,7 +351,7 @@ func documentText(fields map[string]any, preferred string) string {
 		if key == "" {
 			continue
 		}
-		if text := strings.TrimSpace(textValue(fields[key], "")); text != "" {
+		if text := strings.TrimSpace(textValue(itemPath(fields, key), "")); text != "" {
 			return text
 		}
 	}

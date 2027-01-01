@@ -1142,6 +1142,9 @@ func executeHTTPTool(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	for key, value := range ir.Parameters {
 		parameters[key] = value
 	}
+	if workflow.KeepsOldResults(ir.Settings) {
+		withoutTextSwitches(parameters)
+	}
 	credentials := make(map[string]any, len(ir.Credentials))
 	for typeID, id := range ir.Credentials {
 		credentials[typeID] = id

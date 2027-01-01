@@ -14,7 +14,7 @@ describe('an expression that was written as plain text', () => {
 	});
 
 	it('is not another template, other text or a marked expression', () => {
-		for (const value of ['Hi {{name}}', '{{ $name }}', '$json.tier', '{{ }} $json', '', 3, null, { mode: 'expression', value: '{{ $json.a }}' }]) {
+		for (const value of ['Hi {{name}}', '{{ $name }}', '{{ $nowhere }}', '{{ $json5 | quote }}', '$json.tier', '{{ }} $json', '', 3, null, { mode: 'expression', value: '{{ $json.a }}' }]) {
 			expect(writtenAsText(value), String(value)).toBe(false);
 		}
 	});
