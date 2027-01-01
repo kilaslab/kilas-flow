@@ -323,6 +323,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   **Settings**. A workflow that your backend creates or replaces over the API, or that you import
   again, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
+- [ ] **A switch written as the text `"true"` or `"false"` counts** in a new Edit Fields step, HTTP
+  Request or HTTP Request Tool, as an agent or the API can write one. It was ignored. Steps in saved
+  workflows ignore it until you switch *Results as before 0.2.0* off.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that

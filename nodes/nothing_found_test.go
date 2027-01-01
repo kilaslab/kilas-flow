@@ -163,7 +163,8 @@ func TestTheStepsThatKeepTheirEmptyItemAreRegistered(t *testing.T) {
 	marked := map[string]bool{}
 	for _, definition := range registry.List() {
 		document := workflow.Document{Nodes: []workflow.Node{{Type: definition.Type,
-			Parameters: map[string]any{"operation": map[string]any{"mode": "expression", "value": "{{ $json.do }}"}}}}}
+			// Edit Fields and the HTTP Request tool keep theirs where a switch holds a text.
+			Parameters: map[string]any{"operation": map[string]any{"mode": "expression", "value": "{{ $json.do }}"}, "sendBody": "true", "duplicateItem": "true"}}}}
 		workflow.KeepOldResults(&document)
 		shows := false
 		for _, setting := range definition.SharedSettings {
@@ -179,8 +180,8 @@ func TestTheStepsThatKeepTheirEmptyItemAreRegistered(t *testing.T) {
 			t.Errorf("%s %v: keeps its empty item = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
 		}
 	}
-	if len(marked) != 5 {
-		t.Errorf("%v keep their empty item, want the 5 steps that changed", marked)
+	if len(marked) != 7 {
+		t.Errorf("%v keep their old results, want the 7 steps that changed", marked)
 	}
 }
 

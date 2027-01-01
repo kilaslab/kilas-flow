@@ -545,7 +545,7 @@ func httpToolNode() node.Definition {
 	// Inherited from the HTTP node it is built from: a tool makes the same
 	// outbound call and authenticates the same way.
 	definition.ExecutorID = HTTPToolExecutorID
-	definition.SharedSettings = sharedSettings()
+	definition.SharedSettings = settingsSince020("A switch set to a text is off.")
 	// The tool's own naming and description sit in front of the HTTP Request
 	// parameters, which are reused verbatim rather than re-declared.
 	definition.Parameters = append([]node.PropertyDefinition{

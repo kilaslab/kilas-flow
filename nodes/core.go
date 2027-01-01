@@ -357,7 +357,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A switch set to a text counts as not set."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}
