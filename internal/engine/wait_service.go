@@ -753,9 +753,19 @@ func adaptStoredResumeOutput(ir workflow.IR, checkpoint Checkpoint, raw json.Raw
 // first pass, the one that goes on after a wait, and the fast paths, which wrap
 // parts of it. What a node may need belongs here, so that no path can miss it.
 func (service *Service) newRequest(record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) Request {
+	staging := document.Staging
+	fromStaging := staging != nil || record.FromStaging
+	if staging != nil {
+		// A workflow that calls itself is the same one on both sides.
+		stack = append([]string(nil), stack...)
+		for index, id := range stack {
+			stack[index], _ = workflow.ProductionID(id)
+		}
+	}
 	request := Request{
 		Execution: ExecutionContext{
-			ID: record.ID, Mode: string(record.Trigger), Test: record.Test,
+			ID: record.ID, Mode: string(record.Trigger), Test: record.Test || staging != nil,
+			Staging: staging, FromStaging: fromStaging,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
 			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
 			ActorKind: record.ActorKind, ActorID: record.ActorID,
@@ -768,10 +778,10 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		StaticData:  service.staticDataFor(record),
 		Dedupe:      service.dedupe,
 		CustomData:  service.customData,
-		SendEvents:  service.sendEventsFor(record.TenantID),
+		SendEvents:  service.sendEventsFor(record.TenantID, fromStaging),
 		Workspace:   service.workspaceFor(record),
 		Env:         service.environment,
-		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}},
+		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}, staging: staging},
 		// Node runs are timed on the service's clock, the one a test moves.
 		Now: service.clock,
 		Log: service.log,
@@ -781,6 +791,9 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 				NodeID: event.NodeID, Type: events.Type(event.Name), Data: event.Detail,
 			})
 		},
+	}
+	if !staging.Allows(workflow.StagingSharesWorkspace) {
+		request.Workspace = nil
 	}
 	// Left nil when this server has no binary storage, so a node can ask
 	// whether storing a payload is even possible. Boxing a nil store in the
@@ -804,10 +817,21 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 }
 
 // sendEventsFor binds the Send Event node to one tenant's streams, so that no
-// channel a workflow names is another tenant's. Nil without streams.
-func (service *Service) sendEventsFor(tenantID string) func([]eventstream.Event) error {
+// channel a workflow names is another tenant's, and none that staging names is
+// production's. Nil without streams.
+func (service *Service) sendEventsFor(tenantID string, staging bool) func([]eventstream.Event) error {
 	if service.eventStreams == nil {
 		return nil
+	}
+	if staging {
+		return func(events []eventstream.Event) error {
+			sent := make([]eventstream.Event, len(events))
+			for index, event := range events {
+				event.Channel = eventstream.StagingChannel(event.Channel)
+				sent[index] = event
+			}
+			return service.eventStreams.Publish(tenantID, sent)
+		}
 	}
 	return func(events []eventstream.Event) error { return service.eventStreams.Publish(tenantID, events) }
 }

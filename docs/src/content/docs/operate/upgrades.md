@@ -684,6 +684,9 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks, days, months, hours or minutes lie between two runs, for an interval that cron has no words for. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
+| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
+| `000074_workflow_staging` | Adds columns to `workflows`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` and `execution_plans` for the [staging side of an API](/concepts/api-endpoints/#staging). Everything you have stays production. |
 | `000075_endpoint_host_proof` | Adds when the workspace proved that domain. A domain set on a development build before this one is not served until you [make its DNS record](/concepts/api-endpoints/#a-host-for-your-api) and set it again. For the server's own workspace, setting `server.public_url` is enough. |
 | `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
 

@@ -59,6 +59,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	held := &heldStream{}
 	handler.answerBinding(w, r.WithContext(context.WithValue(r.Context(), heldStreamContext{}, held)), binding, params)
 	if held.response != nil {
+		if binding.Staging {
+			held.response.channel = eventstream.StagingChannel(held.response.channel)
+		}
 		handler.serveEventStream(r, binding.TenantID, held)
 	}
 }

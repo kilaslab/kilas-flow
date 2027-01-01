@@ -79,7 +79,7 @@ func (store *GORMOverviewStore) Overview(ctx context.Context, tenant TenantScope
 	overview := Overview{Since: since, Executions: map[execution.Status]int64{}}
 
 	var err error
-	if overview.Workflows, overview.ActiveWorkflows, err = countActive(db.Model(&workflowModel{}), tenant); err != nil {
+	if overview.Workflows, overview.ActiveWorkflows, err = countActive(ofProduction(db.Model(&workflowModel{})), tenant); err != nil {
 		return Overview{}, fmt.Errorf("count workflows: %w", err)
 	}
 	if overview.Schedules, overview.ActiveSchedules, err = countActive(db.Model(&scheduleModel{}), tenant); err != nil {
@@ -94,7 +94,7 @@ func (store *GORMOverviewStore) Overview(ctx context.Context, tenant TenantScope
 		Total  int64
 	}
 	if err := db.Model(&executionModel{}).Select("status, COUNT(*) AS total").
-		Where("tenant_id = ? AND started_at >= ?", tenant.ID, since).
+		Where("tenant_id = ? AND started_at >= ?", tenant.ID, since).Where(runsInProduction).
 		Group("status").Scan(&statuses).Error; err != nil {
 		return Overview{}, fmt.Errorf("count executions: %w", err)
 	}
@@ -108,7 +108,7 @@ func (store *GORMOverviewStore) Overview(ctx context.Context, tenant TenantScope
 	var failed []executionModel
 	if err := db.Model(&executionModel{}).
 		Select("id", "workflow_id", "trigger", "started_at", "finished_at", "error").
-		Where("tenant_id = ? AND started_at >= ? AND status = ?", tenant.ID, since, string(execution.StatusFailed)).
+		Where("tenant_id = ? AND started_at >= ? AND status = ?", tenant.ID, since, string(execution.StatusFailed)).Where(runsInProduction).
 		Order("started_at DESC, id DESC").Limit(OverviewFailureLimit).Find(&failed).Error; err != nil {
 		return Overview{}, fmt.Errorf("list recent failures: %w", err)
 	}

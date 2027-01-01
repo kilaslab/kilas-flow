@@ -189,7 +189,13 @@ func enqueueExecutionOutcome(tx *gorm.DB, router OutboxRouter, tenantID, executi
 
 // enqueueOutcome is enqueueExecutionOutcome for an execution and its
 // tenant's settings at hand.
+//
+// A run on staging has none: whoever listens acts on what these events say, and
+// knows a workflow by one id.
 func enqueueOutcome(tx *gorm.DB, router OutboxRouter, settings []byte, model executionModel, now time.Time) error {
+	if _, staging := workflow.ProductionID(model.WorkflowID); staging {
+		return nil
+	}
 	var eventType string
 	switch execution.Status(model.Status) {
 	case execution.StatusSucceeded:

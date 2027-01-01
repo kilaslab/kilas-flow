@@ -386,6 +386,59 @@ func TestABackgroundCallKeepsTheRulesOfACall(t *testing.T) {
 	}
 }
 
+// What a run on staging starts is on its side too: a called workflow, the one
+// that calls, one put in the queue, and the retry of that. It has no scope, for
+// it uses what it names itself.
+func TestWhatStagingStartsStaysOnItsSide(t *testing.T) {
+	ctx := context.Background()
+	var sides []bool
+	setup := newCompositionWith(t, map[string]engine.ExecutorFunc{
+		"test.side": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+			if request.Execution.Staging != nil {
+				t.Error("a called workflow has the caller's scope")
+			}
+			sides = append(sides, request.Execution.FromStaging)
+			return workflow.NodeOutput{{input["main"][0]}}, nil
+		},
+	})
+	look := subworkflow("Look", "x")
+	look.Nodes[1] = workflow.Node{ID: "set", Name: "Look", Type: "test.side", TypeVersion: workflow.V(1)}
+	inner := setup.activate(t, setup.tenant, look)
+	middle := caller("Middle", inner, nil)
+	middle.Nodes[0] = workflow.Node{ID: "manual", Name: "Called", Type: nodes.ExecuteWorkflowTriggerType, TypeVersion: workflow.V(1)}
+	outer := setup.activate(t, setup.tenant, middle)
+	for _, staging := range []bool{true, false} {
+		for _, detach := range []bool{false, true} {
+			sides = nil
+			result, err := setup.service.InvokeWorkflow(ctx, engine.ExecutionContext{ID: fmt.Sprint("exec_", staging, detach), TenantID: setup.tenant.ID, WorkflowID: "wf_root", FromStaging: staging},
+				engine.WorkflowCall{WorkflowID: outer, Detach: detach, Wait: !detach, Items: []workflow.Item{{JSON: map[string]any{"n": 1}}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []bool{staging}
+			if detach {
+				if worked, err := setup.service.RunOnce(ctx); err != nil || !worked {
+					t.Fatalf("RunOnce() = %v, %v", worked, err)
+				}
+				original, err := setup.executions.Get(ctx, setup.tenant, result.ExecutionID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := setup.executions.QueueRetry(ctx, setup.tenant, original, repository.RetryOptions{}, setup.catalog); err != nil {
+					t.Fatal(err)
+				}
+				if worked, err := setup.service.RunOnce(ctx); err != nil || !worked {
+					t.Fatalf("RunOnce() of the retry = %v, %v", worked, err)
+				}
+				want = append(want, staging)
+			}
+			if !slices.Equal(sides, want) {
+				t.Errorf("from staging %v, in the background %v: the sides seen = %v, want %v", staging, detach, sides, want)
+			}
+		}
+	}
+}
+
 // A node that runs again in the same execution, after a crash or by Retry on
 // Fail, finds what it already queued. Two items that are alike are still two
 // jobs, and a second pass with something else in a place queues that.

@@ -12,7 +12,7 @@ const REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /** The Go sources a person's save, activation and run take their sentences from. */
 function serverSource(): string {
-	const files = ['internal/workflow', 'internal/api/handlers', 'internal/loadoptions', 'internal/safehttp', 'nodes'].flatMap((directory) =>
+	const files = ['internal/workflow', 'internal/api/handlers', 'internal/loadoptions', 'internal/safehttp', 'internal/staging', 'nodes'].flatMap((directory) =>
 		readdirSync(join(REPOSITORY, directory))
 			.filter((name) => name.endsWith('.go') && !name.endsWith('_test.go'))
 			.map((name) => join(REPOSITORY, directory, name))
