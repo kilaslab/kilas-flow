@@ -298,7 +298,7 @@
 		"Include response headers and status": "Sertakan header dan status jawaban",
 		"Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case.": "Mati: itemnya jawabannya sendiri. Object apa adanya, daftar jadi satu item per isi, selain itu masuk ke field bernama data. Nyala: jawabannya ada di body, bersama headers, statusCode, dan statusMessage. Nama header huruf kecil.",
 		"Follow redirects": "Ikuti redirect",
-		"Off, a 3xx response is returned to the workflow as it is. On, the request follows up to the deployment's redirect ceiling.": "Mati: jawaban 3xx dikembalikan apa adanya. Nyala: permintaan mengikuti redirect sampai batas server ini.",
+		"Off, a 3xx response is returned to the workflow as it is, so a link that redirects gives no file. On, the request follows up to the deployment's redirect ceiling.": "Mati: jawaban 3xx dikembalikan apa adanya, jadi tautan yang dialihkan tidak memberi file. Nyala: permintaan mengikuti redirect sampai batas server ini.",
 		"Never fail on HTTP error status": "Jangan gagal walau statusnya error",
 		"Return 4xx and 5xx responses as items instead of failing the node.": "Jawaban 4xx dan 5xx jadi item biasa, node-nya tidak dianggap gagal.",
 		"Request timeout (seconds)": "Batas waktu permintaan (detik)",
