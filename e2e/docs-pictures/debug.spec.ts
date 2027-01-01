@@ -39,7 +39,7 @@ test('execute step', async ({ app, page, shop }) => {
 });
 
 test('input and output', async ({ app, page, shop }) => {
-	await page.setViewportSize({ width: 1040, height: 600 });
+	await page.setViewportSize({ width: 1140, height: 600 });
 	await ran(app, shop);
 	await tile(page, 'message').dblclick();
 	const view = page.getByTestId('node-view');
@@ -80,7 +80,7 @@ test('executions', async ({ app, page, shop }) => {
 	await shoot(page, 'executions-tab', {
 		of: [page.getByTestId('workflow-view-tabs'), page.getByTestId('workflow-run').first(), detail],
 		pad: { top: 10, left: 0, right: 0, bottom: 0 },
-		marks: [page.getByTestId('workflow-view-tabs').getByText('Executions', { exact: true }), { at: page.getByTestId('workflow-run').first(), pad: -2 }, detail.getByRole('button', { name: 'Debug in editor' }), detail.getByTestId('retry-execution')]
+		marks: [page.getByTestId('workflow-view-tabs').getByText('Executions', { exact: true }), { at: page.getByTestId('workflow-run').first(), pad: -2 }, detail.getByTestId('debug-in-editor'), detail.getByTestId('retry-execution')]
 	});
 });
 

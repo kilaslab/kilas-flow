@@ -12,18 +12,26 @@ const ids = (document: { nodes: { id: string }[] }) => document.nodes.map((one) 
 
 test('a template on the canvas', async ({ app, page }) => {
 	const document = template('lead-form-to-sheets-email-telegram');
-	await page.setViewportSize({ width: 1040, height: 700 });
+	await page.setViewportSize({ width: 1040, height: 800 });
 	await app.open(document);
-	await fit(page);
+	await fit(page, 1);
 	await shoot(page, 'template-canvas', { of: ids(document).map((id) => tile(page, id)), pad: 24 });
 });
 
 test('vector store', async ({ app, page }) => {
-	const document = template('chatbot-from-your-documents');
-	await page.setViewportSize({ width: 1240, height: 760 });
-	await app.open(document);
-	await fit(page);
-	await shoot(page, 'vector-canvas', { of: ids(document).map((id) => tile(page, id)), pad: 24 });
+	const { nodes, connections } = template('chatbot-from-your-documents');
+	await page.setViewportSize({ width: 1240, height: 620 });
+	for (const [name, root] of [['vector-fill', 'Upload document'], ['vector-search', 'Customer chat']]) {
+		const part = new Set([nodes.find((one: { name: string }) => one.name === root).id]);
+		for (let size = 0; size < part.size; ) {
+			size = part.size;
+			for (const { source, target } of connections) if (part.has(source.nodeId) || part.has(target.nodeId)) part.add(source.nodeId).add(target.nodeId);
+		}
+		const has = (id: string) => part.has(id);
+		await app.open(flow('Chatbot', nodes.filter((one: { id: string }) => has(one.id)), connections.filter((one: { source: { nodeId: string } }) => has(one.source.nodeId))));
+		await fit(page, 1);
+		await shoot(page, name!, { of: [...part].map((id) => tile(page, id as string)), pad: 24 });
+	}
 });
 
 test('api endpoint', async ({ app, page }) => {
@@ -42,7 +50,7 @@ test('api endpoint', async ({ app, page }) => {
 	await page.setViewportSize({ width: 1040, height: 760 });
 	await app.edit(id);
 	await tile(page, 'call').click();
-	await shoot(page, 'endpoint-settings', { of: await snug(panel(page), field(page, 'path')), pad: 0, marks: [panel(page).getByRole('button', { name: /^Copy/ }).first(), field(page, 'method'), field(page, 'path')] });
+	await shoot(page, 'node-api-endpoint', { of: await snug(panel(page), { until: field(page, 'path') }), pad: 0, marks: [panel(page).getByRole('button', { name: /^Copy/ }).first(), field(page, 'method'), field(page, 'path')] });
 	await page.goto(`${APP}/apis`);
 	await expect(page.getByTestId('api-routes')).toContainText('/v1/hello/:name');
 	await shoot(page, 'apis', { of: { x: 0, y: 0, width: 1040, height: 620 }, pad: 0, marks: [page.getByRole('link', { name: 'API', exact: true }).first()] });
@@ -88,7 +96,7 @@ const QUESTION = {
 
 test('ask a person', async ({ app, page }) => {
 	await page.setViewportSize({ width: 1200, height: 900 });
-	const { id: mail } = await app.credential('Shop mail', 'smtp', { host: 'mail.kopikilas.example', port: 465, user: 'hello@kopikilas.example', password: 'sample' });
+	const { id: mail } = await app.credential('Shop mail', 'smtp', { host: 'mail.kopikilas.example', port: '465', user: 'hello@kopikilas.example', password: 'sample' });
 	await app.open(
 		flow(
 			'Approve large orders',
@@ -119,7 +127,7 @@ test('ask a person', async ({ app, page }) => {
 	await shoot(page, 'ask-settings', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'operation'), field(page, 'responseType')] });
 	const { id } = await app.create(flow('Approve large orders', [node('start', 'Manual Trigger', 'manual', 0, 0), node('ask', 'Ask the manager', 'wait', 240, 0, { resume: 'form', ...QUESTION })], [wire('start', 'ask')]));
 	const run = await app.run(id, ['waiting']);
-	await page.setViewportSize({ width: 1040, height: 760 });
+	await page.setViewportSize({ width: 820, height: 760 });
 	await page.goto(`${APP}/executions/${run}`);
 	const link = page.getByTestId('waiting-question').getByRole('link', { name: 'Review' });
 	await shoot(page, 'ask-waiting', { of: page.getByTestId('waiting-question'), pad: 16, marks: [link] });
@@ -129,15 +137,18 @@ test('ask a person', async ({ app, page }) => {
 	await shoot(answer, 'ask-page', { of: answer.locator('form'), pad: { top: 110, left: 32, right: 32, bottom: 24 } });
 });
 
-test('a key for an agent', async ({ app, page }) => {
-	await page.setViewportSize({ width: 1040, height: 860 });
-	await page.goto(`${APP}/settings`);
-	const connect = page.getByRole('button', { name: 'Connect an AI agent' });
-	await connect.scrollIntoViewIfNeeded();
-	await connect.click();
-	const dialog = page.getByRole('dialog');
-	await shoot(page, 'agent-key', { of: dialog, pad: 0, marks: [dialog.getByRole('button', { name: 'Create key' })] });
-	void app;
+test.describe('a server with an owner', () => {
+	test.use({ serverOptions: { signIn: 'auto' } });
+	test('a key for an agent', async ({ app, page }) => {
+		await page.setViewportSize({ width: 1040, height: 860 });
+		await page.goto(`${APP}/settings`);
+		const connect = page.getByRole('button', { name: 'Connect an AI agent' });
+		await connect.scrollIntoViewIfNeeded();
+		await connect.click();
+		const dialog = page.getByRole('dialog');
+		await shoot(page, 'agent-key', { of: dialog, pad: 0, marks: [dialog.getByRole('button', { name: 'Create key' })] });
+		void app;
+	});
 });
 
 test('transaction', async ({ app, page }) => {
@@ -160,7 +171,7 @@ test('transaction', async ({ app, page }) => {
 			[wire('api', 'tx'), wire('tx', 'take', 'loop'), wire('take', 'left'), wire('left', 'write', 'true'), wire('left', 'stop', 'false'), wire('write', 'tx'), wire('tx', 'yes', 'done'), wire('tx', 'no', 'error', 'main')]
 		)
 	);
-	await fit(page);
+	await fit(page, 1);
 	await shoot(page, 'transaction-canvas', { of: ['api', 'tx', 'take', 'left', 'write', 'stop', 'yes', 'no'].map((id) => tile(page, id)), pad: 30 });
 	void canvas;
 });

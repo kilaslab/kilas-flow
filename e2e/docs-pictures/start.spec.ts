@@ -86,7 +86,7 @@ test('add a step', async ({ app, page }) => {
 test('fields and expressions', async ({ app, page }) => {
 	await app.open(triage);
 	await tile(page, 'price').click();
-	await shoot(page, 'set-fields', { of: await snug(panel(page), field(page, 'include')), pad: 0, marks: [field(page, 'include'), field(page, 'assignments')] });
+	await shoot(page, 'set-fields', { of: await snug(panel(page), { until: field(page, 'include') }), pad: 0, marks: [field(page, 'include'), field(page, 'assignments')] });
 	await tile(page, 'respond').click();
 	const code = field(page, 'responseCode');
 	await code.hover();

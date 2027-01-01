@@ -54,10 +54,11 @@ test('agent workflow', async ({ app, page, shop }) => {
 	const options = field(page, 'options');
 	await options.scrollIntoViewIfNeeded();
 	await options.getByRole('button', { name: /Add option/ }).or(options.getByRole('combobox')).first().click();
-	await shoot(page, 'agent-options', { of: await snug(panel(page)), pad: 0, marks: [options.getByText('Add option').first()] });
+	await shoot(page, 'agent-options', { of: [page.getByRole('listbox'), options], pad: { top: 12, bottom: 16, left: 20, right: 12 } });
 	await page.keyboard.press('Escape');
 	await tile(page, 'stock').click();
 	await shoot(page, 'node-http-request-tool', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'toolName'), field(page, 'toolDescription')] });
+	await page.route('**/load-options', (route) => route.fulfill({ json: { options: [{ label: 'gpt-5-mini', value: 'gpt-5-mini' }] } }));
 	await tile(page, 'model').click();
 	await shoot(page, 'node-openai-chat-model', { of: await snug(panel(page)), pad: 0, marks: [page.getByTestId('credential-select').first(), field(page, 'model')] });
 });
@@ -72,7 +73,7 @@ test('agent chat', async ({ app, page, shop }) => {
 	await page.getByTestId('workflow-chat-send').click();
 	await expect(page.getByTestId('workflow-chat-messages')).toContainText('18 bags', { timeout: 30_000 });
 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
-	const logs = page.getByTestId('ai-logs-panel');
+	const logs = page.getByTestId('ai-logs-panel').locator('xpath=ancestor::*[@data-layout][1]');
 	await shoot(page, 'agent-chat', {
 		of: canvas(page).locator('xpath=ancestor::*[@data-workflow-editor][1]'),
 		pad: 0,
@@ -87,7 +88,7 @@ test('fallback model', async ({ app, page, shop }) => {
 	document.connections.push(wire('second', 'agent', 'model', 'fallbackModel', 'ai_languageModel'));
 	await app.open(document);
 	await fit(page);
-	await shoot(page, 'agent-fallback', { of: ['agent', 'model', 'second'].map((id) => tile(page, id)), pad: 30 });
+	await shoot(page, 'agent-fallback', { of: ['chat', 'agent', 'model', 'second', 'memory', 'stock'].map((id) => tile(page, id)), pad: 30 });
 });
 
 test('agent team', async ({ app, page, shop }) => {
@@ -137,8 +138,9 @@ test('human review', async ({ app, page, shop }) => {
 	];
 	const id = await app.open(document);
 	await fit(page);
-	await shoot(page, 'human-review-canvas', { of: ['agent', 'model', 'review', 'stock'].map((one) => tile(page, one)), pad: 40, marks: [{ at: tile(page, 'review'), pad: 2 }] });
+	await shoot(page, 'human-review-canvas', { of: ['start', 'agent', 'model', 'review', 'stock'].map((one) => tile(page, one)), pad: 40, marks: [{ at: tile(page, 'review'), pad: 2 }] });
 	const run = await app.run(id, ['waiting']);
+	await page.setViewportSize({ width: 820, height: 760 });
 	await page.goto(`/executions/${run}`.replace(/^/, 'http://localhost:8080'));
 	const question = page.getByTestId('waiting-question');
 	await expect(question).toContainText('420000');

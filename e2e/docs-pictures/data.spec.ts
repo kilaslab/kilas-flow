@@ -22,7 +22,7 @@ test('tables', async ({ app, page }) => {
 	await page.goto(`${APP}/datastores/${table.id}`);
 	await expect(page.getByText('rina@example.com')).toBeVisible();
 	const main = page.locator('#dashboard-content');
-	await shoot(page, 'data-table', { of: [main.getByText('3 columns'), main.getByRole('button', { name: 'Add column' }), main.getByText('rina@example.com')], pad: { top: 24, left: 16, right: 16, bottom: 18 }, marks: [main.getByRole('button', { name: 'Add column' }), main.getByRole('button', { name: 'Add row' }), main.getByRole('button', { name: 'Create REST API' })] });
+	await shoot(page, 'data-table', { of: [main.getByText('3 columns'), main.getByRole('button', { name: 'Add column' }), main.getByText('rina@example.com')], pad: { top: 30, left: 16, right: 16, bottom: 18 }, marks: [main.getByRole('button', { name: 'Add column' }), main.getByRole('button', { name: 'Add row' }), main.getByRole('button', { name: 'Create REST API' })] });
 	await main.getByRole('button', { name: 'Add column' }).click();
 	const dialog = page.getByRole('dialog');
 	await page.locator('#column-name').fill('paid_on');
@@ -50,5 +50,5 @@ test('the node', async ({ app, page }) => {
 	);
 	await tile(page, 'save').click();
 	await expect(field(page, 'columns')).toContainText('email');
-	await shoot(page, 'node-data-table', { of: await snug(panel(page), field(page, 'columns')), pad: 0, marks: [field(page, 'operation'), field(page, 'dataTableId'), field(page, 'columns')] });
+	await shoot(page, 'node-data-table', { of: await snug(panel(page), { until: field(page, 'columns') }), pad: 0, marks: [field(page, 'operation'), field(page, 'dataTableId'), field(page, 'columns')] });
 });

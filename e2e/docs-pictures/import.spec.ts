@@ -36,6 +36,7 @@ test('import', async ({ app, page }) => {
 	await attach.scrollIntoViewIfNeeded();
 	await shoot(page, 'import-report', { of: await snug(drawer), pad: 0, marks: [attach] });
 	await page.keyboard.press('Escape');
+	await page.setViewportSize({ width: 1200, height: 760 });
 	await page.getByTestId('workflow-canvas').locator('.svelte-flow__node').filter({ hasText: 'Find overdue' }).first().click();
 	const replace = page.getByTestId('replace-node');
 	await expect(replace).toBeVisible();

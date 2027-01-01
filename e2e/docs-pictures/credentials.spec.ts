@@ -22,6 +22,7 @@ test('the list and the form', async ({ app, page }) => {
 });
 
 test('Google', async ({ page, app }) => {
+	await page.setViewportSize({ width: 1040, height: 1000 });
 	await page.goto(`${APP}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).first().click();
 	const dialog = page.getByRole('dialog');
@@ -44,12 +45,12 @@ test('on a node', async ({ app, page }) => {
 	await tile(page, 'send').click();
 	const select = page.getByTestId('credential-select').first();
 	await select.click();
-	await shoot(page, 'credential-picker', { of: await snug(panel(page), field(page, 'text')), pad: 0, marks: [select, page.getByRole('option', { name: /New .* credential/ })] });
+	await shoot(page, 'credential-picker', { of: await snug(panel(page), { until: field(page, 'text') }), pad: 0, marks: [select, page.getByRole('option', { name: /New .* credential/ })] });
 });
 
 test('predefined type', async ({ app, page }) => {
 	await app.credential('Notion', 'notionApi', { apiKey: 'sample' });
 	await app.open(flow('Read pages', [node('call', 'HTTP Request', 'httpRequest', 0, 0, { method: 'GET', url: 'https://api.notion.com/v1/users', authentication: 'predefinedCredentialType', nodeCredentialType: 'notionApi' })]));
 	await tile(page, 'call').click();
-	await shoot(page, 'credential-predefined', { of: await snug(panel(page), page.getByTestId('credential-select').first()), pad: 0, marks: [page.getByTestId('credential-auth-type'), field(page, 'nodeCredentialType')] });
+	await shoot(page, 'credential-predefined', { of: await snug(panel(page), { until: page.getByTestId('credential-select').first() }), pad: 0, marks: [page.getByTestId('credential-auth-type'), field(page, 'nodeCredentialType')] });
 });

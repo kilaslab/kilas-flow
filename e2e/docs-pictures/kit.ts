@@ -163,22 +163,49 @@ export const tile = (page: Page, id: string) => canvas(page).locator(`.svelte-fl
 export const panel = (page: Page) => page.getByTestId('node-inspector');
 /** A field of the open node, by its key. */
 export const field = (page: Page, key: string) => panel(page).locator(`[data-field="${key}"]`).first();
-export const fit = async (page: Page) => {
+/** Shows the whole workflow, `out` steps smaller than it could be. */
+export const fit = async (page: Page, out = 0) => {
 	await canvas(page).focus();
 	await page.keyboard.press('1');
+	for (let step = 0; step < out; step += 1) await page.keyboard.press('-');
 	await page.waitForTimeout(500);
 };
 
-/** A panel or a dialog without the empty space below its last line, or only down to `until`. */
-export async function snug(target: Locator, until?: Locator): Promise<Box> {
+/** Waits until nothing on the page moves. */
+const still = async (page: Page, settle = 200): Promise<void> => {
+	await page.waitForTimeout(settle);
+	await page.evaluate(() => {
+		const ending = document.getAnimations().filter((one) => one.effect?.getComputedTiming().iterations !== Infinity);
+		return Promise.all(ending.map((one) => one.finished.catch(() => undefined))).then(() => undefined);
+	});
+};
+/**
+ * A panel or a dialog down to its last setting, so without the empty space and
+ * the node's description below it. `until` ends it earlier, after that element.
+ * `most` ends it between two lines, when it is longer than that many pixels.
+ */
+export async function snug(target: Locator, { until, most }: { until?: Locator; most?: number } = {}): Promise<Box> {
+	await still(target.page());
 	const box = await boxOf(target);
-	const last = until
-		? await boxOf(until).then((end) => end.y + end.height)
-		: await target.first().evaluate((root) => {
-				const ends = [...root.querySelectorAll('*')].filter((one) => !one.children.length).map((one) => one.getBoundingClientRect());
-				return Math.max(...ends.filter((end) => end.width && end.height).map((end) => end.bottom));
-			});
-	return { ...box, height: Math.min(box.height, last + 12 - box.y) };
+	if (until) {
+		const end = await boxOf(until);
+		return { ...box, height: Math.min(box.height, end.y + end.height + 12 - box.y) };
+	}
+	const height = await target.first().evaluate((root, most) => {
+		const top = root.getBoundingClientRect().top;
+		const about = root.querySelector('[data-testid="panel-about"]');
+		const end = about ? about.getBoundingClientRect().top - top - 2 : Infinity;
+		const lines = [...root.querySelectorAll('*')]
+			.filter((one) => (!one.children.length && one.textContent?.trim()) || one.matches('input, textarea, button, svg'))
+			.map((one) => one.getBoundingClientRect())
+			.filter((one) => one.width && one.height)
+			.map((one) => ({ top: one.top - top, bottom: one.bottom - top }));
+		const whole = Math.min(end, Math.max(...lines.map((one) => one.bottom)) + 14);
+		if (!most || whole <= most) return whole;
+		const gaps = lines.map((one) => one.bottom + 6).filter((at) => at <= most && !lines.some((one) => one.top < at + 4 && one.bottom > at - 4));
+		return gaps.length ? Math.max(...gaps) : most;
+	}, most);
+	return { ...box, height: Math.min(box.height, height) };
 }
 
 // What a run cannot make the same twice, so a picture changes only when the
@@ -263,8 +290,10 @@ async function boxOf(target: Locator | Locator[]): Promise<Box> {
 /** Takes one picture, in the theme of the running project. */
 export async function shoot(page: Page, name: string, { of, pad = 16, marks = [], settle = 400 }: Shot = {}): Promise<void> {
 	await page.evaluate(() => document.fonts.ready.then(() => undefined));
-	await page.addStyleTag({ content: '[data-sonner-toaster],.svelte-flow__attribution{display:none!important}' });
-	await page.waitForTimeout(settle);
+	await page.evaluate(() => {
+		for (const one of document.querySelectorAll<HTMLElement>('[data-sonner-toaster],.svelte-flow__attribution')) one.style.display = 'none';
+	});
+	await still(page, settle);
 	const view = page.viewportSize()!;
 	const room = typeof pad === 'number' ? { top: pad, right: pad, bottom: pad, left: pad } : { top: 16, right: 16, bottom: 16, left: 16, ...pad };
 	const around = of ? (isBox(of) ? of : await boxOf(of)) : { x: 0, y: 0, ...view };

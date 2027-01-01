@@ -27,7 +27,7 @@ the new documents are ready.
 
 In a loop, leave **Clear store** off, or only the last batch stays.
 
-![Two workflows on one canvas: one fills the store from an uploaded PDF, the other lets an agent search it](../../../assets/guides/vector-canvas-light.webp)
+![A workflow that fills a store: an uploaded PDF, its text, the pieces, and a Vector Store with an Embeddings node](../../../assets/guides/vector-fill-light.webp)
 
 Use the same embeddings model to fill and to search, because vectors of two models can't
 be compared. A collection refuses only vectors of another size.
@@ -41,6 +41,8 @@ Use the same store node with another **Mode**:
 | Get many | A step that searches. **Query** is the text to look for. An expression in it is read for each item, and each item gets an answer of its own. Left empty, it is the first item's `text`. **Top K** or **Limit** is how many to return. |
 | Retrieve as tool | A tool of an **AI Agent**, which decides when to search. Say in **Tool description** what is in the collection. |
 | Retrieve | For the two nodes below. |
+
+![An agent that searches the store: a Vector Store connected to the Tools input, with the same Embeddings node](../../../assets/guides/vector-search-light.webp)
 
 - **Question and Answer Chain** answers one question without an agent. Connect a chat
   model and a **Vector Store Retriever** to it, and the store to the retriever.

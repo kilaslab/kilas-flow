@@ -30,7 +30,7 @@ fields you describe.
 
 ![The finished agent, with a chat model, Simple Memory and an HTTP Request Tool connected below it](../../../assets/guides/agent-canvas-light.webp)
 
-![The test chat: 1, Chat opens it. 2, the message field. 3, the logs, with each model call and tool call](../../../assets/guides/agent-chat-light.webp)
+![The test chat: 1, the button that opens it, now Hide chat. 2, the message field. 3, the logs, with each model call and tool call](../../../assets/guides/agent-chat-light.webp)
 
 ## Options
 

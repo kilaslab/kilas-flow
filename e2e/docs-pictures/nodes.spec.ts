@@ -42,7 +42,7 @@ const FROM_A_TEMPLATE: [page: string, file: string, name: string, login?: Login]
 	['slack', 'score-leads-with-ai', 'Tell sales', ['slackApi', 'Slack', { accessToken: 'xoxb-sample' }]],
 	['whatsapp-business-cloud', 'answer-whatsapp-with-ai', 'Send answer', ['whatsAppApi', 'WhatsApp', { accessToken: 'sample', businessAccountId: '100200300' }]],
 	['github', 'label-github-issues', 'Get issues', ['githubApi', 'GitHub', { accessToken: 'sample' }]],
-	['send-email', 'lead-form-to-sheets-email-telegram', 'Reply by email', ['smtp', 'Shop mail', { host: 'mail.kopikilas.example', port: 465, user: 'hello@kopikilas.example', password: 'sample' }]],
+	['send-email', 'lead-form-to-sheets-email-telegram', 'Reply by email', ['smtp', 'Shop mail', { host: 'mail.kopikilas.example', port: '465', user: 'hello@kopikilas.example', password: 'sample' }]],
 	['postgresql', 'api-to-postgresql', 'Save to PostgreSQL', ['postgres', 'Shop database', { host: 'db.kopikilas.example', database: 'shop', user: 'kilasflow', password: 'sample' }]],
 	['http-request', 'api-to-postgresql', 'Read API'],
 	['form', 'lead-form-to-sheets-email-telegram', 'Contact form'],
@@ -51,7 +51,6 @@ const FROM_A_TEMPLATE: [page: string, file: string, name: string, login?: Login]
 	['filter', 'content-calendar-google-sheets-tebar', 'Ready for today'],
 	['wait', 'one-video-to-tiktok-reels-shorts-tebar', 'Wait 5 minutes'],
 	['respond-to-webhook', 'product-api', 'Answer one'],
-	['api-endpoint', 'product-api', 'GET one'],
 	['simple-memory', 'refund-assistant-with-approval', 'Memory'],
 	['human-review', 'refund-assistant-with-approval', 'Approve first'],
 	['ai-agent-tool', 'research-team-of-agents', 'Researcher'],
@@ -70,10 +69,13 @@ const FROM_A_TEMPLATE: [page: string, file: string, name: string, login?: Login]
 
 async function settings({ app, page }: { app: App; page: App['page'] }, name: string, document: ReturnType<typeof flow>, id: string) {
 	await page.setViewportSize({ width: 1200, height: 900 });
+	// What a connected spreadsheet answers.
+	const mapped = ['date', 'name', 'email', 'request'].map((id) => ({ id, displayName: id, type: 'string', canBeUsedToMatch: true }));
+	await page.route('**/node-types/kilasflow.googleSheets/load-schema', (route) => route.fulfill({ json: { fields: mapped } }));
 	await app.open(document);
 	await tile(page, id).click();
 	await expect(panel(page)).toBeVisible();
-	await shoot(page, `node-${name}`, { of: await snug(panel(page)), pad: 0, settle: 700 });
+	await shoot(page, `node-${name}`, { of: await snug(panel(page), { most: 660 }), pad: 0 });
 }
 
 for (const [name, file, title, login] of FROM_A_TEMPLATE) {

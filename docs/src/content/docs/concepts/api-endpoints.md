@@ -19,7 +19,7 @@ curl "https://flows.example.com/endpoints/<handle>/v1/hello/Ada"
 # {"greeting":"Hello Ada"}
 ```
 
-![The settings of the API Endpoint node: 1, copy the address. 2, Method. 3, Path](../../../assets/guides/endpoint-settings-light.webp)
+![The settings of the API Endpoint node: 1, copy the address. 2, Method. 3, Path](../../../assets/guides/node-api-endpoint-light.webp)
 
 If another system only needs somewhere to post its events, a
 [webhook](/concepts/webhooks/) is enough. To serve a data table, [let KilasFlow make the
