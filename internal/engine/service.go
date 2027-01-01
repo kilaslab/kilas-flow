@@ -556,7 +556,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 			of = service.shortage.claimOf()
 			of.NotFor = service.places.tenantsAtWork()
 		}
-		place = service.places.placeOf(workersPlace, "")
+		place = service.places.workerPlace(what)
 		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which

@@ -24,7 +24,8 @@ type runPlace struct {
 	tenant string
 	// workflow is whose run it is, which a worker knows once it has claimed one.
 	workflow string
-	// owner is whose run it is where a worker claimed it: tenant is the workers' then.
+	// owner is whose run it is where a worker claimed it: tenant is the workers' then. It
+	// is othersRun until the worker beside the others has one.
 	owner string
 	// text is the size of what the run was started with, and document the workflow, if
 	// it was read for this run alone.
@@ -75,10 +76,19 @@ const outAfter = 20 * time.Millisecond
 // its workflow among the small ones.
 const lightWait = 256 << 10
 
-// placeOf is the place that acquire took for a run of the workflow, or
-// acquireWorkers for one that is not known yet.
+// placeOf is the place that acquire took for a run of the workflow.
 func (slots *fastSlots) placeOf(tenant, workflow string) *runPlace {
 	return &runPlace{slots: slots, tenant: tenant, workflow: workflow, is: placed}
+}
+
+// workerPlace is the place that acquireWorkers took for a worker.
+func (slots *fastSlots) workerPlace(what string) *runPlace {
+	place := slots.placeOf(workersPlace, "")
+	if what == othersRun {
+		// It stands beside the others with whatever it finds.
+		place.owner = othersRun
+	}
+	return place
 }
 
 // holds tells the places whether a run that a worker claimed has one.
@@ -90,7 +100,11 @@ func (place *runPlace) holds(one bool) {
 
 // claimed is called by a worker that has a run for its place.
 func (place *runPlace) claimed(tenant, workflow string) {
-	place.workflow, place.owner = workflow, tenant
+	was := place.owner
+	if place.workflow, place.owner = workflow, tenant; was == othersRun {
+		place.slots.found(tenant)
+		return
+	}
 	place.holds(true)
 }
 
@@ -263,7 +277,6 @@ func (place *runPlace) comeBack(ctx context.Context) {
 		}
 		if place.is = placeless; has {
 			place.is = placed
-			place.holds(true)
 		}
 		place.counted()
 		close(place.arrived)

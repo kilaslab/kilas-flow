@@ -3,7 +3,9 @@ package engine
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -46,16 +48,22 @@ func TestATenantWithNoRunAtWorkBeginsBesideTheOthers(t *testing.T) {
 	if !acquired(slots, "c", "") {
 		t.Error("the next one waits although the first is over")
 	}
-	// One of the others is over, and it has a place as they do.
+	// One of the others is over, and whoever is next has its place, whose turn it is not
+	// to wait for the one beside them.
 	runs[0].free()
-	if acquired(slots, "a", "") {
-		t.Error("as many work as there are places, and another tenant's run gets one")
+	if !acquired(slots, "a", "") {
+		t.Error("one of the others is over, and its place is kept")
 	}
 	slots.release("c")
-	if !acquired(slots, "b", "") || acquired(slots, "c", "") {
-		t.Error("a place that comes free is given to one, and is new then")
+	if acquired(slots, "b", "") {
+		t.Error("one begins beside the others right after a place was given")
+	}
+	slots.gave = time.Now().Add(-besideAfter)
+	if !acquired(slots, "b", "") {
+		t.Error("nobody begins beside them any more")
 	}
 	slots.release("b")
+	slots.release("a")
 	for _, run := range runs[1:] {
 		run.free()
 	}
@@ -107,7 +115,7 @@ func TestOneThatWaitsBeginsBesideTheOthersInTime(t *testing.T) {
 	if busy := slots.tenantsAtWork(); !slices.Equal(busy, []string{"a"}) {
 		t.Errorf("%v have runs at work", busy)
 	}
-	place := slots.placeOf(workersPlace, "")
+	place := slots.workerPlace(othersRun)
 	place.claimed("b", "quick")
 	// Its run waits for a service, and comes back beside the others too.
 	if !slots.goOut(workersPlace) {
@@ -121,4 +129,87 @@ func TestOneThatWaitsBeginsBesideTheOthersInTime(t *testing.T) {
 	}
 	place.holds(true)
 	place.free()
+}
+
+// Once a few slow runs had all places, the requests of tenants that always have one
+// waiting got each that came free, as the one beside the others: the workers, and runs
+// that came back, had no turn until the requests stopped.
+func TestRequestsWithoutEndLeaveThePlacesToTheOthers(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots, runs := full(t, 4, 0)
+		away := runs[0]
+		if !slots.goOut(workersPlace) {
+			t.Fatal("it cannot wait without a place")
+		}
+		away.holds(false)
+		if err := slots.acquireWorkers(t.Context(), anyRun); err != nil {
+			t.Fatal(err)
+		}
+		runs[0] = slots.workerPlace(anyRun)
+		runs[0].claimed("a", "slow")
+		for index, run := range runs {
+			time.AfterFunc(time.Duration(3+index)*time.Second, run.free)
+		}
+		ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+		defer stop()
+		var requests, worked, other atomic.Int64
+		for index := range 16 {
+			tenant := string(rune('b' + index))
+			for range 2 {
+				go func() {
+					for ctx.Err() == nil {
+						if slots.acquire(ctx, tenant, "quick", 0, time.Second) == nil {
+							requests.Add(1)
+							place := slots.placeOf(tenant, "quick")
+							time.Sleep(50 * time.Millisecond)
+							place.free()
+						}
+					}
+				}()
+			}
+		}
+		go func() {
+			for slots.acquireWorkers(ctx, anyRun) == nil {
+				place := slots.workerPlace(anyRun)
+				place.claimed("a", "queued")
+				time.Sleep(50 * time.Millisecond)
+				place.free()
+				worked.Add(1)
+			}
+		}()
+		go func() {
+			for slots.acquireWorkers(ctx, othersRun) == nil {
+				place := slots.workerPlace(othersRun)
+				place.claimed("z", "queued")
+				time.Sleep(50 * time.Millisecond)
+				place.free()
+				other.Add(1)
+			}
+		}()
+		time.Sleep(4 * time.Second)
+		began := time.Now()
+		if !slots.comeBack(ctx, workersPlace, "a", true, true) {
+			t.Error("a run does not come back")
+		}
+		if took := time.Since(began); took > time.Second {
+			t.Errorf("a run came back after %v", took)
+		}
+		runs = append(runs, slots.placeOf(workersPlace, ""))
+		runs[4].owner = "a"
+		runs[4].free()
+		<-ctx.Done()
+		synctest.Wait()
+		// 17 take turns, in two to four places for 50 ms each.
+		if worked.Load() < 20 {
+			t.Errorf("a worker had %d turns beside %d requests", worked.Load(), requests.Load())
+		}
+		if requests.Load() < 200 {
+			t.Errorf("%d requests had a place", requests.Load())
+		}
+		t.Logf("%d requests, %d runs of the queue, %d beside", requests.Load(), worked.Load(), other.Load())
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		slots.empty(t, 4)
+	})
 }

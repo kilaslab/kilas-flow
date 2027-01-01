@@ -643,12 +643,18 @@ func TestPlacesAtRandom(t *testing.T) {
 				if state := slots.tenants[workersPlace]; state != nil && claimed != state.running || state == nil && claimed > 0 {
 					t.Fatalf("seed %d, %s: %d runs of workers are known of %+v", seed, after, claimed, state)
 				}
+				if slots.free < 0 && slots.beside == "" || slots.beside != "" && slots.atWork(slots.beside) == 0 {
+					t.Fatalf("seed %d, %s: %q stands beside the others, and %d places are free", seed, after, slots.beside, slots.free)
+				}
 				for _, waiter := range slots.returning {
+					if slots.left() > 0 && waiter.tenant.mayRun() {
+						t.Fatalf("seed %d, %s: a run waits to come back with %d places left", seed, after, slots.left())
+					}
 					owner := waiter.owner
 					if owner == "" {
 						owner = waiter.tenant.id
 					}
-					if beside == 1 && slots.free == 0 && time.Since(slots.gave) >= besideAfter && waiter.tenant.mayRun() && slots.atWork(owner) == 0 {
+					if slots.longTaken() && waiter.tenant.mayRun() && slots.atWork(owner) == 0 {
 						t.Fatalf("seed %d, %s: a run of %q waits to come back and may", seed, after, owner)
 					}
 				}
@@ -677,7 +683,7 @@ func TestPlacesAtRandom(t *testing.T) {
 					owner := string(rune('a' + random.IntN(5)))
 					go func() {
 						if slots.acquireWorkers(waits, kind) == nil {
-							place := slots.placeOf(workersPlace, "")
+							place := slots.workerPlace(kind)
 							place.claimed(owner, workflow)
 							begun <- &run{place: place}
 						}
