@@ -124,6 +124,45 @@ func TestCryptoHmacMatchesPublishedVectors(t *testing.T) {
 	}
 }
 
+// Without a key the result looks like any other, and anyone can compute it. A step saved
+// before 0.2.0 goes on.
+func TestCryptoHmacNeedsASecret(t *testing.T) {
+	t.Parallel()
+
+	definition, _ := portsGoldenRegistry(t).Lookup(nodes.CryptoNodeType, workflow.V(1))
+	for name, test := range map[string]struct {
+		secret any
+		saved  bool
+	}{
+		"absent":                  {nil, false},
+		"empty":                   {"", false},
+		"from a field not there":  {map[string]any{"mode": "expression", "value": "{{ $json.secret }}"}, true},
+		"text that is only a key": {"k", true},
+	} {
+		parameters := map[string]any{"action": "hmac", "type": "SHA256", "value": "x"}
+		if test.secret != nil {
+			parameters["secret"] = test.secret
+		}
+		if err := definition.ValidateNew(workflow.Node{Parameters: parameters}); (err == nil) != test.saved {
+			t.Errorf("%s: save error = %v, want saved %v", name, err, test.saved)
+		}
+		if _, err := runCryptoErr(t, parameters); (err == nil) != (test.secret == "k") {
+			t.Errorf("%s: run error = %v", name, err)
+		}
+		document := workflow.Document{Nodes: []workflow.Node{{Type: nodes.CryptoNodeType, Parameters: parameters}}}
+		workflow.KeepOldResults(&document)
+		if err := definition.ValidateNew(document.Nodes[0]); err != nil {
+			t.Errorf("%s, saved before 0.2.0: %v", name, err)
+		}
+		ir := flowNode(t, nodes.CryptoNodeType, parameters)
+		ir.Settings = document.Nodes[0].Settings
+		if _, err := flowExecutor(t, nodes.CryptoExecutorID).Execute(t.Context(), ir,
+			workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{}); err != nil {
+			t.Errorf("%s, saved before 0.2.0: %v", name, err)
+		}
+	}
+}
+
 func TestCryptoSignsWithAnRSAKeyInEitherPEMForm(t *testing.T) {
 	t.Parallel()
 

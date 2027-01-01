@@ -208,9 +208,15 @@ func cryptoNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("An Hmac whose secret is empty is computed with an empty key, which anybody can do."),
 		ExecutorID:     CryptoExecutorID,
 		Validate:       validateCryptoConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			if cryptoText(n.Parameters["action"], CryptoActionHash) != CryptoActionHmac || workflow.KeepsOldResults(n.Settings) {
+				return nil
+			}
+			return refuseEmptySecret(n.Parameters["secret"])
+		},
 	}
 }
 
@@ -242,6 +248,15 @@ func validateCryptoConfiguration(n workflow.Node) error {
 	return nil
 }
 
+// refuseEmptySecret refuses an Hmac without a key. Its result looks like any other, and
+// whoever knows the text can compute it: a check of a signature would let everyone in.
+func refuseEmptySecret(secret any) error {
+	if expression.IsExpression(secret) || textValue(secret, "") != "" {
+		return nil
+	}
+	return fmt.Errorf("the secret is empty; an Hmac needs the key that the other side has")
+}
+
 // cryptoText reads a parameter as text with a fallback for an absent one.
 func cryptoText(value any, fallback string) string {
 	text := strings.TrimSpace(textValue(value, ""))
@@ -260,6 +275,11 @@ func executeCrypto(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
+		}
+		if cryptoText(parameters["action"], CryptoActionHash) == CryptoActionHmac && !workflow.KeepsOldResults(ir.Settings) {
+			if err := refuseEmptySecret(parameters["secret"]); err != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
+			}
 		}
 		result, err := computeCrypto(ctx, parameters)
 		if err != nil {
