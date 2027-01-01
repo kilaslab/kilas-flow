@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -14,12 +16,15 @@ import (
 // dedupeKeyModel is one value a Remove Duplicates node let through, as a
 // digest (migration 000053).
 type dedupeKeyModel struct {
-	ID         uint64    `gorm:"primaryKey;autoIncrement"`
-	TenantID   string    `gorm:"not null;size:64"`
-	WorkflowID string    `gorm:"not null;size:64"`
-	Scope      string    `gorm:"not null;size:255"`
-	Digest     string    `gorm:"not null;size:64"`
-	CreatedAt  time.Time `gorm:"not null"`
+	ID         uint64 `gorm:"primaryKey;autoIncrement"`
+	TenantID   string `gorm:"not null;size:64"`
+	WorkflowID string `gorm:"not null;size:64"`
+	Scope      string `gorm:"not null;size:255"`
+	Digest     string `gorm:"not null;size:64"`
+	// ClaimedBy is the DedupeClaimant that let it through, empty in a row from
+	// before migration 000081.
+	ClaimedBy string    `gorm:"not null"`
+	CreatedAt time.Time `gorm:"not null"`
 }
 
 func (dedupeKeyModel) TableName(namer schema.Namer) string {
@@ -33,12 +38,58 @@ type dedupeMarkModel struct {
 	Scope      string    `gorm:"primaryKey;size:255"`
 	Kind       string    `gorm:"primaryKey;size:16"`
 	Value      string    `gorm:"not null;size:64"`
+	Moves      string    `gorm:"not null"`
 	UpdatedAt  time.Time `gorm:"not null"`
 }
 
 func (dedupeMarkModel) TableName(namer schema.Namer) string {
 	return namer.TableName("dedupe_marks")
 }
+
+// DedupeClaimant is the run that lets values through a Remove Duplicates node. What it
+// claimed counts for every other run as soon as it is claimed, or two at once would
+// both let it through. It does not count for the run itself when that starts again:
+// what it did with the values was lost with the server that stopped.
+type DedupeClaimant struct {
+	// Run is the execution that a sub-workflow belongs to in the end, and Own the
+	// one that the node is in: the same, but in a sub-workflow.
+	Run, Own string
+	// Attempt is one server's go at Run. Kept are those before it whose work is part
+	// of this one, as the run waited after them.
+	Attempt string
+	Kept    []string
+	// Undone are the executions that Run retries: none of them succeeded.
+	Undone []string
+}
+
+// String is what the history has of the claimant. IDs hold no space.
+func (by DedupeClaimant) String() string {
+	switch {
+	case by.Run == "":
+		return ""
+	case by.Own == by.Run || by.Own == "":
+		return by.Run + " " + by.Attempt
+	default:
+		return by.Run + " " + by.Attempt + " " + by.Own
+	}
+}
+
+// MayTake reports whether a value is new to this claimant although another has it: an
+// attempt at the same run that was broken off, or a run that it retries.
+func (by DedupeClaimant) MayTake(holder string) bool {
+	parts := strings.Fields(holder)
+	if by.Run == "" || len(parts) < 2 {
+		return false
+	}
+	if parts[0] == by.Run {
+		return parts[1] != by.Attempt && !slices.Contains(by.Kept, parts[1])
+	}
+	return slices.Contains(by.Undone, parts[0]) || slices.Contains(by.Undone, parts[len(parts)-1])
+}
+
+// DedupeMark is a scope's mark of one kind: the value, and who moved it there, in the
+// words of the node that reads it.
+type DedupeMark struct{ Value, Moves string }
 
 // GORMDedupeStore keeps each workflow's deduplication history, scoped to its
 // tenant like every other read and write here.
@@ -68,11 +119,12 @@ func validateDedupeScope(tenant TenantScope, workflowID, scope string) error {
 	return nil
 }
 
-// ClaimDedupeKeys records the digests a scope has not seen, answers which
-// were new, and trims the scope to its newest historySize keys. One
-// transaction: a failure claims nothing. The unique index decides a race: a
-// digest two executions insert at once is new to exactly one of them.
-func (store *GORMDedupeStore) ClaimDedupeKeys(ctx context.Context, tenant TenantScope, workflowID, scope string, digests []string, historySize int) ([]bool, error) {
+// ClaimDedupeKeys records the digests a scope has not seen, or that by may take
+// over, answers which those were, and trims the scope to its newest historySize
+// keys. One transaction: a failure claims nothing. The unique index decides a
+// race: a digest two executions insert at once is new to exactly one of them. So is
+// one that two take over, by who has it.
+func (store *GORMDedupeStore) ClaimDedupeKeys(ctx context.Context, tenant TenantScope, workflowID, scope string, digests []string, historySize int, by DedupeClaimant) ([]bool, error) {
 	if err := validateDedupeScope(tenant, workflowID, scope); err != nil {
 		return nil, err
 	}
@@ -81,26 +133,31 @@ func (store *GORMDedupeStore) ClaimDedupeKeys(ctx context.Context, tenant Tenant
 		return claimed, nil
 	}
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		held := make(map[string]bool, len(digests))
+		held := make(map[string]dedupeKeyModel, len(digests))
 		for start := 0; start < len(digests); start += dedupeLookupChunk {
 			end := min(start+dedupeLookupChunk, len(digests))
-			var found []string
-			if err := tx.Model(&dedupeKeyModel{}).
+			var found []dedupeKeyModel
+			if err := tx.Select("id", "digest", "claimed_by").
 				Where("tenant_id = ? AND workflow_id = ? AND scope = ? AND digest IN ?", tenant.ID, workflowID, scope, digests[start:end]).
-				Pluck("digest", &found).Error; err != nil {
+				Find(&found).Error; err != nil {
 				return fmt.Errorf("read the deduplication history: %w", err)
 			}
-			for _, digest := range found {
-				held[digest] = true
+			for _, row := range found {
+				held[row.Digest] = row
 			}
 		}
 		now := time.Now().UTC()
 		for index, digest := range digests {
-			if held[digest] {
+			var result *gorm.DB
+			if row, seen := held[digest]; !seen {
+				row = dedupeKeyModel{TenantID: tenant.ID, WorkflowID: workflowID, Scope: scope, Digest: digest, ClaimedBy: by.String(), CreatedAt: now}
+				result = tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
+			} else if by.MayTake(row.ClaimedBy) {
+				result = tx.Model(&dedupeKeyModel{}).Where("id = ? AND claimed_by = ?", row.ID, row.ClaimedBy).
+					Update("claimed_by", by.String())
+			} else {
 				continue
 			}
-			row := dedupeKeyModel{TenantID: tenant.ID, WorkflowID: workflowID, Scope: scope, Digest: digest, CreatedAt: now}
-			result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 			if result.Error != nil {
 				return fmt.Errorf("record the deduplication history: %w", result.Error)
 			}
@@ -134,34 +191,34 @@ func (store *GORMDedupeStore) ClaimDedupeKeys(ctx context.Context, tenant Tenant
 }
 
 // LoadDedupeMark reads a scope's mark of one kind.
-func (store *GORMDedupeStore) LoadDedupeMark(ctx context.Context, tenant TenantScope, workflowID, scope, kind string) (string, bool, error) {
+func (store *GORMDedupeStore) LoadDedupeMark(ctx context.Context, tenant TenantScope, workflowID, scope, kind string) (DedupeMark, bool, error) {
 	if err := validateDedupeScope(tenant, workflowID, scope); err != nil {
-		return "", false, err
+		return DedupeMark{}, false, err
 	}
 	var model dedupeMarkModel
 	err := store.db.WithContext(ctx).
 		Where("tenant_id = ? AND workflow_id = ? AND scope = ? AND kind = ?", tenant.ID, workflowID, scope, kind).
 		First(&model).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", false, nil
+		return DedupeMark{}, false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("read the deduplication mark: %w", err)
+		return DedupeMark{}, false, fmt.Errorf("read the deduplication mark: %w", err)
 	}
-	return model.Value, true, nil
+	return DedupeMark{Value: model.Value, Moves: model.Moves}, true, nil
 }
 
-// SwapDedupeMark moves a mark only from the value its caller read: an update
-// conditioned on that value, or, for a scope with no mark yet, an insert the
+// SwapDedupeMark changes a mark only from what its caller read: an update
+// conditioned on that, or, for a scope with no mark yet, an insert the
 // primary key lets only one writer make.
-func (store *GORMDedupeStore) SwapDedupeMark(ctx context.Context, tenant TenantScope, workflowID, scope, kind, previous string, hadPrevious bool, next string) (bool, error) {
+func (store *GORMDedupeStore) SwapDedupeMark(ctx context.Context, tenant TenantScope, workflowID, scope, kind string, previous DedupeMark, hadPrevious bool, next DedupeMark) (bool, error) {
 	if err := validateDedupeScope(tenant, workflowID, scope); err != nil {
 		return false, err
 	}
 	now := time.Now().UTC()
 	db := store.db.WithContext(ctx)
 	if !hadPrevious {
-		row := dedupeMarkModel{TenantID: tenant.ID, WorkflowID: workflowID, Scope: scope, Kind: kind, Value: next, UpdatedAt: now}
+		row := dedupeMarkModel{TenantID: tenant.ID, WorkflowID: workflowID, Scope: scope, Kind: kind, Value: next.Value, Moves: next.Moves, UpdatedAt: now}
 		result := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 		if result.Error != nil {
 			return false, fmt.Errorf("record the deduplication mark: %w", result.Error)
@@ -169,8 +226,8 @@ func (store *GORMDedupeStore) SwapDedupeMark(ctx context.Context, tenant TenantS
 		return result.RowsAffected == 1, nil
 	}
 	result := db.Model(&dedupeMarkModel{}).
-		Where("tenant_id = ? AND workflow_id = ? AND scope = ? AND kind = ? AND value = ?", tenant.ID, workflowID, scope, kind, previous).
-		Updates(map[string]any{"value": next, "updated_at": now})
+		Where("tenant_id = ? AND workflow_id = ? AND scope = ? AND kind = ? AND value = ? AND moves = ?", tenant.ID, workflowID, scope, kind, previous.Value, previous.Moves).
+		Updates(map[string]any{"value": next.Value, "moves": next.Moves, "updated_at": now})
 	if result.Error != nil {
 		return false, fmt.Errorf("record the deduplication mark: %w", result.Error)
 	}

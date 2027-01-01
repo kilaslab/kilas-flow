@@ -117,6 +117,9 @@ type ExecutionContext struct {
 	// questionSecret is what this leg's question URLs are derived from
 	// (QuestionURL). Unexported, so no executor and no expression reads it.
 	questionSecret string
+	// claims is who the run is to the history of its Remove Duplicates nodes, and
+	// those of the sub-workflows it calls (DedupeClaimant).
+	claims *runClaims
 	// ParentID is the execution that called this one, for a sub-workflow run.
 	ParentID string
 	// RetryOf is the execution this run retries, for a retry: it starts from
@@ -1655,6 +1658,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node workflow.IRNode, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
 	checkpoint := snapshotCheckpoint(node.ID, suspended.Mode, input, attempt, state, request)
 	checkpoint.StaticData = request.StaticData.carried()
+	checkpoint.Claims = request.Execution.claims.carried()
 	checkpoint.Partial = partial
 	if len(suspended.Reenter) > 0 {
 		checkpoint.Reenter = suspended.Reenter
@@ -1737,6 +1741,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if err := request.StaticData.carry(checkpoint.StaticData); err != nil {
 		return failedResume(checkpoint, err)
 	}
+	request.Execution.claims.carry(checkpoint.Claims)
 	ctx, request.results = withResults(ctx)
 	state.result.StaticData = request.StaticData
 	for id, output := range checkpoint.Completed {

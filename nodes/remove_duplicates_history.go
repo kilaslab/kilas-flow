@@ -10,6 +10,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,10 @@ const (
 	// dedupeMarkAttempts is how often a mark is re-read when another run
 	// moved it between the read and the write.
 	dedupeMarkAttempts = 16
+
+	// dedupeMovesKept is how many moves of a mark are remembered, for the runs that
+	// made them to have them back. Those of one attempt at a run in a row are one.
+	dedupeMovesKept = 100
 )
 
 func validateDedupeHistoryConfiguration(n workflow.Node) error {
@@ -194,16 +199,20 @@ func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input 
 	if len(items) == 0 {
 		return workflow.NodeOutput{[]workflow.Item{}}, nil
 	}
+	by, err := request.DedupeClaimant(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	// Which of the items are new, and why one could not be checked.
 	var isNew []bool
 	var failures []error
 	switch textOf(ir.Parameters["logic"]) {
 	case dedupeLogicIncremental:
-		isNew, failures, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, "incremental", "incrementalDedupeValue", parseDedupeNumber)
+		isNew, failures, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, by, "incremental", "incrementalDedupeValue", parseDedupeNumber)
 	case dedupeLogicDate:
-		isNew, failures, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, "date", "dateDedupeValue", parseDedupeDate)
+		isNew, failures, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, by, "date", "dateDedupeValue", parseDedupeDate)
 	default:
-		isNew, failures, err = dedupeNewKeys(ctx, ir, input, request, store, tenant, workflowID, scope)
+		isNew, failures, err = dedupeNewKeys(ctx, ir, input, request, store, tenant, workflowID, scope, by)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -253,7 +262,7 @@ func dedupeHistorySize(ir workflow.IRNode, input workflow.NodeInput, request eng
 
 // dedupeNewKeys reports the items whose value no earlier run let through, and of
 // several in this input that share a value the first.
-func dedupeNewKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope string) (isNew []bool, failures []error, err error) {
+func dedupeNewKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope string, by repository.DedupeClaimant) (isNew []bool, failures []error, err error) {
 	historySize, err := dedupeHistorySize(ir, input, request)
 	if err != nil {
 		return nil, nil, err
@@ -270,7 +279,7 @@ func dedupeNewKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 			distinct = append(distinct, digest)
 		}
 	}
-	claimed, err := store.ClaimDedupeKeys(ctx, tenant, workflowID, scope, distinct, historySize)
+	claimed, err := store.ClaimDedupeKeys(ctx, tenant, workflowID, scope, distinct, historySize, by)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -336,11 +345,85 @@ func parseDedupeDate(value any) (dedupeMark, error) {
 	return dedupeMark{instant: instant, isTime: true}, nil
 }
 
+// dedupeMove is one step of a mark: By let through what is above From and not above To.
+type dedupeMove struct {
+	By   string `json:"by"`
+	From string `json:"from,omitempty"`
+	To   string `json:"to"`
+
+	from, to dedupeMark
+	// open is a step that the run may take over: it is as if the mark had not made it.
+	open bool
+}
+
+func (move dedupeMove) holds(value dedupeMark) bool {
+	return (move.From == "" || value.after(move.from)) && !value.after(move.to)
+}
+
+// readDedupeMoves reads the steps that a mark remembers. They are in order, and each
+// begins where the one before it ended or after.
+func readDedupeMoves(text string, by repository.DedupeClaimant, parse func(any) (dedupeMark, error)) (moves []dedupeMove, err error) {
+	if text == "" {
+		return nil, nil
+	}
+	if err := json.Unmarshal([]byte(text), &moves); err != nil {
+		return nil, err
+	}
+	for index := range moves {
+		move := &moves[index]
+		move.open = by.MayTake(move.By)
+		if move.to, err = parse(move.To); err == nil && move.From != "" {
+			move.from, err = parse(move.From)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return moves, nil
+}
+
+// claimDedupeMoves is what a mark remembers once by has let through values up to
+// highest: of the open steps what is not above it is by's now, and so is what the mark
+// rises by.
+func claimDedupeMoves(moves []dedupeMove, by, mark string, highest dedupeMark, rises bool) (string, error) {
+	if by == "" && len(moves) == 0 {
+		return "", nil
+	}
+	claimed := make([]dedupeMove, 0, len(moves)+2)
+	add := func(move dedupeMove) {
+		if last := len(claimed) - 1; last >= 0 && claimed[last].By == move.By && claimed[last].To == move.From {
+			claimed[last].To = move.To
+			return
+		}
+		claimed = append(claimed, move)
+	}
+	for _, move := range moves {
+		if !move.open || move.From != "" && !highest.after(move.from) {
+			add(move)
+			continue
+		}
+		rest := move
+		move.By = by
+		if move.to.after(highest) {
+			move.To, rest.From = highest.String(), highest.String()
+			add(move)
+			move = rest
+		}
+		add(move)
+	}
+	if rises && by != "" {
+		add(dedupeMove{By: by, From: mark, To: highest.String()})
+	}
+	text, err := json.Marshal(claimed[max(0, len(claimed)-dedupeMovesKept):])
+	return string(text), err
+}
+
 // dedupeAboveMark reports the items whose value is above the highest one an
-// earlier run let through, then raises the mark to the highest value seen.
-// The mark moves only from the value this run read: when another run moved
-// it first, the items are judged again against the new mark.
-func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope, kind, key string, parse func(any) (dedupeMark, error)) (isNew []bool, failures []error, err error) {
+// earlier run let through, or in a step of the mark that this run may take over,
+// then raises the mark to the highest value seen. The mark changes only from what
+// this run read: when another run moved it first, the items are judged again
+// against the new mark.
+func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, store engine.DedupeStore, tenant repository.TenantScope, workflowID, scope string, by repository.DedupeClaimant, kind, key string, parse func(any) (dedupeMark, error)) (isNew []bool, failures []error, err error) {
 	values, failures, err := dedupeItemValues(ctx, ir, key, input, request, parse)
 	if err != nil {
 		return nil, nil, err
@@ -354,26 +437,39 @@ func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			return nil, nil, err
 		}
 		var mark dedupeMark
+		var moves []dedupeMove
 		if had {
-			if mark, err = parse(stored); err != nil {
-				return nil, nil, fmt.Errorf("the stored %s mark %q does not read back: clear the deduplication history", kind, stored)
+			if mark, err = parse(stored.Value); err == nil {
+				moves, err = readDedupeMoves(stored.Moves, by, parse)
+			}
+			if err != nil {
+				return nil, nil, fmt.Errorf("the stored %s mark %q does not read back: clear the deduplication history", kind, stored.Value)
 			}
 		}
 		isNew = make([]bool, len(values))
-		highest, raised := mark, false
+		var highest dedupeMark
+		found := false
 		for index, value := range values {
-			if failures[index] != nil || had && !value.after(mark) {
+			if failures[index] != nil || had && !value.after(mark) &&
+				!slices.ContainsFunc(moves, func(move dedupeMove) bool { return move.open && move.holds(value) }) {
 				continue
 			}
 			isNew[index] = true
-			if !raised || value.after(highest) {
-				highest, raised = value, true
+			if !found || value.after(highest) {
+				highest, found = value, true
 			}
 		}
-		if !raised {
+		if !found {
 			return isNew, failures, nil
 		}
-		swapped, err := store.SwapDedupeMark(ctx, tenant, workflowID, scope, kind, stored, had, highest.String())
+		next, rises := stored, !had || highest.after(mark)
+		if rises {
+			next.Value = highest.String()
+		}
+		if next.Moves, err = claimDedupeMoves(moves, by.String(), stored.Value, highest, rises); err != nil {
+			return nil, nil, err
+		}
+		swapped, err := store.SwapDedupeMark(ctx, tenant, workflowID, scope, kind, stored, had, next)
 		if err != nil {
 			return nil, nil, err
 		}

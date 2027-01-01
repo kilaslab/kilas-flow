@@ -708,6 +708,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks, days, months, hours or minutes lie between two runs, for an interval that cron has no words for. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
+| `000081_dedupe_claims` | Adds a column to `dedupe_keys` and one to `dedupe_marks`: which run let a value through Remove Duplicates, so that it gets the item back if it starts again. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

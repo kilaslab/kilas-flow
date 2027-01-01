@@ -155,6 +155,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   leaves it out and checks it again in the next run, and a Compare Datasets that failed
   no longer puts an error into *In A only*. A Limit that failed hands on one error item,
   and not one for each item that came.
+- Remove Duplicates with a history gives a run its own items back when it starts again
+  after a crash, and when you retry it after a failure. They were in the history as soon
+  as the step had let them through, so the run dropped them all and succeeded, and no
+  later run had them. What another run let through stays dropped, and so does what this
+  one let through before a Wait it went on from. History from before the update counts
+  for every run, as it did.
 - Remove Duplicates with a history: one item without a value no longer fails all the
   others when the step continues on error. The message counts items from 1.
 - Remove Duplicates, *Value is higher than any previous value*: IDs longer than 2^53,

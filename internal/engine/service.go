@@ -2172,7 +2172,7 @@ func (service *Service) Capacity() int {
 }
 
 func (service *Service) run(ctx context.Context, record execution.Record, document workflow.Document, admitted admission, resume resumeURLs, trace *traceWriter) (Result, error) {
-	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, &admitted, resume, trace)
+	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, &admitted, resume, trace, nil)
 }
 
 // compile turns a stored document into a plan under the catalogue the
@@ -2202,7 +2202,8 @@ func (service *Service) compile(record execution.Record, document workflow.Docum
 //
 // A top-level run's stack is just itself; a sub-workflow's carries every
 // workflow above it, which is what lets the next call refuse a cycle by name.
-func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, admitted *admission, resume resumeURLs, trace *traceWriter) (Result, error) {
+// Its claims are those of the run that called it, as the two start again together.
+func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, admitted *admission, resume resumeURLs, trace *traceWriter, claims *runClaims) (Result, error) {
 	ir, err := service.compile(record, document)
 	if err != nil {
 		return Result{}, err
@@ -2217,6 +2218,9 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 	}
 	request.Input, request.inputCounted = item, counted
 	request.TriggerNodeID = record.TriggerNodeID
+	if claims != nil {
+		request.Execution.claims = claims
+	}
 	return service.runner.Run(ctx, ir, request)
 }
 
@@ -2833,7 +2837,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 			defer cancel()
 			ctx = budget
 		}
-		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil)
+		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil, parent.claims)
 	})
 	// What the caller is handed counts as the output of the node that called.
 	defer result.memory.release()
