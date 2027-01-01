@@ -242,7 +242,7 @@ func (store *GORMWorkflowStore) RestoreVersion(ctx context.Context, tenant Tenan
 
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var model workflowModel
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		if err := ofProduction(tx).Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).
 			First(&model).Error; err != nil {
 			return mapNotFound(err, "workflow")
@@ -617,7 +617,8 @@ func deleteVersions(tx *gorm.DB, tenant TenantScope, workflowID string, ids []st
 }
 
 // unheldVersions narrows a query to those of the versions a prune may touch: not
-// the latest, not the published one, and none that a run or a webhook points at.
+// the latest, not the published one, not the one on staging, and none that a run or a
+// webhook points at.
 //
 // The runs are not merely a courtesy: executions.workflow_version_id is
 // declared ON DELETE RESTRICT, so a delete that touched one would fail the whole
@@ -636,6 +637,8 @@ func unheldVersions(tx *gorm.DB, tenant TenantScope, workflowID string, ids []st
 	return tx.Where("tenant_id = ? AND workflow_id = ? AND id IN ?", tenant.ID, workflowID, ids).
 		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS workflow WHERE workflow.id = %[2]s.workflow_id
 AND (workflow.latest_revision = %[2]s.revision OR workflow.active_version_id = %[2]s.id))`, table("workflows"), versions)).
+		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS staged WHERE staged.staging_of = %[2]s.workflow_id
+AND staged.staging_version_id = %[2]s.id AND staged.deleted_at IS NULL)`, table("workflows"), versions)).
 		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS run WHERE run.workflow_version_id = %[2]s.id)`, table("executions"), versions)).
 		Where(fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %[1]s AS binding WHERE binding.tenant_id = %[2]s.tenant_id
 AND binding.workflow_id = %[2]s.workflow_id AND binding.workflow_version_id = %[2]s.id)`, table("webhook_bindings"), versions))

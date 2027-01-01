@@ -2401,7 +2401,7 @@ func activeCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (
 	// another tenant simply does not exist here, so a call naming one is
 	// refused as "not found" rather than reaching across.
 	var parent workflowModel
-	if err := tx.Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
+	if err := ofProduction(tx).Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
 		return workflow.Version{}, mapNotFound(err, "active workflow")
 	}
 	if parent.ActiveVersionID == nil {
@@ -2420,7 +2420,7 @@ func activeCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (
 // in activeCallableVersion.
 func latestCallableVersion(tx *gorm.DB, tenant TenantScope, workflowID string) (workflow.Version, error) {
 	var parent workflowModel
-	if err := tx.Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&parent).Error; err != nil {
+	if err := ofProduction(tx).Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&parent).Error; err != nil {
 		return workflow.Version{}, mapNotFound(err, "workflow")
 	}
 	var versionModel workflowVersionModel

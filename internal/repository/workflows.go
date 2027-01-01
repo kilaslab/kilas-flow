@@ -272,6 +272,10 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 	if err := workflow.ValidateDraft(document); err != nil {
 		return workflow.StoredWorkflow{}, err
 	}
+	// Only Stage writes what staging runs.
+	if _, staging := workflow.ProductionID(document.ID); staging || document.Staging != nil {
+		return workflow.StoredWorkflow{}, fmt.Errorf("a draft cannot be saved over a staging revision")
+	}
 	if extras.setMetadata {
 		if err := workflow.ValidateMetadata(extras.metadata); err != nil {
 			return workflow.StoredWorkflow{}, err
@@ -435,7 +439,7 @@ func (store *GORMWorkflowStore) ListSummaries(ctx context.Context, tenant Tenant
 		limit = MaxWorkflowPageSize
 	}
 
-	query := store.db.WithContext(ctx).Model(&workflowModel{}).Where("tenant_id = ?", tenant.ID)
+	query := ofProduction(store.db.WithContext(ctx).Model(&workflowModel{})).Where("tenant_id = ?", tenant.ID)
 	for _, tag := range append([]string{filter.Tag}, filter.Tags...) {
 		key := workflow.TagKey(strings.TrimSpace(tag))
 		if key == "" {
@@ -672,7 +676,7 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 			return err
 		}
 		var model workflowModel
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		if err := ofProduction(tx).Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).
 			First(&model).Error; err != nil {
 			return mapNotFound(err, "workflow")
@@ -779,7 +783,7 @@ func refuseInactiveSubworkflows(tx *gorm.DB, tenant TenantScope, workflowID stri
 			NodeID: call.NodeID, NodeName: call.NodeName, Path: subworkflowCallPath(document, call.NodeID), WorkflowID: target,
 		}
 		var model workflowModel
-		if err := tx.Where("tenant_id = ? AND id = ?", tenant.ID, target).First(&model).Error; err != nil {
+		if err := ofProduction(tx).Where("tenant_id = ? AND id = ?", tenant.ID, target).First(&model).Error; err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return fmt.Errorf("look up the workflow node %q calls: %w", call.NodeName, err)
 			}
@@ -1015,6 +1019,10 @@ func (store *GORMWorkflowStore) Delete(ctx context.Context, tenant TenantScope, 
 		if err := deleteChatMemory(tx, tenant.ID, workflowID); err != nil {
 			return err
 		}
+		// Its staging side goes with it, by the same rules.
+		if err := deleteStaging(tx, tenant, workflowID); err != nil {
+			return err
+		}
 		// It must stop answering immediately, and stop hearing events just
 		// as immediately.
 		if err := removeWebhookBindings(tx, tenant.ID, workflowID); err != nil {
@@ -1032,7 +1040,7 @@ func (store *GORMWorkflowStore) Delete(ctx context.Context, tenant TenantScope, 
 
 func (store *GORMWorkflowStore) findWorkflow(ctx context.Context, tenant TenantScope, workflowID string) (workflowModel, error) {
 	var model workflowModel
-	if err := store.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&model).Error; err != nil {
+	if err := ofProduction(store.db.WithContext(ctx)).Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).First(&model).Error; err != nil {
 		return workflowModel{}, mapNotFound(err, "workflow")
 	}
 	return model, nil

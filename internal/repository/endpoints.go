@@ -38,12 +38,15 @@ var handleEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // mintEndpointHandle draws one candidate handle: lowercase base32, so it is
 // safe in a URL segment and reads unambiguously.
-func mintEndpointHandle() (string, error) {
-	raw := make([]byte, 8)
+func mintEndpointHandle() (string, error) { return mintHandle(endpointHandleLength) }
+
+func mintHandle(length int) (string, error) {
+	// Five bits a character, with a byte to spare.
+	raw := make([]byte, length*5/8+1)
 	if _, err := rand.Read(raw); err != nil {
 		return "", fmt.Errorf("mint endpoint handle: %w", err)
 	}
-	return strings.ToLower(handleEncoding.EncodeToString(raw))[:endpointHandleLength], nil
+	return strings.ToLower(handleEncoding.EncodeToString(raw))[:length], nil
 }
 
 // EndpointHandle returns the tenant's handle, creating it on first use.
@@ -86,7 +89,7 @@ func (store *GORMWorkflowStore) EndpointHandle(ctx context.Context, tenant Tenan
 // Like Resolve it is deliberately unscoped: the request carries no session,
 // and the handle is the only thing it names. The handle is unique, so it names
 // at most one tenant, and everything the router does after this is scoped by
-// the tenant it returns.
+// the tenant it returns. A staging handle (OnStaging) names its tenant too.
 func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, handle string) (string, error) {
 	if !storableRoute(handle) {
 		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
@@ -95,8 +98,12 @@ func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, han
 	if handle == "" {
 		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
 	}
+	column := "handle"
+	if strings.HasPrefix(handle, StagingHandlePrefix) {
+		column = "staging_handle"
+	}
 	var model endpointHandleModel
-	if err := store.db.WithContext(ctx).Where("handle = ?", handle).First(&model).Error; err != nil {
+	if err := store.db.WithContext(ctx).Where(column+" = ?", handle).First(&model).Error; err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", fmt.Errorf("resolve endpoint handle: %w: %w", ErrUnavailable, err)
 		}
@@ -105,17 +112,31 @@ func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, han
 	return model.TenantID, nil
 }
 
+// OnStaging says whether a handle is the address of a tenant's staging side.
+func OnStaging(handle string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(handle)), StagingHandlePrefix)
+}
+
 // Endpoints lists one tenant's API endpoint bindings.
 //
 // Bindings exist only for active workflows, so this is exactly the set of
 // endpoints that answer right now.
 func (store *GORMWorkflowStore) Endpoints(ctx context.Context, tenant TenantScope) ([]WebhookBinding, error) {
+	return store.endpoints(ctx, tenant, false)
+}
+
+// StagingEndpoints lists the endpoints that answer on the tenant's staging side.
+func (store *GORMWorkflowStore) StagingEndpoints(ctx context.Context, tenant TenantScope) ([]WebhookBinding, error) {
+	return store.endpoints(ctx, tenant, true)
+}
+
+func (store *GORMWorkflowStore) endpoints(ctx context.Context, tenant TenantScope, staging bool) ([]WebhookBinding, error) {
 	if err := tenant.validate(); err != nil {
 		return nil, err
 	}
 	var models []webhookBindingModel
 	if err := store.db.WithContext(ctx).
-		Where("tenant_id = ? AND api_key <> ''", tenant.ID).
+		Where("tenant_id = ? AND api_key <> '' AND staging = ?", tenant.ID, staging).
 		Order("api_pattern ASC, method ASC").Find(&models).Error; err != nil {
 		return nil, fmt.Errorf("list endpoints: %w: %w", ErrUnavailable, err)
 	}
