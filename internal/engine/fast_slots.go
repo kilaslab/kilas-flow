@@ -125,6 +125,9 @@ type fastWaiter struct {
 	out, service bool
 	// small and large are what was known of its workflow when it got into the line.
 	small, large bool
+	// late is set for one that has waited for as long as it asked and goes on to. Its
+	// turn comes before that of the small ones behind it.
+	late bool
 	// settled is closed when the request got a place or lost its turn.
 	settled chan struct{}
 	// given and lost say which. They are set under the lock, so a request that
@@ -298,7 +301,8 @@ func (slots *fastSlots) stays(tenant *fastTenant, waiter *fastWaiter, left time.
 		return false
 	default:
 	}
-	return !slots.hadLarge(waiter.workflow) && slices.Index(tenant.queue, waiter) < tenant.turns.within(left, time.Now())
+	waiter.late = !slots.hadLarge(waiter.workflow) && slices.Index(tenant.queue, waiter) < tenant.turns.within(left, time.Now())
+	return waiter.late
 }
 
 // hasRoom reports whether the line has room for one more. The caller holds the lock.
@@ -511,8 +515,11 @@ func (slots *fastSlots) found(tenant string) {
 // lookLater has the places handed out again once one may begin beside the others: nobody
 // gives one back then. The caller holds the lock.
 func (slots *fastSlots) lookLater() {
+	if slots.strict() {
+		return
+	}
 	wait := besideAfter - time.Since(slots.gave)
-	if slots.looks || wait <= 0 || slots.strict() || slots.beside != "" || slots.free != 0 || len(slots.turns) == 0 && len(slots.returning) == 0 {
+	if slots.looks || wait <= 0 || slots.beside != "" || slots.free != 0 || len(slots.turns) == 0 && len(slots.returning) == 0 {
 		return
 	}
 	slots.looks = true
@@ -775,7 +782,7 @@ func (slots *fastSlots) handOut() {
 			continue
 		}
 		place := slices.IndexFunc(next.queue, func(waiter *fastWaiter) bool {
-			return slots.small(waiter.workflow) && slots.mayBegin(next, waiter.workflow)
+			return (waiter.late || slots.small(waiter.workflow)) && slots.mayBegin(next, waiter.workflow)
 		})
 		if place < 0 {
 			place = slices.IndexFunc(next.queue, func(waiter *fastWaiter) bool { return slots.mayBegin(next, waiter.workflow) })
@@ -875,7 +882,8 @@ func (tenant *fastTenant) mayRun() bool { return tenant.running < tenant.limit }
 // another that is not. It reports false if there is none.
 func (slots *fastSlots) dropFor(tenant *fastTenant, waiter *fastWaiter) bool {
 	line := func(state *fastTenant) int { return len(state.queue) }
-	if slots.waiting < max(slots.maxWaiting, slots.maxLine) {
+	largeOnly := slots.waiting < max(slots.maxWaiting, slots.maxLine)
+	if largeOnly {
 		line = func(state *fastTenant) int { return state.large }
 	}
 	longest := tenant
@@ -885,7 +893,7 @@ func (slots *fastSlots) dropFor(tenant *fastTenant, waiter *fastWaiter) bool {
 		}
 	}
 	last := len(longest.queue) - 1
-	for longest.unknown > 0 && longest.queue[last].small {
+	for longest.unknown > 0 && (longest.queue[last].small || largeOnly && longest.large > 0 && !longest.queue[last].large) {
 		last--
 	}
 	if last < 0 || longest == tenant && (longest.unknown == 0 || !waiter.small) {
