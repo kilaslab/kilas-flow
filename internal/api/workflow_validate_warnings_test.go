@@ -59,6 +59,8 @@ func TestADryRunWarnsOfWhatTheEditorWouldShow(t *testing.T) {
 		"a disabled node":        {func(call *workflow.Node) { call.Disabled, call.Parameters["url"] = true, "{{ $json.url }}" }, "", ""},
 		"another product's name": {set("jsonBody", "{}"), "/parameters/jsonBody", `has no parameter "jsonBody", but it has "body"`},
 		"a name of nobody":       {set("colour", "red"), "/parameters/colour", `has no parameter "colour": what it doesn't know, it ignores`},
+		"a choice of nobody":     {set("authentication", "httpHeaderAuth"), "/parameters/authentication", "which is none of its choices: none, genericCredentialType"},
+		"a choice by expression": {set("authentication", map[string]any{"mode": "expression", "value": "{{ 'none' }}"}), "", ""},
 		"options nobody chose":   {set("options", map[string]any{}), "", ""},
 		"what an old document holds": {func(call *workflow.Node) {
 			call.Type, call.Parameters = "kilasflow.embeddings", map[string]any{"mode": "cluster", "model": "m"}

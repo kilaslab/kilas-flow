@@ -77,7 +77,29 @@ var readThoughNotOffered = map[string][]string{
 	nodes.GoogleDriveNodeType:   {"changeFileContent", "inputDataFieldName", "newUpdatedFileName", "permissionsUi", "query"},
 }
 
-// unknownParameterWarnings names the parameters a node doesn't have. They are
+// choicesOf is what a parameter can be set to, or nil when it takes more than a
+// fixed list. A node may declare one key several times, each with the choices of
+// another operation.
+func choicesOf(key string, known []property.PropertyDefinition) []string {
+	var offered []string
+	for _, declared := range known {
+		if declared.Key != key {
+			continue
+		}
+		if declared.Kind != property.KindOptions || len(declared.Options) == 0 || declared.LoadOptions != nil {
+			return nil
+		}
+		for _, option := range declared.Options {
+			if !slices.Contains(offered, option.Value) {
+				offered = append(offered, option.Value)
+			}
+		}
+	}
+	return offered
+}
+
+// unknownParameterWarnings names the parameters a node doesn't have, and the
+// choices it doesn't offer. They are
 // kept and do nothing, and whoever wrote them from memory, or from another
 // product's documentation, sees a run that succeeds without them.
 func unknownParameterWarnings(document workflow.Document, catalog workflow.Catalog) []ValidationWarning {
@@ -107,10 +129,24 @@ func unknownParameterWarnings(document workflow.Document, catalog workflow.Catal
 				warnings = append(warnings, ValidationWarning{NodeID: candidate.ID, Field: parameterPointer(index, here), Reason: reason})
 			}
 		}
+		choices := func(values map[string]any, known []property.PropertyDefinition, path []any) {
+			for _, key := range slices.Sorted(maps.Keys(values)) {
+				chosen, _ := values[key].(string)
+				offered := choicesOf(key, known)
+				if chosen == "" || offered == nil || slices.Contains(offered, chosen) {
+					continue
+				}
+				here := append(slices.Clone(path), key)
+				warnings = append(warnings, ValidationWarning{NodeID: candidate.ID, Field: parameterPointer(index, here), Reason: fmt.Sprintf(
+					"node %q has %q set to %q, which is none of its choices: %s", candidate.Name, expression.PathString(here), chosen, strings.Join(offered, ", "))})
+			}
+		}
 		check(candidate.Parameters, definition.Parameters, nil, "parameter")
+		choices(candidate.Parameters, definition.Parameters, nil)
 		for _, declared := range definition.Parameters {
 			if options, set := candidate.Parameters[declared.Key].(map[string]any); set && declared.Kind == property.KindCollection && !expression.IsExpression(options) {
 				check(options, declared.Fields, []any{declared.Key}, "option")
+				choices(options, declared.Fields, []any{declared.Key})
 			}
 		}
 	}
