@@ -50,6 +50,7 @@ type EndpointStatsListResource struct {
 }
 
 type endpointStatsInput struct {
+	environmentInput
 	Window string `query:"window" enum:"1h,24h,7d" default:"24h" doc:"How far back to count"`
 }
 
@@ -87,6 +88,7 @@ type EndpointRequestGapResource struct {
 }
 
 type endpointRequestsInput struct {
+	environmentInput
 	Method  string `query:"method" maxLength:"16" doc:"Only this request method"`
 	Pattern string `query:"pattern" maxLength:"255" doc:"Only this route, as its pattern: /v1/users/:id"`
 	Outcome string `query:"outcome" enum:"success,clientError,serverError" doc:"Only requests answered below 400, with a 4xx, or with a 5xx"`
@@ -129,14 +131,15 @@ func (handler *Endpoints) Stats(ctx context.Context, input *endpointStatsInput) 
 	if !ok {
 		return nil, huma.Error422UnprocessableEntity("window must be 1h, 24h or 7d")
 	}
-	summary, err := handler.requests.EndpointRequestStats(ctx, handler.tenants.Resolve(ctx), time.Now().Add(-length))
+	summary, err := handler.requests.EndpointRequestStats(ctx, handler.tenants.Resolve(ctx), time.Now().Add(-length), input.staging())
 	if err != nil {
 		return nil, serverProblem(ctx, "could not read the endpoint request stats", err)
 	}
 	body := EndpointStatsListResource{Window: window, Since: summary.Since, Sampled: summary.Sampled, Missing: summary.Missing, Items: make([]EndpointStatsResource, 0, len(summary.Items))}
 	for _, item := range summary.Items {
+		workflowID, _ := sideOf(item.WorkflowID)
 		body.Items = append(body.Items, EndpointStatsResource{
-			Method: item.Method, Pattern: item.Pattern, WorkflowID: item.WorkflowID, NodeID: item.NodeID,
+			Method: item.Method, Pattern: item.Pattern, WorkflowID: workflowID, NodeID: item.NodeID,
 			Requests: item.Requests, ClientErrors: item.ClientErrors, ServerErrors: item.ServerErrors,
 			P50Ms: item.P50MS, P95Ms: item.P95MS, LastAt: item.LastAt,
 		})
@@ -159,7 +162,7 @@ func (handler *Endpoints) Requests(ctx context.Context, input *endpointRequestsI
 	}
 	tenant := handler.tenants.Resolve(ctx)
 	rows, err := handler.requests.EndpointRequests(ctx, tenant, repository.EndpointRequestFilter{
-		Method: input.Method, Pattern: input.Pattern, Outcome: repository.EndpointRequestOutcome(input.Outcome),
+		Staging: input.staging(), Method: input.Method, Pattern: input.Pattern, Outcome: repository.EndpointRequestOutcome(input.Outcome),
 		Before: before, Limit: limit + 1,
 	})
 	if err != nil {
@@ -169,9 +172,10 @@ func (handler *Endpoints) Requests(ctx context.Context, input *endpointRequestsI
 	rows = rows[:min(len(rows), limit)]
 	body := EndpointRequestListResource{Items: make([]EndpointRequestResource, 0, len(rows))}
 	for _, row := range rows {
+		workflowID, _ := sideOf(row.WorkflowID)
 		body.Items = append(body.Items, EndpointRequestResource{
 			ID: row.ID, At: row.At, Method: row.Method, Pattern: row.Pattern, Status: row.Status, DurationMs: row.DurationMS,
-			KeyPrefix: row.KeyPrefix, ExecutionID: row.ExecutionID, WorkflowID: row.WorkflowID,
+			KeyPrefix: row.KeyPrefix, ExecutionID: row.ExecutionID, WorkflowID: workflowID,
 			WorkflowVersionID: row.WorkflowVersionID, NodeID: row.NodeID,
 		})
 	}

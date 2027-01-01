@@ -101,6 +101,9 @@ const (
 
 // EndpointRequestFilter selects requests to list, newest first.
 type EndpointRequestFilter struct {
+	// Staging lists the requests staging endpoints answered, in place of the
+	// ones to production.
+	Staging bool
 	Method  string
 	Pattern string
 	Outcome EndpointRequestOutcome
@@ -118,11 +121,20 @@ const (
 	EndpointRequestSampleMax = 20000
 )
 
+// requestsOf narrows the log to one side. The row of a request names the
+// workflow side that answered it.
+func requestsOf(staging bool) string {
+	if staging {
+		return runsOnStaging
+	}
+	return runsInProduction
+}
+
 // EndpointRequestRepository is the endpoint request log.
 type EndpointRequestRepository interface {
 	// RecordEndpointRequests writes all the requests or none, and may number them.
 	RecordEndpointRequests(ctx context.Context, requests []EndpointRequest) error
-	EndpointRequestStats(ctx context.Context, tenant TenantScope, since time.Time) (EndpointRequestSummary, error)
+	EndpointRequestStats(ctx context.Context, tenant TenantScope, since time.Time, staging bool) (EndpointRequestSummary, error)
 	EndpointRequests(ctx context.Context, tenant TenantScope, filter EndpointRequestFilter) ([]EndpointRequest, error)
 	EndpointRequestGaps(ctx context.Context, tenant TenantScope, span EndpointRequestSpan) ([]EndpointRequestGap, error)
 	PruneEndpointRequests(ctx context.Context, before time.Time, batch int) (int64, error)
@@ -365,13 +377,13 @@ type endpointRequestCount struct {
 //
 // A route is its method and pattern. When a route moved to another workflow
 // inside the window, the row names the workflow that answered it last.
-func (store *GORMEndpointRequestStore) EndpointRequestStats(ctx context.Context, tenant TenantScope, since time.Time) (EndpointRequestSummary, error) {
+func (store *GORMEndpointRequestStore) EndpointRequestStats(ctx context.Context, tenant TenantScope, since time.Time, staging bool) (EndpointRequestSummary, error) {
 	since = since.UTC()
 	summary := EndpointRequestSummary{Since: since, Items: []EndpointRequestStats{}}
 	if err := tenant.validate(); err != nil {
 		return summary, err
 	}
-	tenantID := tenant.ID
+	tenantID, side := tenant.ID, requestsOf(staging)
 
 	err := store.db.WithContext(ctx).Model(&endpointRequestGapModel{}).Select("COALESCE(SUM(requests), 0)").
 		Where("tenant_id = ? AND minute >= ?", tenantID, since.Truncate(time.Minute)).Scan(&summary.Missing).Error
@@ -384,7 +396,7 @@ func (store *GORMEndpointRequestStore) EndpointRequestStats(ctx context.Context,
 		Select("method, pattern, COUNT(*) AS requests, "+
 			"SUM(CASE WHEN status >= 400 AND status < 500 THEN 1 ELSE 0 END) AS client_errors, "+
 			"SUM(CASE WHEN status >= 500 THEN 1 ELSE 0 END) AS server_errors").
-		Where("tenant_id = ? AND requested_at >= ?", tenantID, since).
+		Where("tenant_id = ? AND requested_at >= ?", tenantID, since).Where(side).
 		Group("method, pattern").
 		Scan(&counts).Error
 	if err != nil {
@@ -399,7 +411,7 @@ func (store *GORMEndpointRequestStore) EndpointRequestStats(ctx context.Context,
 	var newest []endpointRequestModel
 	err = store.db.WithContext(ctx).
 		Select("id, method, pattern, workflow_id, node_id, duration_ms, requested_at").
-		Where("tenant_id = ? AND requested_at >= ?", tenantID, since).
+		Where("tenant_id = ? AND requested_at >= ?", tenantID, since).Where(side).
 		Order("id DESC").Limit(EndpointRequestSampleMax + 1).
 		Find(&newest).Error
 	if err != nil {
@@ -434,7 +446,7 @@ func (store *GORMEndpointRequestStore) EndpointRequestStats(ctx context.Context,
 			var row endpointRequestModel
 			err := store.db.WithContext(ctx).
 				Select("workflow_id, node_id, requested_at, duration_ms").
-				Where("tenant_id = ? AND method = ? AND pattern = ? AND requested_at >= ?", tenantID, count.Method, count.Pattern, since).
+				Where("tenant_id = ? AND method = ? AND pattern = ? AND requested_at >= ?", tenantID, count.Method, count.Pattern, since).Where(side).
 				Order("id DESC").Limit(1).Take(&row).Error
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return summary, fmt.Errorf("read endpoint request: %w", err)
@@ -481,7 +493,7 @@ func (store *GORMEndpointRequestStore) EndpointRequests(ctx context.Context, ten
 	if limit <= 0 || limit > EndpointRequestPageMax+1 {
 		limit = EndpointRequestPageMax
 	}
-	query := store.db.WithContext(ctx).Where("tenant_id = ?", tenant.ID)
+	query := store.db.WithContext(ctx).Where("tenant_id = ?", tenant.ID).Where(requestsOf(filter.Staging))
 	if filter.Method != "" {
 		query = query.Where("method = ?", filter.Method)
 	}

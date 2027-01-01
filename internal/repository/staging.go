@@ -31,6 +31,12 @@ const (
 	runsOnStaging    = "workflow_id LIKE '%~staging'"
 )
 
+// The two sides of a workflow, as the API names them.
+const (
+	EnvironmentProduction = "production"
+	EnvironmentStaging    = "staging"
+)
+
 // StagingState is what a workflow has on staging.
 type StagingState struct {
 	// Active says whether its staging endpoints answer.
@@ -63,9 +69,6 @@ type StagingRepository interface {
 	EndpointPart(document workflow.Document, catalog workflow.Catalog) (workflow.Document, error)
 	// PreviousPublished is the revision going back goes back to, if there is one.
 	PreviousPublished(ctx context.Context, tenant TenantScope, workflowID string) (*workflow.VersionSummary, error)
-	// StagingHandle is the address the tenant's staging endpoints are served
-	// under, minted on first use.
-	StagingHandle(ctx context.Context, tenant TenantScope) (string, error)
 }
 
 var _ StagingRepository = (*GORMWorkflowStore)(nil)

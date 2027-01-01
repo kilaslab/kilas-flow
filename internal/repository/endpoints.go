@@ -29,6 +29,8 @@ type EndpointRepository interface {
 	// StagingEndpoints lists the ones that answer under the tenant's staging
 	// handle, which Endpoints leaves out.
 	StagingEndpoints(ctx context.Context, tenant TenantScope) ([]WebhookBinding, error)
+	// StagingHandle is the handle they answer under, minted on first use.
+	StagingHandle(ctx context.Context, tenant TenantScope) (string, error)
 }
 
 var _ EndpointRepository = (*GORMWorkflowStore)(nil)

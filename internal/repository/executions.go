@@ -112,9 +112,13 @@ type nodeRunKey struct {
 // ExecutionFilter narrows an execution history listing. The zero value lists
 // the newest executions across every workflow in the tenant.
 type ExecutionFilter struct {
+	// WorkflowID lists the runs of one workflow, on both its sides.
 	WorkflowID string
-	Statuses   []execution.Status
-	Trigger    execution.Trigger
+	// Environment keeps the runs of one side: EnvironmentProduction or
+	// EnvironmentStaging. Empty keeps both.
+	Environment string
+	Statuses    []execution.Status
+	Trigger     execution.Trigger
 	// StartedAfter and StartedBefore bound the listing by when a run started:
 	// at or after the first, strictly before the second. A zero time leaves
 	// that side open.
@@ -349,6 +353,10 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	}
 	if workflowID == "" {
 		return execution.Record{}, fmt.Errorf("workflow ID is required")
+	}
+	if _, staging := workflow.ProductionID(workflowID); staging && run.retryOfExecution == "" {
+		// Staging answers requests and nothing else starts it.
+		return execution.Record{}, fmt.Errorf("%w: workflow", ErrNotFound)
 	}
 	if catalog == nil {
 		return execution.Record{}, fmt.Errorf("workflow catalog is required for manual run")
@@ -773,7 +781,16 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 
 	query := store.db.WithContext(ctx).Model(&executionModel{}).Where("tenant_id = ?", tenant.ID)
 	if filter.WorkflowID != "" {
-		query = query.Where("workflow_id = ?", filter.WorkflowID)
+		switch filter.Environment {
+		case EnvironmentProduction:
+			query = query.Where("workflow_id = ?", filter.WorkflowID)
+		case EnvironmentStaging:
+			query = query.Where("workflow_id = ?", workflow.StagingID(filter.WorkflowID))
+		default:
+			query = query.Where("workflow_id IN ?", []string{filter.WorkflowID, workflow.StagingID(filter.WorkflowID)})
+		}
+	} else if filter.Environment != "" {
+		query = query.Where(requestsOf(filter.Environment == EnvironmentStaging))
 	}
 	if len(filter.Statuses) > 0 {
 		statuses := make([]string, 0, len(filter.Statuses))

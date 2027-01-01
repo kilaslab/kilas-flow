@@ -27,9 +27,9 @@ import (
 // Store is the workflow store: *repository.GORMWorkflowStore.
 type Store interface {
 	repository.StagingRepository
+	repository.EndpointRepository
 	Get(ctx context.Context, tenant repository.TenantScope, workflowID string) (workflow.StoredWorkflow, error)
 	GetVersionByID(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (workflow.Version, error)
-	StagingEndpoints(ctx context.Context, tenant repository.TenantScope) ([]repository.WebhookBinding, error)
 }
 
 // Credentials reads a credential's name and type, never its secret.
