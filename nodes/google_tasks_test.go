@@ -224,7 +224,8 @@ func TestGoogleTasksGetManyPagesUpToTheLimit(t *testing.T) {
 	}
 }
 
-// A limit of nothing read as the default gave fifty results, or twenty tasks.
+// A limit that an expression works out to nothing gave fifty results, or twenty
+// tasks. Typed into a saved node it still is the default.
 func TestAGoogleGetManyRefusesALimitThatIsNone(t *testing.T) {
 	gmail := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{"resultSizeEstimate":0}`})
 	lists := map[string]func(parameters map[string]any) error{
@@ -247,13 +248,15 @@ func TestAGoogleGetManyRefusesALimitThatIsNone(t *testing.T) {
 			return err
 		},
 	}
+	worked := func(text string) any { return map[string]any{"mode": "expression", "value": "{{ " + text + " }}"} }
 	for name, list := range lists {
 		for _, test := range []struct {
 			limit, returnAll any
 			refused          bool
 		}{
-			{0.0, nil, true}, {-1.0, nil, true}, {"many", nil, true}, {0.0, true, false},
-			{nil, nil, false}, {"", nil, false}, {"5", nil, false}, {5.0, nil, false},
+			{worked("0"), nil, true}, {worked("-1"), nil, true}, {worked("'many'"), nil, true}, {worked("0"), true, false},
+			{worked("null"), nil, false}, {worked("5"), nil, false}, {worked("'5'"), nil, false}, {worked("$json.none"), nil, false},
+			{0.0, nil, false}, {-1.0, nil, false}, {nil, nil, false}, {"", nil, false}, {5.0, nil, false},
 		} {
 			err := list(map[string]any{"operation": "getAll", "limit": test.limit, "returnAll": test.returnAll})
 			if refused := err != nil && strings.Contains(err.Error(), "Limit must be"); refused != test.refused || (err != nil) != refused {

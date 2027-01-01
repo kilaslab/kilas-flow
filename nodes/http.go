@@ -1225,6 +1225,8 @@ func numberIn(value any) (float64, bool) {
 		return typed, true
 	case int:
 		return float64(typed), true
+	case int64:
+		return float64(typed), true
 	case json.Number:
 		parsed, err := typed.Float64()
 		if err != nil {

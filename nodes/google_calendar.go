@@ -378,7 +378,7 @@ func (executor *GoogleCalendarExecutor) Execute(ctx context.Context, ir workflow
 			return nil, err
 		}
 	}
-	return workspaceItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
+	return workspaceItems(ctx, withoutALimitOfNothing(ir), input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		run := &calendarRun{executor: executor, ctx: ctx, request: request, ir: resolved, item: item}
 		produced, err := run.execute()
 		if err != nil {

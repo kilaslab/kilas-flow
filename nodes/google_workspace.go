@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -258,8 +259,8 @@ func parseGoogleTime(raw any, location *time.Location) (time.Time, bool, error) 
 }
 
 // googleLimit is how many results a Get many returns at most: Limit, or fallback
-// when it is empty. A limit that is no number, or none at all, is refused: read
-// as the default, a limit of 0 gave fifty results.
+// when it is empty. An expression that gives no number, or less than 1, is
+// refused: read as the default, a limit of 0 gave fifty results.
 func googleLimit(ir workflow.IRNode, fallback int) (int, error) {
 	raw := ir.Parameters["limit"]
 	if strings.TrimSpace(textValue(raw, "")) == "" {
@@ -271,6 +272,17 @@ func googleLimit(ir workflow.IRNode, fallback int) (int, error) {
 			ir.Name, truncateUTF8(textValue(raw, ""), 40))
 	}
 	return int(min(limit, 1e9)), nil
+}
+
+// withoutALimitOfNothing leaves out a Limit below 1 that is typed into the node.
+// It has always given the default, and a saved workflow keeps what it gives; one
+// that an expression works out is for googleLimit to refuse.
+func withoutALimitOfNothing(ir workflow.IRNode) workflow.IRNode {
+	if limit, isNumber := numberIn(ir.Parameters["limit"]); isNumber && limit < 1 {
+		ir.Parameters = maps.Clone(ir.Parameters)
+		delete(ir.Parameters, "limit")
+	}
+	return ir
 }
 
 // boolParameter reads a boolean an export may store as text ("yes", "true").

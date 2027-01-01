@@ -192,7 +192,7 @@ func (executor *GoogleTasksExecutor) Execute(ctx context.Context, ir workflow.IR
 			return nil, err
 		}
 	}
-	return workspaceItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
+	return workspaceItems(ctx, withoutALimitOfNothing(ir), input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		run := &tasksRun{executor: executor, ctx: ctx, request: request, ir: resolved}
 		produced, err := run.execute()
 		if err != nil {

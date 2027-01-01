@@ -162,6 +162,7 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if gmailIsSendAndWait(ir.Parameters) {
 		return executor.sendAndWait(ctx, ir, input, request)
 	}
+	ir = withoutALimitOfNothing(ir)
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
