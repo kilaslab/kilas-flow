@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -60,6 +59,10 @@ type StagingRepository interface {
 	// StopStaging takes the workflow off staging. Its choices are kept for the
 	// next time.
 	StopStaging(ctx context.Context, tenant TenantScope, workflowID string) (StagingState, error)
+	// EndpointPart is the part of a document that runs on staging.
+	EndpointPart(document workflow.Document, catalog workflow.Catalog) (workflow.Document, error)
+	// PreviousPublished is the revision going back goes back to, if there is one.
+	PreviousPublished(ctx context.Context, tenant TenantScope, workflowID string) (*workflow.VersionSummary, error)
 	// StagingHandle is the address the tenant's staging endpoints are served
 	// under, minted on first use.
 	StagingHandle(ctx context.Context, tenant TenantScope) (string, error)
@@ -70,6 +73,13 @@ var _ StagingRepository = (*GORMWorkflowStore)(nil)
 // ErrNothingToStage refuses a workflow without an API endpoint. Staging serves
 // endpoints, and every other trigger runs in production alone.
 var ErrNothingToStage = errors.New("the workflow has no API Endpoint node that is switched on")
+
+// workflowIDSize is the size of the columns that hold a workflow's id.
+const workflowIDSize = 64
+
+// ErrStagingIDTooLong refuses a workflow that was given an id so long that the
+// one of its staging side would not fit.
+var ErrStagingIDTooLong = errors.New("this workflow's id is too long for a staging side: duplicate the workflow and use the copy")
 
 // Staging reads what a workflow has on staging.
 func (store *GORMWorkflowStore) Staging(ctx context.Context, tenant TenantScope, workflowID string) (StagingState, error) {
@@ -162,6 +172,9 @@ func (store *GORMWorkflowStore) Stage(ctx context.Context, tenant TenantScope, r
 			return err
 		}
 		if !found {
+			if len(workflow.StagingID(model.ID)) > workflowIDSize {
+				return ErrStagingIDTooLong
+			}
 			side = workflowModel{ID: workflow.StagingID(model.ID), TenantID: tenant.ID, Name: model.Name, StagingOf: &model.ID}
 			if err := tx.Create(&side).Error; err != nil {
 				return fmt.Errorf("create the staging side: %w", err)
@@ -204,29 +217,47 @@ func (store *GORMWorkflowStore) Stage(ctx context.Context, tenant TenantScope, r
 // staged is the document staging runs of a revision, and the endpoints it
 // answers.
 func (store *GORMWorkflowStore) staged(version workflow.Version, scope workflow.StagingScope, catalog workflow.Catalog) (workflow.Document, []WebhookTrigger, error) {
-	var starts []string
-	for _, trigger := range store.webhooks(version.Document) {
-		if trigger.Endpoint != nil {
-			starts = append(starts, trigger.NodeID)
-		}
-	}
-	if len(starts) == 0 {
-		return workflow.Document{}, nil, ErrNothingToStage
+	part, err := store.EndpointPart(version.Document, catalog)
+	if err != nil {
+		return workflow.Document{}, nil, err
 	}
 	scope.VersionID, scope.Revision = version.ID, version.Revision
-	staged, err := version.Document.ForStaging(scope, workflow.RunsFrom(version.Document, catalog, starts...))
+	staged, err := part.ForStaging(scope)
 	if err != nil {
 		return workflow.Document{}, nil, err
 	}
 	// Read from what runs, whose endpoints check callers with staging's own
 	// credentials. Every other trigger is switched off in it.
+	return staged, store.endpointTriggers(staged), nil
+}
+
+// EndpointPart is the part of a document that its API endpoints run, with every
+// other node switched off. What another trigger starts runs in production alone,
+// or the same schedule would do its work twice. ErrNothingToStage is a document
+// without an endpoint.
+func (store *GORMWorkflowStore) EndpointPart(document workflow.Document, catalog workflow.Catalog) (workflow.Document, error) {
+	if store.webhooks == nil {
+		return workflow.Document{}, fmt.Errorf("the endpoints of a workflow cannot be read")
+	}
+	endpoints := store.endpointTriggers(document)
+	if len(endpoints) == 0 {
+		return workflow.Document{}, ErrNothingToStage
+	}
+	starts := make([]string, 0, len(endpoints))
+	for _, endpoint := range endpoints {
+		starts = append(starts, endpoint.NodeID)
+	}
+	return document.OnlyRunning(workflow.RunsFrom(document, catalog, starts...)), nil
+}
+
+func (store *GORMWorkflowStore) endpointTriggers(document workflow.Document) []WebhookTrigger {
 	var endpoints []WebhookTrigger
-	for _, trigger := range store.webhooks(staged) {
+	for _, trigger := range store.webhooks(document) {
 		if trigger.Endpoint != nil {
 			endpoints = append(endpoints, trigger)
 		}
 	}
-	return staged, endpoints, nil
+	return endpoints
 }
 
 // stagedCalls reads the workflows a staging revision calls, by what stands in
@@ -355,35 +386,60 @@ func (store *GORMWorkflowStore) StagingHandle(ctx context.Context, tenant Tenant
 	return "", fmt.Errorf("record staging handle: no unique handle after several attempts")
 }
 
-// PreviousPublished is the revision production ran before the one it runs now:
-// what going back goes back to. ok is false when there is none, or when history
-// no longer has it.
-func (store *GORMWorkflowStore) PreviousPublished(ctx context.Context, tenant TenantScope, workflowID string) (version workflow.VersionSummary, publishedAt time.Time, ok bool, err error) {
+// PreviousPublished is the revision to go back to from the one production runs:
+// the last that was published before this one first was, and that history still
+// has. It is nil when there is none.
+//
+// "Before it first was" and not simply "before it", so that going back twice goes
+// back two revisions and does not return to the one that was left.
+func (store *GORMWorkflowStore) PreviousPublished(ctx context.Context, tenant TenantScope, workflowID string) (*workflow.VersionSummary, error) {
 	if err := tenant.validate(); err != nil {
-		return workflow.VersionSummary{}, time.Time{}, false, err
+		return nil, err
 	}
 	model, err := store.findWorkflow(ctx, tenant, workflowID)
-	if err != nil || model.ActiveVersionID == nil {
-		return workflow.VersionSummary{}, time.Time{}, false, err
+	if err != nil {
+		return nil, err
+	}
+	if !model.Active || model.ActiveVersionID == nil {
+		return nil, nil
 	}
 	db := store.db.WithContext(ctx)
-	var event []workflowPublishEventModel
-	if err := db.Where("tenant_id = ? AND workflow_id = ? AND action = ? AND version_id <> ?",
-		tenant.ID, workflowID, string(workflow.PublishActionPublished), *model.ActiveVersionID).
-		Order("created_at DESC, id DESC").Limit(1).Find(&event).Error; err != nil {
-		return workflow.VersionSummary{}, time.Time{}, false, fmt.Errorf("read the publish history: %w", err)
+	published := func() *gorm.DB {
+		return db.Model(&workflowPublishEventModel{}).Where("tenant_id = ? AND workflow_id = ? AND action = ?",
+			tenant.ID, workflowID, string(workflow.PublishActionPublished))
 	}
-	if len(event) == 0 {
-		return workflow.VersionSummary{}, time.Time{}, false, nil
+	var first []workflowPublishEventModel
+	if err := published().Where("version_id = ?", *model.ActiveVersionID).
+		Order("created_at ASC, id ASC").Limit(1).Find(&first).Error; err != nil {
+		return nil, fmt.Errorf("read the publish history: %w", err)
+	}
+	if len(first) == 0 {
+		return nil, nil
+	}
+	var before []string
+	if err := published().Where("version_id <> ? AND created_at < ?", *model.ActiveVersionID, first[0].CreatedAt).
+		Order("created_at DESC, id DESC").Limit(previousPublishedReach).Pluck("version_id", &before).Error; err != nil {
+		return nil, fmt.Errorf("read the publish history: %w", err)
+	}
+	if len(before) == 0 {
+		return nil, nil
 	}
 	var found []workflowVersionModel
 	if err := db.Omit("definition", "diagnostics").
-		Where("tenant_id = ? AND workflow_id = ? AND id = ?", tenant.ID, workflowID, event[0].VersionID).
-		Limit(1).Find(&found).Error; err != nil {
-		return workflow.VersionSummary{}, time.Time{}, false, fmt.Errorf("read the revision published before: %w", err)
+		Where("tenant_id = ? AND workflow_id = ? AND id IN ?", tenant.ID, workflowID, before).Find(&found).Error; err != nil {
+		return nil, fmt.Errorf("read the revision published before: %w", err)
 	}
-	if len(found) == 0 {
-		return workflow.VersionSummary{}, time.Time{}, false, nil
+	for _, id := range before {
+		for _, version := range found {
+			if version.ID == id {
+				summary := versionSummary(version, model.LatestRevision, *model.ActiveVersionID)
+				return &summary, nil
+			}
+		}
 	}
-	return versionSummary(found[0], model.LatestRevision, *model.ActiveVersionID), event[0].CreatedAt, true, nil
+	return nil, nil
 }
+
+// previousPublishedReach is how many publishes back a revision is looked for that
+// history still has.
+const previousPublishedReach = 50

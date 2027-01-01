@@ -198,44 +198,52 @@ type StagingScopeError struct {
 
 func (err *StagingScopeError) Error() string { return err.Field + ": " + err.Detail }
 
-// ForStaging is the document staging runs: this one, with only the nodes in runs
-// switched on, and with the credentials scope puts in place of the ones they
-// attach.
+// OnlyRunning is the document with every node switched off that is not in runs.
+func (document Document) OnlyRunning(runs map[string]struct{}) Document {
+	nodes := slices.Clone(document.Nodes)
+	for index := range nodes {
+		if _, found := runs[nodes[index].ID]; !found {
+			nodes[index].Disabled = true
+		}
+	}
+	document.Nodes = nodes
+	return document
+}
+
+// ForStaging is the document as staging runs it: with the credentials scope puts
+// in place of the ones its nodes attach.
 //
-// runs is what the workflow's API endpoints lead to (RunsFrom). Anything else
-// belongs to another trigger, which runs in production alone, or the same
-// schedule would do its work twice.
-//
-// The credentials are replaced here and not only when a run asks for one,
-// because the request to an endpoint is checked with its credential before there
-// is a run.
+// They are replaced here and not only when a run asks for one, because the
+// request to an endpoint is checked with its credential before there is a run.
+// What a node that is switched off attaches is taken off it where nothing stands
+// in for it.
 //
 // The workflow that is told of failures is left out: it would tell people about
 // a test.
-func (document Document) ForStaging(scope StagingScope, runs map[string]struct{}) (Document, error) {
-	nodes := make([]Node, len(document.Nodes))
-	for index, node := range document.Nodes {
-		if _, found := runs[node.ID]; !found {
-			node.Disabled = true
+func (document Document) ForStaging(scope StagingScope) (Document, error) {
+	nodes := slices.Clone(document.Nodes)
+	for index, node := range nodes {
+		if len(node.Credentials) == 0 {
+			continue
 		}
-		if len(node.Credentials) > 0 {
-			attached := make(map[string]string, len(node.Credentials))
-			for credentialType, id := range node.Credentials {
-				target, err := scope.Credential(strings.TrimSpace(id))
-				if err != nil && !node.Disabled {
-					return Document{}, err
-				}
-				if err == nil {
-					attached[credentialType] = target
-				}
+		attached := make(map[string]string, len(node.Credentials))
+		for credentialType, id := range node.Credentials {
+			if id = strings.TrimSpace(id); id == "" {
+				continue
 			}
-			node.Credentials = attached
+			target, err := scope.Credential(id)
+			if err != nil {
+				if node.Disabled {
+					continue
+				}
+				return Document{}, err
+			}
+			attached[credentialType] = target
 		}
-		nodes[index] = node
+		nodes[index].Credentials = attached
 	}
 	document.Nodes = nodes
-	settings := make(map[string]any, len(document.Settings))
-	maps.Copy(settings, document.Settings)
+	settings := maps.Clone(document.Settings)
 	delete(settings, "errorWorkflow")
 	document.Settings = settings
 	document.PinData = nil
