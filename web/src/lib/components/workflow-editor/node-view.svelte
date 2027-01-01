@@ -87,10 +87,12 @@
 <Dialog.Root bind:open>
 	<Dialog.Portal>
 		<Dialog.Overlay />
+		<!-- Clipped, not hidden: a box that only hides its overflow is still scrolled
+		     when something in it takes focus, and then its left edge is gone. -->
 		<DialogPrimitive.Content
 			data-testid="node-view"
 			aria-describedby={undefined}
-			class="nokey focus-region fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-(--kf-shadow-3) ring-1 ring-foreground/10 data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-closed:duration-(--kf-dur-exit) data-closed:ease-(--kf-ease-in) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 lg:inset-8"
+			class="nokey focus-region fixed inset-4 z-50 flex flex-col overflow-clip rounded-xl bg-popover text-sm text-popover-foreground shadow-(--kf-shadow-3) ring-1 ring-foreground/10 data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-closed:duration-(--kf-dur-exit) data-closed:ease-(--kf-ease-in) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 lg:inset-8"
 		>
 			<header class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
 				<DialogPrimitive.Title class="min-w-0 truncate text-sm font-semibold">{name}</DialogPrimitive.Title>
@@ -109,7 +111,7 @@
 				</span>
 			</header>
 
-			<div class="grid min-h-0 flex-1 {trigger ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,26rem)_minmax(0,1fr)]'}">
+			<div class="grid min-h-0 flex-1 {trigger ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,min(26rem,42%))_minmax(0,1fr)]'}">
 				{#if !trigger}
 					<section aria-label={m.executions_input()} class="flex min-h-0 flex-col bg-muted/40 p-3" data-node-view-column="in">
 						{#if run}
