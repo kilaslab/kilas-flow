@@ -14,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -147,7 +148,7 @@ const (
 const defaultResponseFileProperty = "data"
 
 func webhookTrigger() node.Definition {
-	return node.Definition{
+	return withFixedSettings(node.Definition{
 		Type: WebhookNodeType,
 		// A webhook uses a credential to authenticate callers, not to call out,
 		// so only the modes the inbound boundary can verify are offered.
@@ -298,7 +299,7 @@ func webhookTrigger() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WebhookExecutorID,
 		Validate:       validateWebhookConfiguration,
-	}
+	})
 }
 
 func respondToWebhookNode() node.Definition {
@@ -418,7 +419,7 @@ func formTrigger() node.Definition {
 	fields.Initial = map[string]any{"values": []any{map[string]any{
 		"fieldLabel": "Name", "fieldType": FormFieldText, "requiredField": true,
 	}}}
-	return node.Definition{
+	return withFixedSettings(node.Definition{
 		Type:        FormTriggerNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Form",
@@ -507,7 +508,7 @@ func formTrigger() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WebhookExecutorID,
 		Validate:       validateFormConfiguration,
-	}
+	})
 }
 
 // FormTriggerKind is how the form trigger serves its page and reads the
@@ -1121,9 +1122,6 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 			if code, err = respondStatus(ir.Parameters["responseCode"], parameters["responseCode"], with == RespondWithRedirect); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
-		}
-		if code < 100 || code > 599 {
-			return nil, fmt.Errorf("node %q: responseCode %d is not a valid HTTP status", ir.Name, code)
 		}
 		headers, repeated := respondHeaders(mapValue(ir.Parameters["responseHeaders"]), mapValue(parameters["responseHeaders"]))
 

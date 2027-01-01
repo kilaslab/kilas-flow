@@ -1360,9 +1360,10 @@ func TestWebhookImmediateAcknowledgementCarriesTheConfiguredAnswer(t *testing.T)
 	active := h.activate(t, webhookDocument("Ack", map[string]any{
 		"path": "ack", "httpMethod": http.MethodPost, "responseMode": "immediate",
 		"options": map[string]any{
-			"responseCode":    float64(201),
+			// A number as the editor writes it or as an agent may.
+			"responseCode":    "201",
 			"responseData":    "thanks!",
-			"responseHeaders": map[string]any{"X-Ack": "1"},
+			"responseHeaders": map[string]any{"X-Ack": float64(1)},
 			"allowedOrigins":  "*",
 		},
 	}))

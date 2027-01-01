@@ -53,3 +53,66 @@ func TestATriggerRefusesAccessSettingsItCannotRead(t *testing.T) {
 		}
 	}
 }
+
+// The other settings of a trigger are read before a run exists too. One that could not be
+// read counted as not set: a webhook set to answer 201 by an expression answered 200, and
+// one with a filter that fits nothing never ran. A new workflow is refused, and one that
+// is active goes on.
+func TestATriggerRefusesSettingsItWouldOnlyIgnore(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	options := func(pairs ...any) map[string]any {
+		made := map[string]any{}
+		for index := 0; index < len(pairs); index += 2 {
+			made[pairs[index].(string)] = pairs[index+1]
+		}
+		return map[string]any{"options": made}
+	}
+	filter := func(operation string) map[string]any {
+		return map[string]any{"triggerFilter": map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+			"leftValue": expr("{{ $json.body.kind }}"), "rightValue": "order", "operator": map[string]any{"type": "string", "operation": operation}}}}}
+	}
+	computed := expr("{{ 201 }}")
+	hook, form, api := nodes.WebhookNodeType, nodes.FormTriggerNodeType, nodes.APIEndpointNodeType
+	for name, test := range map[string]struct {
+		kind    string
+		extra   map[string]any
+		refused string
+	}{
+		"status":                       {hook, options("responseCode", computed), "options.responseCode cannot be an expression"},
+		"status of 99":                 {hook, options("responseCode", 99.0), "options.responseCode must be a whole number from 200 to 599"},
+		"status of 102":                {hook, options("responseCode", 102.0), "options.responseCode must be"},
+		"status as text":               {hook, options("responseCode", "201"), ""},
+		"status at the top":            {hook, map[string]any{"responseCode": 20.0}, "responseCode must be"},
+		"method":                       {hook, map[string]any{"httpMethod": computed}, "httpMethod cannot be an expression"},
+		"response mode":                {hook, map[string]any{"responseMode": computed}, "responseMode cannot be an expression"},
+		"header":                       {hook, options("responseHeaders", map[string]any{"X-Id": computed}), "options.responseHeaders cannot be an expression"},
+		"body":                         {hook, options("responseData", computed), "options.responseData cannot be an expression"},
+		"body that is not shown":       {hook, map[string]any{"responseMode": "lastNode", "options": map[string]any{"responseData": computed}}, ""},
+		"filter":                       {hook, filter("equals"), ""},
+		"filter that does not exist":   {hook, filter("equal"), `triggerFilter: condition 1 has the operator "equal"`},
+		"filter as rows":               {hook, map[string]any{"triggerFilter": []any{map[string]any{"field": "kind"}}}, "triggerFilter must be a conditions object"},
+		"form: thank-you text":         {form, options("responseData", computed), "options.responseData cannot be an expression"},
+		"form: description":            {form, map[string]any{"formDescription": computed}, "formDescription cannot be an expression"},
+		"form: as it starts":           {form, options("responseData", ""), ""},
+		"endpoint: status":             {api, options("responseCode", 700.0), "options.responseCode must be"},
+		"endpoint: status computed":    {api, options("responseCode", computed), "options.responseCode cannot be an expression"},
+		"endpoint: status as it ought": {api, options("responseCode", 202.0, "responseHeaders", map[string]any{"X-Id": []any{"a", "b"}}), ""},
+	} {
+		parameters := map[string]any{"path": "/a", "method": "GET", "formTitle": "A", "formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "Name", "fieldType": "text"}}}}
+		for key, value := range test.extra {
+			parameters[key] = value
+		}
+		document := wired([]workflow.Node{plainNode("start", test.kind, parameters), plainNode("end", "kilasflow.noOp", nil)}, "start>end")
+		_, err := workflow.Compile(document, registry)
+		if (err == nil) != (test.refused == "") || err != nil && !strings.Contains(err.Error(), test.refused) {
+			t.Errorf("%s: a new workflow: %v, want %q", name, err, test.refused)
+		}
+		if _, err := workflow.CompileAdmitted(document, registry); err != nil {
+			t.Errorf("%s: an active workflow: %v", name, err)
+		}
+	}
+}

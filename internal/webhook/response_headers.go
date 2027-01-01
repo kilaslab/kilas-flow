@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -106,7 +107,7 @@ func responseHeaderEntries(value any) http.Header {
 				continue
 			}
 			name, _ := fields["name"].(string)
-			text, _ := fields["value"].(string)
+			text, _ := headerText(fields["value"])
 			switch {
 			case strings.TrimSpace(name) == "":
 			case http.CanonicalHeaderKey(name) == "Set-Cookie":
@@ -127,16 +128,30 @@ func headerMap(value any) http.Header {
 	headers := http.Header{}
 	wrapper, _ := value.(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(wrapper)) {
-		switch entry := wrapper[name].(type) {
-		case string:
-			appendHeader(headers, name, entry)
-		case []any:
-			for _, item := range entry {
-				if text, ok := item.(string); ok {
-					appendHeader(headers, name, text)
-				}
+		if text, ok := headerText(wrapper[name]); ok {
+			appendHeader(headers, name, text)
+			continue
+		}
+		list, _ := wrapper[name].([]any)
+		for _, item := range list {
+			if text, ok := headerText(item); ok {
+				appendHeader(headers, name, text)
 			}
 		}
 	}
 	return headers
+}
+
+// headerText is one value of a header, which the API and agents also write as a number
+// or a switch.
+func headerText(value any) (string, bool) {
+	switch typed := value.(type) {
+	case string:
+		return typed, true
+	case float64:
+		return strconv.FormatFloat(typed, 'f', -1, 64), true
+	case bool:
+		return strconv.FormatBool(typed), true
+	}
+	return "", false
 }

@@ -1656,6 +1656,11 @@ func responseStatus(binding repository.WebhookBinding) int {
 	options, _ := binding.Parameters["options"].(map[string]any)
 	for _, value := range []any{options["responseCode"], binding.Parameters["responseCode"]} {
 		code, ok := value.(float64)
+		if text, isText := value.(string); isText {
+			// As an agent or a form writes a number.
+			parsed, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+			code, ok = parsed, err == nil
+		}
 		if ok && code >= 100 && code <= 599 {
 			return int(code)
 		}
