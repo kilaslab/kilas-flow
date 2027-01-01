@@ -1335,18 +1335,6 @@
     return "this node's code " + subject + ', which this server does not run. ' + advice;
   }
 
-  // hasPropertyEscape finds \p{ or \P{ in a pattern, skipping escaped
-  // backslashes; it is the analyser's check, for patterns built at run time.
-  function hasPropertyEscape(pattern) {
-    for (var index = 0; index < pattern.length; index++) {
-      if (pattern.charCodeAt(index) !== 92 || index + 1 >= pattern.length) continue;
-      var next = pattern.charAt(index + 1);
-      if ((next === 'p' || next === 'P') && pattern.charAt(index + 2) === '{') return true;
-      index++;
-    }
-    return false;
-  }
-
   function define(name, value) {
     defineProperty(global, name, { value: value, writable: true, configurable: true, enumerable: false });
   }
@@ -1647,27 +1635,20 @@
       get: function () { throw new Error(refusal('uses $secrets', snapshot.advice)); },
     }));
 
-    // A pattern the analyser could not see, because the code builds it at run
-    // time, is checked here: goja accepts \p{…} under the u flag and matches
-    // nothing, and a script must never run on with that wrong answer. Regular
-    // expression literals were checked before the code ran.
+    // The analyser refuses these flags in a literal. Here are the ones the code
+    // puts together at run time.
     var construct = Reflect.construct;
-    function checkPattern(pattern, flags) {
-      var isRegExp = pattern instanceof RegExpType;
-      var text = typeof pattern === 'string' ? pattern : isRegExp ? pattern.source : String(pattern);
-      var mode = flags === undefined ? (isRegExp ? pattern.flags : '') : String(flags);
+    function checkFlags(pattern, flags) {
+      var mode = flags === undefined ? (pattern instanceof RegExpType ? pattern.flags : '') : String(flags);
       ['v', 'd'].forEach(function (flag) {
         if (mode.indexOf(flag) >= 0) throw new Error(refusal("uses the regular-expression flag '" + flag + "'", snapshot.advice));
       });
-      if (mode.indexOf('u') >= 0 && hasPropertyEscape(text)) {
-        throw new Error(refusal('uses a regular expression with \\p{…} property escapes', snapshot.advice));
-      }
     }
     // A plain function standing in for the constructor, sharing its
     // prototype, so `x instanceof RegExp` still holds; goja cannot use a
     // Proxy on the right of instanceof.
     function RegExpGuard(pattern, flags) {
-      checkPattern(pattern, flags);
+      checkFlags(pattern, flags);
       if (!constructing(this, new.target)) return RegExpType(pattern, flags);
       return construct(RegExpType, [pattern, flags], new.target === RegExpGuard ? RegExpType : new.target);
     }

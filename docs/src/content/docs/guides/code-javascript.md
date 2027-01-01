@@ -120,7 +120,7 @@ names it and its line. The editor and an import report these before the workflow
 activated:
 
 - async generators, `for await`, `import` and `export` (use `require()`)
-- the regular-expression flags `v` and `d`, and `\p{…}` with the `u` flag
+- the regular-expression flags `v` and `d`
 - `this.getCredentials`, and every other function of `this.helpers`. Use an HTTP Request
   node for a call that needs a credential.
 - `require()` of a module that is not in the list above
@@ -165,8 +165,8 @@ a Code node. Your code may notice these:
 - **A step saved before 0.2.0 reads dates more loosely**: `new Date("0812-3456-7890")` is a day in the
   year 7890 there, and an *Invalid Date* in a new step, as in n8n. *Results as before 0.2.0* in its
   **Settings** switches that off.
-- **Regular expressions have no flag `v`**, and no `Script_Extensions`, `XID_Start` or `Changes_When_…`
-  in `\p{…}`. They are a syntax error.
+- **`\p{…}` in a regular expression has no `Script_Extensions`, `XID_Start` or `Changes_When_…`.** They
+  are a syntax error.
 - **JavaScript's own `Date` is on the server's clock**, UTC in our image. `getHours()` and
   `new Date(2026, 1, 1)` don't follow the workflow's time zone. Use `DateTime`, or set `TZ` on the
   container.
