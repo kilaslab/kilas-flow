@@ -213,7 +213,7 @@ Most endpoints keep **Automatic**.
 | --- | --- | --- | --- |
 | The server crashes | A run that may have changed something starts again. A run that had only read is lost. | The run starts again | Requests in flight are lost, and leave no record |
 | The server is stopped or updated | The run ends within [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout), or is cancelled | It ends, or starts again | As Automatic |
-| Records of runs that ended in the last 0.2 seconds before a crash | Lost, if they only read | Kept | Lost |
+| Records of runs that ended just before a crash: usually the last 0.2 seconds, more while the database falls behind | Lost, if they only read | Kept | Lost |
 | Too many requests | They wait for their turn. One whose turn is not near after a second goes to the queue | They wait in the queue | They wait up to a second, or 4 if their turn is near, then get a `503` with `Retry-After`. Send them again. |
 | Watching or cancelling a run | After its first second | Yes | No |
 | Nodes that wait: Wait, Form, Respond to Chat, *Send and Wait* | Yes | Yes | No. The workflow cannot be activated. |

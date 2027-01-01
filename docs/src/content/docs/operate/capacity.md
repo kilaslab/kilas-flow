@@ -39,7 +39,7 @@ One round.
 
 **The two save runs differently, and that is part of these speeds.** KilasFlow answers a run that
 only computes first, and saves it just after, together with others. If the server is killed
-within about 0.2 seconds of the answer, [the history of that run is
+before that, usually within 0.2 seconds of the answer, [the history of that run is
 lost](/concepts/execution-model/#when-a-run-is-saved). n8n writes a row for each run before it starts.
 In the call to a service, both have a row before the call.
 
