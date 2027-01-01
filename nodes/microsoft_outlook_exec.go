@@ -3,7 +3,6 @@ package nodes
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -193,7 +192,9 @@ func (executor *MicrosoftOutlookExecutor) runItem(ctx context.Context, ir workfl
 		if err != nil {
 			return nil, err
 		}
-		attachments, err := outlookAttachments(ir, item, request, fields)
+		var files engine.HeldFiles
+		defer files.Release(ctx)
+		attachments, err := outlookAttachments(ctx, &files, ir, item, request, fields)
 		if err != nil {
 			return nil, err
 		}
@@ -958,15 +959,27 @@ func outlookMessageBody(ir workflow.IRNode, fields map[string]any) (map[string]a
 	return message, nil
 }
 
+// outlookCopies is how often an attachment is in memory at once: as text, which is a third
+// longer, and as that text in the request, whose buffer grows with several.
+const outlookCopies = 3.5
+
 // outlookAttachments reads the binary fields additionalFields.attachments
-// names from the item, as Graph file attachments.
-func outlookAttachments(ir workflow.IRNode, item workflow.Item, request engine.Request, fields map[string]any) ([]any, error) {
+// names from the item, as Graph file attachments. The caller releases files once they are
+// sent.
+func outlookAttachments(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, item workflow.Item, request engine.Request, fields map[string]any) ([]any, error) {
 	rows := collectionEntries(fields["attachments"], "attachments")
 	if len(rows) == 0 {
 		return nil, nil
 	}
+	var names []string
+	for _, row := range rows {
+		names = append(names, splitBinaryList(textValue(row["binaryPropertyName"], ""))...)
+	}
+	if err := files.Hold(ctx, request.Binaries, outlookCopies, outlookMaxAttachmentBytes, attachedFiles(item, names...)...); err != nil {
+		return nil, fmt.Errorf("node %q: read the attachments: %w", ir.Name, err)
+	}
 	out := make([]any, 0, len(rows))
-	total := 0
+	total := int64(0)
 	for _, row := range rows {
 		for _, property := range splitBinaryList(textValue(row["binaryPropertyName"], "")) {
 			reference, present := item.Binary[property]
@@ -976,18 +989,18 @@ func outlookAttachments(ir workflow.IRNode, item workflow.Item, request engine.R
 			if request.Binaries == nil {
 				return nil, fmt.Errorf("node %q: attaches binary %q, but this run has no binary store", ir.Name, property)
 			}
-			contents, err := func() ([]byte, error) {
-				body, _, err := request.Binaries.Get(reference.ID)
+			contents, size, err := func() (string, int64, error) {
+				body, stored, err := request.Binaries.Get(reference.ID)
 				if err != nil {
-					return nil, err
+					return "", 0, err
 				}
 				defer body.Close()
-				return io.ReadAll(io.LimitReader(body, int64(outlookMaxAttachmentBytes-total)+1))
+				return base64Of(body, stored.Size, outlookMaxAttachmentBytes-total)
 			}()
 			if err != nil {
 				return nil, fmt.Errorf("node %q: read attachment %q: %w", ir.Name, property, err)
 			}
-			total += len(contents)
+			total += size
 			if total > outlookMaxAttachmentBytes {
 				return nil, fmt.Errorf("node %q: the attachments come to more than the %d MiB a message can carry when it is sent in one request", ir.Name, outlookMaxAttachmentBytes>>20)
 			}
@@ -998,7 +1011,7 @@ func outlookAttachments(ir workflow.IRNode, item workflow.Item, request engine.R
 			attachment := map[string]any{
 				"@odata.type":  "#microsoft.graph.fileAttachment",
 				"name":         name,
-				"contentBytes": base64.StdEncoding.EncodeToString(contents),
+				"contentBytes": contents,
 			}
 			if media, _, err := mime.ParseMediaType(reference.MediaType); err == nil && media != "" {
 				attachment["contentType"] = media
@@ -1025,7 +1038,9 @@ func (executor *MicrosoftOutlookExecutor) send(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, err
 	}
-	attachments, err := outlookAttachments(ir, item, request, fields)
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	attachments, err := outlookAttachments(ctx, &files, ir, item, request, fields)
 	if err != nil {
 		return nil, err
 	}
@@ -1079,7 +1094,9 @@ func (executor *MicrosoftOutlookExecutor) reply(ctx context.Context, ir workflow
 			body["message"] = message
 		}
 	}
-	attachments, err := outlookAttachments(ir, item, request, fields)
+	var files engine.HeldFiles
+	defer files.Release(ctx)
+	attachments, err := outlookAttachments(ctx, &files, ir, item, request, fields)
 	if err != nil {
 		return nil, err
 	}

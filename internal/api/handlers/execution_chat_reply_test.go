@@ -189,6 +189,10 @@ func TestAChatReplyThatLosesTheRaceIsRefused(t *testing.T) {
 	if problemStatus(t, err) != http.StatusConflict {
 		t.Errorf("error = %v, want 409", err)
 	}
+	controller.resumeErr = repository.ErrWaitCancelled
+	if _, err := handler.ChatReply(member(context.Background()), chatReply("s-1", "Large")); err == nil || err.Error() != chatNotWaitingDetail {
+		t.Errorf("cancelled during the reply: error = %v, want %q", err, chatNotWaitingDetail)
+	}
 	controller.resumeErr = repository.ErrWaitExpired
 	if _, err := handler.ChatReply(member(context.Background()), chatReply("s-1", "Large")); problemStatus(t, err) != http.StatusConflict {
 		t.Errorf("expired during the reply: error = %v, want 409", err)

@@ -176,7 +176,7 @@ var _ TimezoneReader = (*engine.Service)(nil)
 // filterClock is the clock of a trigger's own filter: the one the run would
 // read. A runner that cannot tell the zone leaves it UTC.
 func (handler *Handler) filterClock(ctx context.Context, binding repository.WebhookBinding) triggerfilter.Clock {
-	clock := triggerfilter.Clock{}
+	clock := triggerfilter.Clock{Context: ctx}
 	if handler.now != nil {
 		clock.Now = handler.now()
 	}

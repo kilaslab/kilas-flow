@@ -319,3 +319,26 @@ func TestCompressionGzipsAFileWhoseNameIsNotLatin1(t *testing.T) {
 		t.Fatalf("gunzipped = %q", body)
 	}
 }
+
+// A file with a password is not one that broke on its way, which is how it reads without
+// the password.
+func TestCompressionSaysThatAFileHasAPassword(t *testing.T) {
+	t.Parallel()
+
+	var packed bytes.Buffer
+	archive := zip.NewWriter(&packed)
+	entry, err := archive.CreateHeader(&zip.FileHeader{Name: "statement.pdf", Flags: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = entry.Write([]byte("scrambled"))
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store := binaryStore(t)
+	_, err = flowExecutor(t, nodes.CompressionExecutorID).Execute(context.Background(), flowNode(t, nodes.CompressionNodeType, map[string]any{"operation": "decompress"}),
+		workflow.NodeInput{"main": {{Binary: map[string]workflow.BinaryRef{"data": putFile(t, store, "march.zip", "application/zip", packed.Bytes())}}}}, engine.Request{Binaries: store})
+	if err == nil || !strings.Contains(err.Error(), "statement.pdf in march.zip is protected with a password") {
+		t.Errorf("error = %v, want it to name the password", err)
+	}
+}
