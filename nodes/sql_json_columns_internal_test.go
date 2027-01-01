@@ -17,7 +17,7 @@ func TestSQLRowsGiveJSONAndArraysAsTextOrValues(t *testing.T) {
 			"ids": "{9007199254740993}", "none": "{}", "note": "{1}", "sum": "1.50"}
 	}
 	read := func(asValues bool) map[string]any {
-		out := appendResultItems(nil, sqlnode.Result{Rows: []map[string]any{row()}, ColumnTypes: columns}, sqlOptions{JSONValues: asValues, LargeNumbersOutput: LargeNumbersAsText})
+		out := appendResultItems(nil, sqlnode.Result{Rows: []map[string]any{row()}, ColumnTypes: columns}, sqlOptions{JSONValues: asValues, LargeNumbersOutput: LargeNumbersAsText}, false)
 		return out[0].JSON
 	}
 	if got := read(false); !reflect.DeepEqual(got, row()) {
