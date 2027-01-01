@@ -7,6 +7,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // n8n's Default Data Loader reads the whole item, or in `expressionData` mode
@@ -21,6 +22,7 @@ const (
 	loaderExpressionData = "expressionData"
 	loaderAllInputData   = "allInputData"
 	loaderDataType       = "dataType"
+	loaderFileKind       = "loader"
 	loaderMetadataValues = "metadataValues"
 	loaderPointers       = "pointers"
 )
@@ -45,10 +47,19 @@ func documentLoaderToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	switch mode := stringParameter(node.Parameters, loaderJSONMode); {
 	case stringParameter(node.Parameters, loaderDataType) == "binary":
+		delete(parameters, loaderDataType)
+		parameters[nodes.LoaderSourceKey] = nodes.LoaderReadsFiles
+		if kind := stringParameter(node.Parameters, loaderFileKind); kind == "docxLoader" || kind == "epubLoader" {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: loaderFileKind,
+				Reason: "this loader reads Word or EPUB files, which no step here takes the text out of: convert them to PDF or text first",
+			})
+			break
+		}
 		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: loaderDataType,
-			Reason: "this loader reads the files its items carry, and the loader here reads text only: put an Extract from File node " +
-				"before it, and set Text to what that node extracts",
+			Severity: SeverityLossy, Field: loaderDataType,
+			Reason: "the loader here stores each file as one text. n8n's makes a document of each page of a PDF, each row of a CSV and " +
+				"each value of a JSON file, so the chunks are cut elsewhere. A Word or EPUB file fails the step",
 		})
 	case readsJSON && (mode == "" || mode == loaderAllInputData):
 		if parameters == nil {
@@ -86,6 +97,13 @@ func documentLoaderToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters, lossy := packToN8N(node)
 	if parameters[loaderJSONMode] != loaderExpressionData && parameters["text"] == "="+loaderWholeItem {
 		delete(parameters, "text")
+	}
+	source := stringParameter(node.Parameters, nodes.LoaderSourceKey)
+	delete(parameters, nodes.LoaderSourceKey)
+	if source == nodes.LoaderReadsFiles {
+		// The fields of a loader of text are hidden then, and not read.
+		delete(parameters, "text")
+		parameters[loaderDataType] = "binary"
 	}
 	text := parameters["text"]
 	given, isText := text.(string)

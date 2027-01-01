@@ -117,6 +117,7 @@ func vectorStoreSupabaseNode() node.Definition {
 				Description: fmt.Sprintf("How many matches Get many or a tool call returns, from 1 to %d.", MaxVectorTopK),
 			},
 			useRerankerProperty("Limit"),
+			vectorResultsProperty(),
 			{
 				Key: "query", Label: "Prompt", Kind: node.PropertyString,
 				Description: "The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",

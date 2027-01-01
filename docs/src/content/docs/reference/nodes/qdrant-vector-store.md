@@ -26,6 +26,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Prompt<br />`prompt` | string<br />The search text Get many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
 | Limit<br />`topK` | number, default `4`<br />How many documents a search returns, from 1 to 100. |
 | Rerank results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Limit is how many candidates are reranked. |
+| Results<br />`resultsAs` | options, default `matches`<br />One item per document gives each as document.pageContent and document.metadata, with its score. One of `matches` or `documents`. |
 | Tool name<br />`toolName` | string |
 | Tool description<br />`toolDescription` | string |
 | Options<br />`options` | collection |

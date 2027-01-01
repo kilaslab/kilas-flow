@@ -119,7 +119,8 @@ func whatsAppNode() node.Definition {
 			},
 			{
 				Key: "recipientPhoneNumber", Label: "Recipient's phone number", Kind: node.PropertyString, Required: true,
-				Description: "With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending.",
+				Description: "With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. " +
+					"Someone with a WhatsApp username may have no number in the message they sent: {{ $json.messages[0].from ?? $json.messages[0].from_user_id }} answers either.",
 				VisibleWhen: operation(WhatsAppOperationSend, WhatsAppOperationSendTemplate),
 			},
 			{

@@ -312,6 +312,34 @@ func TestSendEmailBuildsAlternativesAndAttachments(t *testing.T) {
 	}
 }
 
+// A node whose Email format was changed still holds the body of the other one,
+// which its form no longer shows.
+func TestSendEmailSendsTheFormatItShows(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		format, text, html string
+		want, not          string
+	}{
+		{"text", "the new text", "<p>an old draft</p>", "text/plain", "text/html"},
+		{"html", "an old draft", "<p>the new one</p>", "text/html", "text/plain"},
+		{"html", "only text", "", "text/plain", "text/html"},
+		{"text", "", "<p>only html</p>", "text/html", "text/plain"},
+	} {
+		server := startFakeMailSMTP(t)
+		if _, err := runEmailSend(t, map[string]any{
+			"fromEmail": "ops@example.test", "toEmail": "alice@example.test",
+			"emailFormat": test.format, "text": test.text, "html": test.html,
+		}, smtpCredential(appendMap(server.hostPort(), "secure", "false")), workflow.NodeInput{"main": {{}}}, engine.Request{}); err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		mail := strings.Join(server.delivered(), "")
+		if !strings.Contains(mail, test.want) || strings.Contains(mail, test.not) {
+			t.Errorf("format %s with text %q and html %q sent:\n%s", test.format, test.text, test.html, mail)
+		}
+	}
+}
+
 // An attachment keeps its name, which a customer chose, with the ending that says how
 // to open it.
 func TestSendEmailKeepsTheNameOfAnAttachment(t *testing.T) {

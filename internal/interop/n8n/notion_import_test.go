@@ -475,3 +475,19 @@ func TestNotionExportWritesSimplifyOutput(t *testing.T) {
 		t.Errorf("append exported with simplifyOutput: %v", exported.Document.Nodes[0].Parameters)
 	}
 }
+
+// n8n simplifies a date to its start and end, and the expressions after the
+// node read them there.
+func TestNotionImportKeepsHowN8NGivesDates(t *testing.T) {
+	t.Parallel()
+	for parameters, want := range map[string]any{
+		`{"resource":"databasePage","operation":"getAll","databaseId":` + notionDatabaseRL + `}`:                "detailed",
+		`{"resource":"databasePage","operation":"getAll","simple":false,"databaseId":` + notionDatabaseRL + `}`: nil,
+		`{"resource":"database","operation":"get","databaseId":` + notionDatabaseRL + `}`:                       nil,
+	} {
+		result := importFixture(t, `{"name":"N","nodes":[{"id":"a","name":"Notion","type":"`+notionN8NType+`","typeVersion":2.2,"position":[0,0],"parameters":`+parameters+`}],"connections":{}}`)
+		if got := nodeByName(result.Document, "Notion").Parameters["propertyValues"]; got != want {
+			t.Errorf("%s imports with property values %v, want %v", parameters, got, want)
+		}
+	}
+}

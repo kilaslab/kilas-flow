@@ -78,13 +78,19 @@ type notionRun struct {
 	request     engine.Request
 	dataSources map[string]string
 	schemas     map[string]map[string]any
+	// location is the workflow's zone, for a date without an offset.
+	location *time.Location
 }
 
 // Execute runs the operation once for each item, with that item's parameters
 // resolved.
 func (executor *NotionExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	location, _, err := workflowLocation("", request.Workflow.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	run := &notionRun{
-		executor: executor, ctx: ctx, request: request,
+		executor: executor, ctx: ctx, request: request, location: location,
 		dataSources: map[string]string{}, schemas: map[string]map[string]any{},
 	}
 	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
@@ -321,9 +327,17 @@ func notionSimple(ir workflow.IRNode) bool {
 	return outlookTruthy(raw)
 }
 
+// notionSimplifier is how the node simplifies a page: its Property values.
+func notionSimplifier(ir workflow.IRNode) func(map[string]any) map[string]any {
+	if strings.TrimSpace(textValue(ir.Parameters["propertyValues"], "")) == notionValuesDetailed {
+		return func(page map[string]any) map[string]any { return notionSimplifyPage(page, notionDetailedValue) }
+	}
+	return NotionSimplifyPage
+}
+
 func notionPageOutput(ir workflow.IRNode, page map[string]any) []workflow.Item {
 	if notionSimple(ir) {
-		page = NotionSimplifyPage(page)
+		page = notionSimplifier(ir)(page)
 	}
 	return []workflow.Item{{JSON: page}}
 }
@@ -517,7 +531,7 @@ func (run *notionRun) createDatabasePage(ir workflow.IRNode) ([]workflow.Item, e
 		}
 		return kind, nil
 	}
-	properties, err := notionProperties(ir.Parameters["propertiesUi"], kindOf)
+	properties, err := notionProperties(ir.Parameters["propertiesUi"], run.location, kindOf)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %v", ir.Name, err)
 	}
@@ -604,7 +618,7 @@ func (run *notionRun) queryDatabase(ir workflow.IRNode) ([]workflow.Item, error)
 	switch filterType := strings.TrimSpace(textValue(ir.Parameters["filterType"], "none")); filterType {
 	case "none":
 	case "manual":
-		filter, err := notionManualFilter(ir.Parameters["filters"], strings.TrimSpace(textValue(ir.Parameters["matchType"], "anyFilter")))
+		filter, err := notionManualFilter(ir.Parameters["filters"], strings.TrimSpace(textValue(ir.Parameters["matchType"], "anyFilter")), run.location)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %v", ir.Name, err)
 		}
@@ -646,7 +660,7 @@ func (run *notionRun) queryDatabase(ir workflow.IRNode) ([]workflow.Item, error)
 		return nil, err
 	}
 	if notionSimple(ir) {
-		return notionItems(pages, NotionSimplifyPage), nil
+		return notionItems(pages, notionSimplifier(ir)), nil
 	}
 	return notionItems(pages, nil), nil
 }
@@ -656,7 +670,7 @@ func (run *notionRun) updateDatabasePage(ir workflow.IRNode) ([]workflow.Item, e
 	if err != nil {
 		return nil, err
 	}
-	properties, err := notionProperties(ir.Parameters["propertiesUi"], func(name string) (string, error) {
+	properties, err := notionProperties(ir.Parameters["propertiesUi"], run.location, func(name string) (string, error) {
 		return run.pageKind(ir, id, name)
 	})
 	if err != nil {
@@ -752,9 +766,10 @@ func (run *notionRun) searchPages(ir workflow.IRNode) ([]workflow.Item, error) {
 	if !notionSimple(ir) {
 		return notionItems(found, nil), nil
 	}
+	simplify := notionSimplifier(ir)
 	return notionItems(found, func(object map[string]any) map[string]any {
 		if object["object"] == "page" {
-			return NotionSimplifyPage(object)
+			return simplify(object)
 		}
 		return notionSimplifyDatabase(object)
 	}), nil

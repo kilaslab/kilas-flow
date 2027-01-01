@@ -57,6 +57,7 @@ func vectorStorePGVectorToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if mode, _ := converted["mode"].(string); strings.TrimSpace(mode) == "load" {
 		converted["mode"] = nodes.VectorModeGetMany
+		converted[nodes.VectorResultsKey] = nodes.VectorResultsDocuments
 		if prompt, present := converted["prompt"]; present {
 			if _, hasQuery := converted["query"]; !hasQuery {
 				converted["query"] = prompt
@@ -192,6 +193,7 @@ func vectorStorePGVectorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		}
 		options["columnNames"] = map[string]any{"values": columns}
 	}
+	delete(converted, nodes.VectorResultsKey)
 	strategy, present := node.Parameters["distanceStrategy"]
 	delete(converted, "distanceStrategy")
 	if present && strategy != nil && strategy != "" && converted["mode"] != nodes.VectorModeInsert {
@@ -354,6 +356,7 @@ func vectorStoreInMemoryToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["mode"] = nodes.VectorModeRetrieve
 	case "load":
 		parameters["mode"] = nodes.VectorModeGetMany
+		parameters[nodes.VectorResultsKey] = nodes.VectorResultsDocuments
 	default:
 		parameters["mode"] = mode
 	}

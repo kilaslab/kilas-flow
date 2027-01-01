@@ -1236,7 +1236,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.rssFeedReadTrigger", kilasType: RssFeedReadTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
-		toKilas: rssFeedReadTriggerToKilas, toN8N: packToN8N,
+		toKilas: rssFeedReadTriggerToKilas, toN8N: rssFeedReadToN8N,
 	},
 	// Kafka Trigger, under n8n's parameter names. Written back at 1.3, the first
 	// version that says in a parameter when an offset is committed. See kafka.go.
@@ -1674,7 +1674,7 @@ var toolVariants = map[string]toolVariant{
 	TelegramNodeType: {kilasType: TelegramToolNodeType, toKilas: telegramToolToKilas},
 	// The RSS Read tool: the read node with the tool's own naming, which is
 	// what n8n's onboarding template 6270 asks an agent for.
-	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType},
+	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType, toKilas: rssFeedReadToolToKilas},
 	// The Google Sheets tool has the base node's versions (4 to 4.7).
 	GoogleSheetsNodeType: {kilasType: GoogleSheetsToolNodeType, toKilas: googleSheetsToolToKilas},
 	// The Google Calendar tool has its base node's versions (1 to 1.4).
