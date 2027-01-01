@@ -173,6 +173,9 @@ kilasflow workflow staging set          stage-workflow [guarded]               s
 kilasflow workflow staging stop         unstage-workflow [guarded]             take a workflow off staging; its choices are kept, and production does not change (guarded)
 kilasflow workflow staging promote      promote-workflow-staging [guarded]     publish exactly the revision that is on staging, with production's own credentials and data, activating the workflow if it was not (--revision, --reason, guarded)
 kilasflow workflow rollback             rollback-workflow [guarded]            publish the revision production ran before this one; again goes back one further (--revision, --reason, guarded)
+kilasflow workflow rename-node          update-workflow                        rename a node, by its name or id, and every expression and script that reads it by name; saves a new revision
+kilasflow workflow tidy                 update-workflow                        lay a workflow's nodes out from left to right, none on another; saves a new revision when one moved
+kilasflow workflow diff                 get-workflow-version                   say what differs between two revisions: nodes, parameters, connections, settings (--from, --to); without them, what was saved since the revision that is live, or since the one before
 kilasflow workflow run-draft            run-workflow-draft                     run a document as this workflow without saving it (--file <path>|-, --wait to watch it finish)
 kilasflow workflow convert              convert-workflow-fragment              translate n8n nodes or a whole n8n export into canonical nodes and connections, saving nothing (--file <path>|-)
 kilasflow workflow contract             get-workflow-contract                  read the input and output schemas a workflow declares to its callers
@@ -249,6 +252,8 @@ kilasflow tenant users                  list-tenant-users                      l
 kilasflow tenant delete                 delete-tenant [guarded]                delete a tenant and everything it owns (operator credential, guarded)
 kilasflow tenant create                 create-tenant [guarded]                add a tenant (--name, the id when left out) (operator credential, guarded)
 kilasflow tenant update                 update-tenant [guarded]                merge a patch into a tenant's settings (--settings) (operator credential, guarded)
+kilasflow tenant hosts list             list-endpoint-hosts                    list the host each workspace's API is served at (operator credential)
+kilasflow tenant hosts remove           remove-endpoint-host [guarded]         take an API host from the workspace that has it (operator credential, guarded)
 kilasflow tenant usage                  get-tenant-usage                       read what a tenant used over a range of UTC days (--from, --to, --granularity) (operator credential)
 kilasflow tenant create-key             create-tenant-api-key [guarded]        mint a tenant-wide API key for a tenant and print it once (--label) (operator credential, guarded)
 kilasflow tenant users create           create-tenant-user [guarded]           create a dashboard account that can sign in at once, from a document with email, name and password (--file <path>|-) (operator credential, guarded)
@@ -263,6 +268,12 @@ kilasflow endpoint openapi              get-endpoints-openapi                  r
 kilasflow endpoint requests             list-endpoint-requests                 list recent requests to the endpoints, newest first (--method, --pattern, --outcome, --environment, --before, --limit)
 kilasflow endpoint stats                get-endpoint-stats                     count each endpoint's requests, errors and response times over a window (--window, --environment)
 kilasflow endpoint host set             set-endpoint-host [guarded]            serve the endpoints at the root of a host of this workspace's own, in place of the one it had (guarded)
+kilasflow endpoint list                 list-endpoints                         list the API endpoints active workflows answer, and the address they are served at
+kilasflow endpoint openapi              get-endpoints-openapi                  read the OpenAPI document of the endpoints this workspace serves
+kilasflow endpoint requests             list-endpoint-requests                 list recent requests to the endpoints, newest first (--method, --pattern, --outcome, --before, --limit)
+kilasflow endpoint stats                get-endpoint-stats                     count each endpoint's requests, errors and response times over a window (--window)
+kilasflow endpoint host get             get-endpoint-host                      read the host the endpoints are served at, or the DNS record that proves another host before it is set (--host)
+kilasflow endpoint host set             set-endpoint-host [guarded]            serve the endpoints at the root of a host of this workspace's own, proven with a DNS record, in place of the one it had (guarded)
 kilasflow endpoint host clear           delete-endpoint-host [guarded]         stop serving the endpoints at the workspace's own host; the handle address keeps answering (guarded)
 kilasflow endpoint keys list            list-endpoint-keys                     list the keys callers of the endpoints hold, without any secret
 kilasflow endpoint keys create          create-endpoint-key [guarded]          mint a key for callers of the endpoints and print it once (--name, --endpoint, --rate-limit, --environment) (guarded)

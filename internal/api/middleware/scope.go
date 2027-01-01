@@ -582,7 +582,11 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// The workspace's own host is where every caller of its API is sent:
 		// a tenant-level setting that outlives whoever set it, like an
 		// endpoint key. Setting and clearing it stay with a human or the
-		// tenant-wide key; a scoped key reads it in the endpoint list.
+		// tenant-wide key; a scoped key reads it, and the DNS record it needs,
+		// so an agent can tell its user what to do.
+		if r.Method == http.MethodGet && subject.Kind() == kindKey && bound == "" {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
 		return http.StatusForbidden, subject.Denial("cannot change the workspace's host")
 
 	case path == "/tools" || strings.HasPrefix(path, "/tools/"):
