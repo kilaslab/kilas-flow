@@ -1959,7 +1959,7 @@ func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request 
 		// cancelled run would execute every remaining node and only be
 		// relabelled cancelled when the terminal write raced the request.
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, overRunLimit(ctx, err)
 		}
 		invocation, found, err := state.next(graph)
 		if err != nil {
@@ -2286,10 +2286,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if errors.Is(err, panics.ErrStopped) || runmemory.Refused(err) {
 			return output, cause, code, attempt, nil, nil
 		}
-		if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
-			code = "node.timeout"
-		} else if timeout == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			code = "execution.timeout"
+		// The run's time first: when it is over, the step's own is as well.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			cause, code = overRunLimit(ctx, err), "execution.timeout"
+		} else if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
+			cause, code = overStepLimit(timeout, err), "node.timeout"
 		}
 		// A batch that failed as a whole while the node continues on failure
 		// is its answer too: n8n's Code node catches that failure itself. It
@@ -2302,13 +2303,17 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// succeeded on its third try rather than only that it succeeded.
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
 				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
-				// The execution was cancelled while waiting; stop here rather
-				// than burning the remaining attempts.
-				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: "execution.cancelled"}, request)
-				return nil, nil, "", attempt, nil, nodeFailure(node, ctx.Err())
+				// The execution was cancelled while waiting, or its time was over;
+				// stop here rather than burning the remaining attempts.
+				cause, code = overRunLimit(ctx, ctx.Err()), "execution.cancelled"
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					code = "execution.timeout"
+				}
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: code}, request)
+				return nil, nil, "", attempt, nil, nodeFailure(node, cause)
 			}
 		}
 	}
