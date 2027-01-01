@@ -52,7 +52,7 @@ test('Google, connected', async ({ app, page }) => {
 	await page.getByRole('button', { name: 'Edit Google Sheets' }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByTestId('credential-account')).toBeVisible();
-	await shoot(page, 'credential-connected', { of: dialog.getByRole('group', { name: 'Google account' }), pad: 20 });
+	await shoot(page, 'credential-connected', { of: dialog.getByRole('group', { name: 'Google account' }), pad: 9 });
 });
 
 const ACCOUNT = 'sheets@kopikilas-sample.iam.gserviceaccount.com';
