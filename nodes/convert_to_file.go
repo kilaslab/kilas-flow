@@ -199,11 +199,11 @@ func executeConvertToFile(ctx context.Context, ir workflow.IRNode, input workflo
 		}
 		file, err := convertItemToFile(operation, parameters, item)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		reference, err := request.Binaries.Put(file.name, file.mediaType, bytes.NewReader(file.contents))
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: store %s: %w", ir.Name, index+1, file.name, err)
+			return nil, fmt.Errorf("node %q: item %d: store %s: %w", ir.Name, request.ItemOffset+index+1, file.name, err)
 		}
 		built := cloneItem(item)
 		if built.JSON == nil {

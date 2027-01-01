@@ -34,6 +34,8 @@ import type {
 	Definition,
 	DeleteRowsOutputBody,
 	EmbedSessionResource,
+	EndpointHostBody,
+	EndpointHostResource,
 	EndpointKeyBody,
 	EndpointKeyResource,
 	EndpointListResource,
@@ -1562,6 +1564,21 @@ export class KilasFlowClient {
 	 */
 	listEndpointRequests(params: ListEndpointRequestsParams = {}, signal?: AbortSignal): Promise<EndpointRequestListResource> {
 		return this.#transport.request('GET', '/endpoints/requests', { query: { ...params }, signal });
+	}
+
+	/**
+	 * Serves the tenant's endpoints at the root of a host of its own, such as
+	 * `api.acme.com`, in place of the one it had. Give the name without a
+	 * scheme, port or path, and point it at the server first. Needs a
+	 * tenant-wide key.
+	 */
+	setEndpointHost(host: EndpointHostBody, signal?: AbortSignal): Promise<EndpointHostResource> {
+		return this.#transport.request('PUT', '/endpoints/host', { body: host, signal });
+	}
+
+	/** Stops serving the endpoints at the tenant's own host. Its `/endpoints/<handle>` address keeps answering. */
+	deleteEndpointHost(signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', '/endpoints/host', { signal });
 	}
 
 	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */

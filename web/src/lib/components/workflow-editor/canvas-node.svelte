@@ -56,7 +56,7 @@
 	import { iconCopy } from '#lib/workflow-editor/icon-copies.js';
 	import NodeGlyph from './node-glyph.svelte';
 	import { noteShownInFlow } from '#lib/workflow-editor/node-state.js';
-	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
+	import { acceptsAnother, portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
 	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
 	import { getTriggerStatuses, triggerStatusText, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { markdownRuns, stickyPalette } from '#lib/workflow-editor/sticky.js';
@@ -201,6 +201,8 @@
 	const attachmentOutputs = $derived(attachmentPorts(ports.outputs));
 	const connectedPorts = $derived(new Set(sourceConnections.current.map((connection) => connection.sourceHandle)));
 	const filledPorts = $derived(new Set(targetConnections.current.map((connection) => connection.targetHandle)));
+	/** Edges into each input, for a slot that takes more than one (Tools). */
+	const attachedCount = (port: string) => targetConnections.current.filter((connection) => connection.targetHandle === port).length;
 
 	// Only a branching node needs its outputs named on the canvas. A single
 	// `main` port is the obvious one, and labelling it would be noise.
@@ -620,11 +622,12 @@
 			>
 				<span class="kf-port kf-port-attachment"></span>
 			</Handle>
-			{#if editable && empty}
+			{#if editable && acceptsAnother(port, attachedCount(port.name))}
 				<!-- Each agent slot fills itself, filtered to what can attach there:
 				     previously the only way was the generic picker plus a manual drag
 				     onto a 10px handle. It sits below the label rows, which used to
-				     print the first row over the button. -->
+				     print the first row over the button. A slot that takes many
+				     (Tools) keeps it after the first. -->
 				<button
 					type="button"
 					data-add-attachment={node.id}
