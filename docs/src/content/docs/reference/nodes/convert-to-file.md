@@ -12,6 +12,8 @@ Guide: [Work with files](/guides/files/).
 | Version | 1 |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.convertToFile`, `n8n-nodes-base.spreadsheetFile` |
 
+![The settings of the Convert to File node in the editor](../../../../assets/guides/node-convert-to-file-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

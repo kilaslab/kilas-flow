@@ -19,6 +19,8 @@ A run from the editor is real until somebody turns test mode on.
 | API | Send `"test": true` to `POST /api/v1/workflows/{id}/run` or `/run-draft`. |
 | SDK | `runWorkflow(id, input, { test: true })` or `runWorkflowDraft(id, document, { test: true })` |
 
+![The toolbar, with the Test run button marked beside Execute](../../../assets/guides/test-run-light.webp)
+
 A run that a trigger starts is always real. A retry of a test run is a test too, and so
 are the sub-workflows and the error workflow it starts.
 

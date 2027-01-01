@@ -21,6 +21,8 @@ The first build takes a few minutes. Then open **http://localhost:8080** and cre
 the owner account with an email address and a password of at least 8 characters. From
 then on the server asks everybody to sign in.
 
+![The page that creates the owner account: an email address, a password, and the Create account button marked](../../../assets/guides/owner-account-light.webp)
+
 Now [build your first workflow](/start/first-workflow/). The rest of this page is for
 later.
 

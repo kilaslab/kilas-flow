@@ -13,6 +13,8 @@ Send and Wait is not in this slice.
 | Credential | [WhatsApp Business Cloud](/reference/credential-types/#whatsapp-business-cloud) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.whatsApp` |
 
+![The settings of the WhatsApp Business Cloud node in the editor](../../../../assets/guides/node-whatsapp-business-cloud-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.

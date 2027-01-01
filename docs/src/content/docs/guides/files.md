@@ -136,6 +136,8 @@ button, and **View** for pictures, PDF, text, CSV and JSON. Over the API, use
 `GET /api/v1/executions/{id}/binary/{binaryId}` with the `id` from the item. In the
 [CLI](/reference/cli/) it is `kilasflow exec binary`.
 
+![The attachments of a run: 1, View. 2, Download](../../../assets/guides/run-files-light.webp)
+
 ## Limits
 
 A larger file fails the node. A webhook or an API endpoint answers it with `413`.

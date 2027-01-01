@@ -13,6 +13,8 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `parser` (`ai_outputParser`) |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.outputParserAutofixing`, `@n8n/n8n-nodes-langchain.outputParserItemList`, `@n8n/n8n-nodes-langchain.outputParserStructured` |
 
+![The settings of the Structured Output Parser node in the editor](../../../../assets/guides/node-structured-output-parser-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

@@ -16,6 +16,8 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `tool` (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.agentTool` |
 
+![The settings of the AI Agent Tool node in the editor](../../../../assets/guides/node-ai-agent-tool-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
