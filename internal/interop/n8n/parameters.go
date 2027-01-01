@@ -217,11 +217,15 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 				}
 				identifier, _ := fields["id"].(string)
 				declared := assignmentTypeOf(kind)
-				if loneExpression(fields["value"]) {
+				value, present := fields["value"]
+				if !present {
+					value = legacyValueDefault(kind)
+				}
+				if loneExpression(value) {
 					declared, untyped = "", true
 				}
 				entries = append(entries, assignmentEntry(node, len(entries), identifier, name,
-					declared, fromN8NValue(fields["value"])))
+					declared, fromN8NValue(value)))
 			}
 		}
 	}
@@ -272,10 +276,20 @@ func fieldsValueOf(fields map[string]any) (string, any) {
 			return assignmentTypeOf(key), fields[key]
 		}
 	}
+	declared := assignmentTypeOf(fields["type"])
 	if value, ok := fields["value"]; ok {
-		return assignmentTypeOf(fields["type"]), value
+		return declared, value
 	}
-	return string(property.AssignmentString), nil
+	// The value is at its default, which an export leaves out.
+	switch property.AssignmentType(declared) {
+	case property.AssignmentString:
+		return declared, ""
+	case property.AssignmentBoolean:
+		return declared, true
+	case property.AssignmentObject:
+		return declared, map[string]any{}
+	}
+	return declared, nil
 }
 
 // setIncludeToKilas maps n8n's keep-only/include surface onto the executor's
@@ -705,9 +719,17 @@ func legacyCondition(row map[string]any, group string) map[string]any {
 	} else if mapped, ok := legacyOperations[operation]; ok {
 		operation = mapped
 	}
+	// A value left at its default is not in an export: `value2` of "is true
+	// equal to" is false until somebody changes it.
+	value := func(key string) any {
+		if held, present := row[key]; present {
+			return held
+		}
+		return legacyValueDefault(group)
+	}
 	return map[string]any{
-		"leftValue":  row["value1"],
-		"rightValue": row["value2"],
+		"leftValue":  value("value1"),
+		"rightValue": value("value2"),
 		"operator":   map[string]any{"type": group, "operation": operation},
 	}
 }
@@ -1365,7 +1387,7 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 	dataType := defaultString(stringParameter(node.Parameters, "dataType"), "number")
 	value1, present := node.Parameters["value1"]
 	if !present {
-		value1 = legacySwitchDefault(dataType)
+		value1 = legacyValueDefault(dataType)
 	}
 	positional := node.TypeVersion >= 2
 
@@ -1400,13 +1422,11 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		last = max(last, output)
 
-		value2, present := row["value2"]
-		if !present {
-			value2 = legacySwitchDefault(dataType)
+		compared := map[string]any{"value1": value1, "operation": row["operation"]}
+		if value2, present := row["value2"]; present {
+			compared["value2"] = value2
 		}
-		condition := legacyCondition(map[string]any{
-			"value1": value1, "value2": value2, "operation": row["operation"],
-		}, dataType)
+		condition := legacyCondition(compared, dataType)
 		// Converted, so an expression in a legacy rule stays an expression
 		// rather than arriving as the literal text `={{ … }}`.
 		condition["leftValue"] = fromN8NValue(condition["leftValue"])
@@ -1480,9 +1500,10 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 	return built, issues
 }
 
-// legacySwitchDefault is the value n8n uses for a `value1` or `value2` it
-// omitted because it equalled the type's default.
-func legacySwitchDefault(dataType string) any {
+// legacyValueDefault is the value n8n uses where an export omits one of a given
+// type because it is at its default: a `value1` or `value2` of an If, a Filter
+// or a Switch of version 1, and a row of a Set of version 1 or 2.
+func legacyValueDefault(dataType string) any {
 	switch dataType {
 	case "number":
 		return float64(0)

@@ -454,3 +454,27 @@ func TestImportNamesWhatComesOutInAnotherShape(t *testing.T) {
 		})
 	}
 }
+
+// A value at its default is not in an export. "Is true equal to false", with
+// the false left out, sent nothing on, and a counter that an old Set starts at 0
+// started at null.
+func TestVersionOneValuesLeftAtTheirDefaults(t *testing.T) {
+	t.Parallel()
+	items := `[{"done":true,"id":1},{"done":false,"id":2}]`
+	done, open := `[{"done":true,"id":1}]`, `[{"done":false,"id":2}]`
+	condition := `{"conditions":{"boolean":[{"value1":"={{ $json.done }}"}]}}`
+	for name, test := range map[string]sameResult{
+		"if":             {"n8n-nodes-base.if", 1, condition, []string{items}, []string{open, done}},
+		"filter":         {"n8n-nodes-base.filter", 1, condition, []string{items}, []string{open}},
+		"switch":         {"n8n-nodes-base.switch", 1, `{"dataType":"boolean","value1":"={{ $json.done }}","rules":{"rules":[{}]}}`, []string{items}, []string{open}},
+		"if zero":        {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.id - 1 }}","operation":"equal"}]}}`, []string{items}, []string{done, open}},
+		"set 1":          {"n8n-nodes-base.set", 1, `{"keepOnlySet":true,"values":{"number":[{"name":"n"}],"boolean":[{"name":"b"}],"string":[{"name":"s"}]}}`, []string{done}, []string{`[{"b":false,"n":0,"s":""}]`}},
+		"set 3.2":        {"n8n-nodes-base.set", 3.2, `{"include":"none","fields":{"values":[{"name":"s"},{"name":"b","type":"booleanValue"},{"name":"o","type":"objectValue"}]}}`, []string{done}, []string{`[{"b":true,"o":{},"s":""}]`}},
+		"set 3.2 values": {"n8n-nodes-base.set", 3.2, `{"include":"none","fields":{"values":[{"name":"n","type":"numberValue","numberValue":"4"},{"name":"b","type":"booleanValue","booleanValue":"false"}]}}`, []string{done}, []string{`[{"b":false,"n":4}]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test.run(t)
+		})
+	}
+}
