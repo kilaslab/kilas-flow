@@ -159,6 +159,7 @@ func mysqlV2Node() node.Definition {
 		},
 		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
 		ExecutorID:     MySQLV2ExecutorID,
+		WholeBatchFor:  sqlIsTransaction,
 		Validate:       validateMySQLV2Configuration,
 	}
 }

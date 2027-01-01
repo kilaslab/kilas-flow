@@ -187,6 +187,7 @@ func postgresV2Node() node.Definition {
 		},
 		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
 		ExecutorID:     PostgresV2ExecutorID,
+		WholeBatchFor:  sqlIsTransaction,
 		Validate:       validatePostgresV2Configuration,
 	}
 }

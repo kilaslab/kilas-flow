@@ -404,6 +404,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Insert or update by a serial `id` updates the row in new steps**, which added one on every run. In
   MySQL it also fails when no unique index covers the matching columns. Steps in saved workflows go on
   as before and name it on the run, until *Results as before 0.2.0* is off.
+- [ ] **PostgreSQL and MySQL: Transaction saves all items or none, also when On error is set to continue.**
+  The items around a failed one were saved. Choose *Single query* to keep that.
 - [ ] **Data table mapping ignores case, spaces, `_` and `-` in names.** `Full name` now fills
   `full_name`, and is refused if the value does not fit. To prevent that, set Mapping column mode to manual or remove the field.
 - [ ] **Gmail uses Search and Filters together.** It ignored the filters beside a Search. Clear those

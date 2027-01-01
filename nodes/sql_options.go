@@ -274,6 +274,13 @@ func readSQLOptions(value any) sqlOptions {
 	return options
 }
 
+// sqlIsTransaction reports a step whose items are saved all together or not at all. A runner
+// that goes on after an error hands a step its items one by one, and each was then a
+// transaction of its own.
+func sqlIsTransaction(parameters map[string]any) bool {
+	return readSQLOptions(parameters["options"]).QueryBatching == BatchingTransaction
+}
+
 // validateSQLOptions refuses a collection this server cannot honour.
 //
 // The editor writes a collection as text until it has a control for one, so a

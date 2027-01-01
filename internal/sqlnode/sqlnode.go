@@ -1315,7 +1315,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		outcome, err := tx.ExecContext(txCtx, statement.SQL, statement.Parameters...)
 		if err != nil {
 			_ = tx.Rollback()
-			return nil, fmt.Errorf("statement failed and the transaction was rolled back: %w", answered(err))
+			return nil, fmt.Errorf("statement %d failed and the transaction was rolled back: %w", index+1, answered(err))
 		}
 		affected, _ := outcome.RowsAffected()
 		results = append(results, Result{

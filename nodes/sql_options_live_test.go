@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -148,6 +149,19 @@ func TestALiveServerHonoursEachBatchingMode(t *testing.T) {
 						}
 						if rows := countIn(t, query, table); rows != 0 {
 							t.Errorf("%s holds %d rows after a rollback, want none", table, rows)
+						}
+						// A step that goes on after an error is still one transaction.
+						step := plainNode("db", live.nodeType, insert)
+						step.TypeVersion, step.Credentials = workflow.V(2), map[string]string{live.credential: "cred-db"}
+						step.Settings = map[string]any{"onError": "continueRegularOutput"}
+						answered := runOnRows(t, step, live.env, resolver, items)
+						for index, item := range answered {
+							if item.JSON[engine.ErrorItemKey] == nil {
+								t.Errorf("item %d = %#v, want the failure: nothing was saved", index+1, item.JSON)
+							}
+						}
+						if rows := countIn(t, query, table); rows != 0 {
+							t.Errorf("%s holds %d rows after a step that goes on, want none", table, rows)
 						}
 					}
 				})
@@ -534,6 +548,31 @@ func newV2Executor(t *testing.T, credentialType string) *nodes.SQLOperationExecu
 		return nodes.NewPostgresV2Executor(guard, sqlnode.DefaultCeiling())
 	}
 	return nodes.NewMySQLV2Executor(guard, sqlnode.DefaultCeiling())
+}
+
+// runOnRows runs the step through the engine with the given items and returns what left it.
+func runOnRows(t *testing.T, step workflow.Node, env string, credentials engine.CredentialResolver, items []workflow.Item) []workflow.Item {
+	t.Helper()
+	rows := make([]any, len(items))
+	for index, item := range items {
+		rows[index] = item.JSON
+	}
+	ir, err := workflow.Compile(wired([]workflow.Node{trigger, plainNode("list", nodes.SplitOutNodeType,
+		map[string]any{"fieldToSplitOut": "rows"}), step}, "start>list", "list>db"), aiRegistry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, safehttp.Policy{}, liveGuard(t, env), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
+		Input: workflow.Item{JSON: map[string]any{"rows": rows}}, Credentials: credentials,
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	return lastOutput(result, "db", 0)
 }
 
 func bindOne(dialect sqlbuild.Dialect) string {
