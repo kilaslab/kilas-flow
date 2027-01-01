@@ -499,7 +499,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		return
 	}
 	if errors.Is(runErr, ErrNotStored) && !run.hasAnswered() {
-		run.refused = true
+		run.refused, run.replaced = true, errors.Is(runErr, ErrReplaced)
 		close(run.done)
 		run.refuse(ctx, runErr)
 		return
@@ -524,7 +524,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 // taken back: left there it would run for nobody.
 func (run *inlineRun) refuse(ctx context.Context, cause error) {
 	service, record := run.service, run.record
-	if errors.Is(cause, errOutdated) {
+	if errors.Is(cause, ErrReplaced) {
 		return
 	}
 	service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", record.WorkflowID, "error", cause)
@@ -700,10 +700,10 @@ func (leases *inlineLeases) store(ctx context.Context, record execution.Record) 
 	return ctx.Err()
 }
 
-// errOutdated is a run of a version that is not the active one any more, or of
+// ErrReplaced is a run of a version that is not the active one any more, or of
 // a workflow that was switched off or deleted: a deployment came in between.
 // The queue does not take it either.
-var errOutdated = errors.New("the workflow is no longer active in this version")
+var ErrReplaced = errors.New("the workflow is no longer active in this version")
 
 // errUnconfirmed is a run of which nobody knows whether it was stored.
 var errUnconfirmed = errors.New("whether it was stored is not known")
@@ -753,7 +753,7 @@ func (leases *inlineLeases) insert(records []execution.Record) []error {
 		_, stored := held[record.ID]
 		switch {
 		case outdated[record.ID]:
-			answers[index] = errOutdated
+			answers[index] = ErrReplaced
 		case !stored:
 			answers[index] = err
 		}

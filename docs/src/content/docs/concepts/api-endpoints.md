@@ -530,6 +530,10 @@ Callers get the workflow's **published** version. Saving in the editor makes a d
 not see, until you press **Activate**, or **Publish** in the version panel. Publish an older
 version to go back to it. To offer a new version beside the old one, serve it as `v2`.
 
+You can publish while requests come in. A run that has changed something ends on the version
+it began with. Every other request goes to the new version. If you changed the API Endpoint
+node itself, a few callers get a `503` with `Retry-After`, and nothing was run.
+
 ## Monitoring
 
 The dashboard's **API** page shows each route over the last hour, day or seven days: its
