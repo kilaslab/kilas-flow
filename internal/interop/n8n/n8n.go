@@ -2816,7 +2816,7 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 	sort.Strings(byName)
 	loaderByStore := documentLoadersByStore(source, byName)
 
-	counter := 0
+	listedBefore := map[workflow.Connection]bool{}
 	for _, sourceName := range sourceNames {
 		sourceID, known := idByName[sourceName]
 		if !known {
@@ -3001,16 +3001,27 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 						continue
 					}
 
-					counter++
-					connections = append(connections, workflow.Connection{
-						ID:     fmt.Sprintf("n8n-c%d", counter),
+					built := workflow.Connection{
 						Kind:   kind,
 						Source: workflow.Endpoint{NodeID: edgeSourceID, Port: sourcePort},
 						Target: workflow.Endpoint{NodeID: targetID, Port: targetPort},
-					})
+					}
+					if listedBefore[built] {
+						// Kept twice, it would keep the workflow from running.
+						issues = append(issues, Unsupported{
+							Severity: SeverityLossy, NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("this step is connected to %q twice by the same line; n8n runs it once for each, and here one is kept, so it runs once", sourceName),
+						})
+						continue
+					}
+					listedBefore[built] = true
+					connections = append(connections, built)
 				}
 			}
 		}
+	}
+	for index := range connections {
+		connections[index].ID = fmt.Sprintf("n8n-c%d", index+1)
 	}
 	return connections, issues
 }
