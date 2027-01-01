@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,6 +81,22 @@ func TestDocumentLoaderCopiesDriveIdentityIntoMetadata(t *testing.T) {
 	metadata, _ := output[0][0].JSON["metadata"].(map[string]any)
 	if metadata["id"] != "file-1" || metadata["name"] != "manual.pdf" {
 		t.Fatalf("metadata = %#v, want Drive identity copied in", metadata)
+	}
+
+	// The id an upserting store writes under comes from there, stays the same
+	// on every run, and tells the chunks of one document apart. A number is an
+	// id as much as a text is.
+	chunk := func(id any) workflow.Item {
+		return workflow.Item{JSON: map[string]any{"pageContent": "part", "metadata": map[string]any{"id": id}}}
+	}
+	got := nodes.DocumentIDsForTest([]workflow.Item{
+		chunk("file-1"), chunk("file-1"), chunk(7.0),
+		{JSON: map[string]any{"pageContent": "own", "id": 12.0}},
+		{JSON: map[string]any{"pageContent": "by file", "metadata": map[string]any{"fileId": "f-9"}}},
+		{JSON: map[string]any{"pageContent": "none"}},
+	})
+	if want := []string{"file-1", "file-1#1", "7", "12", "f-9", ""}; !slices.Equal(got, want) {
+		t.Errorf("document ids = %q, want %q", got, want)
 	}
 }
 

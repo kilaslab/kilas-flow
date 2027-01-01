@@ -75,7 +75,7 @@ const claudeTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 func agentSignIn(agent config.CodingAgent, claudeToken string) codingagent.SignIn {
 	return codingagent.SignIn{
 		Tenant: agent.SubscriptionTenant, MaxPermission: codingagent.Permission(agent.SubscriptionMaxPermission),
-		Root: agent.LoginRoot, ClaudeToken: codingagent.Secret(claudeToken),
+		Root: agent.LoginRoot, ClaudeToken: codingagent.Secret(claudeToken), Unconfined: agent.SubscriptionUnconfined,
 	}
 }
 
@@ -163,6 +163,10 @@ func logSignIns(agent config.CodingAgent, local *codingagent.Local, log *slog.Lo
 	if agent.SubscriptionTenant != "" {
 		log.Info("one tenant's coding agents may use this machine's own subscriptions",
 			"tenant", agent.SubscriptionTenant, "signed_in", local.SignIns(), "max_permission", agent.SubscriptionMaxPermission, "login_root", agent.LoginRoot)
+		if !agent.Confine {
+			log.Warn("the subscriptions are used by agents that are NOT confined: a program an agent runs could read the sign-in; keep this to a machine that is yours alone",
+				"tenant", agent.SubscriptionTenant)
+		}
 	}
 }
 

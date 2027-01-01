@@ -1000,6 +1000,7 @@ var mcpArgDescriptions = map[string]string{
 	"user id":                     "The account's identifier, as tenant_users returns it.",
 	"api key id":                  "The key's identifier, as api_key_list returns it, never the key itself.",
 	"endpoint key id":             "The endpoint key's identifier, as endpoint_keys_list returns it, never the key itself.",
+	"host":                        "A host name of the workspace's own, such as api.acme.com, with no scheme, port or path.",
 	"pack directory":              "A pack directory on the server's machine.",
 	"pack name":                   "The name a pack is installed under in the server's packs directory.",
 	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
