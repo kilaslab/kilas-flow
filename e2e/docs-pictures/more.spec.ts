@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { APP, canvas, expect, expr, field, fit, flow, node, panel, shoot, snug, test, tile, wire } from './kit';
+import { APP, canvas, expect, expr, field, fields, fit, flow, node, panel, shoot, snug, test, tile, wire } from './kit';
 
 // The other guides: templates, endpoints, forms, questions, keys for an agent.
 
@@ -19,18 +19,35 @@ test('a template on the canvas', async ({ app, page }) => {
 });
 
 test('vector store', async ({ app, page }) => {
-	const { nodes, connections } = template('chatbot-from-your-documents');
-	await page.setViewportSize({ width: 1240, height: 620 });
-	for (const [name, root] of [['vector-fill', 'Upload document'], ['vector-search', 'Customer chat']]) {
-		const part = new Set([nodes.find((one: { name: string }) => one.name === root).id]);
-		for (let size = 0; size < part.size; ) {
-			size = part.size;
-			for (const { source, target } of connections) if (part.has(source.nodeId) || part.has(target.nodeId)) part.add(source.nodeId).add(target.nodeId);
-		}
-		const has = (id: string) => part.has(id);
-		await app.open(flow('Chatbot', nodes.filter((one: { id: string }) => has(one.id)), connections.filter((one: { source: { nodeId: string } }) => has(one.source.nodeId))));
+	await page.setViewportSize({ width: 1040, height: 760 });
+	const embeddings = (x: number, y: number) => node('embed', 'Embeddings', 'embeddings', x, y, { model: 'text-embedding-3-small' });
+	const fill = flow(
+		'Fill the handbook',
+		[
+			node('form', 'Upload document', 'formTrigger', 0, 0, { formTitle: 'Upload a document', path: 'handbook', formFields: { values: [{ fieldLabel: 'Document', fieldType: 'file', requiredField: true }] } }),
+			node('read', 'Extract From File', 'extractFromFile', 220, 0, { operation: 'pdf', binaryPropertyName: 'Document' }),
+			node('store', 'Vector Store', 'vectorStore', 440, 0, { mode: 'insert', collection: 'handbook' }),
+			embeddings(380, 240),
+			node('load', 'Default Data Loader', 'documentLoader', 600, 240),
+			node('split', 'Recursive Character Text Splitter', 'textSplitter', 600, 440)
+		],
+		[wire('form', 'read'), wire('read', 'store'), wire('embed', 'store', 'embedding', 'embedding', 'ai_embedding'), wire('load', 'store', 'document', 'document', 'ai_document'), wire('split', 'load', 'splitter', 'splitter', 'ai_textSplitter')]
+	);
+	const search = flow(
+		'Ask the handbook',
+		[
+			node('chat', 'When chat message received', 'chatTrigger', 0, 0),
+			node('agent', 'AI Agent', 'agent', 320, 0),
+			node('model', 'OpenAI Chat Model', 'lmChatOpenAi', 220, 240),
+			node('store', 'Vector Store', 'vectorStore', 480, 240, { mode: 'retrieve-as-tool', toolName: 'search_handbook', toolDescription: 'Finds passages of the handbook', collection: 'handbook' }),
+			embeddings(540, 440)
+		],
+		[wire('chat', 'agent'), wire('model', 'agent', 'model', 'model', 'ai_languageModel'), wire('store', 'agent', 'tool', 'tools', 'ai_tool'), wire('embed', 'store', 'embedding', 'embedding', 'ai_embedding')]
+	);
+	for (const [name, document] of [['vector-fill', fill], ['vector-search', search]] as const) {
+		await app.open(document);
 		await fit(page, 1);
-		await shoot(page, name!, { of: [...part].map((id) => tile(page, id as string)), pad: 24 });
+		await shoot(page, name, { of: ids(document as { nodes: { id: string }[] }).map((id) => tile(page, id)), pad: 30 });
 	}
 });
 
@@ -125,16 +142,20 @@ test('ask a person', async ({ app, page }) => {
 	);
 	await tile(page, 'ask').click();
 	await shoot(page, 'ask-settings', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'operation'), field(page, 'responseType')] });
-	const { id } = await app.create(flow('Approve large orders', [node('start', 'Manual Trigger', 'manual', 0, 0), node('ask', 'Ask the manager', 'wait', 240, 0, { resume: 'form', ...QUESTION })], [wire('start', 'ask')]));
+	// A Wait node's form is the same page, and needs no mailbox.
+	const { id } = await app.create(
+		flow(
+			'Approve large orders',
+			[node('start', 'Manual Trigger', 'manual', 0, 0), node('link', 'Link', 'set', 220, 0, { ...fields(['link', 'string', expr('{{ $execution.resumeFormUrl }}')]) }), node('ask', 'Ask the manager', 'wait', 440, 0, { resume: 'form', ...QUESTION })],
+			[wire('start', 'link'), wire('link', 'ask')]
+		)
+	);
 	const run = await app.run(id, ['waiting']);
-	await page.setViewportSize({ width: 820, height: 760 });
-	await page.goto(`${APP}/executions/${run}`);
-	const link = page.getByTestId('waiting-question').getByRole('link', { name: 'Review' });
-	await shoot(page, 'ask-waiting', { of: page.getByTestId('waiting-question'), pad: 16, marks: [link] });
-	const [answer] = await Promise.all([page.waitForEvent('popup'), link.click()]);
-	await answer.setViewportSize({ width: 720, height: 700 });
-	await answer.emulateMedia({ colorScheme: test.info().project.name as 'light' | 'dark' });
-	await shoot(answer, 'ask-page', { of: answer.locator('form'), pad: { top: 110, left: 32, right: 32, bottom: 24 } });
+	const link = /\/form-waiting\/[^"\\]+/.exec(JSON.stringify(await app.api('GET', `/executions/${run}`)))![0];
+	await page.goto(`${APP}${link}`);
+	await page.setViewportSize({ width: 720, height: 700 });
+	await page.emulateMedia({ colorScheme: test.info().project.name as 'light' | 'dark' });
+	await shoot(page, 'ask-page', { of: page.locator('form'), pad: { top: 110, left: 32, right: 32, bottom: 24 } });
 });
 
 test.describe('a server with an owner', () => {

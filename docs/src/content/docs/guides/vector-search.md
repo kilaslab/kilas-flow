@@ -27,7 +27,7 @@ the new documents are ready.
 
 In a loop, leave **Clear store** off, or only the last batch stays.
 
-![A workflow that fills a store: an uploaded PDF, its text, the pieces, and a Vector Store with an Embeddings node](../../../assets/guides/vector-fill-light.webp)
+![The finished workflow: a form, Extract From File and a Vector Store, with Embeddings and a Default Data Loader below the store and the splitter below the loader](../../../assets/guides/vector-fill-light.webp)
 
 Use the same embeddings model to fill and to search, because vectors of two models can't
 be compared. A collection refuses only vectors of another size.
