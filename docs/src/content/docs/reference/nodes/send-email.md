@@ -13,6 +13,8 @@ Can also ask a question by email and wait for the answer.
 | Credential | [SMTP](/reference/credential-types/#smtp) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.emailSend` |
 
+![The settings of the Send Email node in the editor](../../../../assets/guides/node-send-email-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.

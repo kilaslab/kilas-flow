@@ -12,6 +12,8 @@ Guide: [Scheduling](/concepts/webhooks/#scheduling).
 | Version | 1 |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.cron`, `n8n-nodes-base.interval`, `n8n-nodes-base.scheduleTrigger` |
 
+![The settings of the Schedule node in the editor](../../../../assets/guides/node-schedule-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

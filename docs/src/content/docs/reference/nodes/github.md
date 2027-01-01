@@ -13,6 +13,8 @@ GitHub Enterprise Server works through the credential's server address.
 | Credential | [GitHub](/reference/credential-types/#github) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.github` |
 
+![The settings of the GitHub node in the editor](../../../../assets/guides/node-github-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

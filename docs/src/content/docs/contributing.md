@@ -33,6 +33,28 @@ CI runs the last two on every change.
 - Use a table for three or more things that are alike, and at most two callouts on a page.
 - Write headings of two to five words. If you change one, change the links to it.
 
+## Add a picture
+
+Where a step happens on the screen, show the screen. A script takes each picture from the real
+editor with sample data, once in light and once in dark, so nobody has to edit one by hand:
+
+1. Write a test in `e2e/docs-pictures/` that opens the screen and calls `shoot(page, 'name', …)`.
+   `marks` draws the blue frames and their numbers.
+2. Run `make docs-pictures ONLY="the test's name"`, or start the **Docs pictures** workflow on
+   GitHub and download its pictures. They belong in `docs/src/assets/guides/`.
+3. Name the light one in the page. The dark one comes along by itself:
+
+   ```md
+   ![The Credentials page: 1, Credentials in the menu. 2, New credential](../../../assets/guides/credentials-light.webp)
+   ```
+
+Say in the brackets what the picture shows, then what each number points at. The numbers stand below
+the picture on the page, and the rest is read to people who can't see it. The step has to work
+without the picture.
+
+When you change a screen, run its test again and commit the new pictures. For a node's own page, the
+picture is called `node-` and the name of the page, and `make generate-node-catalogue` puts it there.
+
 ## Generated text
 
 Don't edit these by hand. CI fails when one no longer matches the code:

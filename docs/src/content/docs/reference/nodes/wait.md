@@ -14,6 +14,8 @@ Guide: [Ask a person and wait](/guides/ask-a-person/).
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.wait` |
 
+![The settings of the Wait node in the editor](../../../../assets/guides/node-wait-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

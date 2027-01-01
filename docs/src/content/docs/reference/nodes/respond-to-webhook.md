@@ -12,6 +12,8 @@ Guide: [Four ways to answer](/concepts/webhooks/#four-ways-to-answer).
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.respondToWebhook` |
 
+![The settings of the Respond to Webhook node in the editor](../../../../assets/guides/node-respond-to-webhook-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

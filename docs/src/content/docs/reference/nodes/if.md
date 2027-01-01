@@ -11,6 +11,8 @@ description: "Routes items to the true or false branch."
 | Outputs | `true`, `false` |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.if` |
 
+![The settings of the IF node in the editor](../../../../assets/guides/node-if-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
