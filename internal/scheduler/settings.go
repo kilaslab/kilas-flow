@@ -56,7 +56,7 @@ func checkInterval(field string, fields map[string]any) error {
 			}
 		}
 	case FieldMonths:
-		bounds = []bound{{"monthsInterval", 1, 12}, {"triggerAtDayOfMonth", 1, 31}, hour, minute}
+		bounds = []bound{{"monthsInterval", 1, maximumMonths}, {"triggerAtDayOfMonth", 1, 31}, hour, minute}
 	case FieldCronExpression:
 		if _, isText := fields["expression"].(string); !isText && fields["expression"] != nil {
 			return fmt.Errorf("expression must be a cron expression written as text; a schedule is read before there is a run to work one out")
