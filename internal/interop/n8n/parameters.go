@@ -6297,6 +6297,10 @@ func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{}
 	if size, ok := numberOrExpression(node.Parameters["batchSize"]); ok {
 		converted["batchSize"] = size
+	} else if node.TypeVersion > 0 && node.TypeVersion < 3 {
+		// The default of versions 1 and 2, which an export leaves out. Version 3
+		// has this node's, one.
+		converted["batchSize"] = 10.0
 	}
 	// n8n's loop has no iteration bound: it runs until its items are exhausted.
 	// This server's fails rather than truncating, so the bound is written
@@ -6306,7 +6310,7 @@ func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
 	// limit nobody chose.
 	converted["maxIterations"] = float64(workflow.MaxLoopIterations)
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		if reset, present := options["reset"]; present && reset != nil {
+		if reset := options["reset"]; reset != nil && reset != false {
 			// Carried, so a round trip returns the node as it was authored,
 			// and still reported: n8n's `reset` restarts a running loop
 			// mid-flight from an expression, and KilasFlow's loop runs its

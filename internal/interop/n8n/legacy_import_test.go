@@ -496,3 +496,21 @@ func TestALegacyPlaceholderNamesTheClosestNativeNode(t *testing.T) {
 		})
 	}
 }
+
+// Versions 1 and 2 of Split In Batches take ten items at a time unless told
+// otherwise, and version 3 one. The setting left off is n8n's default and says
+// nothing about the workflow.
+func TestSplitInBatchesKeepsTheDefaultsOfItsVersion(t *testing.T) {
+	t.Parallel()
+	for version, want := range map[float64]any{1: 10.0, 2: 10.0, 3: nil} {
+		imported, own := importOne(t, "n8n-nodes-base.splitInBatches", version, `{"options":{"reset":false}}`)
+		if got := imported.Parameters["batchSize"]; got != want {
+			t.Errorf("version %v: batchSize = %v, want %v", version, got, want)
+		}
+		for _, issue := range own.Unsupported {
+			if issue.Field == "options.reset" {
+				t.Errorf("version %v: %+v, want no word about a reset that is off", version, issue)
+			}
+		}
+	}
+}
