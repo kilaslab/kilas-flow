@@ -1,6 +1,6 @@
 
 Running 2 tests using 1 worker, shard 2 of 4
 
-[1/2] [light] › docs-pictures/debug.spec.ts:41:1 › input and output
-[2/2] [light] › docs-pictures/debug.spec.ts:113:1 › files of a run
-  2 passed (5.7s)
+[1/2] [light] › docs-pictures/more.spec.ts:21:1 › vector store
+[2/2] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-sheets
+  2 passed (6.0s)
