@@ -29,6 +29,6 @@ description: "Combines several item streams."
 | Matches first<br />`matchesFirst` | boolean, default `false`<br />Give the combined items first, in the order of input 1, and the items without a match after them. Off, each item stays in its place. |
 | Include unpaired items<br />`includeUnpaired` | boolean, default `false`<br />Also passes on the items of a longer input that have no counterpart. |
 | When both have the same field<br />`clash` | options, default `usual`<br />Usual: the last input's value stays, and with Enrich Input 2 that of input 1. Keep both: every field gets the number of its input, such as name_1 and name_2. One of `usual`, `first`, `last` or `suffix`. |
-| Merge nested fields<br />`mergeNested` | boolean, default `false`<br />Where both have an object in the same field, merge the two objects too. Off, one of them stays whole. |
+| Merge nested fields<br />`mergeNested` | boolean, default `true`<br />Where both have an object in the same field, merge the two objects too. Off, one of them stays whole. |
 | Fill empty fields<br />`skipEmpty` | boolean, default `false`<br />Where the value that stays is null or an empty text, take the other input's. |
 | Branch to keep<br />`chooseBranch` | number, default `1`<br />Which input's items to pass on, counting from 1. |

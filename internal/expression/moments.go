@@ -145,7 +145,11 @@ func registerMoments() {
 		var back dateDuration
 		back.add(-count, unit)
 		now := e.ctx.clock()
-		return !date.at.Before(back.from(now)) && !date.at.After(now), nil
+		since, isDate := back.from(now)
+		if !isDate {
+			return nil, fmt.Errorf("isInLast() needs a number that leads to a date")
+		}
+		return !date.at.Before(since) && !date.at.After(now), nil
 	})
 	moment("isDst", fixed(0), func(_ *evaluator, date dateValue, _ []any) (any, error) { return date.at.IsDST(), nil })
 	moment("inFuture", fixed(0), func(e *evaluator, date dateValue, _ []any) (any, error) {

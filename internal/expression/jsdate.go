@@ -57,6 +57,13 @@ func (date *jsDate) json() any {
 	return nil
 }
 
+// JSDate is a `new Date()` that a step was handed as it is (Context.KeepJSDate): the
+// moment on the workflow's clock, and the text in UTC that it has everywhere else.
+type JSDate struct {
+	At   time.Time
+	Text string
+}
+
 // writable refuses to write the date into a text where JavaScript names the time
 // zone in full, which nothing here knows but for UTC.
 func (date *jsDate) writable() error {

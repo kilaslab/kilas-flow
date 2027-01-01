@@ -231,6 +231,8 @@
 	"editor_settings_timeout_hint": "Leave empty to use the instance default. The instance may cap longer values.",
 	"editor_settings_timeout_invalid": "Enter a number of seconds above zero.",
 	"editor_settings_no_timeout": "No time limit",
+	"editor_settings_old_texts": "Null di dalam teks seperti sebelum 0.2.0",
+	"editor_settings_old_texts_hint": "Workflow ini disimpan sebelum 0.2.0: nilai kosong di dalam teks ditulis sebagai kata null, misalnya \"Halo null!\". Matikan supaya tidak ada yang ditulis.",
 	"editor_settings_error_workflow_label": "Error workflow",
 	"editor_settings_error_workflow_none": "None",
 	"editor_settings_error_workflow_hint": "Started from its Error Trigger when a run of this workflow fails.",

@@ -47,12 +47,15 @@ type mergeRules struct {
 	markSource        bool
 }
 
-func mergeRulesOf(parameters map[string]any) mergeRules {
+func mergeRulesOf(parameters map[string]any, old bool) mergeRules {
 	rules := mergeRules{
 		joinMode: textOf(parameters["joinMode"]), from: textOf(parameters["outputDataFrom"]),
 		matches: textOf(parameters["multipleMatches"]), loose: parameters["fuzzyCompare"] == true,
-		clash: textOf(parameters["clash"]), nested: parameters["mergeNested"] == true, skipEmpty: parameters["skipEmpty"] == true,
+		clash: textOf(parameters["clash"]), nested: !old, skipEmpty: parameters["skipEmpty"] == true,
 		matchesFirst: parameters["matchesFirst"] == true, markSource: parameters["markSource"] == true,
+	}
+	if nested, chosen := parameters["mergeNested"].(bool); chosen {
+		rules.nested = nested
 	}
 	if rules.clash == MergeClashUsual {
 		rules.clash = ""
@@ -109,7 +112,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 	}
 	streams := mergeStreams(ir, input)
 	mode := textOf(ir.Parameters["mode"])
-	rules := mergeRulesOf(ir.Parameters)
+	rules := mergeRulesOf(ir.Parameters, workflow.KeepsOldResults(ir.Settings))
 
 	switch mode {
 	case "", MergeAppend:

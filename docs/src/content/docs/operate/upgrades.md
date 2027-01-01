@@ -198,6 +198,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   It read every row, or 50. In a saved workflow the step after a Select without a row still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
+- [ ] **New Summarize steps add up numbers that are text**, such as `12500` from a CSV file, and *Min* and
+  *Max* compare them as numbers and skip empty text. Next to a number, *Min* and *Max* leave other text out. They left numbers that are text out of a *Sum*, which gave 0. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**, and the run now names the values left out.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
   `{{ $json.id }}` in *Fields to compare*, or no field, Remove Duplicates kept one row and lost the others. Write
   `id`. It also fails when no row has the field.
@@ -329,14 +332,29 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
   import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
+- [ ] **Six more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
+  *Results as before 0.2.0* off in their **Settings**. Workflows that you create anew over the API, or
+  import, have new steps.
+
+  | Step | Before | Now |
+  | --- | --- | --- |
+  | Sort, by a text | Capital letters first: `Zoe`, `adam` | Ignores case: `adam`, `Zoe` |
+  | Merge, where both items have an object of the same name | Input 2's object replaces the other | Their fields are merged, and input 2 wins where both have one |
+  | Sort, by a field that an item lacks, or that no item has | That item comes first. Nothing happens | That item comes last. The step stops |
+  | Split Out, of an object | One item, the object | One item for each of its values |
+  | Split Out, of a field that is `null` | No item | One item with the `null` |
+  | Split Out, of texts or numbers in `order.lines` | They land in `lines` | They land in `order.lines` |
+  | Summarize, the sum of `order.total` | `sum_total` | `sum_order_total`, and a space in a name is `_` too |
+  | Summarize, *Count*, *Min* and *Max* of an empty text | It is a value | It is none |
+  | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
+  | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
+- [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
   match. It kept the items of input 1.
 - [ ] **Split Out splits every field you name**, not only the first. With several, an object stays under
   the name of its field.
-- [ ] **Summarize's Max and Min read `"10"` as the number 10** in a field that also has numbers, and leave
-  out other texts there. Beside a text, a number was compared as text, so `"9"` was more than 10.
 - [ ] **Execute Once takes the first item of each input**, on a step with several, such as Merge. It took
   all of them.
 - [ ] **Columns with a dot in their name are found**, such as `No. HP`. If you worked around that in Sort,
@@ -374,10 +392,16 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `<img …/>`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
-- [ ] **HTTP Request keeps the item's fields beside a file it downloads.** The item came out with the file
-  alone. A later step that writes every field, such as an append to a sheet, now gets them too.
 - [ ] **A date in UTC ends in `Z`** as text, `2026-09-19T08:36:41.792Z`, where it ended in `+00:00`. Look at
-  expressions that cut such a text at a fixed place or compare it with one you wrote.
+  expressions that cut such a text at a fixed place or compare it with one you wrote. This is for workflows in UTC
+  and dates with `.toUTC()`. If Remove Duplicates remembers earlier runs by a text that has such a date in it, or an
+  object as JSON text, it lets those items through once more.
+- [ ] **`unique()` and `removeDuplicates()` on a list leave out equal objects.** Two objects with the same fields
+  were two entries.
+- [ ] **`extractDomain()` of an address gives the domain**: `x.id` of `budi.santoso@x.id`, where it gave
+  `budi.santoso`.
+- [ ] **A limit from an expression that gives 0 or no number stops the step** in Gmail, Slack, Google Drive and
+  Google Calendar. It was left out, and the step read the usual number.
 - [ ] **`JSON.stringify()` and an object in a text keep `&`, `<` and `>`** as they are. They came out as
   `\u0026`, `\u003c` and `\u003e`. Take out a replacement that put them right.
 - [ ] **`return null` in a Code node gives no items.** It was an error.
@@ -415,7 +439,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
 - [ ] **Look at session keys with a text in front**, such as `wa-{{ $json.phone }}`. Everyone without a phone
-  shares one conversation there. `{{ $json.phone && 'wa-' + $json.phone }}` fails instead.
+  shares one conversation there. New memory steps fail instead, and so do steps saved before once you
+  switch off *Results as before 0.2.0* in their **Settings**. The same goes for keys in a Redis step,
+  such as `cart:{{ $json.customer }}`, and for a file name such as `{{ $json.name }}.pdf` in
+  Read/Write Files from Disk.
+- [ ] **New Date & Time and Data table steps refuse an unclear *Amount***: in Date & Time one whose expression
+  comes to nothing, which left the date as it was, and in an Increment the text `1.500`, which added 1.5.
+  Steps saved before go on as they did, while *Results as before 0.2.0* is on.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,
@@ -435,10 +465,31 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on. The spaces around a cell's text stay.
+- [ ] **New If, Filter, Switch and Model Selector steps read Unix seconds in a date condition**, such as Stripe's `1767225600`.
+  A number was always milliseconds, and that one a day in January 1970. Steps saved before go on with that
+  while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* reads seconds in both.
+- [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
+  `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
+  called `phone`, a new step calls the second `phone_1`. A saved one gives only the second, as `phone`.
 - [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
   that field, the step fails and lists them. It read one of the others.
+- [ ] **A new HTTP Request step keeps the item's fields and files when it downloads a file, and leaves out a
+  body field whose expression finds nothing.** It put out the file alone, and it sent `null`, which some
+  services take as "empty this field". A field that is `null` is still sent: `{{ $json.phone ?? null }}` always
+  sends one. Steps in saved workflows go on as before, until you switch *Results as before 0.2.0* off.
+- [ ] **A new PostgreSQL or MySQL step gives JSON and array columns as objects and lists**, so that
+  `{{ $json.meta.name }}` works. They were text. Steps in saved workflows still give text, until you switch
+  *Results as before 0.2.0* off in their **Settings**. In a new step, take out a `JSON.parse` around such a
+  column. A JSON column that holds only a text, such as `"new"`, gives `new`: write it back with
+  `{{ JSON.stringify($json.status) }}`.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out
   without saying so.
+- [ ] **New PostgreSQL steps store `{{ new Date() }}` in a `DATE` column as the workflow's day.** It was the day
+  in UTC. New MySQL steps write a column with a default, such as `CURRENT_TIMESTAMP`, where an old list
+  of columns has it as read-only. Steps saved before go on as they did. An agent's PostgreSQL Tool
+  has no such setting: it stores that day, and gives JSON and array columns as objects and lists, in saved workflows
+  too.
 - [ ] **PostgreSQL stores a date in a text column as ISO 8601**: `2026-02-01T00:30:00.000+07:00`. It was
   `2026-02-01 00:30:00 +0700 WIB`, so a query for such a text finds only new rows. A `time with time
   zone` column needs the time alone: `{{ $now.toFormat('HH:mm:ssZZ') }}`.
@@ -447,6 +498,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Expressions and checks**
 
+- [ ] **A null inside a text writes nothing.** `Hello {{ $json.name }}!` was "Hello null!" and is "Hello !".
+  Saved workflows still write `null`, until you switch *Null in a text as before 0.2.0* off in the workflow's
+  settings (`resultsBefore020` in `settings`). A [text that is JSON](/concepts/expressions/#missing-values) keeps it, as in `{"note": {{ $json.note }}}`.
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
 - [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
@@ -526,6 +580,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `columnName`, `condition` and `value` once for each filter.
 - [ ] **Data tables are stricter.** A number column refuses `NaN` and infinity. A CSV import writes
   every row or none, and a `422` names the line.
+- [ ] **`like` on a date of a data table in SQLite matches `2026-02-01 13:45:00.000`**, as in PostgreSQL. The
+  text ended in `+00:00`.
 - [ ] **The SDK has no breaking change.** `embedUrl` of a data table session is now
   `/embed/datastores/{id}`, where it was empty. `mountWorkflowEditor` and `mountExecutions` refuse
   data table and workspace sessions. Embed tokens made before the upgrade stay valid, so you can

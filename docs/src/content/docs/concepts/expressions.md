@@ -66,10 +66,24 @@ value fails the node:
 ```
 {{ $json.missing }}                →  null
 name: {{ $json.missing }}!         →  "name: !"
+name: {{ $json.emptied }}!         →  "name: !"     a field that is null
 {{ $json.missing.trim() }}         →  cannot read trim() of undefined
 {{ $json.missing?.trim() }}        →  null
 {{ ($json.missing ?? '').trim() }} →  ""
 ```
+
+A text that is JSON needs its `null`, such as the body of a request. A text counts as JSON if
+it begins with `{` or `[` and ends with `}` or `]`. There a field that is null stays `null`, but
+not between quotes. A field that does not exist is nothing there too, so write `?? null`:
+
+```
+{"note": {{ $json.emptied }}}          →  {"note": null}
+{"note": "{{ $json.emptied }}"}        →  {"note": ""}
+{"note": {{ $json.missing ?? null }}}  →  {"note": null}
+```
+
+A workflow saved before 0.2.0 writes the word `null` in any text, until you switch that off in its
+settings.
 
 So write `?.` or `??` before a function on a field that may be absent.
 

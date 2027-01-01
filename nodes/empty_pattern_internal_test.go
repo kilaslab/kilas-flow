@@ -60,9 +60,9 @@ func TestASQLDeleteRefusesAPatternWhoseExpressionCameToNothing(t *testing.T) {
 	}
 }
 
-// The form the Session keys' texts give: without a phone number it is nothing, and is
-// refused. 'wa-' + $json.phone would be "wa-undefined" for everyone.
-func TestASessionKeyWithoutItsPartIsRefusedInTheFormTheTextGives(t *testing.T) {
+// The form the upgrade notes give for a step saved before 0.2.0: without a phone number it
+// is nothing, and is refused. 'wa-' + $json.phone would be "wa-undefined" for everyone.
+func TestASessionKeyInOneExpressionIsRefusedWithoutItsPart(t *testing.T) {
 	for name, test := range map[string]struct {
 		json map[string]any
 		want string
@@ -73,9 +73,6 @@ func TestASessionKeyWithoutItsPartIsRefusedInTheFormTheTextGives(t *testing.T) {
 		"empty":   {map[string]any{"phone": ""}, ""},
 	} {
 		template := "{{ $json.phone && 'wa-' + $json.phone }}"
-		if !strings.Contains(sessionKeyDescription, template) {
-			t.Fatalf("the text does not give %s", template)
-		}
 		for _, mode := range []string{sessionIDTypeCustomKey, sessionIDTypeFromInput} {
 			resolved, err := expression.Resolve(map[string]any{"sessionIdType": mode,
 				"sessionKey": map[string]any{"mode": "expression", "value": template}}, expression.Context{JSON: test.json})

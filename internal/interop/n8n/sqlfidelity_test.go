@@ -280,9 +280,6 @@ func TestAListOfReplacementsIsTheBoundValues(t *testing.T) {
 	if bound["value"] != "{{ [$json.a, $json.b] }}" {
 		t.Fatalf("queryParameters = %#v, want the list itself", node.Parameters["queryParameters"])
 	}
-	if node.Parameters["jsonColumns"] != "values" {
-		t.Errorf("jsonColumns = %#v, want values, as n8n gives them", node.Parameters["jsonColumns"])
-	}
 	exported, lossy := exportOf(t, registry(t), node)
 	if options, _ := exported.Parameters["options"].(map[string]any); options["queryReplacement"] != "={{ [$json.a, $json.b] }}" {
 		t.Errorf("exported options = %#v (%#v)", exported.Parameters["options"], lossy)

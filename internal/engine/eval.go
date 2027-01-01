@@ -507,6 +507,7 @@ func (service *Service) evaluationWorkflowContext(document workflow.Document) ex
 	for _, node := range document.Nodes {
 		context.NodeNames = append(context.NodeNames, node.Name)
 	}
+	context.NullsAsText = workflow.KeepsOldResults(document.Settings)
 	if context.Timezone != "" {
 		return context
 	}

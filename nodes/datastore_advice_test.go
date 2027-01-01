@@ -168,12 +168,14 @@ func TestDatastoreAdvice(t *testing.T) {
 		},
 		"an agent's tool that reads, where the agent brings its own conditions": {[]workflow.Node{reading}, nil},
 		"a value of another JSON type": {
-			[]workflow.Node{dataTableStep(insert(map[string]any{"c_string": 12.0, "c_boolean": "true"}))},
+			[]workflow.Node{dataTableStep(insert(map[string]any{"c_string": []any{1.0}, "c_boolean": 5.0, "c_number": "1.500"}))},
 			[]string{
-				`the column "c_boolean" takes true or false, and the text "true" is not that: change it, or this step fails each time it runs`,
-				`the column "c_string" takes text, and the value "12" is not that: change it, or this step fails each time it runs`,
+				`the column "c_boolean" takes true or false, and the value "5" is not that: change it, or this step fails each time it runs`,
+				`the column "c_number" takes a number, and the text "1.500" is not that: change it, or this step fails each time it runs`,
+				`the column "c_string" takes text, and the value "[1]" is not that: change it, or this step fails each time it runs`,
 			},
 		},
+		"values that the step converts":           {[]workflow.Node{dataTableStep(insert(map[string]any{"c_string": 12.0, "c_boolean": "true", "c_integer": "2", "c_date": ""}))}, nil},
 		"another product's template kept as text": {[]workflow.Node{dataTableStep(insert(map[string]any{"c_string": "Hi {{ $name }}"}))}, nil},
 		"a condition that reads no value": {
 			[]workflow.Node{dataTableStep(datastoreRowParams(table, "get", map[string]any{"filters": datastoreConditions(map[string]any{"keyName": "c_string", "condition": "isEmpty", "keyValue": "{{ $json.x }}"})}))}, nil,
@@ -285,11 +287,12 @@ func TestTheAdviceAboutAnAgentsToolIsWhatTheToolThenDoes(t *testing.T) {
 		arguments string
 		want      bool
 	}{
-		"text for the agent to fill":       {map[string]any{"c_string": "{{ $fromAI('name') }}"}, `{"name":"Dewi"}`, false},
-		"a bare call in a number column":   {map[string]any{"c_number": "$fromAI('qty', '', 'number')"}, `{"qty":2}`, false},
-		"an expression for the agent":      {map[string]any{"c_string": datastoreToolFromAI(`$fromAI('name')`)}, `{"name":"Dewi"}`, false},
-		"a fixed value that does not fit":  {map[string]any{"c_string": "{{ $fromAI('name') }}", "c_date": "asal"}, `{"name":"Dewi"}`, true},
-		"an empty value that does not fit": {map[string]any{"c_string": "{{ $fromAI('name') }}", "c_integer": ""}, `{"name":"Dewi"}`, true},
+		"text for the agent to fill":      {map[string]any{"c_string": "{{ $fromAI('name') }}"}, `{"name":"Dewi"}`, false},
+		"a bare call in a number column":  {map[string]any{"c_number": "$fromAI('qty', '', 'number')"}, `{"qty":2}`, false},
+		"an expression for the agent":     {map[string]any{"c_string": datastoreToolFromAI(`$fromAI('name')`)}, `{"name":"Dewi"}`, false},
+		"a fixed value that does not fit": {map[string]any{"c_string": "{{ $fromAI('name') }}", "c_date": "asal"}, `{"name":"Dewi"}`, true},
+		"a text that is no number":        {map[string]any{"c_string": "{{ $fromAI('name') }}", "c_integer": "1.5"}, `{"name":"Dewi"}`, true},
+		"an empty number":                 {map[string]any{"c_string": "{{ $fromAI('name') }}", "c_integer": ""}, `{"name":"Dewi"}`, false},
 	} {
 		parameters := datastoreRowParams(table, "insert", map[string]any{"toolDescription": "Adds a row.", "columns": datastoreManualColumns(test.columns)})
 		step := dataTableStep(parameters)

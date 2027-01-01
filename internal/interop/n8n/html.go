@@ -45,6 +45,24 @@ func refuseUnsupportedHTMLOption(node Node) string {
 // n8n.
 var htmlTidyOptions = []string{"trimValues", "cleanUpText"}
 
+// htmlImportVersion gives a step of n8n's first version the number of its second. Both
+// take the text of all elements that a selector matches, where 1.2 takes the first
+// one, and a step made here has the first version's number too.
+func htmlImportVersion(node Node) workflow.TypeVersion {
+	if node.TypeVersion < 1.2 {
+		return workflow.MustTypeVersion("1.1")
+	}
+	return workflow.TypeVersion{}
+}
+
+// htmlExportVersion is the version whose node reads the page as this step does.
+func htmlExportVersion(node workflow.Node, version float64) float64 {
+	if node.TypeVersion == workflow.MustTypeVersion("1.1") || workflow.KeepsOldResults(node.Settings) {
+		return 1.1
+	}
+	return version
+}
+
 var htmlExtractionKeys = []string{"key", "cssSelector", "returnValue", "attribute", "skipSelectors", "returnArray"}
 
 func htmlToKilas(node Node) (map[string]any, []Unsupported) {
@@ -141,16 +159,4 @@ func htmlToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		written["options"] = options
 	}
 	return written, nil
-}
-
-// htmlVersionFor is the version of n8n's node that reads text as this one does:
-// the one that gives its layout, or the last before it.
-func htmlVersionFor(node workflow.Node, version float64) float64 {
-	if stringParameter(node.Parameters, "operation") != nodes.HTMLOperationExtract {
-		return version
-	}
-	if stringParameter(node.Parameters, "textAs") == nodes.HTMLTextLayout {
-		return max(version, 1.2)
-	}
-	return min(version, 1.1)
 }

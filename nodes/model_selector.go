@@ -81,7 +81,7 @@ func modelSelectorNode() node.Definition {
 				}},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A date condition reads Unix seconds, such as 1767225600, as a day in January 1970."),
 		ExecutorID:     ModelSelectorExecutorID,
 		Validate:       validateModelSelector,
 		PortsFor:       modelSelectorPorts,
@@ -189,7 +189,7 @@ func executeModelSelector(ctx context.Context, ir workflow.IRNode, input workflo
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: map[string]any{
 		"kind": modelSelectorKind, "nodeName": ir.Name, "models": models,
-		selectorRulesKey: ir.Parameters[selectorRulesKey],
+		selectorRulesKey: ir.Parameters[selectorRulesKey], workflow.OldResultsSetting: workflow.KeepsOldResults(ir.Settings),
 	}}}}}, nil
 }
 
@@ -219,7 +219,7 @@ func (backend *modelBackend) resolveSelector(ctx context.Context, nodeName strin
 	}
 	parameters := map[string]any{selectorRulesKey: descriptor[selectorRulesKey]}
 	return resolvedModel{choose: func(scope expression.Context) (resolvedModel, error) {
-		chosen, err := chooseModel(ctx, parameters, len(models), scope)
+		chosen, err := chooseModel(ctx, parameters, descriptor, len(models), scope)
 		if err != nil {
 			return resolvedModel{}, fmt.Errorf("node %q: %w", selector, err)
 		}
@@ -228,7 +228,7 @@ func (backend *modelBackend) resolveSelector(ctx context.Context, nodeName strin
 }
 
 // chooseModel is the input named by the first rule the item matches.
-func chooseModel(ctx context.Context, parameters map[string]any, count int, scope expression.Context) (int, error) {
+func chooseModel(ctx context.Context, parameters, settings map[string]any, count int, scope expression.Context) (int, error) {
 	rules, err := selectorRules(parameters)
 	if err != nil {
 		return 0, err
@@ -247,7 +247,7 @@ func chooseModel(ctx context.Context, parameters map[string]any, count int, scop
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}
-		matched, err := filterPasses(ctx, filter, &scope)
+		matched, err := filterPasses(ctx, filter, &scope, settings)
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}

@@ -357,7 +357,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A field inside another one, such as address.city, is neither kept nor left out by its name."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}
@@ -382,7 +382,7 @@ func ifNode() node.Definition {
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Conditions evaluated for each incoming item.",
 		}},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     "core.if",
 		Validate:       validateIFConfiguration,
 	}
@@ -510,7 +510,7 @@ func mergeNode() node.Definition {
 				VisibleWhen: combining,
 			},
 			{
-				Key: "mergeNested", Label: "Merge nested fields", Kind: node.PropertyBoolean, Default: false,
+				Key: "mergeNested", Label: "Merge nested fields", Kind: node.PropertyBoolean, Default: true,
 				Description: "Where both have an object in the same field, merge the two objects too. Off, one of them stays whole.",
 				VisibleWhen: combining,
 			},
@@ -525,7 +525,7 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings:    sharedSettings(),
+		SharedSettings:    settingsSince020("Where two items have an object of the same name, the later one replaces it."),
 		ExecutorID:        "core.merge",
 		Validate:          validateMergeConfiguration,
 		ValidateNew:       validateMergeNames,

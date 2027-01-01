@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 	"time"
@@ -436,6 +437,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	if declared, present := options["dotNotation"].(bool); present {
 		dotted = declared
 	}
+	nested := dotted && !workflow.KeepsOldResults(node.Settings)
 
 	built := workflow.Item{JSON: map[string]any{}, Paired: item.Paired}
 	if textOf(resolved["mode"]) == "raw" {
@@ -445,7 +447,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		for key, value := range includedFields(resolved, item) {
+		for key, value := range includedFields(resolved, item, nested) {
 			built.JSON[key] = value
 		}
 		for key, value := range body {
@@ -466,7 +468,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				break
 			}
 		}
-		for key, value := range includedFields(resolved, item) {
+		for key, value := range includedFields(resolved, item, nested) {
 			built.JSON[key] = place(value)
 		}
 		ignoreErrors, _ := options["ignoreConversionErrors"].(bool)
@@ -509,35 +511,67 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	return built, nil
 }
 
-// includedFields is the part of the incoming item that survives.
-func includedFields(resolved map[string]any, item workflow.Item) map[string]any {
+// includedFields is the part of the incoming item that survives. With nested, a
+// name such as a.b is a field inside another one, and not only one whose own name
+// has the dot.
+func includedFields(resolved map[string]any, item workflow.Item, nested bool) map[string]any {
+	streams := []workflow.Item{item}
 	switch textOf(resolved["include"]) {
 	case "none":
 		return map[string]any{}
 	case "selected":
-		wanted := fieldNames(textOf(resolved["includeFields"]), []workflow.Item{item})
+		wanted := fieldNames(textOf(resolved["includeFields"]), streams)
 		kept := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value, present := item.JSON[name]; present {
 				kept[name] = value
+			} else if value, present := lookupPath(item.JSON, name); present && nested {
+				placeNested(kept, strings.Split(name, "."), value)
 			}
 		}
 		return kept
 	case "except":
-		dropped := map[string]bool{}
-		for _, name := range fieldNames(textOf(resolved["excludeFields"]), []workflow.Item{item}) {
-			dropped[name] = true
-		}
-		kept := make(map[string]any, len(item.JSON))
-		for key, value := range item.JSON {
-			if !dropped[key] {
-				kept[key] = value
+		kept := maps.Clone(item.JSON)
+		for _, name := range fieldNames(textOf(resolved["excludeFields"]), streams) {
+			if _, own := kept[name]; own || !nested {
+				delete(kept, name)
+			} else if _, present := lookupPath(kept, name); present {
+				kept = withoutNested(kept, strings.Split(name, "."))
 			}
 		}
 		return kept
 	default:
 		return item.JSON
 	}
+}
+
+// placeNested writes a value at a path into an object that is being made. The
+// objects on the way are its own, unless one was put there whole: that one has the
+// value already.
+func placeNested(into map[string]any, path []string, value any) {
+	for _, name := range path[:len(path)-1] {
+		next, there := into[name].(map[string]any)
+		if !there {
+			next = map[string]any{}
+			into[name] = next
+		}
+		into = next
+	}
+	if _, there := into[path[len(path)-1]]; !there {
+		into[path[len(path)-1]] = value
+	}
+}
+
+// withoutNested is an object less what is at a path, with new objects on the way:
+// other items share these.
+func withoutNested(object map[string]any, path []string) map[string]any {
+	object = maps.Clone(object)
+	if len(path) == 1 {
+		delete(object, path[0])
+	} else if next, ok := object[path[0]].(map[string]any); ok {
+		object[path[0]] = withoutNested(next, path[1:])
+	}
+	return object
 }
 
 // rawSetBody reads the JSON mode's whole-object body. Text that is not JSON is
@@ -617,7 +651,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, err
 		}
-		matched, err := filterPasses(ctx, filter, &scope)
+		matched, err := filterPasses(ctx, filter, &scope, node.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}

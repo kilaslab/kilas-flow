@@ -196,6 +196,9 @@ leaves nothing under Executions.
 `$now` and `$today` read the workflow's time zone, or the server's when it has none, as in
 the workflow itself.
 
+With `typeValidation` `loose`, a `dateTime` condition also reads a timestamp: `1767225600` in
+seconds or `1767225600000` in milliseconds, as a number or as text.
+
 A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
 publish the workflow again after you change a filter.
 

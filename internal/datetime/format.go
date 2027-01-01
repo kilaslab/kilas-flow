@@ -23,10 +23,16 @@ import (
 // without its quotes. Luxon writes the time there twice, and formats saved
 // before T was a token have it.
 func Format(instant time.Time, layout string) string {
+	return FormatIn(instant, layout, English)
+}
+
+// FormatIn is Format with the names of months and weekdays in a language, and
+// whole dates as it writes them.
+func FormatIn(instant time.Time, layout string, language Language) string {
 	var out strings.Builder
 	eachPart(layout, func(text string, isToken bool, _ int) {
 		if isToken {
-			text = Token(instant, text)
+			text = Token(instant, text, language)
 		}
 		out.WriteString(text)
 	})
@@ -142,7 +148,12 @@ var macros = map[string]string{
 // of them, which toFormat in an expression reads as well.
 //
 // The ones it lacks are luxonOnly, which come out as written.
-func Token(instant time.Time, token string) string {
+func Token(instant time.Time, token string, language Language) string {
+	if language == Indonesian {
+		if text, own := indonesianToken(instant, token); own {
+			return text
+		}
+	}
 	number := func(value int) string {
 		return fmt.Sprintf("%0*d", len(token), value)
 	}

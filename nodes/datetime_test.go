@@ -571,3 +571,73 @@ func TestTheDateNodeCountsOnTheWallClock(t *testing.T) {
 		}
 	}
 }
+
+// A reminder in {{ $json.days }} days went out today when an item had no days.
+func TestAnAmountThatCameToNothingIsRefused(t *testing.T) {
+	t.Parallel()
+	for value, want := range map[string]string{
+		"{{ $json.days }}": "2026-03-18T10:30:00Z", "{{ $json.text }}": "2026-03-18T10:30:00Z", "{{ $json.zero }}": "2026-03-15T10:30:00Z",
+		"{{ $json.gone ?? 1 }}": "2026-03-16T10:30:00Z", "{{ $json.gone }}": "", "{{ $json.empty }}": "", "{{ $json.list }}": "",
+	} {
+		for _, operation := range []string{"addToDate", "subtractFromDate"} {
+			ir := flowNode(t, nodes.DateTimeNodeType, map[string]any{"operation": operation, "date": "2026-03-15T10:30:00Z", "duration": asExpression(value), "unit": "days"})
+			run := func() (any, error) {
+				output, err := flowExecutor(t, nodes.DateTimeExecutorID).Execute(t.Context(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{
+					"days": 3, "text": "3", "zero": 0, "empty": "", "list": []any{}}}}}, engine.Request{})
+				if err != nil {
+					return nil, err
+				}
+				return output[0][0].JSON["date"], nil
+			}
+			got, err := run()
+			switch {
+			case want == "":
+				if err == nil || !strings.Contains(err.Error(), `"Amount" must be a number, not`) {
+					t.Errorf("%s by %s = %v, %v, want it refused", operation, value, got, err)
+				}
+				ir.Settings = map[string]any{workflow.OldResultsSetting: true}
+				if got, err := run(); err != nil || got != "2026-03-15T10:30:00Z" {
+					t.Errorf("a saved step, %s by %s = %v, %v", operation, value, got, err)
+				}
+			case err != nil || operation == "addToDate" && got != want:
+				t.Errorf("%s by %s = %v, %v, want %s", operation, value, got, err, want)
+			}
+		}
+	}
+}
+
+// 1e18 months after a date was some other date, and 300 years in hours one in 1734.
+func TestAnAmountThatLeadsToNoDateIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		amount float64
+		unit   string
+		want   string
+	}{
+		{1e18, "months", ""}, {-1e18, "days", ""}, {1e300, "seconds", ""}, {9000, "years", ""}, {-2100, "years", ""},
+		{300 * 365 * 24, "hours", "2326-01-02T10:30:00Z"}, {7973, "years", "9999-03-15T10:30:00Z"}, {-1000, "years", "1026-03-15T10:30:00Z"},
+	} {
+		output, err := flowExecutor(t, nodes.DateTimeExecutorID).Execute(t.Context(), flowNode(t, nodes.DateTimeNodeType, map[string]any{
+			"operation": "addToDate", "date": "2026-03-15T10:30:00Z", "duration": test.amount, "unit": test.unit}), nil, engine.Request{})
+		if test.want == "" {
+			if err == nil || !strings.Contains(err.Error(), "outside the years 0 to 9999") {
+				t.Errorf("%v %s = %v, %v, want it refused", test.amount, test.unit, output, err)
+			}
+		} else if err != nil || output[0][0].JSON["date"] != test.want {
+			t.Errorf("%v %s = %v, %v, want %s", test.amount, test.unit, output, err, test.want)
+		}
+	}
+}
+
+func TestTheDateNodeWritesIndonesian(t *testing.T) {
+	t.Parallel()
+	for language, want := range map[any]string{nil: "Monday, 3 August 2026", "en": "Monday, 3 August 2026", "id": "Senin, 3 Agustus 2026"} {
+		parameters := map[string]any{"operation": "formatDate", "date": "2026-08-03T13:05:09+07:00", "format": "cccc, d MMMM yyyy", "timezone": "Asia/Jakarta"}
+		if language != nil {
+			parameters["locale"] = language
+		}
+		if got := runNode(t, nodes.DateTimeNodeType, parameters, []workflow.Item{{JSON: map[string]any{}}})[0][0].JSON["date"]; got != want {
+			t.Errorf("language %v = %v, want %s", language, got, want)
+		}
+	}
+}

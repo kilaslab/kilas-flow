@@ -350,7 +350,7 @@ These work on `$now`, `$today` and every other date:
 | `beginningOf(unit)`, `endOfMonth()` | The start of a unit, a week if you leave it out, and the end of the month |
 | `set({hour: 9, minute: 0})` | The same date with other parts |
 | `toLocal()` | The same moment in the workflow's zone |
-| `setLocale('id')` | The same date in a language, for names and `toLocaleString()` |
+| `setLocale('id')`, `toFormat(pattern, {locale: 'id'})` | The date in a language: `Senin, 3 Agustus 2026` for `cccc, d MMMM yyyy`. A Code node has English only. |
 | `toRelative()`, `toRelativeCalendar()` | `2 hours ago`, `yesterday`. Both take `{locale, unit, base}`. |
 | `toSQL()`, `toSQLDate()`, `toSQLTime()` | `2026-09-19 15:36:41.792 +07:00` and its two parts |
 | `toRFC2822()`, `toHTTP()` | The forms of mail and HTTP headers |
@@ -424,8 +424,11 @@ and `format` write it.
   `Thu, 05 Mar 2026 10:20:30 GMT`. Any other text is an error: read it with `DateTime.fromFormat`.
 - `toLocaleString` and its two siblings write the same languages as numbers do, such as `en-GB`, `id-ID` and `de-DE`.
 - In text, say how it is written. `{{ new Date() }}` on its own is `2026-03-05T10:20:30.000Z`.
-- Saved to a `DATE` column it is the day in UTC, so before 07:00 in Jakarta it is the day before. Write
+- Mapped to a `DATE` column of a PostgreSQL or MySQL step, it is the day in the workflow's time zone. Out of
+  another step, such as Edit Fields, it is text in UTC, and that is the day before until 07:00 in Jakarta. Write
   `{{ $now.toISODate() }}` there.
+- In an *Execute query* of MySQL or MariaDB, dates are sent in UTC. To compare with a `DATE` column, write
+  `{{ $today.toISODate() }}`. MariaDB refuses a text with an offset, such as `{{ $now.toISO() }}`.
 - `plus`, `minus`, `.year` and the rest belong to `$now` and `DateTime`: add `.toDateTime()` first.
 
 #### Format tokens
@@ -466,6 +469,7 @@ today's, so `HH:mm` is a time today.
 
 ## Missing values
 
-A path that does not exist gives `null` on its own and nothing inside text. A method on it fails with
+A path that does not exist gives `null` on its own and nothing inside text. So does a field that is
+`null`, except outside quotes in a text that is JSON. A method on it fails with
 `cannot read trim() of undefined`. [Missing values](/concepts/expressions/#missing-values) shows how to
 write around that.

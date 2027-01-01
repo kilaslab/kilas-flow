@@ -523,7 +523,8 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.html", kilasType: HTMLNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.2, exportVersionFor: htmlVersionFor, toKilas: htmlToKilas, toN8N: htmlToN8N,
+		exportTypeVersion: 1.2, toKilas: htmlToKilas, toN8N: htmlToN8N,
+		importVersionFor: htmlImportVersion, exportVersionFor: htmlExportVersion,
 		refuseKilas: refuseUnsupportedHTMLOption,
 	},
 	{
@@ -2260,7 +2261,6 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// the connections to know whether it calls tools at all.
 	unsupported = append(unsupported, boundUnversionedToolLoops(nodes, connections, sourceByID)...)
 	unsupported = append(unsupported, respondToChatOutputIssues(nodes, connections, sourceByID)...)
-	unsupported = append(unsupported, differentResultIssues(nodes, sourceByID)...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
 	// the flag because it sees one node, but the workflow as a whole kept

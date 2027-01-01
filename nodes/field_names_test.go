@@ -46,10 +46,10 @@ func TestStepsReadColumnsWithOddNames(t *testing.T) {
 			`[[{"order":{"total":9}},{"order":{"total":10}}]]`},
 		"summarize": {"summarize", customers, map[string]any{"fieldsToSplitBy": "No. HP",
 			"fieldsToSummarize": map[string]any{"values": []any{map[string]any{"aggregation": "sum", "field": "Jml."}}}},
-			`[[{"No. HP":"0812","sum_Jml.":11},{"No. HP":"0813","sum_Jml.":10}]]`},
+			`[[{"No__HP":"0812","sum_Jml_":11},{"No__HP":"0813","sum_Jml_":10}]]`},
 		"summarize a path": {"summarize", nested, map[string]any{
 			"fieldsToSummarize": map[string]any{"values": []any{map[string]any{"aggregation": "sum", "field": "order.total"}}}},
-			`[[{"sum_total":19}]]`},
+			`[[{"sum_order_total":19}]]`},
 		"aggregate": {"aggregate", customers, map[string]any{"aggregate": "aggregateIndividualFields", "fieldsToAggregate": "No. HP"},
 			`[[{"No. HP":["0812","0813","0812"]}]]`},
 		"split out": {"splitOut", lists, map[string]any{"fieldToSplitOut": "Isi 1.0", "include": "selectedOtherFields", "fieldsToInclude": "No. HP"},

@@ -82,7 +82,7 @@ func renameKeysNode() node.Definition {
 						},
 						{
 							Key: "newKey", Label: "New key name", Kind: node.PropertyString, Required: true,
-							Description: "What to call it. Dot notation moves the value into a nested object.",
+							Description: "What to call it. Dot notation moves the value into a nested object. An expression is worked out on each item.",
 						},
 					},
 				}},
@@ -117,11 +117,16 @@ func renameKeysNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RenameKeysExecutorID,
 		Validate:       validateRenameKeysConfiguration,
+		ValidateNew:    validateRenameKeysNames,
 	}
 }
 
-// renameRow is one current-to-new pair.
-type renameRow struct{ current, renamed string }
+// renameRow is one current-to-new pair. computed has the new name where it is an
+// expression, which is worked out on each item.
+type renameRow struct {
+	current, renamed string
+	computed         map[string]any
+}
 
 // readRenameRows reads the `keys` collection. An expression-valued collection
 // has no rows to read until run time, so it reads as empty here and the
@@ -151,13 +156,14 @@ func readRenameRows(value any) ([]renameRow, error) {
 		if err := refuseMarker("A key to rename", fields["currentKey"]); err != nil {
 			return nil, err
 		}
-		rows = append(rows, renameRow{
-			current: strings.TrimSpace(textOf(fields["currentKey"])),
-			renamed: strings.TrimSpace(textOf(fields["newKey"])),
-		})
-		if rows[index].current == "" || rows[index].renamed == "" {
+		row := renameRow{current: strings.TrimSpace(textOf(fields["currentKey"])), renamed: strings.TrimSpace(textOf(fields["newKey"]))}
+		if expression.IsExpression(fields["newKey"]) {
+			row.computed = map[string]any{"newKey": fields["newKey"]}
+		}
+		if row.current == "" || row.renamed == "" && row.computed == nil {
 			return nil, fmt.Errorf("rename %d needs both a current and a new key name", index+1)
 		}
+		rows = append(rows, row)
 	}
 	return rows, nil
 }
@@ -279,7 +285,23 @@ func validateRenameKeysConfiguration(n workflow.Node) error {
 	return nil
 }
 
-func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+// validateRenameKeysNames refuses what no field is called: such a row renamed nothing.
+func validateRenameKeysNames(n workflow.Node) error {
+	collection, _ := n.Parameters["keys"].(map[string]any)
+	list, _ := collection["key"].([]any)
+	for _, entry := range list {
+		fields, _ := entry.(map[string]any)
+		if err := refuseExpression("A key to rename", fields["currentKey"]); err != nil {
+			return err
+		}
+		if err := refuseBraces("New key name", fields["newKey"]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -303,7 +325,7 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 	}
 	gatherer := runmemory.Gatherer{Context: ctx}
 	renamed := make([]workflow.Item, 0, len(input["main"]))
-	for _, item := range input["main"] {
+	for index, item := range input["main"] {
 		// cloneItem keeps the binary attachments and the provenance: a renamed
 		// item is the same item, which is what lets a later reach-back find
 		// the one it came from.
@@ -312,6 +334,15 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 			built.JSON = map[string]any{}
 		}
 		for _, row := range rows {
+			if row.computed != nil {
+				resolved, err := expression.Resolve(row.computed, expressionContext(item, input, request, index))
+				if err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+				if row.renamed = strings.TrimSpace(textValue(resolved["newKey"], "")); row.renamed == "" {
+					return nil, fmt.Errorf("node %q: the new name of %q came to nothing for item %d", ir.Name, row.current, index+1)
+				}
+			}
 			value, found := lookupPath(built.JSON, row.current)
 			if !found || row.current == row.renamed {
 				continue

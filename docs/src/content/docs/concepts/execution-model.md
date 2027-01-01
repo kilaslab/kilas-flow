@@ -119,7 +119,7 @@ node's `settings`:
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
 | On error | `onError` | What to do when the last attempt failed, below. |
 | Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
-| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0. See [below](#when-a-step-finds-nothing). |
+| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0 whose results changed since. Its text says what the step still does. Switch it off for the results of a new step. |
 
 | On error | What happens |
 | --- | --- |
@@ -185,8 +185,11 @@ that wait count as well. Set it if a service of yours cannot take many calls at 
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. Once long runs have had all places for a second, a tenant with none at work gets one
-place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a busy server, small runs go [before older ones with much
-data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
+place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a
+busy server, small runs go [before older ones with much data](/operate/limits/#runs-with-much-data).
+A run whose caller waits for the answer goes before older ones of its tenant that nobody waits for,
+every other time. This works in a process that takes the requests and runs workflows too, which is the
+default. An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming
 
@@ -211,8 +214,8 @@ no host.
   set no *Limit wait time*, and the run fails with `wait.expired`. At a limit you set, the run
   goes on with the items it had.
 - **A link works once, and for the next pause only.** In a workflow that pauses twice, send the
-  second link between the two pauses. A second call gets `409`, and a call after the deadline `410`. An
-  embed session gets `403`. **Whoever has the link can answer.**
+  second link between the two pauses. A second call gets `409`, as does a call
+  after the run was cancelled. A call after the deadline gets `410`, and an embed session `403`. **Whoever has the link can answer.**
 - **The posted body** may be as large as a webhook's. Credential headers such as
   `Authorization` and `Cookie` arrive as `[redacted]`.
 - **After a restart** a wait that ended meanwhile is picked up within 10 seconds

@@ -184,6 +184,10 @@ func compareDatasetsToKilas(node Node) (map[string]any, []Unsupported) {
 	converted["mergeByFields"] = map[string]any{"values": rows}
 	if resolve := stringParameter(node.Parameters, "resolve"); resolve != "" {
 		converted["resolve"] = resolve
+	} else if node.TypeVersion < 2.1 {
+		// Up to 2.0 n8n handed on the item of input B where the two differ.
+		// Later ones report both versions.
+		converted["resolve"] = "preferInput2"
 	}
 
 	options := map[string]any{}

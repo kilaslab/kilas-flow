@@ -203,7 +203,6 @@ func spreadsheetFileToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["rawData"] = true
 	}
 	if format != "csv" {
-		extractDatesToKilas(converted)
 	}
 	switch format {
 	case "xlsx", "ods":

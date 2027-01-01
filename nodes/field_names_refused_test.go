@@ -103,8 +103,9 @@ func TestAnExpressionIsNoFieldName(t *testing.T) {
 				for index := range input {
 					input[index] = workflow.Item{JSON: map[string]any{"id": float64(index), "n": 1.0}}
 				}
-				output, err := flowExecutor(t, "core."+step.kind).Execute(context.Background(),
-					flowNode(t, "kilasflow."+step.kind, step.parameters), workflow.NodeInput{"main": input}, engine.Request{})
+				saved := flowNode(t, "kilasflow."+step.kind, step.parameters)
+				saved.Settings = map[string]any{workflow.OldResultsSetting: true}
+				output, err := flowExecutor(t, "core."+step.kind).Execute(context.Background(), saved, workflow.NodeInput{"main": input}, engine.Request{})
 				if items == 1 {
 					said("one item", err, "")
 				} else {

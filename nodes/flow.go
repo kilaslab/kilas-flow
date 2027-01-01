@@ -93,7 +93,7 @@ func switchNode() node.Definition {
 				Description: "Send an item to every rule it matches rather than only the first.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     SwitchExecutorID,
 		Validate:       validateSwitchConfiguration,
 		PortsFor:       switchPorts,
@@ -233,7 +233,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 
 		matched := false
 		for ruleIndex, rule := range rules {
-			passed, err := filterPasses(ctx, rule.filter, &scope)
+			passed, err := filterPasses(ctx, rule.filter, &scope, ir.Settings)
 			if err != nil {
 				return nil, fmt.Errorf("node %q rule %d: %w", ir.Name, ruleIndex, err)
 			}
@@ -295,7 +295,7 @@ func filterNode() node.Definition {
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Only items matching these conditions are passed on.",
 		}},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     FilterExecutorID,
 		Validate:       validateFilterConfiguration,
 	}
@@ -321,7 +321,7 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		passed, err := filterPasses(ctx, filter, &scope)
+		passed, err := filterPasses(ctx, filter, &scope, ir.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

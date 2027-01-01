@@ -231,6 +231,8 @@
 	"editor_settings_timeout_hint": "Kosongkan untuk memakai bawaan server. Server dapat membatasi nilai yang lebih panjang.",
 	"editor_settings_timeout_invalid": "Masukkan jumlah detik di atas nol.",
 	"editor_settings_no_timeout": "Tanpa batas waktu",
+	"editor_settings_old_texts": "Null di dalam teks seperti sebelum 0.2.0",
+	"editor_settings_old_texts_hint": "Alur ini disimpan sebelum 0.2.0: nilai kosong di dalam teks ditulis sebagai kata null, misalnya \"Halo null!\". Matikan supaya tidak ada yang ditulis.",
 	"editor_settings_error_workflow_label": "Kalau gagal, jalankan",
 	"editor_settings_error_workflow_none": "Tidak ada",
 	"editor_settings_error_workflow_hint": "Otomasi yang dijalankan kalau run otomasi ini gagal, mulai dari node Error Trigger di dalamnya.",

@@ -16,9 +16,8 @@ description: "Turns a list field into one item per element."
 
 | Field | What it takes |
 | --- | --- |
-| Fields to split out<br />`fieldToSplitOut` | string, required<br />The list field to split, or several with commas between them, which are split side by side. Dot notation reaches into nested objects. |
+| Fields to split out<br />`fieldToSplitOut` | string, required<br />The list field to split, or several with commas between them, which are split side by side. Of an object, its values are split. Dot notation reaches into nested objects. |
 | Include<br />`include` | options, default `noOtherFields`<br />Which of the source item's other fields each split item carries. One of `noOtherFields`, `allOtherFields` or `selectedOtherFields`. |
 | Fields to include<br />`fieldsToInclude` | string |
 | Destination field name<br />`destinationFieldName` | string<br />Where a non-object element lands on the output item: one name for each field to split. Empty uses the source field's own name. |
-| A field with an object<br />`objects` | options, default `whole`<br />Split it into its values: an item for each value, in the order of their names. A field that is null gives one item, a list inside an object, such as order.lines, is taken out of that object, and its elements land in a field called order.lines. Keep it whole: the object is one element, a null gives no item, the list also stays in its object, and its elements land in lines. One of `values` or `whole`. |
 | Include files<br />`includeFiles` | boolean, default `false`<br />Put the files of the source item on each item split from it. |

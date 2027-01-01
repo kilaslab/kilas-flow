@@ -169,6 +169,15 @@ func dateTimeNode() node.Definition {
 				VisibleWhen: shownFor(dateOperationFormat),
 			},
 			{
+				Key: "locale", Label: "Language", Kind: node.PropertyOptions, Default: string(datetime.English),
+				Options: []node.PropertyOption{
+					{Label: "English", Value: string(datetime.English)},
+					{Label: "Indonesian", Value: string(datetime.Indonesian)},
+				},
+				Description: "The language of the names of months and weekdays, as in MMMM and cccc.",
+				VisibleWhen: shownFor(dateOperationFormat),
+			},
+			{
 				Key: "timezone", Label: "Timezone", Kind: node.PropertyString, Default: "UTC",
 				Description: "IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an " +
 					"offset keeps the instant it names; only a date without one is read in this zone. " +
@@ -188,7 +197,7 @@ func dateTimeNode() node.Definition {
 				Description: "On, the result is added to the incoming item. Off, the item has the result alone.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("An Amount whose expression comes to nothing leaves the date as it is."),
 		ExecutorID:     DateTimeExecutorID,
 		Validate:       validateDateTimeConfiguration,
 	}
@@ -249,6 +258,9 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		if err := refuseNoAmount(ir, parameters); err != nil {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		}
 		value, err := applyDateOperation(parameters, time.Now())
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
@@ -277,6 +289,19 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		out = append(out, workflow.Item{JSON: produced, Binary: binary, Paired: item.Paired})
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// refuseNoAmount refuses an Amount whose expression came to nothing: the date would stay as
+// it is, and a reminder in {{ $json.days }} days go out at once.
+func refuseNoAmount(ir workflow.IRNode, parameters map[string]any) error {
+	operation := textValue(parameters["operation"], dateOperationCurrent)
+	if operation != dateOperationAdd && operation != dateOperationSubtract || !holdsExpression(ir.Parameters["duration"]) || workflow.KeepsOldResults(ir.Settings) {
+		return nil
+	}
+	if _, isNumber := numberIn(parameters["duration"]); !isNumber {
+		return notANumber("Amount", "a number", parameters["duration"])
+	}
+	return nil
 }
 
 // applyDateOperation is the whole of the node's behaviour, over already
@@ -327,14 +352,23 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 	case dateOperationAdd, dateOperationSubtract:
 		duration, isNumber := numberIn(parameters["duration"])
 		if text, isText := parameters["duration"].(string); isText && !isNumber && strings.TrimSpace(text) != "" {
-			return nil, notANumber("Duration", "a number", text)
+			return nil, notANumber("Amount", "a number", text)
 		}
 		if operation == dateOperationSubtract {
 			duration = -duration
 		}
-		return shift(instant, textValue(parameters["unit"], "days"), duration).In(location).Format(layout), nil
+		moved, isDate := shift(instant, textValue(parameters["unit"], "days"), duration)
+		// Written as text, a date has a year of four digits.
+		if moved = moved.In(location); !isDate || moved.Year() < 0 || moved.Year() > 9999 {
+			return nil, fmt.Errorf("\"Amount\" is %s %s, which leads outside the years 0 to 9999", shownValue(parameters["duration"]), textValue(parameters["unit"], "days"))
+		}
+		return moved.Format(layout), nil
 	case dateOperationFormat:
-		return datetime.Format(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ")), nil
+		language, err := datetime.LanguageOf(textValue(parameters["locale"], ""))
+		if err != nil {
+			return nil, err
+		}
+		return datetime.FormatIn(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ"), language), nil
 	case dateOperationRound:
 		return round(instant.In(location), textValue(parameters["roundTo"], "days"), textValue(parameters["roundMode"], "roundDown")).Format(layout), nil
 	case dateOperationExtract:
@@ -423,30 +457,31 @@ func durationKey(unit string) string {
 // Whole units are counted on the calendar and what is left of one on the
 // clock, as an expression's plus() does: a day and a half is a day and 12
 // hours, and half a month 15 days.
-func shift(instant time.Time, unit string, amount float64) time.Time {
+//
+// It answers false where that leads to no date.
+func shift(instant time.Time, unit string, amount float64) (time.Time, bool) {
 	whole, rest := math.Modf(amount)
 	const day = 24 * float64(time.Hour)
-	clock := func(length float64) time.Duration { return time.Duration(math.Round(length)) }
+	var months, days, clock float64
 	switch normalizeDateUnit(unit) {
 	case "years":
-		return datetime.AddMonths(instant, 12*int(whole)).Add(clock(rest * 365 * day))
+		months, clock = 12*whole, rest*365*day
 	case "months":
-		return datetime.AddMonths(instant, int(whole)).Add(clock(rest * 30 * day))
+		months, clock = whole, rest*30*day
 	case "weeks":
-		return instant.AddDate(0, 0, 7*int(whole)).Add(clock(rest * 7 * day))
+		days, clock = 7*whole, rest*7*day
 	case "days":
-		return instant.AddDate(0, 0, int(whole)).Add(clock(rest * day))
+		days, clock = whole, rest*day
 	case "hours":
-		return instant.Add(clock(amount * float64(time.Hour)))
+		clock = amount * float64(time.Hour)
 	case "minutes":
-		return instant.Add(clock(amount * float64(time.Minute)))
+		clock = amount * float64(time.Minute)
 	case "seconds":
-		return instant.Add(clock(amount * float64(time.Second)))
+		clock = amount * float64(time.Second)
 	case "milliseconds":
-		return instant.Add(clock(amount * float64(time.Millisecond)))
-	default:
-		return instant
+		clock = amount * float64(time.Millisecond)
 	}
+	return datetime.Move(instant, months, days, math.Round(clock))
 }
 
 // normalizeDateUnit accepts n8n's singular units beside the plural ones this
@@ -483,7 +518,8 @@ func round(instant time.Time, unit, mode string) time.Time {
 	}
 	// Already exactly on the boundary: rounding up still means the next one,
 	// which is what "start of the next hour" says.
-	return startOf(shift(down, nextUnit(unit), 1), unit)
+	next, _ := shift(down, nextUnit(unit), 1)
+	return startOf(next, unit)
 }
 
 // nextUnit is the unit one step of `unit` is made of, for rounding up.
@@ -601,7 +637,7 @@ func calendarUnits(left, right time.Time, unit string) int {
 		}
 	}
 	// The last one is only complete once its own day and hour are reached.
-	if units > 0 && shift(left, unit, float64(units)).After(right) {
+	if reached, _ := shift(left, unit, float64(units)); units > 0 && reached.After(right) {
 		units--
 	}
 	return units

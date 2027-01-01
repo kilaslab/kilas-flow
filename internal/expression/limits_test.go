@@ -120,7 +120,7 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"characters", large("x"), "$json.text.split('').length", stopped},
 		{"parts", large(","), "$json.text.split(',').length", stopped},
 		// Written out larger than it is held.
-		{"characters JSON escapes", large("<"), "JSON.stringify($json.text).length", memory},
+		{"characters JSON escapes", large("\x01"), "JSON.stringify($json.text).length", memory},
 		{"characters a URL escapes", large("%"), "encodeURIComponent($json.text).length", memory},
 		{"the input for every entry", items, "JSON.stringify($json.rows.map(r => $input)).length", memory},
 		{"a node for every entry", items, "JSON.stringify($json.rows.map(r => $('X'))).length", memory},

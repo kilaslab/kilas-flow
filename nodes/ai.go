@@ -548,7 +548,7 @@ func memoryNode() node.Definition {
 			},
 			{Key: "maxAgeMinutes", Label: "Maximum age (minutes)", Kind: node.PropertyNumber, Default: 1440},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(sharedSessionBefore),
 		ExecutorID:     MemoryExecutorID,
 		Validate:       validateMemoryConfiguration,
 	}
@@ -1101,6 +1101,7 @@ func executeMemory(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput
 		// memory nodes apart once the key is resolved downstream.
 		"nodeName":   ir.Name,
 		"parameters": parameters,
+		sharedKeyKey: workflow.KeepsOldResults(ir.Settings),
 	}}}}}, nil
 }
 
@@ -1111,11 +1112,15 @@ func resolveMemorySession(agentNode string, descriptor map[string]any, item work
 	if len(raw) == 0 {
 		return "", ai.Retention{}, fmt.Errorf("the memory node attached to node %q has no parameters", agentNode)
 	}
-	resolved, err := expression.Resolve(raw, expressionContext(item, input, request, index))
+	context := expressionContext(item, input, request, index)
+	resolved, err := expression.Resolve(raw, context)
 	if err != nil {
 		return "", ai.Retention{}, err
 	}
 	memoryNode := textValue(descriptor["nodeName"], agentNode)
+	if err := refuseSharedSession(descriptor, raw, resolved, context); err != nil {
+		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
+	}
 	sessionID, err := resolveSessionKey(memoryNode, resolved)
 	if err != nil {
 		return "", ai.Retention{}, fmt.Errorf("memory node %q: %w", memoryNode, err)
@@ -2662,6 +2667,11 @@ func toolVariantOf(base node.Definition, toolType, displayName, description, exe
 	base.Parameters = append([]node.PropertyDefinition{toolNameProperty(), toolDescriptionProperty()}, base.Parameters...)
 	base.ExecutorID = executorID
 	base.Codex = toolCodex()
+	// A model that hears "nothing", or why a value was refused, has an answer, before
+	// 0.2.0 and after.
+	base.SharedSettings = slices.DeleteFunc(slices.Clone(base.SharedSettings), func(setting node.PropertyDefinition) bool {
+		return setting.Key == workflow.OldResultsSetting
+	})
 	return base
 }
 

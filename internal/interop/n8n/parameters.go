@@ -630,6 +630,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 	}
 
 	entries, _ := declared["conditions"].([]any)
+	emptyLists := false
 	if len(entries) == 0 {
 		// n8n v1 grouped conditions by value type instead of listing them.
 		for _, group := range []string{"string", "number", "boolean", "dateTime"} {
@@ -643,6 +644,8 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 					continue
 				}
 				entries = append(entries, legacyCondition(row, group))
+				operation := textOf(row["operation"])
+				emptyLists = emptyLists || group == "string" && (operation == "isEmpty" || operation == "isNotEmpty")
 			}
 		}
 	}
@@ -701,6 +704,9 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 		if validation, present := declaredOptions["typeValidation"].(string); present && validation != "" {
 			options["typeValidation"] = validation
 		}
+	}
+	if emptyLists {
+		options["emptyLists"] = true
 	}
 	filter["options"] = options
 	return filter, issues
@@ -801,7 +807,10 @@ func filterToN8N(value any) map[string]any {
 	// Without a word about it this server converts a value before it compares
 	// it, and n8n refuses one of the wrong type.
 	stored, _ := declared["options"].(map[string]any)
-	written["options"] = mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
+	options := mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
+	// Of this server's own: the later versions of n8n's node don't have it.
+	delete(options, "emptyLists")
+	written["options"] = options
 	return written
 }
 
@@ -1184,8 +1193,8 @@ func mergeClashToKilas(option any, inputs int, converted map[string]any) []Unsup
 		// Nothing clashes any more.
 		return nil
 	}
-	if values["mergeMode"] != "shallowMerge" {
-		converted["mergeNested"] = true
+	if values["mergeMode"] == "shallowMerge" {
+		converted["mergeNested"] = false
 	}
 	if values["overrideEmpty"] == true {
 		converted["skipEmpty"] = true
@@ -1290,7 +1299,7 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			options[key] = toN8NValue(value)
 		}
 	}
-	if clash := mergeClashToN8N(node.Parameters); len(clash) > 0 {
+	if clash := mergeClashToN8N(node); len(clash) > 0 {
 		options["clashHandling"] = map[string]any{"values": clash}
 	}
 	var lossy []Lossy
@@ -1323,7 +1332,8 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // mergeClashToN8N is what a Merge says of fields that both inputs have.
-func mergeClashToN8N(parameters map[string]any) map[string]any {
+func mergeClashToN8N(node workflow.Node) map[string]any {
+	parameters := node.Parameters
 	values := map[string]any{}
 	switch clash := parameters["clash"]; clash {
 	case nodes.MergeClashFirst:
@@ -1336,10 +1346,11 @@ func mergeClashToN8N(parameters map[string]any) map[string]any {
 	if parameters["skipEmpty"] == true {
 		values["overrideEmpty"] = true
 	}
-	if parameters["mergeNested"] == true {
-		values["mergeMode"] = "deepMerge"
-	} else if len(values) > 0 && values["resolveClash"] != "addSuffix" {
-		values["mergeMode"] = "shallowMerge"
+	nested, chosen := parameters["mergeNested"].(bool)
+	if chosen && !nested || !chosen && workflow.KeepsOldResults(node.Settings) {
+		if values["resolveClash"] != "addSuffix" {
+			values["mergeMode"] = "shallowMerge"
+		}
 	}
 	return values
 }
@@ -2148,20 +2159,11 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 			break
 		}
 	}
-	if parameters["fullResponse"] != true {
-		switch parameters["responseFormat"] {
-		case "text":
-			if name := textOf(parameters["outputPropertyName"]); name != "" && name != "data" {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "options.response.outputPropertyName",
-					Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions that read it", name),
-				})
-			}
-		case "file":
+	if parameters["fullResponse"] != true && parameters["responseFormat"] == "text" {
+		if name := textOf(parameters["outputPropertyName"]); name != "" && name != "data" {
 			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "options.response.responseFormat",
-				Reason: "in n8n an item that gets a file keeps the fields it had, and here it holds the file alone: " +
-					"where a later node reads one of them from $json, read it from the node before this one, as $('Name').item.json.field",
+				Severity: SeverityLossy, Field: "options.response.outputPropertyName",
+				Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions that read it", name),
 			})
 		}
 	}
@@ -5383,7 +5385,7 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 	// query needs a query" at activation, for a node that was written to insert
 	// rows. The MySQL translator already patches the same default.
 	operation := defaultString(stringParameter(node.Parameters, "operation"), "insert")
-	parameters := map[string]any{"operation": operation, "jsonColumns": nodes.SQLJSONColumnsValues}
+	parameters := map[string]any{"operation": operation}
 
 	switch operation {
 	case "executeQuery":
@@ -6053,7 +6055,6 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	if readsSpreadsheet && !readsCSV {
-		extractDatesToKilas(converted)
 	}
 	// n8n defaults a missing operation to its CSV reader; fmt.Sprint of an
 	// absent key prints "<nil>", so presence is checked before the text form.
@@ -6115,15 +6116,6 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return converted, issues
-}
-
-// extractDatesToKilas sets how an imported step writes a workbook's dates. n8n
-// gives them as the sheet shows them, such as 2/1/26, and as numbers only with
-// RAW Data. The sheet's own way is not read here, so they come as 2026-02-01.
-func extractDatesToKilas(converted map[string]any) {
-	if converted["rawData"] != true {
-		converted["dates"] = nodes.ExtractDatesISO
-	}
 }
 
 // extractFromFileToN8N writes the delimiter and RAW Data back among n8n's
@@ -6936,14 +6928,13 @@ func aggregateToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if node.Parameters["dotNotation"] == false {
 		options["disableDotNotation"] = true
 	}
-	return written, nil
+	return written, namesCutLossy("fieldsToAggregate", node.Parameters["fieldsToAggregate"])
 }
 
 func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{
 		"fieldToSplitOut": splitOutFields(constantOrMarker(stringParameter(node.Parameters, "fieldToSplitOut"))),
 		"include":         defaultString(stringParameter(node.Parameters, "include"), "noOtherFields"),
-		"objects":         nodes.SplitOutObjectsValues,
 	}
 	if fields := stringParameter(node.Parameters, "fieldsToInclude"); fields != "" {
 		converted["fieldsToInclude"] = constantOrMarker(fields)
@@ -6996,16 +6987,20 @@ func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if fields := textOf(toN8NValue(node.Parameters["fieldsToInclude"])); fields != "" {
 		written["fieldsToInclude"] = fields
 	}
+	var lossy []Lossy
+	if workflow.KeepsOldResults(node.Settings) {
+		lossy = append(lossy, oldResultsLossy("fieldToSplitOut", "gives one item for a field that holds an object, and n8n splits it into its values"))
+	}
 	if name := textOf(toN8NValue(node.Parameters["destinationFieldName"])); name != "" {
 		options["destinationFieldName"] = name
 	} else if field := textOf(written["fieldToSplitOut"]); written["include"] != "noOtherFields" && !strings.Contains(field, ",") {
-		return written, []Lossy{{
+		return written, append(lossy, Lossy{
 			Severity: SeverityLossy, Field: "include",
 			Reason: fmt.Sprintf("beside other fields n8n keeps an object of the list under %q, where this node puts its fields on the item: "+
 				"in n8n, read {{ $json.%s.name }} where this workflow reads {{ $json.name }}", field, field),
-		}}
+		})
 	}
-	return written, nil
+	return written, lossy
 }
 
 // sortToKilas carries a field sort, a random one, or a JavaScript comparator.
@@ -7030,9 +7025,6 @@ func sortToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 
 	converted := map[string]any{"type": mode}
-	if mode == "simple" {
-		converted["textOrder"] = nodes.SortTextIgnoreCase
-	}
 	keys := make([]string, 0, 2)
 	// n8n's key is `sortFieldsUi` with a lower-case i. Reading only the
 	// camel-cased `sortFieldsUI` imports an empty sort that then fails
@@ -7099,11 +7091,13 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	entries := make([]any, 0, 2)
 	for _, key := range namesOf(node.Parameters["sortFieldsUI"]) {
 		name, order := key, "ascending"
-		// The last colon: one inside an expression's {{ }} is part of it.
-		if colon := strings.LastIndex(key, ":"); colon >= 0 && !strings.Contains(key[colon:], "}}") {
-			name = strings.TrimSpace(key[:colon])
-			if strings.EqualFold(strings.TrimSpace(key[colon+1:]), "desc") {
-				order = "descending"
+		// Only a direction is one: a field can be called "Start: time".
+		if colon := strings.LastIndex(key, ":"); colon >= 0 {
+			switch strings.ToLower(strings.TrimSpace(key[colon+1:])) {
+			case "desc":
+				name, order = strings.TrimSpace(key[:colon]), "descending"
+			case "asc":
+				name = strings.TrimSpace(key[:colon])
 			}
 		}
 		entries = append(entries, map[string]any{"fieldName": name, "order": order})
@@ -7111,18 +7105,16 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// n8n's key is `sortFieldsUi` with a lower-case i: writing `sortFieldsUI`
 	// produces a node n8n opens with "No sorting specified".
 	written["sortFieldsUi"] = map[string]any{"sortField": entries}
-	if mode == "simple" && stringParameter(node.Parameters, "textOrder") != nodes.SortTextIgnoreCase && len(entries) > 0 {
-		return written, []Lossy{{
-			Severity: SeverityLossy, Field: "textOrder",
-			Reason: "texts are sorted with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe). Numbers and dates sort alike",
-		}}
+	lossy := namesCutLossy("sortFieldsUI", node.Parameters["sortFieldsUI"])
+	if mode == "simple" && workflow.KeepsOldResults(node.Settings) && len(entries) > 0 {
+		lossy = append(lossy, oldResultsLossy("sortFieldsUI", "sorts texts with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe)"))
 	}
-	return written, nil
+	return written, lossy
 }
 
 func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
-	converted := map[string]any{"fieldNames": nodes.SummarizeNamesPath}
+	converted := map[string]any{}
 	var names []string
 	if wrapper, ok := node.Parameters["fieldsToSummarize"].(map[string]any); ok {
 		entries, _ := wrapper["values"].([]any)
@@ -7294,11 +7286,8 @@ func summarizeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		options["continueIfFieldNotFound"] = true
 	}
 	var lossy []Lossy
-	if nested && stringParameter(node.Parameters, "fieldNames") != nodes.SummarizeNamesPath {
-		lossy = append(lossy, Lossy{
-			Severity: SeverityLossy, Field: "fieldNames",
-			Reason: "the sum of order.total is called sum_total here, and n8n calls it sum_order_total: change what reads it",
-		})
+	if nested && workflow.KeepsOldResults(node.Settings) {
+		lossy = append(lossy, oldResultsLossy("fieldsToSummarize", "calls the sum of order.total sum_total, and n8n calls it sum_order_total: change what reads it"))
 	}
 	return written, lossy
 }

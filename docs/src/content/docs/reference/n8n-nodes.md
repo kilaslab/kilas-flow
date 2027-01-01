@@ -160,6 +160,15 @@ trigger.
 - A match on fields with a number on every clashing name takes two inputs, no more.
 - Version 1's *Merge By Index* with a left join is `lossy`.
 
+Not in the report: objects that both items have are merged, as in n8n, and a list of the
+later item replaces the other. When a Merge also keeps the items without a match, those of
+input 1 stay in their place between the matched ones.
+
+### Split Out
+
+Not in the report: an object is split into its values in the order of their names. n8n has
+them in the order they were written.
+
 ### Switch
 
 Expression mode becomes one rule for each output: output 0 takes the items for which the
@@ -506,6 +515,8 @@ Not in the report:
   [`outbound.timeout`](/operate/configuration-reference/#outboundtimeout) and
   [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes).
 - An object inside the JSON for the query fails the item. Lists work.
+- As an agent's tool, it sends `null` for a body field whose expression finds nothing. In n8n,
+  and as a step here, the field is left out.
 
 ### PostgreSQL and MySQL
 
@@ -518,6 +529,10 @@ Not in the report:
 
 Not in the report:
 
+- JSON and array columns are objects and lists, as in n8n. Arrays of `bigint` and `numeric`
+  follow *Output large-format numbers as*, so they hold text by default. An array of an enum
+  stays text, `{a,b}`: select it as `moods::text[]`. MariaDB has no JSON type, so such a column
+  is text there.
 - A `DATE` column gives text such as `2026-12-23T00:00:00Z`. PostgreSQL nodes in n8n
   below 2.7 give a JavaScript date.
 - A `bytea` or `BLOB` value that is no text comes as hex: `\x89504e47` from PostgreSQL,
