@@ -631,6 +631,7 @@ func scheduleTrigger() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ScheduleExecutorID,
 		Validate:       validateScheduleConfiguration,
+		ValidateNew:    func(n workflow.Node) error { return scheduler.CheckRule(n.Parameters) },
 	}
 }
 

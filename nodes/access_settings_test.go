@@ -77,6 +77,9 @@ func TestATriggerRefusesSettingsItWouldOnlyIgnore(t *testing.T) {
 	}
 	computed := expr("{{ 201 }}")
 	hook, form, api := nodes.WebhookNodeType, nodes.FormTriggerNodeType, nodes.APIEndpointNodeType
+	rule := func(pairs ...any) map[string]any {
+		return map[string]any{"rule": map[string]any{"interval": []any{options(pairs...)["options"]}}}
+	}
 	for name, test := range map[string]struct {
 		kind    string
 		extra   map[string]any
@@ -101,6 +104,15 @@ func TestATriggerRefusesSettingsItWouldOnlyIgnore(t *testing.T) {
 		"endpoint: status":             {api, options("responseCode", 700.0), "options.responseCode must be"},
 		"endpoint: status computed":    {api, options("responseCode", computed), "options.responseCode cannot be an expression"},
 		"endpoint: status as it ought": {api, options("responseCode", 202.0, "responseHeaders", map[string]any{"X-Id": []any{"a", "b"}}), ""},
+		"every 0 minutes":              {nodes.ScheduleType, rule("field", "minutes", "minutesInterval", 0.0), "trigger rule 1: minutesInterval must be a whole number from 1 to 59, not 0"},
+		"every -2 hours":               {nodes.ScheduleType, rule("field", "hours", "hoursInterval", -2.0), "hoursInterval must be"},
+		"every 1.5 hours":              {nodes.ScheduleType, rule("field", "hours", "hoursInterval", 1.5), "hoursInterval must be"},
+		"at an hour worked out":        {nodes.ScheduleType, rule("field", "days", "triggerAtHour", expr("{{ 9 }}")), "triggerAtHour must be a whole number from 0 to 23, not the expression {{ 9 }}"},
+		"on a day worked out":          {nodes.ScheduleType, rule("field", "weeks", "triggerAtDay", []any{expr("{{ 1 }}")}), "triggerAtDay must be numbers"},
+		"on a day in words":            {nodes.ScheduleType, rule("field", "weeks", "triggerAtDay", []any{"Monday"}), "triggerAtDay must be numbers"},
+		"every fortnight":              {nodes.ScheduleType, rule("field", "fortnights"), `"fortnights" is not an interval`},
+		"every day at nine":            {nodes.ScheduleType, rule("field", "days", "daysInterval", "1", "triggerAtHour", 9.0, "minutesInterval", 0.0), ""},
+		"Mondays":                      {nodes.ScheduleType, rule("field", "weeks", "triggerAtDay", []any{"1"}), ""},
 	} {
 		parameters := map[string]any{"path": "/a", "method": "GET", "formTitle": "A", "formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "Name", "fieldType": "text"}}}}
 		for key, value := range test.extra {
