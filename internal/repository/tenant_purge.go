@@ -75,6 +75,14 @@ func (store *GORMExecutionStore) PurgeTenant(ctx context.Context, tenant TenantS
 	}
 	var result TenantPurgeResult
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The runs before what belongs to them, as all others take them. The other way round
+		// PostgreSQL ends the purge as a deadlock, or the end of a run that comes with it, and
+		// a wait stored in between keeps its run. SQLite has no such lock, and one that writes.
+		if tx.Name() != "sqlite" {
+			if err := tx.Exec("SELECT id FROM executions WHERE tenant_id = ? ORDER BY id FOR UPDATE", tenant.ID).Error; err != nil {
+				return fmt.Errorf("lock tenant executions: %w", err)
+			}
+		}
 		nodeRuns := nodeRunsOf(tx, tenant.ID).Delete(&executionNodeRunModel{})
 		if nodeRuns.Error != nil {
 			return fmt.Errorf("purge tenant node runs: %w", nodeRuns.Error)
