@@ -288,7 +288,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that went through before can fail now, above all one with a Wait: such a run could end the server.
   Raise the setting, or give the container more memory.
 - [ ] **More runs can wait for other services at once.** Runs with little data that wait for an HTTP
-  Request step or an AI model no longer count for the 10 that work at once, so a slow service may get
+  Request step, an AI model or an app step no longer count for the 10 that work at once, so a slow service may get
   several hundred calls at a time. To limit them, set `execution.max_concurrent`. If your configuration
   file already has it, as the example file of 0.1.0 did, remove the line to let waiting runs go beside
   the others.

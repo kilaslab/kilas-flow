@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,5 +88,22 @@ func TestARunThatHoldsASpreadsheetKeepsItsPlace(t *testing.T) {
 				t.Errorf("%d requests waited without a place, %d still do", run.all.Load(), run.waits.Load())
 			}
 		})
+	}
+}
+
+// A mail server is a service too, unless the mail is so large that it counts.
+func TestSendEmailWaitsForTheMailServerWithoutItsPlace(t *testing.T) {
+	for text, waits := range map[string]int64{"hello": 1, strings.Repeat("large ", 300_000): 0} {
+		server, run := startFakeMailSMTP(t), &countedRun{}
+		credential := server.hostPort()
+		credential["secure"] = "false"
+		if _, err := nodes.NewEmailSendExecutor(localPolicy()).Execute(awaiting.With(t.Context(), run),
+			emailSendNodeIR(t, map[string]any{"fromEmail": "a@example.test", "toEmail": "b@example.test", "subject": "s", "text": text}),
+			workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{Credentials: smtpCredential(credential)}); err != nil {
+			t.Fatal(err)
+		}
+		if len(server.delivered()) != 1 || run.all.Load() != waits || run.waits.Load() != 0 {
+			t.Errorf("a mail of %d bytes: %d delivered, %d waits, %d still wait", len(text), len(server.delivered()), run.all.Load(), run.waits.Load())
+		}
 	}
 }

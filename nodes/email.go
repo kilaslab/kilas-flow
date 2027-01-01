@@ -40,6 +40,7 @@ import (
 
 	"golang.org/x/net/html/charset"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/mail"
@@ -412,7 +413,7 @@ func (executor *EmailSendExecutor) deliver(ctx context.Context, files *engine.He
 	}
 	// Only the mail is left while the server is waited for.
 	files.Keep(ctx, int64(len(message)))
-	if err := mail.Send(ctx, mail.SMTPSettings{
+	settings := mail.SMTPSettings{
 		Host: credential.Fields["host"], Port: credential.Fields["port"],
 		Secure: credentialBool(credential.Fields["secure"], true),
 		User:   credential.Fields["user"], Password: credential.Fields["password"],
@@ -420,7 +421,8 @@ func (executor *EmailSendExecutor) deliver(ctx context.Context, files *engine.He
 		InsecureCerts:   credentialBool(textValue(options["allowUnauthorizedCerts"], ""), false),
 		From:            envelopeAddress(outgoing.from), Recipients: envelopeRecipients(recipients),
 		Message: message, Policy: executor.policy, AllowedHost: credential.AllowsHost,
-	}); err != nil {
+	}
+	if err := awaiting.For(ctx, int64(len(message)), func() error { return mail.Send(ctx, settings) }); err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	return nil
