@@ -2,7 +2,9 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,6 +52,9 @@ func TestTheOverviewCountsTheTenantAndTheLastDayOfExecutions(t *testing.T) {
 			finishedAt := startedAt.Add(time.Second)
 			record.FinishedAt = &finishedAt
 		}
+		if status == execution.StatusFailed {
+			record.Error = json.RawMessage(`{"code":"execution.failed","message":"the shop answered 500` + strings.Repeat("!", 600) + `"}`)
+		}
 		stored, err := server.executions.Create(context.Background(), repository.TenantScope{ID: "acme"}, record)
 		if err != nil {
 			t.Fatalf("seed a %s execution: %v", status, err)
@@ -94,5 +99,9 @@ func TestTheOverviewCountsTheTenantAndTheLastDayOfExecutions(t *testing.T) {
 	}
 	if first["workflowName"] != "Nightly sync" || first["workflowId"] != active || first["trigger"] != "schedule" {
 		t.Errorf("a recent failure = %#v, want it to name its workflow and trigger", first)
+	}
+	// Why it failed is in the row, one line of it and not a page.
+	if why, _ := first["error"].(string); !strings.HasPrefix(why, "the shop answered 500") || len([]rune(why)) != 501 {
+		t.Errorf("a recent failure's error = %q, want the recorded sentence cut off at 500 characters", why)
 	}
 }

@@ -42,6 +42,20 @@ export const COLUMN_TYPES = [
 
 export type ColumnTypeLabel = (typeof COLUMN_TYPES)[number];
 
+const TYPE_NAMES: Record<ColumnTypeLabel, () => string> = {
+	string: m.datastores_type_string,
+	number: m.datastores_type_number,
+	boolean: m.datastores_type_boolean,
+	datetime: m.datastores_type_datetime,
+	integer: m.datastores_type_integer,
+	decimal: m.datastores_type_decimal,
+	dateOnly: m.datastores_type_date_only,
+	options: m.datastores_type_options,
+	json: m.datastores_type_json,
+	reference: m.datastores_type_reference,
+	file: m.datastores_type_file
+};
+
 /** The most allowed values an options column takes (internal/datastore MaxColumnOptions). */
 export const MAX_COLUMN_OPTIONS = 100;
 
@@ -112,6 +126,11 @@ export function isSystemColumn(name: string): boolean {
 /** The dialog label for a wire type: the catalogue stores `date`. */
 export function displayType(wire: string): string {
 	return wire === 'date' ? 'datetime' : wire;
+}
+
+/** A column type in everyday words; the name the API and workflows use for it stays beside it where it is chosen. */
+export function typeName(wire: string): string {
+	return TYPE_NAMES[displayType(wire) as ColumnTypeLabel]?.() ?? displayType(wire);
 }
 
 /** The wire value for a dialog label: the UI offers `datetime`. */

@@ -69,6 +69,16 @@
 	} = $props();
 
 	let selectedNodeID = $state<string | null>(null);
+	// A failed run opens on the step that failed: why it did is the first thing
+	// asked of it. Once per run, and only while no step is picked.
+	let openedOn = '';
+	$effect(() => {
+		if (execution.status !== 'failed' || openedOn === execution.id) return;
+		const failed = (execution.nodeRuns ?? []).findLast((run) => run.status === 'failed')?.nodeId;
+		if (!failed || !document) return;
+		openedOn = execution.id;
+		untrack(() => (selectedNodeID ??= failed));
+	});
 
 	const runs = $derived(latestNodeRuns(execution.nodeRuns));
 	const nodeStatuses = $derived(applyEvents(runs, events));
