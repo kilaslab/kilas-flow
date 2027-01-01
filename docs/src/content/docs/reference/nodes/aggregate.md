@@ -10,6 +10,8 @@ description: "Collapses many items into one, gathering a field or whole items in
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.aggregate` |
 
+![The settings of the Aggregate node in the editor](../../../../assets/guides/node-aggregate-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
