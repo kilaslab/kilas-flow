@@ -220,7 +220,9 @@ The conditions are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isEm
 
 - A `file` column takes only `isEmpty` and `isNotEmpty`, and a `json` column no `gt`,
   `gte`, `lt` or `lte`. You cannot sort by either.
-- `integer`, `decimal`, `dateOnly` and `reference` columns take no `like` or `ilike`.
+- `integer`, `decimal`, `dateOnly` and `reference` columns take no `like` or `ilike`. On a
+  `date` column they see the database's own text, which SQLite and PostgreSQL end differently:
+  use `gte` and `lt`.
 
 ### Read rows over the API
 

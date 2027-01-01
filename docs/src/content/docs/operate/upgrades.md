@@ -405,6 +405,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message came back.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
+- [ ] **A Code step takes fewer texts for a date.** `new Date("0812-3456-7890")` was a day in the year
+  7890, and `"Agustus 7, 1999"` the 1st of July. They are an *Invalid Date* now, as in Node.js.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
