@@ -166,6 +166,8 @@ label `first workflow`. The key starts with `kfa1_` and is shown only once.
 
 ![The Settings page: 1, Settings in the menu. 2, New API key beside API keys](../../../assets/guides/api-keys-light.webp)
 
+![The new key, with its label filled in and Create key marked](../../../assets/guides/api-key-new-light.webp)
+
 <!-- snippet: e2e api-key -->
 ```sh
 export KILASFLOW_URL=http://127.0.0.1:8080
