@@ -91,11 +91,17 @@ var mcpServerModes = map[string]bool{ServeVerb: true, mcpServeVerb: true}
 // tool over stdio, where the machine is the client's own, nor over HTTP, where
 // it is not. An agent prepares the command, `pack validate` and `pack list`
 // included, and the operator runs it.
+//
+// `credential import-n8n` reads a file with every secret of an n8n server in it. What
+// it prints holds none of them, and a model that is asked to run it is a model that was
+// told where the file is.
 var mcpWithheldVerbs = map[string]string{
 	"pack install": "it puts third-party code in front of every tenant, so a person runs it: `kilasflow pack install <directory>` " +
 		"in a terminal on the server's machine; pack_validate checks the directory first",
 	"pack uninstall": "it takes node types away from every tenant, so a person runs it: `kilasflow pack uninstall <name>` " +
 		"in a terminal on the server's machine",
+	"credential import-n8n": "its file holds every secret of an n8n server, which a model has no need to touch, so a person runs it: " +
+		"`kilasflow credential import-n8n --file <path>` in a terminal; credential_list then shows what is there",
 	"auth login": "storing a token is done from a terminal: run `kilasflow auth login` there, or start this server " +
 		"with KILASFLOW_TOKEN set; every tool call uses the credential this server was started with",
 }
@@ -356,7 +362,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 
 		maxAnswer: h.maxAnswer,
 	}
-	if h.agent && h.ctx != nil && h.timeout > 0 {
+	if h.ctx != nil && h.timeout > 0 {
 		// A run that is waited for ends by itself at h.timeout and says how to
 		// go on. This is for every other call.
 		bounded, cancel := context.WithTimeout(h.ctx, h.timeout+2*time.Second)
