@@ -816,6 +816,9 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	var suspended *SuspendError
 	if runErr != nil && errors.As(runErr, &suspended) {
 		parked, err := service.suspend(persistCtx, tenant, record, document, result, suspended, seqBase, resume, trace)
+		if errors.Is(err, repository.ErrRunCancelled) {
+			return true, service.cancelledBeforeItWaits(persistCtx, tenant, record, &document, suspended, seqBase+len(result.NodeRuns)+1)
+		}
 		if err != nil {
 			// An invalid suspension (no mode, no deadline, no checkpoint)
 			// fails the run like any other error rather than parking an
@@ -1333,9 +1336,10 @@ type traceWriter struct {
 	// acted is set once the run did something that must not happen twice. It is nil
 	// where a run does not start again (see startsAgain).
 	acted *atomic.Bool
-	// over is the wait this part of the run went on from, when its checkpoint can go
-	// once the run waits again (see emptiedWhenOver).
-	over uint
+	// over is the wait this part of the run went on from, and overTo what is left of its
+	// checkpoint once the run waits again (see leftWhenOver).
+	over   uint
+	overTo []byte
 }
 
 // traceStep is one thing handed over: an event to announce, such as a node

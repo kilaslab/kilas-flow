@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
@@ -378,7 +379,14 @@ func schemaTypes(value any) ([]string, error) {
 // patterns caches compiled pattern keywords: a schema is validated once per
 // model answer, and recompiling the same expression for every answer is
 // waste.
-var patterns sync.Map
+//
+// It starts over once it holds mostPatterns, as an expression can make a new one each time.
+var (
+	patterns sync.Map
+	kept     atomic.Int32
+)
+
+const mostPatterns = 200
 
 // compilePattern compiles a pattern keyword. Go's RE2 syntax covers the
 // patterns schemas actually carry (anchors, classes, repetition); one that
@@ -390,6 +398,10 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 	compiled, err := expression.CompilePattern(pattern)
 	if err != nil {
 		return nil, err
+	}
+	if kept.Add(1) > mostPatterns {
+		patterns.Clear()
+		kept.Store(1)
 	}
 	patterns.Store(pattern, compiled)
 	return compiled, nil
