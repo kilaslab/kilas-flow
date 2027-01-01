@@ -905,6 +905,7 @@ func chainRetrievalQaNode() node.Definition {
 					},
 					{
 						Key: "contextField", Label: "Context field", Kind: node.PropertyString, Default: "context",
+						TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 						Description: "The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone. Not read when a retriever is attached: the retrieved documents are the reference text then.",
 					},
 				},

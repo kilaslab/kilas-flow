@@ -7465,6 +7465,13 @@
             ],
             "type": "string"
           },
+          "fieldNames": {
+            "enum": [
+              "one",
+              "list"
+            ],
+            "type": "string"
+          },
           "jsonValue": {
             "type": "boolean"
           },

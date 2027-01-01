@@ -319,11 +319,13 @@ func setNode() node.Definition {
 			},
 			{
 				Key: "includeFields", Label: "Fields to include", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to keep from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "selected"}},
 			},
 			{
 				Key: "excludeFields", Label: "Fields to exclude", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to drop from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "except"}},
 			},
@@ -424,6 +426,7 @@ func mergeNode() node.Definition {
 			},
 			{
 				Key: "fieldsToMatch", Label: "Fields to match", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names that must be equal for two items to combine.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},

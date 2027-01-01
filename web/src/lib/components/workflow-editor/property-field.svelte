@@ -107,6 +107,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
 import { asExpression, asFixed, pickerColor, readMarked, choiceAfterMove, exactNumber, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+	import { draggedFieldName, withFieldName } from '#lib/workflow-editor/field-names.js';
 	import CodeEditor from './code-editor.svelte';
 	import ExpressionText from './expression-text.svelte';
 	import SchemaEditor from './schema-editor.svelte';
@@ -190,13 +191,16 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	/**
 	 * A field dragged from the node view's Input arrives as `{{ $json.… }}`.
 	 * Dropped on a fixed text field it turns the field into an expression,
-	 * the drop appended to what was there, as n8n's mapping does.
+	 * the drop appended to what was there, as n8n's mapping does. A field that
+	 * holds the names of fields takes the name.
 	 */
 	function dropMapping(event: DragEvent) {
 		const text = event.dataTransfer?.getData('text/plain') ?? '';
 		if (!expressionCapable || !text.startsWith('{{') || !text.endsWith('}}')) return;
 		event.preventDefault();
-		onChange({ mode: 'expression', value: stringValue ? `${stringValue} ${text}` : text });
+		const name = typeOptions.fieldNames ? draggedFieldName(text) : null;
+		if (name !== null && typeOptions.fieldNames) onChange(withFieldName(stringValue, name, typeOptions.fieldNames));
+		else onChange({ mode: 'expression', value: stringValue ? `${stringValue} ${text}` : text });
 	}
 
 	const ROW_KINDS = new Set(['fixedCollection', 'keyValue', 'assignmentCollection', 'conditions']);

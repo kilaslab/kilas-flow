@@ -78,6 +78,7 @@ func renameKeysNode() node.Definition {
 					Fields: []node.PropertyDefinition{
 						{
 							Key: "currentKey", Label: "Current key name", Kind: node.PropertyString, Required: true,
+							TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 							Description: "The field to rename. Dot notation (`a.b`) reaches a nested field.",
 						},
 						{
@@ -301,8 +302,8 @@ func compareDatasetsNode() node.Definition {
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Fields to match",
 					Fields: []node.PropertyDefinition{
-						{Key: "field1", Label: "Input A field", Kind: node.PropertyString, Required: true},
-						{Key: "field2", Label: "Input B field", Kind: node.PropertyString, Required: true},
+						{Key: "field1", Label: "Input A field", Kind: node.PropertyString, Required: true, TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne}},
+						{Key: "field2", Label: "Input B field", Kind: node.PropertyString, Required: true, TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne}},
 					},
 				}},
 			},
@@ -320,6 +321,7 @@ func compareDatasetsNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "skipFields", Label: "Fields to skip comparing", Kind: node.PropertyString,
+						TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 						Description: "Comma-separated field names left out of the comparison, so a changing timestamp does not make every pair different.",
 					},
 					{

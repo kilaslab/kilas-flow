@@ -58,7 +58,9 @@ is refused at registration:
 `maxValue` bound a number, `numberPrecision` fixes its decimals,
 `multipleValues` makes the property a list, `multipleValueButtonText` labels
 the add button, `repeatedNames` lets a `keyValue` field hold one name on several
-rows (stored as a list under that name), and `operations` narrows a `conditions` field to the
+rows (stored as a list under that name), `fieldNames` says that a string holds the
+name of a field (`one`) or several with commas between them (`list`) and never
+`{{ $json.id }}`, and `operations` narrows a `conditions` field to the
 operations its reader runs (a SQL node's WHERE lists only the comparisons it
 builds).
 

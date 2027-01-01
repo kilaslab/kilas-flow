@@ -1477,9 +1477,18 @@ export const TypeOptionsEditorLanguage = {
   json: 'json',
 } as const;
 
+export type TypeOptionsFieldNames = typeof TypeOptionsFieldNames[keyof typeof TypeOptionsFieldNames];
+
+
+export const TypeOptionsFieldNames = {
+  one: 'one',
+  list: 'list',
+} as const;
+
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  fieldNames?: TypeOptionsFieldNames;
   jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;
