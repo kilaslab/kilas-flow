@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
 )
@@ -104,8 +105,11 @@ func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []
 	var began time.Time
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		began = time.Now()
+		// Locked in one order, and before what belongs to them, as all others take them. SQLite
+		// has no such lock, and one that writes.
 		var doomed []string
-		if err := guard(tx.Model(&executionModel{}).Where("id IN ?", ids)).Pluck("id", &doomed).Error; err != nil {
+		if err := guard(tx.Model(&executionModel{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", ids)).
+			Order("id").Pluck("id", &doomed).Error; err != nil {
 			return fmt.Errorf("read the executions to delete: %w", err)
 		}
 		if len(doomed) == 0 {

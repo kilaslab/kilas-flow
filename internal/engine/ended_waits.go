@@ -46,11 +46,14 @@ func (service *Service) endLastWait(ctx context.Context, record execution.Record
 			}
 			tenant := repository.TenantScope{ID: record.TenantID}
 			wait, err := store.FindEndedWait(ctx, tenant, record.ID)
-			if errors.Is(err, repository.ErrNotFound) || wait.CheckpointBytes <= smallEndedWait {
+			if errors.Is(err, repository.ErrNotFound) {
 				return nil
 			}
 			if err != nil {
 				return err
+			}
+			if wait.CheckpointBytes <= smallEndedWait {
+				return nil
 			}
 			account, err := service.takeToRead(ctx, service.memory.Reader(), dataCopies*wait.CheckpointBytes, endingWait)
 			if err != nil {

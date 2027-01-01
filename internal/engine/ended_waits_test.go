@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +153,52 @@ func TestARunThatIsOverLeavesNoCopyInItsLastWait(t *testing.T) {
 				t.Errorf("its link shows (%s, %v), answered %v, want the page", page, serves, shown.ConsumedAt)
 			}
 		})
+	}
+}
+
+type unreadableWaits struct{ *repository.GORMExecutionStore }
+
+func (unreadableWaits) FindEndedWait(context.Context, repository.TenantScope, string) (repository.Wait, error) {
+	return repository.Wait{}, errors.New("the database is away")
+}
+
+// A copy that stays because the wait could not be read is said in the log.
+func TestACopyThatStaysIsLogged(t *testing.T) {
+	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+	if err := errors.Join(
+		executors.Register("test.passthrough", engine.ExecutorFunc(func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			return workflow.NodeOutput{{{JSON: map[string]any{"n": 1.0}}}}, nil
+		})),
+		executors.Register("test.hold", engine.ExecutorFunc(func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			return nil, &engine.SuspendError{Mode: engine.WaitModeWebhook, ExpiresAt: time.Now().Add(time.Hour)}
+		}))); err != nil {
+		t.Fatal(err)
+	}
+	var logs lockedBuffer
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: unreadableWaits{store}, Catalog: catalog, Runner: engine.NewRunner(executors), WorkerID: "worker-1",
+		DefaultTimeout: 30 * time.Second, Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, waitTestWorkflow())
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	queued, err := store.QueueManualLatest(ctx, tenant, saved.ID, catalog, "", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("QueueManualLatest() error = %v", err)
+	}
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce() = (%v, %v), want (true, nil)", worked, err)
+	}
+	if _, err := service.Cancel(ctx, tenant, queued.ID); err != nil {
+		t.Fatalf("Cancel() error = %v", err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(logs.String(), "the database is away"); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing says that the copy stays: %s", logs.String())
+		}
 	}
 }
