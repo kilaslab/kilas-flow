@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -211,6 +212,99 @@ func TestRSSReadTruncatesTheSnippetAndParsesAtom(t *testing.T) {
 	}
 }
 
+// What a blog and a podcast give beside the plain entry. An extension's title or
+// link is not the entry's.
+func TestRSSReadReadsExtensionsBesideTheEntrysOwnElements(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("many more words ", 20)
+	server := feedServer(t, `<?xml version="1.0"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel><title>C</title><item>
+  <title>Episode 7: Coffee</title><itunes:title>Coffee</itunes:title>
+  <link>https://pod.example.test/7</link><atom:link href="https://pod.example.test/feed" rel="self"/>
+  <pubDate>Fri, 01 Jan 2027 08:00:00 PST</pubDate>
+  <dc:creator>Budi</dc:creator>
+  <description><![CDATA[<p>The <b>teaser</b>, short &amp; sweet.</p><p>`+long+`end</p>]]></description>
+  <content:encoded><![CDATA[<p>The whole article</p>]]></content:encoded>
+  <enclosure url="https://pod.example.test/7.mp3" type="audio/mpeg" length="123"/>
+  <itunes:duration>12:30</itunes:duration><itunes:image href="https://pod.example.test/7.png"/>
+  <author>budi@example.test</author><itunes:author>Budi and friends</itunes:author><media:title>A picture</media:title>
+  <media:thumbnail url="https://pod.example.test/t.png"/><source url="https://x.test">A wire</source>
+</item></channel></rss>`)
+	read := func(text string) map[string]any {
+		output, err := runRssRead(t, map[string]any{"url": server.URL, "entryText": text, "options": map[string]any{"customFields": "media:thumbnail, source, title, media:title, itunes:title"}})
+		if err != nil || len(output[0]) != 1 {
+			t.Fatalf("output = %#v, err = %v", output, err)
+		}
+		return output[0][0].JSON
+	}
+	entry := read("feed")
+	for key, want := range map[string]any{
+		"title": "Episode 7: Coffee", "link": "https://pod.example.test/7", "isoDate": "2027-01-01T16:00:00Z",
+		"creator": "Budi", "dc:creator": "Budi", "source": "A wire", "author": "budi@example.test", "media:title": "A picture", "itunes:title": "Coffee",
+		"content:encoded": "<p>The whole article</p>", "content:encodedSnippet": "The whole article",
+		"contentSnippet":  "The teaser, short & sweet.\n" + long + "end",
+		"enclosure":       map[string]any{"url": "https://pod.example.test/7.mp3", "type": "audio/mpeg", "length": "123"},
+		"itunes":          map[string]any{"title": "Coffee", "author": "Budi and friends", "duration": "12:30", "image": "https://pod.example.test/7.png"},
+		"media:thumbnail": map[string]any{"$": map[string]any{"url": "https://pod.example.test/t.png"}},
+	} {
+		if !reflect.DeepEqual(entry[key], want) {
+			t.Errorf("%s = %#v, want %#v", key, entry[key], want)
+		}
+	}
+	if content, _ := entry["content"].(string); !strings.Contains(content, "teaser") {
+		t.Errorf("content = %q, want the description", content)
+	}
+	// Left alone, the setting gives the whole article and its lead, and no field
+	// that a saved workflow didn't get before: a sheet that takes every field would
+	// get a column for it.
+	entry = read("article")
+	if entry["content"] != "<p>The whole article</p>" || entry["contentSnippet"] != "The whole article" {
+		t.Errorf("entry = %#v", entry)
+	}
+	for _, key := range []string{"enclosure", "itunes", "author", "dc:creator", "dc:date", "summary", "comments", "content:encoded"} {
+		if value, found := entry[key]; found {
+			t.Errorf("%s = %#v, want it only when the setting asks for it", key, value)
+		}
+	}
+}
+
+// A name without a prefix means the last such element with a text, whatever its
+// extension, and comes in small letters: what a saved workflow reads.
+func TestRSSReadCustomFieldWithoutAPrefixStaysAsItWas(t *testing.T) {
+	t.Parallel()
+
+	server := feedServer(t, `<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>C</title><item>
+  <title>One</title><author>first</author><itunes:author>second</itunes:author><itunes:author/></item></channel></rss>`)
+	output, err := runRssRead(t, map[string]any{"url": server.URL, "options": map[string]any{"customFields": "Author"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry := output[0][0].JSON; entry["author"] != "second" {
+		t.Errorf("author = %#v, want the last one", entry["author"])
+	}
+}
+
+// RSS 1.0 has its items beside the channel, and their dates in Dublin Core.
+func TestRSSReadReadsRSS1(t *testing.T) {
+	t.Parallel()
+
+	server := feedServer(t, `<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel rdf:about="https://x.test"><title>C</title></channel>
+<item rdf:about="https://x.test/1"><title>One</title><link>https://x.test/1</link><dc:date>2027-01-01T08:00+07:00</dc:date></item>
+</rdf:RDF>`)
+	output, err := runRssRead(t, map[string]any{"url": server.URL})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if entry := output[0][0].JSON; entry["title"] != "One" || entry["link"] != "https://x.test/1" || entry["isoDate"] != "2027-01-01T01:00:00Z" {
+		t.Errorf("entry = %#v", entry)
+	}
+}
+
 // A feed may declare another charset than UTF-8. It was refused as no feed.
 func TestRSSReadReadsAFeedInAnotherCharset(t *testing.T) {
 	t.Parallel()
@@ -298,6 +392,39 @@ func TestTheRssPollerWatermarksOnGUIDs(t *testing.T) {
 	}
 	if len(items) != 0 || held != next {
 		t.Fatalf("items = %d, cursor = %q, want none and the cursor held", len(items), held)
+	}
+}
+
+// The link of an entry with an atom:link beside it was not read, so a feed without
+// GUIDs was noted without identities. Read now, its old entries are not new.
+func TestTheRssPollerStartsNoRunForEntriesThatGainAnIdentity(t *testing.T) {
+	t.Parallel()
+
+	item := func(number string) string {
+		return `<item><title>` + number + `</title><link>https://x.test/` + number + `</link><atom:link href="https://x.test/feed"/></item>`
+	}
+	items := item("1") + item("2")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>C</title>` + items + `</channel></rss>`))
+	}))
+	defer server.Close()
+	handler := nodes.NewRSSFeedPoller(localPolicy())
+	claim := poller.Claim{Node: workflow.Node{ID: "rss", Type: nodes.RssFeedReadTriggerNodeType, Parameters: map[string]any{"feedUrl": server.URL}}}
+	claim.Cursor.Cursor = `{"url":"` + server.URL + `","seen":["",""],"size":2}`
+	poll := func() []workflow.Item {
+		found, cursor, err := handler.Poll(context.Background(), claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claim.Cursor.Cursor = cursor
+		return found
+	}
+	if found := poll(); len(found) != 0 {
+		t.Fatalf("started %d runs for old entries", len(found))
+	}
+	items = item("3") + items
+	if found := poll(); len(found) != 1 || found[0].JSON["title"] != "3" {
+		t.Errorf("items = %#v, want the new entry", found)
 	}
 }
 

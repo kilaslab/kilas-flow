@@ -185,6 +185,9 @@ func googleSheetsDocuments(google googleReader) InternalLoader {
 		query.Set("fields", "nextPageToken,files(id,name)")
 		query.Set("orderBy", "modifiedTime desc")
 		query.Set("pageSize", "100")
+		// Without these Drive leaves out what is in a shared drive.
+		query.Set("includeItemsFromAllDrives", "true")
+		query.Set("supportsAllDrives", "true")
 		body, status, err := googleGet(ctx, google, scope, googleDriveBase+"/files", query)
 		if err != nil {
 			return Result{}, err

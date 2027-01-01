@@ -150,6 +150,10 @@ type Record struct {
 	// beside the execution rather than in its row, read with it, and deleted
 	// with it. Nil when the run saved none.
 	CustomData map[string]string `json:"customData,omitempty"`
+	// StaticData is what a run that ends leaves in its workflow's static data, and
+	// nil when it changed nothing. It is set only to be stored with the end, unless
+	// the run was cancelled by then: whatever starts once the run is over finds it.
+	StaticData json.RawMessage `json:"-"`
 	// LeaseOwner is an internal fencing token copied from durable storage when
 	// a worker claims a record. It is intentionally never part of the API.
 	LeaseOwner string `json:"-"`

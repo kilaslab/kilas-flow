@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -518,6 +520,9 @@ func airtableTableRef(raw any) (string, error) {
 	if mode == "url" || strings.Contains(value, "://") {
 		return "", fmt.Errorf("the table link %q holds no table ID (tbl…)", airtableClip(value))
 	}
+	if safehttp.IsDotSegment(value) {
+		return "", fmt.Errorf("%q is not a table", value)
+	}
 	return value, nil
 }
 
@@ -817,6 +822,17 @@ func (run *airtableRun) sendBatch(batch []airtableWrite, action string, send fun
 	answer, err := send(batch)
 	if err != nil {
 		var refusal *airtableError
+		if errors.As(err, &refusal) && refusal.status == http.StatusUnprocessableEntity {
+			if cells, changed := run.inCells(batch); changed {
+				answer, again := send(cells)
+				if again == nil {
+					run.answered(batch, action, answer, done)
+					return
+				}
+				// What is still wrong, not what was put right.
+				err = again
+			}
+		}
 		if len(batch) > 1 && errors.As(err, &refusal) && refusal.recordScoped(batch[0].id != "") {
 			for _, write := range batch {
 				if run.stopped() {
@@ -831,6 +847,24 @@ func (run *airtableRun) sendBatch(batch []airtableWrite, action string, send fun
 		}
 		return
 	}
+	run.answered(batch, action, answer, done)
+}
+
+// inCells is the batch with the values in the form that their columns take,
+// and whether that changes anything.
+func (run *airtableRun) inCells(batch []airtableWrite) ([]airtableWrite, bool) {
+	changed := false
+	cells := slices.Clone(batch)
+	for position, write := range cells {
+		if fields := run.itemCells(write); fields != nil {
+			cells[position].fields, changed = fields, true
+		}
+	}
+	return cells, changed
+}
+
+// answered hands each record of an answer to done.
+func (run *airtableRun) answered(batch []airtableWrite, action string, answer map[string]any, done func(airtableWrite, any)) {
 	answered, _ := answer["records"].([]any)
 	if len(answered) != len(batch) {
 		err := fmt.Errorf("node %q: Airtable answered %d records to %s for the %d sent", run.ir.Name, len(answered), action, len(batch))
@@ -937,6 +971,65 @@ func airtableConvert(value any, columnType string) any {
 		}
 	}
 	return value
+}
+
+// itemCells is the item's fields once more, with the values in the form that
+// the column takes, or nil when they have it. They are sent when Airtable
+// refused the fields: the columns' types are from when the node was set up,
+// and what Airtable takes as it is stays as it is.
+func (run *airtableRun) itemCells(write airtableWrite) map[string]any {
+	mapping := run.mapping(write.index)
+	if mapping.Mode == property.MappingAuto || write.typecast {
+		return nil
+	}
+	var cells map[string]any
+	for _, field := range mapping.Schema {
+		value, written := write.fields[field.ID]
+		if !written || value == nil {
+			continue
+		}
+		cell, changed := airtableCell(value, field.Type)
+		if !changed {
+			continue
+		}
+		if cells == nil {
+			cells = maps.Clone(write.fields)
+		}
+		cells[field.ID] = cell
+	}
+	return cells
+}
+
+// airtableCell is a value in the one form that a column takes without typecast,
+// where Airtable refuses it as it is: a number or a yes or no for a text
+// column, and one text for a column that takes a list, which is a linked
+// record's ID, the address of a file to attach, or an option.
+func airtableCell(value any, columnType string) (cell any, changed bool) {
+	switch columnType {
+	case "string":
+		switch value.(type) {
+		case float64, int64, int, bool, json.Number:
+			return textValue(value, ""), true
+		}
+	case "array":
+		text, isText := value.(string)
+		if !isText {
+			return value, false
+		}
+		text = strings.TrimSpace(text)
+		if strings.HasPrefix(text, "https://") || strings.HasPrefix(text, "http://") {
+			return []any{map[string]any{"url": text}}, true
+		}
+		var linked []any
+		for _, part := range strings.Split(text, ",") {
+			if part = strings.TrimSpace(part); !airtableRecordIDPattern.MatchString(part) {
+				return []any{text}, true
+			}
+			linked = append(linked, part)
+		}
+		return linked, true
+	}
+	return value, false
 }
 
 func (run *airtableRun) mapping(index int) property.Mapping {

@@ -102,6 +102,9 @@ func validateMCPTriggerConfiguration(n workflow.Node) error {
 	if strings.TrimSpace(textParameter(n.Parameters, "path")) == "" {
 		return errors.New("path is required")
 	}
+	if err := validateAccessSettings(n.Parameters); err != nil {
+		return err
+	}
 	authentication := textParameter(n.Parameters, "authentication")
 	switch authentication {
 	case "", MCPTriggerAuthNone:

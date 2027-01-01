@@ -3564,6 +3564,59 @@
         }
       }
     },
+    "import-workflows": {
+      "method": "POST",
+      "path": "/api/v1/workflows/import-all",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        }
+      }
+    },
     "increment-datastore-rows": {
       "method": "POST",
       "path": "/api/v1/datastores/{id}/rows/increment",

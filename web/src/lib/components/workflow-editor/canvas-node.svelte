@@ -49,6 +49,7 @@
 		portOffset,
 		portsInRows,
 		slotOffset,
+		slotWidth,
 		tallTile
 	} from '#lib/workflow-editor/node-visual.js';
 	import { iconCopy } from '#lib/workflow-editor/icon-copies.js';
@@ -415,7 +416,18 @@
 				{/if}
 			</span>
 			{#if visual.shape === 'hub'}
-				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
+				<!-- Everything a hub says is in its tile: under it are the names of its
+				     slots and the wires. The second line takes the width the tile has and
+				     never asks for more, so a tile is as wide as it was. -->
+				<span class="flex min-w-0 flex-col {subtitle || runNote ? 'flex-1' : ''}">
+					<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" title={node.name}>{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
+					{#if subtitle}
+						<span data-node-subtitle class="truncate font-sans text-2xs leading-tight text-muted-foreground [contain:inline-size]" title={subtitle}>{subtitle}</span>
+					{/if}
+					{#if runNote}
+						<span class="kf-run-caption truncate [contain:inline-size]" data-run-caption={node.id} title={runNote}>{runNote}</span>
+					{/if}
+				</span>
 			{/if}
 		</div>
 
@@ -514,10 +526,13 @@
 			<RunStateDecoration view={run} pinned={Boolean(data.pinned)} {stale} />
 		{/if}
 
-		<!-- Name and the one parameter worth reading at a glance. The hub carries its
-		     name inside the tile, so it only needs the subtitle here. Compact band
+		<!-- Name and the one parameter worth reading at a glance. A hub carries both
+		     inside the tile, and what is left starts below its slots. Compact band
 		     (w-32) matching the 68px tile pitch so long chains fit. -->
-		<div class="pointer-events-none absolute left-1/2 top-full w-32 -translate-x-1/2 pt-1 text-center">
+		<div
+			class="pointer-events-none absolute left-1/2 top-full w-32 -translate-x-1/2 pt-1 text-center"
+			style:margin-top={visual.shape === 'hub' ? (slotLabels ? '4rem' : '2.75rem') : undefined}
+		>
 			{#if visual.shape !== 'hub'}
 				<!-- Two lines, and the whole name on hover: a name says what the step
 				     is for, and cut at one line most of an imported workflow's did not. -->
@@ -526,10 +541,10 @@
 			{#if capsuleType}
 				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-2xs font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>
 			{/if}
-			{#if subtitle}
-				<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
+			{#if subtitle && visual.shape !== 'hub'}
+				<p data-node-subtitle class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
 			{/if}
-			{#if runNote}
+			{#if runNote && visual.shape !== 'hub'}
 				<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
 			{/if}
 			{#if flowNote}
@@ -629,8 +644,8 @@
 			{#if slotLabels}
 				<span
 					data-attachment-label={port.name}
-					class="pointer-events-none absolute line-clamp-2 w-12 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
-					style={`left: ${left}; top: calc(100% + 0.5rem)`}
+					class="pointer-events-none absolute line-clamp-2 -translate-x-1/2 break-words text-center font-sans text-2xs leading-tight text-muted-foreground"
+					style={`left: ${left}; top: calc(100% + 0.5rem); width: ${slotWidth(attachmentInputs.length)}`}
 					title={port.required && empty ? m.canvas_node_port_required_title({ port: portLabel(port) }) : portLabel(port)}
 				>
 					<span class="rounded-sm bg-(--kf-canvas) box-decoration-clone px-0">{portLabel(port)}{#if port.required && empty}<span class="text-destructive" aria-hidden="true">{' *'}</span>{/if}</span>

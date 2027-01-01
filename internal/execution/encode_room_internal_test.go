@@ -1,3 +1,6 @@
+// The race detector makes the program allocate more, which this would measure.
+//go:build !race
+
 package execution
 
 import (

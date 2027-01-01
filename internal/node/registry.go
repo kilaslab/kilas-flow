@@ -4,6 +4,7 @@ package node
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -69,15 +70,18 @@ type Definition struct {
 	// Answers is workflow.NodeDefinition.Answers.
 	Answers bool `json:"-"`
 
-	DisplayName    string                   `json:"displayName"`
-	Description    string                   `json:"description,omitempty"`
-	Category       string                   `json:"category"`
-	Inputs         []workflow.Port          `json:"inputs"`
-	Outputs        []workflow.Port          `json:"outputs"`
-	Parameters     []PropertyDefinition     `json:"parameters"`
-	SharedSettings []PropertyDefinition     `json:"sharedSettings"`
-	ExecutorID     string                   `json:"-"`
-	Validate       workflow.ConfigValidator `json:"-"`
+	DisplayName string          `json:"displayName"`
+	Description string          `json:"description,omitempty"`
+	Category    string          `json:"category"`
+	Inputs      []workflow.Port `json:"inputs"`
+	Outputs     []workflow.Port `json:"outputs"`
+	// PortsFromParameters says that PortsFor is set: Inputs and Outputs are
+	// those of a node with nothing configured. The registry writes it.
+	PortsFromParameters bool                     `json:"portsFromParameters,omitempty"`
+	Parameters          []PropertyDefinition     `json:"parameters"`
+	SharedSettings      []PropertyDefinition     `json:"sharedSettings"`
+	ExecutorID          string                   `json:"-"`
+	Validate            workflow.ConfigValidator `json:"-"`
 	// ValidateNew is workflow.NodeDefinition.ValidateNew.
 	ValidateNew workflow.ConfigValidator `json:"-"`
 
@@ -536,6 +540,7 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	}
 	// Set here, never read from the definition.
 	definition.Source = source
+	definition.PortsFromParameters = definition.PortsFor != nil
 	// The picker's search terms come from the catalogue's own table, whatever
 	// registered the definition; see catalogueAliases.
 	definition = withCatalogueAliases(definition)
@@ -931,6 +936,13 @@ func validateDefinition(definition Definition) error {
 	}
 	if err := validateSubtitle(definition.Type, definition.Subtitle); err != nil {
 		return err
+	}
+	// The editor makes a link of it, and a javascript: one would run as whoever
+	// follows it.
+	if address := definition.DocumentationURL; address != "" {
+		if parsed, err := url.Parse(address); err != nil || !slices.Contains([]string{"", "http", "https"}, parsed.Scheme) {
+			return fmt.Errorf("node definition %q has a documentation URL that is no http or https address", definition.Type)
+		}
 	}
 	if definition.ExecutorID == "" {
 		return fmt.Errorf("node definition %q requires executor binding", definition.Type)

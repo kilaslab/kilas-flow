@@ -42,7 +42,7 @@ kilasflow_not_shipped:
 
 ## Strong defaults
 
-- Start from the validated examples: `kilasflow skills show kilasflow-flow-patterns --reference EXAMPLE.md` is a loop over batches, `--reference BINARY_DATA.md` downloads a file and reads its text, and `--reference SUB_WORKFLOWS.md` is a parent and a child, each accepted by `kilasflow workflow validate`.
+- Start from the validated examples: `kilasflow skills show kilasflow-flow-patterns --reference EXAMPLE.md` is a loop over batches, `--reference BINARY_DATA.md` downloads a file and reads its text, and `--reference SUB_WORKFLOWS.md` is a parent and a child, each accepted by `kilasflow workflow validate`. `--reference DOCUMENT.md` lists what a document holds besides nodes and connections: workflow settings, tags, pinned output, disabled nodes and notes.
 - Turn a list inside one item into items with `kilasflow.splitOut` (`fieldToSplitOut`), and collapse many items into one list with `kilasflow.aggregate`. A node that works per item never sees the elements of an array until they are split out.
 - In a loop, keep the batch small enough for the slowest call in the body and set `maxIterations` to a number the data cannot exceed. The trace tells a loop from a retry: a loop leaves one node run per pass with an increasing `runIndex`, a retry leaves a higher `attempt` of the same run.
 - When several database steps must be saved together or not at all, put them between `kilasflow.databaseTransaction`'s `loop` output and its own `main` input, with the same credential on each of their `kilasflow.postgres`, `kilasflow.mysql` or `kilasflow.sqlite` nodes, and hang what comes after off `done` (docs: guides/transactions). A failed step, or steps that never come back, roll everything back. A statement that matches no row is no failure: `kilasflow.postgres` and `kilasflow.mysql` hand on `{"rowsAffected": 0}` and the next step runs, so check what was read with `kilasflow.if` and end the other side in `kilasflow.stopAndError`. No Wait, no answer to the caller and no second transaction may stand inside, and a request or message sent by a step is not taken back, so send those after `done`.
@@ -108,3 +108,4 @@ what is the data doing?
 | EXAMPLE.md | you need to batch items or paginate and want a validated loop with its back edge and its `done` branch |
 | BINARY_DATA.md | a file is downloaded, read or produced, and you need the reference an item carries and the Extract operations |
 | SUB_WORKFLOWS.md | one workflow calls another and you need the child's trigger, the parent's call and the activation order |
+| DOCUMENT.md | you set what belongs to the whole workflow or switch a node off, pin an output, or leave a note on the canvas |

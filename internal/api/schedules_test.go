@@ -202,6 +202,7 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 					map[string]any{"field": "days", "triggerAtHour": 9},
 					// One that names a zone of its own, which could not be activated.
 					map[string]any{"field": "cronExpression", "expression": "TZ=Europe/Paris 0 9 * * *"},
+					map[string]any{"field": "weeks", "weeksInterval": 2, "triggerAtDay": []any{1}, "triggerAtHour": 9},
 				}}}},
 		},
 		"connections": []any{},
@@ -217,8 +218,11 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 		return schedules
 	}
 	before := list()
-	if len(before) != 2 || before[0]["cron"] != "TZ=Asia/Jakarta 0 9 * * *" || before[1]["cron"] != "TZ=Europe/Paris 0 9 * * *" {
+	if len(before) != 3 || before[0]["cron"] != "TZ=Asia/Jakarta 0 9 * * *" || before[1]["cron"] != "TZ=Europe/Paris 0 9 * * *" {
 		t.Fatalf("schedules = %v, want each expression with its zone", before)
+	}
+	if _, said := before[0]["everyWeeks"]; said || before[2]["everyWeeks"] != float64(2) || before[2]["cron"] != "TZ=Asia/Jakarta 0 9 * * 1" {
+		t.Errorf("schedules = %v, want only the last to say that it leaves weeks out", before)
 	}
 	for _, schedule := range before {
 		for _, active := range []bool{false, true} {
@@ -227,7 +231,7 @@ func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
 		}
 	}
 	for index, schedule := range list() {
-		if schedule["cron"] != before[index]["cron"] || schedule["nextRunAt"] != before[index]["nextRunAt"] {
+		if schedule["cron"] != before[index]["cron"] || schedule["nextRunAt"] != before[index]["nextRunAt"] || schedule["everyWeeks"] != before[index]["everyWeeks"] {
 			t.Errorf("after a pause the schedule is %v at %v, want %v at %v", schedule["cron"], schedule["nextRunAt"], before[index]["cron"], before[index]["nextRunAt"])
 		}
 	}

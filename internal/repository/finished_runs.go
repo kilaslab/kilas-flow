@@ -1,9 +1,11 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -45,6 +47,16 @@ type FinishedRun struct {
 	Withdrawn bool
 }
 
+type workflowKey struct{ tenantID, workflowID string }
+
+func (key workflowKey) compare(other workflowKey) int {
+	return cmp.Or(cmp.Compare(key.tenantID, other.tenantID), cmp.Compare(key.workflowID, other.workflowID))
+}
+
+// WritesSideBySide reports whether two calls of RecordFinished get more done at
+// the same time than one after the other. SQLite takes one write at a time.
+func (store *GORMExecutionStore) WritesSideBySide() bool { return store.db.Name() == "postgres" }
+
 // RecordFinished stores runs that already ended, in one transaction: their
 // rows, their usage and their notifications, each as UpdateRuntime writes them
 // for a queued run. All of them are written or none.
@@ -61,6 +73,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 	usage := newUsageBatch()
 	runs, withdrawn := splitWithdrawn(runs)
 	outcomes := make([]executionModel, 0, len(runs))
+	left := map[workflowKey]json.RawMessage{}
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
 		if run.Keep && run.Record.LeaseOwner == "" {
@@ -117,6 +130,9 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 				model.Status = status
 			}
 			outcomes = append(outcomes, model)
+			if run.Record.StaticData != nil && execution.Status(model.Status) != execution.StatusCancelled {
+				left[workflowKey{model.TenantID, model.WorkflowID}] = run.Record.StaticData
+			}
 			logs := run.AILogs
 			for _, nodeRun := range run.NodeRuns {
 				if len(nodeRun.AILog) > 0 {
@@ -148,7 +164,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			}
 		}
 		if len(customData) > 0 {
-			if err := tx.CreateInBatches(&customData, nodeRunInsertRows).Error; err != nil {
+			if err := tx.CreateInBatches(&customData, insertRows(tx)).Error; err != nil {
 				return fmt.Errorf("store the custom data of finished runs: %w", err)
 			}
 		}
@@ -167,6 +183,13 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 				if err := enqueueOutcome(tx, router, document, model, now); err != nil {
 					return err
 				}
+			}
+		}
+		// In the order of their keys, so that two batches wait for each other in
+		// one direction only.
+		for _, key := range slices.SortedFunc(maps.Keys(left), workflowKey.compare) {
+			if err := saveStaticData(tx, key.tenantID, key.workflowID, left[key]); err != nil {
+				return err
 			}
 		}
 		// Last, as in recordUsage: the row a tenant's runs add to is locked

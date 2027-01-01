@@ -869,6 +869,8 @@ export interface WorkflowReferenceNode {
 }
 
 export interface WorkflowReference {
+  /** Whether the workflow's settings name it as the error workflow */
+  errorWorkflow?: boolean;
   /** The n8n workflow ID, as a workflowIds key takes it */
   n8nWorkflowId: string;
   /**
@@ -1413,6 +1415,8 @@ export interface Visibility {
   hide?: Condition[] | null;
   /** @nullable */
   show?: Condition[] | null;
+  /** @nullable */
+  showAny?: (Condition[] | null)[] | null;
 }
 
 export interface PropertyGroup {
@@ -1550,6 +1554,7 @@ export interface Definition {
   outputs: Port[] | null;
   /** @nullable */
   parameters: PropertyDefinition[] | null;
+  portsFromParameters?: boolean;
   /** @nullable */
   sharedSettings: PropertyDefinition[] | null;
   source: string;
@@ -1684,39 +1689,6 @@ export interface EmbedSessionResource {
   workspace?: EmbedWorkspace;
 }
 
-export interface EndpointHostBody {
-  /** A URL to the JSON Schema for this object. */
-  readonly $schema?: string;
-  /**
-     * A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.
-     * @minLength 1
-     * @maxLength 242
-     */
-  host: string;
-}
-
-export interface EndpointHostProofResource {
-  /** Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer */
-  found: boolean;
-  /** The record's full name, such as _kilasflow.api.acme.com */
-  name: string;
-  /** The record's type: TXT */
-  type: string;
-  /** The record's value */
-  value: string;
-}
-
-export interface EndpointHostResource {
-  /** A URL to the JSON Schema for this object. */
-  readonly $schema?: string;
-  /** Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it */
-  baseUrl: string;
-  /** The workspace's own host, such as api.acme.com; empty when it has none */
-  host: string;
-  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off */
-  proof?: EndpointHostProofResource;
-}
-
 export interface EndpointKeyBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1771,7 +1743,7 @@ export interface EndpointResource {
   pattern: string;
   /** The author's one-line description, empty when none */
   summary: string;
-  /** The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance */
+  /** The endpoint's address, relative to this instance, with parameters left as :name */
   url: string;
   /** The version segment, empty for none */
   version: string;
@@ -1781,10 +1753,8 @@ export interface EndpointResource {
 export interface EndpointListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance */
+  /** Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle> */
   baseUrl: string;
-  /** The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none */
-  host: string;
   /**
      * Every endpoint an active workflow serves, ordered by pattern then method
      * @nullable
@@ -1932,6 +1902,11 @@ export interface EvalExpressionInputBody {
   item?: number;
   /** The node whose parameters the expression stands in for: $json is an item the node received, $input its run's input, and every earlier node is read as it stood when that run started. Omit it to read the run through $node alone. */
   nodeId?: string;
+  /**
+     * Evaluate as a step connected to this output of the node, counted from 0, instead of as the node itself: $json is an item that run put out there. The step needs no run of its own and need not be in the workflow yet. Needs nodeId.
+     * @minimum 0
+     */
+  output?: number;
   /**
      * Which run of the node, counted from 0 as $runIndex counts them: a delivery the runner pruned is not a run. Defaults to the last run that received items. Needs nodeId.
      * @minimum 0
@@ -2348,12 +2323,180 @@ export interface HealthOutputBody {
   version: string;
 }
 
-export interface HeldEndpointHostResource {
-  createdAt: string;
-  host: string;
-  /** When the workspace's DNS record was found. Left out for a host that needed none, and for one that was set before a record was asked for, which is not served until it is set again */
-  provenAt?: string;
-  tenantId: string;
+export interface ImportAllCredentialMatch {
+  id: string;
+  type: string;
+}
+
+export interface ImportAllCredential {
+  /** How many of them have a credential of this workspace now */
+  attached: number;
+  /**
+     * The credential types here that can take its place, the likeliest first. Empty if KilasFlow has none
+     * @nullable
+     */
+  localTypes: string[] | null;
+  /** The name in n8n */
+  name: string;
+  /** How many nodes use it */
+  nodes: number;
+  /**
+     * The credentials of this workspace with the same name and a type that fits
+     * @nullable
+     */
+  sameName: ImportAllCredentialMatch[] | null;
+  /** The type in n8n */
+  type: string;
+  /**
+     * The names of the workflows that use it
+     * @nullable
+     */
+  workflows: string[] | null;
+}
+
+export interface ImportAllMissing {
+  /**
+     * The names of the workflows that call it or name it as their error workflow
+     * @nullable
+     */
+  calledBy: string[] | null;
+  n8nWorkflowId: string;
+  /** Its name, if the files hold it */
+  name?: string;
+}
+
+export interface ImportAllPlaceholder {
+  nodes: number;
+  /** What to use instead */
+  replacement?: string;
+  replacementType?: string;
+  type: string;
+  /** @nullable */
+  workflows: string[] | null;
+}
+
+/**
+ * Each n8n workflow ID with the KilasFlow workflow it became or stood for
+ */
+export type ImportAllResourceWorkflowIds = {[key: string]: string};
+
+export interface ImportAllTable {
+  /** How many of them use the data table of this workspace with that name now */
+  connected: number;
+  /** The name in n8n, or its ID there if the file doesn't say */
+  name: string;
+  /** How many nodes use it */
+  nodes: number;
+  /**
+     * The names of the workflows that use it
+     * @nullable
+     */
+  workflows: string[] | null;
+}
+
+/**
+ * imported is saved as a draft; ready would be, in a preview
+ */
+export type ImportAllWorkflowStatus = typeof ImportAllWorkflowStatus[keyof typeof ImportAllWorkflowStatus];
+
+
+export const ImportAllWorkflowStatus = {
+  imported: 'imported',
+  ready: 'ready',
+  failed: 'failed',
+  skipped: 'skipped',
+} as const;
+
+export interface WebhookRouteResource {
+  method: string;
+  nodeId: string;
+  /** The trigger's name, in the answer to an import */
+  nodeName?: string;
+  path: string;
+  url: string;
+}
+
+export interface ImportAllWorkflow {
+  /** Whether it was active in n8n. An import activates nothing */
+  activeInN8n: boolean;
+  /** Whether it is archived in n8n */
+  archived: boolean;
+  blocking: number;
+  dropped: number;
+  file?: string;
+  /** @nullable */
+  issues: ImportIssue[] | null;
+  lossy: number;
+  n8nWorkflowId?: string;
+  name: string;
+  /** Whether the workspace had a workflow of this name already */
+  nameTaken: boolean;
+  /** Why it failed or was skipped, or what is wrong beside its issues */
+  reason?: string;
+  /** imported is saved as a draft; ready would be, in a preview */
+  status: ImportAllWorkflowStatus;
+  /** @nullable */
+  webhooks: WebhookRouteResource[] | null;
+  /** The KilasFlow workflow it became */
+  workflowId?: string;
+}
+
+export interface ImportAllResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** How many of those can't run before something is settled */
+  blocked: number;
+  /**
+     * The n8n credentials that the workflows use. Their secrets are not in an export
+     * @nullable
+     */
+  credentials: ImportAllCredential[] | null;
+  /**
+     * The n8n data tables that the workflows use. An export doesn't hold them
+     * @nullable
+     */
+  dataTables: ImportAllTable[] | null;
+  failed: number;
+  /** The workflows that the files hold */
+  found: number;
+  /** How many were saved as drafts, or would be */
+  imported: number;
+  /**
+     * The workflows that are called but were not imported
+     * @nullable
+     */
+  missingWorkflows: ImportAllMissing[] | null;
+  /** Whether nothing was saved */
+  preview: boolean;
+  skipped: number;
+  /**
+     * The n8n node types that have no node here, each with how many nodes wait for a replacement
+     * @nullable
+     */
+  unsupportedNodes: ImportAllPlaceholder[] | null;
+  /** Each n8n workflow ID with the KilasFlow workflow it became or stood for */
+  workflowIds: ImportAllResourceWorkflowIds;
+  /**
+     * Every workflow, in the order they need attention: first those that failed, then those with the most blocking issues
+     * @nullable
+     */
+  workflows: ImportAllWorkflow[] | null;
+}
+
+export interface ImportCredentialChoice {
+  /** The credential of this workspace to attach instead */
+  credentialId: string;
+  /** The credential's name in n8n, as the report gives it */
+  name: string;
+  /** The credential's type in n8n, as the report gives it */
+  type: string;
+}
+
+export interface ImportFile {
+  /** The file as n8n wrote it: one workflow, a list of workflows, the answer of n8n's API or a template. Its text in a string works too */
+  content: unknown;
+  /** The file's name, for the report */
+  name?: string;
 }
 
 /**
@@ -2374,11 +2517,35 @@ export interface ImportWorkflowInputBody {
   workflowIds?: ImportWorkflowInputBodyWorkflowIds;
 }
 
-export interface WebhookRouteResource {
-  method: string;
-  nodeId: string;
-  path: string;
-  url: string;
+/**
+ * Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended
+ */
+export type ImportWorkflowsInputBodyWorkflowIds = {[key: string]: string};
+
+export interface ImportWorkflowsInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Also attach the credentials and use the data tables of this workspace that have the same name as in n8n. A credential needs a type that fits too, and there must be only one */
+  connectByName?: boolean;
+  /**
+     * Which credential of this workspace takes the place of an n8n credential
+     * @maxItems 1000
+     * @nullable
+     */
+  credentials?: ImportCredentialChoice[] | null;
+  /**
+     * What n8n exported
+     * @minItems 1
+     * @maxItems 1000
+     * @nullable
+     */
+  files: ImportFile[] | null;
+  /** Import the workflows that are archived in n8n too */
+  includeArchived?: boolean;
+  /** Answer with the report only, and save nothing */
+  preview?: boolean;
+  /** Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended */
+  workflowIds?: ImportWorkflowsInputBodyWorkflowIds;
 }
 
 /**
@@ -2458,13 +2625,6 @@ export interface ListConnectedAppsOutputBody {
   readonly $schema?: string;
   /** @nullable */
   items: ConnectedAppResource[] | null;
-}
-
-export interface ListEndpointHostsOutputBody {
-  /** A URL to the JSON Schema for this object. */
-  readonly $schema?: string;
-  /** @nullable */
-  items: HeldEndpointHostResource[] | null;
 }
 
 export interface UserResource {
@@ -3084,6 +3244,8 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */
+  everyWeeks?: number;
   id: string;
   lastRunAt?: string;
   nextRunAt?: string;
@@ -3440,7 +3602,7 @@ export interface ValidateWorkflowResource {
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
+     * What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -3936,14 +4098,6 @@ export type UploadDatastoreFileParams = {
 };
 
 export type UploadDatastoreFile200 = {[key: string]: unknown};
-
-export type GetEndpointHostParams = {
-  /**
-   * A host the workspace may set, to read its DNS record first. Left out, the one it has
-   * @maxLength 242
-   */
-  host?: string;
-};
 
 export type GetEndpointsOpenapi200 = {[key: string]: unknown};
 
@@ -7168,108 +7322,6 @@ export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSess
 
 
 
-export type listEndpointHostsResponse200 = {
-  data: ListEndpointHostsOutputBody
-  status: 200
-}
-
-export type listEndpointHostsResponseDefault = {
-  data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 200>
-}
-
-export type listEndpointHostsResponseSuccess = (listEndpointHostsResponse200) & {
-  headers: Headers;
-};
-export type listEndpointHostsResponseError = (listEndpointHostsResponseDefault) & {
-  headers: Headers;
-};
-
-export type listEndpointHostsResponse = (listEndpointHostsResponseSuccess | listEndpointHostsResponseError)
-
-export const getListEndpointHostsUrl = () => {
-
-
-
-
-  return `/api/v1/endpoint-hosts`
-}
-
-/**
- * Every host a workspace set for its API, by name, with the workspace that has it. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
- * @summary List every workspace's API host
- */
-export const listEndpointHosts = async ( options?: RequestInit): Promise<listEndpointHostsResponse> => {
-
-  const res = await fetch(getListEndpointHostsUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listEndpointHostsResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as listEndpointHostsResponse
-}
-
-
-
-export type removeEndpointHostResponse204 = {
-  data: void
-  status: 204
-}
-
-export type removeEndpointHostResponseDefault = {
-  data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 204>
-}
-
-export type removeEndpointHostResponseSuccess = (removeEndpointHostResponse204) & {
-  headers: Headers;
-};
-export type removeEndpointHostResponseError = (removeEndpointHostResponseDefault) & {
-  headers: Headers;
-};
-
-export type removeEndpointHostResponse = (removeEndpointHostResponseSuccess | removeEndpointHostResponseError)
-
-export const getRemoveEndpointHostUrl = (host: string,) => {
-
-
-
-
-  return `/api/v1/endpoint-hosts/${host}`
-}
-
-/**
- * The workspace's API stays at its handle. The workspace may set the host again when it can prove it: endpoints.workspace_hosts turns that off for all. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
- * @summary Take a host from the workspace that has it
- */
-export const removeEndpointHost = async (host: string, options?: RequestInit): Promise<removeEndpointHostResponse> => {
-
-  const res = await fetch(getRemoveEndpointHostUrl(host),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: removeEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
-  return { data, status: res.status, headers: res.headers } as removeEndpointHostResponse
-}
-
-
-
 export type listEndpointKeysResponse200 = {
   data: EndpointKeyResource[] | null
   status: 200
@@ -7468,166 +7520,6 @@ export const listEndpoints = async ( options?: RequestInit): Promise<listEndpoin
 
   const data: listEndpointsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listEndpointsResponse
-}
-
-
-
-export type deleteEndpointHostResponse204 = {
-  data: void
-  status: 204
-}
-
-export type deleteEndpointHostResponseDefault = {
-  data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 204>
-}
-
-export type deleteEndpointHostResponseSuccess = (deleteEndpointHostResponse204) & {
-  headers: Headers;
-};
-export type deleteEndpointHostResponseError = (deleteEndpointHostResponseDefault) & {
-  headers: Headers;
-};
-
-export type deleteEndpointHostResponse = (deleteEndpointHostResponseSuccess | deleteEndpointHostResponseError)
-
-export const getDeleteEndpointHostUrl = () => {
-
-
-
-
-  return `/api/v1/endpoints/host`
-}
-
-/**
- * The host answers this API no more, and another workspace may take it. While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
- * @summary Stop serving the workspace's API at its own host
- */
-export const deleteEndpointHost = async ( options?: RequestInit): Promise<deleteEndpointHostResponse> => {
-
-  const res = await fetch(getDeleteEndpointHostUrl(),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: deleteEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
-  return { data, status: res.status, headers: res.headers } as deleteEndpointHostResponse
-}
-
-
-
-export type getEndpointHostResponse200 = {
-  data: EndpointHostResource
-  status: 200
-}
-
-export type getEndpointHostResponseDefault = {
-  data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 200>
-}
-
-export type getEndpointHostResponseSuccess = (getEndpointHostResponse200) & {
-  headers: Headers;
-};
-export type getEndpointHostResponseError = (getEndpointHostResponseDefault) & {
-  headers: Headers;
-};
-
-export type getEndpointHostResponse = (getEndpointHostResponseSuccess | getEndpointHostResponseError)
-
-export const getGetEndpointHostUrl = (params?: GetEndpointHostParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/endpoints/host?${stringifiedParams}` : `/api/v1/endpoints/host`
-}
-
-/**
- * Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.
- * @summary Read the workspace's API host and its DNS record
- */
-export const getEndpointHost = async (params?: GetEndpointHostParams, options?: RequestInit): Promise<getEndpointHostResponse> => {
-
-  const res = await fetch(getGetEndpointHostUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getEndpointHostResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as getEndpointHostResponse
-}
-
-
-
-export type setEndpointHostResponse200 = {
-  data: EndpointHostResource
-  status: 200
-}
-
-export type setEndpointHostResponseDefault = {
-  data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 200>
-}
-
-export type setEndpointHostResponseSuccess = (setEndpointHostResponse200) & {
-  headers: Headers;
-};
-export type setEndpointHostResponseError = (setEndpointHostResponseDefault) & {
-  headers: Headers;
-};
-
-export type setEndpointHostResponse = (setEndpointHostResponseSuccess | setEndpointHostResponseError)
-
-export const getSetEndpointHostUrl = () => {
-
-
-
-
-  return `/api/v1/endpoints/host`
-}
-
-/**
- * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.
- *
- * The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
- * @summary Serve the workspace's API at a host of its own
- */
-export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: RequestInit): Promise<setEndpointHostResponse> => {
-
-  const res = await fetch(getSetEndpointHostUrl(),
-  {
-    ...options,
-    ...jsonRequestOptions('PUT', endpointHostBody, options?.headers)
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: setEndpointHostResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as setEndpointHostResponse
 }
 
 
@@ -10794,6 +10686,55 @@ export const importWorkflow = async (importWorkflowInputBody: NonReadonly<Import
 
 
 
+export type importWorkflowsResponse200 = {
+  data: ImportAllResource
+  status: 200
+}
+
+export type importWorkflowsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type importWorkflowsResponseSuccess = (importWorkflowsResponse200) & {
+  headers: Headers;
+};
+export type importWorkflowsResponseError = (importWorkflowsResponseDefault) & {
+  headers: Headers;
+};
+
+export type importWorkflowsResponse = (importWorkflowsResponseSuccess | importWorkflowsResponseError)
+
+export const getImportWorkflowsUrl = () => {
+
+
+
+
+  return `/api/v1/workflows/import-all`
+}
+
+/**
+ * Imports all workflows of one or more n8n export files in one go, as drafts. Calls between them, and the error workflows they name, are connected to the imported workflows. A workflow that can't be imported is listed with its reason and the others are imported all the same, so the answer is 200 either way. Nothing is activated, and credentials are listed by name, for an export holds no secrets. With preview the answer is the same report and nothing is saved. The body may be 16 MiB and hold 1,000 workflows.
+ * @summary Import every workflow of an n8n export
+ */
+export const importWorkflows = async (importWorkflowsInputBody: NonReadonly<ImportWorkflowsInputBody>, options?: RequestInit): Promise<importWorkflowsResponse> => {
+
+  const res = await fetch(getImportWorkflowsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', importWorkflowsInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: importWorkflowsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as importWorkflowsResponse
+}
+
+
+
 export type validateWorkflowDocumentResponse200 = {
   data: ValidateWorkflowResource
   status: 200
@@ -11023,7 +10964,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {

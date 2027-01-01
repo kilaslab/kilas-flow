@@ -46,6 +46,14 @@
 		onEvent?: (event: ExecutionEvent) => void;
 		/** The run as the host last read it, until it ends. */
 		onExecution?: (execution: ExecutionResource) => void;
+		/** The run's id, as soon as it is queued. The Chat panel keeps it for a reload. */
+		onQueued?: (executionId: string) => void;
+		/**
+		 * Follows this run, which the Chat panel started before the page was
+		 * reloaded, instead of starting one. Only an editor given a
+		 * `chatOwner` keeps its chat, so only its host is asked.
+		 */
+		follow?: string;
 		/**
 		 * Answers the question a Respond to Chat node asked in a run the Chat
 		 * panel started, instead of starting a run: the host posts the reply
@@ -148,6 +156,7 @@
 	import { attachCredentialToNodes, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 	import { credentialTypesFor, onlyFittingCredential } from '#lib/workflow-editor/credentials.js';
 	import { message as apiMessage } from '#lib/api/http.js';
+	import { expectedInput } from '#lib/workflow-editor/expected-input.js';
 	import { evaluationRunNumber, declaredFieldPaths, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
@@ -173,7 +182,7 @@
 	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport, zoomUnderWay } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
-	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { chatHasMemory, chatMemoryMinutes, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
 	import { executableTriggerNodes, executeIntent, isTriggerNode, runSkip, type RunSkip } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
@@ -198,6 +207,7 @@
 	import { createTriggerStatuses, syncTriggerStatuses, triggerNotes, triggerRefetchInterval, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
 	import { isFinished } from '#lib/workflow-editor/follow-run.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -222,7 +232,7 @@
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowTriggers } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
-	import { cancelExecution } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution } from '#lib/api/generated/executions/executions.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
@@ -235,6 +245,7 @@
 	let {
 		header,
 		workflowId = '',
+		chatOwner = null,
 		document,
 		definitions,
 		credentials = [],
@@ -282,6 +293,8 @@
 		header?: Snippet<[Snippet]>;
 		/** The workflow being edited; the settings dialog keeps it out of the error-workflow choices. */
 		workflowId?: string;
+		/** Whose test chat a reload brings back (AuthMode.callerId); null, and the chat starts over. */
+		chatOwner?: string | null;
 		document: Document;
 		definitions: Definition[];
 		credentials?: CredentialResource[];
@@ -3042,20 +3055,36 @@
 		Math.min(lastRunPick ?? Math.max(0, selectedLastRuns.indexOf(preferredNodeRun(selectedLastRuns) ?? selectedLastRuns.at(-1)!)), selectedLastRuns.length - 1)
 	);
 	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
+	// What the selected node would receive, before it ran itself: what the steps
+	// before it put out.
+	const selectedExpectedInput = $derived(
+		selectedNodeID && !selectedLastRun ? expectedInput(displayed, definitions, selectedNodeID, (id) => preferredNodeRun(lastRunGroups.get(id) ?? [])?.output) : null
+	);
 	// What the selected node's expressions complete and preview against: the
-	// items its last run received (or, before it ran, what its parents put
-	// out), and the server's evaluation of a template for one of them.
+	// items its last run received (or, before it ran, those it would), and the
+	// server's evaluation of a template for one of them.
 	const selectedFieldPaths = $derived.by(() => {
 		if (!selectedNodeID) return [];
-		const sources = (displayed.connections ?? [])
+		const recorded = previewFieldPaths(selectedLastRun ? selectedLastRun.input : selectedExpectedInput?.value);
+		if (recorded.length > 0) return recorded;
+		return (displayed.connections ?? [])
 			.filter((connection) => connection.kind === 'main' && connection.target.nodeId === selectedNodeID)
-			.map((connection) => connection.source.nodeId);
-		const recorded = previewFieldPaths(selectedLastRun?.input, sources.map((id) => preferredNodeRun(lastRunGroups.get(id) ?? [])?.output));
-		return recorded.length > 0 ? recorded : sources.flatMap((id) => declaredFieldPaths((displayed.nodes ?? []).find((node) => node.id === id)));
+			.flatMap(({ source }) => declaredFieldPaths((displayed.nodes ?? []).find((node) => node.id === source.nodeId)));
 	});
 	const selectedExpressionPreview = $derived.by((): ExpressionPreviewSource | undefined => {
 		if (!selectedNodeID) return undefined;
-		if (!lastRun || !selectedLastRun || selectedLastRun.status === 'skipped') return 'not-run';
+		if (!lastRun) return 'not-run';
+		if (!selectedLastRun) {
+			// Not run yet: evaluated where its input would come from.
+			const behind = selectedExpectedInput?.behind;
+			const items = previewItemCount(selectedExpectedInput?.value);
+			if (!behind || items === 0) return 'not-run';
+			const group = lastRunGroups.get(behind.nodeID) ?? [];
+			const source = preferredNodeRun(group);
+			const run = source ? evaluationRunNumber(group, source) : undefined;
+			return run === undefined ? 'not-run' : { items, evaluate: runEvaluator(lastRun.id, behind.nodeID, run, behind.output) };
+		}
+		if (selectedLastRun.status === 'skipped') return 'not-run';
 		const items = previewItemCount(selectedLastRun.input);
 		// A trigger receives nothing: there is no item for $json to be.
 		if (items === 0) return undefined;
@@ -3146,10 +3175,25 @@
 		}
 	}
 
-	const chatNodes = $derived((displayed.nodes ?? []).map((node) => ({ id: node.id, name: node.name })));
+	const chatNodes = $derived((displayed.nodes ?? []).map((node) => ({ id: node.id, name: node.name, type: node.type, parameters: node.parameters })));
 	const chatMemory = $derived(chatHasMemory(displayed.nodes, displayed.connections));
 
-	async function sendChat(payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void): Promise<ExecutionResource> {
+	async function loadChatRun(executionId: string): Promise<ExecutionResource> {
+		const response = await getExecution(executionId, SHOWN_RUN);
+		if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
+		return response.data;
+	}
+
+	/** A run of the chat that was still going when the page was reloaded: followed on, not started. */
+	async function followChatRun(executionId: string, onEvent: (event: ExecutionEvent) => void): Promise<ExecutionResource> {
+		const execution = await trackedRun({ follow: executionId, onEvent, chat: true });
+		if (!execution) {
+			throw new Error(m.workflows_run_watch_stopped());
+		}
+		return execution;
+	}
+
+	async function sendChat(payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, onQueued: (executionId: string) => void): Promise<ExecutionResource> {
 		const trigger = chatTrigger;
 		if (!trigger) {
 			throw new Error(m.editor_chat_send_failed({ error: m.editor_chat_last_node() }));
@@ -3161,7 +3205,7 @@
 			await tick();
 			if (dirty || gone) throw new Error(m.editor_chat_save_failed());
 		}
-		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent, chat: true });
+		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent, onQueued, chat: true });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}
@@ -3250,7 +3294,7 @@
 							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} /></div>
 						</details>
 					{:else}
-						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} />
+						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} trigger={isTriggerNode(selectedNode, definitions)} />
 					{/if}
 				</div>
 			{/if}
@@ -3712,6 +3756,10 @@
 						{#if header && lastExecutionId}
 							<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`} target="_blank" rel="noopener" title={m.editor_view_execution_new_tab()}>{m.editor_view_execution()}<SquareArrowOutUpRight aria-hidden="true" class="ml-1 inline size-3.5 align-[-2px]" /><span class="sr-only"> ({m.editor_view_execution_new_tab()})</span></a>
 						{/if}
+						{#if runLog.asking?.url}
+							<!-- The run waits for somebody: here is where they answer. -->
+							<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={runLog.asking.url} target="_blank" rel="noopener" data-testid="run-note-answer">{runLog.asking.question === undefined ? m.executions_open_form() : m.executions_open_review_page()}</a>
+						{/if}
 					</p>
 					{@render dismissNote(() => (dismissedRunNote = runNote))}
 				</div>
@@ -3735,11 +3783,16 @@
 				bind:revealed={dockRevealed}
 				chatTriggerId={showChat && chatTrigger ? chatTrigger.id : null}
 				{chatNodes}
+				{workflowId}
+				{chatOwner}
 				{chatMemory}
+				chatMemoryMinutes={chatMemoryMinutes(displayed.nodes, displayed.connections)}
 				chatResponseNodes={chatRespondsWithNodes(chatTrigger)}
 				{dirty}
 				{running}
 				onSendChat={sendChat}
+				onLoadChatRun={loadChatRun}
+				onFollowChatRun={followChatRun}
 				onReplyChat={replyChat}
 				onAbandonChat={abandonChat}
 				onFocusIssue={focusValidationIssue}
@@ -3822,6 +3875,7 @@
 				name={selectedNode.name}
 				nodeKey={selectedNode.id}
 				run={selectedLastRun}
+				expected={selectedExpectedInput}
 				executionId={lastRun?.id ?? null}
 				trigger={isTriggerNode(selectedNode, definitions)}
 				canRunStep={canRunStep}

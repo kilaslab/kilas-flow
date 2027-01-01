@@ -303,6 +303,7 @@ Embed sessions and keys bound to one workflow are refused. See [Tools for your A
 | Method | Path | Operation id |
 | --- | --- | --- |
 | POST | `/workflows/import` | `import-workflow` |
+| POST | `/workflows/import-all` | `import-workflows` |
 | POST | `/workflows/convert` | `convert-workflow-fragment` |
 | GET | `/workflows/{id}/export` | `export-workflow` |
 

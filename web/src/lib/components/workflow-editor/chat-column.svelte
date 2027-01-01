@@ -254,7 +254,9 @@
 		aria-live="polite"
 		aria-busy={session.sending}
 	>
-		{#if session.messages.length === 0 && !session.sending}
+		{#if session.restoring}
+			<p class="text-2xs text-muted-foreground" data-testid="workflow-chat-restoring">{m.editor_chat_restoring()}</p>
+		{:else if session.messages.length === 0 && !session.sending}
 			<div class="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
 				<MessageCircle aria-hidden="true" class="size-5 text-muted-foreground" />
 				<p class="text-xs text-muted-foreground">{m.editor_chat_empty()}</p>
@@ -306,6 +308,8 @@
 							</div>
 						</div>
 					</div>
+				{:else if message.role === 'note'}
+					<p class="border-l-2 border-border pl-2 text-2xs leading-4 text-muted-foreground" data-role="note">{message.text}</p>
 				{:else}
 					<div class="space-y-1 rounded-(--kf-radius-md) border border-destructive/30 bg-(--kf-danger-subtle) px-3 py-2 text-xs leading-5 text-destructive" data-role="error">
 						<p class="flex items-start gap-2 font-medium">

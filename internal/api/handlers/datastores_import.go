@@ -532,6 +532,12 @@ type importRoom struct {
 
 // holdImport takes the memory for a file before it arrives, or refuses it.
 func (handler *Datastores) holdImport(ctx huma.Context, next func(huma.Context)) {
+	holdImportFile(handler.api, handler.importMemory, ctx, next)
+}
+
+// holdImportFile is holdImport for any operation that takes a file of up to
+// importAsyncMaxBodyBytes, held beside all others in most.
+func holdImportFile(api huma.API, most int64, ctx huma.Context, next func(huma.Context)) {
 	bytes := int64(importAsyncMaxBodyBytes)
 	if length, err := strconv.ParseInt(ctx.Header("Content-Length"), 10, 64); err == nil {
 		bytes = min(bytes, max(length, 0))
@@ -542,14 +548,14 @@ func (handler *Datastores) holdImport(ctx huma.Context, next func(huma.Context))
 			return
 		}
 	}
-	free, ok := takeImportMemory(bytes, handler.importMemory)
+	free, ok := takeImportMemory(bytes, most)
 	if !ok {
 		// Many clients read an answer only once they have sent everything.
 		_ = ctx.SetReadDeadline(time.Now().Add(importBodyReadTimeout))
 		_, _ = io.Copy(io.Discard, io.LimitReader(ctx.BodyReader(), importAsyncMaxBodyBytes))
 		_ = ctx.SetReadDeadline(time.Time{})
 		ctx.SetHeader("Retry-After", "10")
-		_ = huma.WriteErr(handler.api, ctx, http.StatusTooManyRequests,
+		_ = huma.WriteErr(api, ctx, http.StatusTooManyRequests,
 			"this server has no room for another file beside the imports under way; nothing was imported, try again when one has finished")
 		return
 	}

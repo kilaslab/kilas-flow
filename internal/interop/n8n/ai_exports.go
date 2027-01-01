@@ -32,6 +32,9 @@ func embeddingsExportMapping(node workflow.Node) (mapping, bool) {
 			return mapping{}, false
 		}
 	}
+	if size := node.Parameters[nodes.EmbeddingsDimensionsKey]; size != nil && size != "" {
+		return mapping{}, false
+	}
 	entry := mapping{kilasType: node.Type, kilasVersion: workflow.V(1), versionFor: onlyVersionOne}
 	base := strings.TrimRight(stringParameter(node.Parameters, "baseUrl"), "/")
 	if base == geminiEmbeddingsBaseURL {
@@ -84,6 +87,9 @@ func embeddingsOpenAiToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	delete(options, "baseURL")
 	if base := stringParameter(node.Parameters, "baseUrl"); base != "" && strings.TrimRight(base, "/") != nodes.DefaultEmbeddingsBaseURL {
 		options["baseURL"] = base
+	}
+	if size := toN8NValue(node.Parameters[nodes.EmbeddingsDimensionsKey]); size != nil && size != "" {
+		options["dimensions"] = size
 	}
 	return map[string]any{"model": embeddingsModel(node), "options": options}, embeddingsTimeoutLoss(node)
 }

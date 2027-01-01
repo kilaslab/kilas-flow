@@ -87,7 +87,6 @@ type Pool struct {
 	idleTimeout time.Duration
 	maxRuns     int
 	logger      *slog.Logger
-	slots       chan struct{}
 	running     running
 
 	// idle are the workers waiting for a job, the longest idle first, and
@@ -181,8 +180,7 @@ func New(options Options) *Pool {
 	if concurrent <= 0 {
 		concurrent = runtime.GOMAXPROCS(0)
 	}
-	pool.slots = make(chan struct{}, concurrent)
-	pool.running.places = map[*place]time.Time{}
+	pool.running = newRunning(concurrent)
 	protectServer()
 	// The server's own runner only prepares jobs: it encodes the input and
 	// checks the caps. It never compiles or runs code.
@@ -198,8 +196,6 @@ func New(options Options) *Pool {
 // so a user it cannot start workers as stops the boot instead of failing
 // every JavaScript run.
 func (pool *Pool) Start() error {
-	pool.slots <- struct{}{}
-	defer func() { <-pool.slots }()
 	w, err := pool.take(context.Background(), "")
 	if err != nil {
 		return err
@@ -240,7 +236,7 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 		prepared.Words["memory"] = jsrun.MemoryLimitError(pool.heapCeiling).Error()
 		program = &prepared
 	}
-	ctx, place, err := pool.enter(ctx)
+	ctx, place, err := pool.enter(ctx, task.Tenant)
 	if err != nil {
 		return jsrun.Result{}, err
 	}
@@ -289,7 +285,7 @@ func (pool *Pool) attempt(ctx context.Context, tenant string, job jsrun.Job, pro
 	}
 	ended := false
 	defer func() {
-		pool.running.held(int64(w.peak.Load()))
+		pool.running.held(tenant, int64(w.peak.Load()))
 		// A panic leaves the worker in the middle of a job, good for no other.
 		w.healthy = w.healthy && ended
 		pool.put(w)
@@ -353,7 +349,7 @@ func (pool *Pool) take(ctx context.Context, tenant string) (*worker, error) {
 		return nil, errors.New("the JavaScript worker pool is closed")
 	}
 	var evicted *worker
-	if pool.workers >= cap(pool.slots) && len(pool.idle) > 0 {
+	if pool.workers >= pool.running.most && len(pool.idle) > 0 {
 		// The fresh worker takes its place in the count.
 		evicted = pool.idle[0]
 		pool.idle = slices.Delete(pool.idle, 0, 1)
@@ -386,7 +382,7 @@ func (pool *Pool) put(w *worker) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
 	// More are there than places while some wait for memory (see place).
-	if !w.healthy || w.runs >= pool.maxRuns || !w.alive() || pool.closed || runmemory.Short() || pool.workers > cap(pool.slots) {
+	if !w.healthy || w.runs >= pool.maxRuns || !w.alive() || pool.closed || runmemory.Short() || pool.workers > pool.running.most {
 		pool.workers--
 		w.stop()
 		return

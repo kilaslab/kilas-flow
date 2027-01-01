@@ -1,9 +1,12 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -545,11 +548,11 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 			}
 			issues.add(ValidationError{
 				Code: ErrorInvalidTopology, Path: fmt.Sprintf("/connections/%d", index), ConnectionID: connection.ID,
-				Message: "connection must reference registered source and target nodes",
+				Message: "connection must reference registered source and target nodes" + missingEnds(connection, nodes),
 			})
 			continue
 		case edgeUnknownPort:
-			message, nodeID := "connection must reference declared source and target ports", ""
+			message, nodeID := "connection must reference declared source and target ports"+missingPorts(connection, nodes, definitions), ""
 			if target, undeclared := rerankerWithoutInput(connection, nodes, definitions); undeclared {
 				nodeID = target.ID
 				// A store has a Reranker input only while Rerank Results is
@@ -567,7 +570,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		case edgeIncompatibleKind:
 			issues.add(ValidationError{
 				Code: ErrorIncompatiblePort, Path: fmt.Sprintf("/connections/%d/kind", index), ConnectionID: connection.ID,
-				Message: "connection kind must match both endpoint ports",
+				Message: "connection kind must match both endpoint ports" + kindsOfPorts(connection, definitions),
 			})
 			continue
 		case edgeNodeNotAllowed:
@@ -1320,6 +1323,59 @@ func resolveEdge(connection Connection, nodes map[string]Node, definitions map[s
 	}, targetPort, edgeResolved
 }
 
+// missingEnds names the ends of a connection no node of the document has.
+func missingEnds(connection Connection, nodes map[string]Node) string {
+	var missing []string
+	for _, id := range []string{connection.Source.NodeID, connection.Target.NodeID} {
+		if _, found := nodes[id]; !found {
+			missing = append(missing, strconv.Quote(id))
+		}
+	}
+	return ": no node has the id " + strings.Join(missing, " or ")
+}
+
+// missingPorts says which end names a port its node does not have, and which
+// ports it has. Some nodes have their ports from their parameters, such as a
+// Switch with one output per rule, so the document is the only place to read
+// them from, and whoever writes one by hand has to be told.
+func missingPorts(connection Connection, nodes map[string]Node, definitions map[string]NodeDefinition) string {
+	var said strings.Builder
+	say := func(end, port string, node Node, ports []Port) {
+		fmt.Fprintf(&said, "; node %q has no %s %q", nodeLabel(node), end, port)
+		if len(ports) == 0 {
+			fmt.Fprintf(&said, ", it has no %ss", end)
+			return
+		}
+		names := make([]string, 0, len(ports))
+		for _, candidate := range ports[:min(len(ports), 12)] {
+			name := strconv.Quote(candidate.Name)
+			if candidate.Kind != connection.Kind {
+				name += " (" + string(candidate.Kind) + ")"
+			}
+			names = append(names, name)
+		}
+		if more := len(ports) - len(names); more > 0 {
+			names = append(names, fmt.Sprintf("and %d more", more))
+		}
+		fmt.Fprintf(&said, ", only %s", strings.Join(names, ", "))
+	}
+	source, target := nodes[connection.Source.NodeID], nodes[connection.Target.NodeID]
+	if _, _, found := outputPort(definitions[source.ID], connection.Source.Port); !found {
+		say("output", connection.Source.Port, source, definitions[source.ID].Outputs)
+	}
+	if _, found := inputPort(definitions[target.ID], connection.Target.Port); !found {
+		say("input", connection.Target.Port, target, definitions[target.ID].Inputs)
+	}
+	return said.String()
+}
+
+// kindsOfPorts says what kinds the two ports of a connection are.
+func kindsOfPorts(connection Connection, definitions map[string]NodeDefinition) string {
+	source, _, _ := outputPort(definitions[connection.Source.NodeID], connection.Source.Port)
+	target, _ := inputPort(definitions[connection.Target.NodeID], connection.Target.Port)
+	return fmt.Sprintf(": it is %q, from an output of kind %q to an input of kind %q", connection.Kind, source.Kind, target.Kind)
+}
+
 // rerankerWithoutInput reports a reranker connection whose source is a
 // declared reranker output but whose target node declares no such input.
 func rerankerWithoutInput(connection Connection, nodes map[string]Node, definitions map[string]NodeDefinition) (Node, bool) {
@@ -1581,7 +1637,9 @@ func validatePortCardinality(ir IR, stranded map[string]bool, issues *Validation
 
 // NormalizeToolName derives the model-facing tool name from a canvas name.
 // The model API accepts letters, digits, and underscores, so anything else
-// becomes an underscore rather than failing the run.
+// becomes an underscore rather than failing the run. OpenAI refuses the whole
+// request over a name longer than 64 characters, and Gemini over one that
+// starts with a digit.
 //
 // It lives in the graph package rather than the node one so the compiler can
 // refuse a duplicate name before activation without importing the catalogue
@@ -1601,8 +1659,21 @@ func NormalizeToolName(name string) string {
 	if builder.Len() == 0 {
 		return "http_request"
 	}
-	return builder.String()
+	normalized := builder.String()
+	if normalized[0] >= '0' && normalized[0] <= '9' {
+		normalized = "_" + normalized
+	}
+	if len(normalized) > maxToolName {
+		// Two long names that begin alike stay two names, the same on every run.
+		digest := sha256.Sum256([]byte(name))
+		suffix := "_" + hex.EncodeToString(digest[:4])
+		normalized = normalized[:maxToolName-len(suffix)] + suffix
+	}
+	return normalized
 }
+
+// maxToolName is the longest name every model provider takes for a tool.
+const maxToolName = 64
 
 // validateAgentToolNames refuses two tools claiming one model-facing name on
 // the same agent, naming both canvas nodes.

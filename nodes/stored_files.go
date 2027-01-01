@@ -3,9 +3,11 @@ package nodes
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/panics"
@@ -135,6 +137,18 @@ func readWhole(body io.Reader, size, most int64) ([]byte, error) {
 	contents := bytes.NewBuffer(make([]byte, 0, max(0, min(size, most))+bytes.MinRead))
 	_, err := contents.ReadFrom(io.LimitReader(body, most+1))
 	return contents.Bytes(), err
+}
+
+// base64Of reads a stored file as base64, up to one byte more than most, and answers how
+// many bytes it read. The file itself is not in memory.
+func base64Of(body io.Reader, size, most int64) (text string, read int64, err error) {
+	var encoded strings.Builder
+	encoded.Grow(base64.StdEncoding.EncodedLen(int(max(0, min(size, most)))))
+	encoder := base64.NewEncoder(base64.StdEncoding, &encoded)
+	read, err = io.Copy(encoder, io.LimitReader(body, most+1))
+	// The last bytes are written as it closes.
+	err = errors.Join(err, encoder.Close())
+	return encoded.String(), read, err
 }
 
 // attachedFiles are the files in an item's binary fields of these names.

@@ -34,3 +34,4 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Form description<br />`options.formDescription` | string<br />Shown under the title on a page. |
 | Button label<br />`options.buttonLabel` | string, default `Submit` |
 | Append attribution<br />`options.appendAttribution` | boolean, default `true` |
+| Read answers by field type<br />`options.typedAnswers` | boolean, default `false`<br />A number field gives a number, and checkboxes or a multiple-choice dropdown give a list even with one choice. Off, a number is text and one choice is text. |

@@ -566,6 +566,7 @@ test-cover: ## Run Go tests with a coverage report
 .PHONY: lint
 lint: ## Vet Go code and typecheck the frontend
 	$(GO) vet ./...
+	$(GO) vet -tags=tla $(INTERLEAVED)
 	@test -z "$$(gofmt -l . | grep -v '^$(WEB_DIR)/')" || \
 		{ echo "gofmt needed:"; gofmt -l . | grep -v '^$(WEB_DIR)/'; exit 1; }
 	cd $(WEB_DIR) && pnpm check
@@ -579,6 +580,18 @@ lint: ## Vet Go code and typecheck the frontend
 .PHONY: lint-go
 lint-go: ## Run golangci-lint over the Go code (needs golangci-lint v2.14.0)
 	golangci-lint run ./...
+
+# The scenarios are files that only the tag tla builds, so they are not in the
+# server, and tla-go is run by version and is no module dependency. Not in CI: it
+# takes minutes and Java, and says nothing new while those packages stay as they
+# are. lint keeps the scenarios compiling.
+TLA_GO ?= $(GO) run github.com/Alishahryar1/tla-go/cmd/tla-go@v0.16.0
+INTERLEAVED = ./internal/consumer ./internal/engine ./internal/events ./internal/idleconn ./internal/runmemory
+.PHONY: interleavings
+interleavings: ## Try every order the goroutines of the scenarios can run in (needs Java and TLA2TOOLS_JAR)
+	@for package in $(INTERLEAVED); do \
+		echo "== $$package"; GOFLAGS=-tags=tla $(TLA_GO) check -timeout 5m $$package || exit 1; \
+	done
 
 # Known vulnerabilities in the Go code that the binary can actually reach:
 # govulncheck reads the call graph, so a vulnerable module the code never

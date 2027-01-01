@@ -17,7 +17,31 @@
       "type": "array",
       "items": { "$ref": "#/$defs/connection" }
     },
-    "settings": { "type": "object" },
+    "settings": {
+      "type": "object",
+      "description": "What holds for the whole workflow. A key that is not listed is kept as it is.",
+      "properties": {
+        "timezone": { "type": "string", "description": "IANA zone for schedules and dates, such as Asia/Jakarta. UTC, or the server's zone, without it." },
+        "errorWorkflow": { "type": "string", "description": "Id of the workflow that starts when this one fails. It begins with an Error Trigger." },
+        "executionTimeout": { "type": "number", "description": "Longest run in seconds; a negative number is no limit." },
+        "saveDataSuccessExecution": { "type": "string", "description": "all keeps runs that succeeded, none drops them." },
+        "saveDataErrorExecution": { "type": "string", "description": "all keeps runs that failed, none drops them." },
+        "saveManualExecutions": { "type": ["boolean", "string"], "description": "false drops manual runs." },
+        "saveExecutionProgress": { "type": ["boolean", "string"], "description": "false saves the steps when the run ends, not one by one." }
+      }
+    },
+    "pinData": {
+      "type": "object",
+      "description": "Output the author pinned, by node name. A manual run takes it in place of running the node; every other run ignores it.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["json"],
+          "properties": { "json": { "type": "object" } }
+        }
+      }
+    },
     "tags": {
       "type": "array",
       "maxItems": 20,
@@ -59,7 +83,8 @@
           "type": "object",
           "additionalProperties": { "type": "string", "minLength": 1 }
         },
-        "settings": { "type": "object" }
+        "settings": { "type": "object" },
+        "disabled": { "type": "boolean", "description": "true switches the node off: it passes its first input through and a trigger starts nothing." }
       }
     },
     "connection": {

@@ -66,7 +66,7 @@ the writes that can be retried safely, which take an
 | Host events | `publishEvent`, `listEventSubscriptions` |
 | Tools | `listTools`, `callTool` |
 | Node catalogue | `listNodeTypes`, `nodeIconUrl`, `loadNodePropertyOptions`, `loadNodePropertySchema`, `getExpressionGrammar` |
-| Interop | `importWorkflow`, `convertWorkflowFragment`, `exportWorkflow` |
+| Interop | `importWorkflow`, `importWorkflows`, `convertWorkflowFragment`, `exportWorkflow` |
 | Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `getDatastoreEndpointWorkflow`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `uploadDatastoreFile`, `downloadDatastoreFile`, `clearDatastoreFile`, `datastoreFilter`, `paginateCursor` |
 | Tenants and accounts | `listTenants`, `createTenant`, `getTenant`, `updateTenant`, `deleteTenant`, `listTenantUsers`, `createTenantUser`, `disableTenantUser`, `enableTenantUser`, `setTenantUserPassword`, `createTenantApiKey`, `getTenantUsage` |
 | Embed | `createEmbedSession` |

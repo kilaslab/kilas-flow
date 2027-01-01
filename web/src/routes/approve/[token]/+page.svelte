@@ -23,7 +23,7 @@
 	};
 
 	/** The server's refusals this page has its own words for, and the two of its own. */
-	type Refusal = 'answered' | 'expired' | 'embed_denied' | 'not_found' | 'unreachable' | 'failed';
+	type Refusal = 'answered' | 'cancelled' | 'expired' | 'embed_denied' | 'not_found' | 'unreachable' | 'failed';
 
 	const token = $derived(page.params.token ?? '');
 
@@ -46,6 +46,8 @@
 		switch (code) {
 			case 'wait.answered':
 				return 'answered';
+			case 'wait.cancelled':
+				return 'cancelled';
 			case 'wait.expired':
 				return 'expired';
 			case 'wait.embed_denied':
@@ -115,6 +117,7 @@
 
 	const REFUSALS: Record<Refusal, { title: () => string; body: () => string; retry: boolean }> = {
 		answered: { title: m.auth_refusal_answered, body: m.auth_refusal_answered_body, retry: false },
+		cancelled: { title: m.auth_refusal_cancelled, body: m.auth_refusal_cancelled_body, retry: false },
 		expired: { title: m.auth_refusal_expired, body: m.auth_refusal_expired_body, retry: false },
 		embed_denied: { title: m.auth_refusal_embed_denied, body: m.auth_refusal_embed_denied_body, retry: false },
 		not_found: { title: m.auth_refusal_not_found, body: m.auth_refusal_not_found_body, retry: false },

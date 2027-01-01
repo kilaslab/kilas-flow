@@ -68,6 +68,7 @@ func TestAScopedKeyIsRefusedTheOperationsOfSectionThreeTwo(t *testing.T) {
 		// Deleting and importing are outside a key's list even with every
 		// scope: both are how a workflow stops existing or starts existing.
 		{"cannot delete", http.MethodDelete, "/api/v1/workflows/wf_1", full, http.StatusForbidden, "cannot delete a workflow"},
+		{"cannot import an export", http.MethodPost, "/api/v1/workflows/import-all", full, http.StatusForbidden, "cannot import workflows"},
 		{"cannot import", http.MethodPost, "/api/v1/workflows/import", full, http.StatusForbidden, "cannot import workflows"},
 		// The operator surface is not an agent's.
 		{"cannot list tenants", http.MethodGet, "/api/v1/tenants", full, http.StatusForbidden, "cannot use this endpoint"},
@@ -143,6 +144,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"reads publish events", http.MethodGet, "/api/v1/workflows/wf_1/publish-events", reader, 0, ""},
 		{"exports a workflow", http.MethodGet, "/api/v1/workflows/wf_1/export", reader, 0, ""},
 		{"reads the node catalogue", http.MethodGet, "/api/v1/node-types", reader, 0, ""},
+		{"reads the expression functions", http.MethodGet, "/api/v1/expression-grammar", reader, 0, ""},
 		{"reads credential names", http.MethodGet, "/api/v1/credentials", reader, 0, ""},
 		{"reads one credential's public half", http.MethodGet, "/api/v1/credentials/cred_1", reader, 0, ""},
 		{"reads credential types", http.MethodGet, "/api/v1/credential-types", reader, 0, ""},

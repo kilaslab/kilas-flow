@@ -72,8 +72,9 @@ func TestTheUpgradesPageListsEveryMigrationSince010(t *testing.T) {
 		}
 	}
 
-	// The error a 0.1.0 binary gives on a migrated database is quoted with the
-	// version 0.2.0 leaves behind, which is the last row of that section.
+	// The error a 0.1.0 binary gives on a migrated database is quoted with a
+	// version of 0.2.0. Not with the last one: each change with a migration
+	// would then change the same line.
 	_, section, found := strings.Cut(page, "## Upgrading from 0.1.0 to 0.2.0\n")
 	if !found {
 		t.Fatalf("%s has no \"Upgrading from 0.1.0 to 0.2.0\" section", upgradesPage)
@@ -88,8 +89,8 @@ func TestTheUpgradesPageListsEveryMigrationSince010(t *testing.T) {
 	if quoted == nil || len(numbers) == 0 {
 		t.Fatalf("%s: the 0.2.0 section must quote the schema-version error and list its migrations", upgradesPage)
 	}
-	if want := strconv.Itoa(slices.Max(numbers)); quoted[1] != want {
-		t.Errorf("%s quotes schema version %s, but the last migration it lists for 0.2.0 is %s", upgradesPage, quoted[1], want)
+	if number, _ := strconv.Atoi(quoted[1]); !slices.Contains(numbers, number) {
+		t.Errorf("%s quotes schema version %s, which is no migration it lists for 0.2.0", upgradesPage, quoted[1])
 	}
 	if want := strconv.Itoa(lastMigrationOf010); quoted[2] != want {
 		t.Errorf("%s says 0.1.0 knows migrations up to %s, want %s", upgradesPage, quoted[2], want)

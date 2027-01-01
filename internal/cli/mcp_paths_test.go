@@ -111,6 +111,7 @@ func newPathsFixture(t *testing.T) pathsFixture {
 		document := `{"name":"` + sentinel + `","nodes":[]}`
 		write(filepath.Join(dir, "doc.json"), document)
 		write(filepath.Join(dir, "imports", "one.json"), document)
+		write(filepath.Join(dir, "list.json"), "["+document+"]")
 		// A manifest that is JSON but no valid pack: reading it is what
 		// the inside case proves, and it carries the sentinel so the
 		// outside case can prove it was not read.
@@ -137,7 +138,7 @@ func newPathsFixture(t *testing.T) pathsFixture {
 type pathCase struct {
 	tool     string
 	property string
-	// kind is what the path names: a document to read, a directory to read,
+	// kind is what the path names: a document to read, a JSON list to read, a directory to read,
 	// a file to write, a directory to write into.
 	kind pathKind
 	// arguments builds the call around the path value.
@@ -151,6 +152,7 @@ type pathKind int
 
 const (
 	readsFile pathKind = iota
+	readsList
 	readsDir
 	readsPack
 	writesFile
@@ -183,6 +185,7 @@ func pathCases() []pathCase {
 		{"credential_update", "file", readsFile, with(map[string]any{"credential_id": "cr_1", "confirm": true}, "file"), ""},
 		{"datastore_export", "out", writesFile, with(map[string]any{"datastore_id": "ds_1"}, "out"), ""},
 		{"datastore_rows_import", "file", readsFile, with(map[string]any{"datastore_id": "ds_1"}, "file"), ""},
+		{"datastore_create", "columns", readsList, with(map[string]any{"datastore_name": "orders", "confirm": true}, "columns"), "@"},
 		{"datastore_rows_insert", "values", readsFile, with(map[string]any{"datastore_id": "ds_1"}, "values"), "@"},
 		{"datastore_rows_update", "values", readsFile, with(map[string]any{"datastore_id": "ds_1", "where": []any{"id=1"}}, "values"), "@"},
 		{"datastore_rows_upsert", "values", readsFile, with(map[string]any{"datastore_id": "ds_1", "where": []any{"id=1"}}, "values"), "@"},
@@ -213,6 +216,8 @@ func pathCases() []pathCase {
 		{"workflow_export", "out_dir", writesDir, with(map[string]any{"all": true}, "out_dir"), ""},
 		{"workflow_import", "dir", readsDir, with(map[string]any{"confirm": true}, "dir"), ""},
 		{"workflow_import", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
+		{"workflow_import_all", "dir", readsDir, with(map[string]any{"confirm": true}, "dir"), ""},
+		{"workflow_import_all", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
 		{"workflow_update", "file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "file"), ""},
 		{"workflow_run_draft", "file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "file"), ""},
 		{"workflow_run_draft", "input", readsFile, with(draftRun, "input"), "@"},
@@ -229,6 +234,8 @@ func (c pathCase) insideValue() string {
 		return c.prefix + "imports"
 	case readsPack:
 		return c.prefix + "pack"
+	case readsList:
+		return c.prefix + "list.json"
 	case writesFile:
 		return c.prefix + "written.out"
 	case writesDir, checksDir:
@@ -247,6 +254,8 @@ func (c pathCase) escapes(fixture pathsFixture) map[string]string {
 		name = "imports"
 	case readsPack:
 		name = "pack"
+	case readsList:
+		name = "list.json"
 	case writesFile:
 		name = "written.out"
 	case writesDir, checksDir:
@@ -505,7 +514,7 @@ func assertWorkedInside(t *testing.T, c pathCase, fixture pathsFixture, api *pat
 
 	inside := filepath.Join(fixture.root, strings.TrimPrefix(c.insideValue(), c.prefix))
 	switch c.kind {
-	case readsFile, readsDir:
+	case readsFile, readsList, readsDir:
 		if sent, _ := api.received(insideSentinel); !sent {
 			t.Fatalf("the document inside never reached the API: %s", answer.text)
 		}

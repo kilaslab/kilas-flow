@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -208,6 +209,52 @@ func TestRunSendsAnIdempotencyKeyOnlyWhenGiven(t *testing.T) {
 		}
 		if got := strings.Join(sent, ","); got != key {
 			t.Errorf("Idempotency-Key = %q, want %q", got, key)
+		}
+	}
+}
+
+// The editor saves by itself while somebody types, so an activation can say
+// which revision it means, and so can an agent's save.
+func TestAnActivationNamesTheRevisionItMeans(t *testing.T) {
+	var ifMatch string
+	srv := stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/auth/me": jsonBody(http.StatusOK, identityWithoutScopes),
+		apiPrefix + "/workflows/wf_1/activate": func(w http.ResponseWriter, r *http.Request) {
+			ifMatch = r.Header.Get("If-Match")
+			jsonBody(http.StatusOK, `{"id":"wf_1","active":true}`)(w, r)
+		},
+	})
+	run := func(args ...string) (int, string) {
+		code, _, _, stderr := runCLI(t, Env{Args: append([]string{"workflow", "activate", "--yes", "--url", srv.URL}, args...), Getenv: homeEnv(t.TempDir(), nil), TTY: true})
+
+		return code, stderr
+	}
+
+	if code, stderr := run("wf_1", "--base-version", "wfv_7"); code != ExitOK || ifMatch != "wfv_7" {
+		t.Errorf("exit = %d, If-Match = %q (stderr=%q), want wfv_7 sent", code, ifMatch, stderr)
+	}
+	if code, stderr := run("wf_1"); code != ExitOK || ifMatch != "" {
+		t.Errorf("exit = %d, If-Match = %q (stderr=%q), want none sent", code, ifMatch, stderr)
+	}
+	for _, args := range [][]string{{"--all", "--base-version", "wfv_7"}, {"wf_1", "--base-version", ""}} {
+		if code, _ := run(args...); code != ExitUsage {
+			t.Errorf("%v: exit = %d, want %d", args, code, ExitUsage)
+		}
+	}
+
+	set := agentSet(t)
+	for _, name := range []string{"workflow_update", "workflow_activate"} {
+		required, _ := set.byName[name].schema["required"].([]string)
+		if !slices.Contains(required, "base_version") {
+			t.Errorf("%s does not ask an agent for base_version", name)
+		}
+		// A client that read the tools of an older server sends none.
+		call, err := set.byName[name].argv(map[string]any{"workflow_id": "wf_1", "document": map[string]any{}}, nil)
+		if name == "workflow_activate" {
+			call, err = set.byName[name].argv(map[string]any{"workflow_id": "wf_1", "confirm": true}, nil)
+		}
+		if err != nil || slices.Contains(call.argv, "--base-version") {
+			t.Errorf("%s without base_version = %v (%v), want it accepted as before", name, call.argv, err)
 		}
 	}
 }

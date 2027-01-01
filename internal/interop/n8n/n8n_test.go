@@ -1878,7 +1878,7 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Odd","type":"n8n-nodes-base.someUnmappedThing","typeVersion":1,"position":[220,0],"parameters":{}},
 	    {"id":"c","name":"Cron","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.2,"position":[440,0],
-	     "parameters":{"rule":{"interval":[{"field":"weeks","weeksInterval":2,"triggerAtDay":[1],"triggerAtHour":9}]}}}
+	     "parameters":{"rule":{"interval":[{"field":"months","monthsInterval":5,"triggerAtHour":9}]}}}
 	  ],
 	  "connections": {"Manual": {"main": [[{"node":"Odd","type":"main","index":0}]]}}
 	}`
@@ -1898,10 +1898,10 @@ func TestSeverityDistinguishesBlockingFromDropped(t *testing.T) {
 	if counts[n8n.SeverityDropped] == 0 {
 		t.Errorf("no dropped issue for pinData: %#v", result.Unsupported)
 	}
-	// Every fortnight has no cron equivalent, so it is imported as every week
-	// and the difference is stated. An interval cron *can* express — every 30
-	// seconds, every Monday — is carried exactly and says nothing, which is why
-	// this fixture uses the one that cannot be.
+	// Every 5 months is counted from January here and from activation in n8n, so
+	// the difference is stated. An interval the two count alike — every 30
+	// seconds, every other Monday — is carried exactly and says nothing, which is
+	// why this fixture uses one that is not.
 	if counts[n8n.SeverityLossy] == 0 {
 		t.Errorf("no lossy issue for the schedule interval with no cron equivalent: %#v", result.Unsupported)
 	}
@@ -4753,14 +4753,14 @@ func TestDataTableFiltersUseTheNodePaths(t *testing.T) {
 	    {"id":"b","name":"Get","type":"n8n-nodes-base.dataTable","typeVersion":1,"position":[220,0],"parameters":{
 	      "resource": "row", "operation": "get",
 	      "dataTableId": {"mode":"id","value":"dt_1","cachedResultName":"T","__rl":true},
-	      "match": "all",
+	      "matchType": "allConditions",
 	      "filters": {"conditions": [
 	        {"keyName": "metric", "condition": "gte", "keyValue": "={{ $json.floor }}"},
 	        {"keyName": "count", "keyValue": 10},
 	        {"keyName": "stale", "condition": "regexp", "keyValue": "x"}
 	      ]},
 	      "returnAll": false,
-	      "limitPerInputRow": 20
+	      "limit": 20
 	    }},
 	    {"id":"c","name":"Bad Column","type":"n8n-nodes-base.dataTable","typeVersion":1,"position":[440,0],"parameters":{
 	      "resource": "row", "operation": "get",
@@ -5082,11 +5082,10 @@ func TestDataTableToolWriteNeverImportsAnUnreportedStructureExpression(t *testin
 	}
 }
 
-// TestDataTableToolWritesImportAMatchExpressionAsAll proves every write a
-// tool performs — update, upsert and delete — takes the narrower reading of a
-// match it cannot carry, while the step node keeps the lossy "any" it always
-// had.
-func TestDataTableToolWritesImportAMatchExpressionAsAll(t *testing.T) {
+// TestDataTableWritesImportAMatchExpressionAsAll proves every write — update,
+// upsert and delete, of the tool and of the step — takes the narrower reading of
+// a match it cannot carry.
+func TestDataTableWritesImportAMatchExpressionAsAll(t *testing.T) {
 	t.Parallel()
 	fixture := func(nodeType, operation string) string {
 		return fmt.Sprintf(`{
@@ -5098,39 +5097,25 @@ func TestDataTableToolWritesImportAMatchExpressionAsAll(t *testing.T) {
 		      "toolDescription": "Works on customers.",
 		      "columns": {"mappingMode": "defineBelow", "value": {"plan": "={{ $fromAI('plan', 'the plan') }}"}},
 		      "filters": {"conditions": [{"keyName": "name", "condition": "eq", "keyValue": "={{ $fromAI('who') }}"}]},
-		      "match": "={{ $fromAI('match') }}"
+		      "matchType": "={{ $fromAI('match') }}"
 		    }}
 		  ],
 		  "connections": {}
 		}`, nodeType, operation)
 	}
-	matchIssue := func(issues []n8n.Unsupported) *n8n.Unsupported {
-		for index := range issues {
-			if issues[index].Field == "match" {
-				return &issues[index]
-			}
-		}
-		return nil
-	}
-
 	for _, operation := range []string{"update", "upsert", "deleteRows"} {
-		result := importFixture(t, fixture("n8n-nodes-base.dataTableTool", operation))
-		node := nodeByName(result.Document, "Customers")
-		if got := stringParameter(node.Parameters, "match"); got != "all" {
-			t.Errorf("tool %s: match imported as %q, want all", operation, got)
-		}
-		if issue := matchIssue(result.Unsupported); issue == nil || issue.Severity != n8n.SeverityBlocking ||
-			!strings.Contains(issue.Reason, "all") {
-			t.Errorf("tool %s: match diagnostic = %#v, want it blocking and naming all", operation, issue)
-		}
-
-		result = importFixture(t, strings.Replace(fixture("n8n-nodes-base.dataTable", operation), `"toolDescription": "Works on customers.",`, "", 1))
-		node = nodeByName(result.Document, "Customers")
-		if match, carried := node.Parameters["match"]; carried {
-			t.Errorf("step node %s: match imported as %#v, want the default any", operation, match)
-		}
-		if issue := matchIssue(result.Unsupported); issue == nil || issue.Severity != n8n.SeverityLossy {
-			t.Errorf("step node %s: match diagnostic = %#v, want it lossy as before", operation, issue)
+		for _, nodeType := range []string{"n8n-nodes-base.dataTableTool", "n8n-nodes-base.dataTable"} {
+			result := importFixture(t, fixture(nodeType, operation))
+			node := nodeByName(result.Document, "Customers")
+			if got := stringParameter(node.Parameters, "match"); got != "all" {
+				t.Errorf("%s %s: match imported as %q, want all", nodeType, operation, got)
+			}
+			blocking := slices.ContainsFunc(result.Unsupported, func(issue n8n.Unsupported) bool {
+				return issue.Field == "matchType" && issue.Severity == n8n.SeverityBlocking
+			})
+			if !blocking {
+				t.Errorf("%s %s: %+v, want a blocking line on matchType", nodeType, operation, result.Unsupported)
+			}
 		}
 	}
 }
@@ -5459,8 +5444,8 @@ func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
 		"filters":      map[string]any{"conditions": []any{cond("status", "open")}},
 		"filterGroups": map[string]any{"groups": []any{group("all", cond("tier", "pro"), cond("plan", "x"))}},
 	})
-	if got := columns(flat); got != "status,tier,plan" || flat["match"] != "all" {
-		t.Errorf("flattenable filter exported as %s matching %v, want status,tier,plan matching all", got, flat["match"])
+	if got := columns(flat); got != "status,tier,plan" || flat["matchType"] != "allConditions" {
+		t.Errorf("flattenable filter exported as %s matching %v, want status,tier,plan matching all", got, flat["matchType"])
 	}
 	if issue := groupIssue(lossy); issue != nil {
 		t.Errorf("flattenable filter reported %+v, want nothing", *issue)
@@ -5471,8 +5456,8 @@ func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
 		"operation": nodes.DatastoreOperationGet, "match": "any",
 		"filterGroups": map[string]any{"groups": []any{group("all", cond("tier", "pro"), cond("plan", "x"))}},
 	})
-	if got := columns(lone); got != "tier,plan" || lone["match"] != "all" {
-		t.Errorf("lone group exported as %s matching %v, want tier,plan matching all", got, lone["match"])
+	if got := columns(lone); got != "tier,plan" || lone["matchType"] != "allConditions" {
+		t.Errorf("lone group exported as %s matching %v, want tier,plan matching all", got, lone["matchType"])
 	}
 
 	// a AND (b OR c) has no flat form: top-level conditions, and blocking.
@@ -5481,17 +5466,19 @@ func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
 		"filters":      map[string]any{"conditions": []any{cond("status", "open")}},
 		"filterGroups": map[string]any{"groups": []any{group("any", cond("tier", "pro"), cond("plan", "x"))}},
 	})
-	if got := columns(mixed); got != "status" || mixed["match"] != "all" {
-		t.Errorf("mixed filter exported as %s matching %v, want status matching all", got, mixed["match"])
+	if got := columns(mixed); got != "status" || mixed["matchType"] != "allConditions" {
+		t.Errorf("mixed filter exported as %s matching %v, want status matching all", got, mixed["matchType"])
 	}
 	if issue := groupIssue(lossy); issue == nil || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "mix any and all") {
 		t.Errorf("mixed filter diagnostics = %+v, want a blocking one on filterGroups", lossy)
 	}
 
-	// An order is named rather than dropped without a word.
+	// n8n orders by one column, so a second is named.
 	_, lossy = export(map[string]any{
 		"operation": nodes.DatastoreOperationGet,
-		"orderBy":   map[string]any{"values": []any{map[string]any{"keyName": "score", "direction": "desc"}}},
+		"orderBy": map[string]any{"values": []any{
+			map[string]any{"keyName": "score", "direction": "desc"}, map[string]any{"keyName": "name"},
+		}},
 	})
 	var ordered bool
 	for _, issue := range lossy {

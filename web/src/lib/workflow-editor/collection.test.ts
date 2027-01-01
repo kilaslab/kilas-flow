@@ -143,6 +143,12 @@ describe('strandedOptions', () => {
 		]);
 	});
 
+	it('names nothing that was added and never filled in', () => {
+		expect(strandedOptions(options, { skipOnConflict: {} }, { operation: 'select' })).toEqual([]);
+		expect(strandedOptions(options, { skipOnConflict: [] }, { operation: 'select' })).toEqual([]);
+		expect(strandedOptions(options, { skipOnConflict: false }, { operation: 'select' })).toEqual(['skipOnConflict']);
+	});
+
 	it('names nothing when every stored option is shown', () => {
 		expect(strandedOptions(options, { skipOnConflict: true }, { operation: 'insert' })).toEqual([]);
 	});

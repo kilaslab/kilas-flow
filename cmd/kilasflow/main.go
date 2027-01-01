@@ -710,6 +710,7 @@ func run(args []string) error {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
 	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
+	scheduleTriggers := scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
@@ -721,9 +722,7 @@ func run(args []string) error {
 		// it runs, so the alternative is publishing a workflow that fails
 		// halfway through, after its earlier nodes have already done their work.
 		WithSubworkflows(nodes.SubworkflowCalls).
-		WithSchedules(
-			scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone),
-			scheduler.Next).
+		WithSchedules(scheduleTriggers, scheduler.Next).
 		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
@@ -822,7 +821,7 @@ func run(args []string) error {
 	if err := loadoptions.RegisterDatastores(optionLoader, datastoreEngine); err != nil {
 		return fmt.Errorf("register the data table loaders: %w", err)
 	}
-	schedules := repository.NewScheduleStore(db.DB)
+	schedules := repository.NewScheduleStore(db.DB).WithTriggers(scheduleTriggers, scheduler.Next)
 	variables := repository.NewVariableStore(db.DB)
 	memory := containerMemory(os.DirFS("/sys/fs/cgroup"))
 	runmemory.Container(memory)
@@ -1110,7 +1109,7 @@ func run(args []string) error {
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
 	// request finished would stop the moment it started.
-	telegramPollers := nodes.NewTelegramPollers(ctx, outboundPolicy(cfg.Outbound), webhookHandler.QueueRunner())
+	telegramPollers := nodes.NewTelegramPollers(ctx, outboundPolicy(cfg.Outbound), webhookHandler.QueueRunner()).WithStore(workflows)
 	if err := nodes.RegisterLifecycles(webhookLifecycles, telegramPollers); err != nil {
 		return fmt.Errorf("register webhook lifecycles: %w", err)
 	}
@@ -1317,6 +1316,13 @@ func run(args []string) error {
 		logWorkersDrained(log, <-workersDrained)
 		return nil
 	}
+	// Telegram triggers that poll do so from this process, and stopped with the
+	// last one. The server starts without them too.
+	telegramTriggers, err := workflows.WebhookRoutesOfType(ctx, nodes.TelegramTriggerNodeType)
+	if err != nil {
+		log.Error("the Telegram triggers that poll could not go on; switch their workflows off and on again", "error", err)
+	}
+	triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, telegramTriggers)
 	// The tenant purge is the one place that deletes across every store, so it
 	// is assembled from their own purge boundaries rather than reached through
 	// a repository. Binaries, sessions and triggers are optional in the Deps
@@ -1384,7 +1390,7 @@ func run(args []string) error {
 		Usage:             repository.NewUsageStore(db.DB),
 		NotificationLog:   outbox,
 		Webhook:           webhookHandler,
-		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
+		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
 		EndpointAddress: endpointAddress,
 		HomeTenant:      homeTenant(cfg.Auth),

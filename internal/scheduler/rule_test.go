@@ -135,10 +135,12 @@ func TestAnIntervalCronCannotAnchorSaysSo(t *testing.T) {
 	t.Parallel()
 
 	// Cron counts from the calendar and n8n counts from activation. For an
-	// interval of one they agree exactly and there is nothing to report.
+	// interval of one they agree exactly and there is nothing to report, and
+	// weeks are counted from the last run here too.
 	for _, quiet := range []map[string]any{
 		{"field": "days", "daysInterval": float64(1)},
 		{"field": "weeks", "weeksInterval": float64(1)},
+		{"field": "weeks", "weeksInterval": float64(2)},
 		{"field": "months", "monthsInterval": float64(1)},
 		{"field": "minutes", "minutesInterval": float64(5)},
 	} {
@@ -150,7 +152,6 @@ func TestAnIntervalCronCannotAnchorSaysSo(t *testing.T) {
 
 	for name, stored := range map[string]map[string]any{
 		"every 3 days":   {"field": "days", "daysInterval": float64(3)},
-		"every 2 weeks":  {"field": "weeks", "weeksInterval": float64(2)},
 		"every 6 months": {"field": "months", "monthsInterval": float64(6)},
 	} {
 		t.Run(name, func(t *testing.T) {
