@@ -75,6 +75,9 @@ func inputOrder(graph preparedGraph, nodeID string) []workflow.IREdge {
 // connectedOutputsFor is connectedOutputs for one node, worked out once per
 // run: the graph does not change while it runs.
 func (state *runState) connectedOutputsFor(graph preparedGraph, nodeID string) map[string]int {
+	if graph.branches != nil {
+		return graph.branches[nodeID]
+	}
 	if outputs, found := state.branches[nodeID]; found {
 		return outputs
 	}
