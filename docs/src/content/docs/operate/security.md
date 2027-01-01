@@ -61,6 +61,15 @@ Over plain HTTP, others on the network can read the session cookie. Behind a pro
 ends HTTPS, send `X-Forwarded-Proto` or set `server.public_url` to the `https://` address.
 KilasFlow then uses a cookie that only travels encrypted.
 
+A page of another site cannot change anything with your session. The server answers such a
+request with `403`, also on a server without a sign-in. A program in a browser on another
+origin sends an API key and has to be in
+[`embed.allowed_origins`](/operate/configuration-reference/#embedallowed_origins).
+
+Do not open webhooks with basic authentication in the browser you use for other workspaces'
+webhooks. A browser sends a password it knows for one address under `/webhook/` to the others
+too, and their workflows can read it.
+
 ## What KilasFlow protects
 
 ### Outbound requests

@@ -539,6 +539,8 @@ func memoryNode() node.Definition {
 			{
 				Key: "sessionId", Label: "Session ID (legacy)", Kind: node.PropertyString,
 				Description: "Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session key instead.",
+				// Shown only where a workflow has one: nothing new is written here.
+				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "sessionId", Operator: property.OperatorExists}}},
 			},
 			{
 				Key: "maxMessages", Label: "Maximum messages", Kind: node.PropertyNumber, Default: 40,
@@ -651,6 +653,8 @@ func agentNode() node.Definition {
 			{
 				Key: "systemPrompt", Label: "System prompt (legacy)", Kind: node.PropertyString,
 				Description: "Kept for graphs saved before the system message existed. It is used only when no system message is set.",
+				// Shown only where a workflow has one: nothing new is written here.
+				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "systemPrompt", Operator: property.OperatorExists}}},
 			},
 			{Key: "maxIterations", Label: "Maximum tool iterations", Kind: node.PropertyNumber, Default: 10},
 			needsFallbackProperty(),

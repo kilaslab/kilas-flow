@@ -18,7 +18,8 @@ T.sort(); T = [t for k, t in enumerate(T) if k % PARTS == PART][:MAX]
 BASE = '''api.openai.com openrouter.ai api.groq.com api.deepseek.com api.x.ai api.mistral.ai api.perplexity.ai api.anthropic.com generativelanguage.googleapis.com www.googleapis.com oauth2.googleapis.com accounts.google.com
 sheets.googleapis.com gmail.googleapis.com docs.googleapis.com drive.googleapis.com tasks.googleapis.com youtube.googleapis.com people.googleapis.com api.telegram.org slack.com files.slack.com api.notion.com api.airtable.com content.airtable.com graph.facebook.com graph.microsoft.com
 login.microsoftonline.com api.linkedin.com www.linkedin.com api.github.com discord.com serpapi.com en.wikipedia.org example.com www.example.com lookaside.fbsbx.com hooks.slack.com api.cohere.com api.hubapi.com api.twitter.com api.x.com upload.twitter.com api.supabase.co api.pinecone.io hacker-news.firebaseio.com hn.algolia.com api.elevenlabs.io'''.split()
-hosts = set(BASE) | {h for _, (w, i) in T for h in i['hosts']}
+SRC = set(h.lower() for f in glob.glob('../nodes/*.go') + glob.glob('../internal/credential*/*.go') + glob.glob('../packs/**/*.json', recursive=True) if not f.endswith('_test.go') for h in re.findall(r'https?://([A-Za-z0-9.-]+\.[a-z]{2,})', open(f, errors='replace').read()))
+hosts = set(BASE) | SRC | {'cred.example.com', 'api.openweathermap.org'} | {h for _, (w, i) in T for h in i['hosts']}
 print('templates', len(T), 'hosts', world.up(hosts, D))
 K = engines.KF(D); N = engines.N8N(D, os.environ['N8N_IMAGE'])
 TS = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?\s*(Z|[+-]\d\d:?\d\d)?'); ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![0-9])1[78]\d{8}(\d{3})?(?![0-9])')

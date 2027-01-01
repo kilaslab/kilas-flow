@@ -306,7 +306,7 @@ func TestRunsWithoutARowCount(t *testing.T) {
 		month.unwritten.add(run, "acme")
 	}
 	month.unwritten.add(&FastRun{ID: "theirs"}, "globex")
-	month.fast = &fastRuns{recorder: &fastRecorder{pending: []pendingRun{
+	month.fast = &fastRuns{recorder: &fastRecorder{pending: []*pendingRun{
 		{run: repository.FinishedRun{Record: execution.Record{ID: "b", TenantID: "acme"}}},
 		{run: repository.FinishedRun{Record: execution.Record{ID: "c", TenantID: "acme"}}},
 		{run: repository.FinishedRun{Record: execution.Record{ID: "d", TenantID: "globex"}}},
@@ -393,7 +393,7 @@ func TestARunIsNotCountedTwiceWhileItIsWritten(t *testing.T) {
 	recorder := &fastRecorder{log: slog.New(slog.DiscardHandler), limit: context.Background()}
 	month.fast = &fastRuns{recorder: recorder}
 	add := func(id string) {
-		recorder.pending = append(recorder.pending, pendingRun{run: repository.FinishedRun{Record: execution.Record{ID: id, TenantID: "acme"}}})
+		recorder.pending = append(recorder.pending, &pendingRun{run: repository.FinishedRun{Record: execution.Record{ID: id, TenantID: "acme"}}})
 	}
 	add("a")
 	add("b")

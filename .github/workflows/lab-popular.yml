@@ -28,7 +28,7 @@ jobs:
           wait
       - working-directory: lab
         run: |
-          mkdir -p /tmp/w && sudo -E env PATH="$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 FC_BIN=/tmp/kf FC_WORK=/tmp/w FC_PORT=23900 FC_PG= PART=${{ matrix.part }} MAX=25 MINUTES=50 ONLY="" \
+          mkdir -p /tmp/w && sudo -E env PATH="$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 FC_BIN=/tmp/kf FC_WORK=/tmp/w FC_PORT=23900 FC_PG= PART=${{ matrix.part }} MAX=40 MINUTES=50 ONLY="" \
             N8N_IMAGE=docker.n8n.io/n8nio/n8n:2.33.7@sha256:3989d9b8ebb77b4ee8f604519eb73e44f4384bfaa689526e0104eed79a237d30 python3 main.py ../internal/interop/n8n/templates/fixtures
       - if: failure()
         run: docker logs n8n 2>&1 | tail -40

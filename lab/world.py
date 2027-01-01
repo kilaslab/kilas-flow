@@ -228,7 +228,7 @@ class W(H):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = any
 def up(hosts, d):
     os.makedirs(d, exist_ok=True); hosts = sorted(h for h in set(hosts) if re.fullmatch(r'[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?\.[a-z]{2,}', h))
-    open(d + '/hosts', 'w').write('127.0.0.1 localhost\n' + ''.join('%s %s\n' % (IP, h) for h in hosts)); os.chmod(d + '/hosts', 0o644)
+    open(d + '/hosts', 'w').write('127.0.0.1 localhost\n' + ''.join('%s %s\n' % (IP, h) for h in hosts)); os.chmod(d + '/hosts', 0o644); open(d + '/resolv', 'w').write('nameserver 127.0.0.9\noptions timeout:1 attempts:1\n')   # nothing but the stand-ins answers
     open(d + '/san', 'w').write('[req]\ndistinguished_name=dn\nx509_extensions=v\nprompt=no\n[dn]\nCN=stand-in\n[v]\nbasicConstraints=critical,CA:TRUE\nsubjectAltName=' + ','.join('DNS:' + h for h in hosts) + '\n')
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-config', d + '/san', '-keyout', d + '/k.pem', '-out', d + '/c.pem'], check=True, capture_output=True); os.chmod(d + '/c.pem', 0o644)
     for port in (443, 80):
