@@ -480,10 +480,41 @@ func chatHistoryReadLimit(retention ai.Retention) int {
 }
 
 // storedChatMessage is a message as LangChain serialises it into a chat
-// history: what n8n's Postgres and Redis memories write and read.
+// history: what n8n's Redis memory writes and reads. Its Postgres memory has the
+// members of data beside the type instead (flatChatMessage).
 type storedChatMessage struct {
 	Type string         `json:"type"`
 	Data map[string]any `json:"data"`
+}
+
+// flatChatMessage is a stored message in the shape of LangChain's Postgres
+// history, {"type":"human","content":"…"}, which n8n reads and which the SQL
+// written against its table asks for as message->>'content'.
+func flatChatMessage(stored string) string {
+	var message storedChatMessage
+	if json.Unmarshal([]byte(stored), &message) != nil {
+		return stored
+	}
+	message.Data["type"] = message.Type
+	flat, err := json.Marshal(message.Data)
+	if err != nil {
+		return stored
+	}
+	return string(flat)
+}
+
+// fromFlatChatMessage reads a row of a Postgres history. This server wrote the
+// other shape there before it wrote n8n's, so it reads both.
+func fromFlatChatMessage(raw string) (ai.Message, bool) {
+	var row map[string]any
+	if json.Unmarshal([]byte(raw), &row) != nil {
+		return ai.Message{}, false
+	}
+	if _, nested := row["data"].(map[string]any); nested {
+		return fromStoredChatMessage(raw)
+	}
+	kind, _ := row["type"].(string)
+	return chatMessageOf(storedChatMessage{Type: kind, Data: row})
 }
 
 // toStoredChatMessage writes a turn the way LangChain's
@@ -517,12 +548,17 @@ func toStoredChatMessage(message ai.Message) (string, bool) {
 
 // fromStoredChatMessage reads one stored message. A message this server cannot
 // replay — a tool result, a function call — is skipped rather than failing the
-// whole conversation, because n8n may have written it.
+// whole conversation, because n8n may have written it. So is a turn without a
+// text, such as the one in which n8n's agent asked for a tool.
 func fromStoredChatMessage(raw string) (ai.Message, bool) {
 	var stored storedChatMessage
 	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
 		return ai.Message{}, false
 	}
+	return chatMessageOf(stored)
+}
+
+func chatMessageOf(stored storedChatMessage) (ai.Message, bool) {
 	var role ai.Role
 	switch stored.Type {
 	case "human", "user":
@@ -534,7 +570,8 @@ func fromStoredChatMessage(raw string) (ai.Message, bool) {
 	default:
 		return ai.Message{}, false
 	}
-	return ai.Message{Role: role, Content: storedContent(stored.Data["content"])}, true
+	content := storedContent(stored.Data["content"])
+	return ai.Message{Role: role, Content: content}, strings.TrimSpace(content) != ""
 }
 
 // storedContent reads LangChain content, which is a string or a list of
@@ -632,7 +669,7 @@ func (memory *postgresChatMemory) read(ctx context.Context, connection *sqlnode.
 	}
 	messages := make([]ai.Message, 0, len(result.Rows))
 	for index := len(result.Rows) - 1; index >= 0; index-- {
-		if message, ok := fromStoredChatMessage(textValue(result.Rows[index]["message"], "")); ok {
+		if message, ok := fromFlatChatMessage(textValue(result.Rows[index]["message"], "")); ok {
 			messages = append(messages, message)
 		}
 	}
@@ -650,7 +687,7 @@ func (memory *postgresChatMemory) AppendWithPolicy(ctx context.Context, session 
 	rows := make([]string, 0, len(messages))
 	for _, message := range messages {
 		if encoded, ok := toStoredChatMessage(message); ok {
-			rows = append(rows, encoded)
+			rows = append(rows, flatChatMessage(encoded))
 		}
 	}
 	if len(rows) == 0 {

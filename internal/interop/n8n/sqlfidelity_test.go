@@ -250,6 +250,57 @@ func TestImportedQueryReplacementsArriveBound(t *testing.T) {
 	}
 }
 
+// From version 2 n8n fills the {{ }} of a query without an expression marker.
+// Imported as fixed text, the query ran with the braces in it and found nothing.
+func TestAQueryWithBracesIsTheExpressionThatN8NRuns(t *testing.T) {
+	t.Parallel()
+
+	for query, blocks := range map[string]bool{
+		"SELECT * FROM o WHERE name = '{{ $json.name }}'": true,
+		"SELECT '{{1,2},{3,4}}'::int[]":                   false,
+		// Refused when it runs, so the report says it first.
+		"CREATE TABLE a (b int); CREATE INDEX c ON a (b)": true,
+		"SELECT 1;": false,
+	} {
+		result := importFixture(t, sqlNodeFixture(`{"operation":"executeQuery","query":"`+query+`","options":{}}`))
+		if got := len(blockingFor(result, "Postgres")) > 0; got != blocks {
+			t.Errorf("%s: blocking = %v, want %v", query, got, blocks)
+		}
+	}
+}
+
+// One expression that is a list is the list of the values, both ways. As the one
+// value of a list, the query had too few.
+func TestAListOfReplacementsIsTheBoundValues(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, sqlNodeFixture(`{"operation":"executeQuery","query":"SELECT $1, $2","options":{"queryReplacement":"={{ [$json.a, $json.b] }}"}}`))
+	node := nodeByName(result.Document, "Postgres")
+	bound, _ := node.Parameters["queryParameters"].(map[string]any)
+	if bound["value"] != "{{ [$json.a, $json.b] }}" {
+		t.Fatalf("queryParameters = %#v, want the list itself", node.Parameters["queryParameters"])
+	}
+	exported, lossy := exportOf(t, registry(t), node)
+	if options, _ := exported.Parameters["options"].(map[string]any); options["queryReplacement"] != "={{ [$json.a, $json.b] }}" {
+		t.Errorf("exported options = %#v (%#v)", exported.Parameters["options"], lossy)
+	}
+}
+
+// What is taken out of a list is one value, though it starts and ends like one.
+func TestAValueOutOfAListIsOneReplacement(t *testing.T) {
+	t.Parallel()
+
+	for replacement, list := range map[string]bool{
+		"[$json.a, $json.b][0]": false, "[$json.a]": true, "[$json.a, ']', $json.b]": true, "[$json.tags[0], fn($json.b)]": true,
+	} {
+		result := importFixture(t, sqlNodeFixture(`{"operation":"executeQuery","query":"SELECT $1","options":{"queryReplacement":"={{ `+replacement+` }}"}}`))
+		_, bound := nodeByName(result.Document, "Postgres").Parameters["queryParameters"].([]any)
+		if bound == list {
+			t.Errorf("%s: queryParameters = %#v, want the list itself %v", replacement, nodeByName(result.Document, "Postgres").Parameters["queryParameters"], list)
+		}
+	}
+}
+
 // The values of a query are one JSON list; a text that goes on after it is not
 // that list, and its first values alone would be another query's.
 func TestValuesThatAreNotOneJSONListAreReported(t *testing.T) {

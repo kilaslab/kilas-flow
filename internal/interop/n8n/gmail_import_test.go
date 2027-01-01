@@ -1,6 +1,8 @@
 package n8n_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
@@ -128,6 +130,80 @@ func TestGmailVersionOneAdditionalFieldsLandInOptions(t *testing.T) {
 	options, _ := nodeByName(result.Document, "Gmail").Parameters["options"].(map[string]any)
 	if options["ccList"] != "c@example.com, d@example.com" || options["attachmentsUi"] == nil {
 		t.Fatalf("options = %#v", options)
+	}
+}
+
+// Version 1 keeps what a list is filtered by among its additional fields. Left
+// out, the node would hand all mail to the steps after it.
+func TestGmailVersionOneListKeepsItsFilters(t *testing.T) {
+	t.Parallel()
+
+	node, result := importNode(t, "n8n-nodes-base.gmail", 1, `{"resource":"message","operation":"getAll",
+	  "additionalFields":{"q":"={{ $json.search }}","labelIds":["INBOX","Label_7"],"includeSpamTrash":true,"format":"full"}}`)
+	filters, _ := node.Parameters["filters"].(map[string]any)
+	if expressionTemplate(t, filters["q"]) != "{{ $json.search }}" || !reflect.DeepEqual(filters["labelIds"], []any{"INBOX", "Label_7"}) || filters["includeSpamTrash"] != true {
+		t.Errorf("filters = %#v, want the search, the labels and the spam", filters)
+	}
+	for _, issue := range result.Unsupported {
+		if strings.HasPrefix(issue.Field, "additionalFields.") && issue.Field != "additionalFields.format" {
+			t.Errorf("%s was reported as dropped: %s", issue.Field, issue.Reason)
+		}
+	}
+}
+
+func TestGmailWithAServiceAccountAsksForAnOAuthCredential(t *testing.T) {
+	t.Parallel()
+
+	node, result := importNode(t, "n8n-nodes-base.gmail", 2.1, `{"authentication":"serviceAccount","operation":"getAll"}`)
+	if _, kept := node.Parameters["authentication"]; kept {
+		t.Error("authentication was carried, which the node does not read")
+	}
+	for _, issue := range blockingApartFromCredentials(result) {
+		if issue.Field == "authentication" && strings.Contains(issue.Reason, "gmailOAuth2") {
+			return
+		}
+	}
+	t.Errorf("unsupported = %#v, want the sign-in named", result.Unsupported)
+}
+
+// A node switched from a service account to OAuth2 can keep the name of the old
+// credential in its file.
+func TestGmailSignedInWithOAuth2BesideAServiceAccountImports(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{"name":"w","nodes":[{"id":"a","name":"Gmail","type":"n8n-nodes-base.gmail","typeVersion":2.1,"position":[0,0],
+	  "parameters":{"operation":"getAll"},"credentials":{"gmailOAuth2":{"id":"1","name":"mail"},"googleApi":{"id":"2","name":"service"}}}],"connections":{}}`)
+	for _, issue := range result.Unsupported {
+		if issue.Field == "authentication" {
+			t.Errorf("reported %+v for a node that signs in with OAuth2", issue)
+		}
+	}
+}
+
+// What reads mail after an import reads it by n8n's names, and n8n's file has
+// no setting for them. A model that reads mail needs no part of it twice.
+func TestGmailImportAsksForN8NsNamesOfAMailsParts(t *testing.T) {
+	t.Parallel()
+
+	for kind, parameters := range map[string]string{
+		"gmail": `{"operation":"getAll"}`, "gmailTrigger": `{}`,
+	} {
+		node, result := importNode(t, "n8n-nodes-base."+kind, map[string]float64{"gmail": 2.1, "gmailTrigger": 1.2}[kind], parameters)
+		if node.Parameters["messageFields"] != "detailed" {
+			t.Errorf("%s: messageFields = %v, want detailed", kind, node.Parameters["messageFields"])
+		}
+		exported, err := n8n.Export(result.Document, registry(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, written := exported.Document.Nodes[0].Parameters["messageFields"]; written || len(exported.Lossy) > 0 {
+			t.Errorf("%s: exported %v with %v, want the setting left out without a word", kind, exported.Document.Nodes[0].Parameters, exported.Lossy)
+		}
+	}
+	for kind, parameters := range map[string]string{"gmail": `{"operation":"send","sendTo":"a@example.com"}`, "gmailTool": `{"operation":"getAll"}`} {
+		if node, _ := importNode(t, "n8n-nodes-base."+kind, 2.1, parameters); node.Parameters["messageFields"] != nil {
+			t.Errorf("%s: messageFields = %v, want none", kind, node.Parameters["messageFields"])
+		}
 	}
 }
 

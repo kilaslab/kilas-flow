@@ -160,7 +160,9 @@
 				{/if}
 			</div>
 			{#if stored}<p id={`${id}-stored`} class="text-xs leading-5 text-muted-foreground">{m.credentials_stored_hint()}</p>{/if}
-		{:else if control === 'textarea'}
+		{:else if control === 'textarea' || control === 'secret-textarea'}
+			<!-- A secret is drawn as dots, its placeholder in words. Its box keeps one
+			     height: a whole key file would fill the form with dots. -->
 			<Textarea
 				{id}
 				{value}
@@ -171,7 +173,10 @@
 				aria-required={field.required ? 'true' : undefined}
 				aria-invalid={error ? 'true' : undefined}
 				aria-describedby={describes}
-				class="font-mono text-xs md:text-xs"
+				class={[
+					'font-mono text-xs md:text-xs',
+					control === 'secret-textarea' && 'field-sizing-fixed resize-y not-placeholder-shown:[-webkit-text-security:disc]'
+				]}
 				oninput={(event) => onChange(event.currentTarget.value)}
 			/>
 		{:else}
