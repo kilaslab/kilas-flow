@@ -120,6 +120,144 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import" \
 | --- | --- |
 | `workflow.metadata` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 
+## Import every workflow of an n8n export
+
+`POST /api/v1/workflows/import-all` (`import-workflows`)
+
+Imports all workflows of one or more n8n export files in one go, as drafts.
+
+Calls between them, and the error workflows they name, are connected to the imported workflows. A workflow that can't be imported is listed with its reason and the others are imported all the same, so the answer is 200 either way. Nothing is activated, and credentials are listed by name, for an export holds no secrets. With preview the answer is the same report and nothing is saved. The body may be 16 MiB and hold 1,000 workflows.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import-all" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"files":[{"content":null,"name":"string"}]}'
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the revisions it creates. |
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `credentials` | array of object | Which credential of this workspace takes the place of an n8n credential. |
+| `credentials[].credentialId` | string, required | The credential of this workspace to attach instead. |
+| `credentials[].name` | string, required | The credential's name in n8n, as the report gives it. |
+| `credentials[].type` | string, required | The credential's type in n8n, as the report gives it. |
+| `credentialsByName` | boolean | Also attach a credential that has the same name as the one in n8n and a type that fits, if there is exactly one. |
+| `files` | array of object, required | What n8n exported. |
+| `files[].content` | any, required | The file as n8n wrote it: one workflow, a list of workflows, the answer of n8n's API or a template. Its text in a string works too. |
+| `files[].name` | string | The file's name, for the report. |
+| `includeArchived` | boolean | Import the workflows that are archived in n8n too. |
+| `preview` | boolean | Answer with the report only, and save nothing. |
+| `workflowIds` | object | Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended. |
+
+**Answers** `200`:
+
+```json
+{
+  "blocked": 0,
+  "credentials": [
+    {
+      "attached": 0,
+      "localTypes": [
+        "string"
+      ],
+      "name": "string",
+      "nodes": 0,
+      "sameName": [
+        {
+          "id": "string",
+          "type": "string"
+        }
+      ],
+      "type": "string",
+      "workflows": [
+        "string"
+      ]
+    }
+  ],
+  "failed": 0,
+  "found": 0,
+  "imported": 0,
+  "missingWorkflows": [
+    {
+      "calledBy": [
+        "string"
+      ],
+      "n8nWorkflowId": "string",
+      "name": "string"
+    }
+  ],
+  "preview": false,
+  "skipped": 0,
+  "unsupportedNodes": [
+    {
+      "nodes": 0,
+      "replacement": "string",
+      "replacementType": "string",
+      "type": "string",
+      "workflows": [
+        "string"
+      ]
+    }
+  ],
+  "workflowIds": {},
+  "workflows": [
+    {
+      "activeInN8n": false,
+      "blocking": 0,
+      "dropped": 0,
+      "file": "string",
+      "issues": [
+        {
+          "credentialTypes": [
+            "string"
+          ],
+          "field": "string",
+          "nodeId": "string",
+          "nodeName": "string",
+          "reason": "string",
+          "replacement": "string",
+          "replacementType": "string",
+          "severity": "blocking",
+          "type": "string",
+          "typeVersion": 1
+        }
+      ],
+      "lossy": 0,
+      "n8nWorkflowId": "string",
+      "name": "string",
+      "nameTaken": false,
+      "reason": "string",
+      "status": "imported",
+      "webhooks": [
+        {
+          "method": "string",
+          "nodeId": "string",
+          "path": "string",
+          "url": "https://flows.example"
+        }
+      ],
+      "workflowId": "string"
+    }
+  ]
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `blocked` | How many of those can't run before something is settled. |
+| `credentials` | The n8n credentials that the workflows use. Their secrets are not in an export. |
+| `found` | The workflows that the files hold. |
+| `imported` | How many were saved as drafts, or would be. |
+| `missingWorkflows` | The workflows that are called but were not imported. |
+| `preview` | Whether nothing was saved. |
+| `unsupportedNodes` | The n8n node types that have no node here, each with how many nodes wait for a replacement. |
+| `workflowIds` | Each n8n workflow ID with the KilasFlow workflow it became or stood for. |
+| `workflows` | Every workflow, in the order they need attention: first those that failed, then those with the most blocking issues. |
+
 ## Convert pasted n8n nodes
 
 `POST /api/v1/workflows/convert` (`convert-workflow-fragment`)
@@ -191,6 +329,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/convert" \
   ],
   "workflowReferences": [
     {
+      "errorWorkflow": false,
       "n8nWorkflowId": "string",
       "nodes": [
         {

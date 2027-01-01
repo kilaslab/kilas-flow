@@ -20,12 +20,43 @@ going through that report.
 - **Tags, pinned data, the time zone, the execution timeout, the error workflow** and the
   settings for which runs are saved come along.
 
+## Move a whole n8n
+
+Import everything at once, and the calls between your workflows stay connected.
+
+1. **Export.** On the n8n server, run `n8n export:workflow --all --output=export.json`. In
+   Docker, put `docker exec -u node <container>` before it and copy the file out. Files that
+   you exported one by one work too.
+2. **Look first.** Press **Import n8n** in the dashboard and choose the file, or several.
+   The dialog lists every workflow with what stands in its way. Nothing is saved yet.
+3. **Create the credentials.** The list names each credential your workflows use, with its
+   type here. A credential that you create with the same name as in n8n is attached for you.
+   The secrets themselves are not in an export.
+4. **Import.** Every workflow becomes a draft. One that can't be read is listed with the
+   reason, and the others are imported all the same.
+5. **Switch over one by one.** An import activates nothing. Fix what the report calls
+   `blocking`, give out the [new webhook address](#6-change-the-webhook-addresses), switch
+   the workflow off in n8n and activate it here. Activate the workflows it calls first.
+
+What the import connects by itself:
+
+- **Calls to other workflows**, whichever comes first in the file, also when two call each
+  other. If the called workflow isn't in the file, the report says so.
+- **The error workflow** that a workflow's settings name. A workflow that was its own error
+  workflow in n8n loses it: move its Error Trigger to a workflow of its own.
+
+Workflows that are archived in n8n are left out unless you ask for them. One import takes
+1,000 workflows and 16 MB.
+
+From a terminal it is [two commands](/reference/cli/#import-and-export-n8n-workflows), and an
+agent has the `workflow_import_all` tool.
+
 ## Import a workflow
 
 ### 1. Export from n8n
 
-Export the workflow from n8n as a file. A file with several workflows in it is refused,
-so export them one by one.
+Export the workflow from n8n as a file. For a file with several workflows in it, see
+[above](#move-a-whole-n8n).
 
 Two nodes may not have the same name. n8n's file connects nodes by name, so KilasFlow
 refuses it with a `422`. Rename one of the nodes in n8n and export again.
@@ -103,8 +134,9 @@ it later, in the node. Activate the called workflows too, or the call fails.
 A sub-workflow that was written into the node as JSON, or read from a file or a URL,
 stays blocked. Save it as a workflow of its own and pick that.
 
-The error workflow works the same way. Import it too, and set its new ID on the workflows
-that name it.
+The error workflow is listed there too.
+
+If you [import all of them together](#move-a-whole-n8n), this step does itself.
 
 ### 6. Change the webhook addresses
 
@@ -256,10 +288,14 @@ Put your host before the `url` of a webhook.
 - **A preview.** `POST /api/v1/workflows/convert` takes the same `format`, `workflow` and
   `workflowIds`, and saves nothing. Its `workflowReferences` lists the n8n workflow IDs
   that the file calls.
+- **A whole export.** `POST /api/v1/workflows/import-all` takes `files`, each with its
+  `name` and `content`, and answers `200` with one report for all. Read `failed` and
+  `blocked`: a workflow that can't be imported doesn't stop the others. `preview: true` saves
+  nothing. Give the answer's `workflowIds` to the next import to go on where it ended.
 - **The report again.** `GET /api/v1/workflows/{id}/diagnostics` gives the report that was
   saved with the import.
-- **From a terminal.** `kilasflow workflow import --file my-workflow.json` does the same,
-  and `--dir exports/` imports every file in a folder. See the [CLI](/reference/cli/).
+- **From a terminal.** `kilasflow workflow import --file my-workflow.json` does the same.
+  See the [CLI](/reference/cli/).
 
 ## Going back to n8n
 

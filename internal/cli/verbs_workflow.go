@@ -76,6 +76,7 @@ func workflowVerbs() []Verb {
 			Run:       runWorkflowImport,
 			Human:     humanWorkflowImport,
 		},
+		workflowImportAllVerb(),
 		{
 			Path:      "workflow validate",
 			Example:   `kilasflow workflow validate --file patch.json`,

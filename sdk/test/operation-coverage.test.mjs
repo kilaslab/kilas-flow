@@ -106,6 +106,7 @@ const OPERATION_COVERAGE = {
 	'load-node-property-schema': 'loadNodePropertySchema',
 	'get-expression-grammar': 'getExpressionGrammar',
 	'import-workflow': 'importWorkflow',
+	'import-workflows': 'importWorkflows',
 	'convert-workflow-fragment': 'convertWorkflowFragment',
 	'export-workflow': 'exportWorkflow',
 	'create-embed-session': 'createEmbedSession',
