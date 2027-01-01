@@ -556,6 +556,9 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 		if name, ok := key.(string); ok && name == "length" {
 			return e.length(typed)
 		}
+		if err := e.scanNumbers(key); err != nil {
+			return nil, err
+		}
 		position, ok := indexOf(key)
 		if !ok || position < 0 {
 			return Undefined, nil
@@ -579,6 +582,9 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 		if name, ok := key.(string); ok {
 			if value, found, err := e.matchField(typed, name); found {
 				return value, err
+			}
+			if err := e.scanNumbers(key); err != nil {
+				return nil, err
 			}
 		}
 	case dateValue, time.Time:

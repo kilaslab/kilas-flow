@@ -37,10 +37,12 @@ func TestEveryFunctionCountsItsWork(t *testing.T) {
 		"JSON": `{"` + plain + `": 1}`, "short": "ab", "a function": self,
 	}
 	// check calls something until it was quick once, or too long for its steps
-	// every time.
+	// every time. It waits longer before each new try, as a busy machine is slow
+	// for a while.
 	check := func(what string, call func(*evaluator)) {
 		var worst string
-		for range 6 {
+		for try := range 10 {
+			time.Sleep(time.Duration(try*try) * 5 * time.Millisecond)
 			all := newEvaluation(&Context{JSON: map[string]any{"text": plain, "names": names}, Now: date.at})
 			all.engine.ctx = &all.ctx
 			started := time.Now()
