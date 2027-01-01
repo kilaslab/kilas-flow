@@ -580,8 +580,9 @@ Try a new version over HTTP before your callers get it. Staging serves one versi
 workflow at an address of its own, with test credentials and test data, while the published
 version keeps answering in production.
 
-1. Save the workflow and put it on staging. You choose a stand-in for each credential and data
-   table it uses.
+1. Save the workflow, open **Staging** in the editor's toolbar and choose a stand-in for each
+   credential and data table it uses. A data table can get an empty copy there. Then put the
+   version on staging.
 2. Call the staging address, `https://<your instance>/endpoints/staging-<code>/v1/…`.
 3. **Promote** it. Production then runs exactly the version you tried, with its own credentials
    and data.
@@ -603,7 +604,7 @@ kilasflow workflow rollback "$WORKFLOW_ID" --yes
   production.
 - **Runs, static data and idempotency keys are kept apart.** A staging run is marked in
   Executions, and `{{ $execution.test }}` is `true` in it.
-- **An endpoint key opens one side.** Make one with `"environment": "staging"` for your tests.
+- **An endpoint key opens one side.** Make one for your tests on the **API** page, under Staging.
 - A URL written in an HTTP Request node, a variable (`$vars`) and the time are the
   same on both sides.
 - **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
