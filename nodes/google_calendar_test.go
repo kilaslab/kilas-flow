@@ -499,8 +499,8 @@ func TestGoogleCalendarTriggerReportsEachCreatedEventOnce(t *testing.T) {
 	}
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	items, cursor := pollCalendar(t, fake, parameters, "", start)
-	if len(items) != 0 || len(fake.recorded()) != 0 {
-		t.Fatalf("the first tick emitted %v and called %d times, want a baseline only", idsOf(items), len(fake.recorded()))
+	if len(items) != 0 {
+		t.Fatalf("the first tick emitted %v, want a baseline only", idsOf(items))
 	}
 	items, cursor = pollCalendar(t, fake, parameters, cursor, start.Add(time.Minute))
 	if got := idsOf(items); len(got) != 1 || got[0] != "new" {
@@ -516,6 +516,54 @@ func TestGoogleCalendarTriggerReportsEachCreatedEventOnce(t *testing.T) {
 	parameters["triggerOn"] = "eventUpdated"
 	if items, _ := pollCalendar(t, fake, parameters, cursor, start.Add(2*time.Minute)); len(items) != 0 {
 		t.Fatalf("a changed trigger emitted %v, want a new baseline", idsOf(items))
+	}
+}
+
+// Each tick reads a minute again, for a change that Google stamps a moment late.
+// At the first tick that minute lies before the trigger was switched on.
+func TestGoogleCalendarTriggerLeavesOutWhatHappenedBeforeItWasOn(t *testing.T) {
+	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	for triggerOn, query := range map[string]string{"eventCreated": "updatedMin", "eventCancelled": "updatedMin", "eventStarted": "timeMin"} {
+		t.Run(triggerOn, func(t *testing.T) {
+			fake := newFakeCalendar(t)
+			broken := false
+			fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
+				if broken {
+					return http.StatusServiceUnavailable, nil
+				}
+				events := []any{}
+				from, err := time.Parse(time.RFC3339, call.Query.Get(query))
+				if err != nil {
+					t.Errorf("query = %v", call.Query)
+				}
+				for id, at := range map[string]time.Time{"before": start.Add(-20 * time.Second), "after": start.Add(20 * time.Second)} {
+					stamp := at.Format(time.RFC3339)
+					event := map[string]any{"id": id, "created": stamp, "updated": stamp, "start": map[string]any{"dateTime": stamp}, "end": map[string]any{"dateTime": stamp}}
+					if triggerOn == "eventCancelled" {
+						event["status"] = "cancelled"
+					}
+					if at.After(from) {
+						events = append(events, event)
+					}
+				}
+				return http.StatusOK, map[string]any{"items": events}
+			})
+			parameters := map[string]any{"calendarId": "primary", "triggerOn": triggerOn}
+			items, cursor := pollCalendar(t, fake, parameters, "", start)
+			if len(items) != 0 {
+				t.Fatalf("the first tick emitted %v, want a baseline only", idsOf(items))
+			}
+			if items, _ = pollCalendar(t, fake, parameters, cursor, start.Add(30*time.Second)); !slices.Equal(idsOf(items), []string{"after"}) {
+				t.Errorf("the second tick emitted %v, want what happened since", idsOf(items))
+			}
+			// Google being down for the first tick does not lose what follows.
+			broken = true
+			_, cursor = pollCalendar(t, fake, parameters, "", start)
+			broken = false
+			if items, _ = pollCalendar(t, fake, parameters, cursor, start.Add(30*time.Second)); !slices.Contains(idsOf(items), "after") {
+				t.Errorf("after a first tick that failed the second emitted %v, want what happened since", idsOf(items))
+			}
+		})
 	}
 }
 
