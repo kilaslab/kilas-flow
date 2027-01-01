@@ -1,0 +1,485 @@
+
+Running 573 tests using 2 workers
+
+[1/573] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (light)
+[2/573] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[3/573] [chromium] › tests/accessibility.spec.ts:184:1 › the owner setup and the sign-in page have no serious accessibility problem that axe can see
+[4/573] [chromium] › tests/accessibility.spec.ts:215:1 › a workflow is read, connected and left with the keyboard alone
+[5/573] [chromium] › tests/activation-switch.spec.ts:20:1 › the active switch turns a workflow on in the list and off in the editor
+[6/573] [chromium] › tests/activation-switch.spec.ts:39:1 › two switches pressed one after the other both take
+[7/573] [chromium] › tests/agent-key.spec.ts:12:1 › a key for an AI agent is made in Settings, with the command to connect it
+[8/573] [chromium] › tests/agent-key.spec.ts:84:1 › a server that asks nobody to sign in offers to connect no agent
+[9/573] [chromium] › tests/agent-tool.spec.ts:10:1 › a specialist has inputs of its own, and its calls are nested in the run’s logs
+[10/573] [chromium] › tests/ai-agent-ollama.spec.ts:360:1 › an agent calls a tool the local model chose, and streams the reply
+[11/573] [chromium] › tests/ai-agent-ollama.spec.ts:400:1 › memory persists within one session across executions and isolates another
+[12/573] [chromium] › tests/ai-agent-ollama.spec.ts:445:1 › a chain makes one model call per incoming item
+[13/573] [chromium] › tests/ai-agent-ollama.spec.ts:498:1 › a failing tool leaves a terminal execution with a tool-failed diagnostic
+[14/573] [chromium] › tests/ai-agent-ollama.spec.ts:523:1 › a sub-node wired to the wrong port kind is refused at run time
+[15/573] [chromium] › tests/ai-logs.spec.ts:18:1 › an agent’s model and tool calls are kept with its run and shown as a tree, live and on replay
+[16/573] [chromium] › tests/ai-agent-ollama.spec.ts:556:1 › an agent with no language model names the missing port
+[17/573] [chromium] › tests/api-endpoint-docs.spec.ts:17:1 › a published reference renders under its sandbox
+[18/573] [chromium] › tests/api-endpoint-docs.spec.ts:54:1 › the published document is the one callers meet
+[19/573] [chromium] › tests/api-endpoint-docs.spec.ts:74:1 › an unpublished reference is any unknown path
+[20/573] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
+[21/573] [chromium] › tests/auth-picker.spec.ts:7:1 › HTTP Request asks for the way to sign in, then shows that one credential picker
+[22/573] [chromium] › tests/brand-error-state.spec.ts:46:1 › a Gmail node looks failed only when it failed, on the editor canvas and on the replay
+[23/573] [chromium] › tests/brand-error-state.spec.ts:89:1 › an invalid Gmail node shows its mark and says why, before a run and beside the badge of one
+[24/573] [chromium] › tests/brand-marks.spec.ts:8:1 › brand nodes draw their logos on the canvas and in the picker, generic nodes keep a large glyph
+[25/573] [chromium] › tests/canvas-beside-panel.spec.ts:7:1 › the steps stay on the canvas while one after the other is added
+[26/573] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[27/573] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[28/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input (retry #1)
+[29/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node (retry #1)
+[30/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input (retry #2)
+[31/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node (retry #2)
+  1) [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first() with timeout 15000ms
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()
+
+
+      121 | 	const workflow = await createWorkflow(server.baseURL, document);
+      122 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+    > 123 | 	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()).toBeVisible();
+          | 	                                                                                            ^
+      124 | 	await expect(page.getByTestId('workflow-chat-button')).toHaveCount(0);
+      125 | 	await expect(page.getByTestId('canvas-node-open-chat')).toHaveCount(0);
+      126 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:123:94
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/attachments/kilasflow-server-log-cdf9228bc719f440209552c4c3b6b5eb87db494d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first() with timeout 15000ms
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()
+
+
+      121 | 	const workflow = await createWorkflow(server.baseURL, document);
+      122 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+    > 123 | 	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()).toBeVisible();
+          | 	                                                                                            ^
+      124 | 	await expect(page.getByTestId('workflow-chat-button')).toHaveCount(0);
+      125 | 	await expect(page.getByTestId('canvas-node-open-chat')).toHaveCount(0);
+      126 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:123:94
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/attachments/kilasflow-server-log-94f5294130e42d76712efcc3e58595e71a30ac4a.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first() with timeout 15000ms
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()
+
+
+      121 | 	const workflow = await createWorkflow(server.baseURL, document);
+      122 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+    > 123 | 	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').first()).toBeVisible();
+          | 	                                                                                            ^
+      124 | 	await expect(page.getByTestId('workflow-chat-button')).toHaveCount(0);
+      125 | 	await expect(page.getByTestId('canvas-node-open-chat')).toHaveCount(0);
+      126 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:123:94
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/attachments/kilasflow-server-log-e3c4abd82401035ca533d7f961e6dbdc11017863.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[32/573] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+  2) [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input 
+
+    Error: expect(locator).toHaveCSS(expected) failed
+
+    Locator: locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat')
+    Expected: "0"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveCSS" locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat') with timeout 15000ms
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat')
+
+
+      86 | 	const nodeButton = trigger.getByTestId('canvas-node-open-chat');
+      87 | 	await page.mouse.move(1, 1);
+    > 88 | 	await expect(nodeButton).toHaveCSS('opacity', '0');
+         | 	                         ^
+      89 | 	// Hidden, it takes no pointer: the canvas beside the node is canvas.
+      90 | 	await expect(nodeButton).toHaveCSS('pointer-events', 'none');
+      91 | 	await trigger.hover();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:88:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/attachments/kilasflow-server-log-ee2098b429a25f3005cad3c78177529e6c91aa71.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCSS(expected) failed
+
+    Locator: locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat')
+    Expected: "0"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveCSS" locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat') with timeout 15000ms
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat')
+
+
+      86 | 	const nodeButton = trigger.getByTestId('canvas-node-open-chat');
+      87 | 	await page.mouse.move(1, 1);
+    > 88 | 	await expect(nodeButton).toHaveCSS('opacity', '0');
+         | 	                         ^
+      89 | 	// Hidden, it takes no pointer: the canvas beside the node is canvas.
+      90 | 	await expect(nodeButton).toHaveCSS('pointer-events', 'none');
+      91 | 	await trigger.hover();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:88:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/attachments/kilasflow-server-log-842481f56ddac8fd8ac873e2d53e406b9fca514f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCSS(expected) failed
+
+    Locator: locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat')
+    Expected: "0"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveCSS" locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat') with timeout 15000ms
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flowStep_node').filter({ hasText: 'When chat message received' }).first().getByTestId('canvas-node-open-chat')
+
+
+      86 | 	const nodeButton = trigger.getByTestId('canvas-node-open-chat');
+      87 | 	await page.mouse.move(1, 1);
+    > 88 | 	await expect(nodeButton).toHaveCSS('opacity', '0');
+         | 	                         ^
+      89 | 	// Hidden, it takes no pointer: the canvas beside the node is canvas.
+      90 | 	await expect(nodeButton).toHaveCSS('pointer-events', 'none');
+      91 | 	await trigger.hover();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:88:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/attachments/kilasflow-server-log-46950d57651a8d757530fe966ffe574dd1dba2b2.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[33/573] [chromium] › tests/canvas-chat-dock.spec.ts:182:1 › a reload brings the conversation back in the same session, each workflow its own, until Reset session
+[34/573] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[35/573] [chromium] › tests/canvas-chat-dock.spec.ts:223:1 › the next person to sign in on the tab gets a chat of their own, and the first one theirs back
+[36/573] [chromium] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+[37/573] [chromium] › tests/canvas-chat-dock.spec.ts:328:1 › a refused message offers Try again, which sends it once more
+[38/573] [chromium] › tests/canvas-chat-dock.spec.ts:345:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[39/573] [chromium] › tests/canvas-chat-dock.spec.ts:398:1 › the dock’s height, chat width and open state are remembered across a reload
+[40/573] [chromium] › tests/canvas-chat-dock.spec.ts:445:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[41/573] [chromium] › tests/canvas-chat-dock.spec.ts:486:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[42/573] [chromium] › tests/canvas-chat-dock.spec.ts:512:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[43/573] [chromium] › tests/canvas-chat-dock.spec.ts:535:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[44/573] [chromium] › tests/canvas-chat-dock.spec.ts:584:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[45/573] [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after
+[46/573] [chromium] › tests/canvas-chrome.spec.ts:59:1 › every tile shares one idle border, one selection ring, and keeps its colour on the glyph
+[47/573] [chromium] › tests/canvas-chrome.spec.ts:102:1 › light tiles keep a soft border: none darker than L 0.60 at rest
+[48/573] [chromium] › tests/canvas-chrome.spec.ts:138:1 › the minimap takes the light card surface in light and the dark one in dark
+[49/573] [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again
+[50/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after (retry #1)
+[51/573] [chromium] › tests/canvas-every-node.spec.ts:100:1 › Tab pressed faster than the canvas draws loses no step
+[52/573] [chromium] › tests/canvas-every-node.spec.ts:113:1 › Home pressed while the canvas zooms ends on the first step, in sight
+[53/573] [chromium] › tests/canvas-every-node.spec.ts:125:1 › a pan that the wheel cuts short does not bring the focus back later
+[54/573] [chromium] › tests/canvas-every-node.spec.ts:149:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
+[55/573] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 360 px wide the toolbar of a step is whole
+[56/573] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 390 px wide the toolbar of a step is whole
+[57/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after (retry #2)
+[58/573] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
+[59/573] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
+[60/573] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[61/573] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[62/573] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[63/573] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[64/573] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[65/573] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[66/573] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+  3) [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after 
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator: locator('.svelte-flowStep_node[data-id="low"]')
+    Expected: in viewport
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeInViewport" locator('.svelte-flowStep_node[data-id="low"]') with timeout 15000ms
+      - waiting for locator('.svelte-flowStep_node[data-id="low"]')
+
+
+      613 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+      614 | 	const low = page.locator('.svelte-flowStep_node[data-id="low"]');
+    > 615 | 	await expect(low).toBeInViewport({ ratio: 1 });
+          | 	                  ^
+      616 | 	const before = (await low.boundingBox())!;
+      617 |
+      618 | 	const open = page.getByTestId('workflow-chat-button');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:615:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/attachments/kilasflow-server-log-1caa5934c37ffb08d488ec56e60a83e28d3e2bfc.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator: locator('.svelte-flowStep_node[data-id="low"]')
+    Expected: in viewport
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeInViewport" locator('.svelte-flowStep_node[data-id="low"]') with timeout 15000ms
+      - waiting for locator('.svelte-flowStep_node[data-id="low"]')
+
+
+      613 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+      614 | 	const low = page.locator('.svelte-flowStep_node[data-id="low"]');
+    > 615 | 	await expect(low).toBeInViewport({ ratio: 1 });
+          | 	                  ^
+      616 | 	const before = (await low.boundingBox())!;
+      617 |
+      618 | 	const open = page.getByTestId('workflow-chat-button');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:615:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/attachments/kilasflow-server-log-50837b4597bc02b726b3bebf0c651cbeb174ee29.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator: locator('.svelte-flowStep_node[data-id="low"]')
+    Expected: in viewport
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeInViewport" locator('.svelte-flowStep_node[data-id="low"]') with timeout 15000ms
+      - waiting for locator('.svelte-flowStep_node[data-id="low"]')
+
+
+      613 | 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+      614 | 	const low = page.locator('.svelte-flowStep_node[data-id="low"]');
+    > 615 | 	await expect(low).toBeInViewport({ ratio: 1 });
+          | 	                  ^
+      616 | 	const before = (await low.boundingBox())!;
+      617 |
+      618 | 	const open = page.getByTestId('workflow-chat-button');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-chat-dock.spec.ts:615:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/attachments/kilasflow-server-log-98a650c2385c761ffcfe50e4e01c344919b88f84.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[67/573] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[68/573] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
+[69/573] [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas
+[70/573] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
+[71/573] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a node's second line is clear of the names of its slots, and no name is cut
+[72/573] [chromium] › tests/canvas-reads-whole.spec.ts:94:1 › a sticky note is typed on the note, as one undoable edit
+[73/573] [chromium] › tests/code-editor.spec.ts:35:1 › a Go body pasted into the Code node keeps its lines, takes Enter, compiles and runs
+[74/573] [chromium] › tests/code-editor.spec.ts:84:1 › workflow JSON pasted into a code editor is code, not nodes for the canvas
