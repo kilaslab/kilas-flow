@@ -1,0 +1,146 @@
+package jsworker
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
+)
+
+const endless = "for (;;) {}"
+
+func (pool *testPool) start(t *testing.T, tenant, source string, limit time.Duration) <-chan error {
+	over := make(chan error, 1)
+	go func() {
+		_, err := pool.Run(t.Context(), jsrun.Task{Source: source, Tenant: tenant, Limits: jsrun.Limits{Timeout: limit}})
+		over <- err
+	}()
+	return over
+}
+
+func (pool *testPool) inLine(count int) func() bool {
+	return func() bool {
+		pool.running.mu.Lock()
+		defer pool.running.mu.Unlock()
+		return len(pool.running.line) == count
+	}
+}
+
+// A tenant with many scripts that never end kept everybody else's waiting until all of
+// them had reached their time limit. Now another tenant's script begins once those that
+// run have done so for a while.
+func TestATenantsEndlessScriptsDoNotHoldUpAnother(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 2})
+	const limit = 3 * time.Second
+	var greedy []<-chan error
+	for range 8 {
+		greedy = append(greedy, pool.start(t, "greedy", endless, limit))
+	}
+	until(t, "the line", pool.inLine(6))
+	for range 3 {
+		began := time.Now()
+		if err := <-pool.start(t, "small", "return items", limit); err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(began); took > settled+limit/3 {
+			t.Errorf("another tenant's small script waited %v", took)
+		}
+	}
+	for _, over := range greedy {
+		if err := <-over; !errors.Is(err, jsrun.ErrTimeLimit) {
+			t.Errorf("an endless script: %v, want its time limit", err)
+		}
+	}
+}
+
+// A slot goes to the tenant with the fewest scripts at work, and among those to the one
+// that has waited longest. The slot beside the others is one, and for a tenant with
+// nothing at work.
+func TestTenantsTakeTurns(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 2})
+	places := map[string]*place{}
+	names := []string{"a1", "a2", "a3", "a4", "b1", "b2", "c1"}
+	for _, name := range names {
+		places[name] = pool.newPlace(t.Context(), name[:1])
+	}
+	// begun are those that begin now, each asked again until none does.
+	begun := func() (begun []string) {
+		for again := true; again; {
+			again = false
+			for _, name := range names {
+				if at := slices.Index(pool.running.line, places[name]); at < 0 {
+					continue
+				}
+				if begins, _ := pool.running.begin(places[name]); begins {
+					begun, again = append(begun, name), true
+				}
+			}
+		}
+		return begun
+	}
+	expect := func(when string, want ...string) {
+		t.Helper()
+		if got := begun(); !slices.Equal(got, want) {
+			t.Errorf("%s %v begin, want %v", when, got, want)
+		}
+	}
+	for index, name := range names {
+		if begins, _ := pool.running.begin(places[name]); begins != (index < 2) {
+			t.Fatalf("%s begins: %v", name, begins)
+		}
+	}
+	old := func(name string) { pool.running.places[places[name]] = time.Now().Add(-settled) }
+
+	old("a1")
+	expect("while one of them is new")
+	old("a2")
+	expect("once both have run for a while", "b1")
+	old("b1")
+	expect("with a third beside them")
+	pool.running.end(places["a1"])
+	expect("while as many run as may", "c1")
+	pool.running.end(places["c1"])
+	pool.running.end(places["a2"])
+	expect("with one of b at work and none of a", "a3")
+	pool.running.end(places["b1"])
+	expect("with one of a at work", "b2")
+	pool.running.end(places["a3"])
+	expect("alone in line", "a4")
+	pool.running.end(places["b2"])
+	pool.running.end(places["a4"])
+	if len(pool.running.places) != 0 || len(pool.running.atWork) != 0 || len(pool.running.line) != 0 {
+		t.Errorf("left behind: %d at work, %v, %d in line", len(pool.running.places), pool.running.atWork, len(pool.running.line))
+	}
+}
+
+// What a large script held is expected of its own tenant's next ones. For a minute it
+// kept all tenants' scripts waiting for any one that ran.
+func TestALargeScriptIsExpectedAgainOfItsTenantAlone(t *testing.T) {
+	gojaOnly(t, "the sizes are its; both begin alike")
+	pool := newTestPool(t, Options{MaxConcurrent: 2})
+	runmemory.Container(1000 * mb)
+	t.Cleanup(func() { runmemory.Container(0) })
+	pool.running.held("large", 900*mb)
+	const limit = 2 * time.Second
+	first := pool.start(t, "large", endless, limit)
+	until(t, "the first script", func() bool { return pool.running.count() == 1 })
+	second := pool.start(t, "large", "return items", limit)
+	until(t, "the line", pool.inLine(1))
+	if err := <-pool.start(t, "small", "return items", limit); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-second:
+		t.Error("the tenant's next script did not wait for the room that one of its took")
+	case <-first:
+		t.Error("another tenant's script waited until the first one was over")
+	default:
+	}
+	<-first
+	if err := <-second; err != nil {
+		t.Error(err)
+	}
+}
