@@ -306,6 +306,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
 - [ ] **A webhook's *Response headers* go with every answer**, also that of the last step or of a Respond
   to Webhook node, whose own headers win. They used to go only with an immediate answer.
+- [ ] **A trigger refuses access settings it cannot read.** *Authentication*, *IP allow-list* or
+  *Allowed origins* as an expression used to count as not set. Such a workflow cannot be activated
+  now, and one that is active answers `500`. Choose a fixed value.
+- [ ] **Some headers of a workflow's answer are left out**, such as `Strict-Transport-Security`. [Which
+  ones](/concepts/webhooks/#one-header-several-times). Set them on your proxy.
 - [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
   whose steps only read can be [missing from the history](/concepts/execution-model/#when-a-run-is-saved). A signed delivery, or one with an ID of its own,
   is queued first as before.
@@ -488,6 +493,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
+- [ ] **A browser page on another site or port gets `403`** when it changes something with the
+  dashboard's session, or on a server without a sign-in. Use an API key there.
 - [ ] **A run's input must be a JSON object.** Text, a number or a list answers `422`.
 - [ ] **A schedule's `cron` can begin with its time zone**: `TZ=Asia/Jakarta 0 9 * * *`. You can send it back
   as it is. Take the zone off before you split it.

@@ -691,7 +691,9 @@ This section bounds workflow runs.
 
 Bounds how many workflow runs work at once. Runs with
 little data that wait for an HTTP Request step or an AI model do not
-count, unless this is set: then it bounds all runs under way. The
+count, unless this is set: then it bounds all runs under way. Nor does
+one run of a tenant with no other at work, once long runs of others have
+had all places for a second. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
 raises the pool with it; SQLite always writes on one connection. In a
 container with less than 128 MiB of memory it is 4 unless it is set.
@@ -1422,8 +1424,10 @@ backtracking regular expression can overrun its limit by up to this long.
 
 Bounds how many JavaScript Code nodes run at
 once across the server, and so how many worker processes run them;
-more wait their turn. Zero means one per CPU, and in a container with a
-memory limit no more than one per 64 MiB of it.
+more wait their turn. Tenants take turns, and one with no script at work
+gets a place beside these once the others' have all run for a second. Zero
+means one per CPU, and in a container with a memory limit no more than one
+per 64 MiB of it.
 
 ### code.javascript_heap_ceiling_mb
 

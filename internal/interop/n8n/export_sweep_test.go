@@ -233,6 +233,8 @@ var changesNothing = map[string][]string{
 	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	// One copy of an item is the item.
 	"kilasflow.set": {"duplicateItem"},
+	// n8n's forms always read their answers so.
+	"kilasflow.form": {"options.typedAnswers"}, "kilasflow.formTrigger": {"typedAnswers"}, "kilasflow.wait": {"typedAnswers"},
 }
 
 // otherValues are values for a field that are not its default.

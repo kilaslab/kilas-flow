@@ -452,8 +452,26 @@ func NewClient(policy Policy) *http.Client {
 			if scope, ok := CredentialScopeFrom(request.Context()); ok && !scope.allowsHop(request.URL, via) {
 				return http.ErrUseLastResponse
 			}
+			shortenReferer(request, via)
 			return nil
 		},
+	}
+}
+
+// shortenReferer tells another host where a redirect came from and no more. Go
+// names the whole address, query included, and a key in it, typed by the author
+// or placed there by a credential, would go to whoever is redirected to.
+func shortenReferer(request *http.Request, via []*http.Request) {
+	if len(via) == 0 || request.Header.Get("Referer") == "" {
+		return
+	}
+	previous := via[len(via)-1].URL
+	if sameHostname(previous, request.URL) {
+		return
+	}
+	// One the author set is another address, and stays.
+	if referer, err := url.Parse(request.Header.Get("Referer")); err == nil && referer.Host == previous.Host && referer.RawQuery == previous.RawQuery {
+		request.Header.Set("Referer", previous.Scheme+"://"+previous.Host+"/")
 	}
 }
 

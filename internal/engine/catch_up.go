@@ -103,7 +103,7 @@ func (unwritten *unwrittenRuns) each(tenantID string, name func(executionID stri
 func (recorder *fastRecorder) each(tenantID string, name func(executionID string)) {
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
-	for _, entry := range recorder.pending[recorder.writing:] {
+	for _, entry := range recorder.pending {
 		if record := entry.run.Record; record.TenantID == tenantID && !entry.prompt() && !entry.run.Withdrawn {
 			name(record.ID)
 		}
@@ -141,13 +141,13 @@ func (recorder *fastRecorder) catchUp(ctx context.Context) {
 	})()
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
-	target := recorder.settled + uint64(len(recorder.pending))
-	if recorder.settled == target || recorder.closed {
+	target := recorder.handed
+	if recorder.oldest() > target || recorder.closed {
 		return
 	}
 	recorder.wanted = max(recorder.wanted, target)
 	recorder.wake()
-	for recorder.settled < target && !recorder.closed && ctx.Err() == nil {
+	for recorder.oldest() <= target && !recorder.closed && ctx.Err() == nil {
 		recorder.room.Wait()
 	}
 }

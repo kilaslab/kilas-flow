@@ -158,7 +158,8 @@ JavaScript code runs in worker processes beside the server, so leave room for th
 are up to
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
 (by default one per CPU, and no more than one per 64 MiB of the limit). While memory is short, the
-next script waits until there is room for it. Each takes a few tens of MiB when idle, and up to
+next script waits until there is room for it. Tenants take turns, and one with no script at
+work gets a place beside the others once theirs have all run for a second. Each takes a few tens of MiB when idle, and up to
 [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
 while it runs: 1 GiB, or half the container's limit where that is less.
 

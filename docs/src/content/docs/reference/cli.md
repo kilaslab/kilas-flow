@@ -532,16 +532,20 @@ kilasflow debug eval '$("HTTP Request").first().json.status' --execution "$EXECU
 kilasflow debug eval '$json.status' --execution "$EXECUTION_ID" --node set
 kilasflow debug eval '$json.status' --execution "$EXECUTION_ID" --node set --run 0 --item 0
 
+# As a node connected behind "set" would see it, before you add one
+kilasflow debug eval '$json.status' --execution "$EXECUTION_ID" --node set --output 0
+
 # Only the value
 kilasflow debug eval '$("Set").first().json.n' --execution "$EXECUTION_ID" --quiet
 
 kilasflow debug eval '$json.status' --execution "$EXECUTION_ID" --node set --run 3   # exit 2: the node ran once
 ```
 
-- With `--node`, `$json` is an item that node **received**. To read what a node put out,
-  leave `--node` out and name it: `$('Name').all()`.
+- With `--node`, `$json` is an item that node **received**. With `--output` as well, it is
+  an item the node **put out** on that output, so you can try an expression for the next
+  node before it exists.
 - `--run` and `--item` count from 0. They default to the last run that received items, and
-  its first item. Both need `--node`.
+  its first item. `--run`, `--item` and `--output` need `--node`.
 - `--execution` is required. Find the id with `exec list`.
 
 ## `kilasflow node`

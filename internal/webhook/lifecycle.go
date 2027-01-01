@@ -205,6 +205,32 @@ func (coordinator *Coordinator) Activated(ctx context.Context, tenantID, workflo
 	return notices, nil
 }
 
+// ResumingLifecycle is a hook whose trigger works from within this process, so
+// it has to be started again when the server is.
+type ResumingLifecycle interface {
+	// Resume does nothing for a trigger that its service delivers to.
+	Resume(context.Context, LifecycleContext) error
+}
+
+// Resume starts the given active triggers again after a start of the server.
+// One that can't is logged: the others and the server go on.
+func (coordinator *Coordinator) Resume(ctx context.Context, lifecycle string, bindings []repository.WebhookBinding) {
+	if coordinator == nil || coordinator.hooks == nil {
+		return
+	}
+	hook, _ := coordinator.hooks.Lookup(lifecycle)
+	resuming, ok := hook.(ResumingLifecycle)
+	if !ok {
+		return
+	}
+	for _, binding := range bindings {
+		if err := resuming.Resume(ctx, coordinator.contextFor(binding.TenantID, binding.WorkflowID, binding)); err != nil {
+			coordinator.logger.Warn("a trigger could not go on after the server's start; switch its workflow off and on again",
+				"tenant", binding.TenantID, "workflow", binding.WorkflowID, "node", binding.NodeID, "lifecycle", lifecycle, "error", err)
+		}
+	}
+}
+
 // Deactivated unregisters every declaring trigger.
 //
 // A failure is logged and never fails the request. A user deactivating a
