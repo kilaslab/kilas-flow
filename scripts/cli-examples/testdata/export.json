@@ -1,0 +1,26 @@
+[
+  {
+    "id": "pFq3ZxYn81LmOrder",
+    "name": "Orders from n8n",
+    "active": true,
+    "isArchived": false,
+    "nodes": [
+      { "id": "a", "name": "Order in", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0], "webhookId": "w1", "parameters": { "path": "orders-from-n8n", "httpMethod": "POST", "options": {} } },
+      { "id": "b", "name": "Look up the customer", "type": "n8n-nodes-base.executeWorkflow", "typeVersion": 1.2, "position": [220, 0], "parameters": { "workflowId": { "__rl": true, "mode": "list", "value": "k2RtB7sWq0Customer" }, "options": {} } }
+    ],
+    "connections": { "Order in": { "main": [[{ "node": "Look up the customer", "type": "main", "index": 0 }]] } },
+    "settings": { "executionOrder": "v1" }
+  },
+  {
+    "id": "k2RtB7sWq0Customer",
+    "name": "Customer from n8n",
+    "active": false,
+    "isArchived": false,
+    "nodes": [
+      { "id": "a", "name": "When called", "type": "n8n-nodes-base.executeWorkflowTrigger", "typeVersion": 1.1, "position": [0, 0], "parameters": { "inputSource": "passthrough" } },
+      { "id": "b", "name": "Customer", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [220, 0], "parameters": { "assignments": { "assignments": [{ "id": "x", "name": "customer", "value": "Acme", "type": "string" }] }, "options": {} } }
+    ],
+    "connections": { "When called": { "main": [[{ "node": "Customer", "type": "main", "index": 0 }]] } },
+    "settings": {}
+  }
+]

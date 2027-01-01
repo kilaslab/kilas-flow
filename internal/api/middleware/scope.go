@@ -224,7 +224,7 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
-	case path == "/workflows/import":
+	case path == "/workflows/import", path == "/workflows/import-all":
 		// Importing creates a *new* workflow, which is outside any session's
 		// single-workflow authority and outside a scoped key's list (§3.2).
 		return http.StatusForbidden, subject.Denial("cannot import workflows")
@@ -627,7 +627,7 @@ func workspacePermits(subject subject, r *http.Request, path string) (int, strin
 		}
 		return http.StatusForbidden, subject.Denial(outside)
 
-	case path == "/workflows/import":
+	case path == "/workflows/import", path == "/workflows/import-all":
 		// A paste of another product's JSON carries its own credentials and
 		// sub-workflow references, which nothing at mint checked; a create
 		// carries a document held to the session's confinement instead.
