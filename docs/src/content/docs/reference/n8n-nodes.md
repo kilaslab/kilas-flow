@@ -99,9 +99,12 @@ KilasFlow does not register them. The credential holds that token and the App Se
 
 ### Gmail Trigger
 
-Not in the report: with **Simplify** off, the item is Gmail's own message, with its
-`payload`. n8n gives a parsed mail there, with fields such as `from.value` and
-`textAsHtml`.
+Not in the report, and the same in the Gmail node:
+
+- With **Simplify** on, `labelIds` holds the IDs of the labels. n8n gives `labels`, with
+  their names.
+- With **Simplify** off, the item is Gmail's own message. The parsed parts are beside
+  it, such as `from.value` and `textAsHtml`. n8n's `headers` are not.
 
 ### Email Trigger (IMAP)
 

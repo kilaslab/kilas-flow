@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -89,6 +90,39 @@ func TestGmailTriggerEmitsTheWholeMessage(t *testing.T) {
 	parts, _ := payload["parts"].([]any)
 	if full["id"] != "m2" || full["snippet"] != "Hi there" || len(parts) != 2 {
 		t.Errorf("full message = %#v, want Gmail's message with its parts", full)
+	}
+	if full["text"] != "Hi there, see attached." || full["html"] != "<p>Hi there, see <b>attached</b>.</p>" {
+		t.Errorf("full message = %#v, want its text and html read out", full)
+	}
+}
+
+// An imported workflow reads a mail by the names that n8n gives its parts.
+func TestGmailNamesThePartsOfAMailAsN8nDoes(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/messages/m1": `{"id":"m1","threadId":"t1","payload":{"mimeType":"text/plain","headers":[
+	  {"name":"From","value":"Ada Lovelace <ada@example.com>"},{"name":"To","value":"me@example.com,\r\n \"Bob, Jr\" <bob@example.com>"},
+	  {"name":"Subject","value":"Hi"},{"name":"Message-ID","value":"<1@example.com>"},{"name":"Date","value":"Tue, 5 Jan 2027 09:30:00 +0700"}],
+	  "body":{"data":"` + base64.RawURLEncoding.EncodeToString([]byte("One & two\r\nthree\r\n\r\nFour\r\n")) + `"}}}`})
+	get := func(simple bool) map[string]any {
+		return fake.run(t, map[string]any{"operation": "get", "messageId": "m1", "simple": simple}, workflow.Item{}, nil)[0][0].JSON
+	}
+	simple := get(true)
+	if simple["From"] != "Ada Lovelace <ada@example.com>" || simple["Subject"] != "Hi" || simple["To"] == nil || simple["Cc"] != nil {
+		t.Errorf("simplified message = %#v, want From, To and Subject", simple)
+	}
+	full := get(false)
+	address := func(address, name string) any { return map[string]any{"address": address, "name": name} }
+	for key, want := range map[string]any{
+		"from":    map[string]any{"text": "Ada Lovelace <ada@example.com>", "value": []any{address("ada@example.com", "Ada Lovelace")}},
+		"to":      map[string]any{"text": `me@example.com, "Bob, Jr" <bob@example.com>`, "value": []any{address("me@example.com", ""), address("bob@example.com", "Bob, Jr")}},
+		"subject": "Hi", "date": "2027-01-05T02:30:00.000Z", "messageId": "<1@example.com>",
+		"text": "One & two\r\nthree\r\n\r\nFour\r\n", "textAsHtml": "<p>One &amp; two<br/>three</p><p>Four</p>", "html": nil, "cc": nil,
+	} {
+		if !reflect.DeepEqual(full[key], want) {
+			t.Errorf("%s = %#v, want %#v", key, full[key], want)
+		}
+	}
+	if full["id"] != "m1" || full["payload"] == nil {
+		t.Errorf("full message = %#v, want Gmail's own too", full)
 	}
 }
 

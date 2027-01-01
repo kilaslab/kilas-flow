@@ -21,7 +21,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Simplify<br />`simple` | boolean, default `true`<br />On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
+| Simplify<br />`simple` | boolean, default `true`<br />On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part, and from, to, date, text and html read out of it. |
 | Search<br />`q` | string<br />Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too. |
 | Filters<br />`filters` | collection |
 | Search<br />`filters.q` | string<br />More search terms, as in Gmail's own search box. |

@@ -107,7 +107,7 @@ func gmailParameters() []node.PropertyDefinition {
 	}, sendAndWaitAnswerProperties(node.VisibilityCondition{Key: "resource", Equals: message}), []node.PropertyDefinition{
 		{
 			Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true,
-			Description: "On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it.",
+			Description: "On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it, and from, to, date, text and html read out of each message.",
 			VisibleWhen: gmailShown(written, "get", "getAll"),
 		},
 		{
