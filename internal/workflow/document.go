@@ -177,6 +177,10 @@ type PairedItem struct {
 	// node that changed the item count). A recorded hop is a non-nil list
 	// even when it names run 0, item 0, so the two never read alike.
 	From []ItemRef `json:"from,omitempty"`
+	// Between names the nodes that lie between this item and From, where it was
+	// made of so many items that From names what those came from instead. Several
+	// items of each of them went into this one.
+	Between []string `json:"between,omitempty"`
 }
 
 // ItemRef names one item of one run of a node's recorded output: the node,

@@ -94,6 +94,11 @@ func namesAPlace(assignments any) bool {
 	case []any:
 		return slices.ContainsFunc(typed, namesAPlace)
 	case map[string]any:
+		if typed["mode"] == "expression" {
+			// The names come from it.
+			_, computed := typed["value"].(string)
+			return computed
+		}
 		for key, value := range typed {
 			name, fixed := value.(string)
 			if key == "name" && (!fixed || placeInName.MatchString(name)) || placeInName.MatchString(key) || namesAPlace(value) {
@@ -191,11 +196,15 @@ func goesOnAfterErrors(node Node) bool {
 	return mode != "" && mode != "stopWorkflow" || node.Settings["continueOnFail"] == true
 }
 
-// readsPlace finds an expression about the place of an item, or about all of them.
+// readsPlace finds an expression that may be about the place of an item or about all of
+// them. That includes an item of another node, paired by the place where nothing else
+// says which it is.
+var placeInText = regexp.MustCompile(`\$(?:itemIndex|input|items?|node)\b|\$\(`)
+
 func readsPlace(value any) bool {
 	switch typed := value.(type) {
 	case string:
-		return strings.Contains(typed, "$itemIndex") || strings.Contains(typed, "$input") || strings.Contains(typed, "$item(")
+		return placeInText.MatchString(typed)
 	case []any:
 		return slices.ContainsFunc(typed, readsPlace)
 	case map[string]any:
@@ -212,9 +221,10 @@ func readsPlace(value any) bool {
 // every node, so it is one setting for all: see OldResultsSetting.
 func settleTexts(document *Document, value bool) {
 	if _, chosen := document.Settings[OldResultsSetting]; chosen ||
-		!slices.ContainsFunc(document.Nodes, func(node Node) bool {
-			return hasMixedTemplate(node.Parameters) || goesOnAfterErrors(node) && readsPlace(node.Parameters)
-		}) {
+		!slices.ContainsFunc(document.Nodes, func(node Node) bool { return hasMixedTemplate(node.Parameters) }) &&
+			// The expression can be that of a memory or a tool of the node.
+			(!slices.ContainsFunc(document.Nodes, goesOnAfterErrors) ||
+				!slices.ContainsFunc(document.Nodes, func(node Node) bool { return readsPlace(node.Parameters) })) {
 		return
 	}
 	settings := maps.Clone(document.Settings)

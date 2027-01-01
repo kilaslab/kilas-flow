@@ -19,6 +19,8 @@ func TestAWorkflowFromBeforeKeepsTheItemsOfAStepThatGoesOn(t *testing.T) {
 		{map[string]any{"onError": "continueErrorOutput"}, "{{ $json.id }}", false},
 		{map[string]any{"onError": "stopWorkflow"}, "{{ $itemIndex }}", false},
 		{nil, "{{ $itemIndex }}", false},
+		{map[string]any{"onError": "continueRegularOutput"}, "{{ $('A').item.json.id }}", true},
+		{map[string]any{"onError": "continueRegularOutput"}, "{{ $node['A'].json.id }}", true},
 	} {
 		old := workflow.Document{Nodes: []workflow.Node{{ID: "set", Type: "kilasflow.noOp", Settings: test.settings,
 			Parameters: map[string]any{"id": map[string]any{"mode": "expression", "value": test.text}}}}}
@@ -26,6 +28,19 @@ func TestAWorkflowFromBeforeKeepsTheItemsOfAStepThatGoesOn(t *testing.T) {
 		if workflow.KeepsOldResults(old.Settings) != test.want {
 			t.Errorf("%v %q keeps = %v, want %v", test.settings, test.text, !test.want, test.want)
 		}
+	}
+}
+
+// The expression can be in a node that is connected to the one that goes on.
+func TestAWorkflowFromBeforeKeepsTheItemsOfAMemory(t *testing.T) {
+	t.Parallel()
+	old := workflow.Document{Nodes: []workflow.Node{
+		{ID: "agent", Type: "kilasflow.aiAgent", Settings: map[string]any{"onError": "continueRegularOutput"}},
+		{ID: "memory", Type: "kilasflow.memoryBuffer", Parameters: map[string]any{"sessionKey": map[string]any{"mode": "expression", "value": "{{ $input.first().json.phone }}"}}},
+	}}
+	workflow.KeepOldResults(&old)
+	if !workflow.KeepsOldResults(old.Settings) {
+		t.Error("the session key of the memory reads another item than before")
 	}
 }
 
@@ -42,6 +57,7 @@ func TestEditFieldsFromBeforeKeepsItsNamesOfPlaces(t *testing.T) {
 		{rows("choices[0].message"), true}, {rows("rows.0"), true}, {rows("a.0.b"), true},
 		{rows(map[string]any{"mode": "expression", "value": "{{ $json.name }}"}), true},
 		{map[string]any{"assignments": map[string]any{"a[0]": 1.0}}, true},
+		{map[string]any{"assignments": map[string]any{"mode": "expression", "value": "{{ $json.rows }}"}}, true},
 		{rows("a.b"), false}, {rows("v1.20x"), false}, {map[string]any{"assignments": map[string]any{"a": "b[0]"}}, false},
 	} {
 		old := workflow.Document{Nodes: []workflow.Node{{ID: "set", Type: "kilasflow.set", Parameters: test.parameters}}}

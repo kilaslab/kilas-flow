@@ -1,16 +1,20 @@
 package nodes
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // A field inside another one is written as an expression writes it: customer.name,
 // items[0].price, or ["No. HP"] for a name that holds a dot itself.
 
-// maxListPlace bounds the list that one name makes: the name may come from data.
-const maxListPlace = 999
+// maxListGrowth bounds by how many places one name can make lists longer: the name may
+// come from data.
+const maxListGrowth = 1000
 
 // splitPath is the names a path goes through, a place in a list being its number. A
 // name whose brackets mean nothing, such as "Price [USD]", is split at its dots.
@@ -89,7 +93,7 @@ func stepInto(value any, name string) (any, bool) {
 
 // writePath is setPath for a path that goes through lists: items[0].price makes a
 // list with one object where there is none, and else writes into the one there.
-func writePath(object map[string]any, path string, value any) error {
+func writePath(ctx context.Context, object map[string]any, path string, value any) error {
 	if _, found := object[path]; found {
 		object[path] = value
 		return nil
@@ -97,11 +101,6 @@ func writePath(object map[string]any, path string, value any) error {
 	names := splitPath(path)
 	if len(names) > maxPathDepth {
 		return tooDeep(path)
-	}
-	for _, name := range names[1:] {
-		if place, isPlace := placeOf(name); isPlace && place > maxListPlace {
-			return fmt.Errorf("the field name %q is for place %d of a list; a name can reach up to %d", truncateUTF8(path, 40), place, maxListPlace)
-		}
 	}
 	// What is at each name on the way, from the outside in, and then put back from
 	// the inside out: a list that gets longer is another one.
@@ -124,6 +123,19 @@ func writePath(object map[string]any, path string, value any) error {
 			}
 		}
 		held[at+1] = next
+	}
+	grows := 0
+	for at, name := range names {
+		if list, isList := held[at].([]any); isList {
+			place, _ := placeOf(name)
+			grows += max(place+1-len(list), 0)
+		}
+	}
+	if grows > maxListGrowth {
+		return fmt.Errorf("the field name %q makes lists %d places longer; a name can do so by up to %d", truncateUTF8(path, 40), grows, maxListGrowth)
+	}
+	if err := runmemory.Gather(ctx, int64(grows)*anyBytes); grows > 0 && err != nil {
+		return err
 	}
 	for at := len(names) - 1; at >= 0; at-- {
 		switch typed := held[at].(type) {

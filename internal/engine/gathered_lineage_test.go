@@ -83,3 +83,64 @@ func TestDollarItemFindsTheOneItemBehindAGatheredOne(t *testing.T) {
 		})
 	}
 }
+
+// Behind many rows an item names what the rows were made from, and that several of
+// each node on the way went into it: a later Merge doesn't make one of them the only one.
+func TestDollarItemRefusesANodeThatGaveSeveralOfManyRows(t *testing.T) {
+	t.Parallel()
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.probe", "Probe"))
+	into := func(source, target, port string) workflow.Connection {
+		return workflow.Connection{ID: source + target, Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: source, Port: "main"}, Target: workflow.Endpoint{NodeID: target, Port: port}}
+	}
+	step := func(id, kind string, parameters map[string]any) workflow.Node {
+		return workflow.Node{ID: id, Name: id, Type: kind, TypeVersion: workflow.V(1), Parameters: parameters}
+	}
+	for name, test := range map[string]struct {
+		nodes       []workflow.Node
+		connections []workflow.Connection
+		reads       string
+	}{
+		"merged with one of them": {
+			[]workflow.Node{step("rows", nodes.SplitOutNodeType, map[string]any{"fieldToSplitOut": "r"}), step("all", nodes.AggregateNodeType, map[string]any{"fieldsToAggregate": "r"}),
+				step("one", nodes.LimitNodeType, map[string]any{"maxItems": 1.0}), step("merge", "kilasflow.merge", map[string]any{"mode": "combineByPosition"})},
+			[]workflow.Connection{into("start", "rows", "main"), into("rows", "all", "main"), into("rows", "one", "main"), into("all", "merge", "input1"), into("one", "merge", "input2"), into("merge", "probe", "main")},
+			"{{ $('rows').item.json.r }}",
+		},
+		"ways of two lengths": {
+			[]workflow.Node{step("look", "test.probe", nil), step("one", nodes.LimitNodeType, map[string]any{"maxItems": 1.0}), step("rows", nodes.SplitOutNodeType, map[string]any{"fieldToSplitOut": "r", "include": "allOtherFields"}),
+				step("merge", "kilasflow.merge", map[string]any{"mode": "append"}), step("all", nodes.AggregateNodeType, map[string]any{"fieldsToAggregate": "who"})},
+			[]workflow.Connection{into("start", "look", "main"), into("look", "one", "main"), into("one", "rows", "main"), into("rows", "merge", "input1"), into("look", "merge", "input2"), into("merge", "all", "main"), into("all", "probe", "main")},
+			"{{ $('look').item.json.who }}",
+		},
+	} {
+		for _, rows := range []int{3, 40} {
+			ir := compileDoc(t, catalog, workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_several", Name: "Several", Settings: map[string]any{},
+				Nodes:       append([]workflow.Node{step("start", "test.start", nil), step("probe", "test.probe", nil)}, test.nodes...),
+				Connections: test.connections})
+			tallies := map[string]*pairingTally{}
+			probe := readsProbe(map[string]string{"read": test.reads}, func(string, workflow.Item) string { return "" }, tallies)
+			executors := withExecutors(t, map[string]engine.ExecutorFunc{
+				"test.start": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+					list := make([]any, rows)
+					for row := range list {
+						list[row] = float64(row)
+					}
+					return workflow.NodeOutput{{{JSON: map[string]any{"who": "ann", "r": list}}, {JSON: map[string]any{"who": "bob", "r": list}}}}, nil
+				},
+				"test.probe": func(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+					if ir.ID != "probe" {
+						return workflow.NodeOutput{input["main"]}, nil
+					}
+					return probe(ctx, ir, input, request)
+				},
+			})
+			if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+				t.Fatal(err)
+			}
+			if tally := tallies["read"]; len(tally.wrong) > 0 || tally.refused == 0 {
+				t.Errorf("%s, %d rows: %v", name, rows, tally.wrong)
+			}
+		}
+	}
+}

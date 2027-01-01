@@ -820,5 +820,10 @@ func roundedHalfUp(value float64) float64 {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return value
 	}
-	return math.Floor(value + 0.5)
+	// Not the floor of value + 0.5, which is another number above 2^52.
+	whole := math.Floor(value)
+	if value-whole >= 0.5 {
+		whole++
+	}
+	return whole
 }

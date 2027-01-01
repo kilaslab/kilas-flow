@@ -2573,7 +2573,7 @@ func withoutHops(output workflow.NodeOutput) workflow.NodeOutput {
 				continue
 			}
 			paired := *port[index].Paired
-			paired.From = nil
+			paired.From, paired.Between = nil, nil
 			port[index].Paired = &paired
 		}
 	}
@@ -3560,43 +3560,11 @@ func joined(paired *workflow.PairedItem) bool {
 // the executor recorded, so the next node can still point at this item and a
 // walk can still follow each item it was made from.
 func (state *runState) joinedStamp(node workflow.IRNode, index int, paired *workflow.PairedItem) *workflow.PairedItem {
+	from, between := fewHops(state.runs, paired.From)
 	return &workflow.PairedItem{
 		SourceNodeID: node.ID, RunIndex: len(state.runs[node.ID]), ItemIndex: index, Lost: true,
-		From: state.fewHops(paired.From),
+		From: from, Between: between,
 	}
-}
-
-// maxJoinedHops is how many items a joined item names one by one.
-const maxJoinedHops = 32
-
-// fewHops are the hops of a joined item, where an Aggregate of 10,000 rows would
-// have that many. Past a few it names what those rows were made from instead,
-// one step further back at a time, until there are few: the row of a form that
-// all of them came from. Nothing is mistaken for it. Of a node that gave many of
-// them there is no single item to pair with either way.
-func (state *runState) fewHops(hops []workflow.ItemRef) []workflow.ItemRef {
-	view := lineageView{runs: state.runs}
-	for range maxLineageDepth {
-		if len(hops) <= maxJoinedHops {
-			return hops
-		}
-		var above []workflow.ItemRef
-		seen := map[workflow.ItemRef]bool{}
-		for _, hop := range hops {
-			item, recorded := view.item(hop)
-			if !recorded || item.Paired == nil || len(item.Paired.From) == 0 {
-				return nil
-			}
-			for _, from := range item.Paired.From {
-				if !seen[from] {
-					seen[from] = true
-					above = append(above, from)
-				}
-			}
-		}
-		hops = above
-	}
-	return nil
 }
 
 // maxLineageDepth bounds how many origins one item's lineage holds: its own

@@ -1714,14 +1714,27 @@ func producedName(path string, items []workflow.Item) string {
 			}
 		}
 	}
+	if names := splitPath(path); strings.Contains(path, "[") && slices.ContainsFunc(items, func(item workflow.Item) bool {
+		_, found := lookupNames(item.JSON, names)
+		return found
+	}) {
+		// The list's own name, not the place in it.
+		for at := len(names) - 1; at >= 0; at-- {
+			if _, isPlace := placeOf(names[at]); !isPlace {
+				return names[at]
+			}
+		}
+	}
 	return lastSegment(path)
 }
 
 // lastSegment is the name a dotted path ends in, which is what a produced field
 // is called.
 func lastSegment(path string) string {
-	names := splitPath(path)
-	return names[len(names)-1]
+	if index := strings.LastIndex(path, "."); index >= 0 {
+		return path[index+1:]
+	}
+	return path
 }
 
 // defaultString is the value, or the fallback when it is empty.

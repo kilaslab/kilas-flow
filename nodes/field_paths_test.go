@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -30,9 +31,16 @@ func TestStepsReadAndWriteNamesInBrackets(t *testing.T) {
 	}{
 		"aggregate": {kind: "aggregate", input: order, parameters: map[string]any{"fieldsToAggregate": "lines[1].sku,['How are we?'],lines.0.qty"},
 			want: `{"How are we?":["Good. Thanks"],"qty":[2],"sku":["b"]}`},
-		"a dot in the name":  {kind: "aggregate", input: order, parameters: map[string]any{"fieldsToAggregate": `["No. HP"]`}, want: `{"No. HP":["08"]}`},
-		"brackets of a name": {kind: "aggregate", input: order, parameters: map[string]any{"fieldsToAggregate": "Price [USD]"}, want: `{"Price [USD]":[3]}`},
-		"split out":          {kind: "splitOut", input: `{"a":[{"b":[1]}]}`, parameters: map[string]any{"fieldToSplitOut": "$json['a'][0].b", "destinationFieldName": "n"}, want: `{"n":1}`},
+		"a dot in the name":          {kind: "aggregate", input: order, parameters: map[string]any{"fieldsToAggregate": `["No. HP"]`}, want: `{"No. HP":["08"]}`},
+		"brackets of a name":         {kind: "aggregate", input: order, parameters: map[string]any{"fieldsToAggregate": "Price [USD]"}, want: `{"Price [USD]":[3]}`},
+		"a place in two":             {kind: "aggregate", input: `{"lines":["L"],"tags":["T"]}`, parameters: map[string]any{"fieldsToAggregate": "lines[0],tags[0]"}, want: `{"lines":["L"],"tags":["T"]}`},
+		"a column that is not there": {kind: "aggregate", input: `{}`, parameters: map[string]any{"fieldsToAggregate": "Size[10],Width[10]"}, want: `{"Size[10]":[],"Width[10]":[]}`},
+		"a field called so":          {kind: "aggregate", input: `{"choices[0]":{"id":"Hi"}}`, parameters: map[string]any{"fieldsToAggregate": "choices[0].id"}, want: `{"id":["Hi"]}`},
+		"rename in one called so": {kind: "renameKeys", input: `{"choices[0]":{"id":"Hi"}}`, parameters: map[string]any{"keys": map[string]any{"key": []any{map[string]any{"currentKey": "choices[0].id", "newKey": "id"}}}},
+			want: `{"choices[0]":{},"id":"Hi"}`},
+		"a year":               {kind: "set", input: `{"sales":{"2026":{"total":1}},"orders":{}}`, parameters: set("all", "", "sales.2026.total", "2", "orders.10231.status", "new"), want: `{"orders":{"10231":{"status":"new"}},"sales":{"2026":{"total":"2"}}}`},
+		"a part and its whole": {kind: "set", input: `{"a":[8,6]}`, parameters: set("selected", "a[1],a", "x", "1"), want: `{"a":[8,6],"x":"1"}`},
+		"split out":            {kind: "splitOut", input: `{"a":[{"b":[1]}]}`, parameters: map[string]any{"fieldToSplitOut": "$json['a'][0].b", "destinationFieldName": "n"}, want: `{"n":1}`},
 		"rename": {kind: "renameKeys", input: order, parameters: map[string]any{"keys": map[string]any{"key": []any{map[string]any{"currentKey": "['How are we?']", "newKey": "a"}, map[string]any{"currentKey": "lines[0].sku", "newKey": "sku"}}}},
 			want: `{"No. HP":"08","Price [USD]":3,"a":"Good. Thanks","id":1,"lines":[{"qty":2},{"qty":5,"sku":"b"}],"sku":"a"}`},
 		"write":             {kind: "set", input: `{}`, parameters: set("none", "", "choices[0].message.content", "Hi", "choices[0].message.role", "ai", "list[2]", "c", "['a.b']", "d", "n.0", "e"), want: `{"a.b":"d","choices":[{"message":{"content":"Hi","role":"ai"}}],"list":[null,null,"c"],"n":["e"]}`},
@@ -65,11 +73,27 @@ func TestStepsReadAndWriteNamesInBrackets(t *testing.T) {
 		})
 	}
 
-	// The name can come from data, and so can the length of the list it asks for.
-	node := flowNode(t, "kilasflow.set", set("none", "", "list[99999999]", "x"))
-	_, err := flowExecutor(t, "core.set").Execute(context.Background(), node, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{})
-	if err == nil || !strings.Contains(err.Error(), "can reach up to 999") {
-		t.Errorf("a far place: %v", err)
+	// The name can come from data, and so can the length of the lists it asks for.
+	write := func(ctx context.Context, name string, items int) error {
+		input := make([]workflow.Item, items)
+		for index := range input {
+			input[index].JSON = map[string]any{}
+		}
+		node := flowNode(t, "kilasflow.set", set("none", "", name, "x"))
+		_, err := flowExecutor(t, "core.set").Execute(ctx, node, workflow.NodeInput{"main": input}, engine.Request{})
+		return err
+	}
+	for _, name := range []string{"list[99999999]", "a[999][999]", "a" + strings.Repeat("[99]", 100)} {
+		if err := write(context.Background(), name, 1); err == nil || !strings.Contains(err.Error(), "a name can do so by up to 1000") {
+			t.Errorf("%.20s: %v", name, err)
+		}
+	}
+	account := runmemory.New(8<<20, false).Account()
+	defer account.Close()
+	ctx, step := runmemory.Begin(context.Background(), account)
+	defer step.End()
+	if err := write(ctx, "list[999]", 2000); !runmemory.Refused(err) {
+		t.Errorf("32 MB of lists in a run with room for 8: %v", err)
 	}
 }
 

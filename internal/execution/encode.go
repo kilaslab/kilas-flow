@@ -376,6 +376,17 @@ func appendPaired(text []byte, paired *workflow.PairedItem) []byte {
 		}
 		text = append(text, ']')
 	}
+	for index, between := range paired.Between {
+		if index == 0 {
+			text = append(text, `,"between":[`...)
+		} else {
+			text = append(text, ',')
+		}
+		text = appendString(text, between)
+	}
+	if len(paired.Between) > 0 {
+		text = append(text, ']')
+	}
 	return append(text, '}')
 }
 

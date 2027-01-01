@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -448,7 +449,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		kept, err := includedFields(resolved, item, nested)
+		kept, err := includedFields(ctx, resolved, item, nested)
 		if err != nil {
 			return workflow.Item{}, err
 		}
@@ -473,7 +474,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				break
 			}
 		}
-		kept, err := includedFields(resolved, item, nested)
+		kept, err := includedFields(ctx, resolved, item, nested)
 		if err != nil {
 			return workflow.Item{}, err
 		}
@@ -499,7 +500,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				value = row.Value
 			}
 			if nested {
-				err = writePath(built.JSON, row.Name, place(value))
+				err = writePath(ctx, built.JSON, row.Name, place(value))
 			} else {
 				err = writeField(built.JSON, row.Name, place(value), dotted)
 			}
@@ -528,19 +529,23 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 // includedFields is the part of the incoming item that survives. With nested, a
 // name such as a.b is a field inside another one, and not only one whose own name
 // has the dot.
-func includedFields(resolved map[string]any, item workflow.Item, nested bool) (map[string]any, error) {
+func includedFields(ctx context.Context, resolved map[string]any, item workflow.Item, nested bool) (map[string]any, error) {
 	streams := []workflow.Item{item}
 	switch textOf(resolved["include"]) {
 	case "none":
 		return map[string]any{}, nil
 	case "selected":
 		wanted := fieldNames(textOf(resolved["includeFields"]), streams)
+		if nested {
+			// A whole field before a part of it, which it has already.
+			slices.SortStableFunc(wanted, func(left, right string) int { return cmp.Compare(len(splitPath(left)), len(splitPath(right))) })
+		}
 		kept := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value, present := item.JSON[name]; present {
 				kept[name] = value
 			} else if value, present := lookupPath(item.JSON, name); present && nested {
-				if err := placeNested(kept, name, value); err != nil {
+				if err := placeNested(ctx, kept, name, value); err != nil {
 					return nil, err
 				}
 			}
@@ -564,16 +569,16 @@ func includedFields(resolved map[string]any, item workflow.Item, nested bool) (m
 // placeNested writes a value at a path into an object that is being made. The
 // objects on the way are its own, unless one was put there whole: that one has the
 // value already.
-func placeNested(into map[string]any, path string, value any) error {
+func placeNested(ctx context.Context, into map[string]any, path string, value any) error {
 	current, there := any(into), true
 	for _, name := range splitPath(path) {
 		if current, there = stepInto(current, name); !there {
-			return writePath(into, path, value)
+			return writePath(ctx, into, path, value)
 		}
 	}
 	if current == nil && value != nil {
 		// A place that a later one in the same list has left empty.
-		return writePath(into, path, value)
+		return writePath(ctx, into, path, value)
 	}
 	return nil
 }

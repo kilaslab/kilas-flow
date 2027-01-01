@@ -371,13 +371,20 @@ func lookupPath(object map[string]any, path string) (any, bool) {
 	if value, found := object[path]; found || !strings.ContainsAny(path, ".[") {
 		return value, found
 	}
-	current := any(object)
-	for _, name := range splitPath(path) {
-		value, found := stepInto(current, name)
-		if !found {
+	value, found := lookupNames(object, splitPath(path))
+	if !found && strings.Contains(path, "[") {
+		// A field that is itself called choices[0].
+		return lookupNames(object, strings.Split(path, "."))
+	}
+	return value, found
+}
+
+func lookupNames(object map[string]any, names []string) (any, bool) {
+	current, found := any(object), false
+	for _, name := range names {
+		if current, found = stepInto(current, name); !found {
 			return nil, false
 		}
-		current = value
 	}
 	return current, true
 }
@@ -426,6 +433,9 @@ func unsetPath(object map[string]any, path string) {
 		return
 	}
 	names := splitPath(path)
+	if _, found := lookupNames(object, names); !found {
+		names = strings.Split(path, ".")
+	}
 	current, last := any(object), names[len(names)-1]
 	for _, name := range names[:len(names)-1] {
 		current, _ = stepInto(current, name)

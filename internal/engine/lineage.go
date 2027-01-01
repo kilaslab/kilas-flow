@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -29,6 +30,34 @@ type lineageView struct {
 	// executor's goroutines, hence the lock.
 	mu       sync.Mutex
 	upstream map[string]map[string]bool
+	// walked is what walks from items made of several found: every item behind such
+	// a one comes by it, and walks on alike.
+	walked map[walkFrom]lineageWalk
+}
+
+// walkFrom is a walk from one item to a node.
+type walkFrom struct {
+	ref    workflow.ItemRef
+	target string
+}
+
+// maxWalked bounds the walks that are kept.
+const maxWalked = 1 << 10
+
+func (view *lineageView) remembered(from walkFrom) (lineageWalk, bool) {
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	walk, found := view.walked[from]
+	return walk, found
+}
+
+func (view *lineageView) remember(from walkFrom, walk lineageWalk) {
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	if view.walked == nil || len(view.walked) >= maxWalked {
+		view.walked = map[walkFrom]lineageWalk{}
+	}
+	view.walked[from] = walk
 }
 
 // lineageView is the view of this run's recorded outputs.
@@ -116,6 +145,13 @@ func (view *lineageView) item(ref workflow.ItemRef) (workflow.Item, bool) {
 // the items in it rather than the paths through it.
 func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWalk {
 	var result lineageWalk
+	// The first item made of several, when all there is comes from it.
+	var fork *walkFrom
+	defer func() {
+		if fork != nil {
+			view.remember(*fork, result)
+		}
+	}()
 	queue := append(make([]workflow.ItemRef, 0, len(start)), start...)
 	var seen map[workflow.ItemRef]bool
 	if len(start) > 1 {
@@ -144,6 +180,9 @@ func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWa
 		hops := []workflow.ItemRef(nil)
 		if recorded && item.Paired != nil {
 			hops = item.Paired.From
+			if slices.Contains(item.Paired.Between, target) {
+				result.lost = true
+			}
 		}
 		if len(hops) == 0 {
 			// The path ends here. It hides nothing of target unless target
@@ -159,6 +198,12 @@ func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWa
 			continue
 		}
 		if len(hops) > 1 && seen == nil {
+			if from := (walkFrom{ref, target}); !result.lost {
+				if known, found := view.remembered(from); found {
+					return known
+				}
+				fork = &from
+			}
 			seen = make(map[workflow.ItemRef]bool, len(hops))
 		}
 		for _, hop := range hops {
@@ -299,8 +344,54 @@ func (request Request) HandedTo(items []workflow.Item) []workflow.Item {
 
 // behind is the one item that another is a copy of or was made from.
 func (view *lineageView) behind(item workflow.Item) (workflow.Item, bool) {
-	if item.Paired == nil || len(item.Paired.From) != 1 {
+	if item.Paired == nil || len(item.Paired.From) != 1 || len(item.Paired.Between) > 0 {
 		return workflow.Item{}, false
 	}
 	return view.item(item.Paired.From[0])
+}
+
+// maxJoinedHops is how many items an item made of several names one by one.
+const maxJoinedHops = 8
+
+// fewHops are the hops of an item made of several, where an Aggregate of 10,000 rows
+// would have that many. Past a few it names what those rows were made from instead,
+// one step further back at a time until there are few, such as the row of a form that
+// all of them came from, and the nodes it went past: several of their items went into
+// this one, so there is no single one of them to pair with.
+func fewHops(runs map[string][]workflow.NodeOutput, from []workflow.ItemRef) (hops []workflow.ItemRef, between []string) {
+	if len(from) <= maxJoinedHops {
+		return from, nil
+	}
+	view, places := lineageView{runs: runs}, &itemPlaces{}
+	for _, hop := range from {
+		if _, recorded := view.item(hop); !recorded {
+			return nil, nil
+		}
+		places.add(hop)
+	}
+	for range maxLineageDepth {
+		if places.count <= maxJoinedHops {
+			return places.refs(), between
+		}
+		above := &itemPlaces{}
+		for _, hop := range places.all() {
+			item, _ := view.item(hop)
+			if item.Paired == nil || len(item.Paired.From) == 0 {
+				return nil, nil
+			}
+			for _, name := range append([]string{hop.NodeID}, item.Paired.Between...) {
+				if !slices.Contains(between, name) {
+					between = append(between, name)
+				}
+			}
+			for _, origin := range item.Paired.From {
+				if _, recorded := view.item(origin); !recorded {
+					return nil, nil
+				}
+				above.add(origin)
+			}
+		}
+		places = above
+	}
+	return nil, nil
 }
