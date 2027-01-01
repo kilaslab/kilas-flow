@@ -66,6 +66,9 @@ jobs:
         env:
           KILASFLOW_E2E_PREBUILT: '1'
         run: cd e2e && pnpm exec playwright test node-view canvas-reads-whole credential-form waiting-run canvas-every-node canvas-hands-on accessibility attachment-slot run-data
+      - name: What was measured
+        if: always()
+        run: sort -u lab-out/notes.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

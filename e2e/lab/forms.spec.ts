@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 
 import { field, fields, flow, node, panel, snug, test, tile, wire, type App } from '../docs-pictures/kit';
-import { cut, note, picture } from './lab';
+import { cut, note, outline, picture } from './lab';
 
 // The forms of the nodes people use most, filled in as a user does: picked
 // from the panel, an operation chosen, its fields filled.
@@ -29,8 +29,7 @@ class Form {
 	async shot(step: string) {
 		await this.page.mouse.move(5, 5);
 		await picture(this.page, `form-${this.name}-${step}`, panel(this.page));
-		const seen = await panel(this.page).evaluate((root) => [...root.querySelectorAll<HTMLElement>('[data-field]')].map((one) => one.dataset.field));
-		await note(`FORM ${this.name} ${step}: ${seen.join(' ')}`);
+		for (const line of await outline(panel(this.page))) await note(`FIELD ${this.name} ${step}: ${line}`);
 		for (const line of await cut(panel(this.page))) await note(`CUT ${this.name} ${step}: ${line}`);
 		const wide = await panel(this.page).evaluate((root) => root.scrollWidth - root.clientWidth);
 		if (wide > 0) await note(`WIDE ${this.name} ${step}: ${wide}`);
