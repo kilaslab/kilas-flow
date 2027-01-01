@@ -61,7 +61,7 @@ jobs:
 
   pages:
     needs: take
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
