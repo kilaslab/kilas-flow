@@ -703,7 +703,7 @@ func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters m
 				issues = append(issues, droppedFormFieldSettings(row, fmt.Sprintf("jsonOutput[%d]", index))...)
 			}
 		}
-		if node.TypeVersion < 2.3 {
+		if !keysByFieldName(node) {
 			if stripped := gmailStripJSONFieldNames(rows); len(stripped) > 0 {
 				parameters["jsonOutput"] = gmailJSONOutput(value, rows)
 				issues = append(issues, Unsupported{
@@ -754,12 +754,24 @@ func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters m
 	return issues
 }
 
-// gmailCarryFieldNames keeps each field's custom name beside its label. From
-// Gmail 2.3 n8n's custom form keys a field's answer by its custom field name
-// when it has one, and this server's node does the same with the name it
-// carries; before 2.3 the label is the key, and the name is not read.
+// The first version of each n8n node whose custom form keys a field's answer by
+// its Custom Field Name. Before it the label is the key and the name is not read.
+const (
+	gmailFieldNameVersion     = 2.3
+	emailSendFieldNameVersion = 2.2
+)
+
+func keysByFieldName(node Node) bool {
+	if node.Type == "n8n-nodes-base.emailSend" {
+		return node.TypeVersion >= emailSendFieldNameVersion
+	}
+	return node.TypeVersion >= gmailFieldNameVersion
+}
+
+// gmailCarryFieldNames keeps each field's custom name beside its label, which
+// this server's node keys the answer by as n8n does.
 func gmailCarryFieldNames(node Node, fields []any) {
-	if node.TypeVersion < 2.3 {
+	if !keysByFieldName(node) {
 		return
 	}
 	wrapper, _ := node.Parameters["formFields"].(map[string]any)
@@ -908,11 +920,27 @@ func gmailWriteFieldNames(raw any, values []any) {
 	}
 }
 
-// gmailMinimumExportVersion writes a custom form whose fields carry custom
-// names at 2.3, the first Gmail version whose form keys an answer by them:
-// at an older version n8n would key it by label and the workflow reading the
+// gmailMinimumExportVersion and emailSendMinimumExportVersion write a custom form
+// whose fields carry custom names at the first version whose form keys an answer
+// by them: at an older one n8n would key it by label and the workflow reading the
 // names would read nothing.
 func gmailMinimumExportVersion(node workflow.Node) float64 {
+	if namesFormFields(node) {
+		return gmailFieldNameVersion
+	}
+	return 0
+}
+
+func emailSendMinimumExportVersion(node workflow.Node) float64 {
+	if stringParameter(node.Parameters, "operation") == "sendAndWait" && namesFormFields(node) {
+		return emailSendFieldNameVersion
+	}
+	return 0
+}
+
+// namesFormFields reports a custom form with a field that has both a label and a
+// custom name.
+func namesFormFields(node workflow.Node) bool {
 	wrapper, _ := node.Parameters["formFields"].(map[string]any)
 	rows, _ := wrapper["values"].([]any)
 	if stringParameter(node.Parameters, "defineForm") == "json" {
@@ -922,10 +950,10 @@ func gmailMinimumExportVersion(node workflow.Node) float64 {
 		row, _ := entry.(map[string]any)
 		if gmailFormValueSet(row["fieldName"]) && gmailFormValueSet(row["fieldLabel"]) &&
 			row["fieldType"] != "hiddenField" && row["fieldType"] != "html" {
-			return 2.3
+			return true
 		}
 	}
-	return 0
+	return false
 }
 
 // gmailFormValueSet reports a field setting that holds something: text that
@@ -998,7 +1026,7 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if value, present := parameters["jsonOutput"]; present {
 		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
-	issues := gmailMultipleChoiceLossy(node)
+	issues := multipleChoiceLossy(node, "Gmail", gmailFieldNameVersion)
 	resource := stringParameter(node.Parameters, "resource")
 	if resource == "" {
 		resource = "message"
@@ -1038,17 +1066,17 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return parameters, issues
 }
 
-// gmailMultipleChoiceLossy names the multiple-choice dropdowns of a custom
-// form written at Gmail 2.3 or later. From 2.3 n8n's custom form follows the
+// multipleChoiceLossy names the multiple-choice dropdowns of a custom form
+// written at the version since. From there n8n's custom form follows the
 // Form node's 2.5 fields, which no longer offer a dropdown's Multiple Choice
 // switch, so n8n's editor neither shows nor keeps it. The form goes out at
-// 2.3 when it was imported there or its fields carry custom names; a form
+// since when it was imported there or its fields carry custom names; a form
 // defined using JSON is not shown through the editor's fields and keeps it.
-func gmailMultipleChoiceLossy(node workflow.Node) []Lossy {
+func multipleChoiceLossy(node workflow.Node, channel string, since float64) []Lossy {
 	if stringParameter(node.Parameters, "defineForm") == "json" {
 		return nil
 	}
-	if node.TypeVersion.Float() != 2.3 && gmailMinimumExportVersion(node) < 2.3 {
+	if node.TypeVersion.Float() != since && !namesFormFields(node) {
 		return nil
 	}
 	wrapper, _ := node.Parameters["formFields"].(map[string]any)
@@ -1061,8 +1089,8 @@ func gmailMultipleChoiceLossy(node workflow.Node) []Lossy {
 		}
 		issues = append(issues, Lossy{
 			Severity: SeverityLossy, Field: fmt.Sprintf("formFields.values[%d].multiselect", index),
-			Reason: fmt.Sprintf("the field %q is a multiple-choice dropdown; this form goes out at Gmail 2.3, whose custom form "+
-				"has no Multiple choice switch, so n8n's editor drops it: make it a Checkboxes field instead", textOf(row["fieldLabel"])),
+			Reason: fmt.Sprintf("the field %q is a multiple-choice dropdown; this form goes out at %s %g, whose custom form "+
+				"has no Multiple choice switch, so n8n's editor drops it: make it a Checkboxes field instead", textOf(row["fieldLabel"]), channel, since),
 		})
 	}
 	return issues

@@ -183,6 +183,9 @@ passed on the last one only, so check the nodes after it.
 - A Custom HTML field shows its text only, and custom CSS is dropped.
 - What the item says of a file is `fileName`, `mimeType`, `fileSize` and `binaryKey`,
   where n8n has `filename`, `mimetype` and `size`. The binary fields have n8n's names.
+- An answer is stored under its field's label. n8n uses the **Custom Field Name** of a
+  newer form (from 2.4). The report names each such field. Change the expressions that
+  read it.
 - An ending that returns a file is `blocking`. Show a completion screen.
 - The time limit of a Form page is `lossy`. Use a Wait with a form and a limit.
 

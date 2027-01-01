@@ -1051,7 +1051,7 @@ var mappings = []mapping{
 	// genuinely drops: n8n's attribution footer.
 	{
 		n8nType: "n8n-nodes-base.emailSend", kilasType: EmailSendNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 2.1, publishedVersions: []float64{1, 2, 2.1},
+		exportTypeVersion: 2.1, publishedVersions: []float64{1, 2, 2.1, 2.2}, minimumExportVersion: emailSendMinimumExportVersion,
 		toKilas: emailSendToKilas, toN8N: emailSendToN8N, refuseKilas: refuseUnsupportedEmailSend,
 	},
 	{

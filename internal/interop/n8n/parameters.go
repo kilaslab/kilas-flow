@@ -2743,6 +2743,7 @@ func formTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["authentication"] = "none"
 	}
 
+	issues = append(issues, answersByLabel(node, "formFields")...)
 	if fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields"); len(fields) > 0 || len(fieldIssues) > 0 {
 		issues = append(issues, fieldIssues...)
 		if len(fields) > 0 {
@@ -2958,6 +2959,36 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 	return fields, issues
 }
 
+// answersByLabel says that a form's answers arrive under the fields' labels here.
+// From version 2.4 of its Form Trigger and its Form node, n8n puts an answer under
+// the Custom Field Name where the field has one.
+func answersByLabel(node Node, at string) []Unsupported {
+	if node.TypeVersion < 2.4 {
+		return nil
+	}
+	wrapper, _ := node.Parameters[at].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	if at == "jsonOutput" {
+		rows = gmailLiteralJSONRows(node.Parameters[at])
+	}
+	var renamed []string
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		name, label := textOf(row["fieldName"]), textOf(row["fieldLabel"])
+		if name != "" && label != "" && name != label && row["fieldType"] != "hiddenField" && row["fieldType"] != "html" {
+			renamed = append(renamed, fmt.Sprintf("%q is under %q", name, label))
+		}
+	}
+	if len(renamed) == 0 {
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityLossy, Field: at,
+		Reason: "a form here puts each answer under its field's label, where n8n uses the Custom Field Name: " +
+			strings.Join(renamed, ", ") + ". Change the expressions that read those",
+	}}
+}
+
 // carriedFormFieldKeys are the n8n field-row settings formFieldsToKilas
 // reads; anything else on a row is named as dropped rather than lost quietly.
 var carriedFormFieldKeys = map[string]bool{
@@ -3134,6 +3165,9 @@ func formToKilas(node Node) (map[string]any, []Unsupported) {
 				issues = append(issues, fileIssues...)
 				parameters["jsonOutput"] = fromN8NValue(value)
 			}
+			issues = append(issues, answersByLabel(node, "jsonOutput")...)
+		} else {
+			issues = append(issues, answersByLabel(node, "formFields")...)
 		}
 		fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields")
 		issues = append(issues, fieldIssues...)
@@ -10199,19 +10233,14 @@ func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		return parameters, issues
 	}
 	if _, present := parameters["formFields"]; present {
-		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}
+		values := formFieldsToN8N(node.Parameters["formFields"])
+		gmailWriteFieldNames(node.Parameters["formFields"], values)
+		parameters["formFields"] = map[string]any{"values": values}
 	}
 	if value, present := parameters["jsonOutput"]; present {
 		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
-	if gmailMinimumExportVersion(node) > 0 {
-		issues = append(issues, Lossy{
-			Severity: SeverityLossy, Field: "formFields",
-			Reason: "n8n's Send Email node keys a custom form's answer by each field's label and ignores its custom name; " +
-				"read the answer by the labels in n8n",
-		})
-	}
-	return parameters, issues
+	return parameters, append(issues, multipleChoiceLossy(node, "Send Email", emailSendFieldNameVersion)...)
 }
 
 // emailReadImapToKilas carries the IMAP trigger across. mailbox, action,
