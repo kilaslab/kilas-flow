@@ -4,6 +4,17 @@ import { chromium } from '@playwright/test';
 const pages = readFileSync(new URL('./docs-pictures/pages.txt', import.meta.url), 'utf-8').trim().split(/\n/);
 mkdirSync('/tmp/pages', { recursive: true });
 const browser = await chromium.launch();
+{
+	const context = await browser.newContext({ viewport: { width: 1366, height: 860 }, colorScheme: 'light' });
+	for (const path of pages.slice(0, 11)) {
+		const page = await context.newPage();
+		await page.goto(`https://kilaslab.github.io/kilas-flow/${path}`);
+		await page.waitForTimeout(500);
+		await page.screenshot({ path: `/tmp/pages/before-${path.replace(/\W+/g, '-')}.jpg`, type: 'jpeg', quality: 70, fullPage: true });
+		await page.close();
+	}
+	await context.close();
+}
 for (const [kind, width, height, scale, themes] of [['laptop', 1366, 860, 1, ['light', 'dark']], ['phone', 390, 844, 2, ['light', 'dark']]])
 	for (const theme of themes) {
 		const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme, isMobile: kind === 'phone' });
