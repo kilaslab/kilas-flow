@@ -507,6 +507,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `columnName`, `condition` and `value` once for each filter.
 - [ ] **Data tables are stricter.** A number column refuses `NaN` and infinity. A CSV import writes
   every row or none, and a `422` names the line.
+- [ ] **`like` on a date of a data table in SQLite matches `2026-02-01 13:45:00.000`**, as in PostgreSQL. The
+  text ended in `+00:00`.
 - [ ] **The SDK has no breaking change.** `embedUrl` of a data table session is now
   `/embed/datastores/{id}`, where it was empty. `mountWorkflowEditor` and `mountExecutions` refuse
   data table and workspace sessions. Embed tokens made before the upgrade stay valid, so you can

@@ -213,6 +213,8 @@ The conditions are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isEm
 - A `file` column takes only `isEmpty` and `isNotEmpty`, and a `json` column no `gt`,
   `gte`, `lt` or `lte`. You cannot sort by either.
 - `integer`, `decimal`, `dateOnly` and `reference` columns take no `like` or `ilike`.
+- In a `date` column they match the date in UTC, written `2026-02-01 13:45:00.000`. So
+  `2026-02-01%` is that day.
 
 ### Read rows over the API
 

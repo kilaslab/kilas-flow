@@ -432,6 +432,7 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 				if err := checkPostgresText(col.Name, arg); err != nil {
 					return "", nil, err
 				}
+				arg = postgresDate(arg)
 			}
 			if (c.Condition == CondLike || c.Condition == CondILike) && !patternMatchable(col.Type) {
 				// PostgreSQL stores these as BIGINT, NUMERIC or DATE, which
@@ -474,6 +475,10 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 					arg = likePatternForPostgres(pattern)
 				}
 				parts = append(parts, postgresPatternText(col)+" "+fragment)
+			case dialect == "sqlite" && col.Type == ColumnDate && (c.Condition == CondLike || c.Condition == CondILike):
+				// The stored text ends in a zone, and has no milliseconds when they are
+				// zero. This is the text that PostgreSQL matches.
+				parts = append(parts, sortExpr(dialect, col)+" "+fragment)
 			case dialect == "sqlite" && isStampColumn(col) && c.Condition != CondLike && c.Condition != CondILike:
 				// SQLite's own stamps are stored without a zone, and a bound
 				// time is text with one, so the two never compared equal.
