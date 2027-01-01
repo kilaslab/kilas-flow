@@ -628,6 +628,9 @@ workflow, so rebuild that node at version 2.
 - **Download** gives a link that works for a few minutes, as in n8n. **Download media**
   gives the file itself.
 - Not in the report: an upload is at most 25 MiB.
+- Someone with a WhatsApp username may write without a phone number. Then
+  `messages[0].from` and `contacts[0].wa_id` are missing, in n8n too. Answer with
+  `{{ $json.messages[0].from ?? $json.messages[0].from_user_id }}`.
 
 ### WAHA and GOWA
 
