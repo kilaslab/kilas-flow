@@ -1,7 +1,11 @@
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 
 import type { ExecutionEvent } from './event-stream.svelte';
+import { waitingNotice } from './execution';
 import { LiveRunFold, runOverview, type RunRow } from './run-overview';
+
+/** What a waiting run asks of a person, and the page they answer on. Without a question the page is a form. */
+export type RunAsking = { question?: string; url?: string };
 
 /**
  * The editor's latest run, as the Logs column lists it (FEAT-rwitwa).
@@ -15,7 +19,7 @@ import { LiveRunFold, runOverview, type RunRow } from './run-overview';
 export class RunLog {
 	execution = $state.raw<ExecutionResource | null>(null);
 	/** What the run asks a person while it waits, and the page that answers it. */
-	asking = $state.raw<{ question: string; url?: string } | null>(null);
+	asking = $state.raw<RunAsking | null>(null);
 
 	#fold = new LiveRunFold();
 	// The fold is plain data; this is what tells the list it changed.
@@ -32,7 +36,9 @@ export class RunLog {
 
 	/** A look at the run while it goes on. */
 	watch(execution: ExecutionResource): void {
-		this.asking = execution.status === 'waiting' && execution.waitingQuestion ? { question: execution.waitingQuestion, url: execution.resumeUrl } : null;
+		const notice = execution.status === 'waiting' ? waitingNotice(execution) : null;
+		if (notice?.kind === 'question') this.asking = { question: notice.question, url: notice.url };
+		else this.asking = notice?.kind === 'form' ? { url: notice.url } : null;
 	}
 
 	settle(execution: ExecutionResource): void {

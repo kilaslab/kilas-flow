@@ -159,8 +159,13 @@ export function strandedOptions(
 ): string[] {
 	const shown = new Set(availableOptions(property, siblings).map((field) => field.key));
 	// An empty text says nothing a reader could miss: a new form's thank-you
-	// text, never filled in, is not worth a line once it no longer applies.
-	return Object.entries(collectionValue(value)).flatMap(([key, stored]) => (shown.has(key) || stored === '' ? [] : [key]));
+	// text, never filled in, is not worth a line once it no longer applies. Nor
+	// is a list that was opened and got no row.
+	return Object.entries(collectionValue(value)).flatMap(([key, stored]) => (shown.has(key) || saysNothing(stored) ? [] : [key]));
+}
+
+function saysNothing(stored: unknown): boolean {
+	return stored === '' || (stored !== null && typeof stored === 'object' && Object.keys(stored).length === 0);
 }
 
 /**

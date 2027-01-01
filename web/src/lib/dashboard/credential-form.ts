@@ -4,11 +4,12 @@ import type { CredentialResource, Field, PropertyOption } from '#lib/api/generat
  * The control one credential field is edited with.
  *
  * The catalogue names a kind per field; this is that kind read together with
- * masking, which only a single-line text field can honour. A JSON template or
- * a PEM key has to be seen to be checked, so those are never masked: a secret
- * one is simply not sent back once it is stored.
+ * masking. A JSON template is written by hand and has to be seen to be
+ * written, so it is never masked: a secret one is simply not sent back once it
+ * is stored. A secret of several lines, a PEM key say, is pasted, and no
+ * password input keeps its line breaks, so it is a text box drawn as dots.
  */
-export type FieldControl = 'text' | 'password' | 'number' | 'select' | 'switch' | 'json' | 'textarea';
+export type FieldControl = 'text' | 'password' | 'number' | 'select' | 'switch' | 'json' | 'textarea' | 'secret-textarea';
 
 export function fieldControl(field: Pick<Field, 'kind' | 'secret' | 'masked'>): FieldControl {
 	switch (field.kind) {
@@ -21,7 +22,7 @@ export function fieldControl(field: Pick<Field, 'kind' | 'secret' | 'masked'>): 
 		case 'json':
 			return 'json';
 		case 'multiline':
-			return 'textarea';
+			return field.secret || field.masked ? 'secret-textarea' : 'textarea';
 		default:
 			return field.secret || field.masked ? 'password' : 'text';
 	}
@@ -50,6 +51,22 @@ export function selectOptions(
  */
 export function booleanValue(value: string | undefined): boolean {
 	return ['true', '1', 'yes', 'on'].includes((value ?? '').trim().toLowerCase());
+}
+
+/**
+ * What a pasted value says about the form's other fields. Google's JSON key
+ * file names its account, so pasting the file fills in the account's address,
+ * over the address of another account too: the two are refused together.
+ */
+export function readFromPaste(typeID: string, key: string, value: string): Record<string, string> {
+	if (typeID !== 'googleApi' || key !== 'privateKey' || !value.trimStart().startsWith('{')) return {};
+	try {
+		const email = (JSON.parse(value) as { client_email?: unknown }).client_email;
+		return typeof email === 'string' && email.trim() !== '' ? { email: email.trim() } : {};
+	} catch {
+		// Not the whole file yet, or not one: the server says what is wrong with it.
+		return {};
+	}
 }
 
 /** Why a JSON field's text does not parse, or null when it does or is empty. */
