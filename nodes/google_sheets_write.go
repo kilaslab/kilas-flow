@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -667,8 +668,35 @@ func (run *sheetsRun) spanNumber(index int, parameters map[string]any, key, labe
 	return number, nil
 }
 
+// rowItCameFrom is an expression that is the row number a read put into an
+// item, and nothing else: no sum, which may count the rows deleted before it.
+var rowItCameFrom = regexp.MustCompile(`^\s*\{\{\s*\$(?:json|\(\s*(?:'[^']*'|"[^"]*")\s*\)\.item\.json)(?:\.row_number|\[\s*(?:'row_number'|"row_number")\s*\])\s*\}\}\s*$`)
+
+// sheetSpan is rows or columns to delete, from a zero-based start to before end.
+type sheetSpan struct {
+	dimension  string
+	start, end int
+}
+
+// asTheyWere orders spans that are rows as they were before the step, so that
+// none moves another: from the last to the first, each row once.
+func asTheyWere(spans []sheetSpan) []sheetSpan {
+	slices.SortFunc(spans, func(a, b sheetSpan) int { return a.start - b.start })
+	joined := spans[:1]
+	for _, span := range spans[1:] {
+		if last := &joined[len(joined)-1]; span.start <= last.end {
+			last.end = max(last.end, span.end)
+			continue
+		}
+		joined = append(joined, span)
+	}
+	slices.Reverse(joined)
+	return joined
+}
+
 func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRNode, tab sheetsTab) ([]workflow.Item, error) {
-	requests := make([]any, 0, len(items))
+	spans := make([]sheetSpan, 0, len(items))
+	onlyRows := true
 	for index := range items {
 		parameters := resolved[index].Parameters
 		kind, err := run.spanText(index, parameters, "toDelete", "Delete", "rows")
@@ -712,12 +740,22 @@ func (run *sheetsRun) deleteSpans(items []workflow.Item, resolved []workflow.IRN
 		default:
 			return nil, run.errorf("item %d: delete %q is not supported, use rows or columns", index, kind)
 		}
-		requests = append(requests, map[string]any{"deleteDimension": map[string]any{"range": map[string]any{
-			"sheetId": tab.gid, "dimension": dimension, "startIndex": start, "endIndex": start + count,
-		}}})
+		onlyRows = onlyRows && dimension == "ROWS"
+		spans = append(spans, sheetSpan{dimension: dimension, start: start, end: start + count})
 	}
 	// One request: the spans apply in order, which is what separate requests
-	// would do, so a later item sees the rows an earlier one removed.
+	// would do, so a later item sees the rows an earlier one removed. A start
+	// that is the row an item was read from means that row all the same.
+	authored, _ := templateStringsAsExpressions(run.ir.Parameters["startIndex"]).(map[string]any)
+	if template, _ := authored["value"].(string); onlyRows && len(spans) > 1 && rowItCameFrom.MatchString(template) {
+		spans = asTheyWere(spans)
+	}
+	requests := make([]any, 0, len(spans))
+	for _, span := range spans {
+		requests = append(requests, map[string]any{"deleteDimension": map[string]any{"range": map[string]any{
+			"sheetId": tab.gid, "dimension": span.dimension, "startIndex": span.start, "endIndex": span.end,
+		}}})
+	}
 	err := run.call(http.MethodPost, run.documentURL()+":batchUpdate", nil, map[string]any{"requests": requests}, nil)
 	run.wrote()
 	if err != nil {
