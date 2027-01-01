@@ -938,13 +938,17 @@ A JSON example or a JSON schema becomes a list of attributes when it is flat: te
 numbers and true or false. A list, an object, a whole number or a fixed set of
 choices in it is `blocking`. Add that attribute by hand.
 
-Every attribute is required here, so the model is asked for all of them. In n8n it may
-leave out one that is not marked **Required**.
+**Required** carries across. An attribute that is not required is `null` in the output
+when the text does not state it. In n8n the key is left out instead.
 
 ### Text Classifier
 
 With **Allow Multiple Classes To Be True** on, it becomes a placeholder. An item leaves
 on one output here.
+
+**Discard Item** and **Output on Extra 'Other' Branch** work as in n8n. KilasFlow also
+has **Pick the closest category**. n8n has no such option, so on export that node
+discards the item instead, and the report says so.
 
 ### App nodes as tools
 

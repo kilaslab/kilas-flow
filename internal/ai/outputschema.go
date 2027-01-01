@@ -424,9 +424,9 @@ func inferJSONSchema(example any) map[string]any {
 	case bool:
 		return map[string]any{"type": "boolean"}
 	case float64:
-		if typed == float64(int64(typed)) {
-			return map[string]any{"type": "integer"}
-		}
+		// Number even when the example is whole, as n8n's inference is: an
+		// example of 10000 stands for an amount, and a schema of integer makes
+		// the model drop the decimal point of 12500.50 rather than fail.
 		return map[string]any{"type": "number"}
 	case nil:
 		return map[string]any{"type": "null"}

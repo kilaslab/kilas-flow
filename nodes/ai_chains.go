@@ -282,6 +282,10 @@ func informationExtractorNode() node.Definition {
 								{Label: "Boolean", Value: "boolean"},
 							},
 						},
+						{
+							Key: "required", Label: "Required", Kind: node.PropertyBoolean, Default: false,
+							Description: "On, the model must find a value. Off, it answers null when the text does not state one.",
+						},
 					},
 				}},
 			},
@@ -298,6 +302,7 @@ type extractorAttribute struct {
 	name        string
 	description string
 	kind        string
+	required    bool
 }
 
 // extractorAttributes reads the attribute rows. Static, like the classifier's
@@ -325,8 +330,16 @@ func extractorAttributes(parameters map[string]any) ([]extractorAttribute, error
 		default:
 			return nil, fmt.Errorf("attribute %d has type %q, want string, number, or boolean", index+1, kind)
 		}
+		required := false
+		switch value := row["required"].(type) {
+		case nil:
+		case bool:
+			required = value
+		default:
+			return nil, fmt.Errorf("attribute %d has required set to %v; turn it on or off", index+1, value)
+		}
 		attributes = append(attributes, extractorAttribute{
-			name: name, description: strings.TrimSpace(rowLiteral(row["description"])), kind: kind,
+			name: name, description: strings.TrimSpace(rowLiteral(row["description"])), kind: kind, required: required,
 		})
 	}
 	if len(attributes) == 0 {
@@ -340,9 +353,11 @@ func validateInformationExtractor(n workflow.Node) error {
 	return err
 }
 
-// extractorSchema builds the JSON Schema the model's answer is held to: every
-// attribute a property, every property required — an extractor that let the
-// model omit a field would answer less than it was asked for.
+// extractorSchema builds the JSON Schema the model's answer is held to. Every
+// attribute is a property the answer must carry, so every answer has the same
+// keys; an attribute that is not required may be null, which is how the model
+// says the text does not state it. Held to a number or a boolean, it had to
+// answer 0 or false instead, and a flow could not tell that from the text.
 func extractorSchema(attributes []extractorAttribute) map[string]any {
 	properties := make(map[string]any, len(attributes))
 	required := make([]string, 0, len(attributes))
@@ -352,6 +367,9 @@ func extractorSchema(attributes []extractorAttribute) map[string]any {
 			kind = "string"
 		}
 		property := map[string]any{"type": kind}
+		if !attribute.required {
+			property["type"] = []any{kind, "null"}
+		}
 		if attribute.description != "" {
 			property["description"] = attribute.description
 		}
@@ -472,11 +490,12 @@ func textClassifierNode() node.Definition {
 					{
 						Key: "fallback", Label: "When no clear match", Kind: node.PropertyOptions, Default: ClassifierFallbackDiscard,
 						Options: []node.PropertyOption{
-							{Label: "Pick the closest category", Value: ClassifierFallbackDiscard},
+							{Label: "Discard the item", Value: ClassifierFallbackDiscard},
 							{Label: "Output on extra 'other' branch", Value: ClassifierFallbackOther},
+							{Label: "Pick the closest category", Value: ClassifierFallbackClosest},
 						},
-						Description: "Hold the model to the categories, or let it answer other, which routes the item to an " +
-							"extra Other output after the categories.",
+						Description: "What happens to a text that fits none of the categories: it leaves on no output, it goes to " +
+							"an extra Other output after the categories, or the model has to pick the closest category.",
 					},
 					{
 						Key: "fallbackCategory", Label: "Fallback category", Kind: node.PropertyString,
@@ -492,20 +511,46 @@ func textClassifierNode() node.Definition {
 	}
 }
 
-// The classifier's fallback options, under n8n's names: discard holds the
-// model to the categories, other adds an Other branch after them.
+// The classifier's fallback options. discard and other are n8n's: a text that
+// fits no category is dropped, or goes to an Other branch after them. closest
+// is this product's own: the model is held to the categories.
 const (
 	ClassifierFallbackDiscard = "discard"
 	ClassifierFallbackOther   = "other"
+	ClassifierFallbackClosest = "closest"
 )
 
 // classifierOtherCategory is the category the model answers with when the
 // Other branch is on, and the label of that branch.
 const classifierOtherCategory = "other"
 
+// classifierFallback is the node's fallback, discard when it names none.
+func classifierFallback(parameters map[string]any) string {
+	fallback, _ := mapValue(parameters[modelOptionsKey])["fallback"].(string)
+	if fallback = strings.TrimSpace(fallback); fallback == "" {
+		return ClassifierFallbackDiscard
+	}
+	return fallback
+}
+
+// classifierNoMatch is the answer that discards a text: none, or the first
+// of its longer spellings no category already uses.
+func classifierNoMatch(categories []classifierCategory) string {
+	taken := make(map[string]bool, len(categories))
+	for _, category := range categories {
+		taken[category.name] = true
+	}
+	for _, name := range []string{"none", "none_of_these", "no_match"} {
+		if !taken[name] {
+			return name
+		}
+	}
+	return "no_category_fits"
+}
+
 // classifierHasOther reports whether the Other branch is on.
 func classifierHasOther(parameters map[string]any) bool {
-	return strings.TrimSpace(textValue(mapValue(parameters[modelOptionsKey])["fallback"], ClassifierFallbackDiscard)) == ClassifierFallbackOther
+	return classifierFallback(parameters) == ClassifierFallbackOther
 }
 
 // classifierCategory is one branch.
@@ -546,12 +591,14 @@ func classifierCategories(parameters map[string]any) ([]classifierCategory, erro
 	switch fallback := options["fallback"].(type) {
 	case nil:
 	case string:
-		if fallback != "" && fallback != ClassifierFallbackDiscard && fallback != ClassifierFallbackOther {
-			return nil, fmt.Errorf("fallback must be %s or %s, not %q", ClassifierFallbackDiscard, ClassifierFallbackOther, fallback)
+		switch strings.TrimSpace(fallback) {
+		case "", ClassifierFallbackDiscard, ClassifierFallbackOther, ClassifierFallbackClosest:
+		default:
+			return nil, fmt.Errorf("fallback must be %s, %s or %s, not %q", ClassifierFallbackDiscard, ClassifierFallbackOther, ClassifierFallbackClosest, fallback)
 		}
 	default:
 		// The ports depend on it, so it cannot wait for an expression.
-		return nil, fmt.Errorf("fallback must be %s or %s, set as a value, not an expression", ClassifierFallbackDiscard, ClassifierFallbackOther)
+		return nil, fmt.Errorf("fallback must be %s, %s or %s, set as a value, not an expression", ClassifierFallbackDiscard, ClassifierFallbackOther, ClassifierFallbackClosest)
 	}
 	if classifierHasOther(parameters) {
 		if seen[classifierOtherCategory] {
@@ -600,15 +647,22 @@ func classifierPorts(parameters map[string]any, _ workflow.TypeVersion) ([]workf
 }
 
 // classifierChoices are the categories the model may answer with: the
-// declared ones, and other when the Other branch is on, last, as its output
-// is.
+// declared ones, then other when the Other branch is on, last, as its output
+// is, or the no-match answer when a text that fits none is discarded. The
+// no-match answer has no output; it is always the last choice.
 func classifierChoices(parameters map[string]any, categories []classifierCategory) []classifierCategory {
-	if !classifierHasOther(parameters) {
-		return categories
+	choices := append([]classifierCategory(nil), categories...)
+	switch classifierFallback(parameters) {
+	case ClassifierFallbackOther:
+		choices = append(choices, classifierCategory{
+			name: classifierOtherCategory, description: "Text that matches none of the other categories",
+		})
+	case ClassifierFallbackDiscard:
+		choices = append(choices, classifierCategory{
+			name: classifierNoMatch(categories), description: "Text that matches none of the categories above",
+		})
 	}
-	return append(append([]classifierCategory(nil), categories...), classifierCategory{
-		name: classifierOtherCategory, description: "Text that matches none of the other categories",
-	})
+	return choices
 }
 
 // classifierSchema holds the model to exactly one of the declared categories.
@@ -676,6 +730,11 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 	for index, category := range categories {
 		ports[category.name] = index
 	}
+	discarded := ""
+	if classifierFallback(ir.Parameters) == ClassifierFallbackDiscard {
+		discarded = categories[len(categories)-1].name
+		delete(ports, discarded)
+	}
 
 	output := make(workflow.NodeOutput, len(ir.Definition.Outputs))
 	for index := range output {
@@ -722,6 +781,10 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 		classification, isText := parsed["classification"].(string)
 		if !isObject || !isText {
 			return nil, fmt.Errorf("node %q: the classifier's answer carried no classification", ir.Name)
+		}
+		if discarded != "" && classification == discarded {
+			// Fits none of the categories: the item leaves on no output.
+			continue
 		}
 		port, known := ports[classification]
 		if !known || port >= len(output) {

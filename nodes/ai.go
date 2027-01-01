@@ -2104,15 +2104,15 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 		}
 		messages = append(messages, ai.Message{Role: role, Content: row.Text})
 	}
-	prompt := ""
+	prompt, field := "", ""
 	if textValue(parameters["promptType"], chainPromptAuto) == chainPromptDefine {
 		prompt = textValue(parameters["text"], "")
 	} else {
-		field := textValue(parameters["inputField"], "chatInput")
+		field = textValue(parameters["inputField"], "chatInput")
 		if field == "" {
 			field = "chatInput"
 		}
-		prompt, _ = item.JSON[field].(string)
+		prompt = chainFieldText(item.JSON[field])
 	}
 	if strings.TrimSpace(prompt) != "" {
 		messages = append(messages, ai.Message{Role: ai.RoleUser, Content: prompt})
@@ -2139,11 +2139,38 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 			}
 		}
 	}
-	// Checked after the pictures: one on its own is a prompt too.
-	if len(messages) == 0 {
-		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one message", nodeName)
+	// Checked after the pictures: one on its own is a prompt too. A system
+	// turn is not: sent alone, the model answers something and the run
+	// succeeds with it.
+	if !slices.ContainsFunc(messages, func(message ai.Message) bool { return message.Role == ai.RoleUser }) {
+		if field != "" {
+			return nil, fmt.Errorf("node %q: the prompt is empty: the item has no text in its %q field; set Input field to the field that holds it, or add a human message", nodeName, field)
+		}
+		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one human message", nodeName)
 	}
 	return messages, nil
+}
+
+// chainFieldText is the prompt an item's field holds: text as it is, a
+// number or a boolean written out, and an object or a list as JSON, the way
+// n8n hands the model whatever the field holds. Nothing is no prompt.
+func chainFieldText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return typed
+	case float64:
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case bool, int, int64, json.Number:
+		return fmt.Sprint(typed)
+	default:
+		encoded, err := json.Marshal(typed)
+		if err != nil {
+			return ""
+		}
+		return string(encoded)
+	}
 }
 
 // chainRowImage resolves an image row to the URL the model reads. Unlike the

@@ -2042,18 +2042,57 @@ func TestChainRequiresAModelOnTheModelPort(t *testing.T) {
 func TestChainRejectsAnEmptyPrompt(t *testing.T) {
 	t.Parallel()
 
+	system := map[string]any{"messageValues": []any{map[string]any{"type": "system", "message": "You are a CS bot."}}}
+	for name, parameters := range map[string]map[string]any{
+		"no such field": {"promptType": "auto", "inputField": "question"},
+		// A system turn is not a prompt: sent on its own, the model answers
+		// something, the run succeeds, and the customer reads it.
+		"no such field, a system message":      {"promptType": "auto", "inputField": "question", "messages": system},
+		"empty defined text, a system message": {"promptType": "define", "text": " ", "messages": system},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var bodies []map[string]any
+			provider := countingProvider(t, &bodies)
+			defer provider.Close()
+
+			_, err := runChainNode(t, parameters,
+				chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{"other": "field"}}),
+				bearerResolver(), nil)
+			if err == nil || !strings.Contains(err.Error(), "prompt is empty") {
+				t.Fatalf("Execute() = %v, want an empty-prompt rejection", err)
+			}
+			if parameters["promptType"] == "auto" && !strings.Contains(err.Error(), `"question"`) {
+				t.Errorf("Execute() = %v, want the field it looked in named", err)
+			}
+			if len(bodies) != 0 {
+				t.Error("the model was called with an empty prompt")
+			}
+		})
+	}
+}
+
+// TestChainSendsANumberFieldAsText: a number in the prompt field is the
+// prompt, written out, not a field the chain skips.
+func TestChainSendsANumberFieldAsText(t *testing.T) {
+	t.Parallel()
+
 	var bodies []map[string]any
 	provider := countingProvider(t, &bodies)
 	defer provider.Close()
 
-	_, err := runChainNode(t, map[string]any{"promptType": "auto", "inputField": "question"},
-		chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{"other": "field"}}),
+	_, err := runChainNode(t, map[string]any{"promptType": "auto"},
+		chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{"chatInput": float64(12345)}}),
 		bearerResolver(), nil)
-	if err == nil || !strings.Contains(err.Error(), "prompt is empty") {
-		t.Fatalf("Execute() = %v, want an empty-prompt rejection", err)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
 	}
-	if len(bodies) != 0 {
-		t.Error("the model was called with an empty prompt")
+	if len(bodies) != 1 {
+		t.Fatalf("model calls = %d, want 1", len(bodies))
+	}
+	contents := promptContents(t, bodies[0])
+	if last := contents[len(contents)-1]; last["role"] != "user" || last["content"] != "12345" {
+		t.Errorf("last message = %v, want the user turn 12345", last)
 	}
 }
 

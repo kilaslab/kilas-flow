@@ -54,6 +54,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The Calculator and Calculator Tool know `abs`, `ceil`, `floor`, `round`, `sqrt`, `exp`,
   `log`, `log10`, `pow`, `min`, `max`, `sin`, `cos` and `tan`, and the tool tells the model
   so. A name it does not know is refused with the list of the ones it does.
+- A Structured Output Parser made from an example reads a whole number such as `10000` as
+  any number. It used to ask for an integer, so the model dropped the decimal point and
+  12500.50 came back as 1250050.
+- The Basic LLM Chain fails when the item has no text in its input field, and the error
+  names the field. It used to send the system message on its own, and the run succeeded
+  with whatever the model made up. A number or an object in the field is sent as text.
+- **Changed:** the Text Classifier's default, **Discard the item**, now drops a text that
+  fits none of the categories, as n8n's Discard Item does. It used to send that text to
+  the closest category. To keep that behaviour, choose **Pick the closest category**.
+- **Changed:** an Information Extractor attribute is optional unless **Required** is on,
+  as in n8n. An optional attribute is `null` when the text does not state it. Every
+  attribute used to be required, so a missing number came back as `0` and a missing
+  true-or-false as `false`. Import from n8n and export to it now carry **Required**.
 - In `make dev`, an endpoint's address on the Vite port answered the app's page instead of
   the endpoint.
 - After an AI Agent ran, the canvas marked every attached model, memory and tool as run

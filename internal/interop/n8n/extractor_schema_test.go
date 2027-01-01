@@ -35,7 +35,14 @@ func extractorParameters(t *testing.T, mode, field, document string) string {
 func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
 	t.Parallel()
 	row := func(name, kind string) map[string]any { return map[string]any{"name": name, "type": kind} }
-	described := row("total", "number")
+	// An attribute is optional unless it says required, in n8n and here: a
+	// schema's required list, and every field of an example from 1.2 on.
+	must := func(name, kind string) map[string]any {
+		required := row(name, kind)
+		required["required"] = true
+		return required
+	}
+	described := must("total", "number")
 	described["description"] = "with tax"
 	for name, test := range map[string]struct {
 		version               float64
@@ -43,15 +50,15 @@ func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
 		want                  []any
 		lossy                 string
 	}{
-		"example":                    {1.2, "fromJson", "jsonSchemaExample", `{"name":"Ada","age":36,"active":true}`, []any{row("name", "string"), row("age", "number"), row("active", "boolean")}, ""},
-		"example, all were optional": {1.1, "fromJson", "jsonSchemaExample", `{"name":"Ada"}`, []any{row("name", "string")}, "leave out"},
-		"example under the mark":     {1.2, "fromJson", "jsonSchemaExample", `={"name":"Ada"}`, []any{row("name", "string")}, ""},
+		"example":                    {1.2, "fromJson", "jsonSchemaExample", `{"name":"Ada","age":36,"active":true}`, []any{must("name", "string"), must("age", "number"), must("active", "boolean")}, ""},
+		"example, all were optional": {1.1, "fromJson", "jsonSchemaExample", `{"name":"Ada"}`, []any{row("name", "string")}, ""},
+		"example under the mark":     {1.2, "fromJson", "jsonSchemaExample", `={"name":"Ada"}`, []any{must("name", "string")}, ""},
 		"schema": {1.2, "manual", "inputSchema", `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"total":{"type":"number","description":"with tax"},"id":{"type":"string"}},"required":["id","total"],"additionalProperties":false}`,
-			[]any{described, row("id", "string")}, ""},
+			[]any{described, must("id", "string")}, ""},
 		"schema with an optional property": {1.2, "manual", "inputSchema", `{"type":"object","properties":{"id":{"type":"string"},"paid":{"type":"boolean"}},"required":["id"]}`,
-			[]any{row("id", "string"), row("paid", "boolean")}, "leave out"},
+			[]any{must("id", "string"), row("paid", "boolean")}, ""},
 		"schema that describes the answer": {1.2, "manual", "inputSchema", `{"type":"object","description":"One invoice","properties":{"id":{"type":"string"}},"required":["id"]}`,
-			[]any{row("id", "string")}, "system prompt"},
+			[]any{must("id", "string")}, "system prompt"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -75,16 +82,19 @@ func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
 }
 
 // n8n leaves an attribute's Required out of the file while it is off, so a row
-// that says nothing about it is an optional one. Here every attribute is
-// required, and an export says so.
-func TestAnExtractorsOptionalAttributesAreReported(t *testing.T) {
+// that says nothing about it is an optional one, as it is here: the flag
+// carries both ways, and nothing is reported.
+func TestAnExtractorsOptionalAttributesAreCarried(t *testing.T) {
 	t.Parallel()
 	imported, own := importOne(t, extractorType, 1.2, `{"text":"x","attributes":{"attributes":[
 	  {"name":"id","required":true},{"name":"paid","type":"boolean"},{"name":"note","required":false}]}}`)
-	if len(own.Unsupported) != 1 || own.Unsupported[0].Severity != n8n.SeverityLossy || own.Unsupported[0].Field != "attributes.attributes[1].required" ||
-		!strings.Contains(own.Unsupported[0].Reason, `"paid"`) || !strings.Contains(own.Unsupported[0].Reason, `"note"`) ||
-		strings.Contains(own.Unsupported[0].Reason, `"id"`) {
-		t.Errorf("issues = %+v, want one lossy one that names paid and note", own.Unsupported)
+	if len(own.Unsupported) != 0 {
+		t.Errorf("issues = %+v, want none", own.Unsupported)
+	}
+	carried, _ := imported.Parameters["attributes"].(map[string]any)
+	want := []any{map[string]any{"name": "id", "required": true}, map[string]any{"name": "paid", "type": "boolean"}, map[string]any{"name": "note"}}
+	if !reflect.DeepEqual(carried["values"], want) {
+		t.Errorf("attributes = %#v, want %#v", carried["values"], want)
 	}
 	exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{imported}}, registry(t))
 	if err != nil {
@@ -102,13 +112,13 @@ func TestAnExtractorsOptionalAttributesAreReported(t *testing.T) {
 	for _, issue := range own.Unsupported {
 		fields[issue.Field] = issue.Severity
 	}
-	want := map[string]n8n.IssueSeverity{"attributes.attributes[0].type": n8n.SeverityLossy, "attributes.attributes[0].required": n8n.SeverityLossy, "attributes.attributes[1].name": n8n.SeverityBlocking}
-	if !reflect.DeepEqual(fields, want) {
-		t.Errorf("issues = %+v, want one on each of %v", own.Unsupported, want)
+	wantIssues := map[string]n8n.IssueSeverity{"attributes.attributes[0].type": n8n.SeverityLossy, "attributes.attributes[1].name": n8n.SeverityBlocking}
+	if !reflect.DeepEqual(fields, wantIssues) {
+		t.Errorf("issues = %+v, want one on each of %v", own.Unsupported, wantIssues)
 	}
-	for _, row := range rows {
-		if row.(map[string]any)["required"] != true {
-			t.Errorf("row = %#v, want it required, as it is here", row)
+	for index, row := range rows {
+		if required := row.(map[string]any)["required"]; (index == 0) != (required == true) {
+			t.Errorf("row = %#v, want only id exported as required", row)
 		}
 	}
 }
@@ -160,7 +170,7 @@ func TestCategoriesAndAttributesAreFixedValues(t *testing.T) {
 	}{
 		"category":    {classifierType, `{"inputText":"x","categories":{"categories":[{"category":"={{ 'sales' }}","description":"=asks a price"},{"category":"={{ $json.c }}"}]}}`, "categories.categories[1].category", "categories", map[string]any{"category": "sales", "description": "asks a price"}},
 		"description": {classifierType, `{"inputText":"x","categories":{"categories":[{"category":"=sales"},{"category":"b","description":"={{ $json.d }}"}]}}`, "categories.categories[1].description", "categories", map[string]any{"category": "sales"}},
-		"attribute":   {extractorType, `{"text":"x","attributes":{"attributes":[{"name":"=city","type":"string","required":true},{"name":"={{ $json.n }}","required":true}]}}`, "attributes.attributes[1].name", "attributes", map[string]any{"name": "city", "type": "string"}},
+		"attribute":   {extractorType, `{"text":"x","attributes":{"attributes":[{"name":"=city","type":"string","required":true},{"name":"={{ $json.n }}","required":true}]}}`, "attributes.attributes[1].name", "attributes", map[string]any{"name": "city", "type": "string", "required": true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -210,7 +210,7 @@ func TestTheRootChainsImportOntoTheirNodes(t *testing.T) {
 				}
 				first, _ := rows[0].(map[string]any)
 				if _, has := first["required"]; has {
-					t.Errorf("the required flag was carried; it was reported instead")
+					t.Errorf("required false was carried; an attribute is optional unless it says required")
 				}
 				second, _ := rows[1].(map[string]any)
 				if second["type"] != "string" {

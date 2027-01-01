@@ -147,12 +147,16 @@ func portByName(ports []workflow.Port, name string) (workflow.Port, bool) {
 func TestInformationExtractorStatesTheSchemaAndParsesTheAnswer(t *testing.T) {
 	t.Parallel()
 
-	run := startChainRun(t, `{"fullName":"Budi Santoso","ageYears":34}`)
+	// refund is optional, as an attribute is unless it says required, so the
+	// model may answer null for it: held to a boolean, it had to answer false
+	// for a text that never asked, and a flow could not tell the two apart.
+	run := startChainRun(t, `{"fullName":"Budi Santoso","ageYears":34,"refund":null}`)
 	output, err := runChainKind(t, nodes.InformationExtractorNodeType, map[string]any{
 		"text": map[string]any{"mode": "expression", "value": "{{ $json.note }}"},
 		"attributes": map[string]any{"values": []any{
-			map[string]any{"name": "fullName", "type": "string"},
-			map[string]any{"name": "ageYears", "type": "number", "description": "Age in whole years."},
+			map[string]any{"name": "fullName", "type": "string", "required": true},
+			map[string]any{"name": "ageYears", "type": "number", "description": "Age in whole years.", "required": true},
+			map[string]any{"name": "refund", "type": "boolean", "description": "Whether a refund is asked for."},
 		}},
 	}, run.provider.URL, workflow.Item{JSON: map[string]any{"note": "Budi Santoso is 34 years old."}})
 	if err != nil {
@@ -162,6 +166,9 @@ func TestInformationExtractorStatesTheSchemaAndParsesTheAnswer(t *testing.T) {
 	if !isObject || parsed["fullName"] != "Budi Santoso" || parsed["ageYears"] != float64(34) {
 		t.Fatalf("output = %#v, want the extracted object under output", output[0][0].JSON)
 	}
+	if refund, present := parsed["refund"]; !present || refund != nil {
+		t.Fatalf("refund = %#v, want null for an attribute the text does not state", parsed["refund"])
+	}
 	messages := promptContents(t, (*run.bodies)[0])
 	if len(messages) != 2 || messages[0]["role"] != "system" {
 		t.Fatalf("messages = %#v, want the system turn then the prompt", messages)
@@ -170,6 +177,9 @@ func TestInformationExtractorStatesTheSchemaAndParsesTheAnswer(t *testing.T) {
 	if !strings.Contains(prompt, "fullName") || !strings.Contains(prompt, "ageYears") ||
 		!strings.Contains(prompt, "JSON Schema") || !strings.Contains(prompt, "Budi Santoso is 34") {
 		t.Fatalf("prompt = %q, want the text and the schema stated to the model", prompt)
+	}
+	if !strings.Contains(prompt, `"type":["boolean","null"]`) || !strings.Contains(prompt, `"type":"number"`) {
+		t.Errorf("prompt = %q, want refund nullable and the required ageYears a plain number", prompt)
 	}
 }
 
@@ -243,6 +253,9 @@ func TestInformationExtractorValidationNamesTheRow(t *testing.T) {
 		}}},
 		"unknown type": {"text": "hi", "attributes": map[string]any{"values": []any{
 			map[string]any{"name": "a", "type": "vibe"},
+		}}},
+		"required as text": {"text": "hi", "attributes": map[string]any{"values": []any{
+			map[string]any{"name": "a", "required": "yes"},
 		}}},
 	} {
 		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
@@ -631,4 +644,74 @@ func TestTextClassifierRoutesToTheOtherBranch(t *testing.T) {
 			t.Errorf("%s: Validate() = %v, want it refused naming %s", name, err, test.needle)
 		}
 	}
+}
+
+// TestTextClassifierDiscardsATextThatFitsNoCategory is n8n's default, Discard
+// Item: a text that fits none of the categories leaves on no output, where
+// holding the model to the categories would send off-topic text down a real
+// branch. Closest keeps that old choice for an author who wants it. Beside
+// TestTextClassifierRoutesToTheOtherBranch, whose runs answer other.
+func TestTextClassifierDiscardsATextThatFitsNoCategory(t *testing.T) {
+	t.Parallel()
+
+	for name, fallback := range map[string]any{"by default": nil, "set to discard": "discard"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			parameters := classifierParameters(nil)
+			if fallback != nil {
+				parameters["options"] = map[string]any{"fallback": fallback}
+			}
+			run := startChainRun(t, `{"classification":"none"}`)
+			output, err := runChainKind(t, nodes.TextClassifierNodeType, parameters, run.provider.URL,
+				workflow.Item{JSON: map[string]any{"ticket": "Who was the first president of the United States?"}})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if len(output) != 3 || len(output[0])+len(output[1])+len(output[2]) != 0 {
+				t.Fatalf("output = %#v, want three empty outputs", output)
+			}
+			prompt := promptContents(t, (*run.bodies)[0])[1]["content"].(string)
+			if !strings.Contains(prompt, "- none: ") {
+				t.Errorf("prompt = %q, want none offered to the model", prompt)
+			}
+		})
+	}
+
+	t.Run("a category already named none", func(t *testing.T) {
+		t.Parallel()
+		parameters := classifierParameters(map[string]any{"categories": map[string]any{"values": []any{
+			map[string]any{"category": "none"}, map[string]any{"category": "some"},
+		}}})
+		run := startChainRun(t, `{"classification":"none"}`)
+		output, err := runChainKind(t, nodes.TextClassifierNodeType, parameters, run.provider.URL,
+			workflow.Item{JSON: map[string]any{"ticket": "x"}})
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		if len(output[0]) != 1 {
+			t.Fatalf("output = %#v, want the item on the category named none", output)
+		}
+		prompt := promptContents(t, (*run.bodies)[0])[1]["content"].(string)
+		if !strings.Contains(prompt, "- none_of_these: ") {
+			t.Errorf("prompt = %q, want the no-match choice renamed past the category", prompt)
+		}
+	})
+
+	t.Run("closest", func(t *testing.T) {
+		t.Parallel()
+		run := startChainRun(t, `{"classification":"question"}`)
+		output, err := runChainKind(t, nodes.TextClassifierNodeType,
+			classifierParameters(map[string]any{"options": map[string]any{"fallback": "closest"}}), run.provider.URL,
+			workflow.Item{JSON: map[string]any{"ticket": "Nice weather"}})
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		if len(output) != 3 || len(output[1]) != 1 {
+			t.Fatalf("output = %#v, want the item on the closest category", output)
+		}
+		prompt := promptContents(t, (*run.bodies)[0])[1]["content"].(string)
+		if strings.Contains(prompt, "- none") {
+			t.Errorf("prompt = %q, want no way out offered", prompt)
+		}
+	})
 }

@@ -10047,9 +10047,8 @@ func fixedCollectionUnder(value any, from, to string, row func(map[string]any) m
 }
 
 // informationExtractorToKilas renames the attribute rows' list and keeps the
-// shape the target node reads. Two things genuinely differ and are named:
-// n8n's per-attribute `required` flag (every attribute is required here) and
-// the `date` type (the model answers a string).
+// shape the target node reads, the per-attribute `required` flag with it. The
+// `date` type genuinely differs and is named: the model answers a string.
 func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	converted := map[string]any{}
@@ -10077,7 +10076,7 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
 		// An issue is about one attribute's own setting: one about the whole
 		// list would stand for an expression lost anywhere in it.
-		index, firstOptional, optional := -1, "", make([]string, 0)
+		index := -1
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
 			index++
 			field := fmt.Sprintf("attributes.attributes[%d]", index)
@@ -10098,23 +10097,13 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 				})
 			}
 			// n8n leaves a switch that is off out of the file, so an attribute
-			// that says nothing is an optional one.
+			// that says nothing is an optional one, as it is here. One that is
+			// optional answers null rather than leaving the key out.
 			if copied["required"] != true {
-				if len(optional) == 0 {
-					firstOptional = field + ".required"
-				}
-				optional = append(optional, name)
+				delete(copied, "required")
 			}
-			delete(copied, "required")
 			return copied
 		})
-		if len(optional) > 0 {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: firstOptional,
-				Reason: fmt.Sprintf("n8n let the model leave out %s; every attribute is required in this server's output schema, "+
-					"so the model is asked for each of them", quotedList(optional)),
-			})
-		}
 	}
 	if options, present := node.Parameters["options"]; present {
 		converted["options"] = fromN8NValue(options)
@@ -10136,17 +10125,7 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters["text"] = toN8NValue(value)
 	}
 	if attributes, present := node.Parameters["attributes"]; present {
-		renamed := fixedCollectionToN8N(attributes, "values", "attributes")
-		held, _ := renamed.(map[string]any)
-		rows, _ := held["attributes"].([]any)
-		for index, entry := range rows {
-			// Every attribute is required here, and one n8n is not told about
-			// is optional there. The row is still the workflow's own.
-			if row, isRow := entry.(map[string]any); isRow {
-				rows[index] = withSetting(row, "required", true, true)
-			}
-		}
-		parameters["attributes"] = renamed
+		parameters["attributes"] = fixedCollectionToN8N(attributes, "values", "attributes")
 	}
 	if options, present := node.Parameters["options"]; present {
 		parameters["options"] = toN8NValue(options)
@@ -10231,10 +10210,24 @@ func textClassifierToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if categories, present := node.Parameters["categories"]; present {
 		parameters["categories"] = fixedCollectionToN8N(categories, "values", "categories")
 	}
+	var lossy []Lossy
 	if options, present := node.Parameters["options"]; present {
-		parameters["options"] = toN8NValue(options)
+		exported := toN8NValue(options)
+		// n8n's classifier has no "pick the closest category": its default,
+		// Discard Item, is the nearest, and the report says so.
+		if collection, isCollection := exported.(map[string]any); isCollection && collection["fallback"] == nodes.ClassifierFallbackClosest {
+			collection = maps.Clone(collection)
+			delete(collection, "fallback")
+			exported = collection
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "options.fallback",
+				Reason: "this classifier picks the closest category for a text that fits none; n8n has no such choice, " +
+					"so it discards that item instead",
+			})
+		}
+		parameters["options"] = exported
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // refuseMultiClassClassification refuses the one classifier shape with no
