@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
 )
@@ -65,8 +66,8 @@ func (store *GORMExecutionStore) DeleteFinished(
 		return fmt.Errorf("%w: execution %s is %s", ErrExecutionActive, executionID, current.Status)
 	}
 
-	if _, err := store.readAhead(ctx, []string{executionID}); err != nil {
-		return err
+	if _, err := readAhead(store.db.WithContext(ctx), executionData, []string{executionID}); err != nil {
+		return fmt.Errorf("read the execution to delete: %w", err)
 	}
 	if discard != nil {
 		if err := discard(tenant.ID, executionID); err != nil {
@@ -77,7 +78,7 @@ func (store *GORMExecutionStore) DeleteFinished(
 	if err != nil {
 		return err
 	}
-	if removed == 0 {
+	if removed.Executions == 0 {
 		// Another request, or the retention sweep, removed it first.
 		return fmt.Errorf("%w: execution", ErrNotFound)
 	}
@@ -86,7 +87,7 @@ func (store *GORMExecutionStore) DeleteFinished(
 
 // deleteExecutionRows removes the executions among ids that still satisfy
 // guard, with every row that belongs to them, in one transaction, and reports
-// how many executions went and how long it held the database, which leaves out
+// what went and how long it held the database, which leaves out
 // the time it waited for its turn. It is the one place an execution's rows are
 // deleted outside a whole-tenant purge: the retention sweep and a caller's
 // delete both end here.
@@ -96,16 +97,19 @@ func (store *GORMExecutionStore) DeleteFinished(
 // twice: once to choose the executions whose rows are removed, so a run the
 // guard protects keeps its trace, and once on the delete itself, which is what
 // makes that statement, read on its own, unable to remove a protected row.
-func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []string, guard func(*gorm.DB) *gorm.DB) (int, time.Duration, error) {
+func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []string, guard func(*gorm.DB) *gorm.DB) (TenantPurgeResult, time.Duration, error) {
+	var removed TenantPurgeResult
 	if len(ids) == 0 {
-		return 0, 0, nil
+		return removed, 0, nil
 	}
-	var removed int64
 	var began time.Time
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		began = time.Now()
+		// Locked in one order, and before what belongs to them, as all others take them. SQLite
+		// has no such lock, and one that writes.
 		var doomed []string
-		if err := guard(tx.Model(&executionModel{}).Where("id IN ?", ids)).Pluck("id", &doomed).Error; err != nil {
+		if err := guard(tx.Model(&executionModel{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", ids)).
+			Order("id").Pluck("id", &doomed).Error; err != nil {
 			return fmt.Errorf("read the executions to delete: %w", err)
 		}
 		if len(doomed) == 0 {
@@ -116,32 +120,45 @@ func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []
 		// a trace, or a wait it once resumed from, fails the whole statement
 		// rather than cascading. A finished run keeps its consumed waits, so
 		// the second delete is the ordinary case for any run that paused.
-		if err := tx.Where("execution_id IN ?", doomed).Delete(&executionNodeRunModel{}).Error; err != nil {
-			return fmt.Errorf("delete execution node runs: %w", err)
+		rows, err := deleteOf(tx, doomed, &executionNodeRunModel{}, "node runs")
+		if err != nil {
+			return err
 		}
-		if err := tx.Where("execution_id IN ?", doomed).Delete(&executionWaitModel{}).Error; err != nil {
-			return fmt.Errorf("delete execution waits: %w", err)
+		waits, err := deleteOf(tx, doomed, &executionWaitModel{}, "waits")
+		if err != nil {
+			return err
 		}
 		// A plan goes with its execution, and the unsaved draft it may hold
 		// with it. No foreign key ties the two, so the order is free; it is
 		// limited to the executions chosen above, so a run the guard protects
 		// keeps its plan.
-		if err := tx.Where("execution_id IN ?", doomed).Delete(&executionPlanModel{}).Error; err != nil {
-			return fmt.Errorf("delete execution plans: %w", err)
+		plans, err := deleteOf(tx, doomed, &executionPlanModel{}, "plans")
+		if err != nil {
+			return err
 		}
 		// The custom data the workflow saved about each run, likewise.
-		if err := deleteExecutionCustomData(tx, doomed); err != nil {
+		customData, err := deleteOf(tx, doomed, &executionCustomDataModel{}, "custom data")
+		if err != nil {
 			return err
 		}
 		result := guard(tx.Where("id IN ?", doomed)).Delete(&executionModel{})
 		if result.Error != nil {
 			return fmt.Errorf("delete executions: %w", result.Error)
 		}
-		removed = result.RowsAffected
+		removed = TenantPurgeResult{Executions: int(result.RowsAffected), NodeRuns: rows, Waits: waits, Plans: plans, CustomData: customData}
 		return nil
 	})
 	if err != nil {
-		return 0, 0, err
+		return TenantPurgeResult{}, 0, err
 	}
-	return int(removed), time.Since(began), nil
+	return removed, time.Since(began), nil
+}
+
+// deleteOf deletes the rows of one table that belong to these executions.
+func deleteOf(tx *gorm.DB, executionIDs []string, model any, what string) (int, error) {
+	result := tx.Where("execution_id IN ?", executionIDs).Delete(model)
+	if result.Error != nil {
+		return 0, fmt.Errorf("delete execution %s: %w", what, result.Error)
+	}
+	return int(result.RowsAffected), nil
 }
