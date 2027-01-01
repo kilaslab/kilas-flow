@@ -319,7 +319,8 @@ func TestARunThatStartsAgainGetsItsOwnItemsBack(t *testing.T) {
 				if record.Status == execution.StatusSucceeded {
 					break
 				}
-				if record.Status != execution.StatusWaiting || turn > 5 {
+				// A wait that is over by the time it is stored puts the run back in the queue.
+				if record.Status != execution.StatusWaiting && record.Status != execution.StatusQueued || turn > 5 {
 					t.Fatalf("%s, %s: the run is %s: %s", name, logic.name, record.Status, record.Error)
 				}
 				time.Sleep(5 * time.Millisecond)
