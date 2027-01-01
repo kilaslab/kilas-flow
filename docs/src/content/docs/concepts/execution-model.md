@@ -120,7 +120,7 @@ node's `settings`:
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
 | On error | `onError` | What to do when the last attempt failed, below. |
 | Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
-| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0. See [below](#when-a-step-finds-nothing). |
+| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0: what they do when they [find nothing](#when-a-step-finds-nothing), or how their script [reads dates](/guides/code-javascript/#differences-from-n8n). |
 
 | On error | What happens |
 | --- | --- |

@@ -155,7 +155,7 @@ func TestASelectWithoutARowPutsOutNoItem(t *testing.T) {
 }
 
 // The repository can't name the constants of this package.
-func TestTheStepsThatKeepTheirEmptyItemAreRegistered(t *testing.T) {
+func TestTheStepsThatKeepTheirOldResultsAreRegistered(t *testing.T) {
 	registry := node.NewRegistry()
 	if err := nodes.RegisterAll(registry); err != nil {
 		t.Fatal(err)
@@ -163,7 +163,8 @@ func TestTheStepsThatKeepTheirEmptyItemAreRegistered(t *testing.T) {
 	marked := map[string]bool{}
 	for _, definition := range registry.List() {
 		document := workflow.Document{Nodes: []workflow.Node{{Type: definition.Type,
-			Parameters: map[string]any{"operation": map[string]any{"mode": "expression", "value": "{{ $json.do }}"}}}}}
+			Parameters: map[string]any{"operation": map[string]any{"mode": "expression", "value": "{{ $json.do }}"},
+				"jsCode": "return new Date($json.at)", "code": "return new Date(a.json.at) - new Date(b.json.at)"}}}}
 		workflow.KeepOldResults(&document)
 		shows := false
 		for _, setting := range definition.SharedSettings {
@@ -176,11 +177,11 @@ func TestTheStepsThatKeepTheirEmptyItemAreRegistered(t *testing.T) {
 		// Version 1 of the SQL steps has no Select, and its query never put one out.
 		firstSQL := definition.Version == workflow.V(1) && (definition.Type == nodes.PostgresNodeType || definition.Type == nodes.MySQLNodeType)
 		if keeps != shows && !firstSQL {
-			t.Errorf("%s %v: keeps its empty item = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
+			t.Errorf("%s %v: keeps its old results = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
 		}
 	}
-	if len(marked) != 5 {
-		t.Errorf("%v keep their empty item, want the 5 steps that changed", marked)
+	if len(marked) != 8 {
+		t.Errorf("%v keep their old results, want the 8 steps that changed", marked)
 	}
 }
 

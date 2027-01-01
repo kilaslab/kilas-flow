@@ -42,7 +42,7 @@ func (runner *Runner) Prepare(task Task) (Job, Host, error) {
 	}
 	job := Job{
 		Source: task.Source, Mode: task.Mode.orDefault(), Limits: limits, Input: input, Roots: task.Roots,
-		ContinueOnItemError: task.ContinueOnItemError, Count: len(task.Items),
+		ContinueOnItemError: task.ContinueOnItemError, LooseDates: task.LooseDates, Count: len(task.Items),
 		Origins: make([]*workflow.PairedItem, len(task.Items)), Files: map[string]workflow.BinaryRef{},
 		ledger: newLedger(),
 	}
@@ -111,6 +111,7 @@ func (runner *Runner) Execute(ctx context.Context, job Job, answers Host) (execu
 	if runner.afterRun != nil {
 		defer runner.afterRun(v)
 	}
+	v.rt.SetLooseDates(job.LooseDates)
 	v.onInterrupt = runner.onInterrupt
 	defer func() { executed.HelperCalls = v.helperCalls }()
 	defer heapWatchdog.enter(runner.heapCeiling, v.interrupt)()

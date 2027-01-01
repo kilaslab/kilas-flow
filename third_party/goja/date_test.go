@@ -340,7 +340,7 @@ func TestDateParseLikeNode(t *testing.T) {
 		"2 Jan 2026 10:30GMT": "2026-01-02T10:30:00Z",
 	} {
 		got := ""
-		if at, ok := dateParse(text); ok {
+		if at, ok := New().dateParse(text); ok {
 			got = at.UTC().Format(time.RFC3339Nano)
 		}
 		if got != want {
@@ -655,4 +655,16 @@ testCasesNegative.forEach(function (s) {
 });
 `
 	testScriptWithTestLib(SCRIPT, _undefined, t)
+}
+
+func TestLooseDatesAreReadAsBefore(t *testing.T) {
+	vm := New()
+	vm.SetLooseDates(true)
+	got, err := vm.RunString(`[Date.parse("2024-03-05"), new Date("0812-3456-7890").getFullYear(), isNaN(new Date("nothing"))].join()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "1709596800000,7890,true"; got.String() != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
 }

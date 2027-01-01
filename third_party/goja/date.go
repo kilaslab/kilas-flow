@@ -25,8 +25,20 @@ type dateObject struct {
 	msec int64
 }
 
-func dateParse(date string) (t time.Time, ok bool) {
-	d, ok := parseDate(date)
+// parseLooseDate is how a date was read before parseDate.
+func parseLooseDate(text string) (date, bool) {
+	if d, ok := parseDateISOString(text); ok {
+		return d, true
+	}
+	return parseDateOtherString(text)
+}
+
+func (r *Runtime) dateParse(date string) (t time.Time, ok bool) {
+	parse := parseDate
+	if r.looseDates {
+		parse = parseLooseDate
+	}
+	d, ok := parse(date)
 	if !ok {
 		return
 	}

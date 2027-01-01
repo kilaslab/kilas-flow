@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 )
 
@@ -20,6 +21,23 @@ var changedNodes = map[string]bool{
 	"kilasflow.googleDrive": true,
 	"kilasflow.postgres":    true,
 	"kilasflow.mysql":       true,
+}
+
+// scripts are the node types that run JavaScript, with the parameter that holds it.
+// What a Date makes of a text that is none changed.
+var scripts = map[string]string{
+	"kilasflow.jsCode":   "jsCode",
+	"kilasflow.codeTool": "jsCode",
+	"kilasflow.sort":     "code",
+}
+
+var namesDate = regexp.MustCompile(`\bDate\b`)
+
+func changed(node Node) bool {
+	if source, _ := node.Parameters[scripts[node.Type]].(string); source != "" {
+		return namesDate.MatchString(source)
+	}
+	return changedNodes[node.Type]
 }
 
 // KeepOldResults marks the nodes of a document from before their results
@@ -54,7 +72,7 @@ func SayNewResults(document *Document) {
 func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || !changedNodes[node.Type] {
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || !changed(node) {
 			continue
 		}
 		value, set := choose(node)

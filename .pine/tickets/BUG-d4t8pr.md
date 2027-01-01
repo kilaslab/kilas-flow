@@ -17,8 +17,10 @@ updated: "2027-01-01T16:30:00Z"
 - [x] `TestDateParseLikeNode`: dates and non-dates as Node.js 22 reads them
 - [x] Compared with Node.js on 340,000 made-up texts, twice. What still differs on purpose: a comma before the milliseconds, the names of Europe's zones and "GMT" right behind the time, which were read before
 - [x] No text that was read as the right date is read otherwise
+- [x] A step that was saved before reads dates as it did: `TestASavedScriptReadsDatesAsBefore`
 
 `getHours()` and the like stay on the server's clock, as in n8n and as the docs say: code that accounts for it would give other results.
 
 # Related Files
-third_party/goja/date_parser.go
+third_party/goja/date_parser_node.go
+internal/workflow/old_results.go
