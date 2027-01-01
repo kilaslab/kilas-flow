@@ -152,12 +152,40 @@ func (model *OpenAICompatible) Complete(ctx context.Context, request ModelReques
 		}
 		return ModelResponse{}, fmt.Errorf("model request failed: the provider ended the answer with finish reason error")
 	}
+	message := payload.Choices[0].Message.toMessage()
+	if err := emptyAnswerError(payload.Choices[0].FinishReason, message); err != nil {
+		return ModelResponse{}, err
+	}
 	return ModelResponse{
-		Message:      payload.Choices[0].Message.toMessage(),
+		Message:      message,
 		Usage:        payload.Usage.toUsage(),
 		FinishReason: payload.Choices[0].FinishReason,
 	}, nil
 }
+
+// emptyAnswerError is why a turn holds nothing, when its finish reason says so.
+//
+// A reasoning model's thinking counts against the token limit, so a small limit
+// can be spent before the first word. Returned as an answer, that reached the
+// next step as an empty text on a run that had succeeded. An answer cut short is
+// still returned: its text is usable, and its finish reason says that it is
+// partial.
+func emptyAnswerError(finishReason string, message Message) error {
+	if len(message.ToolCalls) > 0 || strings.TrimSpace(message.Content) != "" {
+		return nil
+	}
+	switch finishReason {
+	case "length":
+		return errNoRoomToAnswer
+	case "content_filter":
+		return fmt.Errorf("%w: the provider's content filter stopped the answer", ErrDeclined)
+	}
+	return nil
+}
+
+// errNoRoomToAnswer is a token limit that was spent before the answer began.
+var errNoRoomToAnswer = errors.New("the model reached its token limit before it began to answer, thinking included " +
+	"(raise the model node's Maximum number of tokens option)")
 
 // Stream emits incremental content and returns the completed turn.
 func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest, onChunk func(string)) (ModelResponse, error) {
@@ -236,7 +264,11 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 			reasoning.WriteString(text)
 			assembled.Message.ReasoningField = wireReasoningContent
 		}
-		if text := string(choice.Delta.Content); text != "" {
+		text := string(choice.Delta.Content)
+		if text == "" {
+			text = choice.Delta.Refusal
+		}
+		if text != "" {
 			content.WriteString(text)
 			if onChunk != nil {
 				onChunk(text)
@@ -267,6 +299,9 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	assembled.Message.Reasoning = reasoning.String()
 	assembled.Message = withoutLeakedReasoning(assembled.Message)
 	assembled.Message.ToolCalls = toolCalls.complete()
+	if err := emptyAnswerError(assembled.FinishReason, assembled.Message); err != nil {
+		return ModelResponse{}, err
+	}
 	return assembled, nil
 }
 
@@ -690,6 +725,9 @@ type wireMessage struct {
 	// replayed turn carries it back under the name it came in.
 	Reasoning        string `json:"reasoning,omitempty"`
 	ReasoningContent string `json:"reasoning_content,omitempty"`
+	// Refusal is what OpenAI answers instead of the content when the model will
+	// not do what it was asked. It is only ever read.
+	Refusal string `json:"refusal,omitempty"`
 	// Images never carry their own JSON: MarshalJSON folds them into the
 	// content parts, and a decoded response has none.
 	Images []string `json:"-"`
@@ -805,6 +843,9 @@ func (wire wireMessage) toMessage() Message {
 	message := Message{
 		Role: Role(wire.Role), Content: string(wire.Content),
 		Name: wire.Name, ToolCallID: wire.ToolCallID,
+	}
+	if message.Content == "" {
+		message.Content = wire.Refusal
 	}
 	if wire.Reasoning != "" {
 		message.Reasoning, message.ReasoningField = wire.Reasoning, wireReasoning
@@ -1043,6 +1084,7 @@ type chatCompletionChunk struct {
 			Content          wireText        `json:"content"`
 			Reasoning        string          `json:"reasoning"`
 			ReasoningContent string          `json:"reasoning_content"`
+			Refusal          string          `json:"refusal"`
 			ToolCalls        []toolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`

@@ -154,8 +154,7 @@ func anthropicStopError(stopReason string, details *anthropicStopDetails, messag
 		// think: a limit spent entirely on thinking leaves no answer at all,
 		// which is not a short answer but a missing one.
 		if strings.TrimSpace(message.Content) == "" {
-			return fmt.Errorf("the model reached its token limit before it began to answer, thinking included " +
-				"(raise the model node's Maximum number of tokens option)")
+			return errNoRoomToAnswer
 		}
 	}
 	return nil
