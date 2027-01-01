@@ -4,35 +4,31 @@ on:
     branches: ['lab/popular-nodes']
 permissions:
   contents: read
+concurrency:
+  group: lab-popular
+  cancel-in-progress: false
 jobs:
-  prepare:
-    name: Generated files, lint, web tests
+  run:
+    name: Templates on both engines ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['0/1']
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: ./.github/actions/js-toolchain
-      - run: cd web && pnpm install --frozen-lockfile && cd ../sdk && pnpm install --frozen-lockfile
-      - if: always()
-        run: make generate-api generate-types; git status --short; echo DIFF-BEGIN; git diff -- web/src sdk/src | gzip -9 | base64 -w 160; echo DIFF-END
-      - if: always()
-        run: make generate-node-catalogue-check generate-api-reference-check generate-docs-facts-check generate-embed-permits-check generate-skills-index-check generate-sdk-reference-check
-      - if: always()
-        run: make lint
-      - if: always()
-        run: scripts/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 && make lint-go
-  coverage:
-    name: Template coverage
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - run: scripts/template-corpus-sync.sh --lenient
-      - run: make templates-baseline || true
-      - run: git diff --stat; echo DIFF-BEGIN; git diff -- internal/interop/n8n/templates/COVERAGE.md internal/interop/n8n/templates/coverage.json | gzip -9 | base64 -w 160; echo DIFF-END
+      - run: |
+          scripts/template-corpus-sync.sh --lenient | tail -2 &
+          CGO_ENABLED=0 go build -o /tmp/kf ./cmd/kilasflow &
+          docker pull -q docker.n8n.io/n8nio/n8n:2.33.7@sha256:3989d9b8ebb77b4ee8f604519eb73e44f4384bfaa689526e0104eed79a237d30 &
+          wait
+      - working-directory: lab
+        run: |
+          mkdir -p /tmp/w && sudo -E env PATH="$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 FC_BIN=/tmp/kf FC_WORK=/tmp/w FC_PORT=23900 FC_PG= PART=${{ matrix.part }} MAX=25 MINUTES=50 ONLY="" \
+            N8N_IMAGE=docker.n8n.io/n8nio/n8n:2.33.7@sha256:3989d9b8ebb77b4ee8f604519eb73e44f4384bfaa689526e0104eed79a237d30 python3 main.py ../internal/interop/n8n/templates/fixtures
+      - if: failure()
+        run: docker logs n8n 2>&1 | tail -40
