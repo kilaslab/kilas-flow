@@ -505,7 +505,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.crypto", kilasType: CryptoNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: cryptoToKilas, toN8N: cryptoToN8N,
-		refuseKilas: refuseUnsupportedCryptoAlgorithm,
+		refuseKilas: refuseUnsupportedCrypto,
 	},
 	{
 		n8nType: "n8n-nodes-base.xml", kilasType: XMLNodeType, kilasVersion: workflow.V(1),

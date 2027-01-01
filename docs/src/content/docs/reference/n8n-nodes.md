@@ -335,7 +335,9 @@ placeholder, and the reason names it.
 ### Crypto
 
 Signing works with RSA or elliptic-curve PEM keys over SHA1, SHA256, SHA384 or SHA512.
-Another algorithm makes the node a placeholder.
+Another algorithm makes the node a placeholder, and so does a hash or HMAC of a file: the
+node here reads text. The secret or private key that n8n keeps in a credential (version 2)
+goes on the node.
 
 ### Compression
 

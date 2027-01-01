@@ -143,6 +143,32 @@ func TestCryptoCarriesAnExpressionValueAsAnExpressionAndBack(t *testing.T) {
 	}
 }
 
+// What the node would not do as written says so: it hashed an empty text in
+// place of a file, and signed with an empty secret.
+func TestCryptoSaysWhatItCannotDoAsWritten(t *testing.T) {
+	t.Parallel()
+
+	for parameters, field := range map[string]string{
+		`{"binaryData":true}`: "",
+		`{"action":"hash","binaryData":true,"binaryPropertyName":"invoice"}`: "",
+		`{"action":"hmac","secret":"k","binaryData":"={{ $json.ofFile }}"}`:  "",
+		`{"action":"hmac","value":"x"}`:                                      "secret",
+		`{"action":"sign","value":"x","algorithm":"RSA-SHA256"}`:             "privateKey",
+		`{"action":"hmac","value":"x","secret":"={{ $json.key }}"}`:          "none",
+		`{"action":"hash","value":"x","binaryData":false}`:                   "none",
+		`{"action":"generate","encodingType":"uuid","binaryData":true}`:      "none",
+	} {
+		imported, result := importNode(t, "n8n-nodes-base.crypto", 2, parameters)
+		blocking := blockingFor(result, "Legacy")
+		if refused := imported.Type == n8n.UnsupportedNodeType; refused != (field == "") {
+			t.Errorf("%s: imported as %s", parameters, imported.Type)
+		}
+		if field == "none" && len(blocking) != 0 || field != "none" && (len(blocking) != 1 || blocking[0].Field != field) {
+			t.Errorf("%s: blocking = %+v, want one on %q", parameters, blocking, field)
+		}
+	}
+}
+
 func TestCryptoRefusesASigningAlgorithmItDoesNotImplement(t *testing.T) {
 	t.Parallel()
 
