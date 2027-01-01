@@ -114,7 +114,9 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		hostStore = store
 	}
 	endpointsAPI := handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).
-		WithAddress(deps.EndpointAddress).WithHosts(hostStore)
+		WithAddress(deps.EndpointAddress).WithHosts(hostStore, handlers.HostPolicy{
+		Off: !deps.Config.Endpoints.WorkspaceHosts, Home: deps.HomeTenant, DNS: deps.HostDNS,
+	})
 	endpointsAPI.Register(v1)
 	// The workspace's own reference page: HTML, so it is a plain route rather
 	// than an operation, behind the same sign-in and scopes as the document.

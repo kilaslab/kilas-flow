@@ -127,6 +127,11 @@ type Deps struct {
 	// sent to it goes to Endpoints whatever its path, and the addresses the
 	// API gives name it. The zero value names no host.
 	EndpointAddress endpointaddr.Address
+	// HomeTenant is the server's own workspace, which sets an API host without
+	// the DNS record every other workspace proves one with.
+	HomeTenant string
+	// HostDNS looks those records up. Nil is the machine's resolver.
+	HostDNS endpointaddr.Resolver
 	// EmbedIssuer mints and verifies iframe sessions. A nil issuer disables
 	// embedding rather than defaulting it open.
 	EmbedIssuer *embed.Issuer

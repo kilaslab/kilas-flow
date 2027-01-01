@@ -16,10 +16,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
 // Prefix is where every workspace's API is served on the instance itself.
@@ -149,8 +152,8 @@ var ErrHostInvalid = errors.New("not a host name")
 
 // CheckHost reads a host name as a workspace names it: without a scheme, port
 // or path, as in api.acme.com. It returns the name lower-cased with no trailing
-// dot. An IP address, localhost itself and a name with a single label are
-// refused: none is a name of the workspace's own.
+// dot. An IP address however it is written (127.1, 0x7f.1), localhost itself and
+// a name with a single label are refused: none is a name of the workspace's own.
 func CheckHost(raw string) (string, error) {
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
 	if host == "" || len(host) > 253 || net.ParseIP(host) != nil || host == "localhost" {
@@ -170,6 +173,11 @@ func CheckHost(raw string) (string, error) {
 			}
 		}
 	}
+	// What a browser reads as an address ends in a number, and no name does.
+	last := labels[len(labels)-1]
+	if _, err := strconv.ParseUint(strings.TrimPrefix(last, "0x"), 16, 64); last == "0x" || (err == nil && last[0] >= '0' && last[0] <= '9') {
+		return "", ErrHostInvalid
+	}
 	return host, nil
 }
 
@@ -185,9 +193,9 @@ func hostname(host string) string {
 	return strings.TrimSuffix(host, ".")
 }
 
-// HostStore reads every workspace's host, host to tenant.
+// HostStore reads every workspace's host.
 type HostStore interface {
-	EndpointHosts(ctx context.Context) (map[string]string, error)
+	EndpointHosts(ctx context.Context) ([]repository.EndpointHost, error)
 }
 
 // hostsAge is how old the hosts may be before they are read again: naming or
@@ -199,22 +207,52 @@ const hostsAge = time.Second
 // and so kept for a moment rather than read each time.
 type Hosts struct {
 	store HostStore
+	// home is the server's own workspace, which proves nothing.
+	home  string
 	cache *freshcache.Cache[map[string]string]
+	// known is what the last read that worked gave, for while none does.
+	known atomic.Pointer[map[string]string]
 }
 
 // NewHosts reads the hosts from store. changes, if set, is when this process
-// wrote them; nothing read before that is used.
-func NewHosts(store HostStore, changes *freshcache.Changes) *Hosts {
+// wrote them; nothing read before that is used. home is the server's own
+// workspace.
+func NewHosts(store HostStore, home string, changes *freshcache.Changes) *Hosts {
 	cache := freshcache.New[map[string]string](hostsAge, 1)
 	if changes != nil {
 		cache.Following(changes)
 	}
-	return &Hosts{store: store, cache: cache}
+	return &Hosts{store: store, home: home, cache: cache}
 }
 
 func (hosts *Hosts) all(ctx context.Context) (map[string]string, error) {
 	if hosts == nil || hosts.store == nil {
 		return nil, nil
 	}
-	return hosts.cache.Get(ctx, "", hosts.store.EndpointHosts)
+	served, err := hosts.cache.Get(ctx, "", hosts.read)
+	if err != nil {
+		// The database is away. A host doesn't move while it is, so the last
+		// answer stands, and calls that need no database go on.
+		if known := hosts.known.Load(); known != nil {
+			return *known, nil
+		}
+	}
+	return served, err
+}
+
+// read is the hosts that are served, host to tenant. One that a workspace took
+// before it had to prove it, and did not prove since, is not.
+func (hosts *Hosts) read(ctx context.Context) (map[string]string, error) {
+	held, err := hosts.store.EndpointHosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	served := make(map[string]string, len(held))
+	for _, host := range held {
+		if host.ProvenAt != nil || !NeedsProof(host.Host, host.TenantID, hosts.home) {
+			served[host.Host] = host.TenantID
+		}
+	}
+	hosts.known.Store(&served)
+	return served, nil
 }

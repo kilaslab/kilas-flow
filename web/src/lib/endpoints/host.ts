@@ -9,7 +9,8 @@ export type HostProblem = 'invalid' | 'own';
 export type HostCheck = { ok: true; host: string } | { ok: false; problem: HostProblem };
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const IPV4 = /^\d+(?:\.\d+){3}$/;
+/** What a browser reads as an address ends in a number, as in 127.1 and 0x7f.1; no name does. */
+const ADDRESS = /(?:^|\.)(?:0x[0-9a-f]*|\d[0-9a-f]*)$/;
 
 /**
  * `raw` is what was typed; `pageHost` is the host this page was opened at,
@@ -18,9 +19,27 @@ const IPV4 = /^\d+(?:\.\d+){3}$/;
 export function checkHost(raw: string, pageHost: string): HostCheck {
 	const host = raw.trim().toLowerCase().replace(/\.$/, '');
 	const labels = host.split('.');
-	if (host.length === 0 || host.length > 253 || host === 'localhost' || IPV4.test(host) || labels.length < 2 || !labels.every((label) => LABEL.test(label))) {
+	if (host.length === 0 || host.length > 253 || host === 'localhost' || ADDRESS.test(host) || labels.length < 2 || !labels.every((label) => LABEL.test(label))) {
 		return { ok: false, problem: 'invalid' };
 	}
 	if (host === pageHost.toLowerCase()) return { ok: false, problem: 'own' };
 	return { ok: true, host };
+}
+
+/** The DNS record that shows a domain is the workspace's own. */
+export interface HostProof {
+	type: string;
+	name: string;
+	value: string;
+}
+
+/**
+ * The record the server asks for when it refuses a domain that is not proven
+ * yet, or null for every other answer.
+ */
+export function proofAsked(errors: readonly { value?: unknown }[] | undefined): HostProof | null {
+	const value = errors?.[0]?.value;
+	if (typeof value !== 'object' || value === null) return null;
+	const { type, name, value: content } = value as Record<string, unknown>;
+	return typeof type === 'string' && typeof name === 'string' && typeof content === 'string' ? { type, name, value: content } : null;
 }

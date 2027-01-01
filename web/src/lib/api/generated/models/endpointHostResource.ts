@@ -5,6 +5,7 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { EndpointHostProofResource } from './endpointHostProofResource';
 
 export interface EndpointHostResource {
   /** A URL to the JSON Schema for this object. */
@@ -13,4 +14,6 @@ export interface EndpointHostResource {
   baseUrl: string;
   /** The workspace's own host, such as api.acme.com; empty when it has none */
   host: string;
+  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: the server's own workspace, and a name under .localhost */
+  proof?: EndpointHostProofResource;
 }

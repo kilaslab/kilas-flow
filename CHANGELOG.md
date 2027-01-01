@@ -42,7 +42,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - Each workspace can serve its API at a domain of its own, such as
   `https://api.acme.com/v1/products`: **Use your domain** on the API page,
   `kilasflow endpoint host set`, or `PUT /api/v1/endpoints/host`. The domain answers that
-  workspace's API only, and no other workspace can take it.
+  workspace's API only. A workspace proves that a domain is its own with a DNS record.
 - The API page shows the base URL, copies each route's URL, and opens the workspace's API
   reference, which no longer needs public docs to be on.
 - `make dev` regenerates the web API client when a Go change alters the API.
