@@ -743,7 +743,7 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 			}
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
-			defer Awaits(handler.runner, repository.TenantScope{ID: binding.TenantID}, record.ID, record.Status)()
+			defer Awaits(handler.runner, repository.TenantScope{ID: binding.TenantID}, record.WorkflowID, record.ID, record.Status)()
 			var step formStep
 			if continuesIntoFormPages(binding) {
 				since := handler.formFollow.submittedAt(record)
@@ -821,11 +821,7 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 	return handler.acceptRun(w, r, binding, acceptance{resume: resume, start: func(ctx context.Context) (execution.Record, error) {
-		record, err := handler.queueRun(ctx, binding, payload, files)
-		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errRouteChanged, err)
-		}
-		return record, err
+		return handler.queueRun(ctx, binding, payload, files)
 	}})
 }
 
@@ -1085,6 +1081,10 @@ func (handler *Handler) stillPending(w http.ResponseWriter, r *http.Request, bin
 
 // refuseUnqueued answers a request whose run could not be queued.
 func (handler *Handler) refuseUnqueued(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	if errors.Is(err, repository.ErrNotFound) {
+		// The workflow was switched off or replaced since its route was found.
+		err = fmt.Errorf("%w: %w", errRouteChanged, err)
+	}
 	// Logged rather than only answered: the caller gets a generic 500 on
 	// purpose, and without this the cause — a workflow that fails to compile, a
 	// version that was archived — is invisible to the operator.
@@ -2023,7 +2023,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	}
 	defer waited()
 	tenant := repository.TenantScope{ID: binding.TenantID}
-	defer Awaits(handler.runner, tenant, record.ID, record.Status)()
+	defer Awaits(handler.runner, tenant, record.WorkflowID, record.ID, record.Status)()
 	polls := pollBackoff{}
 	// due is whether the stored status is to be read. It stays set until a
 	// read succeeds: the event that announced the end of the run comes once.

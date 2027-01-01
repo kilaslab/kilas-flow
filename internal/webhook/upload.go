@@ -528,9 +528,6 @@ func (handler *Handler) queueUpload(w http.ResponseWriter, r, released *http.Req
 				return err
 			})
 		})
-		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errRouteChanged, err)
-		}
 		return record, err
 	}
 	return handler.acceptRun(w, r, binding, acceptance{

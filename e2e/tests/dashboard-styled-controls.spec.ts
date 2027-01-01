@@ -352,7 +352,7 @@ test('the data table grid\'s row form, filter and column dialog are styled selec
 	const columnDialog = page.getByRole('dialog');
 	await expect(columnDialog.locator('select')).toHaveCount(0);
 	await columnDialog.locator('#column-name').fill('parent');
-	await pickWithPointer(page, columnDialog.getByRole('combobox', { name: 'Type', exact: true }), 'reference');
+	await pickWithPointer(page, columnDialog.getByRole('combobox', { name: 'Type', exact: true }), 'Row of a table (reference)');
 	const references = columnDialog.getByRole('combobox', { name: 'Points into', exact: true });
 	await expect(references).toHaveAttribute('data-value', '');
 	await expect(references).toHaveText('Choose a data table');

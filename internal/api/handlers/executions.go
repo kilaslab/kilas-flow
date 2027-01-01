@@ -655,7 +655,7 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 	}
 
 	if gated {
-		defer webhook.Awaits(handler.controller, tenant, record.ID, record.Status)()
+		defer webhook.Awaits(handler.controller, tenant, record.WorkflowID, record.ID, record.Status)()
 	}
 
 	heartbeat := time.NewTicker(20 * time.Second)

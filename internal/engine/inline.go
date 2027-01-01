@@ -145,6 +145,12 @@ type inlineRun struct {
 	// notStored is why it has none, once something waited for one: the run is
 	// over then, whatever its nodes make of the error.
 	notStored error
+	// placeless is set while it is stored and has no place: it has not started yet.
+	placeless bool
+	// room is what was reserved for it in the line.
+	room int
+	// acted is set once it may have had an effect.
+	acted bool
 	// counted has the metrics told once that it started.
 	counted sync.Once
 }
@@ -161,8 +167,9 @@ func (run *inlineRun) count() {
 // the run has to be queued instead.
 //
 // accepted is for a caller that is answered as soon as the run is taken, and
-// does not ask again: the run is stored before this returns. It takes a place
-// that is free and does not wait for one, because the queue is as good to it.
+// does not ask again: the run is stored before this returns. With no place free it
+// waits for one after that, and goes to the queue if its turn is not near. With too
+// many that wait like that the caller waits for a moment before it is answered.
 func (service *Service) StartInline(ctx context.Context, binding repository.WebhookBinding, payload Payload, accepted bool) (*FastRun, error) {
 	inline := service.inline
 	if inline == nil {
@@ -193,17 +200,37 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if accepted {
 		line, wait = ctx, 0
 	}
-	if err := service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	var place *runPlace
+	err = service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait)
+	room := 0
+	if accepted && errors.Is(err, ErrFastBusy) && service.places.roomy() {
+		// One with more input goes to the queue, where that is not in memory.
+		if input := 2*len(record.Input) + int(runmemory.Unpacked(record.Input)); input <= answeredInput {
+			if room = service.places.reserve(binding.WorkflowID, input); room == 0 {
+				err = service.places.acquireBriefly(ctx, binding.TenantID, binding.WorkflowID, inline.options.Wait)
+			}
+		}
+	}
+	placeless := room > 0
+	switch {
+	case err == nil:
+		place = service.places.placeOf(binding.TenantID, binding.WorkflowID)
+		place.text = len(record.Input)
+	case placeless:
+	default:
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
 		}
 		return nil, err
 	}
-	place := service.places.placeOf(binding.TenantID, binding.WorkflowID)
-	place.text = len(record.Input)
 	release := func() {
-		place.free()
+		switch {
+		case place != nil:
+			place.free()
+		case placeless:
+			service.places.unreserve(room)
+		}
 		finish()
 	}
 	record.StartedAt = service.clock().UTC()
@@ -220,7 +247,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		release()
 		return nil, ErrNotInline
 	}
-	run := &inlineRun{service: service, record: record, accepted: accepted,
+	run := &inlineRun{service: service, record: record, accepted: accepted, placeless: placeless, room: room,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
 	runCtx = storesUntil(runCtx, nil)
@@ -240,11 +267,64 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		service.unwritten.add(run.FastRun, record.TenantID)
 	}
 	service.months.started(record.TenantID)
-	go run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, func() {
+	over := func() {
 		account.Close()
 		release()
-	})
+	}
+	work := func() { run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, over) }
+	if !placeless {
+		go work()
+		return run.FastRun, nil
+	}
+	go func() {
+		// The room in the line goes back with the wait for a place.
+		placeless = false
+		if place = run.awaitPlace(runCtx, cancellable, version); place == nil {
+			over()
+			return
+		}
+		work()
+	}()
 	return run.FastRun, nil
+}
+
+// awaitPlace is the place of a run that was stored without one. Where its turn does not
+// come soon, or the server stops, it goes to the queue and has none. One that is
+// cancelled meanwhile, which ends cancellable and not ctx, is over.
+func (run *inlineRun) awaitPlace(ctx, cancellable context.Context, version fastVersion) *runPlace {
+	service, record := run.service, run.current()
+	if service.places.acquireAnswered(cancellable, record.TenantID, record.WorkflowID, run.room, service.inline.options.Wait) == nil {
+		place := service.places.placeOf(record.TenantID, record.WorkflowID)
+		place.text = len(record.Input)
+		run.count()
+		return place
+	}
+	cancelled := func() {
+		run.cancel()
+		run.settle(ctx, version, Result{}, context.Canceled, nil)
+	}
+	if cancellable.Err() != nil && ctx.Err() == nil {
+		cancelled()
+		return nil
+	}
+	// Before it is queued: a worker here may have it at once.
+	run.letGo()
+	store, done := context.WithTimeout(context.WithoutCancel(ctx), inlineStoreTimeout)
+	defer done()
+	back, err := service.executions.PutBack(store, repository.TenantScope{ID: record.TenantID}, record)
+	if err == nil && !back {
+		// It was cancelled just now, or is another process's, which this leaves alone.
+		cancelled()
+		return nil
+	}
+	if err != nil {
+		// It is a worker's once its lease has run out.
+		service.log.Warn("a run that waited for a place could not be queued yet", "execution", run.ID, "error", err)
+	}
+	run.cancel()
+	run.parked = true
+	close(run.done)
+	return nil
 }
 
 // store gives the run its row and its lease, if it has none yet. It must
@@ -262,6 +342,7 @@ func (run *inlineRun) beforeEffects(ctx context.Context) error {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	err := run.storeLocked(ctx)
+	run.acted = run.acted || err == nil
 	if err != nil && ctx.Err() == nil && run.notStored == nil {
 		run.notStored = err
 		run.cancel()
@@ -283,7 +364,9 @@ func (run *inlineRun) storeLocked(ctx context.Context) error {
 	run.service.inline.unstored.Add(-1)
 	run.record, run.stored = record, true
 	run.service.unwritten.handedOver(run.FastRun)
-	run.count()
+	if !run.placeless {
+		run.count()
+	}
 	run.service.activeMu.Lock()
 	run.service.active[record.ID] = run.cancel
 	run.service.activeMu.Unlock()
@@ -553,10 +636,12 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 	finished.Settled = &status
 	finished.Record.StaticData = run.service.leftStaticData(outcome.record, result.StaticData)
 	var taken func()
-	if !outcome.reports && finished.Record.StaticData == nil {
+	if place != nil && !outcome.reports && finished.Record.StaticData == nil && (!run.accepted || !run.acted) {
 		// Nothing of the workflow runs any more, so the next run need not wait
 		// for the write, only for this one to have room in the backlog. Unless
-		// that run is to find what this one leaves.
+		// that run is to find what this one leaves, or this one sent or changed
+		// something: it does so again if the server dies before the write, and
+		// with their callers answered many more would wait for theirs.
 		taken = place.free
 	}
 	if !run.service.inline.recorder.addThen(ctx, finished, true, taken, run.letGo) || status == "" {
