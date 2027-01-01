@@ -110,6 +110,8 @@ func filledParameters(definition node.Definition, chosen map[string]any) map[str
 var leftToTheReport = map[string][]string{
 	"kilasflow.calculatorTool": {"expression"},
 	"kilasflow.chainLlm":       {"passthroughBinaryImages"},
+	"kilasflow.dateTime":       {"locale"},
+	"kilasflow.dateTimeTool":   {"locale"},
 	// Only where the node works out the format by itself, which n8n's asks for.
 	"kilasflow.extractFromFile":            {"destinationKey"},
 	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
