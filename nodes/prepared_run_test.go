@@ -84,23 +84,24 @@ func (bench preparedBench) compare(t *testing.T, document workflow.Document, fro
 		t.Fatalf("Compile() error = %v", err)
 	}
 	clock := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
-	request := func(input map[string]any) engine.Request {
+	request := func(tenant int, input map[string]any) engine.Request {
 		var own map[string]any
 		text, _ := json.Marshal(input)
 		_ = json.Unmarshal(text, &own)
 		return engine.Request{Input: workflow.Item{JSON: own}, TriggerNodeID: from, Now: func() time.Time { return clock },
-			Execution: engine.ExecutionContext{ID: "exec-same", TenantID: "acme", WorkflowID: "wf-same"}, Vars: map[string]any{"rate": 3.0}}
+			Execution: engine.ExecutionContext{ID: fmt.Sprintf("exec-%d", tenant), TenantID: fmt.Sprintf("tenant-%d", tenant), WorkflowID: "wf-same"}, Vars: map[string]any{"rate": float64(3 + tenant)}}
 	}
 	prepared, err := engine.Prepare(ir, from)
 	if err != nil {
 		t.Fatalf("Prepare() error = %v", err)
 	}
 	var all sync.WaitGroup
-	for _, input := range inputs {
-		want := told(bench.runner.Run(t.Context(), ir, request(input)))
+	// All at the same time, each with its own input, tenant and variables.
+	for tenant, input := range inputs {
+		want := told(bench.runner.Run(t.Context(), ir, request(tenant, input)))
 		for range 4 {
 			all.Go(func() {
-				if got := told(bench.runner.RunPrepared(context.Background(), prepared, request(input))); got != want {
+				if got := told(bench.runner.RunPrepared(context.Background(), prepared, request(tenant, input))); got != want {
 					at := 0
 					for at < min(len(got), len(want)) && got[at] == want[at] {
 						at++
@@ -174,7 +175,10 @@ func TestARunFromASharedPreparationIsTheSameRun(t *testing.T) {
 			with(deciding("none", "{{ $json.n }}", 1e9), map[string]any{"alwaysOutputData": true}), setting("empty", "came", text("{{ $itemIndex }}"))},
 			"start>split", "split>off", "off>first", "first>none", "none.true>empty"), []map[string]any{rows(3)}},
 		"scripts": {wired([]workflow.Node{trigger, split, script("sum", "console.log('rows', $input.all().length); return [{json: {sum: $input.all().reduce((sum, item) => sum + item.json.n, 0), first: $('start').first().json.n}}]")},
-			"start>split", "split>sum"), []map[string]any{rows(5)}},
+			"start>split", "split>sum"), []map[string]any{rows(5), rows(2), rows(9)}},
+		"a loop around a script": {wired([]workflow.Node{trigger, split, plainNode("loop", nodes.LoopNodeType, map[string]any{"batchSize": 2.0}), setting("each", "turn", text("{{ $runIndex * $vars.rate }}"), "who", text("{{ $execution.id }}")),
+			script("sum", "const items = $input.all(); items[0].json.extra = $('split').all().length; return items"), setting("done", "of", text("{{ $('sum').all().length }}"))},
+			"start>split", "split>loop", "loop.loop>each", "each>sum", "sum>loop", "loop.done>done"), []map[string]any{rows(1), rows(4), rows(7)}},
 		"large values": {wired([]workflow.Node{trigger, split, setting("copy", "long", text("{{ 'y'.repeat(2000) + $json.n }}"))}, "start>split", "split>copy"), []map[string]any{rows(1000)}},
 	} {
 		t.Run(name, func(t *testing.T) {
