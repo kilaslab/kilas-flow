@@ -520,6 +520,9 @@ func airtableTableRef(raw any) (string, error) {
 	if mode == "url" || strings.Contains(value, "://") {
 		return "", fmt.Errorf("the table link %q holds no table ID (tbl…)", airtableClip(value))
 	}
+	if safehttp.IsDotSegment(value) {
+		return "", fmt.Errorf("%q is not a table", value)
+	}
 	return value, nil
 }
 

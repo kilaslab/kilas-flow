@@ -567,6 +567,19 @@ func gmailSearch(raw any) string {
 	return q
 }
 
+var gmailSenderGroup = regexp.MustCompile(`^(\{[^(){}"]*\}|"[^"]*")$`)
+
+// gmailSender keeps the sender one part of the search. Gmail ends from: at the
+// first space, so "me OR in:anywhere", which a sender taken from a form may be,
+// would list the whole mailbox; inside parentheses it is all about the sender.
+// One quoted name and one {a b} group, which is Gmail's "either", hold already.
+func gmailSender(sender string) string {
+	if !strings.ContainsAny(sender, " \t\r\n(){}\"") || gmailSenderGroup.MatchString(sender) {
+		return sender
+	}
+	return "(" + strings.Join(strings.Fields(strings.NewReplacer("(", " ", ")", " ", "{", " ", "}", " ", `"`, " ").Replace(sender)), " ") + ")"
+}
+
 // gmailQuery is the search a list or a poll runs: Search, and every filter
 // that is a search term. A date without an offset is read in location.
 func gmailQuery(ir workflow.IRNode, location *time.Location) string {
@@ -579,18 +592,13 @@ func gmailQuery(ir workflow.IRNode, location *time.Location) string {
 		parts = append(parts, q)
 	}
 	if sender := strings.TrimSpace(textValue(filters["sender"], "")); sender != "" {
-		if strings.Contains(sender, " ") && !strings.ContainsAny(sender, `(){}":`) {
-			// Without the brackets only the first word is the sender, and the
-			// others may be anywhere in the mail.
-			sender = "(" + sender + ")"
-		}
-		parts = append(parts, "from:"+sender)
+		parts = append(parts, "from:"+gmailSender(sender))
 	}
 	// A label's ID goes on the request's labelIds; a name is a search term, and
 	// Gmail writes the spaces in one as dashes.
 	_, names := gmailFilterLabels(filters)
 	for _, name := range names {
-		parts = append(parts, "label:"+strings.ReplaceAll(name, " ", "-"))
+		parts = append(parts, "label:"+strings.Join(strings.Fields(name), "-"))
 	}
 	if read := strings.ToLower(strings.TrimSpace(textValue(filters["readStatus"], ""))); read == "unread" {
 		parts = append(parts, "is:unread")

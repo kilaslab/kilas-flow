@@ -454,7 +454,7 @@ func TestGmailLabelIDsStayIDsInText(t *testing.T) {
 func TestGmailSearchesForASenderOfSeveralWords(t *testing.T) {
 	for sender, want := range map[string]string{
 		"ada@example.com": "from:ada@example.com", "Ada Lovelace": "from:(Ada Lovelace)", "{ada bob}": "from:{ada bob}",
-		"ada has:attachment": "from:ada has:attachment",
+		"ada has:attachment": "from:(ada has:attachment)",
 	} {
 		fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{}`})
 		fake.run(t, map[string]any{"operation": "getAll", "filters": map[string]any{"sender": sender}}, workflow.Item{}, nil)
