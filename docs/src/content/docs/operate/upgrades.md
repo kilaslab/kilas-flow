@@ -325,8 +325,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
 - [ ] **Five more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
-  *Results as before 0.2.0* off in their **Settings**. Workflows that you create or replace over the API, or
-  import again, have new steps.
+  *Results as before 0.2.0* off in their **Settings**. Workflows that you create anew over the API, or
+  import, have new steps.
 
   | Step | Before | Now |
   | --- | --- | --- |
