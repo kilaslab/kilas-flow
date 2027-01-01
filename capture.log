@@ -6,8 +6,8 @@ cd e2e && pnpm test:showcase
 
 Running 47 tests using 2 workers
 
-[1/47] showcase/agent-team.spec.ts:29:2 › 72 an agent that gives work to another, light
-[2/47] showcase/agent-team.spec.ts:29:2 › 76 an agent that gives work to another, dark
+[1/47] showcase/agent-team.spec.ts:29:2 › 76 an agent that gives work to another, dark
+[2/47] showcase/agent-team.spec.ts:29:2 › 72 an agent that gives work to another, light
 [3/47] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
 [4/47] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
 [5/47] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
