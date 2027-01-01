@@ -180,7 +180,8 @@ The editor marks an unclosed `{{`, text that is not a JavaScript expression, an 
 unknown node name. `kilasflow workflow validate` (`POST /workflows/validate`) reports expressions that
 do not parse, unknown functions, unknown node names, and names that never have a value, such as
 `{{ $foo.x }}`, `{{ foo }}` or `{{ $jmespath($json, 'a') }}`. A name like that in a part only some items
-reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid.
+reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid. So is `{{ $json.a }}`
+saved as plain text, without the expression mark: it is never evaluated.
 
 Neither stops you from saving, activating or running. A mistake fails the node when a run reaches it:
 

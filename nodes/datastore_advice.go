@@ -233,6 +233,10 @@ var bracedExpression = func() *regexp.Regexp {
 	return regexp.MustCompile(`\{\{[^{}]*(?:` + strings.Join(roots, "|") + `)[^{}]*\}\}`)
 }()
 
+// HoldsExpression reports a text with an expression typed into it. Without the
+// expression mark no step evaluates it.
+func HoldsExpression(text string) bool { return bracedExpression.MatchString(text) }
+
 func datastoreBraced(value any) bool {
 	text, ok := value.(string)
 	return ok && bracedExpression.MatchString(text)
