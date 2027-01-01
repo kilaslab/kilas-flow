@@ -377,7 +377,7 @@ func TestCancelWaitingRecordsTheSuspendedNodeAsCancelled(t *testing.T) {
 	if _, err := store.FindActiveWait(ctx, tenant, record.ID); !errors.Is(err, repository.ErrNotFound) {
 		t.Errorf("FindActiveWait() after cancel = %v, want ErrNotFound", err)
 	}
-	if _, _, err := store.ResumeWait(ctx, "", repository.HashWaitToken(token), json.RawMessage(`{}`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitCancelled) || !errors.Is(err, repository.ErrWaitConsumed) {
+	if _, _, err := store.ResumeWait(ctx, "", repository.HashWaitToken(token), json.RawMessage(`{}`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) || !errors.Is(err, repository.ErrWaitCancelled) {
 		t.Errorf("ResumeWait() after cancel = %v, want ErrWaitCancelled", err)
 	}
 	expired, err := store.ListExpiredWaits(ctx, time.Now().UTC().Add(2*time.Hour), repository.Wait{}, 0)

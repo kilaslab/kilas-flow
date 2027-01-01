@@ -1,6 +1,7 @@
 package conditions
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -81,6 +82,9 @@ type Options struct {
 	// SecondsAreMillis reads every number as milliseconds, as up to version 0.1.0, where
 	// Unix seconds were a date in January 1970. Set by whoever evaluates the filter.
 	SecondsAreMillis bool `json:"-"`
+	// Context is set as Zone is: once it is over, a condition that takes long stops. Nil
+	// lets each run to its end.
+	Context context.Context `json:"-"`
 }
 
 // Filter is an ordered list of conditions and how to join them.
@@ -201,7 +205,7 @@ func matchString(condition Condition, options Options) (bool, error) {
 		// so it is taken from the original value and the insensitivity is
 		// expressed as a flag instead.
 		pattern, _ := asString(condition.RightValue, options, "right")
-		matched, err := matchRegex(pattern, left, options.CaseSensitive)
+		matched, err := matchRegex(options.Context, pattern, left, options.CaseSensitive)
 		if err != nil {
 			return false, err
 		}
@@ -211,13 +215,24 @@ func matchString(condition Condition, options Options) (bool, error) {
 	}
 }
 
-// lastPattern spares the items of a node, which mostly bring the same pattern,
-// from compiling it again.
-var lastPattern atomic.Pointer[compiledPattern]
+// lastPatterns spares the items of a node, which mostly bring the same few patterns, from
+// compiling them again. nextPattern is the place that the next new one takes.
+var (
+	lastPatterns [4]atomic.Pointer[expression.Pattern]
+	nextPattern  atomic.Uint32
+)
 
-type compiledPattern struct {
-	source   string
-	compiled *regexp.Regexp
+func compiledPattern(source string) (expression.Pattern, error) {
+	for index := range lastPatterns {
+		if last := lastPatterns[index].Load(); last != nil && last.Text() == source {
+			return *last, nil
+		}
+	}
+	pattern, err := expression.ParsePattern(source)
+	if err == nil {
+		lastPatterns[nextPattern.Add(1)%uint32(len(lastPatterns))].Store(&pattern)
+	}
+	return pattern, err
 }
 
 // matchRegex compiles and applies a pattern.
@@ -229,7 +244,7 @@ type compiledPattern struct {
 //
 // A `/pattern/flags` literal is accepted because that is how n8n's own filter
 // writes one, and a workflow carrying one has to keep working.
-func matchRegex(pattern, input string, caseSensitive bool) (bool, error) {
+func matchRegex(ctx context.Context, pattern, input string, caseSensitive bool) (bool, error) {
 	source, flags := parseRegexLiteral(pattern)
 	if !caseSensitive && !strings.Contains(flags, "i") {
 		flags += "i"
@@ -237,16 +252,11 @@ func matchRegex(pattern, input string, caseSensitive bool) (bool, error) {
 	if flags != "" {
 		source = "(?" + flags + ")" + source
 	}
-	last := lastPattern.Load()
-	if last == nil || last.source != source {
-		compiled, err := expression.CompilePattern(source)
-		if err != nil {
-			return false, fmt.Errorf("condition pattern %q is not a valid regular expression: %w", clip(pattern), err)
-		}
-		last = &compiledPattern{source, compiled}
-		lastPattern.Store(last)
+	compiled, err := compiledPattern(source)
+	if err != nil {
+		return false, fmt.Errorf("condition pattern %q is not a valid regular expression: %w", clip(pattern), err)
 	}
-	return last.compiled.MatchString(input), nil
+	return compiled.Match(ctx, input)
 }
 
 // clip keeps a long pattern from filling the message.

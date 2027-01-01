@@ -18,6 +18,9 @@ type runMemory struct {
 	account *runmemory.Account
 	data    runmemory.Data
 	kept    int64
+	// rows is how many runs of nodes it holds, and before how many it came with
+	// from a checkpoint.
+	rows, before int64
 	// counted is set once keep was asked about the output that the node ends
 	// with. Then the run also said what its row takes to be saved.
 	counted bool
@@ -182,12 +185,36 @@ func (memory *runMemory) hold(output workflow.NodeOutput) {
 	memory.account.Hold(fresh)
 }
 
+// runRowBytes is what a run keeps of one run of a node besides its items: its row, the
+// lists of its input and output, and its place in the run's records. Where steps
+// branch and meet again, a few dozen of them make millions of runs.
+const runRowBytes = 1536
+
+// waitedRowBytes is what it keeps of one from before a wait: the lists of its output.
+// The row itself was saved with the checkpoint.
+const waitedRowBytes = 640
+
+// rowsSize is what a run is counted for its rows, in steps: an ordinary run has a
+// few dozen, which is nothing, and no row of a longer one has to wait for the count
+// of all runs.
+func rowsSize(before, rows int64) int64 {
+	const together = 256
+	counted := max(0, (before+rows)/together-3) * together
+	waited := min(counted, before)
+	return waited*waitedRowBytes + (counted-waited)*runRowBytes
+}
+
 // row is asked before a node's row is handed over to be saved. One nobody asked
 // about is a failure's, which holds the node's input. Where there is no room to
 // save that, the row goes without it: it is the output of the nodes before.
 func (memory *runMemory) row(run *NodeRun) {
 	if memory == nil {
 		return
+	}
+	memory.rows++
+	if size := rowsSize(memory.before, memory.rows) - rowsSize(memory.before, memory.rows-1); size > 0 {
+		memory.kept += size
+		memory.account.Hold(size)
 	}
 	counted := memory.counted
 	memory.counted = false
@@ -219,8 +246,10 @@ func (memory *runMemory) resumed(checkpoint Checkpoint) {
 		for _, output := range runs {
 			fresh, _ := memory.data.Add(output)
 			memory.kept += fresh
+			memory.before++
 		}
 	}
+	memory.kept += rowsSize(memory.before, 0)
 	if partial := checkpoint.Partial; partial != nil {
 		fresh, _ := memory.data.Add(partial.Output)
 		memory.kept += fresh

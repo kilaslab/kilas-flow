@@ -132,10 +132,10 @@ func TestResumeRefusalsAreDistinctAndStable(t *testing.T) {
 		{"unknown info", repository.Wait{}, repository.ErrWaitNotFound, http.MethodGet, http.StatusNotFound, "wait.not_found"},
 		{"unknown resume", repository.Wait{}, repository.ErrWaitNotFound, http.MethodPost, http.StatusNotFound, "wait.not_found"},
 		{"answered info", repository.Wait{ConsumedAt: &now, ExpiresAt: now.Add(time.Hour)}, nil, http.MethodGet, http.StatusConflict, "wait.answered"},
+		{"cancelled info", repository.Wait{ConsumedAt: &now, Outcome: repository.WaitOutcomeCancelled, ExpiresAt: past}, nil, http.MethodGet, http.StatusConflict, "wait.cancelled"},
+		{"cancelled resume", repository.Wait{Mode: engine.WaitModeApproval}, nil, http.MethodPost, http.StatusConflict, "wait.cancelled"},
 		{"over at its limit info", repository.Wait{ConsumedAt: &now, ExpiresAt: past}, nil, http.MethodGet, http.StatusGone, "wait.expired"},
 		{"expired info", repository.Wait{ExpiresAt: past}, nil, http.MethodGet, http.StatusGone, "wait.expired"},
-		{"cancelled info", repository.Wait{ConsumedAt: &now, Outcome: repository.WaitOutcomeCancelled, ExpiresAt: now.Add(time.Hour)}, nil, http.MethodGet, http.StatusConflict, "wait.cancelled"},
-		{"cancelled resume", repository.Wait{Mode: engine.WaitModeApproval}, nil, http.MethodPost, http.StatusConflict, "wait.cancelled"},
 		{"answered resume", repository.Wait{Mode: engine.WaitModeApproval}, nil, http.MethodPost, http.StatusConflict, "wait.answered"},
 		{"expired resume", repository.Wait{Mode: engine.WaitModeApproval}, nil, http.MethodPost, http.StatusGone, "wait.expired"},
 	}
@@ -144,10 +144,10 @@ func TestResumeRefusalsAreDistinctAndStable(t *testing.T) {
 			stub := &stubResumeService{info: tc.info, infoErr: tc.infoErr}
 			if tc.method == http.MethodPost {
 				switch tc.wantCode {
-				case "wait.answered":
-					stub.resumeErr = repository.ErrWaitConsumed
 				case "wait.cancelled":
 					stub.resumeErr = repository.ErrWaitCancelled
+				case "wait.answered":
+					stub.resumeErr = repository.ErrWaitConsumed
 				case "wait.expired":
 					stub.resumeErr = repository.ErrWaitExpired
 				}

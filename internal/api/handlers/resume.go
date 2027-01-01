@@ -298,7 +298,7 @@ func refuseWaitAnsweredElsewhere(writer http.ResponseWriter, wait repository.Wai
 }
 
 // writeResumeRefusal maps the durable-wait refusal vocabulary onto distinct
-// HTTP statuses: unknown (404), answered or cancelled (409), expired (410),
+// HTTP statuses: unknown (404), already-answered or cancelled (409), expired (410),
 // embed-denied (403) and an output that cannot become items (400). Anything
 // else is a server fault, never a refusal.
 func writeResumeRefusal(writer http.ResponseWriter, err error) {

@@ -219,7 +219,7 @@ func (backend *modelBackend) resolveSelector(ctx context.Context, nodeName strin
 	}
 	parameters := map[string]any{selectorRulesKey: descriptor[selectorRulesKey]}
 	return resolvedModel{choose: func(scope expression.Context) (resolvedModel, error) {
-		chosen, err := chooseModel(parameters, descriptor, len(models), scope)
+		chosen, err := chooseModel(ctx, parameters, descriptor, len(models), scope)
 		if err != nil {
 			return resolvedModel{}, fmt.Errorf("node %q: %w", selector, err)
 		}
@@ -228,7 +228,7 @@ func (backend *modelBackend) resolveSelector(ctx context.Context, nodeName strin
 }
 
 // chooseModel is the input named by the first rule the item matches.
-func chooseModel(parameters, settings map[string]any, count int, scope expression.Context) (int, error) {
+func chooseModel(ctx context.Context, parameters, settings map[string]any, count int, scope expression.Context) (int, error) {
 	rules, err := selectorRules(parameters)
 	if err != nil {
 		return 0, err
@@ -247,7 +247,7 @@ func chooseModel(parameters, settings map[string]any, count int, scope expressio
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}
-		matched, err := filterPasses(filter, &scope, settings)
+		matched, err := filterPasses(ctx, filter, &scope, settings)
 		if err != nil {
 			return 0, fmt.Errorf("rule %d: %w", index+1, err)
 		}
