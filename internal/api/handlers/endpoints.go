@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"net"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -47,7 +48,21 @@ type Endpoints struct {
 	tenants  TenantResolver
 	address  endpointaddr.Address
 	// hosts keeps the workspace's own host. Nil answers 503 to setting one.
-	hosts repository.EndpointHostRepository
+	hosts      repository.EndpointHostRepository
+	hostPolicy HostPolicy
+	// dns is hostPolicy.DNS with a limit on look-ups side by side.
+	dns *endpointaddr.Limited
+}
+
+// HostPolicy is who may have a host of their own, and how they prove it.
+type HostPolicy struct {
+	// Off is the operator's endpoints.workspace_hosts: false.
+	Off bool
+	// Home is the server's own workspace. Exempt is the one that needs no DNS
+	// record: Home, or empty when that has to prove a host too.
+	Home, Exempt string
+	// DNS looks the records up.
+	DNS endpointaddr.Resolver
 }
 
 // WithAddress names the API host, or the workspace's own, in the addresses
@@ -58,8 +73,11 @@ func (handler *Endpoints) WithAddress(address endpointaddr.Address) *Endpoints {
 }
 
 // WithHosts lets the workspace set and clear a host of its own.
-func (handler *Endpoints) WithHosts(hosts repository.EndpointHostRepository) *Endpoints {
-	handler.hosts = hosts
+func (handler *Endpoints) WithHosts(hosts repository.EndpointHostRepository, policy HostPolicy) *Endpoints {
+	if policy.DNS == nil {
+		policy.DNS = net.DefaultResolver
+	}
+	handler.hosts, handler.hostPolicy, handler.dns = hosts, policy, endpointaddr.Limit(policy.DNS)
 	return handler
 }
 

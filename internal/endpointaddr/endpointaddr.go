@@ -16,10 +16,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
 // Prefix is where every workspace's API is served on the instance itself.
@@ -118,12 +121,24 @@ func (address Address) Host(ctx context.Context, tenantID string) (string, error
 // the instance's own among them. The port is not compared: a proxy in front
 // answers on its own.
 func (address Address) Tenant(r *http.Request) (string, bool, error) {
+	return address.tenantOf(r, func() (map[string]string, error) { return address.hosts.all(r.Context()) })
+}
+
+// Known reports whether a request was sent to a host that Tenant knows without
+// asking the database. It is for probes, which are answered whatever that does.
+func (address Address) Known(r *http.Request) bool {
+	_, known, _ := address.tenantOf(r, func() (map[string]string, error) { return address.hosts.last(), nil })
+	return known
+}
+
+func (address Address) tenantOf(r *http.Request, read func() (map[string]string, error)) (string, bool, error) {
 	name := hostname(strings.ToLower(r.Host))
 	if name == "" || name == address.instance {
 		return "", false, nil
 	}
-	if address.hosts != nil {
-		hosts, err := address.hosts.all(r.Context())
+	// A name no workspace can have, such as the address of a pod, needs no look.
+	if _, invalid := CheckHost(name); invalid == nil && address.hosts != nil {
+		hosts, err := read()
 		if err != nil {
 			return "", false, err
 		}
@@ -147,13 +162,17 @@ func (address Address) Reserved(host string) bool {
 // at.
 var ErrHostInvalid = errors.New("not a host name")
 
+// maxHost is how long a host may be for the name of its DNS record to fit in
+// the 253 characters a name has.
+const maxHost = 253 - len(proofLabel)
+
 // CheckHost reads a host name as a workspace names it: without a scheme, port
 // or path, as in api.acme.com. It returns the name lower-cased with no trailing
-// dot. An IP address, localhost itself and a name with a single label are
-// refused: none is a name of the workspace's own.
+// dot. An IP address however it is written (127.1, 0x7f.1), localhost itself and
+// a name with a single label are refused: none is a name of the workspace's own.
 func CheckHost(raw string) (string, error) {
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
-	if host == "" || len(host) > 253 || net.ParseIP(host) != nil || host == "localhost" {
+	if host == "" || len(host) > maxHost || net.ParseIP(host) != nil || host == "localhost" {
 		return "", ErrHostInvalid
 	}
 	labels := strings.Split(host, ".")
@@ -170,6 +189,11 @@ func CheckHost(raw string) (string, error) {
 			}
 		}
 	}
+	// What a browser reads as an address ends in a number, and no name does.
+	last := labels[len(labels)-1]
+	if _, err := strconv.ParseUint(strings.TrimPrefix(last, "0x"), 16, 64); last == "0x" || (err == nil && last[0] >= '0' && last[0] <= '9') {
+		return "", ErrHostInvalid
+	}
 	return host, nil
 }
 
@@ -185,9 +209,9 @@ func hostname(host string) string {
 	return strings.TrimSuffix(host, ".")
 }
 
-// HostStore reads every workspace's host, host to tenant.
+// HostStore reads every workspace's host.
 type HostStore interface {
-	EndpointHosts(ctx context.Context) (map[string]string, error)
+	EndpointHosts(ctx context.Context) ([]repository.EndpointHost, error)
 }
 
 // hostsAge is how old the hosts may be before they are read again: naming or
@@ -195,26 +219,75 @@ type HostStore interface {
 // follows changes, and within twice this on every other.
 const hostsAge = time.Second
 
+// knownAfter is how long a request waits for the database before the last
+// answer it gave is used.
+const knownAfter = time.Second
+
 // Hosts is every workspace's host, read for every request that may name one
 // and so kept for a moment rather than read each time.
 type Hosts struct {
 	store HostStore
-	cache *freshcache.Cache[map[string]string]
+	// exempt is the workspace that proves nothing, if one does not.
+	exempt string
+	cache  *freshcache.Cache[map[string]string]
+	// known is what the last read that worked gave, for while none does.
+	known atomic.Pointer[map[string]string]
 }
 
 // NewHosts reads the hosts from store. changes, if set, is when this process
-// wrote them; nothing read before that is used.
-func NewHosts(store HostStore, changes *freshcache.Changes) *Hosts {
+// wrote them; nothing read before that is used. exempt is the workspace that needs
+// no proof, or empty.
+func NewHosts(store HostStore, exempt string, changes *freshcache.Changes) *Hosts {
 	cache := freshcache.New[map[string]string](hostsAge, 1)
 	if changes != nil {
 		cache.Following(changes)
 	}
-	return &Hosts{store: store, cache: cache}
+	return &Hosts{store: store, exempt: exempt, cache: cache}
+}
+
+// last is what the last read gave, nil before the first.
+func (hosts *Hosts) last() map[string]string {
+	if hosts == nil {
+		return nil
+	}
+	if known := hosts.known.Load(); known != nil {
+		return *known
+	}
+	return nil
 }
 
 func (hosts *Hosts) all(ctx context.Context) (map[string]string, error) {
 	if hosts == nil || hosts.store == nil {
 		return nil, nil
 	}
-	return hosts.cache.Get(ctx, "", hosts.store.EndpointHosts)
+	known := hosts.known.Load()
+	if known == nil {
+		return hosts.cache.Get(ctx, "", hosts.read)
+	}
+	// The database may be away, or not answer at all. A host doesn't move while
+	// it is, so the last answer stands, and calls that need no database go on.
+	ctx, cancel := context.WithTimeout(ctx, knownAfter)
+	defer cancel()
+	served, err := hosts.cache.Get(ctx, "", hosts.read)
+	if err != nil {
+		return *known, nil
+	}
+	return served, nil
+}
+
+// read is the hosts that are served, host to tenant. One that a workspace took
+// before it had to prove it, and did not prove since, is not.
+func (hosts *Hosts) read(ctx context.Context) (map[string]string, error) {
+	held, err := hosts.store.EndpointHosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	served := make(map[string]string, len(held))
+	for _, host := range held {
+		if host.ProvenAt != nil || !NeedsProof(host.Host, host.TenantID, hosts.exempt) {
+			served[host.Host] = host.TenantID
+		}
+	}
+	hosts.known.Store(&served)
+	return served, nil
 }

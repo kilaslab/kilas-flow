@@ -60,7 +60,7 @@ the writes that can be retried safely, which take an
 | Schedules | `listSchedules`, `createSchedule`, `updateSchedule`, `deleteSchedule`, `previewSchedule`, `listScheduleTimezones` |
 | Overview | `getOverview` |
 | Usage | `getUsage` |
-| Endpoints | `listEndpoints`, `getEndpointsOpenAPI`, `getEndpointStats`, `listEndpointRequests`, `setEndpointHost`, `deleteEndpointHost`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
+| Endpoints | `listEndpoints`, `getEndpointsOpenAPI`, `getEndpointStats`, `listEndpointRequests`, `getEndpointHost`, `setEndpointHost`, `deleteEndpointHost`, `listEndpointHosts`, `removeEndpointHost`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
 | Variables | `listVariables`, `createVariable`, `updateVariable`, `deleteVariable` |
 | Notifications | `listNotificationDeliveries` |
 | Host events | `publishEvent`, `listEventSubscriptions` |

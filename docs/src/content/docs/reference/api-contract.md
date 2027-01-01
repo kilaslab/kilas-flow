@@ -236,6 +236,7 @@ total. Deleting runs does not change it, so you can bill from it. The operator r
 | --- | --- | --- |
 | GET | `/endpoints` | `list-endpoints` |
 | GET | `/endpoints/openapi.json` | `get-endpoints-openapi` |
+| GET | `/endpoints/host` | `get-endpoint-host` |
 | PUT | `/endpoints/host` | `set-endpoint-host` |
 | DELETE | `/endpoints/host` | `delete-endpoint-host` |
 | GET | `/endpoint-keys` | `list-endpoint-keys` |

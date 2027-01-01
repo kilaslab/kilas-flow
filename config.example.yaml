@@ -359,6 +359,11 @@ endpoints:
   # server from starting.
   # Env: KILASFLOW_ENDPOINTS_PUBLIC_URL
   public_url: ''
+  # WorkspaceHosts lets each workspace serve its API at a domain of its own,
+  # which it proves with a DNS record. Turned off, none can be set, and those
+  # that were set answer no API.
+  # Env: KILASFLOW_ENDPOINTS_WORKSPACE_HOSTS
+  workspace_hosts: true
 
 metrics:
   # Enabled turns the endpoint on: a second listener serving the text
