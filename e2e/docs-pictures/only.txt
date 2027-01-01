@@ -1,1 +1,1 @@
-Google|vector store
+service account|vector store|tool trigger

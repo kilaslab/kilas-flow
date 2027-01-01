@@ -24,12 +24,12 @@ test('vector store', async ({ app, page }) => {
 	const fill = flow(
 		'Fill the handbook',
 		[
-			node('form', 'Upload document', 'formTrigger', 0, 240, { formTitle: 'Upload a document', path: 'handbook', formFields: { values: [{ fieldLabel: 'Document', fieldType: 'file', requiredField: true }] } }),
-			node('read', 'Extract From File', 'extractFromFile', 220, 240, { operation: 'pdf', binaryPropertyName: 'Document' }),
-			node('store', 'Vector Store', 'vectorStore', 480, 0, { mode: 'insert', collection: 'handbook' }),
-			embeddings(760, 240),
-			node('load', 'Default Data Loader', 'documentLoader', 460, 240),
-			node('split', 'Recursive Character Text Splitter', 'textSplitter', 490, 440)
+			node('form', 'Upload document', 'formTrigger', 0, 320, { formTitle: 'Upload a document', path: 'handbook', formFields: { values: [{ fieldLabel: 'Document', fieldType: 'file', requiredField: true }] } }),
+			node('read', 'Extract From File', 'extractFromFile', 220, 320, { operation: 'pdf', binaryPropertyName: 'Document' }),
+			node('store', 'Vector Store', 'vectorStore', 540, 0, { mode: 'insert' }),
+			embeddings(420, 160),
+			node('load', 'Default Data Loader', 'documentLoader', 600, 320),
+			node('split', 'Recursive Character Text Splitter', 'textSplitter', 630, 500)
 		],
 		[wire('form', 'read'), wire('read', 'load'), wire('embed', 'store', 'embedding', 'embedding', 'ai_embedding'), wire('load', 'store', 'document', 'document', 'ai_document'), wire('split', 'load', 'splitter', 'splitter', 'ai_textSplitter')]
 	);
@@ -39,7 +39,7 @@ test('vector store', async ({ app, page }) => {
 			node('chat', 'When chat message received', 'chatTrigger', 0, 0),
 			node('agent', 'AI Agent', 'agent', 320, 0),
 			node('model', 'OpenAI Chat Model', 'lmChatOpenAi', 220, 240),
-			node('store', 'Vector Store', 'vectorStore', 480, 240, { mode: 'retrieve-as-tool', toolName: 'search_handbook', toolDescription: 'Finds passages of the handbook', collection: 'handbook' }),
+			node('store', 'Vector Store', 'vectorStore', 480, 240, { mode: 'retrieve-as-tool', toolName: 'search_handbook', toolDescription: 'Finds passages of the handbook' }),
 			embeddings(540, 440)
 		],
 		[wire('chat', 'agent'), wire('model', 'agent', 'model', 'model', 'ai_languageModel'), wire('store', 'agent', 'tool', 'tools', 'ai_tool'), wire('embed', 'store', 'embedding', 'embedding', 'ai_embedding')]

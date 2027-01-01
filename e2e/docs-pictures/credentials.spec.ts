@@ -58,7 +58,6 @@ test('Google, connected', async ({ app, page }) => {
 const ACCOUNT = 'sheets@kopikilas-sample.iam.gserviceaccount.com';
 
 test('Google service account', async ({ app, page }) => {
-	const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
 	await page.setViewportSize({ width: 1040, height: 1000 });
 	await page.goto(`${APP}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).first().click();
@@ -69,8 +68,10 @@ test('Google service account', async ({ app, page }) => {
 	const email = dialog.getByLabel('Service account email');
 	const key = dialog.getByLabel('Private key');
 	await email.fill(ACCOUNT);
-	await key.fill(privateKey);
+	await key.fill(JSON.stringify({ type: 'service_account', project_id: 'kopikilas-sample', private_key: '…', client_email: ACCOUNT }, null, 2));
 	await shoot(page, 'credential-service-account', { of: dialog, pad: 0, marks: [email, key] });
+	// The server reads the key when it stores it, so this one is real, made here and never shown.
+	const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
 	const { id } = await app.credential('Google service account', 'googleApi', { email: ACCOUNT, privateKey });
 	await app.open(flow('Read the price list', [{ ...node('read', 'Google Sheets', 'googleSheets', 0, 0, { authentication: 'serviceAccount', resource: 'sheet', operation: 'read', documentId: { __rl: true, mode: 'id', value: '1kopikilas-prices-2027' }, sheetName: { __rl: true, mode: 'name', value: 'Prices' } }), credentials: { googleApi: id } }]));
 	await tile(page, 'read').click();
