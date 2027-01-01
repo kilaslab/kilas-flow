@@ -423,7 +423,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   while *Results as before 0.2.0* is on in their **Settings**. A trigger's *Only run when* reads seconds in both.
 - [ ] **A new Extract From File step gives a date in an XLSX workbook as text**: `2026-02-01`, or
   `2026-02-01T13:45:00` with a time. It was the serial number, `46054`. Steps saved before go on with that while
-  *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both.
+  *Results as before 0.2.0* is on in their **Settings**. *RAW data* gives the number in both. Of two columns
+  called `phone`, a new step calls the second `phone_1`. A saved one gives only the second, as `phone`.
 - [ ] **Extract From File and HTML read the file you name.** If an item has several files and none in
   that field, the step fails and lists them. It read one of the others.
 - [ ] **PostgreSQL and MySQL steps write columns that were added to the table later.** They left them out

@@ -14,7 +14,7 @@ updated: "2027-01-01T10:00:00Z"
 
 `new Date()` in a `DATE` column of PostgreSQL was the day in UTC, the day before until 07:00 in Jakarta. MySQL refused it, and MariaDB refused a text with an offset in a `DATETIME`. A MySQL column with a default, read-only in an old list of columns, was left out without a word.
 
-Extract From File gave a workbook's date as its serial number. A date condition read Unix seconds as January 1970. Months and weekdays were English only. A data table's date had no `.length`, `[0]`, `.at()` or `.concat()` in the run, and worked in the editor.
+Extract From File gave a workbook's date as its serial number, and only the later of two columns with one name. A date condition read Unix seconds as January 1970. Months and weekdays were English only. A data table's date had no `.length`, `[0]`, `.at()` or `.concat()` in the run, and worked in the editor.
 
 # Decision
 
@@ -26,7 +26,7 @@ Extract From File gave a workbook's date as its serial number. A date condition 
 
 # Acceptance Criteria
 - [x] `TestALiveDateColumnGetsTheWorkflowsDay`, `TestAWriteReachesTheColumnsThatItsTableGotLater` (PostgreSQL, MariaDB)
-- [x] `TestAFormatTellsADateFromANumber`, `TestExtractFromFileGivesTheDatesOfAWorkbook`
+- [x] `TestAFormatTellsADateFromANumber`, `TestExtractFromFileGivesTheDatesOfAWorkbook`, `TestExtractFromFileKeepsBothColumnsOfOneName`
 - [x] `TestALooseDateConditionReadsATimestamp`, `TestStepsThatCompareReadUnixSeconds`
 - [x] `TestTokensInIndonesianAreThoseOfLuxon`, `TestTheDateNodeWritesIndonesian`
 - [x] `TestAnItemsDateReadsLikeItsText`, `TestADateInAnObjectReadsLikeItsTextInTheNextStep`

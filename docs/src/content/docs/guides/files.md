@@ -62,7 +62,7 @@ with **Convert to File**:
 
 - **CSV, XLSX and ODS** give one item for each row. The first row names the fields, and
   every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
-  sheet is read. A date in a workbook is text such as `2026-02-01`, or `2026-02-01T13:45:00` with
+  sheet is read. A second column called `phone` is `phone_1`. A date in a workbook is text such as `2026-02-01`, or `2026-02-01T13:45:00` with
   a time. With *RAW data* it is its serial number, `46054`, and
   `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it a date. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
 - **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text

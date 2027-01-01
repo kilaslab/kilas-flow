@@ -101,7 +101,7 @@ func extractFromFileNode() node.Definition {
 				Description: "Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only.",
 			},
 		},
-		SharedSettings: settingsSince020("A date in an XLSX workbook comes as its serial number, such as 46054."),
+		SharedSettings: settingsSince020("A date in an XLSX workbook comes as its serial number, such as 46054. Of two columns with the same name only the later one comes out."),
 		ExecutorID:     ExtractFromFileExecutorID,
 		Validate:       validateExtractFromFile,
 	}
@@ -213,7 +213,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	err := memory.holding(func() (err error) {
 		output, err = extractItems(memory, ir, input, request, extraction{
 			operation: operation, propertyName: propertyName, destination: destination, replace: replace, raw: raw,
-			serials: workflow.KeepsOldResults(ir.Settings),
+			old: workflow.KeepsOldResults(ir.Settings),
 		})
 		return err
 	})
@@ -227,8 +227,9 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 type extraction struct {
 	operation, propertyName, destination string
 	replace, raw                         bool
-	// serials gives a workbook's dates as the numbers that they are in the file, as up to 0.1.0.
-	serials bool
+	// old reads as up to 0.1.0: a workbook's dates as the numbers that they are in the file,
+	// and of two columns with one name only the later.
+	old bool
 }
 
 func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, wanted extraction) ([]workflow.Item, error) {
@@ -409,11 +410,11 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 				return nil, err
 			}
 		}
-		return extractCSVRows(memory, payload, delimiter)
+		return extractCSVRows(memory, payload, delimiter, wanted.old)
 	case ExtractOperationXLSX:
-		return extractXLSXRows(memory, payload, wanted.raw, wanted.serials)
+		return extractXLSXRows(memory, payload, wanted.raw, wanted.old)
 	case ExtractOperationODS:
-		return extractODSRows(memory, payload, wanted.raw)
+		return extractODSRows(memory, payload, wanted.raw, wanted.old)
 	case ExtractOperationToBinary:
 		return map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(payload), "mimeType": mediaType}, nil
 	}
@@ -545,7 +546,7 @@ func readPDFText(memory *stepMemory, payload []byte, then func(letters int64) in
 // names as its fields. A ragged row pads with empty strings rather than
 // failing the whole file, because a trailing separator on the header line is
 // common in exported data. A zero delimiter reads commas.
-func extractCSVRows(memory *stepMemory, payload []byte, delimiter rune) (any, error) {
+func extractCSVRows(memory *stepMemory, payload []byte, delimiter rune, old bool) (any, error) {
 	source := &csvSource{memory: memory, from: bytes.NewReader(payload), delimiter: string(cmp.Or(delimiter, ','))}
 	reader := csv.NewReader(source)
 	reader.FieldsPerRecord = -1
@@ -575,7 +576,7 @@ func extractCSVRows(memory *stepMemory, payload []byte, delimiter rune) (any, er
 	if err := gatherRecords(memory, cells); err != nil {
 		return nil, err
 	}
-	return spreadsheetRecords(cells, false), nil
+	return spreadsheetRecords(cells, false, old), nil
 }
 
 // csvSource is a CSV file whose rows are read whole, which takes many times the length
@@ -606,10 +607,10 @@ func (source *csvSource) Read(into []byte) (int, error) {
 // needs. A cell is placed by its reference (A1, C2), since a workbook leaves
 // empty cells out of the file. By default a cell comes out as the text of the
 // value it stores, not as the sheet formats it (a percentage is its fraction),
-// and a date in ISO form, or as its serial number with serials on. With raw on,
+// and a date in ISO form, or as its serial number with old on. With raw on,
 // a number comes out as a number, a date as its serial number and a boolean as
 // true or false, which is what n8n's RAW Data option gives.
-func extractXLSXRows(memory *stepMemory, payload []byte, raw, serials bool) (any, error) {
+func extractXLSXRows(memory *stepMemory, payload []byte, raw, old bool) (any, error) {
 	archive, err := openZip(memory, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid XLSX workbook: %w", err)
@@ -619,7 +620,7 @@ func extractXLSXRows(memory *stepMemory, payload []byte, raw, serials bool) (any
 		return nil, err
 	}
 	var dates xlsxDates
-	if !raw && !serials {
+	if !raw && !old {
 		if dates, err = xlsxReadDates(memory, archive); err != nil {
 			return nil, err
 		}
@@ -750,7 +751,7 @@ func extractXLSXRows(memory *stepMemory, payload []byte, raw, serials bool) (any
 	if err := gatherRecords(memory, rows); err != nil {
 		return nil, err
 	}
-	return spreadsheetRecords(rows, raw), nil
+	return spreadsheetRecords(rows, raw, old), nil
 }
 
 // xlsxMaxCells caps the cells a sheet may spread over, empty ones included,
