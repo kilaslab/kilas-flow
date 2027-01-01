@@ -328,6 +328,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Polling triggers follow their Poll times.** Daily, weekly, monthly and custom ones polled
   every minute. Choose *Every minute* to keep that. *Every X* without a unit now means hours. A
   time that cannot run is refused at the next activation.
+- [ ] **A Schedule trigger set to every 2 weeks or more leaves the weeks between out.** It started
+  every week. It counts from the last week it ran in. If an IF step after it skips every other week,
+  take that step out.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
@@ -589,6 +592,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 
 On PostgreSQL nobody can write to a table while its index is built.

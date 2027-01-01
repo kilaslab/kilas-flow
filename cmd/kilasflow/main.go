@@ -723,6 +723,7 @@ func run(args []string) error {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
 	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
+	scheduleTriggers := scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
@@ -734,9 +735,7 @@ func run(args []string) error {
 		// it runs, so the alternative is publishing a workflow that fails
 		// halfway through, after its earlier nodes have already done their work.
 		WithSubworkflows(nodes.SubworkflowCalls).
-		WithSchedules(
-			scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone),
-			scheduler.Next).
+		WithSchedules(scheduleTriggers, scheduler.Next).
 		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
@@ -835,7 +834,7 @@ func run(args []string) error {
 	if err := loadoptions.RegisterDatastores(optionLoader, datastoreEngine); err != nil {
 		return fmt.Errorf("register the data table loaders: %w", err)
 	}
-	schedules := repository.NewScheduleStore(db.DB)
+	schedules := repository.NewScheduleStore(db.DB).WithTriggers(scheduleTriggers, scheduler.Next)
 	variables := repository.NewVariableStore(db.DB)
 	memory := containerMemory(os.DirFS("/sys/fs/cgroup"))
 	runmemory.Container(memory)
@@ -1401,7 +1400,7 @@ func run(args []string) error {
 		Usage:             repository.NewUsageStore(db.DB),
 		NotificationLog:   outbox,
 		Webhook:           webhookHandler,
-		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
+		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
 		OptionLoader: optionLoader,
