@@ -71,7 +71,7 @@ with **Convert to File**:
   to extract. A Word document gives its paragraphs, lists, tables (a tab between the cells) and
   footnotes, without headers, footers, comments and what a tracked change deleted. A
   checkbox is `☐`, or `☑` or `☒` when ticked, and a symbol it does not know is `□`. Save an old
-  `.doc` as `.docx` first.
+  `.doc` as `.docx` first, and so a file that another program made by embedding HTML.
 
 ## Make a file
 

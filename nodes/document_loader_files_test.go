@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -136,5 +137,45 @@ func TestADataLoaderReadsWordDocuments(t *testing.T) {
 	}
 	if _, err := load("a.docx", word, document, "epub"); err == nil || !strings.Contains(err.Error(), "File format must be") {
 		t.Errorf("an unknown format: %v", err)
+	}
+}
+
+// Some programs put a whole HTML file into a .docx, which only Word reads. A file with
+// nothing else is refused, and one with more text says what is missing.
+func TestAWordDocumentSaysThatAPartIsEmbedded(t *testing.T) {
+	t.Parallel()
+	const embedded = `</w:t></w:r></w:p><w:altChunk xmlns:r="urn:r" r:id="htmlChunk"/><w:p><w:r><w:t>`
+	store := binaryStore(t)
+	for name, execute := range map[string]func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error){
+		"Extract": nodes.ExecuteExtractFromFileForTest, "Loader": nodes.ExecuteDocumentLoaderForTest,
+	} {
+		run := func(text string) (string, []string, error) {
+			ref, err := store.Put("a.docx", "", bytes.NewReader(wordFile(t, text)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var warned []string
+			output, err := execute(t.Context(), workflow.IRNode{ID: "x", Name: name, Parameters: map[string]any{"operation": "docx", "source": "files"}},
+				workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": ref}}}},
+				engine.Request{Binaries: store, Events: func(event engine.NodeEvent) {
+					detail := engine.ConsoleDetail{}
+					if event.NodeID == "x" && event.Name == engine.ConsoleEventName && json.Unmarshal(event.Detail, &detail) == nil {
+						warned = append(warned, detail.Lines[0].Text)
+					}
+				}})
+			if err != nil {
+				return "", warned, err
+			}
+			return output[0][0].JSON["text"].(string), warned, nil
+		}
+		if text, _, err := run(embedded); err == nil || !strings.Contains(err.Error(), "open the file in Word, save it again") {
+			t.Errorf("%s: only embedded = %q, %v, want it refused", name, text, err)
+		}
+		if text, warned, err := run("Halo" + embedded); err != nil || text != "Halo" || len(warned) != 1 || !strings.Contains(warned[0], "save it again") {
+			t.Errorf("%s: partly embedded = %q, %q, %v, want its text and a warning", name, text, warned, err)
+		}
+		if text, warned, err := run("Halo"); err != nil || text != "Halo" || len(warned) != 0 {
+			t.Errorf("%s: nothing embedded = %q, %q, %v", name, text, warned, err)
+		}
 	}
 }

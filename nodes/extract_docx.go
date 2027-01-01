@@ -84,6 +84,12 @@ func readDOCXText(memory *stepMemory, payload []byte) (string, error) {
 		return "", err
 	}
 	text := &reader.out
+	if reader.embeds && text.Len() == 0 {
+		return "", fmt.Errorf("the file's text is in a part that the program that made it embedded (altChunk), and only Word can read that: open the file in Word, save it again, and use that copy")
+	}
+	if reader.embeds && memory.warn != nil {
+		memory.warn("A part of a Word document is not in its text: the program that made the file embedded it (altChunk). Open the file in Word, save it again, and use that copy.")
+	}
 	for _, kind := range []struct{ element, part string }{{"footnote", "word/footnotes.xml"}, {"endnote", "word/endnotes.xml"}} {
 		part, found := findZipFile(archive, kind.part)
 		if !found || !reader.cites(kind.element) {
@@ -128,6 +134,9 @@ type docxReader struct {
 	properties int // depth inside the properties of a paragraph
 	inText     bool
 
+	// embeds is set where a part of the text is a whole file of its own, mostly HTML, that
+	// Word takes in when it opens the document.
+	embeds bool
 	// box is the state of a checkbox control for as long as nothing in it shows it.
 	box string
 	// field is set inside of a checkbox of an old form, and ticked is its state.
@@ -269,6 +278,8 @@ func (reader *docxReader) start(element xml.StartElement) error {
 		return reader.write("\t")
 	case "br", "cr":
 		return reader.write("\n")
+	case "altChunk":
+		reader.embeds = true
 	case "sym":
 		return reader.write(docxSymbol(docxAttribute(element, "font"), docxAttribute(element, "char")))
 	case "checkBox":
