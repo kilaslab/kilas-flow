@@ -474,6 +474,13 @@ func eventTime(raw any, allDay bool, location *time.Location, zoneName string) (
 	return map[string]any{"dateTime": moment.Format(time.RFC3339), "timeZone": zoneName}, nil
 }
 
+// allDay reads All day. A model that books a whole day gives two days without a
+// time. Unless the author has set All day, that is an all-day event, where
+// midnight to midnight would be one of no length for a single day.
+func (run *calendarRun) allDay(fields map[string]any, start, end any) bool {
+	return boolParameter(fields["allday"], run.asTool() && isPlainDate(start) && isPlainDate(end))
+}
+
 // eventBody writes the event fields a collection holds into body, and returns
 // the query parameters they ask for: a conference needs conferenceDataVersion=1
 // on the call, and Send Updates and Max Attendees are query parameters.
@@ -648,7 +655,7 @@ func (run *calendarRun) create(calendarID string) ([]workflow.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	allDay := boolParameter(fields["allday"], false)
+	allDay := run.allDay(fields, run.ir.Parameters["start"], run.ir.Parameters["end"])
 	body := map[string]any{}
 	for _, edge := range []string{"start", "end"} {
 		value, err := eventTime(run.ir.Parameters[edge], allDay, location, zoneName)
@@ -926,7 +933,7 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 			return nil, err
 		}
 	}
-	allDay := boolParameter(fields["allday"], false)
+	allDay := run.allDay(fields, fields["start"], fields["end"])
 	body := map[string]any{}
 	for _, edge := range []string{"start", "end"} {
 		value, err := eventTime(fields[edge], allDay, location, zoneName)
