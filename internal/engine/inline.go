@@ -122,6 +122,7 @@ func (service *Service) EnableInline(options InlineOptions) error {
 	inline.recorder.refused = service.failRefused
 	service.inline, service.places = inline, newFastSlots(options.Concurrency)
 	service.places.maxOut = service.waitingRuns
+	service.places.longerLine(longestWait, service.lifecycle.drainBegun())
 	return nil
 }
 
@@ -186,11 +187,13 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !ok {
 		return nil, ErrStopping
 	}
-	wait := inline.options.Wait
+	// Where its turn is near, a request may wait for longer than it may take to be
+	// accepted: that is how long the database has.
+	line, wait := context.WithoutCancel(ctx), inline.options.Wait
 	if accepted {
-		wait = 0
+		line, wait = ctx, 0
 	}
-	if err := service.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	if err := service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
