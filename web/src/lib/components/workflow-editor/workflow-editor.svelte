@@ -207,6 +207,9 @@
 	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
 	import { createTriggerStatuses, syncTriggerStatuses, triggerNotes, triggerRefetchInterval, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
+	import { runKeeper } from '#lib/workflow-editor/run-kept.js';
+	import { canListen } from '#lib/workflow-editor/webhook-listen.js';
+	import { ApiError } from '#lib/api/http.js';
 	import { isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { toast } from 'svelte-sonner';
@@ -233,7 +236,7 @@
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowTriggers } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
-	import { cancelExecution, getExecution } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution, getExecutionDocument } from '#lib/api/generated/executions/executions.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
@@ -875,7 +878,8 @@
 	const showInspector = $derived(!narrow.current && inspecting && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
 	// The node whose pinned data is being edited, and what the editor opens on.
 	/** The webhook trigger Execute is waiting on a sample request for (FEAT-bfrkyk). */
-	let sampleEditor = $state<{ triggerID: string; name: string; initial: string | undefined; fields: FormSampleField[] | null } | null>(null);
+	type StepDestination = { destinationNodeId: string; destinationMode: 'inclusive' | 'exclusive' };
+	let sampleEditor = $state<{ triggerID: string; name: string; initial: string | undefined; fields: FormSampleField[] | null; destination?: StepDestination } | null>(null);
 	// Where the form being tried is served, asked only while its dialog is up.
 	const formRoutes = createListWorkflowWebhooks<WebhookRouteResource[]>(() => workflowId, () => ({
 		query: {
@@ -2809,11 +2813,7 @@
 		const { pins, skipped } = debugPins(draft.nodes ?? [], definitions, execution.nodeRuns, draft.pinData);
 		if (pins.size > 0) replaceDraft(setPinnedData(draft, pins));
 		clearRun();
-		runGraph = draft;
-		lastRun = execution;
-		drawRun(execution.nodeRuns, []);
-		aiLog.seed(execution.nodeRuns);
-		runLog.settle(execution);
+		showRun(execution, draft);
 		if (pins.size > 0) toast.success(m.editor_debug_loaded({ count: pins.size }));
 		else toast.message(m.editor_debug_nothing());
 		if (skipped.length > 0) {
@@ -2945,6 +2945,35 @@
 		runLog.clear();
 	}
 
+	/** Shows a finished run on the canvas, in the inspector and in the logs. `graph` is what it ran. */
+	function showRun(execution: ExecutionResource, graph: RunGraph) {
+		runGraph = graph;
+		lastRun = execution;
+		drawRun(execution.nodeRuns, []);
+		aiLog.seed(execution.nodeRuns);
+		runLog.settle(execution);
+	}
+
+	// The last run stays on the canvas over a reload of the tab, with its data
+	// for the steps after it.
+	const keptRun = untrack(() => runKeeper(workflowId, chatOwner));
+	async function restoreRun() {
+		const id = keptRun?.read();
+		if (!id) return;
+		const session = runSession;
+		try {
+			const [execution, ran] = await Promise.all([getExecution(id, SHOWN_RUN), getExecutionDocument(id)]);
+			// Somebody ran it again, or opened a run, in the meantime.
+			if (session !== runSession || lastRun || running || previewing) return;
+			if (execution.status !== 200 || ran.status !== 200 || execution.data.workflowId !== workflowId || !isFinished(execution.data.status)) return;
+			showRun(execution.data, ran.data.document);
+		} catch (error) {
+			// Deleted, or swept with the old runs. Any other failure leaves it for the next reload.
+			if (error instanceof ApiError && error.status === 404) keptRun?.forget();
+		}
+	}
+	$effect(() => untrack(() => void restoreRun()));
+
 	// An edit after a run leaves the badges of what it touched, and of
 	// everything downstream, describing a graph the canvas no longer shows
 	// (FEAT-p1k6ve). They stay, marked as from before the edit, rather than
@@ -3014,6 +3043,7 @@
 				// and is all there is when the host could not stream.
 				aiLog.seed(execution.nodeRuns);
 				runLog.settle(execution);
+				if (isFinished(execution.status)) keptRun?.write(execution.id);
 				if (aiLog.calls.size > 0) revealDock();
 			}
 			return execution;
@@ -3130,16 +3160,38 @@
 	 * the editor knows of no run, and that run's trigger may be gone or lead
 	 * elsewhere: then no trigger is named, and the server picks where to start. It
 	 * names no input either way, and gets that run's.
+	 *
+	 * A webhook trigger run by itself asks for the request, as Execute does, and
+	 * so does the first step run of a workflow that only a webhook starts: with
+	 * no run before it, the step would be given an empty one.
 	 */
 	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
 		if (!canRunStep) return;
+		const destination: StepDestination = { destinationNodeId: nodeID, destinationMode: mode };
+		const unfed = keptRun !== undefined && !lastRun && !keptRun.read();
+		const asked = isTriggerStep(nodeID) ? nodeID : undefined;
+		const trigger = asked || unfed ? sampleInputTrigger(displayed.nodes ?? [], definitions, asked, displayed.pinData) : undefined;
+		if (trigger && startLeadsTo(displayed, trigger.id, nodeID)) {
+			askForSample(trigger, destination);
+			return;
+		}
 		const started = lastRun?.triggerNodeId;
 		const triggerNodeId = started && startLeadsTo(displayed, started, nodeID) ? started : undefined;
 		try {
-			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
+			await trackedRun({ ...destination, ...(triggerNodeId ? { triggerNodeId } : {}) });
 		} catch {
 			// The host records runError; a step run must not become an unhandled rejection.
 		}
+	}
+
+	function isTriggerStep(nodeID: string): boolean {
+		return executableTriggerNodes(displayed.nodes ?? [], definitions).some((node) => node.id === nodeID);
+	}
+
+	function askForSample(trigger: WorkflowNode, destination?: StepDestination): void {
+		const fields = trigger.type === FORM_TRIGGER_TYPE ? formSampleFields(trigger) : null;
+		const stored = storedSampleInput(workflowId, trigger.name);
+		sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: stored ?? (fields ? undefined : defaultSampleInput()), fields, destination };
 	}
 
 	/**
@@ -3156,13 +3208,25 @@
 			// A step with a required field left empty refuses the run whatever the
 			// request is, so that is said first, not after the request is typed.
 			if (trigger && requiredIssues.length === 0) {
-				const fields = trigger.type === FORM_TRIGGER_TYPE ? formSampleFields(trigger) : null;
-				const stored = storedSampleInput(workflowId, trigger.name);
-				sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: stored ?? (fields ? undefined : defaultSampleInput()), fields };
+				askForSample(trigger);
 				return;
 			}
 		}
 		void run();
+	}
+
+	// The address of a workflow that is not active can take one request, kept as
+	// the sample. The server reads the saved trigger, so edits are saved first.
+	const sampleListen = $derived.by(() => {
+		const triggerID = sampleEditor?.triggerID;
+		if (!triggerID || !workflowId || active || (dirty && (locked || hideSave)) || !canListen(draft.nodes?.find((node) => node.id === triggerID))) return null;
+		return { workflowId, nodeId: triggerID, onPrepare: savedForListening };
+	});
+	async function savedForListening(): Promise<boolean> {
+		if (!dirty) return true;
+		await save();
+		await tick();
+		return !dirty;
 	}
 
 	async function runSample(text: string, input: Record<string, unknown>): Promise<void> {
@@ -3171,7 +3235,7 @@
 		sampleEditor = null;
 		storeSampleInput(workflowId, sample.name, text);
 		try {
-			await trackedRun({ triggerNodeId: sample.triggerID, input });
+			await trackedRun({ ...sample.destination, triggerNodeId: sample.triggerID, input });
 		} catch {
 			// The host records runError; Execute must not become an unhandled rejection.
 		}
@@ -3977,6 +4041,7 @@
 			name={sampleEditor.name}
 			initial={sampleEditor.initial}
 			form={sampleEditor.fields ? { fields: sampleEditor.fields, url: formURL, live: active } : null}
+			listen={sampleListen}
 			onRun={(text, input) => void runSample(text, input)}
 		/>
 	{/if}
