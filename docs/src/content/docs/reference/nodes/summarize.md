@@ -14,6 +14,6 @@ description: "Groups items and reduces each group to one row, like a pivot table
 
 | Field | What it takes |
 | --- | --- |
-| Fields to summarize<br />`fieldsToSummarize` | fixedCollection, required<br />Each one is a column of the summary. |
+| Fields to summarize<br />`fieldsToSummarize` | fixedCollection, required<br />Each one is a column of the summary. Sum, Average, Min and Max read a text that is plainly a number, such as 12500 in a CSV file, as that number. Sum and Average leave out any other text, and the run says so. |
 | Fields to split by<br />`fieldsToSplitBy` | string<br />Comma-separated field names to group on. Empty summarises everything into one row. |
 | Separator<br />`separator` | string<br />What stands between the values a Concatenate joins. A comma unless set. |

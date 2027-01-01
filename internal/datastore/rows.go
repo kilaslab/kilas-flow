@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -157,6 +158,10 @@ func CoerceValue(col ColumnDef, value any) (any, error) {
 func finiteNumber(column string, value float64) (any, error) {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return nil, fmt.Errorf("datastore: column %q is a number, got %v", column, value)
+	}
+	if value == 0 {
+		// PostgreSQL keeps the sign of -0 and SQLite does not.
+		return 0.0, nil
 	}
 	return value, nil
 }
@@ -342,9 +347,12 @@ func storableDate(column string, t time.Time) (time.Time, error) {
 // columns before any SQL is composed. Unknown names and reserved system
 // names are errors; matching is case-insensitive and the catalogue's
 // canonical spelling is what gets quoted and bound.
+//
+// The names go in order, so that a row with several faults names the same one each time.
 func canonicalValues(cols []ColumnDef, values map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(values))
-	for key, value := range values {
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		value := values[key]
 		var match *ColumnDef
 		for i := range cols {
 			if strings.EqualFold(cols[i].Name, key) {

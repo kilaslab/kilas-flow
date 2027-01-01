@@ -29,6 +29,7 @@ var changedNodes = map[string]bool{
 	"kilasflow.if":                 true,
 	"kilasflow.filter":             true,
 	"kilasflow.switch":             true,
+	"kilasflow.summarize":          true,
 }
 
 // foundNothing are those of them that went on with an empty item when a search

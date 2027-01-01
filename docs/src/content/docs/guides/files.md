@@ -110,10 +110,9 @@ table](/guides/data-tables/#make-a-table) `products` with the same columns: `sku
 1. **Manual Trigger**, or a Schedule.
 2. **HTTP Request**: *URL* the file's address, *Response format* **File**.
 3. **Extract From File**: *Operation* **Extract from CSV**.
-4. **Set**: *Input fields to include* **All input fields**, and one field, `stock`, of
-   type Number, `{{ $json.stock }}`. An `integer` column refuses text.
-5. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns* automatic,
-   and the condition `sku` equals `{{ $json.sku }}`.
+4. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns* automatic,
+   and the condition `sku` equals `{{ $json.sku }}`. It turns the text `12` into a number for
+   `stock`.
 
 Run it twice: the second run changes the rows and adds none.
 
