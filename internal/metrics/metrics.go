@@ -70,9 +70,3 @@ const (
 // into. A name rather than an empty string, so a folded series is visibly a
 // fold rather than a series that never knew its tenant.
 const TenantOther = "other"
-
-// KnownTenantLabels lists the modes the configuration accepts, in the order
-// the documentation presents them.
-func KnownTenantLabels() []string {
-	return []string{TenantLabelOff, TenantLabelOn, TenantLabelTop}
-}

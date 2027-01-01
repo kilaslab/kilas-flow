@@ -87,23 +87,6 @@ type MapperSchema struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// KnownMapperTypes is the closed set a column may declare. options is a
-// column of fixed values, which the editor offers as a choice list from the
-// field's Options (a data table's options column).
-func KnownMapperTypes() []string {
-	return []string{"string", "number", "boolean", "dateTime", "object", "array", "options"}
-}
-
-// KnownMapperType reports a type the editor has a control for.
-func KnownMapperType(name string) bool {
-	for _, known := range KnownMapperTypes() {
-		if name == known {
-			return true
-		}
-	}
-	return false
-}
-
 // ValidateMapper refuses a resourceMapper this server cannot render.
 func ValidateMapper(kind Kind, mapper *ResourceMapperDeclaration) error {
 	if kind != KindResourceMapper {

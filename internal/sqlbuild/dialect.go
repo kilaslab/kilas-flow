@@ -15,8 +15,8 @@ import (
 // difference matters here more than it usually does: this is the one code path
 // where user input reaches statement text, and an interface would make the
 // quoting rule something a caller outside this package could supply. A closed
-// set cannot be extended from outside, which is the same argument KnownOperators
-// already makes about the comparison set.
+// set cannot be extended from outside, which is the same argument as for
+// Comparison.Operator.
 //
 // It is also not a `switch driver` inside each builder. That scatters the
 // difference across five functions, and the next dialect has to find every

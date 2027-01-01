@@ -49,18 +49,12 @@ func (target Target) Qualified(dialect Dialect) (string, error) {
 // Comparison is one WHERE clause term.
 type Comparison struct {
 	Column string
-	// Operator is one of the values KnownOperators lists.
+	// Operator is one of the names in comparisonSQL, isNull or isNotNull.
+	//
+	// A closed set, because the operator is the one part of a WHERE clause that
+	// cannot be bound: it goes into the statement as written.
 	Operator string
 	Value    any
-}
-
-// KnownOperators is the closed set a comparison may use.
-//
-// Closed, because the operator is the one part of a WHERE clause that cannot be
-// bound: it goes into the statement as written. A set the caller could extend
-// would be string interpolation with extra steps.
-func KnownOperators() []string {
-	return []string{"equals", "notEquals", "gt", "gte", "lt", "lte", "like", "ilike", "isNull", "isNotNull"}
 }
 
 // Order is one ORDER BY term.

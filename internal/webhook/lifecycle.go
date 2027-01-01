@@ -108,11 +108,6 @@ func (registry *LifecycleRegistry) Registered() []string {
 	return ids
 }
 
-// LifecycleDeclarer is the slice of the node registry the startup check reads.
-type LifecycleDeclarer interface {
-	LifecycleIDs() []string
-}
-
 // VerifyLifecycleBindings fails at startup when a node declares a hook that was
 // never registered.
 //
