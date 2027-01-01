@@ -118,7 +118,7 @@ func nextRuns(ctx *Context, workflowID, timezone string) []nextRun {
 // API gives from the root of its own server. A person sees them whole in the
 // editor; an agent passes on what it reads.
 func absoluteAddresses(ctx *Context) {
-	if !slices.Contains([]string{"workflow webhooks", "endpoint list", "workflow staging get"}, ctx.Verb.Path) {
+	if !slices.Contains([]string{"workflow webhooks", "endpoint list", "endpoint host get", "workflow staging get"}, ctx.Verb.Path) {
 		return
 	}
 	base, err := url.Parse(editorBase(ctx))
