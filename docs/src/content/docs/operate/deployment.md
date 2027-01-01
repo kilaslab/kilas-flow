@@ -186,6 +186,9 @@ in the kubelet's configuration (1.32 and later) only the script ends.
 | 96 MiB | Small workflows without Code steps. The server logs a warning. |
 | 64 MiB | The same, without Hash password and Verify password. Larger runs can end the server. |
 
+Every step of a run counts, also one without data: a loop with two steps in it makes about 4,000
+rounds in 128 MiB. Put longer ones in a sub-workflow, which lets go of its data when it ends.
+
 On Kubernetes with cgroup v2, a script that ends this way restarts the whole pod, unless
 `singleProcessOOMKill` is on. See [Memory](#memory).
 

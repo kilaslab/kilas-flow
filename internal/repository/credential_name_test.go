@@ -100,3 +100,37 @@ func assertLegacyNameKeepsWorking(t *testing.T, db *database.DB) {
 		t.Fatalf("Update() to a short name error = %v", err)
 	}
 }
+
+// A service account whose whole JSON key file was pasted is stored with the
+// address the file names, which is what its spreadsheets are shared with and is
+// no secret.
+func TestAServiceAccountIsStoredWithTheAddressOfItsKeyFile(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		store := repository.NewCredentialStore(db.DB, stateCipher(t, 0x52))
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-key-file"}
+		file := `{"type":"service_account","private_key":"x","client_email":"sheets@example.iam.gserviceaccount.com"}`
+		record := credentials.Record{Name: "Sheets", Type: credentials.GoogleServiceAccountType, Fields: map[string]string{"privateKey": file}}
+		created, err := store.Create(ctx, tenant, record)
+		if err != nil {
+			t.Fatalf("Create(a whole key file) error = %v", err)
+		}
+		// An edit that clears the address reads it from the stored file again.
+		updated, err := store.Update(ctx, tenant, created.ID, credentials.Record{
+			Name: "Sheets", Type: credentials.GoogleServiceAccountType,
+			Fields: map[string]string{"privateKey": credentials.RedactedValue, "email": ""},
+		})
+		if err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+		for when, id := range map[string]string{"created": created.ID, "updated": updated.ID} {
+			stored, _, err := store.Resolve(ctx, tenant, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := stored.Fields["email"]; got != "sheets@example.iam.gserviceaccount.com" {
+				t.Errorf("%s: stored email = %q, want the file's", when, got)
+			}
+		}
+	})
+}

@@ -84,7 +84,8 @@ Leave `outbound.allow_private_networks` off. To reach one internal service, name
 | Request time | 30 s | `outbound.timeout` |
 
 `0` means the default, not unlimited. A larger response fails the node with an error that
-names the limit.
+names the limit. AI models may take longer than `outbound.timeout`: a model step waits for
+at least 60 seconds, or for the **Timeout** it sets.
 
 `HTTP_PROXY` and `HTTPS_PROXY` are ignored for what workflows send. If traffic has to leave
 through a proxy, redirect it outside KilasFlow and give that proxy its own rules.

@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/sqlbuild"
+	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 )
 
 // The database nodes' options collection.
@@ -181,10 +183,24 @@ type sqlOptions struct {
 	LargeNumbersOutput  string
 	SkipOnConflict      bool
 	ReplaceEmptyStrings bool
+	// JSONValues is the node's JSON columns field, not one of the collection:
+	// n8n has no such option, since it always gives the values.
+	JSONValues bool
 
 	// dates is no option of the form: it gives a column a date as its database takes it
 	// (newColumns.dates), and is nil where every date is right as it is.
 	dates func(column string, value any, compared bool) any
+}
+
+// SQLJSONColumnsValues is the JSON columns setting an import from n8n gets.
+const SQLJSONColumnsValues = "values"
+
+func sqlJSONColumnsProperty(description string) node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: "jsonColumns", Label: "JSON columns", Kind: node.PropertyOptions, Default: "text",
+		Options:     []node.PropertyOption{{Label: "As text", Value: "text"}, {Label: "As values", Value: SQLJSONColumnsValues}},
+		Description: description,
+	}
 }
 
 // unappliedSQLOptions are the keys this server keeps and does not act on.
@@ -338,12 +354,51 @@ func shapeRow(row map[string]any, columnTypes map[string]string, options sqlOpti
 		row = kept
 	}
 	for column, value := range row {
-		if !largeNumberTypes[columnTypes[column]] {
-			continue
+		if options.JSONValues {
+			row[column] = jsonColumnValue(value, columnTypes[column], options.LargeNumbersOutput)
 		}
-		row[column] = renderLargeNumber(value, options.LargeNumbersOutput)
+		if largeNumberTypes[columnTypes[column]] {
+			row[column] = renderLargeNumber(value, options.LargeNumbersOutput)
+		}
 	}
 	return row
+}
+
+// jsonColumnValue is what a json column or a PostgreSQL array holds, in place
+// of its text. PostgreSQL names the type of an array after its elements', with
+// an underscore before it.
+func jsonColumnValue(value any, columnType, largeNumbers string) any {
+	text, isText := value.(string)
+	if !isText {
+		return value
+	}
+	switch columnType {
+	case "JSON", "JSONB":
+		var decoded any
+		if json.Unmarshal([]byte(text), &decoded) == nil {
+			return decoded
+		}
+		return value
+	}
+	element, isArray := strings.CutPrefix(columnType, "_")
+	if !isArray {
+		return value
+	}
+	list, ok := sqlnode.ArrayValues(text, func(entry string) any {
+		switch {
+		case element == "BOOL":
+			return entry == "t"
+		case element == "INT2" || element == "INT4" || element == "FLOAT4" || element == "FLOAT8":
+			return renderLargeNumber(entry, LargeNumbersAsNumbers)
+		case largeNumberTypes[element]:
+			return renderLargeNumber(entry, largeNumbers)
+		}
+		return jsonColumnValue(entry, element, largeNumbers)
+	})
+	if !ok {
+		return value
+	}
+	return list
 }
 
 // renderLargeNumber spells one large-format number the way the option asked.

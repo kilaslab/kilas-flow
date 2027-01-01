@@ -195,6 +195,27 @@
       "description": "Answer a specific message."
     },
     {
+      "key": "messageThreadId",
+      "label": "Message Thread ID",
+      "kind": "number",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAnimation",
+        "sendAudio",
+        "sendChatAction",
+        "sendDocument",
+        "sendLocation",
+        "sendMediaGroup",
+        "sendMessage",
+        "sendPhoto",
+        "sendSticker",
+        "sendVideo"
+      ],
+      "description": "The topic of a group to post in, as `message_thread_id` of a message in it says. Leave empty for the general topic."
+    },
+    {
       "key": "disableNotification",
       "label": "Disable Notification",
       "kind": "boolean",
@@ -214,6 +235,19 @@
         "sendVideo"
       ],
       "description": "Deliver silently."
+    },
+    {
+      "key": "disableLinkPreview",
+      "label": "Disable Link Preview",
+      "kind": "boolean",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "editMessageText",
+        "sendMessage"
+      ],
+      "description": "Show no preview of a link in the text."
     },
     {
       "key": "media",
@@ -385,6 +419,43 @@
         "answerQuery"
       ],
       "description": "The callback or inline query to answer."
+    },
+    {
+      "key": "showAlert",
+      "label": "Show Alert",
+      "kind": "boolean",
+      "resources": [
+        "callback"
+      ],
+      "operations": [
+        "answerQuery"
+      ],
+      "description": "Show the text in a window that has to be closed, instead of a short note at the top of the chat."
+    },
+    {
+      "key": "url",
+      "label": "URL",
+      "kind": "string",
+      "resources": [
+        "callback"
+      ],
+      "operations": [
+        "answerQuery"
+      ],
+      "description": "A page to open, such as a t.me link that starts the bot with a parameter."
+    },
+    {
+      "key": "cacheTime",
+      "label": "Cache Time",
+      "kind": "number",
+      "resources": [
+        "callback"
+      ],
+      "operations": [
+        "answerInlineQuery",
+        "answerQuery"
+      ],
+      "description": "For how many seconds Telegram may give the same answer again without asking the bot."
     },
     {
       "key": "results",
@@ -570,6 +641,16 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
+            },
+            {
+              "from": "disableLinkPreview",
+              "type": "body",
+              "property": "link_preview_options.is_disabled"
             }
           ]
         },
@@ -619,6 +700,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -668,6 +754,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -717,6 +808,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -766,6 +862,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -815,6 +916,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -864,6 +970,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -898,6 +1009,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -932,6 +1048,11 @@
               "from": "disableNotification",
               "type": "body",
               "property": "disable_notification"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -951,6 +1072,11 @@
               "from": "action",
               "type": "body",
               "property": "action"
+            },
+            {
+              "from": "messageThreadId",
+              "type": "body",
+              "property": "message_thread_id"
             }
           ]
         },
@@ -990,6 +1116,11 @@
               "from": "replyMarkup",
               "type": "body",
               "property": "reply_markup"
+            },
+            {
+              "from": "disableLinkPreview",
+              "type": "body",
+              "property": "link_preview_options.is_disabled"
             }
           ]
         },
@@ -1200,6 +1331,21 @@
               "from": "text",
               "type": "body",
               "property": "text"
+            },
+            {
+              "from": "showAlert",
+              "type": "body",
+              "property": "show_alert"
+            },
+            {
+              "from": "url",
+              "type": "body",
+              "property": "url"
+            },
+            {
+              "from": "cacheTime",
+              "type": "body",
+              "property": "cache_time"
             }
           ]
         },
@@ -1219,6 +1365,11 @@
               "from": "results",
               "type": "body",
               "property": "results"
+            },
+            {
+              "from": "cacheTime",
+              "type": "body",
+              "property": "cache_time"
             }
           ]
         }
@@ -1232,7 +1383,7 @@
         {
           "name": "get",
           "label": "Get",
-          "description": "Resolve a file and download it into the binary store.",
+          "description": "Resolve a file and download it into the binary store. The item holds the file's details, and the Bot API's whole answer under `result`.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/getFile",
           "sends": [
@@ -1245,9 +1396,14 @@
           "output": {
             "postReceive": [
               {
-                "type": "rootProperty",
+                "type": "setKeyValue",
                 "properties": {
-                  "property": "result"
+                  "ok": "{{ $json.ok }}",
+                  "result": "{{ $json.result }}",
+                  "file_id": "{{ $json.result.file_id }}",
+                  "file_unique_id": "{{ $json.result.file_unique_id }}",
+                  "file_size": "{{ $json.result.file_size }}",
+                  "file_path": "{{ $json.result.file_path }}"
                 }
               },
               {

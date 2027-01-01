@@ -68,6 +68,9 @@ var GoogleDefaultDomains = []string{
 	"*.googleusercontent.com",
 }
 
+// googleOAuthType is what every Google sign-in shares. It has no Test: each type
+// asks for a call that its own scope answers. The OAuth userinfo endpoint is no
+// such call, since it needs a profile scope that none of them asks for.
 func googleOAuthType(id, display, description, scope string) Type {
 	return Type{
 		ID: id, DisplayName: display, Description: description,
@@ -90,15 +93,29 @@ func googleOAuthType(id, display, description, scope string) Type {
 		},
 		Secrets:        []string{"clientSecret", "access_token", "refresh_token"},
 		Authenticate:   &Authentication{Placement: PlacementBearer, Value: "{{ access_token }}"},
-		Test:           &TestRequest{URL: "https://www.googleapis.com/oauth2/v3/userinfo"},
 		DefaultDomains: GoogleDefaultDomains,
 	}
 }
 
+// gmailOAuthType is a Google type whose Test button reads the mailbox's own
+// profile, a call the gmail.modify scope answers.
+func gmailOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://gmail.googleapis.com/gmail/v1/users/me/profile"}
+	return credentialType
+}
+
+// googleDriveOAuthType is a Google type whose Test button asks Drive who the
+// signed-in user is, a call every Drive scope answers.
+func googleDriveOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://www.googleapis.com/drive/v3/about?fields=user"}
+	return credentialType
+}
+
 // googleSheetsOAuthType is a Google type whose Test button asks Drive who the
-// signed-in user is. The shared probe, the OAuth userinfo endpoint, needs a
-// profile scope that a Sheets credential does not request; the Drive "about"
-// call is answered under the metadata scope every Sheets type asks for.
+// signed-in user is, which is answered under the metadata scope every Sheets
+// type asks for.
 func googleSheetsOAuthType(id, display, description, scope string) Type {
 	credentialType := googleOAuthType(id, display, description, scope)
 	credentialType.Test = &TestRequest{
@@ -112,8 +129,7 @@ func googleSheetsOAuthType(id, display, description, scope string) Type {
 }
 
 // googleCalendarOAuthType is a Google type whose Test button lists one entry of
-// the signed-in user's calendar list, a call the calendar scope answers. The
-// shared userinfo probe needs a profile scope this type does not ask for.
+// the signed-in user's calendar list, a call the calendar scope answers.
 func googleCalendarOAuthType(id, display, description, scope string) Type {
 	credentialType := googleOAuthType(id, display, description, scope)
 	credentialType.Test = &TestRequest{URL: "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1"}
@@ -168,7 +184,6 @@ func googleAnalyticsOAuthType(id, display, description, scope string) Type {
 func googleGenericOAuthType() Type {
 	credentialType := googleOAuthType(GoogleOAuth2Type, "Google OAuth2 API",
 		"Connects to any Google API under the scopes you list. Client ID and secret can be from your Google Cloud project or the platform app.", "")
-	credentialType.Test = nil
 	for index, field := range credentialType.Properties {
 		if field.Key == "scope" {
 			field.Required = true
@@ -192,7 +207,6 @@ func googleAdsOAuthType() Type {
 	credentialType := googleOAuthType(GoogleAdsOAuthType, "Google Ads OAuth2",
 		"Connects to the Google Ads API. Client ID and secret can be from your Google Cloud project or the platform app; the developer token is your Google Ads manager account's.",
 		"https://www.googleapis.com/auth/adwords")
-	credentialType.Test = nil
 	credentialType.Properties = append(credentialType.Properties, property.PropertyDefinition{
 		Key: "developerToken", Label: "Developer token", Kind: property.KindString, Required: true,
 		TypeOptions: &property.TypeOptions{Password: true},

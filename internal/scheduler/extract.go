@@ -58,7 +58,7 @@ func Extract(scheduleNodeTypes ...string) repository.ScheduleExtractor {
 				// A custom expression may name a zone of its own, which wins over
 				// the workflow's. The row keeps it beside the expression like any
 				// other: with both in front of it no parser reads it.
-				trigger := repository.ScheduleTrigger{NodeID: node.ID, IntervalIndex: index, Cron: spec, Timezone: zone}
+				trigger := repository.ScheduleTrigger{NodeID: node.ID, IntervalIndex: index, Cron: spec, Timezone: zone, Weeks: interval.Weeks()}
 				if own, fields := splitZone(spec); own != "" {
 					trigger.Timezone, trigger.Cron = own, fields
 				}

@@ -49,17 +49,26 @@ const (
 // slackChannelLocator is n8n's channel locator: from a list, by ID, by name
 // or by URL. The list mode has no loader here, so it is offered as the ID
 // mode; an imported `list` value is a channel ID and reads the same way.
-func slackChannelLocator(visible []node.VisibilityCondition) node.PropertyDefinition {
+func slackChannelLocator(visible node.Visibility) node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: "channelId", Label: "Channel", Kind: node.PropertyResourceLocator,
-		Description: "The channel to act on. The bot must be a member of it.",
-		VisibleWhen: visible,
+		Description:    "The channel to act on. The bot must be a member of it.",
+		DisplayOptions: visible,
 		Modes: []node.PropertyMode{
 			{Name: "id", Label: "By ID", Kind: node.PropertyString, Placeholder: "C0123456789"},
 			{Name: "name", Label: "By name", Kind: node.PropertyString, Placeholder: "#general"},
 			{Name: "url", Label: "By URL", Kind: node.PropertyString, Placeholder: "https://app.slack.com/client/T0123456789/C0123456789"},
 		},
 	}
+}
+
+// slackTargetShown shows where a message goes, a channel or a user, when Send message
+// to says so, and the same field for the operations that always read it.
+func slackTargetShown(target string, operations ...any) node.Visibility {
+	return node.Visibility{ShowAny: [][]node.Condition{
+		{{Key: "operation", Values: operations}},
+		{{Key: "operation", Values: []any{"post"}}, {Key: "select", Values: []any{target}}},
+	}}
 }
 
 // slackWhen is a visibility rule that holds for any of the operations.
@@ -121,11 +130,11 @@ func slackNode() node.Definition {
 				Options:     []node.PropertyOption{{Label: "Channel", Value: "channel"}, {Label: "User", Value: "user"}},
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "post"}},
 			},
-			slackChannelLocator(slackWhen("post", "update", "history", "replies")),
+			slackChannelLocator(slackTargetShown("channel", "update", "history", "replies")),
 			{
 				Key: "user", Label: "User", Kind: node.PropertyResourceLocator,
-				Description: "The member to read, or to message directly when Send message to is User.",
-				VisibleWhen: slackWhen("post", "info", "getPresence", "getProfile"),
+				Description:    "The member to read, or to message directly when Send message to is User.",
+				DisplayOptions: slackTargetShown("user", "info", "getPresence", "getProfile"),
 				Modes: []node.PropertyMode{
 					{Name: "id", Label: "By ID", Kind: node.PropertyString, Placeholder: "U0123456789"},
 					{Name: "username", Label: "By username", Kind: node.PropertyString, Placeholder: "@username"},
@@ -169,12 +178,12 @@ func slackNode() node.Definition {
 			{
 				Key: "blocksUi", Label: "Blocks", Kind: node.PropertyJSON,
 				Description: "Block Kit JSON: either a list of blocks or an object with a `blocks` list, as Slack's Block Kit Builder writes it.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "messageType", Equals: "block"}},
+				VisibleWhen: append(slackWhen("post", "update"), node.VisibilityCondition{Key: "messageType", Equals: "block"}),
 			},
 			{
 				Key: "attachments", Label: "Attachments", Kind: node.PropertyJSON,
 				Description: "A list of Slack attachment objects. An attachment's fields may be a list, or n8n's `{\"item\": [...]}` collection of them.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "messageType", Equals: "attachment"}},
+				VisibleWhen: append(slackWhen("post", "update"), node.VisibilityCondition{Key: "messageType", Equals: "attachment"}),
 			},
 			{
 				Key: "otherOptions", Label: "Options", Kind: node.PropertyCollection,

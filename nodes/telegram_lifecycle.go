@@ -3,7 +3,9 @@ package nodes
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,10 +15,12 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // TelegramLifecycle registers and unregisters a bot's webhook.
@@ -259,14 +263,16 @@ func (err *telegramAPIError) Error() string {
 
 // TelegramPollers owns one getUpdates loop per active polling trigger.
 //
-// Polling is a development affordance and says so in the node: it is
-// single-process, so a deployment running several workers would poll the same
-// bot from each of them. That is correct for the single binary shipped today
-// and is the first thing to revisit when work moves across processes.
+// Polling is for one server process. Several on one database each poll the bot,
+// and Telegram ends the older of two calls: updates arrive all the same, and
+// each starts one run, because its claim is in the database (see queue).
 type TelegramPollers struct {
 	policy safehttp.Policy
 	runner webhook.Runner
+	store  TelegramPollStore
 	root   context.Context
+	// askAgain is telegramAskAgain as it was when the pollers were made.
+	askAgain time.Duration
 
 	mu      sync.Mutex
 	running map[string]context.CancelFunc
@@ -276,7 +282,22 @@ type TelegramPollers struct {
 // single activation request: a poller cancelled when its HTTP request finished
 // would stop the moment it started.
 func NewTelegramPollers(root context.Context, policy safehttp.Policy, runner webhook.Runner) *TelegramPollers {
-	return &TelegramPollers{policy: policy, runner: runner, root: root, running: map[string]context.CancelFunc{}}
+	return &TelegramPollers{policy: policy, runner: runner, root: root, askAgain: telegramAskAgain, running: map[string]context.CancelFunc{}}
+}
+
+// TelegramPollStore is what the pollers read and write beside the runs: the
+// trigger as it is now, and which updates have started one.
+type TelegramPollStore interface {
+	WebhookRoutes(ctx context.Context, tenant repository.TenantScope, workflowID string) ([]repository.WebhookBinding, error)
+	ClaimDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (string, bool, error)
+}
+
+// WithStore has the pollers follow their triggers in the database and start one
+// run for each update, whichever process is sent it. Call it before the first
+// Start.
+func (pollers *TelegramPollers) WithStore(store TelegramPollStore) *TelegramPollers {
+	pollers.store = store
+	return pollers
 }
 
 // Start begins polling for one binding with its Telegram credential,
@@ -298,7 +319,7 @@ func (pollers *TelegramPollers) Start(lifecycleContext webhook.LifecycleContext,
 	pollers.running[lifecycleContext.Binding.Route] = cancel
 	pollers.mu.Unlock()
 
-	go pollers.loop(ctx, lifecycleContext.Binding, bot)
+	go pollers.loop(ctx, lifecycleContext, bot)
 	return nil
 }
 
@@ -345,7 +366,8 @@ var telegramAskAgain = 10 * time.Second
 // Long polling rather than a timer: `timeout` holds the connection open until
 // an update arrives, so an idle bot costs one open request rather than a
 // request a second, and a message is delivered as soon as it exists.
-func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.WebhookBinding, bot telegramBot) {
+func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webhook.LifecycleContext, bot telegramBot) {
+	binding := lifecycleContext.Binding
 	logger := slog.Default().With("route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID)
 	logger.Info("polling Telegram for updates")
 	defer logger.Info("stopped polling Telegram")
@@ -353,11 +375,25 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 	// confirmed is the offset Telegram knows. What is below it is not sent again,
 	// to this process or the next.
 	offset, confirmed := 0, 0
-	failures := 0
+	failures, refused := 0, 0
 	for {
 		if ctx.Err() != nil {
 			return
 		}
+		// Another process may have switched the workflow off or published another
+		// version of it. What Telegram has is then the next poller's.
+		current, active := pollers.current(ctx, binding)
+		if !active {
+			return
+		}
+		if failures > 0 || current.WorkflowVersionID != binding.WorkflowVersionID {
+			// The token may be another one by now.
+			lifecycleContext.Binding = current
+			if changed, err := telegramCredentialFor(ctx, lifecycleContext); err == nil {
+				bot = changed
+			}
+		}
+		binding = current
 		// Telegram keeps an update for a day until it is confirmed, which the next
 		// call with a higher offset does. So a workspace that has used its runs for
 		// the month asks for no more, and has the last day's updates once it may
@@ -372,7 +408,7 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(telegramAskAgain):
+			case <-time.After(pollers.askAgain):
 			}
 			continue
 		}
@@ -406,19 +442,68 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 				break
 			}
 			id, _ := update["update_id"].(float64)
-			if int(id) >= offset {
-				// The next call acknowledges this one. Telegram redelivers
-				// anything below the offset, so advancing past a queued update
-				// is what stops it arriving twice.
-				offset = int(id) + 1
-			}
-			// An update that panics is behind the offset by now, and dropped:
-			// fetched again it would do the same.
-			if err := panics.Catch(logger, "a polled update", func() error { return pollers.deliver(ctx, binding, update) }); err != nil && ctx.Err() == nil {
+			// An update that panics is dropped: fetched again it would do the
+			// same.
+			var queued error
+			if err := panics.Catch(logger, "a polled update", func() error {
+				queued = pollers.deliver(ctx, binding, bot, int(id), update)
+				return nil
+			}); err != nil {
 				logger.Warn("a polled update could not be queued", "error", err)
 			}
+			if ctx.Err() != nil {
+				return
+			}
+			if queued != nil && refused < telegramQueueAttempts {
+				// Not confirmed, so Telegram sends it again.
+				refused++
+				wait := telegramBackoff(refused)
+				if !errors.Is(queued, repository.ErrNotFound) {
+					logger.Warn("a polled update could not be queued yet", "error", queued, "retryIn", wait)
+				} else {
+					// The workflow has just changed.
+					wait = 0
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(wait):
+				}
+				break
+			}
+			if queued != nil {
+				logger.Warn("a polled update could not be queued", "error", queued)
+			}
+			refused = 0
+			// The next call acknowledges this one. Telegram redelivers
+			// anything from the offset on, so advancing past a queued update
+			// is what stops it arriving twice.
+			offset = max(offset, int(id)+1)
 		}
 	}
+}
+
+// telegramQueueAttempts is how often an update that could not be queued is asked
+// for again before it is dropped, so that one that never can does not hold up
+// those behind it.
+const telegramQueueAttempts = 5
+
+// current is the trigger as the database has it, and whether it still polls.
+// When it cannot be read, nothing has changed as far as anybody knows.
+func (pollers *TelegramPollers) current(ctx context.Context, binding repository.WebhookBinding) (repository.WebhookBinding, bool) {
+	if pollers.store == nil {
+		return binding, true
+	}
+	bindings, err := pollers.store.WebhookRoutes(ctx, repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID)
+	if err != nil {
+		return binding, true
+	}
+	for _, current := range bindings {
+		if current.Route == binding.Route {
+			return current, telegramPolling(webhook.LifecycleContext{Binding: current})
+		}
+	}
+	return binding, false
 }
 
 // outOfRuns reports a workspace that has used its runs for the month.
@@ -428,13 +513,57 @@ func (pollers *TelegramPollers) outOfRuns(ctx context.Context, binding repositor
 }
 
 // deliver queues a run for one update, unless the trigger filters it out.
-func (pollers *TelegramPollers) deliver(ctx context.Context, binding repository.WebhookBinding, update map[string]any) error {
+func (pollers *TelegramPollers) deliver(ctx context.Context, binding repository.WebhookBinding, bot telegramBot, id int, update map[string]any) error {
 	payload, err := json.Marshal(update)
 	if err != nil || !pollers.accepts(binding, update) {
 		return nil
 	}
-	_, err = pollers.runner.QueueWebhook(ctx, binding, payload)
+	return pollers.queue(ctx, binding, bot, id, payload)
+}
+
+// telegramUpdateWindow is how long an update is known to have started a run.
+// Telegram sends one that was not confirmed for a day.
+const telegramUpdateWindow = 25 * time.Hour
+
+// queue starts the run of one update, once: a server that stops before it has
+// confirmed an update is sent it again, and so is another that polls the same
+// bot. The claim names the run before it exists, as a webhook's does, so one
+// whose server died in between is finished under the same ID.
+func (pollers *TelegramPollers) queue(ctx context.Context, binding repository.WebhookBinding, bot telegramBot, id int, payload json.RawMessage) error {
+	runner, ok := pollers.runner.(telegramClaimedRunner)
+	if !ok || pollers.store == nil {
+		_, err := pollers.runner.QueueWebhook(ctx, binding, payload)
+		return err
+	}
+	// Two bots number their updates alike, and a trigger can change its bot.
+	delivery := fmt.Sprintf("telegram:%.8x:%d", sha256.Sum256([]byte(bot.token)), id)
+	var err error
+	for range 3 {
+		minted, mintErr := workflow.NewID("exec")
+		if mintErr != nil {
+			return mintErr
+		}
+		owner, claimed, claimErr := pollers.store.ClaimDelivery(ctx, binding.TenantID, binding.Route, delivery, repository.PendingDelivery(minted), telegramUpdateWindow)
+		if claimErr != nil {
+			return claimErr
+		}
+		runID, pending := repository.DeliveryExecution(owner)
+		if !claimed && !pending {
+			return nil
+		}
+		_, err = runner.QueueWebhookClaimed(ctx, runID, repository.QueuedClaim{Route: binding.Route, DeliveryID: delivery, Window: telegramUpdateWindow}, binding, payload)
+		if err == nil || ctx.Err() != nil || errors.Is(err, repository.ErrNotFound) {
+			return err
+		}
+		// Another process may have queued it meanwhile, which the claim says.
+	}
 	return err
+}
+
+// telegramClaimedRunner queues a run under the ID that a claim names. The
+// engine's Service implements it.
+type telegramClaimedRunner interface {
+	QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error)
 }
 
 // accepts applies the same restriction filters the HTTP boundary applies, so

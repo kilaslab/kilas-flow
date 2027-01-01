@@ -34,6 +34,36 @@
       "visible": true
     },
     {
+      "name": "showAny shows when one of its groups matches in full",
+      "visibility": { "showAny": [
+        [ { "key": "resource", "values": ["page"] } ],
+        [ { "key": "resource", "values": ["databasePage"] }, { "key": "operation", "values": ["get", "update"] } ]
+      ]},
+      "parameters": { "resource": "databasePage", "operation": "update" },
+      "visible": true
+    },
+    {
+      "name": "showAny hides when every group misses a key",
+      "visibility": { "showAny": [
+        [ { "key": "resource", "values": ["page"] } ],
+        [ { "key": "resource", "values": ["databasePage"] }, { "key": "operation", "values": ["get", "update"] } ]
+      ]},
+      "parameters": { "resource": "databasePage", "operation": "create" },
+      "visible": false
+    },
+    {
+      "name": "show and showAny must both match",
+      "visibility": { "show": [ { "key": "mode", "values": ["a"] } ], "showAny": [ [ { "key": "resource", "values": ["page"] } ] ] },
+      "parameters": { "mode": "b", "resource": "page" },
+      "visible": false
+    },
+    {
+      "name": "an expression in a showAny group always shows",
+      "visibility": { "showAny": [ [ { "key": "operation", "values": ["get"] } ] ] },
+      "parameters": { "operation": { "mode": "expression", "value": "{{ $json.op }}" } },
+      "visible": true
+    },
+    {
       "name": "an absent controlling value fails a show",
       "visibility": { "show": [{ "key": "resource", "values": ["message"] }] },
       "parameters": {},
