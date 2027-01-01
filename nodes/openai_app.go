@@ -644,20 +644,27 @@ func (executor *AppModelExecutor) withTools(agent *AgentExecutor) *AppModelExecu
 	return executor
 }
 
+// defaultMediaTimeout is how long a media request may take when the node names
+// no timeout. OpenAI says that a picture can take two minutes, and nothing comes
+// before it is done.
+const defaultMediaTimeout = 5 * time.Minute
+
 // resolvedAppModel is one provider app node bound to a deployment: the adapter
 // to call through, the address it calls, and the settings the node's options
 // declared.
 type resolvedAppModel struct {
-	model       ai.ChatModel
-	name        string
-	baseURL     string
-	timeout     time.Duration
-	maxRetries  int
-	maxTokens   int
-	temperature *float64
-	topP        *float64
-	frequency   *float64
-	presence    *float64
+	model   ai.ChatModel
+	name    string
+	baseURL string
+	timeout time.Duration
+	// mediaTimeout is how long a picture, speech or a transcription may take.
+	mediaTimeout time.Duration
+	maxRetries   int
+	maxTokens    int
+	temperature  *float64
+	topP         *float64
+	frequency    *float64
+	presence     *float64
 }
 
 // Execute runs the node once per incoming item.
@@ -807,6 +814,10 @@ func (executor *AppModelExecutor) boundModel(ir workflow.IRNode, secret engine.C
 	if err != nil {
 		return resolvedAppModel{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	mediaTimeout := timeout
+	if numberValue(descriptor[ModelOptionTimeout]) <= 0 {
+		mediaTimeout = max(timeout, min(defaultMediaTimeout, executor.models.runTimeout()))
+	}
 	maxRetries := defaultModelMaxRetries
 	if value, present := options[ModelOptionMaxRetries]; present && value != nil {
 		maxRetries = positiveInt(numberValue(value))
@@ -826,16 +837,17 @@ func (executor *AppModelExecutor) boundModel(ir workflow.IRNode, secret engine.C
 	// completions endpoint does not want.
 	name = strings.TrimPrefix(name, executor.provider.modelPrefix)
 	return resolvedAppModel{
-		model:       model,
-		name:        name,
-		baseURL:     baseURL,
-		timeout:     timeout,
-		maxRetries:  maxRetries,
-		maxTokens:   positiveInt(numberValue(options[ModelOptionMaxTokens])),
-		temperature: presentNumber(options, ModelOptionTemperature),
-		topP:        presentNumber(options, ModelOptionTopP),
-		frequency:   presentNumber(options, ModelOptionFrequencyPenalty),
-		presence:    presentNumber(options, ModelOptionPresencePenalty),
+		model:        model,
+		name:         name,
+		baseURL:      baseURL,
+		timeout:      timeout,
+		mediaTimeout: mediaTimeout,
+		maxRetries:   maxRetries,
+		maxTokens:    positiveInt(numberValue(options[ModelOptionMaxTokens])),
+		temperature:  presentNumber(options, ModelOptionTemperature),
+		topP:         presentNumber(options, ModelOptionTopP),
+		frequency:    presentNumber(options, ModelOptionFrequencyPenalty),
+		presence:     presentNumber(options, ModelOptionPresencePenalty),
 	}, nil
 }
 

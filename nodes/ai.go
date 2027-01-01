@@ -128,6 +128,13 @@ var samplingOptionKeys = []string{
 // open.
 const DefaultModelTimeoutCeiling = 10 * time.Minute
 
+// DefaultModelTimeout is how long one model request may wait, for its answer or
+// between two parts of a streamed one, when the node names no timeout and the
+// deployment lets a request wait less. It is what the option starts at. A
+// reasoning model sends nothing while it thinks, which takes longer than the
+// calls that the deployment's own limit is meant for.
+const DefaultModelTimeout = 60 * time.Second
+
 // defaultModelMaxRetries is what a node that never set the option gets,
 // matching n8n's own default for its chat model nodes. Absent-means-two rather
 // than absent-means-none is the difference between a rate limit being waited
@@ -1253,8 +1260,7 @@ type modelBackend struct {
 	// policy is kept so a model's base URL gets the same pre-flight gate an
 	// HTTP Request node's URL does, before a socket is opened.
 	policy safehttp.Policy
-	// fallbackTimeout is what a model node that names none waits, so a node
-	// saved before the option existed behaves exactly as it did.
+	// fallbackTimeout is what a model node that names none waits.
 	fallbackTimeout time.Duration
 	// timeoutCeiling is the longest this deployment lets one model node wait.
 	timeoutCeiling time.Duration
@@ -1279,7 +1285,7 @@ func newModelBackend(policy safehttp.Policy) modelBackend {
 		// internal address the rest of the product refuses.
 		client:          safehttp.NewClient(modelPolicy),
 		policy:          policy,
-		fallbackTimeout: policy.Timeout,
+		fallbackTimeout: max(policy.Timeout, DefaultModelTimeout),
 		timeoutCeiling:  DefaultModelTimeoutCeiling,
 	}
 }
@@ -1473,7 +1479,7 @@ func (backend *modelBackend) modelTimeout(descriptor map[string]any) (time.Durat
 	milliseconds := numberValue(descriptor[ModelOptionTimeout])
 	if milliseconds <= 0 {
 		if backend.fallbackTimeout > 0 {
-			return backend.fallbackTimeout, nil
+			return min(backend.fallbackTimeout, ceiling), nil
 		}
 		return ceiling, nil
 	}
