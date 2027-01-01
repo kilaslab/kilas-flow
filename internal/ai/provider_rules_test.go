@@ -138,6 +138,7 @@ func TestAToolsSchemaIsOneThatProvidersTake(t *testing.T) {
 	}
 	for name, try := range map[string]struct{ schema, want map[string]any }{
 		"nothing to fill in": {map[string]any{"type": "object"}, object(map[string]any{})},
+		"null for nothing":   {map[string]any{"type": "object", "properties": nil}, object(map[string]any{})},
 		"the draft's name": {
 			map[string]any{"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "properties": map[string]any{}},
 			object(map[string]any{}),

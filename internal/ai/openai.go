@@ -417,6 +417,9 @@ func toolParameters(tool ToolDefinition) map[string]any {
 	parameters := make(map[string]any, len(tool.Parameters)+2)
 	parameters["type"], parameters["properties"] = "object", map[string]any{}
 	maps.Copy(parameters, withListItems(tool.Parameters))
+	if parameters["properties"] == nil {
+		parameters["properties"] = map[string]any{}
+	}
 	delete(parameters, "$schema")
 	return parameters
 }
