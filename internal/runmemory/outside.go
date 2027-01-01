@@ -418,9 +418,34 @@ func (outside *outside) tell() {
 // Roomy reports whether Go holds so little of what it may have that requests may wait in
 // memory which could do so in the database: three quarters, with what goroutines take.
 func Roomy() bool {
+	held, most := heldOf()
+	return held <= most/4*3
+}
+
+// Requests is the room that there is for requests, which Go holds. Share is the part of
+// what Go may have from which on no more of them fit.
+type Requests struct{ Share float64 }
+
+// Limit is how much Go may have, or 0 if nothing limits it.
+func (Requests) Limit() int64 {
+	if limit := debug.SetMemoryLimit(-1); limit < math.MaxInt64 {
+		return limit
+	}
+	return 0
+}
+
+// Fits reports whether so much fits beside what the last collection found and what
+// goroutines take.
+func (requests Requests) Fits(bytes int64) bool {
+	held, most := heldOf()
+	return float64(held+uint64(bytes)) <= float64(most)*requests.Share
+}
+
+// heldOf is what Go holds without garbage, with what goroutines take, and what it may have.
+func heldOf() (held, most uint64) {
 	samples := []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/heap/stacks:bytes"}, {Name: "/gc/gomemlimit:bytes"}}
 	metrics.Read(samples)
-	return samples[0].Value.Uint64()+samples[1].Value.Uint64() <= samples[2].Value.Uint64()/4*3
+	return samples[0].Value.Uint64() + samples[1].Value.Uint64(), samples[2].Value.Uint64()
 }
 
 // liveHeap is what the last collection could not free.
