@@ -75,7 +75,7 @@ const claudeTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 func agentSignIn(agent config.CodingAgent, claudeToken string) codingagent.SignIn {
 	return codingagent.SignIn{
 		Tenant: agent.SubscriptionTenant, MaxPermission: codingagent.Permission(agent.SubscriptionMaxPermission),
-		Root: agent.LoginRoot, ClaudeToken: codingagent.Secret(claudeToken),
+		Root: agent.LoginRoot, ClaudeToken: codingagent.Secret(claudeToken), Unconfined: agent.SubscriptionUnconfined,
 	}
 }
 
