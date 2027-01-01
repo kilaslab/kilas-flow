@@ -24,4 +24,4 @@ Guide: [AI agents](/guides/ai-agents/).
 | URL<br />`url` | string, required<br />The feed's address. Supports expressions, so one node can read a feed per item. |
 | Options<br />`options` | collection |
 | Custom fields<br />`options.customFields` | string<br />Extra entry elements to include in the output, comma-separated, each under the name you write: source, media:thumbnail, whatever the feed carries. |
-| Text<br />`entryText` | options, default `article`<br />Whole article: content is the full text when the feed has one, and contentSnippet its first 120 characters. As the feed has it: content is the entry's description, contentSnippet all of it without tags, and the full text is in content:encoded. One of `article` or `feed`. |
+| Text<br />`entryText` | options, default `article`<br />Whole article: content is the full text when the feed has one, and contentSnippet its first 120 characters. As the feed has it: content is the entry's description, contentSnippet all of it without tags, the full text is in content:encoded, and the enclosure, the author and the itunes fields of a podcast come along. One of `article` or `feed`. |

@@ -9869,6 +9869,14 @@ func rssFeedReadToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
+// rssFeedReadToolToKilas is the tool form's import. A model reads the feed as it
+// is: every entry's texts twice, with tags and without, only cost tokens.
+func rssFeedReadToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: rssFeedReadToKilas})(node)
+	delete(parameters, "entryText")
+	return parameters, issues
+}
+
 // rssFeedReadToN8N writes the read node and its trigger back; the keys
 // round-trip, but for the one that says where an entry's texts go.
 func rssFeedReadToN8N(node workflow.Node) (map[string]any, []Lossy) {

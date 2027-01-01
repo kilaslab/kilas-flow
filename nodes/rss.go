@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -124,7 +125,8 @@ func rssEntryTextProperty() node.PropertyDefinition {
 		Key: "entryText", Label: "Text", Kind: node.PropertyOptions, Default: "article",
 		Options: []node.PropertyOption{{Label: "Whole article, short snippet", Value: "article"}, {Label: "As the feed has it", Value: rssTextOfFeed}},
 		Description: "Whole article: content is the full text when the feed has one, and contentSnippet its first 120 characters. " +
-			"As the feed has it: content is the entry's description, contentSnippet all of it without tags, and the full text is in content:encoded.",
+			"As the feed has it: content is the entry's description, contentSnippet all of it without tags, the full text is in content:encoded, " +
+			"and the enclosure, the author and the itunes fields of a podcast come along.",
 	}
 }
 
@@ -217,6 +219,11 @@ func (pollerHandler *RSSFeedPoller) Poll(ctx context.Context, claim poller.Claim
 	seen := map[string]bool{}
 	for _, guid := range cursor.Seen {
 		seen[guid] = true
+	}
+	if hasBaseline && seen[""] && !slices.ContainsFunc(entries, func(entry map[string]any) bool { return entryGUID(entry) == "" }) {
+		// The entries had no identity when they were noted, as one whose link
+		// was not read had none. Now that they have one, none of them is new.
+		hasBaseline = false
 	}
 	// No baseline yet: everything the feed holds becomes the baseline, so
 	// activation emits only what is published afterwards. That can be nothing:
@@ -522,8 +529,10 @@ func parseFeed(body []byte) (any, error) {
 
 // feedEntries renders one feed's entries in n8n's reader's shape: title,
 // link, pubDate, the parsed isoDate, creator, content, a plain-text
-// contentSnippet, guid and categories, what else of a podcast or a blog the
-// entry has, and the custom fields asked for. asFeed is the Text setting.
+// contentSnippet, guid and categories, and the custom fields asked for. asFeed
+// is the Text setting: with it an entry also has what else a podcast or a blog
+// says of it. Those are new fields, and a step that writes every field it gets
+// would write them, so a workflow from before the setting goes without.
 func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any {
 	entries := []map[string]any{}
 	switch document := feed.(type) {
@@ -548,19 +557,19 @@ func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any 
 				if encoded != "" {
 					entry["content:encoded"], entry["content:encodedSnippet"] = encoded, plainText(encoded)
 				}
-			}
-			carryText(entry, "dc:creator", dcCreator)
-			carryText(entry, "dc:date", dcDate)
-			for _, name := range []string{"author", "summary", "comments"} {
-				if node := item.node(name); node.XMLName.Space == "" {
-					carryText(entry, name, node.Value)
+				carryText(entry, "dc:creator", dcCreator)
+				carryText(entry, "dc:date", dcDate)
+				for _, name := range []string{"author", "summary", "comments"} {
+					if node := item.node(name); node.XMLName.Space == "" {
+						carryText(entry, name, node.Value)
+					}
 				}
-			}
-			if enclosure := item.node("enclosure"); len(enclosure.Attrs) > 0 {
-				entry["enclosure"] = enclosure.attributes()
-			}
-			if episode := item.itunes(); episode != nil {
-				entry["itunes"] = episode
+				if enclosure := item.node("enclosure"); len(enclosure.Attrs) > 0 {
+					entry["enclosure"] = enclosure.attributes()
+				}
+				if episode := item.itunes(); episode != nil {
+					entry["itunes"] = episode
+				}
 			}
 			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
@@ -591,9 +600,9 @@ func feedEntries(feed any, customFields []string, asFeed bool) []map[string]any 
 			}
 			if asFeed {
 				entry["contentSnippet"] = plainText(firstNonEmpty(item.Content.Body, item.Summary))
+				carryText(entry, "author", atomAuthor(item))
+				carryText(entry, "summary", item.Summary)
 			}
-			carryText(entry, "author", atomAuthor(item))
-			carryText(entry, "summary", item.Summary)
 			if iso := isoDateOf(published); iso != "" {
 				entry["isoDate"] = iso
 			}
@@ -621,9 +630,12 @@ func carryText(entry map[string]any, key, value string) {
 // entry, under the name they were asked by — the behaviour n8n's customFields
 // option buys. An element that is attributes alone, such as media:thumbnail,
 // gives those under $, as n8n's reader does.
+//
+// Of several elements with a name that is asked for without a prefix, the last
+// one with a text counts, as it always has.
 func carryCustomFields(entry map[string]any, extras []xmlNode, customFields []string) {
 	for _, field := range customFields {
-		_, name, prefixed := strings.Cut(field, ":")
+		prefix, name, prefixed := strings.Cut(field, ":")
 		if !prefixed {
 			name = field
 			if _, standard := entry[name]; standard {
@@ -631,22 +643,37 @@ func carryCustomFields(entry map[string]any, extras []xmlNode, customFields []st
 			}
 		}
 		for _, extra := range extras {
-			if !strings.EqualFold(extra.XMLName.Local, name) || prefixed && extra.XMLName.Space == "" {
+			if !strings.EqualFold(extra.XMLName.Local, name) || prefixed && !ofExtension(extra, prefix) {
 				continue
 			}
 			if strings.TrimSpace(extra.Value) != "" {
 				entry[field] = extra.Value
-			} else if len(extra.Attrs) > 0 {
+			} else if _, found := entry[field]; !found && len(extra.Attrs) > 0 {
 				entry[field] = map[string]any{"$": extra.attributes()}
-			} else {
-				continue
 			}
-			if lower := strings.ToLower(field); !prefixed && lower != field && entry[lower] == nil {
-				entry[lower] = entry[field] // The name that older workflows read it by.
+			if _, found := entry[field]; found && prefixed {
+				break
 			}
-			break
+		}
+		if value, found := entry[field]; found && !prefixed {
+			entry[strings.ToLower(field)] = value // The name that older workflows read it by.
 		}
 	}
+}
+
+// ofExtension is whether an element is of the extension that prefix stands for.
+// A feed may give a namespace any prefix, so for one that is not known here any
+// extension will do.
+func ofExtension(element xmlNode, prefix string) bool {
+	if namespace, known := feedExtensions[strings.ToLower(prefix)]; known {
+		return strings.EqualFold(element.XMLName.Space, namespace) || strings.EqualFold(element.XMLName.Space, prefix)
+	}
+	return element.XMLName.Space != ""
+}
+
+var feedExtensions = map[string]string{
+	"dc": dublinCore, "content": contentModule, "itunes": itunesNamespace,
+	"media": "http://search.yahoo.com/mrss/", "atom": "http://www.w3.org/2005/Atom",
 }
 
 func toAnySlice(values []string) []any {

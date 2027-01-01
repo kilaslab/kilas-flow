@@ -1674,7 +1674,7 @@ var toolVariants = map[string]toolVariant{
 	TelegramNodeType: {kilasType: TelegramToolNodeType, toKilas: telegramToolToKilas},
 	// The RSS Read tool: the read node with the tool's own naming, which is
 	// what n8n's onboarding template 6270 asks an agent for.
-	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType},
+	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType, toKilas: rssFeedReadToolToKilas},
 	// The Google Sheets tool has the base node's versions (4 to 4.7).
 	GoogleSheetsNodeType: {kilasType: GoogleSheetsToolNodeType, toKilas: googleSheetsToolToKilas},
 	// The Google Calendar tool has its base node's versions (1 to 1.4).

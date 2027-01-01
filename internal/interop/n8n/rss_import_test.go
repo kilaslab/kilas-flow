@@ -102,6 +102,9 @@ func TestTheRssReadToolImportsThroughTheVariantTable(t *testing.T) {
 	if tool.Parameters["url"] != "https://blog.example.test/rss" {
 		t.Fatalf("url = %#v, want the base node's parameters carried", tool.Parameters["url"])
 	}
+	if text, set := tool.Parameters["entryText"]; set {
+		t.Errorf("entryText = %#v, want the short texts for a model", text)
+	}
 	if tool.Parameters["toolDescription"] != "the team blog's feed" {
 		t.Fatalf("toolDescription = %#v, want the tool's own naming carried", tool.Parameters["toolDescription"])
 	}
