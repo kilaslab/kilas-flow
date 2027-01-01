@@ -3847,6 +3847,33 @@ export const WorkflowTriggerResourceKind = {
 } as const;
 
 /**
+ * With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new.
+ */
+export type WorkflowTriggerResourceOwnProblem = typeof WorkflowTriggerResourceOwnProblem[keyof typeof WorkflowTriggerResourceOwnProblem];
+
+
+export const WorkflowTriggerResourceOwnProblem = {
+  unreachable: 'unreachable',
+  timeout: 'timeout',
+  tls: 'tls',
+  address_not_allowed: 'address_not_allowed',
+  login_refused: 'login_refused',
+  no_access: 'no_access',
+  not_found: 'not_found',
+  credential_missing: 'credential_missing',
+  credential_unusable: 'credential_unusable',
+  too_large: 'too_large',
+  rate_limited: 'rate_limited',
+  service_error: 'service_error',
+  unexpected_answer: 'unexpected_answer',
+  queue_full: 'queue_full',
+  monthly_limit: 'monthly_limit',
+  partition_offline: 'partition_offline',
+  over_limit: 'over_limit',
+  other: 'other',
+} as const;
+
+/**
  * What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.
  */
 export type WorkflowTriggerResourceProblem = typeof WorkflowTriggerResourceProblem[keyof typeof WorkflowTriggerResourceProblem];
@@ -3896,6 +3923,8 @@ export interface WorkflowTriggerResource {
   /** The trigger node */
   nodeId: string;
   nodeType: string;
+  /** With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. */
+  ownProblem?: WorkflowTriggerResourceOwnProblem;
   /** What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. */
   problem?: WorkflowTriggerResourceProblem;
   /** When the problem began or, without one, when the connection was opened */

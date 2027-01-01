@@ -9324,6 +9324,30 @@
           "nodeType": {
             "type": "string"
           },
+          "ownProblem": {
+            "description": "With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new.",
+            "enum": [
+              "unreachable",
+              "timeout",
+              "tls",
+              "address_not_allowed",
+              "login_refused",
+              "no_access",
+              "not_found",
+              "credential_missing",
+              "credential_unusable",
+              "too_large",
+              "rate_limited",
+              "service_error",
+              "unexpected_answer",
+              "queue_full",
+              "monthly_limit",
+              "partition_offline",
+              "over_limit",
+              "other"
+            ],
+            "type": "string"
+          },
           "problem": {
             "description": "What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.",
             "enum": [

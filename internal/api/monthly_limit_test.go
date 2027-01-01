@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
 	"github.com/kilaslab/kilas-flow/internal/tools"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -34,7 +35,7 @@ func (reader *connectedTrigger) TriggerStatuses(_ context.Context, _ repository.
 		return nil, nil
 	}
 	now := time.Now()
-	return []repository.TriggerStatus{{NodeID: "in", NodeType: nodes.HostEventNodeType, Consumes: true, Live: true, Place: 1, ConnectedAt: &now}}, nil
+	return []repository.TriggerStatus{{NodeID: "in", NodeType: nodes.HostEventNodeType, Consumes: true, Live: true, Place: 1, ConnectedAt: &now, Problem: triggerproblem.PartitionOffline}}, nil
 }
 
 // monthlyServer is an API whose runtime reads the limit the operator sets, as the
@@ -168,9 +169,9 @@ func TestACustomersPlanLimitsItsRunsOfTheMonth(t *testing.T) {
 	if hook := listed[0].(map[string]any); hook["nodeId"] != "hook" || hook["problem"] != "monthly_limit" || hook["state"] != "failing" || hook["kind"] != "call" || hook["nextCheckAt"] == nil {
 		t.Errorf("trigger = %v", hook)
 	}
-	// One that is asked or connected keeps its kind.
+	// One that is asked or connected keeps its kind, and the problem it has of its own.
 	listed = server.callArray(t, "/api/v1/workflows/"+flows["Events"]+"/triggers", key)
-	if len(listed) != 1 || listed[0].(map[string]any)["kind"] != "connection" || listed[0].(map[string]any)["problem"] != "monthly_limit" {
+	if len(listed) != 1 || listed[0].(map[string]any)["kind"] != "connection" || listed[0].(map[string]any)["problem"] != "monthly_limit" || listed[0].(map[string]any)["ownProblem"] != "partition_offline" {
 		t.Errorf("a connected trigger = %v", listed)
 	}
 	// A run by hand is nobody's plan.

@@ -418,6 +418,7 @@
 	"trigger_tries_again": "It keeps trying by itself.",
 	"trigger_tries_now": "It tries again in a moment.",
 	"trigger_next_try": "Next try at {time}.",
+	"trigger_own_problem": "It also has a problem of its own: {problem}",
 	"trigger_starts_again": "Starts again: {time}.",
 	"trigger_failing": "{name} isn't starting runs.",
 	"trigger_partly": "{name} works only in part.",

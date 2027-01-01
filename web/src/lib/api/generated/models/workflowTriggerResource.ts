@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import type { WorkflowTriggerResourceKind } from './workflowTriggerResourceKind';
+import type { WorkflowTriggerResourceOwnProblem } from './workflowTriggerResourceOwnProblem';
 import type { WorkflowTriggerResourceProblem } from './workflowTriggerResourceProblem';
 import type { WorkflowTriggerResourceState } from './workflowTriggerResourceState';
 
@@ -19,6 +20,8 @@ export interface WorkflowTriggerResource {
   /** The trigger node */
   nodeId: string;
   nodeType: string;
+  /** With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. */
+  ownProblem?: WorkflowTriggerResourceOwnProblem;
   /** What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. */
   problem?: WorkflowTriggerResourceProblem;
   /** When the problem began or, without one, when the connection was opened */
