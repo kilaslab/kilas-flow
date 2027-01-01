@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/dop251/goja"
 )
 
 // namespaceValue is a JavaScript global object whose members are functions:
@@ -449,7 +447,7 @@ func registerNamespaces() {
 	})
 	mathOne("log", math.Log)
 	mathOne("log2", math.Log2)
-	mathOne("log10", goja.FloatLog10)
+	mathOne("log10", math.Log10)
 	mathOne("exp", math.Exp)
 	mathOne("sin", math.Sin)
 	mathOne("cos", math.Cos)
@@ -496,7 +494,7 @@ func registerNamespaces() {
 	namespace("Math", "pow", fixed(2), func(_ *evaluator, args []any) (any, error) {
 		base, _ := toNumber(args[0])
 		exponent, _ := toNumber(args[1])
-		return goja.FloatPow(base, exponent), nil
+		return math.Pow(base, exponent), nil
 	})
 	namespace("Math", "hypot", anyArguments, func(_ *evaluator, args []any) (any, error) {
 		total := 0.0

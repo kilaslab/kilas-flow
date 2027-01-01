@@ -15,13 +15,13 @@ func TestPowersAreExact(t *testing.T) {
 		{math.Inf(-1), 3, math.Inf(-1)}, {math.Inf(-1), -3, math.Copysign(0, -1)}, {0.5, math.Inf(1), 0}, {2, math.Inf(1), math.Inf(1)},
 		{1, math.Inf(1), math.NaN()}, {-1, math.Inf(-1), math.NaN()}, {1, math.NaN(), math.NaN()}, {math.NaN(), 0, 1}, {math.NaN(), 1, math.NaN()},
 	} {
-		got := FloatPow(one.x, one.y)
+		got := floatPow(one.x, one.y)
 		if math.Float64bits(got) != math.Float64bits(one.want) && !(math.IsNaN(got) && math.IsNaN(one.want)) {
 			t.Errorf("%v ** %v = %v, want %v", one.x, one.y, got, one.want)
 		}
 	}
 	for n := -307; n <= 308; n++ {
-		if got := FloatLog10(math.Pow10(n)); got != float64(n) {
+		if got := log10(math.Pow10(n)); got != float64(n) {
 			t.Errorf("log10(1e%d) = %v", n, got)
 		}
 	}
