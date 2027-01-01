@@ -165,3 +165,256 @@ Running 172 tests using 1 worker
 [43/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node gmail
 [44/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node gmail-trigger
 [45/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node telegram
+[46/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node telegram-trigger
+[47/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node slack
+[48/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node whatsapp-business-cloud
+[49/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node github
+[50/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node send-email
+[51/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node postgresql
+[52/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node http-request
+[53/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node form
+[54/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node schedule
+[55/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node if
+[56/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node filter
+[57/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node wait
+[58/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node respond-to-webhook
+[59/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node simple-memory
+[60/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node human-review
+[61/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node ai-agent-tool
+[62/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node basic-llm-chain
+[63/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node structured-output-parser
+[64/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node text-classifier
+[65/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node openai
+[66/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node vector-store
+[67/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node extract-from-file
+[68/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node convert-to-file
+[69/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node rss-read
+[70/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node remove-duplicates
+[71/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node split-out
+[72/172] [light] › docs-pictures/nodes.spec.ts:82:2 › node aggregate
+[73/172] [light] › docs-pictures/nodes.spec.ts:103:1 › node webhook
+[74/172] [light] › docs-pictures/nodes.spec.ts:104:1 › node set
+[75/172] [light] › docs-pictures/nodes.spec.ts:111:1 › node switch
+[76/172] [light] › docs-pictures/nodes.spec.ts:112:1 › node loop over items
+[77/172] [light] › docs-pictures/nodes.spec.ts:113:1 › node merge
+[78/172] [light] › docs-pictures/nodes.spec.ts:114:1 › node code
+[79/172] [light] › docs-pictures/start.spec.ts:8:2 › a new server › owner account @new-server
+[80/172] [light] › docs-pictures/start.spec.ts:18:2 › a new server › new workflow
+[81/172] [light] › docs-pictures/start.spec.ts:27:2 › a new server › api key
+[82/172] [light] › docs-pictures/start.spec.ts:57:1 › first trigger
+[83/172] [light] › docs-pictures/start.spec.ts:68:1 › webhook settings
+[84/172] [light] › docs-pictures/start.spec.ts:81:1 › add a step
+[85/172] [light] › docs-pictures/start.spec.ts:88:1 › fields and expressions
+[86/172] [light] › docs-pictures/start.spec.ts:98:1 › wait for a real request
+[87/172] [light] › docs-pictures/start.spec.ts:109:1 › run with a request
+[88/172] [light] › docs-pictures/start.spec.ts:140:1 › switch it on
+[89/172] [dark] › docs-pictures/agents.spec.ts:35:1 › agent parts
+[90/172] (retries) [dark] › docs-pictures/agents.spec.ts:35:1 › agent parts (retry #1)
+  3) [dark] › docs-pictures/agents.spec.ts:35:1 › agent parts ──────────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('workflow-canvas').getByRole('button', { name: 'Add a Tools to AI Agent' }).first()
+
+
+       at kit.ts:282
+
+      280 | 		await Promise.all(
+      281 | 			all.map(async (one) => {
+    > 282 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      283 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      284 | 				return box;
+      285 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:282:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:281:8)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:299:46)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:39:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-parts-dark/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-parts-dark/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: locator.boundingBox: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('workflow-canvas').getByRole('button', { name: 'Add a Tools to AI Agent' }).first()
+
+
+       at kit.ts:282
+
+      280 | 		await Promise.all(
+      281 | 			all.map(async (one) => {
+    > 282 | 				const box = await one.first().boundingBox();
+          | 				                              ^
+      283 | 				if (!box) throw new Error(`nothing on screen for ${one}`);
+      284 | 				return box;
+      285 | 			})
+        at map (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:282:35)
+        at boxOf (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:281:8)
+        at shoot (/home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/kit.ts:299:46)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:39:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-parts-dark-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-parts-dark-retry1/error-context.md
+
+
+[91/172] [dark] › docs-pictures/agents.spec.ts:46:1 › agent workflow
+[92/172] [dark] › docs-pictures/agents.spec.ts:66:1 › agent chat
+[93/172] (retries) [dark] › docs-pictures/agents.spec.ts:66:1 › agent chat (retry #1)
+  4) [dark] › docs-pictures/agents.spec.ts:66:1 › agent chat ───────────────────────────────────────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('canvas-notes')
+    Expected substring: "Run succeeded"
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('canvas-notes') with timeout 10000ms
+      - waiting for getByTestId('canvas-notes')
+
+
+      73 | 	await page.getByTestId('workflow-chat-send').click();
+      74 | 	await expect(page.getByTestId('workflow-chat-messages')).toContainText('18 bags', { timeout: 30_000 });
+    > 75 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+         | 	                                               ^
+      76 | 	const logs = page.getByTestId('ai-logs-panel').locator('xpath=ancestor::*[@data-layout][1]');
+      77 | 	await shoot(page, 'agent-chat', {
+      78 | 		of: canvas(page).locator('xpath=ancestor::*[@data-workflow-editor][1]'),
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:75:49
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-chat-dark/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-chat-dark/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('canvas-notes')
+    Expected substring: "Run succeeded"
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('canvas-notes') with timeout 10000ms
+      - waiting for getByTestId('canvas-notes')
+
+
+      73 | 	await page.getByTestId('workflow-chat-send').click();
+      74 | 	await expect(page.getByTestId('workflow-chat-messages')).toContainText('18 bags', { timeout: 30_000 });
+    > 75 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+         | 	                                               ^
+      76 | 	const logs = page.getByTestId('ai-logs-panel').locator('xpath=ancestor::*[@data-layout][1]');
+      77 | 	await shoot(page, 'agent-chat', {
+      78 | 		of: canvas(page).locator('xpath=ancestor::*[@data-workflow-editor][1]'),
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/docs-pictures/agents.spec.ts:75:49
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    docs-pictures/test-results/agents-agent-chat-dark-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: docs-pictures/test-results/agents-agent-chat-dark-retry1/error-context.md
+
+
+[94/172] [dark] › docs-pictures/agents.spec.ts:85:1 › fallback model
+[95/172] [dark] › docs-pictures/agents.spec.ts:94:1 › agent team
+[96/172] [dark] › docs-pictures/agents.spec.ts:118:1 › human review
+[97/172] [dark] › docs-pictures/agents.spec.ts:154:1 › public chat
+[98/172] [dark] › docs-pictures/credentials.spec.ts:6:1 › the list and the form
+[99/172] [dark] › docs-pictures/credentials.spec.ts:25:1 › Google
+[100/172] [dark] › docs-pictures/credentials.spec.ts:44:1 › Google, connected
+[101/172] [dark] › docs-pictures/credentials.spec.ts:60:1 › Google service account
+[102/172] [dark] › docs-pictures/credentials.spec.ts:81:1 › on a node
+[103/172] [dark] › docs-pictures/credentials.spec.ts:90:1 › predefined type
+[104/172] [dark] › docs-pictures/data.spec.ts:16:1 › tables
+[105/172] [dark] › docs-pictures/data.spec.ts:34:1 › the node
+[106/172] [dark] › docs-pictures/debug.spec.ts:23:1 › toolbar
+[107/172] [dark] › docs-pictures/debug.spec.ts:32:1 › execute step
+[108/172] [dark] › docs-pictures/debug.spec.ts:41:1 › input and output
+[109/172] [dark] › docs-pictures/debug.spec.ts:52:1 › expression
+[110/172] [dark] › docs-pictures/debug.spec.ts:70:1 › executions
+[111/172] [dark] › docs-pictures/debug.spec.ts:87:1 › workflow settings
+[112/172] [dark] › docs-pictures/debug.spec.ts:98:1 › node settings
+[113/172] [dark] › docs-pictures/debug.spec.ts:107:1 › test run
+[114/172] [dark] › docs-pictures/debug.spec.ts:114:1 › files of a run
+[115/172] [dark] › docs-pictures/embed.spec.ts:10:1 › embed quickstart
+[116/172] [dark] › docs-pictures/import.spec.ts:17:1 › import
+[117/172] [dark] › docs-pictures/more.spec.ts:13:1 › a template on the canvas
+[118/172] [dark] › docs-pictures/more.spec.ts:21:1 › vector store
+[119/172] [dark] › docs-pictures/more.spec.ts:54:1 › api endpoint
+[120/172] [dark] › docs-pictures/more.spec.ts:76:1 › form
+[121/172] [dark] › docs-pictures/more.spec.ts:114:1 › ask a person
+[122/172] [dark] › docs-pictures/more.spec.ts:163:2 › a server with an owner › a key for an agent
+[123/172] [dark] › docs-pictures/more.spec.ts:175:1 › transaction
+[124/172] [dark] › docs-pictures/more.spec.ts:200:1 › chat widget
+[125/172] [dark] › docs-pictures/more.spec.ts:226:1 › tool trigger
+[126/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-sheets
+[127/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-calendar
+[128/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-drive
+[129/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-drive-trigger
+[130/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node google-tasks
+[131/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node gmail
+[132/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node gmail-trigger
+[133/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node telegram
+[134/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node telegram-trigger
+[135/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node slack
+[136/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node whatsapp-business-cloud
+[137/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node github
+[138/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node send-email
+[139/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node postgresql
+[140/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node http-request
+[141/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node form
+[142/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node schedule
+[143/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node if
+[144/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node filter
+[145/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node wait
+[146/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node respond-to-webhook
+[147/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node simple-memory
+[148/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node human-review
+[149/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node ai-agent-tool
+[150/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node basic-llm-chain
+[151/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node structured-output-parser
+[152/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node text-classifier
+[153/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node openai
+[154/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node vector-store
+[155/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node extract-from-file
+[156/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node convert-to-file
+[157/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node rss-read
+[158/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node remove-duplicates
+[159/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node split-out
+[160/172] [dark] › docs-pictures/nodes.spec.ts:82:2 › node aggregate
+[161/172] [dark] › docs-pictures/nodes.spec.ts:103:1 › node webhook
+[162/172] [dark] › docs-pictures/nodes.spec.ts:104:1 › node set
+[163/172] [dark] › docs-pictures/nodes.spec.ts:111:1 › node switch
+[164/172] [dark] › docs-pictures/nodes.spec.ts:112:1 › node loop over items
+[165/172] [dark] › docs-pictures/nodes.spec.ts:113:1 › node merge
+[166/172] [dark] › docs-pictures/nodes.spec.ts:114:1 › node code
+[167/172] [dark] › docs-pictures/start.spec.ts:8:2 › a new server › owner account @new-server
+[168/172] [dark] › docs-pictures/start.spec.ts:18:2 › a new server › new workflow
+[169/172] [dark] › docs-pictures/start.spec.ts:27:2 › a new server › api key
+[170/172] [dark] › docs-pictures/start.spec.ts:57:1 › first trigger
+[171/172] [dark] › docs-pictures/start.spec.ts:68:1 › webhook settings
+[172/172] [dark] › docs-pictures/start.spec.ts:81:1 › add a step
+[173/172] [dark] › docs-pictures/start.spec.ts:88:1 › fields and expressions
+[174/172] [dark] › docs-pictures/start.spec.ts:98:1 › wait for a real request
+[175/172] [dark] › docs-pictures/start.spec.ts:109:1 › run with a request
+[176/172] [dark] › docs-pictures/start.spec.ts:140:1 › switch it on
+  4 failed
+    [light] › docs-pictures/agents.spec.ts:35:1 › agent parts ──────────────────────────────────────
+    [light] › docs-pictures/agents.spec.ts:66:1 › agent chat ───────────────────────────────────────
+    [dark] › docs-pictures/agents.spec.ts:35:1 › agent parts ───────────────────────────────────────
+    [dark] › docs-pictures/agents.spec.ts:66:1 › agent chat ────────────────────────────────────────
+  168 passed (9.5m)
+ ELIFECYCLE  Command failed with exit code 1.
+make: *** [Makefile:826: docs-pictures] Error 1
