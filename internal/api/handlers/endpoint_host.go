@@ -209,10 +209,10 @@ func (handler *Endpoints) SetHost(ctx context.Context, input *setEndpointHostInp
 		return nil, err
 	}
 	if proof != nil && !proof.Found {
-		return nil, huma.Error422UnprocessableEntity("the host is not proven yet", &huma.ErrorDetail{
-			Location: "body.host", Value: proof,
-			Message: "make a TXT record named " + proof.Name + " with the value " + proof.Value + ", then set the host again; a new record can take some minutes to show",
-		})
+		return nil, huma.Error422UnprocessableEntity(
+			"prove that "+host+" is this workspace's: make a TXT record named "+proof.Name+" with the value "+proof.Value+", then set the host again; a new record can take some minutes to show",
+			&huma.ErrorDetail{Location: "body.host", Value: proof, Message: "the DNS has no such record"},
+		)
 	}
 	claim := repository.EndpointHostClaim{Host: host, Proven: proof != nil}
 	if claim.Proven {

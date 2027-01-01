@@ -106,6 +106,7 @@ func TestAWorkspaceProvesItsHost(t *testing.T) {
 
 	refused := call("acme", http.MethodPut, "/endpoints/host", shop, http.StatusUnprocessableEntity)
 	var problem struct {
+		Detail string
 		Errors []struct {
 			Location, Message string
 			Value             struct{ Type, Name, Value string }
@@ -116,7 +117,7 @@ func TestAWorkspaceProvesItsHost(t *testing.T) {
 	}
 	record := problem.Errors[0].Value
 	if record.Type != "TXT" || record.Name != "_kilasflow.flows.shop.test" || !strings.HasPrefix(record.Value, "kilasflow=") ||
-		!strings.Contains(problem.Errors[0].Message, record.Name) || !strings.Contains(problem.Errors[0].Message, record.Value) {
+		!strings.Contains(problem.Detail, record.Name) || !strings.Contains(problem.Detail, record.Value) {
 		t.Errorf("the refusal doesn't name the record: %s", refused.Body)
 	}
 	for _, key := range []string{"acme", "agent"} {
