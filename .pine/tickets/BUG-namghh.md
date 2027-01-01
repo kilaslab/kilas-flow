@@ -107,12 +107,3 @@ Closed by `pine close --evidence` on 2026-09-26. Rewritten on 2026-09-26 to list
 
 - Commits (1):
   - `147595f` — BUG-namghh: the root links, datastore type labels and Failed badge read at 4.5:1 or better in both themes
-- Files changed by that commit (`git show --stat 147595f`):
-
-```
- .pine/tickets/BUG-namghh.md                        | 56 +++++++++++++++++++++-
- web/src/lib/workflow-editor/execution.ts           | 12 ++++-
- .../(dashboard)/datastores/[id]/+page.svelte       |  4 +-
- web/src/routes/+page.svelte                        |  6 +--
- 4 files changed, 70 insertions(+), 8 deletions(-)
-```
