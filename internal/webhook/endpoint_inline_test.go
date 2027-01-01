@@ -784,9 +784,13 @@ func TestFewRunsWaitForADatabaseWithoutRoom(t *testing.T) {
 		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
 			store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
 			deps.Executions = store
-		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1, Wait: 10 * time.Second})
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1, Wait: time.Minute})
 		h.reading(t)
+		var hasRoom atomic.Bool
 		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			if hasRoom.Load() {
+				return workflow.NodeOutput{input["main"]}, nil
+			}
 			time.Sleep(1200 * time.Millisecond)
 			store.full.Store(true)
 			return workflow.NodeOutput{input["main"]}, nil
@@ -808,8 +812,8 @@ func TestFewRunsWaitForADatabaseWithoutRoom(t *testing.T) {
 		if begun := acts.calls.Load(); begun < 1 || begun > 3 {
 			t.Errorf("%d runs began without room for what they did, want 3 at most", begun)
 		}
+		hasRoom.Store(true)
 		store.full.Store(false)
-		acts.do = nil
 		calls.Wait()
 		eventually(t, "all that began are written", func() bool {
 			for _, flow := range flows {
@@ -878,6 +882,33 @@ func TestAnInlineRunThatTheDatabaseLeavesBeforeItsFirstStep(t *testing.T) {
 		eventually(t, "a worker does the run", func() bool { return h.rows(t, accepted.ID)[0].Status == "succeeded" })
 		if acts.calls.Load() != 1 {
 			t.Errorf("the step ran %d times", acts.calls.Load())
+		}
+	})
+}
+
+// Many more callers than places wait for their turn, and none of their runs is queued,
+// where it would cost the server many times as much.
+func TestManyCallersAreAnsweredWithoutTheQueue(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, _ = fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
+		h.reading(t)
+		h.activate(t, endpointDocument("Look", automaticEndpoint("/look", nil), readingNode("look"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		var calls sync.WaitGroup
+		var answered atomic.Int64
+		for range 200 {
+			calls.Go(func() {
+				if response := call(router, base+"/v1/look"); response.Code == http.StatusOK {
+					answered.Add(1)
+				}
+			})
+		}
+		calls.Wait()
+		if answered.Load() != 200 {
+			t.Errorf("%d of 200 callers were answered", answered.Load())
+		}
+		if queued := h.queuedCount(); queued != 0 {
+			t.Errorf("%d of their runs were queued", queued)
 		}
 	})
 }

@@ -1,9 +1,11 @@
 package n8n_test
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // n8n's Text Classifier with "Output on Extra 'Other' Branch" has one output
@@ -69,5 +71,36 @@ func TestImportCarriesTheClassifiersOtherBranch(t *testing.T) {
 				t.Fatalf("exported options = %#v, want fallback other", node.Parameters["options"])
 			}
 		}
+	}
+
+	// Closest is this server's own: n8n gets its default, Discard Item, and
+	// the report says the choice changed.
+	closest := result.Document
+	closest.Nodes = append([]workflow.Node(nil), result.Document.Nodes...)
+	for index := range closest.Nodes {
+		if closest.Nodes[index].ID == classifier.ID {
+			parameters := maps.Clone(closest.Nodes[index].Parameters)
+			parameters["options"] = map[string]any{"fallback": "closest"}
+			closest.Nodes[index].Parameters = parameters
+		}
+	}
+	closest.Connections = nil
+	exported, err = n8n.Export(closest, registry(t))
+	if err != nil {
+		t.Fatalf("Export(closest) error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name == "Classify" {
+			if exportedOptions, _ := node.Parameters["options"].(map[string]any); exportedOptions["fallback"] != nil {
+				t.Errorf("exported options = %#v, want no fallback n8n does not know", exportedOptions)
+			}
+		}
+	}
+	reported := false
+	for _, issue := range exported.Lossy {
+		reported = reported || issue.Field == "options.fallback"
+	}
+	if !reported {
+		t.Errorf("lossy = %+v, want the closest choice reported", exported.Lossy)
 	}
 }

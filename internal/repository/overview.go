@@ -37,6 +37,8 @@ type OverviewFailure struct {
 	Trigger      execution.Trigger
 	StartedAt    time.Time
 	FinishedAt   *time.Time
+	// Error is the recorded failure as it is stored: JSON, not yet redacted.
+	Error []byte
 }
 
 // OverviewRepository reads a tenant's dashboard summary.
@@ -60,7 +62,8 @@ func NewOverviewStore(db *gorm.DB) *GORMOverviewStore {
 // executions that started at or after `since`.
 //
 // Every query starts from `tenant_id = ?` and is an aggregate, so nothing is
-// paged and no payload is read. The three inventory counts each walk one
+// paged, and of a run's payloads only the error of the few failures listed is
+// read. The three inventory counts each walk one
 // tenant's rows of a small table. The two execution queries are bounded by the
 // window rather than by the tenant's history: both range over
 // idx_executions_tenant_started from `since`, so their cost follows how many
@@ -104,7 +107,7 @@ func (store *GORMOverviewStore) Overview(ctx context.Context, tenant TenantScope
 
 	var failed []executionModel
 	if err := db.Model(&executionModel{}).
-		Select("id", "workflow_id", "trigger", "started_at", "finished_at").
+		Select("id", "workflow_id", "trigger", "started_at", "finished_at", "error").
 		Where("tenant_id = ? AND started_at >= ? AND status = ?", tenant.ID, since, string(execution.StatusFailed)).Where(runsInProduction).
 		Order("started_at DESC, id DESC").Limit(OverviewFailureLimit).Find(&failed).Error; err != nil {
 		return Overview{}, fmt.Errorf("list recent failures: %w", err)
@@ -129,6 +132,7 @@ func (store *GORMOverviewStore) Overview(ctx context.Context, tenant TenantScope
 		overview.RecentFailures = append(overview.RecentFailures, OverviewFailure{
 			ID: model.ID, WorkflowID: model.WorkflowID, WorkflowName: workflowNames[model.WorkflowID],
 			Trigger: execution.Trigger(model.Trigger), StartedAt: model.StartedAt, FinishedAt: model.FinishedAt,
+			Error: model.Error,
 		})
 	}
 	return overview, nil

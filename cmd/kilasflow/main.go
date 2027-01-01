@@ -73,6 +73,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
 	"github.com/kilaslab/kilas-flow/internal/tools"
+	"github.com/kilaslab/kilas-flow/internal/updates"
 	"github.com/kilaslab/kilas-flow/internal/wasmpack"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -167,6 +168,7 @@ func run(args []string) error {
 		"create the owner account with this email address, for a server without a browser, then exit; the password is read from standard input")
 	resetPassword := flag.String("reset-password", "",
 		"give the account with this email address a new password, read from standard input, then exit; it signs that account out everywhere")
+	backups := backupFlags(flag.CommandLine)
 	flag.Usage = func() { serverUsage(flag.CommandLine) }
 	_ = flag.CommandLine.Parse(args)
 
@@ -195,6 +197,8 @@ func run(args []string) error {
 		// start a server in place of the command that was asked for.
 		case (visited.Name == "create-owner" || visited.Name == "reset-password") && visited.Value.String() == "":
 			emptyAddress = fmt.Errorf("-%s needs an email address", visited.Name)
+		case backups.isEmpty(visited):
+			emptyAddress = fmt.Errorf("-%s needs the name of a file, or - for a stream", visited.Name)
 		}
 	})
 	if emptyAddress != nil {
@@ -206,8 +210,15 @@ func run(args []string) error {
 		return nil
 	}
 
-	installBootLogger(os.Stdout)
 	load := config.Load
+	if backups.asked() {
+		if configNamed {
+			load = config.LoadExplicit
+		}
+		return backups.run(load, *configPath)
+	}
+
+	installBootLogger(os.Stdout)
 	if configNamed {
 		load = config.LoadExplicit
 	}
@@ -257,7 +268,7 @@ func run(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Open(ctx, cfg.Database, log)
+	db, err := openDatabase(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
@@ -270,6 +281,9 @@ func run(args []string) error {
 			log.Error("closing database", "error", err)
 		}
 	}()
+	if cfg.Database.CopyBeforeUpgrade {
+		copyBeforeUpgrade(ctx, cfg.Database, db, log)
+	}
 	if err := database.Migrate(db, log); err != nil {
 		return err
 	}
@@ -1285,6 +1299,7 @@ func run(args []string) error {
 	// same database from several processes is safe rather than coordinated.
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	startRunCountPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
@@ -1367,7 +1382,13 @@ func run(args []string) error {
 		signedInApps = apps
 	}
 	go mcpoauth.Sweep(ctx, appGrants, log)
+	updateChecker := updates.New(version, safehttp.NewClient(outboundPolicy(cfg.Outbound)), cfg.Updates.Check)
+	if role.runsAPI() {
+		go updateChecker.Watch(ctx, log.With("component", "updates"))
+	}
 	server := api.NewServer(api.Deps{
+		Updates:           updateChecker,
+		Home:              homeTenant(cfg.Auth),
 		Config:            cfg,
 		Logger:            log,
 		DB:                handlers.Pinger(db),
@@ -1831,6 +1852,44 @@ func startExecutionPruner(
 				}
 				if pruned > 0 {
 					log.Info("pruned execution history", "executions", pruned)
+				}
+			}
+		}
+	}()
+}
+
+// runCountSweepInterval is how often runs beyond execution.retention_runs are
+// looked for. Short, because this is the bound on what a flood of calls may
+// store, and the look reads little: one index, up to the count that is kept.
+const runCountSweepInterval = time.Minute
+
+// startRunCountPruner enforces the bound on how many runs each tenant keeps.
+// Several processes may sweep at once, as with startExecutionPruner.
+func startRunCountPruner(
+	ctx context.Context,
+	cfg config.Execution,
+	store *repository.GORMExecutionStore,
+	discard func(tenantID, executionID string) error,
+	log *slog.Logger,
+) {
+	if cfg.RetentionRuns <= 0 {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(runCountSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pruned, err := store.PruneBeyond(ctx, cfg.RetentionRuns, discard)
+				if err != nil && ctx.Err() == nil {
+					// Logged rather than fatal, as in startExecutionPruner.
+					log.Error("pruning runs beyond the number to keep", "error", err)
+				}
+				if pruned > 0 {
+					log.Info("pruned runs beyond the number to keep", "executions", pruned)
 				}
 			}
 		}

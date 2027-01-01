@@ -1800,6 +1800,9 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{/if}
 					{#if rowProblem}
 						<p class="text-2xs leading-4 text-destructive" data-condition-problem>{rowProblem}</p>
+					{:else if row.leftValue === ''}
+						<!-- It runs all the same: nothing equals nothing, so everything passes. -->
+						<p class="text-2xs leading-4 text-warning" data-condition-blank>{m.properties_condition_blank({ example: '{{ $json.status }}' })}</p>
 					{/if}
 				</div>
 			{/each}

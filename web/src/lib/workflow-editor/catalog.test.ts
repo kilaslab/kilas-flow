@@ -106,13 +106,13 @@ describe('catalogEntries', () => {
 describe('catalogEntries order', () => {
 	// FEAT-4bjfny: on an empty canvas the first, highlighted trigger was Error
 	// Trigger, filed alone under a "Trigger" heading above "Triggers".
-	it('lists Manual Trigger first in its group, then the rest by name', () => {
+	it('lists the triggers most workflows start with first, then the rest by name', () => {
 		const trigger = (type: string, displayName: string): Definition => ({ ...base, type, displayName, category: 'Triggers', group: ['trigger'], inputs: [] });
 		const entries = catalogEntries(
 			[trigger('kilasflow.webhook', 'Webhook'), trigger('kilasflow.errorTrigger', 'Error Trigger'), trigger('kilasflow.manual', 'Manual Trigger'), trigger('kilasflow.chatTrigger', 'Chat Trigger')],
 			{ triggersOnly: true }
 		);
-		expect(entries.map((definition) => definition.displayName)).toEqual(['Manual Trigger', 'Chat Trigger', 'Error Trigger', 'Webhook']);
+		expect(entries.map((definition) => definition.displayName)).toEqual(['Manual Trigger', 'Webhook', 'Chat Trigger', 'Error Trigger']);
 	});
 });
 

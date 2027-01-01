@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -140,6 +141,34 @@ func TestCharacterSplitterWithoutASeparatorMatchesTheGenericMerge(t *testing.T) 
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("text %q size %d overlap %d:\n got %q\nwant %q", text, size, overlap, got, want)
+		}
+	}
+}
+
+// Sizes nothing could honour are refused at save. Beside
+// TestCharacterSplitterBoundaries, which calls the splitting functions and so
+// never reaches the node's parameters.
+func TestSizedSplittersRefuseSizesTheyCannotHonour(t *testing.T) {
+	t.Parallel()
+
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	for _, nodeType := range []string{nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType, nodes.TokenTextSplitterNodeType} {
+		definition, _ := registry.Lookup(nodeType, workflow.V(1))
+		for want, parameters := range map[string]map[string]any{
+			"chunkSize must be a whole number from 1 to 1000000":    {"chunkSize": 1.5},
+			"chunkSize must be a whole number from 1 to 1000000, ":  {"chunkSize": 1e9},
+			"chunkOverlap must be a whole number from 0 to 1000000": {"chunkOverlap": "abc"},
+			"chunkOverlap must be smaller than chunkSize":           {"chunkSize": float64(10), "chunkOverlap": float64(10)},
+		} {
+			if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s %v: Validate() = %v, want %q", nodeType, parameters, err, want)
+			}
+		}
+		if err := definition.Validate(workflow.Node{Parameters: map[string]any{"chunkSize": float64(1), "chunkOverlap": float64(0)}}); err != nil {
+			t.Errorf("%s: the smallest size was rejected: %v", nodeType, err)
 		}
 	}
 }

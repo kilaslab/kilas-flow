@@ -53,7 +53,7 @@ test('the datastore path holds on postgres: create, verbatim columns, node write
 		await page.getByRole('button', { name: 'New data table' }).click();
 		await page.locator('#datastore-name').fill(name);
 		await page.getByRole('button', { name: 'Create data table' }).click();
-		await expect(page.getByRole('link', { name })).toBeVisible();
+		await expect(page.getByRole('heading', { name })).toBeVisible();
 
 		const created = (await listDatastores(pg.baseURL)).find((entry) => entry.name === name);
 		expect(created, 'postgres datastore is listed').toBeDefined();

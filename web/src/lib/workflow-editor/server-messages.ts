@@ -30,6 +30,12 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 	['workflow graph must not contain duplicate connections', () => m.server_duplicate_connection()],
 	['a workflow may contain only one When chat message received node', () => m.server_one_chat_trigger()],
 	['the tool name must be small letters, numbers and underscores, starting with a letter, at most 64, such as check_order_status', () => m.server_tool_name()],
+	[
+		'request target is not allowed: {*} address {*}: this server keeps workflows away from its own machine and network; whoever runs it can allow this one by adding {q} to outbound.allowed_private_endpoints',
+		(_, address, endpoint) => m.server_private_address({ address, endpoint })
+	],
+	['a schedule needs at least one trigger rule', () => m.server_schedule_rule()],
+	['a field to set has no name: name it, or remove its row', () => m.server_set_field_name()],
 	['a tool needs a description that says when to use it: the agent decides from it', () => m.server_tool_description()],
 	['input {n} needs a name of letters, numbers and underscores, not starting with a number, at most 64', (index) => m.server_tool_input_name({ index })],
 	['the input {q} is listed twice', (name) => m.server_tool_input_twice({ name })],
@@ -104,7 +110,9 @@ const WRAPPERS: readonly [sentence: string, say: (part: string, message: string)
 	['node {q} configuration is invalid: {*}', (node, message) => m.server_about_step({ node, message })],
 	['node {q} setting is invalid: {*}', (node, message) => m.server_about_step({ node, message })],
 	['node {q}: {*}', (node, message) => m.server_about_step({ node, message })],
-	['item {n}: {*}', (item, message) => m.server_about_item({ item, message })]
+	['item {n}: {*}', (item, message) => m.server_about_item({ item, message })],
+	// What an HTTP call that never left is wrapped in: the sentence names the address itself.
+	...['Get', 'Post', 'Put', 'Patch', 'Delete', 'Head', 'Options'].map((method): (typeof WRAPPERS)[number] => [`${method} {q}: {*}`, (_, message) => message])
 ];
 
 // A quoted name ends at its first quote that is not escaped. A name put in the

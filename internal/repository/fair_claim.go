@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -56,18 +55,15 @@ func oneTenant(query func(named bool) *gorm.DB) (string, error) {
 //
 // Tenants share the workers as they would without it. A tenant whose oldest run stays
 // in the queue would go before the others for as long, so this is only for a run that
-// waited longer than any of theirs that this claim could take.
+// waited longer than any of theirs that this claim could take, or for one of of.OneOf.
 func soonerThan(oldest executionModel, tx *gorm.DB, excluded []string, of ClaimOf, claimable func(*gorm.DB) *gorm.DB) (sooner executionModel, ok bool, err error) {
-	which, some := of.Sooner(oldest.WorkflowID, oldest.StartedAt)
+	which, some := of.Sooner(QueuedRun{ID: oldest.ID, TenantID: oldest.TenantID, WorkflowID: oldest.WorkflowID, Since: oldest.StartedAt})
 	if !some {
 		return executionModel{}, false, nil
 	}
-	err = which.scope(of.scope(claimable(claimQueuedQuery(tx, oldest.TenantID, nil)))).First(&sooner).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return executionModel{}, false, nil
-	}
-	if err != nil {
-		return executionModel{}, false, fmt.Errorf("find a run that goes sooner: %w", err)
+	sooner, ok, err = firstCandidate(which.scope(of.scope(claimable(claimQueuedQuery(tx, oldest.TenantID, nil)))))
+	if err != nil || !ok || len(which.OneOf) > 0 {
+		return sooner, ok, err
 	}
 	older, err := oneTenant(func(named bool) *gorm.DB {
 		return olderElsewhereQuery(tx, append([]string{oldest.TenantID}, excluded...), sooner.StartedAt, of, named)

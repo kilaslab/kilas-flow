@@ -392,9 +392,6 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r, released *htt
 				return execution.Record{}, false
 			}
 		}
-		if errors.Is(err, repository.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errRouteChanged, err)
-		}
 		handler.refuseUnqueued(w, binding, err)
 		return execution.Record{}, false
 	}

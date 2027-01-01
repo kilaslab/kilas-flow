@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 )
 
 // tlaSettled panics if somebody waits who may begin, or if places are lost.
@@ -14,9 +15,9 @@ func tlaSettled(slots *fastSlots, places int) {
 	for _, tenant := range slots.tenants {
 		running, away, out = running+tenant.running, away+tenant.away, out+tenant.out
 		if !tenant.patient {
-			waiting += len(tenant.queue)
+			waiting += tenant.waiting()
 		}
-		for _, waiter := range tenant.queue {
+		for _, waiter := range slices.Concat(tenant.queue, tenant.answered) {
 			if slots.mayBegin(tenant, waiter.workflow) {
 				panic("a run waits that may begin")
 			}
@@ -36,7 +37,7 @@ func placesAreHandedOn() {
 	done, ctx := make(chan struct{}), context.Background()
 	small, stop := context.WithCancel(ctx)
 	go func() {
-		if slots.take(ctx, "a", "w", 1) == nil {
+		if slots.take(ctx, "a", "w", 1, forever) == nil {
 			slots.goAway("a", "w", true)
 			tlaSettled(slots, 2)
 			slots.stayAway("a", false)
@@ -44,7 +45,7 @@ func placesAreHandedOn() {
 		done <- struct{}{}
 	}()
 	go func() {
-		if slots.take(ctx, "b", "v", 1) == nil {
+		if slots.take(ctx, "b", "v", 1, forever) == nil {
 			slots.release("b")
 		}
 		tlaSettled(slots, 2)
@@ -77,7 +78,7 @@ func aRequestGivesUp() {
 			if index == 0 {
 				own = ctx
 			}
-			if slots.take(own, "a", "w", 1) == nil {
+			if slots.take(own, "a", "w", 1, forever) == nil {
 				slots.release("a")
 			}
 			tlaSettled(slots, 1)
