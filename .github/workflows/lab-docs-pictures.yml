@@ -56,3 +56,37 @@ jobs:
           cp docs/src/assets/guides/*-${{ matrix.theme }}.webp "$out/pictures/" || true
           for d in e2e/docs-pictures/test-results/*/; do for f in "$d"*.png "$d"error-context.md; do [ -f "$f" ] && cp "$f" "$out/failed/$(basename "$d")-$(basename "$f")" || true; done; done
           cd "$out" && git add -A && git commit --quiet -m "pictures (${{ matrix.theme }}) from ${{ github.sha }}" && git push --quiet origin "$branch"
+
+  pages:
+    needs: take
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/js-toolchain
+      - name: Pictures
+        run: |
+          mkdir -p docs/src/assets/guides
+          for t in light dark; do git fetch --depth 1 origin "lab-out/docs-pictures-$t" && git archive FETCH_HEAD pictures | tar -x -C /tmp && cp /tmp/pictures/*-$t.webp docs/src/assets/guides/; done
+      - name: Build
+        run: |
+          set -o pipefail
+          (cd docs && pnpm install --frozen-lockfile)
+          make docs-build 2>&1 | tee /tmp/build.log
+      - name: Look
+        run: |
+          cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+          (cd ../docs && pnpm exec astro preview --port 4321 >/tmp/preview.log 2>&1 &) ; sleep 6
+          cp docs-pictures/look.mjs ./look.mjs && node look.mjs 2>&1 | tee /tmp/look.log
+      - name: Keep
+        if: always()
+        run: |
+          set -euo pipefail
+          branch="lab-out/docs-pages"; out="$RUNNER_TEMP/out"; rm -rf "$out"; git init --quiet -b "$branch" "$out"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          cp /tmp/build.log /tmp/look.log /tmp/preview.log "$out/" || true
+          cp -r /tmp/pages "$out/" || true
+          cd "$out" && git add -A && git commit --quiet -m "pages from ${{ github.sha }}"
+          git push --quiet --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:$branch"

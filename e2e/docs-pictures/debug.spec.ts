@@ -1,4 +1,4 @@
-import { APP, canvas, expect, expr, field, fields, fit, flow, node, ORDERS, panel, shoot, test, tile, wire, type App, type Shop } from './kit';
+import { APP, canvas, expect, expr, field, fields, fit, flow, node, ORDERS, panel, shoot, snug, test, tile, wire, type App, type Shop } from './kit';
 
 // guides/test-and-debug and concepts/expressions.
 
@@ -22,11 +22,10 @@ const ran = async (app: App, shop: Shop) => {
 
 test('toolbar', async ({ app, page, shop }) => {
 	await app.open(orders(shop));
-	const bar = page.locator('[data-workflow-editor] header').first();
 	await shoot(page, 'editor-toolbar', {
-		of: bar,
-		pad: 0,
-		marks: [page.getByTestId('toolbar-run'), page.getByTestId('workflow-view-tabs'), page.getByTestId('workflow-settings-toolbar'), page.getByRole('button', { name: 'History' }), page.getByTestId('editor-active-switch')].map((at) => ({ at, badge: 'below' as const, pad: 2 }))
+		of: [page.getByTestId('toolbar-save'), page.getByTestId('editor-active-switch')],
+		pad: { top: 10, bottom: 34, left: 12, right: 20 },
+		marks: [page.getByTestId('toolbar-run'), page.getByTestId('workflow-view-tabs'), page.getByTestId('workflow-settings-toolbar'), page.getByRole('button', { name: 'History' }), page.getByTestId('editor-active-switch')].map((at) => ({ at, badge: 'under' as const, pad: 2 }))
 	});
 });
 
@@ -40,13 +39,14 @@ test('execute step', async ({ app, page, shop }) => {
 });
 
 test('input and output', async ({ app, page, shop }) => {
+	await page.setViewportSize({ width: 1040, height: 600 });
 	await ran(app, shop);
 	await tile(page, 'message').dblclick();
 	const view = page.getByTestId('node-view');
 	const column = (side: string) => view.locator(`[data-node-view-column="${side}"]`);
 	await column('in').getByRole('radio', { name: 'Table' }).click();
 	await column('out').getByRole('radio', { name: 'Table' }).click();
-	await shoot(page, 'node-data', { of: view, pad: 0, marks: [column('in').getByRole('radiogroup'), view.getByTestId('expression-result').first(), column('out').getByRole('radiogroup')].map((at) => ({ at, badge: 'below' as const })) });
+	await shoot(page, 'node-data', { of: view, pad: 0, marks: [column('in').getByRole('radiogroup'), column('out').getByRole('radiogroup')] });
 });
 
 test('expression', async ({ app, page, shop }) => {
@@ -63,10 +63,12 @@ test('expression', async ({ app, page, shop }) => {
 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
 	await tile(page, 'write').click();
 	const one = field(page, 'markdown');
+	await panel(page).getByRole('button', { name: /^Last run/ }).click();
 	await shoot(page, 'expression-result', { of: one, pad: 16, marks: [one.getByText('Expression', { exact: true }).first(), one.getByTestId('expression-result')] });
 });
 
 test('executions', async ({ app, page, shop }) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
 	const { id } = await app.create(orders(shop));
 	for (let i = 0; i < 2; i += 1) await app.run(id);
 	await app.api('PUT', `/workflows/${id}`, orders(shop, { ...fields(['text', 'string', expr('{{ $json.customer.name.toUpperCase() }}')]) }));
@@ -78,7 +80,7 @@ test('executions', async ({ app, page, shop }) => {
 	await shoot(page, 'executions-tab', {
 		of: [page.getByTestId('workflow-view-tabs'), page.getByTestId('workflow-run').first(), detail],
 		pad: { top: 10, left: 0, right: 0, bottom: 0 },
-		marks: [page.getByTestId('open-workflow-runs'), { at: page.getByTestId('workflow-run').first(), pad: -2 }, detail.getByRole('button', { name: 'Debug in editor' }), detail.getByTestId('retry-execution')]
+		marks: [page.getByTestId('workflow-view-tabs').getByText('Executions', { exact: true }), { at: page.getByTestId('workflow-run').first(), pad: -2 }, detail.getByRole('button', { name: 'Debug in editor' }), detail.getByTestId('retry-execution')]
 	});
 });
 
@@ -98,6 +100,6 @@ test('node settings', async ({ app, page, shop }) => {
 	await tile(page, 'fetch').click();
 	const tab = panel(page).getByRole('tab', { name: 'Settings' });
 	await tab.click();
-	await shoot(page, 'node-settings', { of: panel(page), pad: 0, marks: [tab] });
+	await shoot(page, 'node-settings', { of: await snug(panel(page)), pad: 0, marks: [tab] });
 	void canvas;
 });

@@ -1,4 +1,4 @@
-import { APP, expect, expr, field, flow, node, panel, shoot, test, tile, wire } from './kit';
+import { APP, expect, expr, field, flow, node, panel, shoot, snug, test, tile, wire } from './kit';
 
 // guides/data-tables.
 
@@ -14,14 +14,15 @@ const ROWS = [
 ];
 
 test('tables', async ({ app, page }) => {
+	await page.setViewportSize({ width: 1040, height: 760 });
 	await page.goto(`${APP}/datastores`);
 	const create = page.getByRole('button', { name: 'New data table' }).first();
-	await shoot(page, 'data-tables', { of: { x: 0, y: 0, width: 1200, height: 320 }, pad: 0, marks: [page.getByRole('link', { name: 'Data tables' }).first(), create] });
+	await shoot(page, 'data-tables', { of: { x: 0, y: 0, width: 1040, height: 320 }, pad: 0, marks: [page.getByRole('link', { name: 'Data tables' }).first(), create] });
 	const table = await app.table('orders', COLUMNS, ROWS);
 	await page.goto(`${APP}/datastores/${table.id}`);
 	await expect(page.getByText('rina@example.com')).toBeVisible();
 	const main = page.locator('#dashboard-content');
-	await shoot(page, 'data-table', { of: { x: 190, y: 40, width: 1010, height: 290 }, pad: 0, marks: [main.getByRole('button', { name: 'Add column' }), main.getByRole('button', { name: 'Add row' }), main.getByRole('button', { name: 'Create REST API' })].map((at) => ({ at, badge: 'below' as const })) });
+	await shoot(page, 'data-table', { of: [main.getByText('3 columns'), main.getByRole('button', { name: 'Add column' }), main.getByText('rina@example.com')], pad: { top: 24, left: 16, right: 16, bottom: 18 }, marks: [main.getByRole('button', { name: 'Add column' }), main.getByRole('button', { name: 'Add row' }), main.getByRole('button', { name: 'Create REST API' })] });
 	await main.getByRole('button', { name: 'Add column' }).click();
 	const dialog = page.getByRole('dialog');
 	await page.locator('#column-name').fill('paid_on');
@@ -49,5 +50,5 @@ test('the node', async ({ app, page }) => {
 	);
 	await tile(page, 'save').click();
 	await expect(field(page, 'columns')).toContainText('email');
-	await shoot(page, 'data-table-node', { of: panel(page), pad: 0, marks: [field(page, 'operation'), field(page, 'dataTableId'), field(page, 'columns')] });
+	await shoot(page, 'node-data-table', { of: await snug(panel(page), field(page, 'columns')), pad: 0, marks: [field(page, 'operation'), field(page, 'dataTableId'), field(page, 'columns')] });
 });

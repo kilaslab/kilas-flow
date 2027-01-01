@@ -1,18 +1,18 @@
-import { APP, expect, field, flow, node, panel, shoot, test, tile } from './kit';
+import { APP, expect, field, flow, node, panel, shoot, snug, test, tile } from './kit';
 
 // concepts/credentials.
 
 test('the list and the form', async ({ app, page }) => {
 	await app.credential('OpenAI', 'openAiApi', { apiKey: 'sk-sample' });
 	await app.credential('Shop bot', 'telegramApi', { accessToken: '123:sample' });
+	await page.setViewportSize({ width: 1040, height: 800 });
 	await page.goto(`${APP}/credentials`);
 	const create = page.getByRole('button', { name: 'New credential' });
 	await expect(page.getByText('Shop bot')).toBeVisible();
-	await shoot(page, 'credentials', { of: { x: 0, y: 0, width: 1200, height: 250 }, pad: 0, marks: [page.getByRole('link', { name: 'Credentials' }).first(), create] });
+	await shoot(page, 'credentials', { of: { x: 0, y: 0, width: 1040, height: 250 }, pad: 0, marks: [page.getByRole('link', { name: 'Credentials' }).first(), create] });
 	await create.click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByRole('combobox', { name: 'Type', exact: true }).click();
-	await page.keyboard.type('bearer');
+	await dialog.getByRole('combobox', { name: 'Type', exact: true }).fill('bearer');
 	await page.getByRole('option', { name: /Bearer/ }).first().click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Shop API');
 	await dialog.getByLabel('Token').fill('sample-token');
@@ -25,8 +25,7 @@ test('Google', async ({ page, app }) => {
 	await page.goto(`${APP}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).first().click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByRole('combobox', { name: 'Type', exact: true }).click();
-	await page.keyboard.type('google sheets');
+	await dialog.getByRole('combobox', { name: 'Type', exact: true }).fill('google sheets');
 	await page.getByRole('option', { name: 'Google Sheets OAuth2', exact: false }).first().click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Google Sheets');
 	await dialog.getByLabel('Client ID').fill('1234567890-sample.apps.googleusercontent.com');
@@ -45,12 +44,13 @@ test('on a node', async ({ app, page }) => {
 	await tile(page, 'send').click();
 	const select = page.getByTestId('credential-select').first();
 	await select.click();
-	await shoot(page, 'credential-picker', { of: panel(page), pad: 0, marks: [select, page.getByRole('option', { name: /New .* credential/ })] });
+	await shoot(page, 'credential-picker', { of: await snug(panel(page), field(page, 'text')), pad: 0, marks: [select, page.getByRole('option', { name: /New .* credential/ })] });
 });
 
 test('predefined type', async ({ app, page }) => {
 	await app.credential('Notion', 'notionApi', { apiKey: 'sample' });
 	await app.open(flow('Read pages', [node('call', 'HTTP Request', 'httpRequest', 0, 0, { method: 'GET', url: 'https://api.notion.com/v1/users', authentication: 'predefinedCredentialType', nodeCredentialType: 'notionApi' })]));
 	await tile(page, 'call').click();
-	await shoot(page, 'credential-predefined', { of: panel(page), pad: 0, marks: [field(page, 'authentication'), field(page, 'nodeCredentialType')] });
+	const fieldNamed = (name: string) => panel(page).locator('[data-field]').filter({ has: page.getByText(name, { exact: true }) }).first();
+	await shoot(page, 'credential-predefined', { of: await snug(panel(page), page.getByTestId('credential-select').first()), pad: 0, marks: [fieldNamed('Authentication'), fieldNamed('Credential type')] });
 });

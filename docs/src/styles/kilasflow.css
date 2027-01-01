@@ -240,6 +240,33 @@ body {
 	}
 }
 
+/* Pictures of the editor, each in both themes (plugins/pictures.mjs). They are
+   as wide as in the editor, and a wide one scrolls on a phone: squeezed into
+   the column, its words would be too small to read. */
+.sl-markdown-content img.shot {
+	width: var(--natural);
+	height: auto;
+	border-radius: 0.625rem;
+	box-shadow: 0 0 0 1px var(--site-line);
+}
+[data-theme='light'] img.shot.on-dark,
+[data-theme='dark'] img.shot.on-light {
+	display: none;
+}
+.sl-markdown-content p:has(> img.shot) {
+	margin-block: 1.5rem;
+	padding: 1px;
+}
+@media (max-width: 40rem) {
+	.sl-markdown-content p:has(> img.shot) {
+		overflow-x: auto;
+	}
+	.sl-markdown-content img.shot {
+		max-width: none;
+		width: min(var(--natural), max(100%, 34rem));
+	}
+}
+
 .starlight-aside {
 	border: 0;
 	border-radius: 0.625rem;

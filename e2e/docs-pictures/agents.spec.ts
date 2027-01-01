@@ -1,4 +1,4 @@
-import { canvas, callThenSay, expect, expr, field, fit, flow, node, panel, shoot, test, tile, wire, type App, type Shop } from './kit';
+import { canvas, callThenSay, expect, expr, field, fit, flow, node, panel, shoot, snug, test, tile, wire, type App, type Shop } from './kit';
 
 // guides/ai-agents and concepts/chat-trigger.
 
@@ -7,10 +7,10 @@ const QUESTION = 'Is the Toraja still in stock?';
 const ANSWER = 'Yes, there are **18 bags** of Toraja 250 g. Order before 3 pm and it ships today.';
 
 async function assistant(app: App, shop: Shop, agent: Record<string, unknown> = {}) {
-	const { id } = await app.credential('OpenAI', 'openAiApi', { apiKey: 'sk-sample', baseUrl: `${shop.url}/v1` });
+	const { id } = await app.credential('OpenAI', 'openAiApi', { apiKey: 'sk-sample', url: `${shop.url}/v1` });
 	shop.answer = callThenSay('check_stock', {}, ANSWER);
 	const model = (key: string, name: string, x: number) =>
-		node(key, name, 'lmChatOpenAi', x, 230, { model: { __rl: true, mode: 'list', value: 'gpt-5-mini' }, baseUrl: `${shop.url}/v1` }, { credentials: { openAiApi: id } });
+		node(key, name, 'lmChatOpenAi', x, 230, { model: { __rl: true, mode: 'list', value: 'gpt-5-mini' } }, { credentials: { openAiApi: id } });
 	return {
 		model,
 		document: flow(
@@ -38,30 +38,32 @@ test('agent parts', async ({ app, page }) => {
 	const slot = (name: string) => canvas(page).getByRole('button', { name: `Add a ${name} to AI Agent` });
 	await shoot(page, 'agent-slots', {
 		of: [tile(page, 'chat'), tile(page, 'agent'), slot('Tools')],
-		pad: { top: 40, bottom: 40, left: 40, right: 70 },
-		marks: [slot('Chat Model'), slot('Memory'), slot('Tools')].map((at) => ({ at, badge: 'below' as const, pad: 5 }))
+		pad: { top: 40, bottom: 44, left: 40, right: 70 },
+		marks: [slot('Chat Model'), slot('Memory'), slot('Tools')].map((at) => ({ at, badge: 'under' as const, pad: 5 }))
 	});
 });
 
 test('agent workflow', async ({ app, page, shop }) => {
+	await page.setViewportSize({ width: 1200, height: 860 });
 	const { document } = await assistant(app, shop);
 	await app.open(document);
 	await fit(page);
 	await shoot(page, 'agent-canvas', { of: ['chat', 'agent', 'model', 'stock'].map((id) => tile(page, id)), pad: { top: 40, bottom: 30, left: 40, right: 60 } });
 	await tile(page, 'agent').click();
-	await shoot(page, 'agent-settings', { of: panel(page), pad: 0, marks: [field(page, 'prompt'), field(page, 'systemMessage')] });
+	await shoot(page, 'node-ai-agent', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'prompt'), field(page, 'systemMessage')] });
 	const options = field(page, 'options');
 	await options.scrollIntoViewIfNeeded();
 	await options.getByRole('button', { name: /Add option/ }).or(options.getByRole('combobox')).first().click();
-	await shoot(page, 'agent-options', { of: panel(page), pad: 0, marks: [options.getByText('Add option').first()] });
+	await shoot(page, 'agent-options', { of: await snug(panel(page)), pad: 0, marks: [options.getByText('Add option').first()] });
 	await page.keyboard.press('Escape');
 	await tile(page, 'stock').click();
-	await shoot(page, 'tool-settings', { of: panel(page), pad: 0, marks: [field(page, 'toolName'), field(page, 'toolDescription')] });
+	await shoot(page, 'node-http-request-tool', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'toolName'), field(page, 'toolDescription')] });
 	await tile(page, 'model').click();
-	await shoot(page, 'model-settings', { of: panel(page), pad: 0, marks: [page.getByTestId('credential-select').first(), field(page, 'model')] });
+	await shoot(page, 'node-openai-chat-model', { of: await snug(panel(page)), pad: 0, marks: [page.getByTestId('credential-select').first(), field(page, 'model')] });
 });
 
 test('agent chat', async ({ app, page, shop }) => {
+	await page.setViewportSize({ width: 1040, height: 760 });
 	const { document } = await assistant(app, shop);
 	await app.open(document);
 	await fit(page);
@@ -160,7 +162,7 @@ test('public chat', async ({ app, page, shop }) => {
 	await tile(page, 'chat').click();
 	const address = page.getByTestId('webhook-address').first();
 	await expect(address).toContainText('Live');
-	await shoot(page, 'chat-public', { of: panel(page), pad: 0, marks: [field(page, 'public'), address.getByRole('button', { name: 'Copy URL' })] });
+	await shoot(page, 'node-when-chat-message-received', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'public'), address.getByRole('button', { name: 'Copy URL' })] });
 	const [{ url }] = await (await page.request.get(`http://localhost:8080/api/v1/workflows/${id}/webhooks`)).json();
 	await page.setViewportSize({ width: 720, height: 620 });
 	await page.emulateMedia({ colorScheme: test.info().project.name as 'light' | 'dark' });

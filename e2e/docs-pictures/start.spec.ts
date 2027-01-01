@@ -1,4 +1,4 @@
-import { APP, canvas, expect, expr, field, fields, fit, flow, node, panel, shoot, test, tile, wire } from './kit';
+import { APP, canvas, expect, expr, field, fields, fit, flow, node, panel, shoot, snug, test, tile, wire } from './kit';
 
 // start/install and start/first-workflow, in the order of their steps.
 
@@ -16,18 +16,20 @@ test.describe('a new server', () => {
 	});
 
 	test('new workflow', async ({ app, page }) => {
+		await page.setViewportSize({ width: 1040, height: 640 });
 		await page.goto(`${APP}/app/workflows`);
 		const create = page.getByRole('button', { name: 'New workflow' }).first();
 		await expect(create).toBeVisible();
-		await shoot(page, 'new-workflow', { of: { x: 0, y: 0, width: 1200, height: 330 }, pad: 0, marks: [create] });
+		await shoot(page, 'new-workflow', { of: { x: 0, y: 0, width: 1040, height: 330 }, pad: 0, marks: [create] });
 		void app;
 	});
 
 	test('api key', async ({ app, page }) => {
+		await page.setViewportSize({ width: 1040, height: 640 });
 		await page.goto(`${APP}/settings`);
 		const create = page.getByRole('button', { name: 'New API key' });
 		await create.scrollIntoViewIfNeeded();
-		await shoot(page, 'api-keys', { of: [page.getByRole('link', { name: 'Settings' }).first(), create], pad: { left: 20, right: 24, top: 60, bottom: 130 }, marks: [page.getByRole('link', { name: 'Settings' }).first(), create] });
+		await shoot(page, 'api-keys', { of: [page.getByRole('link', { name: 'Settings' }).first(), create], pad: { left: 20, right: 24, top: 60, bottom: 40 }, marks: [page.getByRole('link', { name: 'Settings' }).first(), create] });
 		await create.click();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByLabel('Label').fill('first workflow');
@@ -60,10 +62,11 @@ test('first trigger', async ({ app, page }) => {
 	const picker = page.getByTestId('node-picker');
 	await page.locator('#node-picker-search').fill('webhook');
 	await expect(picker.getByRole('option').first()).toContainText('Webhook');
-	await shoot(page, 'node-search', { of: [page.locator('#node-picker-search'), picker.getByRole('option').nth(2)], pad: { top: 52, bottom: 20, left: 24, right: 12 }, marks: [page.locator('#node-picker-search'), { at: picker.getByRole('option').first(), pad: 0 }] });
+	await shoot(page, 'node-search', { of: [page.locator('#node-picker-search'), picker.getByRole('option').first()], pad: { top: 52, bottom: 30, left: 24, right: 12 }, marks: [page.locator('#node-picker-search'), { at: picker.getByRole('option').first(), pad: 0 }] });
 });
 
 test('webhook settings', async ({ app, page }) => {
+	await page.setViewportSize({ width: 1040, height: 700 });
 	await app.open(flow('Order triage', [webhook]));
 	await tile(page, 'webhook').click();
 	await shoot(page, 'webhook-settings', {
@@ -83,7 +86,7 @@ test('add a step', async ({ app, page }) => {
 test('fields and expressions', async ({ app, page }) => {
 	await app.open(triage);
 	await tile(page, 'price').click();
-	await shoot(page, 'set-fields', { of: panel(page), pad: 0, marks: [field(page, 'include'), field(page, 'assignments')] });
+	await shoot(page, 'set-fields', { of: await snug(panel(page), field(page, 'include')), pad: 0, marks: [field(page, 'include'), field(page, 'assignments')] });
 	await tile(page, 'respond').click();
 	const code = field(page, 'responseCode');
 	await code.hover();
@@ -91,10 +94,12 @@ test('fields and expressions', async ({ app, page }) => {
 });
 
 test('run with a request', async ({ app, page }) => {
+	await page.setViewportSize({ width: 1040, height: 420 });
 	await app.open(triage);
 	await fit(page);
 	const execute = page.getByTestId('canvas-execute');
 	await shoot(page, 'order-triage', { of: [tile(page, 'webhook'), tile(page, 'respond'), execute], pad: { top: 60, bottom: 24, left: 60, right: 60 }, marks: [execute] });
+	await page.setViewportSize({ width: 1040, height: 720 });
 	await execute.click();
 	const dialog = page.getByTestId('sample-input-dialog').or(page.getByRole('dialog')).first();
 	await dialog.locator('.cm-content, textarea').first().fill(ORDER);

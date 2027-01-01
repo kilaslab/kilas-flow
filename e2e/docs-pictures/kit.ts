@@ -53,6 +53,8 @@ export interface Shop {
 	port: number;
 	url: string;
 	answer: (body: Json) => Json;
+	/** The shop's website, at /site. */
+	page: string;
 }
 /** Asks for a tool first, then says `text`. */
 export const callThenSay =
@@ -65,7 +67,7 @@ export const callThenSay =
 	};
 
 async function startShop(): Promise<{ shop: Shop; close: () => Promise<void> }> {
-	const shop: Shop = { port: 0, url: '', answer: () => ({ role: 'assistant', content: 'Yes, we deliver to Ubud every day.' }) };
+	const shop: Shop = { port: 0, url: '', page: '', answer: () => ({ role: 'assistant', content: 'Yes, we deliver to Ubud every day.' }) };
 	const server: Server = createServer((request, response) => {
 		const chunks: Buffer[] = [];
 		request.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -75,6 +77,11 @@ async function startShop(): Promise<{ shop: Shop; close: () => Promise<void> }> 
 				response.writeHead(200, { 'content-type': 'application/json' });
 				response.end(JSON.stringify(value));
 			};
+			if (path === '/site') {
+				response.writeHead(200, { 'content-type': 'text/html' });
+				response.end(shop.page);
+				return;
+			}
 			if (!path.endsWith('/chat/completions')) {
 				json(path.endsWith('/orders') ? ORDERS : path.endsWith('/stock') ? { product: 'Toraja', size: '250 g', bags: 18 } : { ok: true });
 				return;
@@ -162,8 +169,21 @@ export const fit = async (page: Page) => {
 	await page.waitForTimeout(500);
 };
 
+/** A panel or a dialog without the empty space below its last line, or only down to `until`. */
+export async function snug(target: Locator, until?: Locator): Promise<Box> {
+	const box = await boxOf(target);
+	const last = until
+		? await boxOf(until).then((end) => end.y + end.height)
+		: await target.first().evaluate((root) => {
+				const ends = [...root.querySelectorAll('*')].filter((one) => !one.children.length).map((one) => one.getBoundingClientRect());
+				return Math.max(...ends.filter((end) => end.width && end.height).map((end) => end.bottom));
+			});
+	return { ...box, height: Math.min(box.height, last + 12 - box.y) };
+}
+
 // What a run cannot make the same twice, so a picture changes only when the
-// editor does: the random part of a webhook's address.
+// editor does: the random part of a webhook's address, and the shop's port.
+const SHOP = 'https://api.kopikilas.example';
 const ROUTE = '9f2c1ae0b41d6c8e5a7f30b2d4e19c86';
 
 export const test = base.extend<{ shop: Shop; serverOptions: E2EServerOptions; app: App }>({
@@ -180,10 +200,11 @@ export const test = base.extend<{ shop: Shop; serverOptions: E2EServerOptions; a
 			localStorage.setItem('kilasflow.theme', value);
 			localStorage.setItem('kilasflow.embed-theme', value);
 		}, theme);
-		await page.route(/\/api\/v1\/(workflows|endpoints)/, async (route) => {
-			if (route.request().method() !== 'GET' || (route.request().headers().accept ?? '').includes('event-stream')) return route.fallback();
-			const response = await route.fetch();
-			const body = (await response.text()).replace(/\/webhook\/[0-9a-f]{32}/g, `/webhook/${ROUTE}`);
+		await page.route(/\/api\/v1\/(workflows|endpoints|executions)/, async (route) => {
+			const request = route.request();
+			if ((request.headers().accept ?? '').includes('event-stream')) return route.fallback();
+			const response = await route.fetch({ postData: request.postData()?.replaceAll(SHOP, shop.url) });
+			const body = (await response.text()).replace(/\/webhook\/[0-9a-f]{32}/g, `/webhook/${ROUTE}`).replaceAll(shop.url, SHOP);
 			await route.fulfill({ response, body });
 		});
 		const app = new App(server, page);
@@ -199,7 +220,7 @@ export const test = base.extend<{ shop: Shop; serverOptions: E2EServerOptions; a
 
 type Box = { x: number; y: number; width: number; height: number };
 /** What to point at. With more than one, each gets a number, in order. */
-export type Mark = Locator | { at: Locator | Locator[]; pad?: number; badge?: 'left' | 'right' | 'above' | 'below'; number?: number | false };
+export type Mark = Locator | { at: Locator | Locator[]; pad?: number; badge?: 'corner' | 'label' | 'above' | 'under'; number?: number | false };
 export interface Shot {
 	/** What the picture shows: the area around these, or a box. All of the window without it. */
 	of?: Locator | Locator[] | Box;
@@ -210,6 +231,16 @@ export interface Shot {
 	settle?: number;
 }
 
+// Where the words of a field's name end, so its number covers none of them.
+const nameEnd = (target: Locator) =>
+	target.first().evaluate((one) => {
+		const name = one.matches('[data-field]') ? one.querySelector('label, [id^="property-label-"]') : null;
+		if (!name) return null;
+		const words = document.createRange();
+		words.selectNodeContents(name);
+		const { right, top, height } = words.getBoundingClientRect();
+		return { x: right, y: top + height / 2 };
+	});
 const isBox = (value: unknown): value is Box => typeof (value as Box)?.width === 'number';
 const unite = (boxes: Box[]): Box => {
 	const x = Math.min(...boxes.map((box) => box.x));
@@ -250,7 +281,8 @@ export async function shoot(page: Page, name: string, { of, pad = 16, marks = []
 			const given = 'at' in mark ? mark : { at: mark };
 			const box = await boxOf(given.at);
 			const number = given.number === undefined ? (marks.length > 1 ? index + 1 : false) : given.number;
-			return { box, pad: given.pad ?? 4, badge: given.badge ?? 'left', number };
+			const name = Array.isArray(given.at) || given.badge ? null : await nameEnd(given.at);
+			return { box, pad: given.pad ?? 4, badge: given.badge ?? (name ? 'label' : 'corner'), name, number };
 		})
 	);
 	await page.evaluate(
@@ -261,7 +293,7 @@ export async function shoot(page: Page, name: string, { of, pad = 16, marks = []
 			layer.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none';
 			const colour = dark ? '#4c8dff' : '#1b62e0';
 			const halo = dark ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.9)';
-			for (const { box, pad, badge, number } of rings) {
+			for (const { box, pad, badge, name, number } of rings) {
 				const x = Math.max(clip.x + 3, box.x - pad);
 				const y = Math.max(clip.y + 3, box.y - pad);
 				const right = Math.min(clip.x + clip.width - 3, box.x + box.width + pad);
@@ -271,8 +303,13 @@ export async function shoot(page: Page, name: string, { of, pad = 16, marks = []
 				layer.append(ring);
 				if (number === false) continue;
 				const size = 22;
-				const middle = { x: (x + right) / 2 - size / 2, y: (y + bottom) / 2 - size / 2 };
-				const spot = { left: [x - size / 2, middle.y], right: [right - size / 2, middle.y], above: [middle.x, y - size / 2], below: [middle.x, bottom - size / 2] }[badge]!;
+				const centre = (x + right) / 2 - size / 2;
+				const spot = {
+					corner: [right - size / 2, y - size / 2],
+					label: name ? [name.x + 6, name.y - size / 2] : [x, y],
+					above: [centre, y - size / 2],
+					under: [centre, bottom + 3]
+				}[badge]!;
 				const dot = document.createElement('div');
 				dot.textContent = String(number);
 				const dotX = Math.min(Math.max(spot[0]!, clip.x + 3), clip.x + clip.width - size - 3);

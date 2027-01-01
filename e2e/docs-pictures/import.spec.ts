@@ -1,4 +1,4 @@
-import { APP, expect, shoot, test } from './kit';
+import { APP, expect, shoot, snug, test } from './kit';
 
 // guides/n8n-migration.
 
@@ -15,10 +15,11 @@ const EXPORT = {
 };
 
 test('import', async ({ app, page }) => {
+	await page.setViewportSize({ width: 1040, height: 760 });
 	await app.credential('Shop bot', 'telegramApi', { accessToken: '123:sample' });
 	await page.goto(`${APP}/app/workflows`);
 	const open = page.getByRole('button', { name: 'Import n8n' }).first();
-	await shoot(page, 'import-button', { of: { x: 190, y: 0, width: 1010, height: 140 }, pad: 0, marks: [open] });
+	await shoot(page, 'import-button', { of: { x: 190, y: 0, width: 850, height: 130 }, pad: 0, marks: [open] });
 	await open.click();
 	const dialog = page.getByRole('dialog');
 	await page.locator('#import-paste').fill(JSON.stringify(EXPORT, null, 2));
@@ -33,10 +34,10 @@ test('import', async ({ app, page }) => {
 	const drawer = page.getByRole('dialog', { name: 'Import report' });
 	const attach = drawer.getByRole('button', { name: /^Attach a credential/ }).first();
 	await attach.scrollIntoViewIfNeeded();
-	await shoot(page, 'import-report', { of: drawer, pad: 0, marks: [attach] });
+	await shoot(page, 'import-report', { of: await snug(drawer), pad: 0, marks: [attach] });
 	await page.keyboard.press('Escape');
 	await page.getByTestId('workflow-canvas').locator('.svelte-flow__node').filter({ hasText: 'Find overdue' }).first().click();
 	const replace = page.getByTestId('replace-node');
 	await expect(replace).toBeVisible();
-	await shoot(page, 'import-replace', { of: page.getByTestId('node-inspector'), pad: 0, marks: [replace] });
+	await shoot(page, 'import-replace', { of: await snug(page.getByTestId('node-inspector')), pad: 0, marks: [replace] });
 });
