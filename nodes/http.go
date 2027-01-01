@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/net/html/charset"
 	"golang.org/x/text/encoding/charmap"
 
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
@@ -333,7 +334,7 @@ func httpRequestNode() node.Definition {
 			},
 			{
 				Key: "fullResponse", Label: "Include response headers and status", Kind: node.PropertyBoolean, Default: false,
-				Description: "Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case.",
+				Description: "Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case, and set-cookie is a list.",
 			},
 			{
 				Key: "followRedirects", Label: "Follow redirects", Kind: node.PropertyBoolean, Default: false,
@@ -635,6 +636,13 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, err
 	}
 
+	if accepted := httpRequest.Header.Get("Accept-Encoding"); accepted != "" && !strings.EqualFold(accepted, "identity") &&
+		(textValue(parameters["responseFormat"], "") != "file" || !workflow.KeepsOldResults(ir.Settings)) {
+		// A header copied from a browser. The transport asks for gzip by itself, and
+		// unpacks the answer only if it did the asking.
+		httpRequest.Header.Del("Accept-Encoding")
+	}
+
 	response, err := awaiting.Do(executor.redirectClient(parameters), httpRequest)
 	if err != nil {
 		// The transport error prints the URL, and an httpQueryAuth credential
@@ -658,6 +666,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, explain(err))
 	}
+	contents = inUTF8(contents, responseType)
 	if failed {
 		// The body read above is what the service said went wrong, so the
 		// error carries it, with the request it answered.
@@ -708,7 +717,7 @@ func (executor *HTTPExecutor) storeFile(ctx context.Context, ir workflow.IRNode,
 		// a workflow reading `$json.statusCode` still resolves. The payload is
 		// deliberately absent from it: a stored file's bytes never enter the
 		// item, and n8n leaves `body` out of this shape for the same reason.
-		stored.JSON = responseEnvelope(response, nil, "")
+		stored.JSON = responseEnvelope(ir, response, nil, "")
 	}
 	return []workflow.Item{stored}, nil
 }
@@ -840,7 +849,7 @@ func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, f
 		// arrived as: n8n keeps the parsed object under `body`, and
 		// `$json.body.<field>` is how an imported workflow reads a response.
 		// Stringifying it here broke exactly that expression.
-		return []workflow.Item{{JSON: responseEnvelope(response, body, textValue(parameters["outputPropertyName"], "data"))}}
+		return []workflow.Item{{JSON: responseEnvelope(ir, response, body, textValue(parameters["outputPropertyName"], "data"))}}
 	}
 	if len(bytes.TrimSpace(contents)) == 0 {
 		// A 204, a HEAD response, or an empty body: n8n answers with an empty
@@ -888,9 +897,9 @@ func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, f
 // node's output property name (default `data`) instead, which is where n8n puts
 // it, and a nil body — a stored file, whose bytes live in the binary reference
 // beside the envelope — leaves the key out entirely, as n8n does.
-func responseEnvelope(response *http.Response, body any, outputPropertyName string) map[string]any {
+func responseEnvelope(ir workflow.IRNode, response *http.Response, body any, outputPropertyName string) map[string]any {
 	envelope := map[string]any{
-		"headers":       lowerCaseHeaders(response),
+		"headers":       lowerCaseHeaders(response, workflow.KeepsOldResults(ir.Settings)),
 		"statusCode":    float64(response.StatusCode),
 		"statusMessage": http.StatusText(response.StatusCode),
 	}
@@ -909,11 +918,23 @@ func responseEnvelope(response *http.Response, body any, outputPropertyName stri
 
 // lowerCaseHeaders is n8n's header map: every name in lower case, so an
 // expression written against n8n (`$json.headers['content-type']`) resolves.
-func lowerCaseHeaders(response *http.Response) map[string]any {
+// Set-Cookie is a list, however many cookies there are, and any other header sent
+// several times is one text, as Node.js gives both. Up to 0.1.0 it was the first alone.
+func lowerCaseHeaders(response *http.Response, firstAlone bool) map[string]any {
 	headers := make(map[string]any, len(response.Header))
 	for key, values := range response.Header {
-		if len(values) > 0 {
+		switch {
+		case len(values) == 0:
+		case firstAlone:
 			headers[strings.ToLower(key)] = values[0]
+		case key == "Set-Cookie":
+			cookies := make([]any, len(values))
+			for index, cookie := range values {
+				cookies[index] = cookie
+			}
+			headers["set-cookie"] = cookies
+		default:
+			headers[strings.ToLower(key)] = strings.Join(values, ", ")
 		}
 	}
 	return headers
@@ -1203,6 +1224,33 @@ func decodeBody(contents []byte, format, contentType string) any {
 		// the raw text is still the honest answer.
 	}
 	return string(contents)
+}
+
+// inUTF8 is a text answer in UTF-8, whatever character set it came in. One that is UTF-8
+// already stays as it is, also where the header says otherwise: many a server says
+// ISO-8859-1 of everything it sends.
+func inUTF8(contents []byte, contentType string) []byte {
+	_, parameters, _ := mime.ParseMediaType(contentType)
+	label := strings.ToLower(parameters["charset"])
+	marked := bytes.HasPrefix(contents, []byte("\xff\xfe")) || bytes.HasPrefix(contents, []byte("\xfe\xff"))
+	if !isTextual(contentType) || utf8.Valid(contents) && !strings.HasPrefix(label, "utf-16") {
+		return contents
+	}
+	if marked || label == "" && mediaType(contentType) == "text/html" {
+		_, label, _ = charset.DetermineEncoding(contents, contentType)
+	}
+	if label == "" || label == "utf-8" {
+		return contents
+	}
+	reader, err := mailCharsetReader(label, bytes.NewReader(contents))
+	if err != nil {
+		return contents
+	}
+	text, err := io.ReadAll(reader)
+	if err != nil {
+		return contents
+	}
+	return bytes.TrimPrefix(text, []byte("\ufeff"))
 }
 
 func textValue(value any, fallback string) string {
