@@ -611,6 +611,10 @@ type Request struct {
 	// the workflow, under Execution's tenant and workflow. Nil means this
 	// server keeps no such history, and a node that needs it fails saying so.
 	Dedupe DedupeStore
+	// RetriedOutput is what a node let out on its first output in the run that this
+	// one retries, in its run-th execution there. Nil for any other run, and no items
+	// when that run succeeded, never got to the node or is gone.
+	RetriedOutput func(ctx context.Context, nodeID string, run int) ([]workflow.Item, error)
 	// CustomData saves what an Execution Data node says about this run, on
 	// the execution Execution names. Nil means this server keeps no custom
 	// execution data, and such a node fails saying so.
@@ -3109,7 +3113,7 @@ func cloneRequest(request Request) Request {
 		// Shared, not copied: every node run of the execution reads and
 		// writes the one handle.
 		StaticData: request.StaticData,
-		Dedupe:     request.Dedupe,
+		Dedupe:     request.Dedupe, RetriedOutput: request.RetriedOutput,
 		CustomData: request.CustomData,
 		SendEvents: request.SendEvents,
 		Workspace:  request.Workspace,

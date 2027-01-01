@@ -172,6 +172,9 @@ the same input and the same version. Send `{"useCurrentRevision": true}` for the
 version. The new run starts at the first node and names the old one in `retryOf`. A run that
 has not ended cannot be retried (`409`).
 
+A Remove Duplicates step that compares with earlier runs lets through again what it let through
+in the run you retry, unless that run succeeded.
+
 ### Timeouts and concurrency
 
 | Setting | Default | What it limits |

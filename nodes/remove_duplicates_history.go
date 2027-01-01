@@ -194,6 +194,13 @@ func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input 
 	if len(items) == 0 {
 		return workflow.NodeOutput{[]workflow.Item{}}, nil
 	}
+	// Read before anything is claimed: a run that fails at it has let nothing through.
+	var retried []workflow.Item
+	if request.RetriedOutput != nil {
+		if retried, err = request.RetriedOutput(ctx, ir.ID, request.RunIndex); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+	}
 	// Which of the items are new, and why one could not be checked.
 	var isNew []bool
 	var failures []error
@@ -204,6 +211,9 @@ func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input 
 		isNew, failures, err = dedupeAboveMark(ctx, ir, input, request, store, tenant, workflowID, scope, "date", "dateDedupeValue", parseDedupeDate)
 	default:
 		isNew, failures, err = dedupeNewKeys(ctx, ir, input, request, store, tenant, workflowID, scope)
+	}
+	if err == nil && len(retried) > 0 {
+		err = dedupeRetried(ctx, ir, input, request, retried, isNew, failures)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -221,6 +231,43 @@ func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input 
 		return nil, outcomes
 	}
 	return workflow.NodeOutput{kept}, nil
+}
+
+// dedupeRetried marks the items new that the run this one retries let through. That run
+// failed after it, so the history has them although nothing was done with them: the
+// retry, and every run after it, dropped them without a word.
+func dedupeRetried(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, passed []workflow.Item, isNew []bool, failures []error) error {
+	key := "dedupeValue"
+	switch textOf(ir.Parameters["logic"]) {
+	case dedupeLogicIncremental:
+		key = "incrementalDedupeValue"
+	case dedupeLogicDate:
+		key = "dateDedupeValue"
+	}
+	digest := func(value any) (string, error) { return dedupeDigest(value), nil }
+	request.TolerateItemFailures = true
+	before, unread, err := dedupeItemValues(ctx, ir, key, workflow.NodeInput{"main": passed}, request, digest)
+	if err != nil {
+		return err
+	}
+	// How often it let each value through: two items may share one above a mark.
+	left := make(map[string]int, len(before))
+	for index, value := range before {
+		if unread[index] == nil {
+			left[value]++
+		}
+	}
+	values, _, err := dedupeItemValues(ctx, ir, key, input, request, digest)
+	if err != nil {
+		return err
+	}
+	for index, value := range values {
+		if failures[index] == nil && left[value] > 0 {
+			isNew[index] = true
+			left[value]--
+		}
+	}
+	return nil
 }
 
 // dedupeDigest is what the history keeps of a value: a SHA-256 of its text,
@@ -305,8 +352,9 @@ func (mark dedupeMark) String() string {
 	return mark.text
 }
 
-// digitsAlone is a number written with its digits alone.
-var digitsAlone = regexp.MustCompile(`^[+-]?[0-9]{1,100}(\.[0-9]{1,100})?$`)
+// digitsAlone is a number written with its digits alone, no longer than the store
+// keeps a mark (64 characters).
+var digitsAlone = regexp.MustCompile(`^[+-]?[0-9]{1,40}(\.[0-9]{1,20})?$`)
 
 func parseDedupeNumber(value any) (dedupeMark, error) {
 	text, isNumber := strings.TrimSpace(textValue(value, "")), false
@@ -317,7 +365,7 @@ func parseDedupeNumber(value any) (dedupeMark, error) {
 	if isNumber && !digitsAlone.MatchString(text) {
 		number, err := strconv.ParseFloat(text, 64)
 		isNumber = err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
-		text = strconv.FormatFloat(number, 'f', -1, 64)
+		text = strconv.FormatFloat(number, 'g', -1, 64)
 	}
 	if isNumber {
 		if number, ok := new(big.Rat).SetString(text); ok {

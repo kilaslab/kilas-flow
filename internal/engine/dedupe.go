@@ -2,10 +2,13 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // DedupeStore keeps what a Remove Duplicates node has seen in earlier
@@ -36,6 +39,52 @@ type DedupeStore interface {
 	SwapDedupeMark(ctx context.Context, tenant repository.TenantScope, workflowID, scope, kind, previous string, hadPrevious bool, next string) (bool, error)
 	// ClearDedupe forgets a scope's keys and marks.
 	ClearDedupe(ctx context.Context, tenant repository.TenantScope, workflowID, scope string) error
+}
+
+// retriedOutput reads Request.RetriedOutput from the trace of the run that record
+// retries, or of the one that run retried where it did not get to the node. A run that
+// succeeded has done what its items were let through for.
+func (service *Service) retriedOutput(record execution.Record) func(ctx context.Context, nodeID string, run int) ([]workflow.Item, error) {
+	of := func(ctx context.Context, executionID, nodeID string, run int) (items []workflow.Item, before string, err error) {
+		previous, done, err := service.GetDecoded(ctx, repository.TenantScope{ID: record.TenantID}, executionID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, "", nil
+		}
+		if err != nil {
+			return nil, "", fmt.Errorf("read the run that this one retries: %w", err)
+		}
+		defer done()
+		if previous.WorkflowID != record.WorkflowID || previous.Status == execution.StatusSucceeded {
+			return nil, "", nil
+		}
+		ran := 0
+		for _, row := range previous.NodeRuns {
+			if row.NodeID != nodeID || row.Status == execution.StatusSkipped || len(row.Output) == 0 {
+				continue
+			}
+			if ran++; ran <= run {
+				continue
+			}
+			var output workflow.NodeOutput
+			if err := decodeItems(row.Output, &output); err != nil {
+				return nil, "", fmt.Errorf("read the run that this one retries: %w", err)
+			}
+			if len(output) > 0 {
+				items = output[0]
+			}
+			return items, "", nil
+		}
+		if ran == 0 {
+			before = previous.RetryOf
+		}
+		return nil, before, nil
+	}
+	return func(ctx context.Context, nodeID string, run int) (items []workflow.Item, err error) {
+		for id := record.RetryOf; id != "" && items == nil && err == nil; {
+			items, id, err = of(ctx, id, nodeID, run)
+		}
+		return items, err
+	}
 }
 
 // MemoryDedupeStore is a DedupeStore that lives as long as the process: for

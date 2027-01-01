@@ -775,6 +775,9 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			})
 		},
 	}
+	if record.RetryOf != "" {
+		request.RetriedOutput = service.retriedOutput(record)
+	}
 	// Left nil when this server has no binary storage, so a node can ask
 	// whether storing a payload is even possible. Boxing a nil store in the
 	// interface would make that question unanswerable, and a node that has to
