@@ -13,14 +13,14 @@ Workflow: new orders, Remove Duplicates against earlier runs, a step that sends 
 
 # Expected
 
-A retry starts at the first step and does again what the failed run did. Remove Duplicates lets through what it let through there, as often and in the same pass of a loop. The items come from the trace of the run that is retried, or of the one which that run retried if it never got to the step. A retry of a run that succeeded lets nothing through twice.
+A retry starts at the first step and does again what the failed run did. Remove Duplicates lets through what it let through there, as often and in the same pass of a loop. The items come back to it from the history, which knows who let them through. A retry of a run that succeeded lets nothing through twice.
 
 # Acceptance Criteria
 - [x] Failing test first, then passing: `TestARetryLetsThroughWhatTheFailedRunDid`, by value and above the highest value, over two retries
 - [x] The docs say what a retry does here
 
 # Notes
-- Left open: a run that begins again because the server died. Its trace is removed when another worker takes it over, so nothing says what was let through.
+- Reading the trace was slow in a loop and impossible for a large run. BUG-n9qper replaces it, and covers a run that begins again because the server died.
 
 # Related Files
 - nodes/remove_duplicates_history.go
