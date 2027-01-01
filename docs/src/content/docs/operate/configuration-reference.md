@@ -519,6 +519,14 @@ working. Empty serves the API at the handle only. A value that is no
 http or https origin, or that is the instance's own host, stops the
 server from starting.
 
+### endpoints.workspace_hosts
+
+`KILASFLOW_ENDPOINTS_WORKSPACE_HOSTS` (bool). Default: `true`.
+
+Lets each workspace serve its API at a domain of its own,
+which it proves with a DNS record. Turned off, none can be set, and those
+that were set answer no API.
+
 ## metrics
 
 This section configures the opt-in Prometheus endpoint.

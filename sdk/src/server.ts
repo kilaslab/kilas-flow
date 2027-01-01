@@ -69,6 +69,7 @@ import type {
 	ListDatastoreRowsParams,
 	ListEndpointRequestsParams,
 	ListNotificationDeliveriesParams,
+	ListEndpointHostsOutputBody,
 	ListTenantsOutputBody,
 	ListTenantUsersOutputBody,
 	LoadOptionsInputBody,
@@ -1540,6 +1541,25 @@ export class KilasFlowClient {
 	 */
 	setEndpointHost(host: EndpointHostBody, signal?: AbortSignal): Promise<EndpointHostResource> {
 		return this.#transport.request('PUT', '/endpoints/host', { body: host, signal });
+	}
+
+	/**
+	 * Reads the host the tenant's endpoints are served at. With `host`, reads
+	 * the DNS record that proves a host before it is set, and whether the DNS
+	 * has it.
+	 */
+	getEndpointHost(host?: string, signal?: AbortSignal): Promise<EndpointHostResource> {
+		return this.#transport.request('GET', '/endpoints/host', { query: { host }, signal });
+	}
+
+	/** Lists every tenant's API host, for the operator. */
+	listEndpointHosts(signal?: AbortSignal): Promise<ListEndpointHostsOutputBody> {
+		return this.#transport.request('GET', '/endpoint-hosts', { signal });
+	}
+
+	/** Takes an API host from the tenant that has it, for the operator. Its `/endpoints/<handle>` address keeps answering. */
+	removeEndpointHost(host: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/endpoint-hosts/${encodeURIComponent(host)}`, { signal });
 	}
 
 	/** Stops serving the endpoints at the tenant's own host. Its `/endpoints/<handle>` address keeps answering. */
