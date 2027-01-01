@@ -16,9 +16,9 @@ import (
 // one of them before older ones. The others still get half of the claims at least, however
 // many callers there are, and the tenants take turns as they do without this.
 //
-// Large ones don't pass small ones by this, or the callers of small runs would wait until
-// those of large ones have theirs: a small run that waited in its turn goes before them,
-// whether somebody waits for it or not, until they waited for long (see sooner).
+// Large ones pass nobody by this until they waited for long (see sooner). The callers of
+// small runs would wait until those of large ones have theirs. And large runs whose callers
+// gave up would stay behind, until they all go before the small ones at once.
 //
 // Only this process knows of them: where others run what it queues, runs go in the order
 // in which they came.
@@ -52,10 +52,10 @@ func (runs *awaitedTenant) has(id string) int {
 // mostAwaited is how many of them a claim looks for.
 const mostAwaited = 100
 
-// next is which of the runs that no worker has go first: all in their order, or only the
-// small ones if one of these waited in its turn while a large one is next that may wait.
-// mayWait is whether a large one is and may.
-func (runs *awaitedTenant) next(large []string, now time.Time) (waiting []string, mayWait bool) {
+// next is which of the runs that no worker has may go before older ones: all in their
+// order, but while a large one is next that may wait only the small ones, and these once
+// one of them waited in its turn.
+func (runs *awaitedTenant) next(large []string, now time.Time) (waiting []string) {
 	first, smallOnly := true, false
 	for _, run := range runs.runs {
 		if run.begun {
@@ -63,8 +63,10 @@ func (runs *awaitedTenant) next(large []string, now time.Time) (waiting []string
 		}
 		isLarge := slices.Contains(large, run.workflow)
 		if first {
-			mayWait = isLarge && now.Sub(run.since) < largeWaits
-			first, smallOnly = false, mayWait && runs.smallWait(large, now)
+			first, smallOnly = false, isLarge && now.Sub(run.since) < largeWaits
+			if smallOnly && !runs.smallWait(large, now) {
+				return nil
+			}
 		}
 		if !smallOnly || !isLarge {
 			waiting = append(waiting, run.id)
@@ -73,7 +75,7 @@ func (runs *awaitedTenant) next(large []string, now time.Time) (waiting []string
 			break
 		}
 	}
-	return waiting, mayWait && !smallOnly
+	return waiting
 }
 
 // smallWait reports whether a small one waited for as long as it does in its turn.
@@ -168,11 +170,7 @@ func (turns *awaitedTurns) before(oldest repository.QueuedRun, large []string) [
 	if runs == nil || runs.has(oldest.ID) >= 0 {
 		return nil
 	}
-	now := time.Now()
-	waiting, mayWait := runs.next(large, now)
-	if mayWait && now.Sub(oldest.Since) >= smallWaits && !slices.Contains(large, oldest.WorkflowID) {
-		waiting = nil
-	}
+	waiting := runs.next(large, time.Now())
 	if !runs.other && len(waiting) == 0 {
 		return nil
 	}
