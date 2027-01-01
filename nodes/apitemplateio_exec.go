@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -45,7 +46,7 @@ func NewAPITemplateIoExecutor(policy safehttp.Policy) *APITemplateIoExecutor {
 func newAPITemplateIoExecutor(policy safehttp.Policy, root string) *APITemplateIoExecutor {
 	return &APITemplateIoExecutor{
 		api:        newChatAPI("APITemplate.io", strings.TrimRight(root, "/"), policy),
-		sleep:      sleepWithContext,
+		sleep:      awaiting.Pause,
 		retryWaits: []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second},
 	}
 }
@@ -254,7 +255,7 @@ func (executor *APITemplateIoExecutor) download(ctx context.Context, ir workflow
 	if err != nil {
 		return workflow.BinaryRef{}, err
 	}
-	response, err := executor.api.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.api.client, httpRequest)
 	if err != nil {
 		return workflow.BinaryRef{}, fmt.Errorf("node %q: the created file could not be downloaded: %w", ir.Name, safehttp.RedactError(err))
 	}
@@ -277,6 +278,7 @@ func (executor *APITemplateIoExecutor) download(ctx context.Context, ir workflow
 	if err != nil {
 		return workflow.BinaryRef{}, fmt.Errorf("node %q: store the created file: %w", ir.Name, safehttp.RedactError(err))
 	}
+	awaiting.Got(ctx, -reference.Size)
 	return reference, nil
 }
 

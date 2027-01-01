@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -922,7 +923,7 @@ func NewEmbeddingsExecutor(policy safehttp.Policy, store VectorAvailability) *Em
 	return &EmbeddingsExecutor{
 		client: safehttp.NewClient(modelPolicy), policy: policy, store: store,
 		googleTokens: credentials.NewServiceAccountTokens(safehttp.NewClient(policy), googleServiceAccountTokenURL),
-		now:          time.Now, sleep: sleepWithContext,
+		now:          time.Now, sleep: awaiting.Pause,
 	}
 }
 
@@ -1172,7 +1173,7 @@ func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL,
 	if apiKey != "" {
 		call.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	response, err := executor.client.Do(call)
+	response, err := awaiting.Do(executor.client, call)
 	if err != nil {
 		return nil, 0, safehttp.RedactError(err)
 	}

@@ -80,6 +80,9 @@ type Event struct {
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
 	Redacted execution.Redacted `json:"-"`
+	// Unasked is set on a WebhookResponse that has no caller, as in a run that was
+	// started by hand.
+	Unasked bool `json:"-"`
 	// taken says that somebody read the event, live or in a replay.
 	taken bool
 }
@@ -333,9 +336,10 @@ func (broker *Broker) open(key streamKey) *stream {
 // spareData is how much of an event's data its history can do without: all of
 // it, unless it is small. The run's record has it, and an event of another
 // process never had it. The answer to a webhook's caller is kept until somebody
-// took it, because the caller may start to read only after it was given.
+// took it, because the caller may start to read only after it was given. A run without
+// a caller has its answer in the record, as any output.
 func spareData(event Event) int {
-	if len(event.Data) <= smallData || event.Type == WebhookResponse && !event.taken {
+	if len(event.Data) <= smallData || event.Type == WebhookResponse && !event.taken && !event.Unasked {
 		return 0
 	}
 	return len(event.Data)

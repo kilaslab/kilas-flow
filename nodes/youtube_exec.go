@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/googleerr"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -59,16 +60,7 @@ var (
 	youTubeUploadChunk = 4 << 20
 	// youTubeSleep waits before an upload retry, or until the run is
 	// stopped. A variable only so a test can record the waits instead.
-	youTubeSleep = func(ctx context.Context, wait time.Duration) error {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer.C:
-			return nil
-		}
-	}
+	youTubeSleep = awaiting.Pause
 )
 
 // youTubeBackoff is the wait before the given retry, counted from 1:

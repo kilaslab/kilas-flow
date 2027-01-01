@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -569,7 +570,7 @@ func (rest supabaseREST) post(ctx context.Context, request engine.Request, nodeN
 	if err := credentials.Apply(call, resolved.Type, resolved.Fields); err != nil {
 		return nil, err
 	}
-	response, err := rest.client.Do(call)
+	response, err := awaiting.Do(rest.client, call)
 	if err != nil {
 		return nil, fmt.Errorf("Supabase could not be reached: %s", withoutKey(request.Scrub(safehttp.RedactError(err).Error()), key))
 	}

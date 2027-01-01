@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -366,6 +367,70 @@ func TestASweepWithNothingToDeleteLeavesTheWriterAlone(t *testing.T) {
 		}
 		if pruned, err := NewWorkflowStore(db.DB).WithRetention(RetentionPolicy{MaxAge: time.Hour}).PruneAllVersions(ctx); pruned != 0 || err != nil {
 			t.Errorf("PruneAllVersions() = (%d, %v) while someone else writes", pruned, err)
+		}
+	})
+}
+
+// A run that began in memory is stored after its version was replaced, which can be
+// while a sweep goes by: the versions that were the active one within the last hour stay.
+func TestAVersionThatWasActiveAMomentAgoStays(t *testing.T) {
+	old := 48 * time.Hour
+	for name, test := range map[string]struct {
+		events string
+		kept   []int
+	}{
+		"replaced":               {"1 published 47h, 3 published 1m", []int{1, 3, 5}},
+		"replaced twice":         {"1 published 47h, 2 published 30m, 3 published 1m", []int{1, 2, 3, 5}},
+		"replaced an hour ago":   {"1 published 47h, 2 published 46h, 3 published 61m", []int{3, 5}},
+		"one before is over":     {"1 published 47h, 2 published 46h, 3 published 1m", []int{2, 3, 5}},
+		"switched off":           {"1 published 47h, 2 published 46h, 2 unpublished 1m", []int{2, 3, 5}},
+		"switched off long ago":  {"2 published 46h, 2 unpublished 2h, 3 published 1m", []int{3, 5}},
+		"another was brought up": {"1 published 47h, 2 restored 2h, 3 published 1m", []int{1, 3, 5}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+				seed := historySeed{tenant: TenantScope{ID: "was-active"}, workflow: "wf_was_active", active: 3, ages: []time.Duration{old, old, old, old, old}}
+				seed.save(t, db)
+				defer db.Where("tenant_id = ?", seed.tenant.ID).Delete(&workflowPublishEventModel{})
+				for event := range strings.SplitSeq(test.events, ", ") {
+					var revision int
+					var action, ago string
+					if _, err := fmt.Sscan(event, &revision, &action, &ago); err != nil {
+						t.Fatal(err)
+					}
+					age, err := time.ParseDuration(ago)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := db.Create(&workflowPublishEventModel{TenantID: seed.tenant.ID, WorkflowID: seed.workflow,
+						VersionID: seed.id(revision), Action: action, CreatedAt: time.Now().UTC().Add(-age)}).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+				store := NewWorkflowStore(db.DB).WithRetention(RetentionPolicy{MaxAge: time.Hour})
+				if _, err := store.PruneAllVersions(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+				if kept := seed.stored(t, db); !slices.Equal(kept, test.kept) {
+					t.Errorf("kept %v, want %v", kept, test.kept)
+				}
+			})
+		})
+	}
+}
+
+// On staging a version is live from when it is made until the next one is.
+func TestAVersionThatWasOnStagingAMomentAgoStays(t *testing.T) {
+	onHistoryDatabases(t, func(t *testing.T, db *database.DB) {
+		seed := historySeed{tenant: TenantScope{ID: "was-staged"}, workflow: workflow.StagingID("wf_was_staged"), active: 5,
+			ages: []time.Duration{48 * time.Hour, 47 * time.Hour, 46 * time.Hour, 30 * time.Minute, time.Minute}}
+		seed.save(t, db)
+		store := NewWorkflowStore(db.DB).WithRetention(RetentionPolicy{MaxVersions: 1})
+		if _, err := store.PruneAllVersions(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if kept := seed.stored(t, db); !slices.Equal(kept, []int{3, 4, 5}) {
+			t.Errorf("kept %v, want the one there and those that were within the hour: 3, 4 and 5", kept)
 		}
 	})
 }

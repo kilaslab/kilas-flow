@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -69,7 +70,7 @@ func NewRedditExecutor(policy safehttp.Policy) *RedditExecutor {
 func newRedditExecutor(policy safehttp.Policy, root string) *RedditExecutor {
 	return &RedditExecutor{
 		api:        newChatAPI("Reddit", strings.TrimRight(root, "/"), policy),
-		sleep:      sleepWithContext,
+		sleep:      awaiting.Pause,
 		retryWaits: []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second},
 		maxPages:   redditMaxPages,
 	}

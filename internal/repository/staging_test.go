@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -310,10 +311,16 @@ func TestHistoryKeepsTheRevisionOnStaging(t *testing.T) {
 		if _, err := store.PublishVersion(ctx, tenant, "wf_st6", first.ID, endpointCatalog(), ""); err != nil {
 			t.Errorf("it cannot be promoted: %v", err)
 		}
-		// Staged over and over, staging's own history stays as short.
+		// Staged over and over, staging's own history stays as short, but for those that
+		// were live within the hour.
 		for range 6 {
 			stage(t, store, tenant.ID, "wf_st6", first.ID)
 		}
+		if err := db.Table("workflow_versions").Where("workflow_id = ?", workflow.StagingID("wf_st6")).
+			Update("created_at", time.Now().UTC().Add(-2*time.Hour)).Error; err != nil {
+			t.Fatal(err)
+		}
+		stage(t, store, tenant.ID, "wf_st6", first.ID)
 		var kept int64
 		if err := db.Table("workflow_versions").Where("workflow_id = ?", workflow.StagingID("wf_st6")).Count(&kept).Error; err != nil || kept > 3 {
 			t.Errorf("staging keeps %d revisions, %v", kept, err)
