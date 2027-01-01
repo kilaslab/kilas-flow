@@ -36,6 +36,18 @@ func TestAWordDocumentIsReadInItsOrder(t *testing.T) {
 	item := func(text string) string {
 		return `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr></w:pPr><w:r><w:t>` + text + `</w:t></w:r></w:p>`
 	}
+	run := func(text string) string { return `<w:r><w:t xml:space="preserve">` + text + `</w:t></w:r>` }
+	sym := func(font, code string) string {
+		return `<w:r><w:sym w:font="` + font + `" w:char="` + code + `"/></w:r>`
+	}
+	control := func(state, content string) string {
+		return `<w:sdt><w:sdtPr><w:id w:val="1"/><w14:checkbox xmlns:w14="` + docxWord14NS + `">` + state +
+			`<w14:checkedState w14:val="2612" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr><w:sdtContent>` + content + `</w:sdtContent></w:sdt>`
+	}
+	field := func(state string) string {
+		return `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="c"/><w:enabled/><w:checkBox>` + state + `</w:checkBox></w:ffData></w:fldChar></w:r>` +
+			`<w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	}
 	for name, test := range map[string]struct{ body, want string }{
 		"headings and paragraphs": {
 			`<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:tabs><w:tab w:val="left" w:pos="1"/></w:tabs></w:pPr><w:r><w:t>Jam</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> buka</w:t></w:r></w:p>` +
@@ -66,7 +78,23 @@ func TestAWordDocumentIsReadInItsOrder(t *testing.T) {
 				`<mc:Fallback><w:pict><v:textbox><w:txbxContent>` + p("Kotak") + `</w:txbxContent></v:textbox></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`,
 			"Kotak\n\nLuar"},
 		"a formula": {`<w:p><m:oMath><m:r><m:t>x=2</m:t></m:r></m:oMath></w:p>`, "x=2"},
-		"nothing":   {`<w:p/>`, ""},
+		"symbols": {
+			`<w:p>` + sym("Wingdings", "F0FE") + run(" Setuju ") + sym("Wingdings", "F0A8") + run(" Menolak ") + sym("wingdings", "f0fd") + run(" Batal") + `</w:p>` +
+				`<w:p>` + sym("Wingdings 2", "F052") + sym("Wingdings 2", "00A3") + sym("Wingdings 2", "F050") + sym("Wingdings", "F0FC") + sym("Wingdings", "F0E0") + sym("Wingdings", "F084") + sym("Wingdings 2", "F07E") + `</w:p>` +
+				`<w:p>` + run("Sudut ") + sym("Symbol", "F061") + run(" = 5") + sym("Symbol", "F0B0") + sym("Symbol", "F0B3") + sym("Symbol", "F0E5") + sym("Symbol", "F057") + sym("Symbol", "F022") + sym("Symbol", "F0B7") + `</w:p>` +
+				`<w:p>` + sym("Segoe UI Symbol", "2611") + sym("Arial", "0041") + sym("Webdings", "F061") + sym("Wingdings", "F0FF") + sym("Symbol", "F0FF") + sym("Custom", "F041") + sym("Arial", "E000") + sym("Arial", "x") + sym("Arial", "0007") + `</w:p>` +
+				`<w:p><w:r><mc:AlternateContent><mc:Choice Requires="w16se"><w16se:symEx xmlns:w16se="` + docxSymbolNS + `" w16se:font="Segoe UI Emoji" w16se:char="1F60A"/></mc:Choice><mc:Fallback><w:t>😊</w:t></mc:Fallback></mc:AlternateContent></w:r></w:p>`,
+			"☑ Setuju ☐ Menolak ☒ Batal\n\n☑☐✓✓→④❿\n\nSudut α = 5°≥∑Ω∀•\n\n☑A□□□□□□□\n\n😊"},
+		"checkboxes": {
+			`<w:p>` + control(`<w14:checked w14:val="1"/>`, run("☒")) + run(" a ") + control(`<w14:checked w14:val="1"/>`, `<w:r/>`) + run(" b ") + control(`<w14:checked w14:val="0"/>`, "") + run(" c ") +
+				control("", sym("Wingdings 2", "F0A3")) + run(" d") + control(`<w14:checked/>`, `<w:del>`+run("☒")+`</w:del>`) + `</w:p>` +
+				control(`<w14:checked w14:val="true"/>`, `<w:p/>`) +
+				`<w:tbl><w:tr>` + control(`<w14:checked w14:val="0"/>`, `<w:tc><w:p/></w:tc>`) + `<w:tc>` + p("e") + `</w:tc></w:tr></w:tbl>`,
+			"☒ a ☑ b ☐ c ☐ d\n\n☑\n\n☐\te"},
+		"checkboxes of an old form": {
+			`<w:p>` + field(`<w:default w:val="0"/><w:checked/>`) + run(" a ") + field(`<w:default w:val="1"/>`) + run(" b ") + field(`<w:default w:val="1"/><w:checked w:val="0"/>`) + run(" c ") + field(`<w:sizeAuto/>`) + `</w:p>`,
+			"☑ a ☑ b ☐ c ☐"},
+		"nothing": {`<w:p/>`, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -171,6 +199,29 @@ func TestDetectPerFileNamesTheOperationForAWordDocument(t *testing.T) {
 	for _, file := range [][2]string{{"a.docx", ""}, {"a", docxMediaType}} {
 		if _, _, err := detectSpreadsheetFormat(file[0], file[1]); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q", "Extract from Word document")) {
 			t.Errorf("%v: error = %v, want the operation named", file, err)
+		}
+	}
+}
+
+func TestTheTablesOfSymbolsAreWhole(t *testing.T) {
+	t.Parallel()
+	if len(symbolFont) != 0x60 || len(symbolFontUpper) != 0x60 {
+		t.Fatalf("the Symbol font has %d and %d characters, want 96 each", len(symbolFont), len(symbolFontUpper))
+	}
+	// One of each row, by the font's own table.
+	for code, want := range map[string]string{
+		"2D": "−", "3D": "=", "40": "≅", "53": "Σ", "5C": "∴", "6D": "μ", "70": "π", "7E": "∼", "A5": "∞", "AE": "→",
+		"B1": "±", "B9": "≠", "C5": "⊕", "CE": "∈", "D6": "√", "DE": "⇒", "E0": "◊", "F2": "∫",
+	} {
+		if got := docxSymbol("Symbol", "F0"+code); got != want {
+			t.Errorf("Symbol %s = %s, want %s", code, got, want)
+		}
+	}
+	for code := range 0x10000 {
+		for _, font := range []string{"Symbol", "Wingdings", "Wingdings 2", "Webdings", "Arial", ""} {
+			if got := docxSymbol(font, fmt.Sprintf("%04X", code)); got == "" || got == "\uFFFD" && code != 0xFFFD {
+				t.Fatalf("%s %04X = %q", font, code, got)
+			}
 		}
 	}
 }
