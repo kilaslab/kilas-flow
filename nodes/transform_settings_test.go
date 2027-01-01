@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -124,6 +125,65 @@ func TestAggregateIncludesTheFilesOfAllItems(t *testing.T) {
 			}
 			if got := output[0][0].Binary; !reflect.DeepEqual(got, want) {
 				t.Errorf("%v: files = %v, want %v", parameters, got, want)
+			}
+		}
+	}
+}
+
+func TestSortOrderOfTexts(t *testing.T) {
+	t.Parallel()
+	people := `[{"n":"citra","k":2},{"n":"Budi","k":1},{"n":"adam","k":2},{"n":null,"k":1},{"n":"ADAM","k":1},{"k":9},{"n":"","k":1}]`
+	runShapeCases(t, nodes.SortNodeType, nodes.SortExecutorID, []string{people}, map[string]shapeCase{
+		"as it always was": {`{"sortFieldsUI":"n"}`,
+			`[{"n":null,"k":1},{"k":9},{"n":"","k":1},{"n":"ADAM","k":1},{"n":"Budi","k":1},{"n":"adam","k":2},{"n":"citra","k":2}]`},
+		"the same, by its name": {`{"sortFieldsUI":"n","textOrder":"exact"}`,
+			`[{"n":null,"k":1},{"k":9},{"n":"","k":1},{"n":"ADAM","k":1},{"n":"Budi","k":1},{"n":"adam","k":2},{"n":"citra","k":2}]`},
+		"ignoring case": {`{"sortFieldsUI":"n","textOrder":"ignoreCase"}`,
+			`[{"n":"","k":1},{"n":"adam","k":2},{"n":"ADAM","k":1},{"n":"Budi","k":1},{"n":"citra","k":2},{"n":null,"k":1},{"k":9}]`},
+		"two fields": {`{"sortFieldsUI":"k:desc,n","textOrder":"ignoreCase"}`,
+			`[{"k":9},{"n":"adam","k":2},{"n":"citra","k":2},{"n":"","k":1},{"n":"ADAM","k":1},{"n":"Budi","k":1},{"n":null,"k":1}]`},
+		"a field nobody has":             {`{"sortFieldsUI":"n,zip","textOrder":"ignoreCase"}`, `error:no item has a field called "zip"`},
+		"a field nobody has, as it was":  {`{"sortFieldsUI":"zip:desc"}`, people},
+		"an order that there is none of": {`{"sortFieldsUI":"n","textOrder":"up"}`, `error:"up" is not supported`},
+	})
+	runShapeCases(t, nodes.SortNodeType, nodes.SortExecutorID,
+		[]string{`[{"v":"x"},{"v":"12"},{"v":9},{"v":"100"},{"v":null},{"v":-1},{"v":"NaN"},{"v":true}]`}, map[string]shapeCase{
+			"among numbers": {`{"sortFieldsUI":"v","textOrder":"ignoreCase"}`,
+				`[{"v":-1},{"v":null},{"v":true},{"v":9},{"v":"12"},{"v":"100"},{"v":"NaN"},{"v":"x"}]`},
+		})
+	runShapeCases(t, nodes.SortNodeType, nodes.SortExecutorID, []string{`[]`}, map[string]shapeCase{
+		"no items": {`{"sortFieldsUI":"v","textOrder":"ignoreCase"}`, `[]`},
+	})
+}
+
+// Dates of an expression or a query sort by their moment, whatever zone they
+// were written in, and beside texts by the text they become.
+func TestSortIgnoringCaseOrdersDates(t *testing.T) {
+	t.Parallel()
+	at := func(text string) time.Time {
+		moment, err := time.Parse(time.RFC3339, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return moment
+	}
+	early, late := at("2026-02-01T09:30:00+07:00"), at("2026-02-01T03:00:00Z")
+	for name, test := range map[string]struct{ items, want []any }{
+		"dates":            {[]any{late, early, nil}, []any{early, late, nil}},
+		"dates with texts": {[]any{"2026-03-01", late, "2025-01-01"}, []any{"2025-01-01", late, "2026-03-01"}},
+	} {
+		var items []workflow.Item
+		for _, value := range test.items {
+			items = append(items, workflow.Item{JSON: map[string]any{"at": value}})
+		}
+		output, err := flowExecutor(t, nodes.SortExecutorID).Execute(context.Background(),
+			flowNode(t, nodes.SortNodeType, map[string]any{"sortFieldsUI": "at", "textOrder": "ignoreCase"}), workflow.NodeInput{"main": items}, engine.Request{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for index, want := range test.want {
+			if got := output[0][index].JSON["at"]; got != want {
+				t.Errorf("%s: item %d = %v, want %v", name, index, got, want)
 			}
 		}
 	}

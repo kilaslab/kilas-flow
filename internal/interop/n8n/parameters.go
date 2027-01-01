@@ -6935,6 +6935,9 @@ func sortToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 
 	converted := map[string]any{"type": mode}
+	if mode == "simple" {
+		converted["textOrder"] = nodes.SortTextIgnoreCase
+	}
 	keys := make([]string, 0, 2)
 	// n8n's key is `sortFieldsUi` with a lower-case i. Reading only the
 	// camel-cased `sortFieldsUI` imports an empty sort that then fails
@@ -6963,7 +6966,25 @@ func sortToKilas(node Node) (map[string]any, []Unsupported) {
 			Reason: "this Sort lists fields in a shape the importer could not read; add the field names before running the workflow",
 		})
 	}
+	if options, _ := node.Parameters["options"].(map[string]any); options["disableDotNotation"] == true {
+		issues = append(issues, dotNotationIssue(keys)...)
+	}
 	return converted, issues
+}
+
+// dotNotationIssue is about a node that reads `a.b` as the name of a field and
+// not as the field b of a, whose equal here reads it both ways: the field with
+// that name first.
+func dotNotationIssue(names []string) []Unsupported {
+	for _, name := range names {
+		if name = strings.TrimSuffix(name, ":desc"); strings.Contains(name, ".") {
+			return []Unsupported{{
+				Severity: SeverityLossy, Field: "options.disableDotNotation",
+				Reason: fmt.Sprintf("n8n reads %q as the name of a field only; here an item without such a field gives the field inside of the object, if it has that", name),
+			}}
+		}
+	}
+	return nil
 }
 
 func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -6995,6 +7016,12 @@ func sortToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// n8n's key is `sortFieldsUi` with a lower-case i: writing `sortFieldsUI`
 	// produces a node n8n opens with "No sorting specified".
 	written["sortFieldsUi"] = map[string]any{"sortField": entries}
+	if mode == "simple" && stringParameter(node.Parameters, "textOrder") != nodes.SortTextIgnoreCase && len(entries) > 0 {
+		return written, []Lossy{{
+			Severity: SeverityLossy, Field: "textOrder",
+			Reason: "texts are sorted with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe). Numbers and dates sort alike",
+		}}
+	}
 	return written, nil
 }
 

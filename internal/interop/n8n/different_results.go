@@ -23,8 +23,6 @@ func differentResultIssues(nodes []workflow.Node, sourceByID map[string]Node) []
 		}
 		var field, reason string
 		switch candidate.Type {
-		case SortNodeType:
-			field, reason = sortCaseDifference(candidate)
 		case HTMLNodeType:
 			field, reason = htmlMatchesDifference(source)
 		case "kilasflow.if", FilterNodeType:
@@ -43,14 +41,6 @@ func differentResultIssues(nodes []workflow.Node, sourceByID map[string]Node) []
 		}
 	}
 	return issues
-}
-
-func sortCaseDifference(sorted workflow.Node) (field, reason string) {
-	if textOf(sorted.Parameters["sortFieldsUI"]) == "" || textOf(sorted.Parameters["type"]) != "simple" {
-		return "", ""
-	}
-	return "sortFieldsUi", "texts are sorted with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe). " +
-		"Numbers and dates sort alike. For n8n's order, sort by a field that holds the text in lower case"
 }
 
 // htmlMatchesDifference is about n8n's 1.2, which reads one element where its

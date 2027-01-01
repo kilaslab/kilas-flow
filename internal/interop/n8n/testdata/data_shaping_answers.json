@@ -1,8 +1,21 @@
 {
  "inputs": {
+  "sort texts": [{"v": "b"}, {"v": "A"}, {"v": "a"}, {"v": "B"}, {"v": "é"}, {"v": "e"}, {"v": "f"}, {"v": "10"}, {"v": "9"}, {"v": ""}, {"v": null}, {"v": " z"}],
+  "sort mixed": [{"v": 3}, {"v": "2"}, {"v": 10}, {"v": null}, {"v": 1.5}, {"v": "x"}, {"v": true}, {"v": ""}, {"v": "10"}],
+  "sort nested": [{"o": {"v": 2}, "i": 0}, {"o": {"v": 1}, "i": 1}, {"o": {"v": 2}, "i": 2}, {"o": {"v": 1}, "i": 3}, {"i": 9}],
+  "sort odd": [{"v": "2026-02-01"}, {"v": "2025-12-31"}, {"v": ["b"]}, {"v": {"a": 1}}],
   "aggregate": [{"a": 1, "b": {"c": "x"}, "l": [1, 2]}, {"a": null, "b": {"c": ""}, "l": [3]}, {"a": "", "l": "q"}, {"z": 1}]
  },
  "cases": [
+  {"type": "sort", "version": 1.0, "inputs": ["sort texts"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "v"}]}}, "want": [{"v": ""}, {"v": " z"}, {"v": "10"}, {"v": "9"}, {"v": "A"}, {"v": "a"}, {"v": "b"}, {"v": "B"}, {"v": "e"}, {"v": "f"}, {"v": "é"}, {"v": null}]},
+  {"type": "sort", "version": 1.0, "inputs": ["sort texts"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "v", "order": "descending"}]}}, "want": [{"v": null}, {"v": "é"}, {"v": "f"}, {"v": "e"}, {"v": "b"}, {"v": "B"}, {"v": "A"}, {"v": "a"}, {"v": "9"}, {"v": "10"}, {"v": " z"}, {"v": ""}]},
+  {"type": "sort", "version": 1.0, "inputs": ["sort mixed"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "v"}]}}, "want": [{"v": null}, {"v": ""}, {"v": true}, {"v": 1.5}, {"v": "10"}, {"v": "2"}, {"v": 3}, {"v": 10}, {"v": "x"}], "differs": "n8n compares two texts as texts even where the field holds numbers, so 10 comes before 2 there"},
+  {"type": "sort", "version": 1.0, "inputs": ["sort mixed"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "v", "order": "descending"}]}}, "want": [{"v": "x"}, {"v": "10"}, {"v": 10}, {"v": 3}, {"v": "2"}, {"v": 1.5}, {"v": true}, {"v": ""}, {"v": null}], "differs": "n8n compares two texts as texts even where the field holds numbers, so 10 comes before 2 there"},
+  {"type": "sort", "version": 1.0, "inputs": ["sort nested"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "o.v"}]}}, "want": [{"o": {"v": 1}, "i": 1}, {"o": {"v": 1}, "i": 3}, {"o": {"v": 2}, "i": 0}, {"o": {"v": 2}, "i": 2}, {"i": 9}]},
+  {"type": "sort", "version": 1.0, "inputs": ["sort nested"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "o.v", "order": "descending"}]}}, "want": [{"i": 9}, {"o": {"v": 2}, "i": 0}, {"o": {"v": 2}, "i": 2}, {"o": {"v": 1}, "i": 1}, {"o": {"v": 1}, "i": 3}]},
+  {"type": "sort", "version": 1.0, "inputs": ["sort nested"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "o.v"}]}, "options": {"disableDotNotation": true}}, "error": true, "differs": "a name is read as a path as well"},
+  {"type": "sort", "version": 1.0, "inputs": ["sort nested"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "zz"}]}}, "error": true},
+  {"type": "sort", "version": 1.0, "inputs": ["sort odd"], "parameters": {"sortFieldsUi": {"sortField": [{"fieldName": "v"}]}}, "want": [{"v": "2025-12-31"}, {"v": "2026-02-01"}, {"v": ["b"]}, {"v": {"a": 1}}]},
   {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a"}]}}, "want": [{"a": [1, ""]}]},
   {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a"}]}, "options": {"keepMissing": true}}, "want": [{"a": [1, null, "", null]}]},
   {"type": "aggregate", "version": 1.0, "inputs": ["aggregate"], "parameters": {"fieldsToAggregate": {"fieldToAggregate": [{"fieldToAggregate": "a", "renameField": true, "outputFieldName": "q"}]}}, "want": [{"q": [1, ""]}]},

@@ -49,6 +49,12 @@ func (test shapingCase) run(t *testing.T, given map[string]json.RawMessage) {
 	imported, own := importOne(t, "n8n-nodes-base."+test.Type, test.Version, string(test.Parameters))
 	output, err := runImported(t, imported, inputs...)
 	if test.Error {
+		if test.Differs != "" {
+			if err != nil || len(own.Unsupported) == 0 {
+				t.Errorf("%v %s: error = %v with the report %v, want a step that runs and a line that says how", test.Version, test.Parameters, err, own.Unsupported)
+			}
+			return
+		}
 		if err == nil {
 			t.Errorf("%v %s: gave %v, want it to stop as n8n's does", test.Version, test.Parameters, output[0])
 		}

@@ -1,14 +1,17 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unsafe"
@@ -549,6 +552,13 @@ const defaultSortComparator = "// a and b are two of the node's items. Return a 
 	"if (a.json[field] > b.json[field]) return 1;\n" +
 	"return 0;\n"
 
+// How a sort by fields puts texts in order: by their characters, where every
+// capital letter comes before every small one, or without regard to case.
+const (
+	SortTextExact      = "exact"
+	SortTextIgnoreCase = "ignoreCase"
+)
+
 // sortComparatorOf is the node's comparator: its own, or the default when it
 // names none. An empty one stays empty, which is refused, as n8n refuses it.
 func sortComparatorOf(parameters map[string]any) string {
@@ -591,6 +601,16 @@ func sortNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "simple"}},
 			},
 			{
+				Key: "textOrder", Label: "Order of texts", Kind: node.PropertyOptions, Default: SortTextExact, Initial: SortTextIgnoreCase,
+				Options: []node.PropertyOption{
+					{Label: "A and a are the same", Value: SortTextIgnoreCase},
+					{Label: "Capital letters first", Value: SortTextExact},
+				},
+				Description: "A and a are the same: adam, Budi, citra. An item without a value comes last, or first in descending order, and null is 0 among numbers. " +
+					"The step stops when no item has the field. Capital letters first: Budi, adam, citra, and an item without a value comes before them.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "simple"}},
+			},
+			{
 				Key: "code", Label: "Comparator", Kind: node.PropertyString,
 				Default:     defaultSortComparator,
 				TypeOptions: &node.TypeOptions{Rows: 10, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJavaScript},
@@ -618,6 +638,11 @@ func validateSortConfiguration(n workflow.Node) error {
 		}
 		if len(splitFieldList(textOf(n.Parameters["sortFieldsUI"]))) == 0 {
 			return fmt.Errorf("a simple sort needs at least one field name")
+		}
+		switch order := textOf(n.Parameters["textOrder"]); order {
+		case "", SortTextExact, SortTextIgnoreCase:
+		default:
+			return fmt.Errorf("order of texts %q is not supported", order)
 		}
 	case "random":
 	case "code":
@@ -655,7 +680,7 @@ type sortExecutor struct {
 }
 
 func (executor sortExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	ir, err := batchParameters(ir, input, request, sortNode, "type")
+	ir, err := batchParameters(ir, input, request, sortNode, "type", "textOrder")
 	if err != nil {
 		return nil, err
 	}
@@ -710,6 +735,12 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("node %q: a simple sort needs at least one field name", ir.Name)
 	}
+	if textOf(ir.Parameters["textOrder"]) == SortTextIgnoreCase {
+		if err := sortIgnoringCase(ctx, items, keys); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		return workflow.NodeOutput{items}, nil
+	}
 	// SliceStable, so items the sort cannot tell apart keep the order they
 	// arrived in — an unstable sort makes a workflow's output vary run to run
 	// for no reason a reader can see.
@@ -727,6 +758,132 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		return false
 	})
 	return workflow.NodeOutput{items}, nil
+}
+
+// sortIgnoringCase sorts items by fields, with A and a as the same letter and
+// items without a value last. Each value is read once, before the sort compares it.
+func sortIgnoringCase(ctx context.Context, items []workflow.Item, keys []sortKey) error {
+	type row struct {
+		item   workflow.Item
+		values []sortValue
+	}
+	gatherer := runmemory.Gatherer{Context: ctx}
+	if err := gatherer.Add(int64(len(items)) * (int64(unsafe.Sizeof(row{})) + int64(len(keys))*int64(unsafe.Sizeof(sortValue{})))); err != nil {
+		return err
+	}
+	rows, values := make([]row, len(items)), make([]sortValue, len(items)*len(keys))
+	for index, item := range items {
+		rows[index] = row{item, values[index*len(keys) : (index+1)*len(keys)]}
+	}
+	for position, key := range keys {
+		// What a field holds decides how a value in it is read.
+		var has [sortMissing + 1]bool
+		for index, item := range items {
+			value, found := lookupPath(item.JSON, key.field)
+			read := readSortValue(value, found)
+			if text, isText := value.(string); read.class == sortText && (!isText || read.text != text) {
+				if err := gatherer.Add(int64(len(read.text))); err != nil {
+					return err
+				}
+			}
+			has[read.class] = true
+			rows[index].values[position] = read
+		}
+		if len(items) > 0 && !slices.Contains(has[:sortMissing], true) {
+			return fmt.Errorf("no item has a field called %q to sort by", key.field)
+		}
+		for index := range rows {
+			value := &rows[index].values[position]
+			switch {
+			case has[sortNumber]:
+				value.amongNumbers()
+			case has[sortDate] && has[sortText] && value.class == sortDate:
+				value.class, value.text = sortText, strings.ToLower(textValue(itemPath(items[index].JSON, key.field), ""))
+			}
+		}
+	}
+	slices.SortStableFunc(rows, func(left, right row) int {
+		for position, key := range keys {
+			order := left.values[position].compare(right.values[position])
+			if key.descending {
+				order = -order
+			}
+			if order != 0 {
+				return order
+			}
+		}
+		return 0
+	})
+	for index := range rows {
+		items[index] = rows[index].item
+	}
+	return nil
+}
+
+// sortValue is a value of a field as a sort that ignores case compares it.
+type sortValue struct {
+	class  sortClass
+	number float64
+	text   string
+}
+
+// sortClass is what a value is, in the order in which a field that holds several
+// kinds has them.
+type sortClass uint8
+
+const (
+	sortNumber sortClass = iota
+	sortDate
+	sortText
+	sortNull
+	sortMissing
+)
+
+func readSortValue(value any, found bool) sortValue {
+	switch typed := value.(type) {
+	case nil:
+		if found {
+			return sortValue{class: sortNull}
+		}
+		return sortValue{class: sortMissing}
+	case bool:
+		if typed {
+			return sortValue{number: 1}
+		}
+		return sortValue{}
+	case time.Time:
+		return sortValue{class: sortDate, number: float64(typed.Unix()) + float64(typed.Nanosecond())/1e9}
+	}
+	if number, isNumber := numericValue(value); isNumber {
+		return sortValue{number: number}
+	}
+	return sortValue{class: sortText, text: strings.ToLower(textValue(value, ""))}
+}
+
+// amongNumbers reads the value as it stands in a field that holds numbers: a text
+// of a number is that number, and null and an empty text are 0.
+func (value *sortValue) amongNumbers() {
+	switch value.class {
+	case sortNull:
+		*value = sortValue{}
+	case sortText:
+		text := strings.TrimSpace(value.text)
+		if text == "" {
+			*value = sortValue{}
+		} else if number, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(number) && !math.IsInf(number, 0) {
+			*value = sortValue{number: number}
+		}
+	}
+}
+
+func (value sortValue) compare(other sortValue) int {
+	if value.class != other.class {
+		return cmp.Compare(value.class, other.class)
+	}
+	if value.class == sortText {
+		return strings.Compare(value.text, other.text)
+	}
+	return cmp.Compare(value.number, other.number)
 }
 
 // compareValues orders two field values.
