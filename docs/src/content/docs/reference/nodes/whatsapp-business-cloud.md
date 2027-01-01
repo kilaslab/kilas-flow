@@ -22,7 +22,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Resource<br />`resource` | options, default `message`<br />One of `message` or `media`. |
 | Operation<br />`operation` | options, default `sendTemplate`<br />A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. Get media URL gives Meta's short-lived address of a file, Download media the file itself. One of `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload` or `mediaUrlDelete`. |
 | Sender phone number ID<br />`phoneNumberId` | string, required<br />The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
-| Recipient's phone number<br />`recipientPhoneNumber` | string, required<br />With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
+| Recipient's phone number<br />`recipientPhoneNumber` | string, required<br />With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. Someone with a WhatsApp username may have no number in the message they sent: `{{ $json.messages[0].from ?? $json.messages[0].from_user_id }}` answers either. |
 | Message type<br />`messageType` | options, default `text`<br />One of `text`, `image`, `video`, `audio`, `document` or `location`. |
 | Text body<br />`textBody` | string |
 | Take media from<br />`mediaPath` | options, default `useMediaLink`<br />Binary data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns. One of `useMediaLink`, `useMediaId` or `useMedian8n`. |

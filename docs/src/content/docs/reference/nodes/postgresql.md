@@ -30,6 +30,7 @@ These are the parameters of version 2. The editor shows a field when it applies,
 | Limit<br />`limit` | number, default `50`<br />The most rows to read. An expression that gives 0 reads none. |
 | Statement timeout (seconds)<br />`statementTimeoutSeconds` | number, default `30` |
 | Maximum rows<br />`maxRows` | number, default `10000` |
+| JSON columns<br />`jsonColumns` | options, default `text`<br />How json, jsonb and array columns come. As text: as the database writes them. As values: objects and lists, so `{{ $json.meta.city }}` reads inside one. One of `text` or `values`. |
 | Sort<br />`sort` | fixedCollection<br />The order rows come back in. Several rules may be added, and they apply in the order they are listed — without one, the database is free to return the rows in any order at all, which is what makes an unsorted Limit return an arbitrary subset. |
 | Restart sequences<br />`restartSequences` | boolean, default `false`<br />Reset the table's identity columns to where they started, so the next inserted row takes the first number again rather than carrying on from the highest one used. |
 | Options<br />`options` | collection<br />Settings that change how the statement is sent and how its results come back. |
