@@ -25,8 +25,24 @@ type TenantPurgeResult struct {
 	IdempotencyKeys int
 }
 
+// add counts what another part of a purge removed.
+func (result *TenantPurgeResult) add(more TenantPurgeResult) {
+	result.Executions += more.Executions
+	result.NodeRuns += more.NodeRuns
+	result.Waits += more.Waits
+	result.Plans += more.Plans
+	result.CustomData += more.CustomData
+	result.IdempotencyKeys += more.IdempotencyKeys
+}
+
+// purgeRest is how long the purge of a tenant rests between its batches, in batches. Less
+// than a sweep does, since somebody waits for it.
+const purgeRest = 1
+
 // PurgeTenant deletes every execution, node run and wait one tenant owns, and
-// the idempotency keys it holds, in one transaction. It is the repository half
+// the idempotency keys it holds, in one transaction. On SQLite, where nobody else
+// writes during that, most of it goes before, in the small batches of a sweep: the
+// runs that are over and the keys. A purge that fails on the way has removed those. It is the repository half
 // of a tenant deletion: the datastore engine's PurgeTenant owns the catalogue
 // and the physical tables, and this owns the trace, because a datastore row
 // written once is copied into a node-run row that outlives the datastore.
@@ -53,8 +69,20 @@ func (store *GORMExecutionStore) PurgeTenant(ctx context.Context, tenant TenantS
 		return TenantPurgeResult{}, err
 	}
 
+	before, err := store.purgeAhead(ctx, tenant)
+	if err != nil {
+		return before, err
+	}
 	var result TenantPurgeResult
-	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The runs before what belongs to them, as all others take them. The other way round
+		// PostgreSQL ends the purge as a deadlock, or the end of a run that comes with it, and
+		// a wait stored in between keeps its run. SQLite has no such lock, and one that writes.
+		if tx.Name() != "sqlite" {
+			if err := tx.Exec("SELECT id FROM executions WHERE tenant_id = ? ORDER BY id FOR UPDATE", tenant.ID).Error; err != nil {
+				return fmt.Errorf("lock tenant executions: %w", err)
+			}
+		}
 		nodeRuns := nodeRunsOf(tx, tenant.ID).Delete(&executionNodeRunModel{})
 		if nodeRuns.Error != nil {
 			return fmt.Errorf("purge tenant node runs: %w", nodeRuns.Error)
@@ -93,9 +121,37 @@ func (store *GORMExecutionStore) PurgeTenant(ctx context.Context, tenant TenantS
 		return nil
 	})
 	if err != nil {
-		return TenantPurgeResult{}, err
+		return before, err
 	}
+	result.add(before)
 	return result, nil
+}
+
+// purgeAhead removes in batches what can go without the rest (see PurgeTenant).
+func (store *GORMExecutionStore) purgeAhead(ctx context.Context, tenant TenantScope) (TenantPurgeResult, error) {
+	pace := store.executionPace(0)
+	if pace.free {
+		return TenantPurgeResult{}, nil
+	}
+	pace.rests = purgeRest
+	removed, err := store.sweepExecutions(ctx, pace, func(query *gorm.DB) *gorm.DB {
+		return query.Where("tenant_id = ? AND status IN ?", tenant.ID, finishedExecutionStatuses)
+	}, "started_at ASC, id ASC", nil)
+	if err != nil {
+		return removed, fmt.Errorf("purge tenant executions: %w", err)
+	}
+	pace = newDataPace(store.db, DefaultIdempotencySweepBatch)
+	pace.rests = purgeRest
+	keys, err := sweepLargeRows(ctx, store.db, pace, idempotencyData, "tenant idempotency keys",
+		func(tx *gorm.DB, limit int) (ids []uint, err error) {
+			err = tx.Model(&idempotencyKeyModel{}).Where("tenant_id = ?", tenant.ID).Limit(limit).Pluck("id", &ids).Error
+			return ids, err
+		},
+		func(tx *gorm.DB, ids []uint) *gorm.DB {
+			return tx.Where("id IN ? AND tenant_id = ?", ids, tenant.ID).Delete(&idempotencyKeyModel{})
+		})
+	removed.IdempotencyKeys = int(keys)
+	return removed, err
 }
 
 // nodeRunsOf finds the node runs of a tenant through its runs: they are
