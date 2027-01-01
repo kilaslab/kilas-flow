@@ -251,6 +251,20 @@ func refuseEmptyExpressions(ir workflow.IRNode, resolved map[string]any) error {
 	return checkTimeoutSeconds(resolved, "requestTimeoutSeconds")
 }
 
+// fileField is the binary property of an item that holds the file to send: data, unless the
+// step names another. A name that an expression was to give and did not is no reason to send
+// whatever file is under data.
+func fileField(resolved map[string]any, key string) (string, error) {
+	name, written := resolved[key]
+	if written && name == nil {
+		return "", fmt.Errorf("%s is an expression that came out empty, so there is no telling which file to send; check the field it reads", key)
+	}
+	if property := strings.TrimSpace(textValue(name, "")); property != "" {
+		return property, nil
+	}
+	return "data", nil
+}
+
 // binaryRequestBody is one stored payload sent as the whole request body,
 // streamed from binary storage while the request is written and re-opened if
 // a 307 or 308 makes the client send it again.
@@ -263,9 +277,9 @@ type binaryRequestBody struct {
 // sent: a property the item does not carry, a run with no binary store, or a
 // payload larger than binary.max_bytes fails the item naming the property.
 func newBinaryRequestBody(parameters map[string]any, item workflow.Item, binaries engine.BinaryStore) (*binaryRequestBody, error) {
-	property := strings.TrimSpace(textValue(parameters["inputDataFieldName"], "data"))
-	if property == "" {
-		property = "data"
+	property, err := fileField(parameters, "inputDataFieldName")
+	if err != nil {
+		return nil, err
 	}
 	reference, carried := item.Binary[property]
 	if !carried || reference.ID == "" {

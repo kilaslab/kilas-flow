@@ -536,6 +536,13 @@ func TestFacebookGraphUploadsTheItemsFileAsMultipart(t *testing.T) {
 		}
 	}
 
+	// A field that an expression was to name and did not is not the one under data.
+	sent := len(setup.graph.received())
+	if _, err := setup.run(t, map[string]any{"httpRequestMethod": "POST", "node": "me", "edge": "photos", "sendBinaryData": true,
+		"binaryPropertyName": expr("{{ $json.missing }}")}, input); err == nil || !strings.Contains(err.Error(), "binaryPropertyName is an expression that came out empty") || len(setup.graph.received()) != sent {
+		t.Errorf("error = %v, want the field named and nothing sent", err)
+	}
+
 	// A GET never carries a body, whatever Send Binary File says.
 	if _, err := setup.run(t, map[string]any{"node": "me", "sendBinaryData": true}, input); err != nil {
 		t.Fatalf("GET with sendBinaryData: Execute() error = %v", err)

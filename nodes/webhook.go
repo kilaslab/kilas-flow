@@ -1347,9 +1347,9 @@ func respondFile(parameters map[string]any, item workflow.Item, store engine.Bin
 			property = defaultResponseFileProperty
 		}
 	case ResponseDataSourceSet:
-		property = strings.TrimSpace(textValue(parameters["inputFieldName"], defaultResponseFileProperty))
-		if property == "" {
-			return workflow.BinaryRef{}, fmt.Errorf("name the binary property that holds the file to respond with")
+		var err error
+		if property, err = fileField(parameters, "inputFieldName"); err != nil {
+			return workflow.BinaryRef{}, err
 		}
 		if _, found := item.Binary[property]; !found {
 			names := sortedBinaryNames(item)

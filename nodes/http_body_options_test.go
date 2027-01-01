@@ -548,6 +548,30 @@ func TestHTTPRequestIsNotSentWithoutWhatAnExpressionWasToGive(t *testing.T) {
 	}
 }
 
+// The name of the file to send fell back to data, and that file went out in its place.
+func TestHTTPRequestSendsNoOtherFileThanTheOneNamed(t *testing.T) {
+	t.Parallel()
+	store := binaryStore(t)
+	other, err := store.Put("contract.pdf", "application/pdf", strings.NewReader("%PDF"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := newRequestRecorder(t)
+	missing := expr("{{ $json.missing }}")
+	for _, parameters := range []map[string]any{
+		{"bodyType": nodes.HTTPBodyBinary, "inputDataFieldName": missing},
+		{"bodyType": "multipart", "formParts": map[string]any{nodes.HTTPFormPartsGroup: []any{
+			map[string]any{"parameterType": nodes.HTTPFormBinary, "name": "file", "inputDataFieldName": missing}}}},
+	} {
+		parameters["method"], parameters["url"], parameters["sendBody"] = "POST", upstream.server.URL, true
+		_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(parameters),
+			workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": other}}}}, engine.Request{Binaries: store})
+		if err == nil || !strings.Contains(err.Error(), "inputDataFieldName is an expression that came out empty") || len(upstream.sent()) != 0 {
+			t.Errorf("%v: error = %v and %d requests, want the field named and nothing sent", parameters["bodyType"], err, len(upstream.sent()))
+		}
+	}
+}
+
 func TestHTTPRequestFormBodyKeepsTheDigitsOfALongNumber(t *testing.T) {
 	t.Parallel()
 	upstream := newRequestRecorder(t)
