@@ -9819,7 +9819,7 @@ func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
 			}
 		}
 	}
-	if simplify, present := node.Parameters["simplify"]; present && simplify == false {
+	if resource := stringParameter(node.Parameters, "resource"); node.Parameters["simplify"] == false && (gemini || resource != "" && resource != "text") {
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "simplify",
 			Reason: "this node asked for the provider's raw response shape; the simplified completion is always emitted here",
@@ -9940,7 +9940,17 @@ func openAiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if parameters, lossy, handled := openAiMediaToN8N(node); handled {
 		return parameters, lossy
 	}
-	return appModelToN8N(node, false)
+	parameters, lossy := appModelToN8N(node, false)
+	if value := node.Parameters["imageUrls"]; strings.EqualFold(textOf(node.Parameters["resource"]), "image") {
+		// Written out: what n8n reads in a file that does not say is the address.
+		parameters["inputType"] = "base64"
+		if value != nil && value != "" {
+			parameters["inputType"], parameters["imageUrls"] = "url", toN8NValue(value)
+		}
+	} else if node.Parameters[nodes.AppAnswerKey] == nodes.AppAnswerChoices {
+		parameters["simplify"] = false
+	}
+	return parameters, lossy
 }
 
 func geminiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {

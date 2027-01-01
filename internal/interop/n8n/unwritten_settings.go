@@ -177,6 +177,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case "kilasflow.httpTool followRedirects":
 		// n8n's tool always does.
 		return exported.Parameters["followRedirects"] == true
+	case OpenAIAppNodeType + " " + nodes.AppAnswerKey:
+		// Where n8n's node writes its answer.
+		return text(field) == nodes.AppAnswerMessage
 	case "kilasflow.httpTool " + nodes.ToolItemSourceKey, "kilasflow.workflowTool " + nodes.ToolItemSourceKey:
 		// The agent's item is what `$json` is in every tool there.
 		return true
