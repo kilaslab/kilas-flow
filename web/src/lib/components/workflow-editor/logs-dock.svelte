@@ -8,7 +8,7 @@
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
-	import type { Definition, ExecutionResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+	import type { Connection, Definition, ExecutionResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
@@ -69,6 +69,7 @@
 		aiLog,
 		runLog,
 		nodes,
+		connections = [],
 		definitions,
 		nodeName,
 		selectedNodeId = null,
@@ -96,6 +97,8 @@
 		aiLog: AiLog;
 		runLog: RunLog;
 		nodes: WorkflowNode[];
+		/** The canvas's wiring, for which nodes are an agent's sub-nodes. */
+		connections?: Connection[];
 		definitions: Definition[];
 		nodeName: (id: string) => string;
 		selectedNodeId?: string | null;
@@ -503,6 +506,7 @@
 						live={!picked && running}
 						overview={hasChat}
 						{nodes}
+						{connections}
 						{definitions}
 						{nodeName}
 						{selectedNodeId}
