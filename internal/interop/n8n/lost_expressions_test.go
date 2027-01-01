@@ -304,8 +304,8 @@ func TestALostExpressionIsMissedBesideItsTwin(t *testing.T) {
 	}
 }
 
-// The nodes the net calls unable to evaluate really are: an embeddings
-// node hands on the marker itself. A Limit was one of them.
+// What the net calls unable to evaluate an expression really is. A Limit, the
+// text splitters and the embeddings were on its list and are not any more.
 // When one learns to, this fails, and it leaves the net's list.
 func TestTheNodesReadAsWrittenEvaluateNothing(t *testing.T) {
 	t.Parallel()
@@ -324,18 +324,14 @@ func TestTheNodesReadAsWrittenEvaluateNothing(t *testing.T) {
 		t.Error("no issue about an expression in place of a field's name")
 	}
 	split := executeImported(t, workflow.Node{ID: "s", Name: "S", Type: nodes.TextSplitterNodeType, TypeVersion: workflow.V(1),
-		Parameters: map[string]any{"chunkSize": marker}}, nodes.TextSplitterExecutorID, items)
+		Parameters: map[string]any{"chunkSize": marker, "chunkOverlap": 0.0}}, nodes.TextSplitterExecutorID, items)
 	for _, descriptor := range split[0][0].JSON {
-		if size := descriptor.(map[string]any)["chunkSize"]; size != nodes.DefaultTextSplitterSize {
-			t.Errorf("the splitter's chunk size is %v, so it evaluates it now", size)
+		if size := descriptor.(map[string]any)["chunkSize"]; size != 2 {
+			t.Errorf("the splitter's chunk size is %v, so it does not evaluate it any more", size)
 		}
 	}
-	model := executeImported(t, workflow.Node{ID: "m", Name: "M", Type: nodes.EmbeddingsNodeType, TypeVersion: workflow.V(1),
-		Parameters: map[string]any{"model": marker, "mode": nodes.EmbeddingsModeCluster}}, nodes.EmbeddingsExecutorID, items)
-	for _, descriptor := range model[0][0].JSON {
-		if name, _ := descriptor.(map[string]any)["model"].(string); !strings.Contains(name, "{{ $json.n }}") {
-			t.Errorf("the model is %q, so its name is evaluated now", name)
-		}
+	if _, own := importOne(t, "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter", 1, `{"chunkSize":"={{ $vars.size }}"}`); len(own.Unsupported) > 0 {
+		t.Errorf("issues = %+v, want none about an expression that works", own.Unsupported)
 	}
 }
 

@@ -45,10 +45,6 @@ var readsMarkedText = nodeTypeSet(
 // all, so there is no item an expression could be about.
 var readsAsWritten = nodeTypeSet(
 	nodes.RenameKeysNodeType, nodes.WebhookNodeType, nodes.FormTriggerNodeType,
-	nodes.EmbeddingsNodeType, nodes.AzureOpenAIEmbeddingsNodeType, nodes.CohereEmbeddingsNodeType,
-	nodes.HuggingFaceEmbeddingsNodeType, nodes.MistralCloudEmbeddingsNodeType, nodes.AWSBedrockEmbeddingsNodeType,
-	nodes.GoogleVertexEmbeddingsNodeType,
-	nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType, nodes.TokenTextSplitterNodeType,
 	nodes.OutputParserNodeType,
 	// A polling trigger looks between runs, where nothing can be evaluated.
 	nodes.GmailTriggerNodeType, nodes.GoogleDriveTriggerNodeType, nodes.GoogleSheetsTriggerNodeType,
