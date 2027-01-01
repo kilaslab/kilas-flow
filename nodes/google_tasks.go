@@ -86,7 +86,7 @@ func tasksListFilters() []node.PropertyDefinition {
 			Description: "Get many: list done tasks that were cleared from view, including those marked done in Google's own apps."},
 		{Key: "showDeleted", Label: "Include deleted tasks", Kind: node.PropertyBoolean, Default: false,
 			Description: "Get many: list the tasks marked deleted."},
-		{Key: "dueMin", Label: "Due on or after", Kind: node.PropertyDateTime, Description: "Get many: the earliest due date listed."},
+		{Key: "dueMin", Label: "Due on or after", Kind: node.PropertyDateTime, Description: "Get many: the earliest due date listed. Give a day without a time, or {{ $today }}."},
 		{Key: "dueMax", Label: "Due before", Kind: node.PropertyDateTime, Description: "Get many: list only tasks due before this."},
 		{Key: "completedMin", Label: "Done on or after", Kind: node.PropertyDateTime, Description: "Get many: the earliest completion listed."},
 		{Key: "completedMax", Label: "Done before", Kind: node.PropertyDateTime, Description: "Get many: list only tasks done before this."},
@@ -312,14 +312,18 @@ func (run *tasksRun) taskBody(fields map[string]any, body map[string]any, locati
 }
 
 // tasksDueBound is a bound on due dates in Google's terms: a task is due at
-// midnight UTC of its day, whatever the zone, so the day as written counts here
-// as it does in taskBody. In New York a bound of 5 January at its own midnight
-// left out the tasks of the 5th. It lies a second before, which holds whether or
-// not Google counts a bound itself.
+// midnight UTC of its day, whatever the zone, so a bound that is a day counts as
+// written here, as it does in taskBody. In New York a bound of 5 January at its
+// own midnight left out the tasks of the 5th. It lies a second before, which
+// holds whether or not Google counts a bound itself. A bound with a time, such
+// as {{ $now }}, is that moment: at six in the morning in Jakarta it still finds
+// what is due today.
 func tasksDueBound(moment time.Time) time.Time {
 	year, month, day := moment.Date()
-	hour, minute, second := moment.Clock()
-	return time.Date(year, month, day, hour, minute, second-1, 0, time.UTC)
+	if hour, minute, second := moment.Clock(); hour != 0 || minute != 0 || second != 0 {
+		return moment
+	}
+	return time.Date(year, month, day, 0, 0, -1, 0, time.UTC)
 }
 
 // siblingID reads the parent or previous task a placement names: an ID that

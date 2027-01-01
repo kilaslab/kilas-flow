@@ -146,6 +146,21 @@ func TestGoogleTasksFiltersDueDatesByTheDayAsWritten(t *testing.T) {
 	}
 }
 
+// A schedule that runs at six in the morning in Jakarta asks for what is due from
+// {{ $now }} on, and that is still yesterday in UTC.
+func TestGoogleTasksTakesADueBoundWithATimeAsTheMoment(t *testing.T) {
+	fake := newFakeTasks(t)
+	fake.on("GET /tasks/v1/lists/@default/tasks", pagedTasks(1))
+	if _, err := runTasks(t, fake, "Asia/Jakarta", map[string]any{
+		"operation": "getAll", "task": "@default", "additionalFields": map[string]any{"dueMin": "2027-01-05T06:00:00"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := fake.recorded()[0].Query.Get("dueMin"); got != "2027-01-05T06:00:00+07:00" {
+		t.Errorf("dueMin = %s, want the moment", got)
+	}
+}
+
 func TestGoogleTasksGetReadsTheTaskByID(t *testing.T) {
 	fake := newFakeTasks(t)
 	fake.on("GET /tasks/v1/lists/list-1/tasks/t 1", func(fakeGoogleCall) (int, any) {
