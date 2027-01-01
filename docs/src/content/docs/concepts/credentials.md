@@ -19,6 +19,12 @@ somebody.
 3. Press **Test**. It calls the service with what you typed.
 4. Press **Save credential**.
 
+![The Credentials page: 1, Credentials in the menu. 2, New credential](../../../assets/guides/credentials-light.webp)
+
+![A new Bearer credential: 1, Allowed hosts. 2, Save credential](../../../assets/guides/credential-form-light.webp)
+
+![A Telegram node: 1, the credential picker. 2, New Telegram credential at the end of its list](../../../assets/guides/credential-picker-light.webp)
+
 :::caution[Fill in Allowed hosts]
 A generic HTTP or OAuth2 credential goes to any host a workflow names. Anyone who can
 edit a workflow could then send it to their own server and read it. [List the
@@ -38,13 +44,15 @@ In a workflow document, a node names it by type and ID:
 
 ### An API that has no node of its own
 
-On the HTTP Request node, set **Authentication** to *Predefined credential type* and
+On the HTTP Request node, set **Authentication** to *A service’s own credential* and
 pick the service under **Credential type**. The list has every type that can sign a
 request. A Notion or GitHub credential also works here, for the calls their nodes don't
 make.
 
-For any other service choose *Generic credential type*, then Basic, Header, Bearer,
-Query, Custom or OAuth2, and fill in **Allowed hosts**.
+![The settings of an HTTP Request node: 1, Authentication. 2, Credential type, here Notion](../../../assets/guides/credential-predefined-light.webp)
+
+For any other service pick Basic, Header, Bearer, Query, Custom or OAuth2 in the same
+list, and fill in **Allowed hosts** on the credential.
 
 ## Connect an account
 
@@ -77,11 +85,28 @@ If Connect fails:
 
 ### Google Connect
 
-1. In the [Google Cloud console](https://console.cloud.google.com/), create a project
-   and enable the APIs in the table.
-2. Set up the consent screen.
-3. Create an OAuth client of the type **Web application**, with the redirect URL. One
-   client serves every Google type.
+At Google, once for all your Google credentials:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project.
+2. Enable the APIs of the services you need, from the table below.
+3. Set up the consent screen. While it is in *Testing*, add your own address as a test
+   user.
+4. Create an OAuth client of the type **Web application**. Under its authorized redirect
+   URIs, add the **OAuth redirect URL** that the KilasFlow form shows. Google then gives
+   you a client ID and a client secret.
+
+In KilasFlow, for each credential:
+
+1. Choose the type, such as *Google Sheets OAuth2*. **Copy** next to the redirect URL
+   copies it for the step above.
+2. Paste the client ID and the client secret. One client serves every Google type.
+3. Press **Connect with Google** and choose your account in the popup.
+
+![A new Google Sheets credential: 1, the OAuth redirect URL to give to Google. 2, the client ID and secret that Google gives you. 3, Connect with Google](../../../assets/guides/credential-google-light.webp)
+
+Once it has worked, the form names the account:
+
+![The Google account of a credential: Connected, with the address it signed in as](../../../assets/guides/credential-connected-light.webp)
 
 | Credential | Enable in the project | Scopes it asks for |
 | --- | --- | --- |
@@ -195,9 +220,18 @@ Account* (`googleApi`) for the Google Sheets nodes and for Embeddings Google Ver
 HTTP Request node and the other Google nodes refuse it.
 
 1. Create the account in Google Cloud and download a JSON key.
-2. Paste the whole file into **Private key**, or paste the PEM block and fill in
-   **Service account email**. An encrypted key is refused.
-3. Give it access, as below.
+2. Add a *Google Service Account* credential. Put the account's address in **Service
+   account email**: it is `client_email` in the file. Paste the whole file into **Private
+   key**, or only its `private_key`. An encrypted key is refused.
+3. Give it access, as below. For Google Sheets, open the spreadsheet, press **Share** and
+   add that address, as you would a person. Without that, Google answers that the caller
+   has no permission.
+
+![A Google Service Account credential: 1, the address to share the spreadsheet with. 2, the key file](../../../assets/guides/credential-service-account-light.webp)
+
+In the Google Sheets node, **Authentication** decides which credential it takes:
+
+![A Google Sheets node: 1, Authentication, set to Service account. 2, the credential](../../../assets/guides/sheets-service-account-light.webp)
 
 | For | What to do |
 | --- | --- |

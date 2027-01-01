@@ -10,6 +10,8 @@ description: "Drops items that repeat within this run, or that earlier runs of t
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.removeDuplicates` |
 
+![The settings of the Remove Duplicates node in the editor](../../../../assets/guides/node-remove-duplicates-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then.

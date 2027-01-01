@@ -11,6 +11,8 @@ description: "Reads, appends, updates, deletes and clears rows of a Google Sheet
 | Credentials | [Google Sheets OAuth2](/reference/credential-types/#google-sheets-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleSheets` |
 
+![The settings of the Google Sheets node in the editor](../../../../assets/guides/node-google-sheets-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

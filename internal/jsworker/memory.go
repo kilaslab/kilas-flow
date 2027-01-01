@@ -2,6 +2,7 @@ package jsworker
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -63,104 +64,205 @@ func textOf(outputs []string) (bytes int64) {
 // that has the memory may need the slot to go on.
 type place struct {
 	pool   *Pool
+	tenant string
 	ctx    context.Context
 	cancel context.CancelFunc
 
 	mu sync.Mutex
-	// away is how many of the job's calls wait for memory, has whether the job has
-	// its slot, and begun whether it counts among the running ones then.
-	away       int
-	has, begun bool
+	// away is how many of the job's calls wait for memory, and has whether the job
+	// has its slot.
+	away int
+	has  bool
 	// grown ends the time in which the script counts with what it is expected to take.
 	grown func()
+
+	// The rest is running's, under its lock. begun is whether the script has had a
+	// slot before, and first since when it waits only for memory.
+	begun bool
+	first time.Time
+	// turn hears that it is worth looking again.
+	turn chan struct{}
 }
 
-// running has the scripts that have a slot and have begun, and since when.
+// running has the scripts that have a slot, and those that wait for one.
+//
+// The tenants take turns: a slot goes to the one with the fewest scripts at work, and
+// among those to the script that has waited longest. In one line for all, a tenant with
+// twenty scripts that never end kept everybody else's waiting until they were through.
 type running struct {
-	mu     sync.Mutex
+	mu sync.Mutex
+	// most is how many run at once, places has those that do and since when, and
+	// atWork how many of each tenant.
+	most   int
 	places map[*place]time.Time
-	// line has those that wait for memory to begin, in the order they came.
+	atWork map[string]int
+	// line has those that wait for a slot, and for memory to use it, in the order they
+	// came.
 	line []*place
-	// moved is closed when one has ended, or has given up its place in line, if
-	// anybody waits for that.
-	moved chan struct{}
-	// largest is the most that one held with its process, and at when. It counts for
-	// rememberedFor.
-	largest int64
-	at      time.Time
+	// tenants has those with a script lately.
+	tenants map[string]scripts
 }
 
-// held notes the most that a script held with its process.
-func (running *running) held(bytes int64) {
+// scripts is what is known of a tenant's. One held the most with its process at a time,
+// which counts for rememberedFor, and the last was over at another.
+type scripts struct {
+	most     int64
+	at, last time.Time
+}
+
+func newRunning(most int) running {
+	return running{most: most, places: map[*place]time.Time{}, atWork: map[string]int{}, tenants: map[string]scripts{}}
+}
+
+// held notes the most that a script of a tenant held with its process.
+func (running *running) held(tenant string, bytes int64) {
 	running.mu.Lock()
 	defer running.mu.Unlock()
-	if now := time.Now(); bytes >= running.largest || now.Sub(running.at) > rememberedFor {
-		running.largest, running.at = bytes, now
+	now := time.Now()
+	known := running.tenants[tenant]
+	if bytes >= known.most || now.Sub(known.at) > rememberedFor {
+		known.most, known.at = bytes, now
 	}
+	known.last = now
+	if len(running.tenants) >= mostKnown {
+		maps.DeleteFunc(running.tenants, func(_ string, other scripts) bool { return now.Sub(other.last) > rememberedFor })
+	}
+	running.tenants[tenant] = known
 }
 
-// roomEvery is how often a script that waits for memory looks for it, besides
-// whenever another one ends.
+// expected is what a script of a tenant comes to hold, on top of its process: as much as
+// its others lately. Of a tenant without any, as much as anybody's.
+func (running *running) expected(tenant string, now time.Time) int64 {
+	most := int64(0)
+	if known, ok := running.tenants[tenant]; !ok || now.Sub(known.last) > knownFor {
+		for _, other := range running.tenants {
+			if now.Sub(other.at) < rememberedFor {
+				most = max(most, other.most)
+			}
+		}
+	} else if now.Sub(known.at) < rememberedFor {
+		most = known.most
+	}
+	return max(scriptMemory, most-workerMemory)
+}
+
+// roomEvery is how often the next script in line looks for memory, besides whenever
+// another one ends.
 const roomEvery = 50 * time.Millisecond
 
 const (
 	// scriptMemory is what a script comes to hold with ten thousand items, on top
-	// of the workerMemory of its process. One counts with more once another one
-	// has held more.
+	// of the workerMemory of its process. One counts with more once another one of
+	// its tenant has held more.
 	scriptMemory = 72 << 20
 	workerMemory = 24 << 20
 	// settled is after how long a script counts with what it holds. One that only
-	// waits for a service then takes the room of others no longer.
+	// waits for a service then takes the room of others no longer. It is also how long
+	// all of them run before another tenant gets a slot beside them (see spare).
 	settled = time.Second
-	// rememberedFor is for how long others are expected to take what a large one took.
+	// rememberedFor is for how long others are expected to take what a large one took,
+	// and knownFor for how long a tenant without a script counts as one with small ones.
 	rememberedFor = time.Minute
+	knownFor      = time.Hour
+	// mostKnown is from how many tenants on those without a script lately are forgotten.
+	mostKnown = 1000
 	// firstWaits is for how long the only script waits while other large runs have the
 	// memory. Then it begins without: they may be waiting for this one.
 	firstWaits = 3 * time.Second
 )
 
-// begin adds a place that has waited this long. There has to be memory for it, unless
-// it was among them before, or is the only one and has waited long enough. Where it
-// has to wait it is in line, and those that come later begin after it: next is
-// closed then once it is worth looking again.
-func (running *running) begin(place *place, waited time.Duration) (next <-chan struct{}) {
+// next is whose turn it is. One that has begun before goes first: it has its process, and
+// may hold the memory that the others wait for.
+func (running *running) next() (next *place) {
+	for _, place := range running.line {
+		switch {
+		case place.begun:
+			return place
+		case next == nil || running.atWork[place.tenant] < running.atWork[next.tenant]:
+			next = place
+		}
+	}
+	return next
+}
+
+// spare is how long it takes until a tenant gets a slot although all are taken: one with
+// no script at work does, once the others' have all run for a while. They may go on
+// until their time limit, and the slots are only so many to share the processors well.
+// There is one such slot, or none for now.
+func (running *running) spare(tenant string, now time.Time) (wait time.Duration, ok bool) {
+	if len(running.places) > running.most || running.atWork[tenant] > 0 {
+		return 0, false
+	}
+	for _, since := range running.places {
+		wait = max(wait, settled-now.Sub(since))
+	}
+	return wait, true
+}
+
+// begin gives a place its slot, or puts it in line. There has to be memory for its
+// script, unless it has begun before, or is the only one and has waited long enough.
+// Where it does not begin it looks again after a while, or with none only once its turn
+// says so.
+func (running *running) begin(place *place) (begins bool, again time.Duration) {
 	running.mu.Lock()
 	defer running.mu.Unlock()
-	now, each := time.Now(), int64(scriptMemory)
-	// Only another one that ends would forget the largest, and there may be none.
-	if now.Sub(running.at) < rememberedFor {
-		each = max(each, running.largest-workerMemory)
+	if !slices.Contains(running.line, place) {
+		running.line = append(running.line, place)
 	}
-	need := each
-	for _, since := range running.places {
-		if now.Sub(since) < settled {
-			need += each
+	if running.next() != place {
+		return false, 0
+	}
+	now := time.Now()
+	if len(running.places) >= running.most {
+		wait, ok := running.spare(place.tenant, now)
+		if !ok || wait > 0 {
+			return false, wait
 		}
 	}
-	if !place.pool.hasIdle() {
-		need += workerMemory
-	}
-	first := len(running.line) == 0 || running.line[0] == place
-	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits && runmemory.OthersHold(place.ctx)
-	if !place.begun && (!first || waits && !runmemory.Fits(need)) {
-		if !slices.Contains(running.line, place) {
-			running.line = append(running.line, place)
+	need := int64(0)
+	if !place.begun {
+		if place.first.IsZero() {
+			place.first = now
 		}
-		if running.moved == nil {
-			running.moved = make(chan struct{})
+		need = running.expected(place.tenant, now)
+		for other, since := range running.places {
+			if now.Sub(since) < settled {
+				need += running.expected(other.tenant, now)
+			}
 		}
-		return running.moved
+		if !place.pool.hasIdle() {
+			need += workerMemory
+		}
+		waits := len(running.places) > 0 || runmemory.Short() && now.Sub(place.first) < firstWaits && runmemory.OthersHold(place.ctx)
+		if waits && !runmemory.Fits(need) {
+			return false, roomEvery
+		}
 	}
 	running.places[place] = now
+	running.atWork[place.tenant]++
 	running.leaveLine(place)
-	return nil
+	place.begun = true
+	if next := running.next(); next != nil && !next.begun && !runmemory.Fits(need+running.expected(next.tenant, now)+workerMemory) {
+		// The memory that this one's process takes shows by then.
+		time.AfterFunc(roomEvery, func() {
+			running.mu.Lock()
+			defer running.mu.Unlock()
+			running.wake()
+		})
+	} else {
+		running.wake()
+	}
+	return true, 0
 }
 
 func (running *running) end(place *place) {
 	running.mu.Lock()
 	defer running.mu.Unlock()
 	delete(running.places, place)
-	running.moves()
+	if running.atWork[place.tenant]--; running.atWork[place.tenant] == 0 {
+		delete(running.atWork, place.tenant)
+	}
+	running.wake()
 }
 
 // giveUp takes a place that waits no longer out of the line.
@@ -168,29 +270,42 @@ func (running *running) giveUp(place *place) {
 	running.mu.Lock()
 	defer running.mu.Unlock()
 	running.leaveLine(place)
-	running.moves()
+	running.wake()
 }
 
-// leaveLine wakes nobody. When a place begins, the next one looks again only after
-// roomEvery: the memory that the first one's process takes shows by then.
 func (running *running) leaveLine(place *place) {
 	if at := slices.Index(running.line, place); at >= 0 {
 		running.line = slices.Delete(running.line, at, at+1)
 	}
 }
 
-func (running *running) moves() {
-	if running.moved != nil {
-		close(running.moved)
-		running.moved = nil
+// wake has the next one look. Whatever changes whose turn it is calls it.
+func (running *running) wake() {
+	if next := running.next(); next != nil {
+		select {
+		case next.turn <- struct{}{}:
+		default:
+		}
 	}
+}
+
+func (running *running) count() int {
+	running.mu.Lock()
+	defer running.mu.Unlock()
+	return len(running.places)
+}
+
+// newPlace is the place of a tenant's job, which has no slot yet.
+func (pool *Pool) newPlace(ctx context.Context, tenant string) *place {
+	place := &place{pool: pool, tenant: tenant, turn: make(chan struct{}, 1)}
+	place.ctx, place.cancel = context.WithCancel(ctx)
+	return place
 }
 
 // enter waits for a slot, and for memory to use it. The context it returns is the
 // job's.
-func (pool *Pool) enter(ctx context.Context) (context.Context, *place, error) {
-	place := &place{pool: pool}
-	place.ctx, place.cancel = context.WithCancel(ctx)
+func (pool *Pool) enter(ctx context.Context, tenant string) (context.Context, *place, error) {
+	place := pool.newPlace(ctx, tenant)
 	if !place.take() {
 		place.done()
 		return nil, nil, ctx.Err()
@@ -199,24 +314,21 @@ func (pool *Pool) enter(ctx context.Context) (context.Context, *place, error) {
 }
 
 func (place *place) take() bool {
-	select {
-	case place.pool.slots <- struct{}{}:
-	case <-place.ctx.Done():
-		return false
-	}
 	running := &place.pool.running
-	came := time.Now()
-	for next := running.begin(place, 0); next != nil; next = running.begin(place, time.Since(came)) {
+	for begins, again := running.begin(place); !begins; begins, again = running.begin(place) {
+		var look <-chan time.Time
+		if again > 0 {
+			look = time.After(again)
+		}
 		select {
-		case <-next:
-		case <-time.After(roomEvery):
+		case <-place.turn:
+		case <-look:
 		case <-place.ctx.Done():
 			running.giveUp(place)
-			<-place.pool.slots
 			return false
 		}
 	}
-	place.has, place.begun = true, true
+	place.has = true
 	place.grown = runmemory.Expect(scriptMemory)
 	time.AfterFunc(settled, place.grown)
 	return true
@@ -226,7 +338,6 @@ func (place *place) giveUp() {
 	if place.has {
 		place.grown()
 		place.pool.running.end(place)
-		<-place.pool.slots
 		place.has = false
 	}
 }

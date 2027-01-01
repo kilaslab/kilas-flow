@@ -13,6 +13,8 @@ Guide: [Loops](/concepts/execution-model/#loops).
 | Outputs | `done`, `loop` |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.splitInBatches` |
 
+![The settings of the Loop Over Items node in the editor](../../../../assets/guides/node-loop-over-items-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

@@ -10,6 +10,8 @@ description: "Turns a list field into one item per element."
 | Version | 1 |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.itemLists`, `n8n-nodes-base.splitOut` |
 
+![The settings of the Split Out node in the editor](../../../../assets/guides/node-split-out-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

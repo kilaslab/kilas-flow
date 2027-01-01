@@ -1519,6 +1519,11 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 		if err := enqueueExecutionOutcome(tx, store.outboxRouter(), tenant.ID, record.ID, time.Now()); err != nil {
 			return err
 		}
+		if record.StaticData != nil {
+			if err := saveStaticData(tx, tenant.ID, record.WorkflowID, record.StaticData); err != nil {
+				return err
+			}
+		}
 		return recordUsage(tx, tenant.ID, record.ID)
 	})
 	if err != nil {

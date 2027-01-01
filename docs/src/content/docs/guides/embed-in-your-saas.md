@@ -28,6 +28,8 @@ run, see [the README](https://github.com/kilaslab/kilas-flow/tree/main/examples)
 Sign in as Ana (admin at Acme Coffee), Vic (viewer at Acme Coffee) or Bima (admin at Birch
 Books).
 
+![Orderly, signed in as Ana at Acme Coffee, with the editor inside its own page after a run](../../../assets/home/embed-acme.webp)
+
 ## One client per customer
 
 Every call to KilasFlow is in one file, `lib/orderly/host.ts`, which is the same in both apps.
