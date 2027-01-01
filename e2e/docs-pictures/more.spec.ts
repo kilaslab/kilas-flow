@@ -24,14 +24,14 @@ test('vector store', async ({ app, page }) => {
 	const fill = flow(
 		'Fill the handbook',
 		[
-			node('form', 'Upload document', 'formTrigger', 0, 0, { formTitle: 'Upload a document', path: 'handbook', formFields: { values: [{ fieldLabel: 'Document', fieldType: 'file', requiredField: true }] } }),
-			node('read', 'Extract From File', 'extractFromFile', 220, 0, { operation: 'pdf', binaryPropertyName: 'Document' }),
-			node('store', 'Vector Store', 'vectorStore', 440, 0, { mode: 'insert', collection: 'handbook' }),
-			embeddings(380, 240),
-			node('load', 'Default Data Loader', 'documentLoader', 600, 240),
-			node('split', 'Recursive Character Text Splitter', 'textSplitter', 600, 440)
+			node('form', 'Upload document', 'formTrigger', 0, 240, { formTitle: 'Upload a document', path: 'handbook', formFields: { values: [{ fieldLabel: 'Document', fieldType: 'file', requiredField: true }] } }),
+			node('read', 'Extract From File', 'extractFromFile', 220, 240, { operation: 'pdf', binaryPropertyName: 'Document' }),
+			node('store', 'Vector Store', 'vectorStore', 480, 0, { mode: 'insert', collection: 'handbook' }),
+			embeddings(760, 240),
+			node('load', 'Default Data Loader', 'documentLoader', 460, 240),
+			node('split', 'Recursive Character Text Splitter', 'textSplitter', 490, 440)
 		],
-		[wire('form', 'read'), wire('read', 'store'), wire('embed', 'store', 'embedding', 'embedding', 'ai_embedding'), wire('load', 'store', 'document', 'document', 'ai_document'), wire('split', 'load', 'splitter', 'splitter', 'ai_textSplitter')]
+		[wire('form', 'read'), wire('read', 'load'), wire('embed', 'store', 'embedding', 'embedding', 'ai_embedding'), wire('load', 'store', 'document', 'document', 'ai_document'), wire('split', 'load', 'splitter', 'splitter', 'ai_textSplitter')]
 	);
 	const search = flow(
 		'Ask the handbook',

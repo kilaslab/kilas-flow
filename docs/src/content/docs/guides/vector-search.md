@@ -12,11 +12,12 @@ that turns text into vectors.
 1. Start with a node that gives items with a `text` field, such as [Extract from
    File](/guides/files/), an HTTP Request or a data table. A `metadata` object on the
    item is stored beside the text.
-2. Add a **Vector Store** after it. Set **Mode** to *Insert documents* first, because
-   the mode decides which inputs the node has. Then give a name in **Collection**.
-3. Connect a **Default Data Loader** to **Document**. If the text is somewhere else on the
-   item, write an expression such as `{{ $json.body.text }}` in its **Text** field. The
-   values under **Metadata** take expressions too, and are stored beside the text.
+2. Add a **Default Data Loader** after it. If the text is somewhere else on the item,
+   write an expression such as `{{ $json.body.text }}` in its **Text** field. The values
+   under **Metadata** take expressions too, and are stored beside the text.
+3. Add a **Vector Store**. Set **Mode** to *Insert documents* first, because the mode
+   decides which inputs the node has, and give a name in **Collection**. Then connect the
+   loader to its **Document** input.
 4. Connect a **Recursive Character Text Splitter** to the loader. It cuts long text into
    chunks, of 1,000 characters with an overlap of 200 unless you change it. A search
    returns whole chunks.
@@ -27,7 +28,7 @@ the new documents are ready.
 
 In a loop, leave **Clear store** off, or only the last batch stays.
 
-![The finished workflow: a form, Extract From File and a Vector Store, with Embeddings and a Default Data Loader below the store and the splitter below the loader](../../../assets/guides/vector-fill-light.webp)
+![The finished workflow: a form, Extract From File and a Default Data Loader, which hands its documents to the Vector Store above it](../../../assets/guides/vector-fill-light.webp)
 
 Use the same embeddings model to fill and to search, because vectors of two models can't
 be compared. A collection refuses only vectors of another size.
