@@ -1,24 +1,6 @@
 
-Running 20 tests using 1 worker, shard 3 of 4
+Running 2 tests using 1 worker, shard 3 of 4
 
-[1/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node whatsapp-business-cloud
-[2/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node github
-[3/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node send-email
-[4/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node postgresql
-[5/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node http-request
-[6/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node form
-[7/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node schedule
-[8/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node if
-[9/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node filter
-[10/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node wait
-[11/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node respond-to-webhook
-[12/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node simple-memory
-[13/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node human-review
-[14/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node ai-agent-tool
-[15/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node basic-llm-chain
-[16/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node structured-output-parser
-[17/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node text-classifier
-[18/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node openai
-[19/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node vector-store
-[20/20] [dark] › docs-pictures/nodes.spec.ts:82:2 › node extract-from-file
-  20 passed (40.9s)
+[1/2] [dark] › docs-pictures/embed.spec.ts:10:1 › embed quickstart
+[2/2] [dark] › docs-pictures/more.spec.ts:21:1 › vector store
+  2 passed (11.4s)
