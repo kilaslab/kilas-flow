@@ -56,6 +56,9 @@ const (
 	maximumBaselineRetryDelay = 15 * time.Minute
 	// backlogDelay follows a poll that stopped at its handler's batch limit.
 	backlogDelay = time.Minute
+	// lookDelay is how often a trigger that may start no runs is looked after. One
+	// that keeps failing waits longer, as above.
+	lookDelay = time.Hour
 )
 
 // Handler fetches new items for one poll trigger.
@@ -123,6 +126,17 @@ type Service struct {
 	// process's own count: a restart starts again from retryDelay, and replicas
 	// that share a failing poll each count what they saw.
 	failed sync.Map
+	// looked holds when each poll of a workspace without runs left was last
+	// looked after, as a pollLook.
+	looked sync.Map
+}
+
+// pollLook is the last look after a trigger that may start no runs. next is the
+// time the poll was put off to: one that is due before it was moved by somebody,
+// who repaired a credential.
+type pollLook struct {
+	versionID   string
+	again, next time.Time
 }
 
 // failedPolls counts per version, so that publishing a repaired workflow starts
@@ -213,6 +227,7 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 // startDue runs every due poll and returns when none is due. The slow ones may
 // still be running then, and running counts them.
 func (service *Service) startDue(ctx context.Context, running *sync.WaitGroup, queued *atomic.Int64) error {
+	began := service.clock()
 	for ctx.Err() == nil {
 		// The place comes before the claim, so that no lease runs while its poll
 		// waits for one.
@@ -236,7 +251,7 @@ func (service *Service) startDue(ctx context.Context, running *sync.WaitGroup, q
 			}()
 			var count int
 			err := panics.Catch(service.logger, "the poller", func() (err error) {
-				count, err = service.runOne(ctx, now, *due)
+				count, err = service.runOne(ctx, began, now, *due)
 				return err
 			})
 			if err != nil && ctx.Err() == nil {
@@ -320,8 +335,8 @@ type claimed struct {
 
 // runOne ends its fetch when ctx does, and gives the poll back then. What was
 // fetched is still stored: a batch cut off in its middle would start its first runs
-// again.
-func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) (int, error) {
+// again. began is when the look that found it did, and now when it was claimed.
+func (service *Service) runOne(ctx context.Context, began, now time.Time, due claimed) (int, error) {
 	handler, found := service.handlers[due.Cursor.NodeType]
 	interval := due.Cursor.Interval
 	if interval <= 0 {
@@ -345,29 +360,26 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 	// The rules are read from the version that polls, not from the cursor row,
 	// so the next time always belongs to what is published. Only that time is
 	// stored: a restart finds it as it was.
-	next = service.pollTimes(due.DuePoll, version.Document, node).Next(dueAt(due.DuePoll, now), now)
+	times, planned := service.pollTimes(due.DuePoll, version.Document, node), dueAt(due.DuePoll, now)
+	from := service.paceFrom(times.Interval(), planned, began, now)
+	next = times.NextFrom(from, planned, now)
 	// Asked before the poll and not for each of its items. Refused in the middle,
 	// the poll would be repeated, and those it queued already would run twice.
 	// What there is stays with the service until the next poll that may start
 	// runs. The first poll starts none: it notes where to begin, which has to be
 	// when the workflow was activated.
-	if due.Cursor.Cursor != "" && service.admit(ctx, due.Cursor.TenantID) != nil {
-		return 0, unlessGone(service.cursors.Postpone(ctx, due.DuePoll, next, due.owner, triggerproblem.None))
-	}
-	budget, cancel := context.WithTimeout(ctx, service.budget)
-	defer cancel()
 	backlog := false
-	var items []workflow.Item
-	var cursor string
-	err = panics.Catch(service.logger, "polling "+due.Cursor.NodeType, func() (err error) {
-		items, cursor, err = handler.Poll(budget, Claim{
-			Cursor: due.Cursor, Node: node, Document: version.Document,
-			VersionID: due.WorkflowVersionID, Now: now,
-			Request: service.request(due.Cursor.TenantID),
-			backlog: &backlog,
-		})
-		return err
-	}, "poll", due.Cursor.ID, "workflow", due.Cursor.WorkflowID, "node", due.Cursor.NodeID)
+	claim := Claim{
+		Cursor: due.Cursor, Node: node, Document: version.Document,
+		VersionID: due.WorkflowVersionID, Now: now,
+		Request: service.request(due.Cursor.TenantID),
+		backlog: &backlog,
+	}
+	if due.Cursor.Cursor != "" && service.admit(ctx, due.Cursor.TenantID) != nil {
+		return 0, service.look(ctx, handler, claim, due, next)
+	}
+	service.looked.Delete(due.Cursor.ID)
+	items, cursor, err := service.ask(ctx, handler, claim)
 	if err != nil {
 		return 0, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
 	}
@@ -399,9 +411,50 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) 
 	}
 	service.failed.Delete(due.Cursor.ID)
 	if backlog {
-		next = sooner(next, now.Add(backlogDelay))
+		next = sooner(next, from.Add(backlogDelay))
 	}
 	return queued, unlessGone(service.cursors.Complete(ctx, due.DuePoll, cursor, next, due.owner))
+}
+
+// ask has the handler fetch what is new, within the budget of one poll.
+func (service *Service) ask(ctx context.Context, handler Handler, claim Claim) (items []workflow.Item, cursor string, err error) {
+	budget, cancel := context.WithTimeout(ctx, service.budget)
+	defer cancel()
+	err = panics.Catch(service.logger, "polling "+claim.Cursor.NodeType, func() (err error) {
+		items, cursor, err = handler.Poll(budget, claim)
+		return err
+	}, "poll", claim.Cursor.ID, "workflow", claim.Cursor.WorkflowID, "node", claim.Cursor.NodeID)
+	return items, cursor, err
+}
+
+// look puts off a poll whose workspace may start no runs, and sees now and then
+// whether the trigger would work: a login that is refused should not come out
+// only when the runs are back. It asks as a first poll does, without a cursor.
+// Such a poll reads where to begin and nothing more: it fetches no items and marks
+// none as read. The answer is thrown away, so the trigger keeps its place.
+func (service *Service) look(ctx context.Context, handler Handler, claim Claim, due claimed, next time.Time) error {
+	last, _ := service.looked.Load(due.Cursor.ID)
+	seen, _ := last.(pollLook)
+	// The database keeps less of a time than the clock gives.
+	moved := dueAt(due.DuePoll, claim.Now).Before(seen.next.Add(-time.Second))
+	if seen.versionID == due.WorkflowVersionID && claim.Now.Before(seen.again) && !moved {
+		seen.next = next
+		service.looked.Store(due.Cursor.ID, seen)
+		return unlessGone(service.cursors.Defer(ctx, due.DuePoll, next, due.owner))
+	}
+	claim.Cursor.Cursor, claim.Cursor.LastPollAt = "", nil
+	again := claim.Now.Add(lookDelay)
+	_, _, err := service.ask(ctx, handler, claim)
+	if err != nil {
+		again = later(again, claim.Now.Add(service.failedAgain(due.DuePoll)))
+	} else {
+		service.failed.Delete(due.Cursor.ID)
+	}
+	service.looked.Store(due.Cursor.ID, pollLook{versionID: due.WorkflowVersionID, again: again, next: next})
+	if err != nil {
+		return service.postpone(ctx, due, next, err)
+	}
+	return unlessGone(service.cursors.Postpone(ctx, due.DuePoll, next, due.owner, triggerproblem.None))
 }
 
 // unlessGone passes over what the store says of a claim that is no longer held:
@@ -432,6 +485,12 @@ func (service *Service) pollTimes(due repository.DuePoll, document workflow.Docu
 // retryAt counts one more failure of a poll and answers when it is tried
 // again: never later than its poll times ask for.
 func (service *Service) retryAt(due repository.DuePoll, now, next time.Time) time.Time {
+	return sooner(next, now.Add(service.failedAgain(due)))
+}
+
+// failedAgain counts one more failure of a poll and answers how long to leave its
+// service alone.
+func (service *Service) failedAgain(due repository.DuePoll) time.Duration {
 	failed := failedPolls{versionID: due.WorkflowVersionID}
 	if previous, found := service.failed.Load(due.Cursor.ID); found && previous.(failedPolls).versionID == failed.versionID {
 		failed = previous.(failedPolls)
@@ -448,7 +507,27 @@ func (service *Service) retryAt(due repository.DuePoll, now, next time.Time) tim
 	}
 	failed.count++
 	service.failed.Store(due.Cursor.ID, failed)
-	return sooner(next, now.Add(delay))
+	return delay
+}
+
+// paceFrom is the moment that a poll every so often counts its next one from.
+//
+// Counted from the poll itself, the next one is due a little after the look that
+// is to find it as often as a little before, and comes a whole look late then. So
+// it counts from shortly before the look began, and polls behind others in one
+// look keep their pace too. Two limits hold it back. Counting from no earlier than
+// the plan keeps the average right when several servers look, each at its own
+// moments. And however late in its look a poll came, most of the interval passes
+// before the next.
+func (service *Service) paceFrom(every time.Duration, planned, began, now time.Time) time.Time {
+	most := min(service.interval, every/4)
+	from := planned
+	for _, other := range []time.Time{began.Add(-min(service.interval/5, most)), now.Add(-most)} {
+		if other.After(from) {
+			from = other
+		}
+	}
+	return from
 }
 
 func dueAt(due repository.DuePoll, now time.Time) time.Time {
@@ -460,6 +539,13 @@ func dueAt(due repository.DuePoll, now time.Time) time.Time {
 
 func sooner(left, right time.Time) time.Time {
 	if right.Before(left) {
+		return right
+	}
+	return left
+}
+
+func later(left, right time.Time) time.Time {
+	if right.After(left) {
 		return right
 	}
 	return left

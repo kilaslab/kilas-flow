@@ -14,7 +14,8 @@ that turns text into vectors.
    item is stored beside the text.
 2. Add a **Default Data Loader** after it. If the text is somewhere else on the item,
    write an expression such as `{{ $json.body.text }}` in its **Text** field. The values
-   under **Metadata** take expressions too, and are stored beside the text.
+   under **Metadata** take expressions too, and are stored beside the text. **Text
+   field** and **Metadata field** take the name of a field instead, such as `body`.
 
    For items that carry a file, such as a PDF from a download, set **Type of data** to
    *Files*. The loader reads the text of PDF, plain text, CSV, Markdown, HTML, XML and
@@ -75,6 +76,18 @@ text is then in `{{ $json.document.pageContent }}`. Pinecone always answers this
 
 **Metadata filter** narrows a search to documents with the values you give, such as
 `{"source": "handbook"}`.
+
+The store's fields, and those of the embeddings model, the splitter and the reranker
+connected to it, take expressions. In the modes *Retrieve as tool* and *Retrieve* they are
+read for each item of the agent or chain that searches, so `docs-{{ $json.tenant }}` in
+**Collection** keeps customers apart.
+
+In the mode *Insert documents* they are read for the items that went into the data loader.
+All documents of a run go into one store and to one embeddings service. If the items name
+different ones, the step fails: put a Loop Over Items with a batch size of 1 before the loader.
+
+A name or a filter in which a value is missing fails, and is not read as a shorter name or
+as no filter. Write what to use instead, as in `docs-{{ $json.tenant || 'none' }}`.
 
 For better matches, turn on **Rerank results** and connect **Reranker Cohere**. The
 store finds **Top K** candidates, and the reranker keeps its **Top N** best. For

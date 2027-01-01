@@ -39,6 +39,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
 	"github.com/kilaslab/kilas-flow/internal/endpointlog"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
@@ -72,6 +73,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
 	"github.com/kilaslab/kilas-flow/internal/tools"
+	"github.com/kilaslab/kilas-flow/internal/updates"
 	"github.com/kilaslab/kilas-flow/internal/wasmpack"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -166,6 +168,7 @@ func run(args []string) error {
 		"create the owner account with this email address, for a server without a browser, then exit; the password is read from standard input")
 	resetPassword := flag.String("reset-password", "",
 		"give the account with this email address a new password, read from standard input, then exit; it signs that account out everywhere")
+	backups := backupFlags(flag.CommandLine)
 	flag.Usage = func() { serverUsage(flag.CommandLine) }
 	_ = flag.CommandLine.Parse(args)
 
@@ -194,6 +197,8 @@ func run(args []string) error {
 		// start a server in place of the command that was asked for.
 		case (visited.Name == "create-owner" || visited.Name == "reset-password") && visited.Value.String() == "":
 			emptyAddress = fmt.Errorf("-%s needs an email address", visited.Name)
+		case backups.isEmpty(visited):
+			emptyAddress = fmt.Errorf("-%s needs the name of a file, or - for a stream", visited.Name)
 		}
 	})
 	if emptyAddress != nil {
@@ -205,8 +210,15 @@ func run(args []string) error {
 		return nil
 	}
 
-	installBootLogger(os.Stdout)
 	load := config.Load
+	if backups.asked() {
+		if configNamed {
+			load = config.LoadExplicit
+		}
+		return backups.run(load, *configPath)
+	}
+
+	installBootLogger(os.Stdout)
 	if configNamed {
 		load = config.LoadExplicit
 	}
@@ -256,7 +268,7 @@ func run(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Open(ctx, cfg.Database, log)
+	db, err := openDatabase(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
@@ -269,6 +281,9 @@ func run(args []string) error {
 			log.Error("closing database", "error", err)
 		}
 	}()
+	if cfg.Database.CopyBeforeUpgrade {
+		copyBeforeUpgrade(ctx, cfg.Database, db, log)
+	}
 	if err := database.Migrate(db, log); err != nil {
 		return err
 	}
@@ -709,12 +724,12 @@ func run(args []string) error {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
 	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
-	scheduleTriggers := scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)
+	scheduleTriggers := repository.ScheduleExtractor(readingTexts(nodeRegistry, scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone)))
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
 	workflows := repository.NewWorkflowStore(db.DB).
-		WithWebhooks(webhook.Extract(nodeRegistry, nodes.WebhookPath)).
+		WithWebhooks(readingTexts(nodeRegistry, webhook.Extract(nodeRegistry, nodes.WebhookPath))).
 		// Activation refuses a document whose Execute Sub-workflow or Workflow
 		// Tool node calls a workflow that is not active. Read at activation
 		// rather than at run time on purpose: a call resolves its target when
@@ -722,13 +737,13 @@ func run(args []string) error {
 		// halfway through, after its earlier nodes have already done their work.
 		WithSubworkflows(nodes.SubworkflowCalls).
 		WithSchedules(scheduleTriggers, scheduler.Next).
-		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
+		WithPolls(readingTexts(nodeRegistry, nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone))).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
 		// by published event the moment it goes live.
-		WithHostEvents(hostevents.Extract(nodeRegistry)).
+		WithHostEvents(readingTexts(nodeRegistry, hostevents.Extract(nodeRegistry))).
 		// The tools a workflow publishes to the host's own agent, likewise.
-		WithTools(nodes.ExtractTools).
+		WithTools(readingTexts(nodeRegistry, nodes.ExtractTools)).
 		WithRetention(repository.RetentionPolicy{
 			MaxAge:      cfg.History.Retention,
 			MaxVersions: cfg.History.MaxVersions,
@@ -913,6 +928,13 @@ func run(args []string) error {
 	}
 	tenantSettings := tenantsettings.NewCache(tenantSettingsRegistry, authStore)
 	nodeRegistry.SetTenantAvailabilitySource(node.SettingsAvailability{Cache: tenantSettings})
+	// The API host serves the server's own workspace, the one a fresh
+	// installation makes and the one every caller works in without sign-in.
+	// Each workspace may also name a host of its own, read with every request
+	// that may be sent to one and kept a moment; a change this process makes
+	// is seen by its next request.
+	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).
+		WithHosts(endpointaddr.NewHosts(workflows, &configurationChanges), cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
 		ratelimit.BucketRun:     cfg.RateLimit.RunPerMinute,
 		ratelimit.BucketWebhook: cfg.RateLimit.WebhookPerMinute,
@@ -1227,7 +1249,7 @@ func run(args []string) error {
 		}
 		pollService, pollErr := poller.New(poller.Options{
 			Cursors:  repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
+			Versions: versionsReadingTexts{workflows, nodeRegistry},
 			Handlers: nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
 			Queue: func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
@@ -1251,7 +1273,7 @@ func run(args []string) error {
 		// leases back before the database closes; it begins at the signal.
 		consumers, consumerErr := consumer.New(consumer.Options{
 			Store:    repository.NewPollCursorStore(db.DB),
-			Versions: workflows,
+			Versions: versionsReadingTexts{workflows, nodeRegistry},
 			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
 			// nodes.deny and the like, which can change under an active workflow.
 			Available: nodeRegistry.VisibleTo,
@@ -1277,6 +1299,7 @@ func run(args []string) error {
 	// same database from several processes is safe rather than coordinated.
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	startRunCountPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
@@ -1305,13 +1328,14 @@ func run(args []string) error {
 		logWorkersDrained(log, <-workersDrained)
 		return nil
 	}
-	// Telegram triggers that poll do so from this process, and stopped with the
-	// last one. The server starts without them too.
-	telegramTriggers, err := workflows.WebhookRoutesOfType(ctx, nodes.TelegramTriggerNodeType)
-	if err != nil {
-		log.Error("the Telegram triggers that poll could not go on; switch their workflows off and on again", "error", err)
-	}
-	triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, telegramTriggers)
+	// Telegram triggers that poll do so from one of the API processes: this one
+	// takes those that no other has, now and when another one is gone. Close,
+	// deferred here, gives them back before the database closes; it begins at the
+	// signal.
+	telegramPollers.Follow(func(ctx context.Context, triggers []repository.WebhookBinding) {
+		triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, triggers)
+	})
+	defer telegramPollers.Close()
 	// The tenant purge is the one place that deletes across every store, so it
 	// is assembled from their own purge boundaries rather than reached through
 	// a repository. Binaries, sessions and triggers are optional in the Deps
@@ -1359,7 +1383,13 @@ func run(args []string) error {
 		signedInApps = apps
 	}
 	go mcpoauth.Sweep(ctx, appGrants, log)
+	updateChecker := updates.New(version, safehttp.NewClient(outboundPolicy(cfg.Outbound)), cfg.Updates.Check)
+	if role.runsAPI() {
+		go updateChecker.Watch(ctx, log.With("component", "updates"))
+	}
 	server := api.NewServer(api.Deps{
+		Updates:           updateChecker,
+		Home:              homeTenant(cfg.Auth),
 		Config:            cfg,
 		Logger:            log,
 		DB:                handlers.Pinger(db),
@@ -1380,9 +1410,10 @@ func run(args []string) error {
 		NotificationLog:   outbox,
 		Webhook:           webhookHandler,
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
-			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
-		Credentials:  credentialsRepo,
-		OptionLoader: optionLoader,
+			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
+		EndpointAddress: endpointAddress,
+		Credentials:     credentialsRepo,
+		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
@@ -1828,6 +1859,44 @@ func startExecutionPruner(
 	}()
 }
 
+// runCountSweepInterval is how often runs beyond execution.retention_runs are
+// looked for. Short, because this is the bound on what a flood of calls may
+// store, and the look reads little: one index, up to the count that is kept.
+const runCountSweepInterval = time.Minute
+
+// startRunCountPruner enforces the bound on how many runs each tenant keeps.
+// Several processes may sweep at once, as with startExecutionPruner.
+func startRunCountPruner(
+	ctx context.Context,
+	cfg config.Execution,
+	store *repository.GORMExecutionStore,
+	discard func(tenantID, executionID string) error,
+	log *slog.Logger,
+) {
+	if cfg.RetentionRuns <= 0 {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(runCountSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pruned, err := store.PruneBeyond(ctx, cfg.RetentionRuns, discard)
+				if err != nil && ctx.Err() == nil {
+					// Logged rather than fatal, as in startExecutionPruner.
+					log.Error("pruning runs beyond the number to keep", "error", err)
+				}
+				if pruned > 0 {
+					log.Info("pruned runs beyond the number to keep", "executions", pruned)
+				}
+			}
+		}
+	}()
+}
+
 // unsavedSweepInterval is how often runs that their workflow's settings say
 // not to keep are looked for (FEAT-5xp08w).
 //
@@ -1883,7 +1952,8 @@ func startUnsavedExecutionSweeper(
 // database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
-// retention tick; the look is one directory that is almost always empty.
+// retention tick; the look is one directory that is almost always empty. The files
+// that a crash left half written are in another one.
 func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *repository.GORMExecutionStore, log *slog.Logger) {
 	if store == nil || executions == nil {
 		return
@@ -1905,6 +1975,13 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 			}
 			if deleted > 0 {
 				log.Info("deleted the files of requests that never became a run", "requests", deleted)
+			}
+			unfinished, err := store.DropPartial(time.Now().Add(-binary.PartialGrace))
+			if err != nil {
+				log.Error("deleting files that were never written to their end", "error", err)
+			}
+			if unfinished > 0 {
+				log.Info("deleted files that were never written to their end", "files", unfinished)
 			}
 			select {
 			case <-ctx.Done():
@@ -2455,7 +2532,7 @@ func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORM
 		log.Warn("the encryption key was not checked against the stored credentials", "error", err)
 	}
 	if other {
-		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or delete each credential and make it again",
+		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or edit each credential and enter its secrets again",
 			"variable", cfg.Security.EncryptionKeyEnv, "security.legacy_seals", cfg.Security.LegacySeals)
 	}
 }

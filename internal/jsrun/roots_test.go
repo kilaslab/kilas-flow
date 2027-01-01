@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -146,8 +148,7 @@ func TestPerItemCodeReadsItsOwnItemThroughTheRoots(t *testing.T) {
 // refusal sentence, even when the analyser could not see it coming.
 func TestUnavailableRootsFailWithTheirName(t *testing.T) {
 	for source, subject := range map[string]string{
-		"return [{ json: { value: $jmespath({}, 'a') } }]":                                "uses $jmespath",
-		"return [{ json: { value: $prevNode.name } }]":                                    "uses $prevNode",
+		"return [{ json: { value: $evaluateExpression('1') } }]":                          "uses $evaluateExpression",
 		"return [{ json: { value: $input.params.operation } }]":                           "uses $input.params",
 		"return [{ json: { value: $input.context.noItemsLeft } }]":                        "uses $input.context",
 		"return [{ json: { value: $execution.customData } }]":                             "uses $execution.customData",
@@ -191,7 +192,7 @@ func TestTheSandboxExposesExactlyTheseGlobals(t *testing.T) {
 	// Intl is new too: goja has none, and the runtime provides it. The Luxon
 	// globals are there whether or not the code names Luxon; the library
 	// itself loads only when one is first read.
-	shared := []string{"$", "$env", "$items", "$evaluateExpression", "$execution", "$getWorkflowStaticData", "$jmespath", "$node", "$nodeVersion", "$now", "$prevNode", "$runIndex", "$secrets", "$today", "$vars", "$workflow",
+	shared := []string{"$", "$env", "$items", "$evaluateExpression", "$execution", "$getWorkflowStaticData", "$jmesPath", "$jmespath", "$node", "$nodeVersion", "$now", "$prevNode", "$runIndex", "$secrets", "$today", "$vars", "$workflow",
 		"DateTime", "Duration", "Info", "Interval", "Intl", "Settings", "console", "crypto", "require",
 		"Buffer", "DOMException", "TextDecoder", "TextEncoder", "URL", "URLSearchParams", "atob", "btoa", "queueMicrotask", "structuredClone",
 		"setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "clearImmediate"}
@@ -373,6 +374,65 @@ func TestBinaryCrossesAsMetadataOnly(t *testing.T) {
 	dropped := mustRun(t, newRunner(), jsrun.Task{Source: "return items.map(item => ({ json: item.json }))", Items: fileItems()})
 	if len(dropped.Items[0].Binary) != 0 {
 		t.Fatalf("a file the code did not return was passed on: %#v", dropped.Items[0].Binary)
+	}
+}
+
+// filesRoots are roots with a node whose first two items are rows of one file, and
+// whose third has none.
+func filesRoots() jsrun.Roots {
+	sheet := map[string]workflow.BinaryRef{"data": {ID: "bin-7", FileName: "menu.xlsx", MediaType: "application/vnd.ms-excel", Size: 77}}
+	return jsrun.Roots{
+		Node: func(name string) (jsrun.NodeView, bool) {
+			return jsrun.NodeView{
+				Items: []map[string]any{{"n": 1}, {"n": 2}, {"n": 3}},
+				Files: []map[string]workflow.BinaryRef{sheet, maps.Clone(sheet), nil},
+			}, name == "Sheet"
+		},
+		Pair: func(_ string, index int) (int, string) { return index, "" },
+	}
+}
+
+func TestTheFilesOfAnEarlierNodeCrossAsTheInputsDo(t *testing.T) {
+	result := mustRun(t, newRunner(), jsrun.Task{Roots: filesRoots(), Items: fileItems(), Source: strings.Join([]string{
+		"const node = $('Sheet'), all = node.all()",
+		"all[0].binary.data.fileName = 'mine.xlsx'",
+		"const frozen = Object.freeze($('Sheet').all()[1])",
+		"return [{ json: { file: frozen.binary.data, last: node.last().binary === undefined, mine: node.first().binary.data.fileName,",
+		"  legacy: $node['Sheet'].binary.data.fileName, keys: Object.keys(all[1]), text: JSON.stringify(all[1]), spread: { ...all[1] }.binary.data.id } },",
+		" all[0], all[1], { json: {}, binary: { menu: node.item.binary.data } }]",
+	}, "\n")})
+	got := result.Items[0].JSON
+	want := map[string]any{"id": "bin-7", "fileName": "menu.xlsx", "mimeType": "application/vnd.ms-excel", "fileExtension": "xlsx", "fileSize": float64(77)}
+	if !reflect.DeepEqual(got["file"], want) {
+		t.Errorf("the file = %v, want %v", got["file"], want)
+	}
+	if got["last"] != true || got["mine"] != "mine.xlsx" || got["legacy"] != "mine.xlsx" || fmt.Sprint(got["keys"]) != "[json binary]" ||
+		got["spread"] != "bin-7" || !strings.Contains(got["text"].(string), `"id":"bin-7"`) {
+		t.Errorf("item = %v; want the third without a file, and a change on the first alone", got)
+	}
+	for index, name := range map[int]string{1: "mine.xlsx", 2: "menu.xlsx"} {
+		if ref := result.Items[index].Binary["data"]; ref != (workflow.BinaryRef{ID: "bin-7", FileName: name, MediaType: "application/vnd.ms-excel", Size: 77}) {
+			t.Errorf("item %d passed on %+v", index, ref)
+		}
+	}
+	if ref := result.Items[3].Binary["menu"]; ref.ID != "bin-7" {
+		t.Errorf("a file under another name = %+v", ref)
+	}
+}
+
+// What a script may pass on of an earlier node is what the server showed it, whatever
+// it writes into that.
+func TestAFileOfAnEarlierNodeIsNoWayToAnother(t *testing.T) {
+	for _, source := range []string{
+		"return [{ json: {}, binary: { data: { id: 'bin-7' } } }]",
+		"const item = $('Sheet').first()\nitem.binary.data.id = 'bin-8'\nreturn [item]",
+		"const item = $('Sheet').first()\nitem.binary = { data: { id: 'bin-8' } }\nreturn [item]",
+		"Array.prototype.map = Array.prototype.slice = function () { return [{ data: { id: 'bin-8' } }] }\nconst item = $('Sheet').first()\nreturn [{ json: {}, binary: { data: { ...item.binary.data, id: 'bin-8' } } }]",
+		"Object.defineProperty(Object.prototype, 'files', { get() { return [{ data: { id: 'bin-8' } }] } })\nObject.prototype.filesOf = [0]\nreturn [$('Nowhere2') && { json: {}, binary: { data: { id: 'bin-8' } } }]",
+	} {
+		if _, err := runTask(t, jsrun.Task{Source: source, Items: fileItems(), Roots: filesRoots()}); !errors.Is(err, jsrun.ErrInvalidReturn) {
+			t.Errorf("%s\nRun() error = %v, want the file refused", source, err)
+		}
 	}
 }
 

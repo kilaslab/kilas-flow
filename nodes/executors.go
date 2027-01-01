@@ -1,10 +1,13 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,8 +75,8 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		OpenRouterChatModelExecutorID:    engine.ExecutorFunc(executeChatModelNode),
 		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeChatModelNode),
 		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeChatModelNode),
-		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
-		RerankerCohereExecutorID:         engine.ExecutorFunc(executeRerankerCohere),
+		ProviderEmbeddingsExecutorID:     orWritten(embeddingsDescriptorKind, executeProviderEmbeddings),
+		RerankerCohereExecutorID:         orWritten(rerankerDescriptorKind, executeRerankerCohere),
 		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling).withTools(agent),
 		GoogleGeminiAppExecutorID:        NewAppModelExecutor(googleGeminiAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
 		MemoryExecutorID:                 engine.ExecutorFunc(executeMemory),
@@ -98,25 +101,25 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ModelSelectorExecutorID:          engine.ExecutorFunc(executeModelSelector),
 		CalculatorExecutorID:             engine.ExecutorFunc(executeCalculator),
 		CalculatorToolExecutorID:         engine.ExecutorFunc(executeCalculatorTool),
-		ThinkToolExecutorID:              engine.ExecutorFunc(executeThinkTool),
-		WikipediaToolExecutorID:          engine.ExecutorFunc(executeWikipediaTool),
-		SerpAPIToolExecutorID:            engine.ExecutorFunc(executeSerpAPITool),
+		ThinkToolExecutorID:              orWritten(toolKindThink, executeThinkTool),
+		WikipediaToolExecutorID:          orWritten(toolKindWikipedia, executeWikipediaTool),
+		SerpAPIToolExecutorID:            orWritten(toolKindSerpAPI, executeSerpAPITool),
 		CodeToolExecutorID:               codeToolExecutor{javaScript: javaScript},
 		MCPTriggerExecutorID:             mcpTriggerExecutor{agent: agent},
-		OutputParserExecutorID:           engine.ExecutorFunc(executeOutputParser),
+		OutputParserExecutorID:           orWritten(parserDescriptorKind, executeOutputParser),
 		EmbeddingsExecutorID:             NewEmbeddingsExecutor(httpPolicy, settings.vectorStore),
 		VectorStoreExecutorID:            NewVectorStoreExecutor(settings.vectorStore).WithEmbedder(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),
 		DocumentLoaderExecutorID:         engine.ExecutorFunc(executeDocumentLoader),
-		TextSplitterExecutorID:           engine.ExecutorFunc(executeTextSplitter),
-		CharacterTextSplitterExecutorID:  engine.ExecutorFunc(executeCharacterTextSplitter),
-		TokenTextSplitterExecutorID:      engine.ExecutorFunc(executeTokenTextSplitter),
+		TextSplitterExecutorID:           orWritten(splitterDescriptorKind, executeTextSplitter),
+		CharacterTextSplitterExecutorID:  orWritten(splitterDescriptorKind, executeCharacterTextSplitter),
+		TokenTextSplitterExecutorID:      orWritten(splitterDescriptorKind, executeTokenTextSplitter),
 		ExtractFromFileExecutorID:        engine.ExecutorFunc(executeExtractFromFile),
 		VectorStorePGVectorExecutorID:    NewVectorStorePGVectorExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), databaseGuard),
 		VectorStorePineconeExecutorID:    NewVectorStorePineconeExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), httpPolicy),
 		VectorStoreQdrantExecutorID:      NewVectorStoreQdrantExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), httpPolicy),
 		VectorStoreSupabaseExecutorID:    NewVectorStoreSupabaseExecutor(httpPolicy, NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),
-		VectorStoreToolExecutorID:        engine.ExecutorFunc(executeVectorStoreTool),
-		RetrieverVectorStoreExecutorID:   engine.ExecutorFunc(executeRetrieverVectorStore),
+		VectorStoreToolExecutorID:        orWritten(toolKindVectorStoreAnswer, executeVectorStoreTool),
+		RetrieverVectorStoreExecutorID:   orWritten(retrieverDescriptorKind, executeRetrieverVectorStore),
 		GoogleDriveExecutorID:            NewGoogleDriveExecutor(httpPolicy),
 		GoogleDriveTriggerExecutorID:     GoogleDriveTriggerExecutor{},
 		GmailExecutorID:                  NewGmailExecutor(httpPolicy),
@@ -411,7 +414,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		// Duplicating multiplies everything downstream, which is why it is off
 		// by default and named on the parameter.
 		copies := 1
-		if resolved["duplicateItem"] == true {
+		if setSwitch(node, resolved["duplicateItem"], false) {
 			if count := numberValue(resolved["duplicateCount"]); count > 1 {
 				// More than an int holds would turn negative, and hold and give nothing.
 				copies = int(min(count, math.MaxInt32))
@@ -429,13 +432,21 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 	return workflow.NodeOutput{items}, nil
 }
 
+// setSwitch reads a switch of Edit Fields. A step saved before 0.2.0 goes on as if one
+// that holds a text were not there.
+func setSwitch(node workflow.IRNode, value any, unset bool) bool {
+	if typed, isSwitch := value.(bool); isSwitch || workflow.KeepsOldResults(node.Settings) {
+		return isSwitch && typed || !isSwitch && unset
+	}
+	return switchedOn(value, unset)
+}
+
 // setItem builds one output item.
 func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any, item workflow.Item, scope expression.Context) (workflow.Item, error) {
 	options, _ := resolved["options"].(map[string]any)
-	dotted := true
-	if declared, present := options["dotNotation"].(bool); present {
-		dotted = declared
-	}
+	option := func(key string, unset bool) bool { return setSwitch(node, options[key], unset) }
+	dotted := option("dotNotation", true)
+	nested := dotted && !workflow.KeepsOldResults(node.Settings)
 
 	built := workflow.Item{JSON: map[string]any{}, Paired: item.Paired}
 	if textOf(resolved["mode"]) == "raw" {
@@ -445,7 +456,11 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		for key, value := range includedFields(resolved, item) {
+		kept, err := includedFields(ctx, resolved, item, nested)
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		for key, value := range kept {
 			built.JSON[key] = value
 		}
 		for key, value := range body {
@@ -461,15 +476,19 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		// read it from. Without one, nothing placed on the item is written to.
 		place := func(value any) any { return value }
 		for _, row := range rows {
-			if dotted && strings.Contains(row.Name, ".") {
+			if dotted && strings.ContainsAny(row.Name, ".[") {
 				place = cloneValue
 				break
 			}
 		}
-		for key, value := range includedFields(resolved, item) {
+		kept, err := includedFields(ctx, resolved, item, nested)
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		for key, value := range kept {
 			built.JSON[key] = place(value)
 		}
-		ignoreErrors, _ := options["ignoreConversionErrors"].(bool)
+		ignoreErrors := option("ignoreConversionErrors", false)
 		// In order, so two rows writing the same field settle the way the user
 		// arranged them rather than the way a map iterated.
 		for _, row := range rows {
@@ -487,7 +506,12 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				// is the only other honest answer.
 				value = row.Value
 			}
-			if err := writeField(built.JSON, row.Name, place(value), dotted); err != nil {
+			if nested {
+				err = writePath(ctx, built.JSON, row.Name, place(value))
+			} else {
+				err = writeField(built.JSON, row.Name, place(value), dotted)
+			}
+			if err != nil {
 				return workflow.Item{}, err
 			}
 		}
@@ -496,48 +520,104 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	// Attachments follow the item unless told otherwise. n8n has both an
 	// include and a strip flag and strip wins, which is what a user who set
 	// both meant.
-	includeBinary := true
-	if declared, present := options["includeBinary"].(bool); present {
-		includeBinary = declared
-	}
-	if strip, _ := options["stripBinary"].(bool); strip {
-		includeBinary = false
-	}
+	includeBinary := option("includeBinary", true) && !option("stripBinary", false)
 	if includeBinary && len(item.Binary) > 0 {
 		built.Binary = item.Binary
 	}
 	return built, nil
 }
 
-// includedFields is the part of the incoming item that survives.
-func includedFields(resolved map[string]any, item workflow.Item) map[string]any {
+// includedFields is the part of the incoming item that survives. With nested, a
+// name such as a.b is a field inside another one, and not only one whose own name
+// has the dot.
+func includedFields(ctx context.Context, resolved map[string]any, item workflow.Item, nested bool) (map[string]any, error) {
+	streams := []workflow.Item{item}
 	switch textOf(resolved["include"]) {
 	case "none":
-		return map[string]any{}
+		return map[string]any{}, nil
 	case "selected":
-		wanted := fieldNames(textOf(resolved["includeFields"]), []workflow.Item{item})
+		wanted := fieldNames(textOf(resolved["includeFields"]), streams)
+		if nested {
+			// A whole field before a part of it, which it has already.
+			slices.SortStableFunc(wanted, func(left, right string) int { return cmp.Compare(len(splitPath(left)), len(splitPath(right))) })
+		}
 		kept := make(map[string]any, len(wanted))
 		for _, name := range wanted {
 			if value, present := item.JSON[name]; present {
 				kept[name] = value
+			} else if value, present := lookupPath(item.JSON, name); present && nested {
+				if err := placeNested(ctx, kept, name, value); err != nil {
+					return nil, err
+				}
 			}
 		}
-		return kept
+		return kept, nil
 	case "except":
-		dropped := map[string]bool{}
-		for _, name := range fieldNames(textOf(resolved["excludeFields"]), []workflow.Item{item}) {
-			dropped[name] = true
-		}
-		kept := make(map[string]any, len(item.JSON))
-		for key, value := range item.JSON {
-			if !dropped[key] {
-				kept[key] = value
+		kept := maps.Clone(item.JSON)
+		for _, name := range fieldNames(textOf(resolved["excludeFields"]), streams) {
+			if _, own := kept[name]; own || !nested {
+				delete(kept, name)
+			} else if _, present := lookupPath(kept, name); present {
+				kept = withoutNested(kept, splitPath(name))
 			}
 		}
-		return kept
+		return kept, nil
 	default:
-		return item.JSON
+		return item.JSON, nil
 	}
+}
+
+// placeNested writes a value at a path into an object that is being made. The
+// objects on the way are its own, unless one was put there whole: that one has the
+// value already.
+func placeNested(ctx context.Context, into map[string]any, path string, value any) error {
+	current := any(into)
+	for _, name := range splitPath(path) {
+		next, there := stepInto(current, name)
+		if !there {
+			return writePath(ctx, into, path, value)
+		}
+		current = next
+	}
+	if current == nil && value != nil {
+		// A place that a later one in the same list has left empty.
+		return writePath(ctx, into, path, value)
+	}
+	return nil
+}
+
+// withoutNested is an object less what is at a path, with new objects on the way:
+// other items share these.
+func withoutNested(object map[string]any, path []string) map[string]any {
+	without, _ := withoutStep(object, path).(map[string]any)
+	return without
+}
+
+func withoutStep(value any, path []string) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		object := maps.Clone(typed)
+		if next, there := object[path[0]]; len(path) == 1 {
+			delete(object, path[0])
+		} else if there {
+			object[path[0]] = withoutStep(next, path[1:])
+		}
+		return object
+	case []any:
+		place, isPlace := placeOf(path[0])
+		if !isPlace || place >= len(typed) {
+			return value
+		}
+		list := slices.Clone(typed)
+		if len(path) == 1 {
+			// The others keep their places.
+			list[place] = nil
+		} else {
+			list[place] = withoutStep(list[place], path[1:])
+		}
+		return list
+	}
+	return value
 }
 
 // rawSetBody reads the JSON mode's whole-object body. Text that is not JSON is
@@ -617,7 +697,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, err
 		}
-		matched, err := filterPasses(ctx, filter, &scope)
+		matched, err := filterPasses(ctx, filter, &scope, node.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -669,7 +749,7 @@ func validateSetConfiguration(node workflow.Node) error {
 	}
 	for _, row := range rows {
 		if strings.TrimSpace(row.Name) == "" {
-			return fmt.Errorf("assignment keys must not be empty")
+			return fmt.Errorf("a field to set has no name: name it, or remove its row")
 		}
 		if row.Type != "" && !property.KnownAssignmentType(row.Type) {
 			return fmt.Errorf("assignment %q declares type %q, which is not one of %v",

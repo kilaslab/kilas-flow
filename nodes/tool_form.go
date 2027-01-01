@@ -202,9 +202,9 @@ func toolFormDefinition(base node.Definition, form toolForm) node.Definition {
 	definition.Webhook = nil
 	definition.LifecycleID = ""
 	definition.Validate = validateToolForm(form, base.Validate)
-	// A model that hears "nothing" has an answer, before 0.2.0 and after.
-	definition.SharedSettings = slices.DeleteFunc(definition.SharedSettings, func(setting node.PropertyDefinition) bool {
-		return setting.Key == workflow.OldResultsSetting
+	// The Date & Time tool answers with its result alone.
+	definition.Parameters = slices.DeleteFunc(definition.Parameters, func(parameter node.PropertyDefinition) bool {
+		return parameter.Key == dateKeepsInputKey
 	})
 	return definition
 }
@@ -408,10 +408,7 @@ func executeToolForm(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	parameters := make(map[string]any, len(ir.Parameters))
-	for key, value := range ir.Parameters {
-		parameters[key] = value
-	}
+	parameters := toolParameters(ir)
 	credentials := make(map[string]any, len(ir.Credentials))
 	for typeID, id := range ir.Credentials {
 		credentials[typeID] = id
@@ -420,7 +417,7 @@ func executeToolForm(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInp
 		"kind":        toolKindForm,
 		"toolType":    ir.Type,
 		"name":        toolNameFor(ir),
-		"description": textValue(ir.Parameters["toolDescription"], ""),
+		"description": toolDescription(ir),
 		"nodeName":    ir.Name,
 		"parameters":  parameters,
 		"credentials": credentials,
@@ -580,15 +577,20 @@ func (tool *formTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 // resolves a sub-node's `$json` against its root node's input: an expression in
 // a tool form reads the item the agent is answering, and `$('Name').item`
 // pairs through that item's lineage in every tool. What `$json` is in the
-// other tools is toolCallItem's to say. A tool without expressions is returned
-// as it is.
-func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
+// other tools is toolCallItem's to say. `$itemIndex` is the item's place, which
+// a tool that runs another node's executor says in its request. A tool without
+// expressions is returned as it is.
+//
+// items are the agent's, or nil where only the one is known. sessions are those
+// that the item's calls of MCP tools use.
+func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int, items []workflow.Item, sessions *mcpSessions) []ai.Tool {
 	bound := make([]ai.Tool, len(tools))
 	for position, tool := range tools {
 		switch typed := tool.(type) {
 		case *httpRequestTool:
 			copied := *typed
 			copied.item = item
+			copied.request.ToolItemIndex = index
 			bound[position] = &copied
 			continue
 		case *workflowTool:
@@ -604,30 +606,38 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 		case *codeTool:
 			copied := *typed
 			copied.item = item
+			copied.request.ToolItemIndex, copied.request.ToolItems = index, items
 			bound[position] = &copied
 			continue
 		case *datastoreTool:
 			copied := *typed
 			copied.item = item
+			copied.request.ToolItemIndex = index
+			bound[position] = &copied
+			continue
+		case *mcpTool:
+			copied := *typed
+			copied.sessions = sessions
 			bound[position] = &copied
 			continue
 		}
 		if form, isForm := tool.(*formTool); isForm {
 			copied := *form
 			copied.item = item
+			copied.request.ToolItemIndex = index
 			bound[position] = &copied
 			continue
 		}
 		if review, isReview := tool.(*reviewedTool); isReview {
 			copied := *review
 			copied.item, copied.itemIndex = item, index
-			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item, index)[0]
+			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item, index, items, sessions)[0]
 			bound[position] = &copied
 			continue
 		}
 		if agent, isAgent := tool.(*agentTool); isAgent {
 			copied := *agent
-			copied.item, copied.itemIndex = item, index
+			copied.item, copied.itemIndex, copied.sessions = item, index, sessions
 			bound[position] = &copied
 			continue
 		}

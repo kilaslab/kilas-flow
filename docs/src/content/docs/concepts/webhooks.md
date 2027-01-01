@@ -196,6 +196,9 @@ leaves nothing under Executions.
 `$now` and `$today` read the workflow's time zone, or the server's when it has none, as in
 the workflow itself.
 
+With `typeValidation` `loose`, a `dateTime` condition also reads a timestamp: `1767225600` in
+seconds or `1767225600000` in milliseconds, as a number or as text.
+
 A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
 publish the workflow again after you change a filter.
 
@@ -436,10 +439,14 @@ cloudflared tunnel --url http://localhost:8080   # or: ngrok http 8080
 KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
-**Polling** needs no public address, because the server asks Telegram for updates. Use
-it where one server process runs, as on a laptop: with several, each asks. Every message starts one
-run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
-trigger again puts it back.
+**Polling** needs no public address, because the server asks Telegram for updates. Every message
+starts one run, also when the server restarts. Activating it removes the bot's webhook, and activating
+a Webhook trigger again puts it back.
+
+With [several servers](/operate/deployment/#roles) on one database, one of them asks. If you stop it,
+another one takes over within about five seconds. If it dies, that takes about half a minute, and
+Telegram keeps the messages until then. A changed credential is used from the next call, within half a
+minute.
 
 ## Triggers that look for something new
 
@@ -461,6 +468,8 @@ refused when you activate the workflow.
 
 - **The first look** comes right after activation. It notes what is already there and
   starts nothing.
+- **The pace holds**: every minute is 60 looks an hour. One look can come up to 15 seconds
+  early or late.
 - **After a restart**, a look that was missed happens once.
 - **A look that fails** shows [on the trigger](/guides/test-and-debug/#a-trigger-that-starts-nothing)
   and is tried again after 5 minutes, then 10, 20 and so
@@ -484,9 +493,12 @@ seconds first. Your backend can also schedule a workflow through
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
   when the workflow has none.
-- **Every 2 weeks or more** is counted from the week of the first run, and publishing
-  again keeps the count. To start in another week, use a new trigger. Weeks begin on
+- **Every 2 days or weeks, or more,** is counted from the first run, and publishing again
+  keeps the count. To start on another day or week, use a new trigger. Weeks begin on
   Sunday.
+- **Minutes, hours and months** that fit into an hour, a day or a year are the same each time: every 6
+  hours is 00:00, 06:00, 12:00 and 18:00, and every 3 months is January, April, July and
+  October. Other numbers, such as every 45 minutes or 5 hours, are counted from the last run.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

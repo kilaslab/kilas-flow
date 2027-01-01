@@ -328,6 +328,13 @@ func (times PollTimes) Interval() time.Duration {
 // lets Next see that 01:30 has already had its poll on the night the clocks go
 // back and 01:30 comes round again.
 func (times PollTimes) Next(due, now time.Time) time.Time {
+	return times.NextFrom(now, due, now)
+}
+
+// NextFrom is Next for a poller that looks at intervals, and so runs a poll some
+// time after it was due. Every minute and every X count from the moment it gives
+// as from, and not from now.
+func (times PollTimes) NextFrom(from, due, now time.Time) time.Time {
 	var next time.Time
 	sooner := func(candidate time.Time) {
 		if next.IsZero() || candidate.Before(next) {
@@ -335,7 +342,11 @@ func (times PollTimes) Next(due, now time.Time) time.Time {
 		}
 	}
 	for _, every := range times.every {
-		sooner(now.Add(every))
+		if following := from.Add(every); following.After(now) {
+			sooner(following)
+		} else {
+			sooner(now.Add(every))
+		}
 	}
 	for _, spec := range times.crons {
 		if following, err := nextAfterRun(times.inZone(spec), due, now); err == nil {

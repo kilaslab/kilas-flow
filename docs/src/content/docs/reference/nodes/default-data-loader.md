@@ -24,6 +24,6 @@ Guide: [Vector search](/guides/vector-search/).
 | Files to read<br />`binaryMode` | options, default `allInputData`<br />One of `allInputData` or `specificField`. |
 | Binary property<br />`binaryDataKey` | string, default `data`<br />The binary property that holds the file. |
 | Text<br />`text` | string<br />The document text for each item, such as `{{ $json.body.text }}`. An object or a list is written as JSON. Left empty, the text comes from Text field. |
-| Text field<br />`textField` | string, default `text`<br />JSON field holding the document text. Also accepts pageContent and content. |
+| Text field<br />`textField` | string, default `text`<br />The name of the field that holds the document text, not an expression. Also accepts pageContent and content. |
 | Metadata<br />`metadata` | fixedCollection<br />Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field. |
-| Metadata field<br />`metadataField` | string, default `metadata`<br />JSON object copied onto every produced document as metadata. |
+| Metadata field<br />`metadataField` | string, default `metadata`<br />The name of a field that holds an object, not an expression. The object is stored beside every document. |

@@ -623,6 +623,22 @@ listEndpointRequests(params: ListEndpointRequestsParams = {}): Promise<EndpointR
 
 Lists requests the tenant's endpoints answered, newest first: route, status, time to answer, key prefix and run.
 
+#### `setEndpointHost`
+
+```ts
+setEndpointHost(host: EndpointHostBody): Promise<EndpointHostResource>
+```
+
+Serves the tenant's endpoints at the root of a host of its own, such as `api.acme.com`, in place of the one it had.
+
+#### `deleteEndpointHost`
+
+```ts
+deleteEndpointHost(): Promise<void>
+```
+
+Stops serving the endpoints at the tenant's own host.
+
 #### `listEndpointKeys`
 
 ```ts
@@ -780,6 +796,22 @@ getReady(): Promise<ReadyOutputBody>
 ```
 
 Readiness: the instance can serve requests, including database reachability.
+
+#### `getUpdates`
+
+```ts
+getUpdates(): Promise<UpdatesOutputBody>
+```
+
+The newest version the server knows of, and the published security faults of the one that runs.
+
+#### `checkUpdates`
+
+```ts
+checkUpdates(): Promise<UpdatesOutputBody>
+```
+
+Has the server ask GitHub for a newer version and for security faults now.
 
 ### Datastores
 
@@ -1415,6 +1447,7 @@ interface MountOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;
@@ -1501,6 +1534,7 @@ interface MountExecutionsOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   filters?: ExecutionListFilters;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
@@ -1562,6 +1596,7 @@ interface MountDatastoreOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: DatastoreEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;

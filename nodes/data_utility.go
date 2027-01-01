@@ -78,11 +78,12 @@ func renameKeysNode() node.Definition {
 					Fields: []node.PropertyDefinition{
 						{
 							Key: "currentKey", Label: "Current key name", Kind: node.PropertyString, Required: true,
+							TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 							Description: "The field to rename. Dot notation (`a.b`) reaches a nested field.",
 						},
 						{
 							Key: "newKey", Label: "New key name", Kind: node.PropertyString, Required: true,
-							Description: "What to call it. Dot notation moves the value into a nested object.",
+							Description: "What to call it. Dot notation moves the value into a nested object. An expression is worked out on each item.",
 						},
 					},
 				}},
@@ -117,11 +118,16 @@ func renameKeysNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RenameKeysExecutorID,
 		Validate:       validateRenameKeysConfiguration,
+		ValidateNew:    validateRenameKeysNames,
 	}
 }
 
-// renameRow is one current-to-new pair.
-type renameRow struct{ current, renamed string }
+// renameRow is one current-to-new pair. computed has the new name where it is an
+// expression, which is worked out on each item.
+type renameRow struct {
+	current, renamed string
+	computed         map[string]any
+}
 
 // readRenameRows reads the `keys` collection. An expression-valued collection
 // has no rows to read until run time, so it reads as empty here and the
@@ -151,13 +157,14 @@ func readRenameRows(value any) ([]renameRow, error) {
 		if err := refuseMarker("A key to rename", fields["currentKey"]); err != nil {
 			return nil, err
 		}
-		rows = append(rows, renameRow{
-			current: strings.TrimSpace(textOf(fields["currentKey"])),
-			renamed: strings.TrimSpace(textOf(fields["newKey"])),
-		})
-		if rows[index].current == "" || rows[index].renamed == "" {
+		row := renameRow{current: strings.TrimSpace(textOf(fields["currentKey"])), renamed: strings.TrimSpace(textOf(fields["newKey"]))}
+		if expression.IsExpression(fields["newKey"]) {
+			row.computed = map[string]any{"newKey": fields["newKey"]}
+		}
+		if row.current == "" || row.renamed == "" && row.computed == nil {
 			return nil, fmt.Errorf("rename %d needs both a current and a new key name", index+1)
 		}
+		rows = append(rows, row)
 	}
 	return rows, nil
 }
@@ -279,7 +286,23 @@ func validateRenameKeysConfiguration(n workflow.Node) error {
 	return nil
 }
 
-func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+// validateRenameKeysNames refuses what no field is called: such a row renamed nothing.
+func validateRenameKeysNames(n workflow.Node) error {
+	collection, _ := n.Parameters["keys"].(map[string]any)
+	list, _ := collection["key"].([]any)
+	for _, entry := range list {
+		fields, _ := entry.(map[string]any)
+		if err := refuseExpression("A key to rename", fields["currentKey"]); err != nil {
+			return err
+		}
+		if err := refuseBraces("New key name", fields["newKey"]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -303,7 +326,7 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 	}
 	gatherer := runmemory.Gatherer{Context: ctx}
 	renamed := make([]workflow.Item, 0, len(input["main"]))
-	for _, item := range input["main"] {
+	for index, item := range input["main"] {
 		// cloneItem keeps the binary attachments and the provenance: a renamed
 		// item is the same item, which is what lets a later reach-back find
 		// the one it came from.
@@ -312,6 +335,15 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 			built.JSON = map[string]any{}
 		}
 		for _, row := range rows {
+			if row.computed != nil {
+				resolved, err := expression.Resolve(row.computed, expressionContext(item, input, request, index))
+				if err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+				if row.renamed = strings.TrimSpace(textValue(resolved["newKey"], "")); row.renamed == "" {
+					return nil, fmt.Errorf("node %q: the new name of %q came to nothing for item %d", ir.Name, row.current, index+1)
+				}
+			}
 			value, found := lookupPath(built.JSON, row.current)
 			if !found || row.current == row.renamed {
 				continue
@@ -337,20 +369,23 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 // A field whose own name has the dot comes first, as in n8n: the column "No. HP"
 // of a spreadsheet is that field, not " HP" inside an object "No".
 func lookupPath(object map[string]any, path string) (any, bool) {
-	if value, found := object[path]; found || !strings.Contains(path, ".") {
+	if value, found := object[path]; found || !strings.ContainsAny(path, ".[") {
 		return value, found
 	}
-	current := any(object)
-	for _, segment := range strings.Split(path, ".") {
-		next, ok := current.(map[string]any)
-		if !ok {
+	value, found := lookupNames(object, splitPath(path))
+	if !found && strings.Contains(path, "[") {
+		// A field that is itself called choices[0].
+		return lookupNames(object, strings.Split(path, "."))
+	}
+	return value, found
+}
+
+func lookupNames(object map[string]any, names []string) (any, bool) {
+	current, found := any(object), false
+	for _, name := range names {
+		if current, found = stepInto(current, name); !found {
 			return nil, false
 		}
-		value, found := next[segment]
-		if !found {
-			return nil, false
-		}
-		current = value
 	}
 	return current, true
 }
@@ -366,7 +401,7 @@ func setPath(object map[string]any, path string, value any) error {
 		return nil
 	}
 	if strings.Count(path, ".") >= maxPathDepth {
-		return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
+		return tooDeep(path)
 	}
 	segments := strings.Split(path, ".")
 	current := object
@@ -382,6 +417,10 @@ func setPath(object map[string]any, path string, value any) error {
 	return nil
 }
 
+func tooDeep(path string) error {
+	return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
+}
+
 // maxPathDepth bounds the objects one dotted name makes, as the expression
 // language bounds what is written in it: the name may come from data, and
 // everything that reads the item goes into it object by object.
@@ -394,16 +433,23 @@ func unsetPath(object map[string]any, path string) {
 		delete(object, path)
 		return
 	}
-	segments := strings.Split(path, ".")
-	current := object
-	for _, segment := range segments[:len(segments)-1] {
-		next, ok := current[segment].(map[string]any)
-		if !ok {
-			return
-		}
-		current = next
+	names := splitPath(path)
+	if _, found := lookupNames(object, names); !found {
+		names = strings.Split(path, ".")
 	}
-	delete(current, segments[len(segments)-1])
+	current, last := any(object), names[len(names)-1]
+	for _, name := range names[:len(names)-1] {
+		current, _ = stepInto(current, name)
+	}
+	switch typed := current.(type) {
+	case map[string]any:
+		delete(typed, last)
+	case []any:
+		// The others keep their places.
+		if place, isPlace := placeOf(last); isPlace && place < len(typed) {
+			typed[place] = nil
+		}
+	}
 }
 
 // --- Compare Datasets ----------------------------------------------------------
@@ -440,8 +486,8 @@ func compareDatasetsNode() node.Definition {
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Fields to match",
 					Fields: []node.PropertyDefinition{
-						{Key: "field1", Label: "Input A field", Kind: node.PropertyString, Required: true},
-						{Key: "field2", Label: "Input B field", Kind: node.PropertyString, Required: true},
+						{Key: "field1", Label: "Input A field", Kind: node.PropertyString, Required: true, TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne}},
+						{Key: "field2", Label: "Input B field", Kind: node.PropertyString, Required: true, TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne}},
 					},
 				}},
 			},
@@ -459,6 +505,7 @@ func compareDatasetsNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "skipFields", Label: "Fields to skip comparing", Kind: node.PropertyString,
+						TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 						Description: "Comma-separated field names left out of the comparison, so a changing timestamp does not make every pair different.",
 					},
 					{

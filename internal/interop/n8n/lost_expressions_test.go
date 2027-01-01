@@ -54,6 +54,17 @@ func TestAnExpressionArrivesWhereTheNodeEvaluatesIt(t *testing.T) {
 		"model locator": {"@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"model":{"__rl":true,"mode":"id","value":"={{ $json.model }}"},"options":{"temperature":"={{ $json.t }}"}}`,
 			map[string]any{"model": map[string]any{"__rl": true, "mode": "id", "value": expressionMarker("{{ $json.model }}")}, "options": map[string]any{"temperature": expressionMarker("{{ $json.t }}")}}},
 		"provider model": {"@n8n/n8n-nodes-langchain.lmChatGroq", 1, `{"model":"={{ $json.model }}","options":{}}`, map[string]any{"model": expressionMarker("{{ $json.model }}")}},
+		// What is connected to an agent or a chain is read for each of its items.
+		"tool description": {"@n8n/n8n-nodes-langchain.toolCode", 1.1, `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'"}`, map[string]any{"toolDescription": expressionMarker("{{ $json.d }}")}},
+		"always the same":  {"n8n-nodes-base.httpRequestTool", 4.2, `{"toolDescription":"=Looks up an order","url":"https://x.test"}`, map[string]any{"toolDescription": "Looks up an order"}},
+		"code tool's example": {"@n8n/n8n-nodes-langchain.toolCode", 1.3, `{"description":"d","jsCode":"return 'x'","specifyInputSchema":true,"jsonSchemaExample":"={{ $json.e }}"}`,
+			map[string]any{"jsonSchemaExample": expressionMarker("{{ $json.e }}")}},
+		"code tool's schema": {"@n8n/n8n-nodes-langchain.toolCode", 1.3, `{"description":"d","jsCode":"return 'x'","specifyInputSchema":true,"schemaType":"manual","inputSchema":"={{ $json.e }}"}`,
+			map[string]any{"inputSchema": expressionMarker("{{ $json.e }}")}},
+		"code tool's fixed example": {"@n8n/n8n-nodes-langchain.toolCode", 1.3, `{"description":"d","jsCode":"return 'x'","specifyInputSchema":true,"jsonSchemaExample":"={\"a\":1}"}`,
+			map[string]any{"jsonSchemaExample": `{"a":1}`}},
+		"vector store tool": {"@n8n/n8n-nodes-langchain.toolVectorStore", 1.1, `{"description":"d","topK":"={{ $json.k }}"}`, map[string]any{"topK": expressionMarker("{{ $json.k }}")}},
+		"retriever":         {"@n8n/n8n-nodes-langchain.retrieverVectorStore", 1, `{"topK":"={{ $json.k }}"}`, map[string]any{"topK": expressionMarker("{{ $json.k }}")}},
 		// A step of the whole batch works these out on its first item.
 		"limit":         {"n8n-nodes-base.limit", 1, `{"maxItems":"={{ $json.n }}"}`, map[string]any{"maxItems": expressionMarker("{{ $json.n }}")}},
 		"loop":          {"n8n-nodes-base.splitInBatches", 3, `{"batchSize":"={{ $json.n }}","options":{}}`, map[string]any{"batchSize": expressionMarker("{{ $json.n }}")}},
@@ -98,7 +109,6 @@ func TestAnExpressionNobodyWouldEvaluateIsReported(t *testing.T) {
 		"remove duplicates": {"n8n-nodes-base.removeDuplicates", 2, `{"compare":"selectedFields","fieldsToCompare":"={{ $json.f }}"}`, "fieldsToCompare", n8n.SeverityBlocking},
 		"webhook body":      {"n8n-nodes-base.webhook", 1, `{"path":"p","options":{"responseData":"={{ $json.b }}"}}`, "options.responseData", n8n.SeverityLossy},
 		"loader option":     {"@n8n/n8n-nodes-langchain.documentDefaultDataLoader", 1, `{"jsonMode":"expressionData","jsonData":"={{ $json.text }}","options":{"pointers":"={{ $json.at }}"}}`, "options.pointers", n8n.SeverityLossy},
-		"tool description":  {"@n8n/n8n-nodes-langchain.toolCode", 1.1, `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'"}`, "description", n8n.SeverityLossy},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -304,10 +314,10 @@ func TestALostExpressionIsMissedBesideItsTwin(t *testing.T) {
 	}
 }
 
-// The nodes the net calls unable to evaluate really are: an embeddings
-// node hands on the marker itself. A Limit was one of them.
-// When one learns to, this fails, and it leaves the net's list.
-func TestTheNodesReadAsWrittenEvaluateNothing(t *testing.T) {
+// The net is right about the nodes that learnt to evaluate: a Limit does, and a
+// text splitter and an embeddings node hand the expression on to the node that
+// uses them, which does. A Split Out still reads the field's name as written.
+func TestTheNetKnowsWhichNodesEvaluate(t *testing.T) {
 	t.Parallel()
 	marker := expressionMarker("{{ $json.n }}")
 	items := workflow.NodeInput{"main": {{JSON: map[string]any{"n": 2.0}}, {JSON: map[string]any{"n": 2.0}}}}
@@ -323,18 +333,27 @@ func TestTheNodesReadAsWrittenEvaluateNothing(t *testing.T) {
 	if _, own := importOne(t, "n8n-nodes-base.splitOut", 1, `{"fieldToSplitOut":"={{ $json.n }}"}`); len(own.Unsupported) == 0 {
 		t.Error("no issue about an expression in place of a field's name")
 	}
+	for nodeType, parameters := range map[string]string{
+		"@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter": `{"chunkSize":"={{ $json.n }}"}`,
+		"@n8n/n8n-nodes-langchain.embeddingsOpenAi":                  `{"model":"={{ $json.n }}","options":{}}`,
+	} {
+		if _, own := importOne(t, nodeType, 1, parameters); len(own.Unsupported) > 0 {
+			t.Errorf("%s: issues = %+v, want none", nodeType, own.Unsupported)
+		}
+	}
 	split := executeImported(t, workflow.Node{ID: "s", Name: "S", Type: nodes.TextSplitterNodeType, TypeVersion: workflow.V(1),
 		Parameters: map[string]any{"chunkSize": marker}}, nodes.TextSplitterExecutorID, items)
 	for _, descriptor := range split[0][0].JSON {
-		if size := descriptor.(map[string]any)["chunkSize"]; size != nodes.DefaultTextSplitterSize {
-			t.Errorf("the splitter's chunk size is %v, so it evaluates it now", size)
+		if written := descriptor.(map[string]any)["written"]; !reflect.DeepEqual(written, map[string]any{"chunkSize": marker}) {
+			t.Errorf("the splitter handed on %v", descriptor)
 		}
 	}
 	model := executeImported(t, workflow.Node{ID: "m", Name: "M", Type: nodes.EmbeddingsNodeType, TypeVersion: workflow.V(1),
 		Parameters: map[string]any{"model": marker, "mode": nodes.EmbeddingsModeCluster}}, nodes.EmbeddingsExecutorID, items)
 	for _, descriptor := range model[0][0].JSON {
-		if name, _ := descriptor.(map[string]any)["model"].(string); !strings.Contains(name, "{{ $json.n }}") {
-			t.Errorf("the model is %q, so its name is evaluated now", name)
+		written, _ := descriptor.(map[string]any)["written"].(map[string]any)
+		if !reflect.DeepEqual(written["model"], marker) {
+			t.Errorf("the embeddings handed on %v", descriptor)
 		}
 	}
 }
@@ -374,5 +393,29 @@ func TestAnAgentsComputedCountsCross(t *testing.T) {
 	memory, own := importOne(t, "@n8n/n8n-nodes-langchain.memoryBufferWindow", 1.3, `{"sessionIdType":"customKey","sessionKey":"k","contextWindowLength":"={{ $json.n }}"}`)
 	if !reflect.DeepEqual(memory.Parameters["maxMessages"], expressionMarker("{{ ($json.n) * 2 }}")) || len(own.Unsupported) > 0 {
 		t.Errorf("maxMessages = %#v with %+v", memory.Parameters["maxMessages"], own.Unsupported)
+	}
+}
+
+// They go back to n8n as they came.
+func TestAConnectedNodesExpressionsAreExported(t *testing.T) {
+	t.Parallel()
+	for nodeType, parameters := range map[string]string{
+		"@n8n/n8n-nodes-langchain.toolCode":             `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'","specifyInputSchema":true,"jsonSchemaExample":"={{ $json.e }}"}`,
+		"@n8n/n8n-nodes-langchain.toolVectorStore":      `{"description":"={{ $json.d }}","topK":"={{ $json.k }}"}`,
+		"@n8n/n8n-nodes-langchain.retrieverVectorStore": `{"topK":"={{ $json.k }}"}`,
+	} {
+		imported, _ := importOne(t, nodeType, 1, parameters)
+		exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{imported}}, registry(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		back := exportedNode(t, exported.Document, "Legacy")
+		var want map[string]any
+		_ = json.Unmarshal([]byte(parameters), &want)
+		for key, value := range want {
+			if back.Parameters[key] != value {
+				t.Errorf("%s: %s = %v, want %v", nodeType, key, back.Parameters[key], value)
+			}
+		}
 	}
 }

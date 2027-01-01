@@ -14,10 +14,9 @@ description: "Groups items and reduces each group to one row, like a pivot table
 
 | Field | What it takes |
 | --- | --- |
-| Fields to summarize<br />`fieldsToSummarize` | fixedCollection, required<br />Each one is a column of the summary. |
+| Fields to summarize<br />`fieldsToSummarize` | fixedCollection, required<br />Each one is a column of the summary. Sum, Average, Min and Max read a text that is plainly a number, such as 12500 in a CSV file, as that number. Sum and Average leave out any other text, and the run says so. |
 | Fields to split by<br />`fieldsToSplitBy` | string<br />Comma-separated field names to group on. Empty summarises everything into one row. |
 | Separator<br />`separator` | string<br />What stands between the values a Concatenate joins. A comma unless set. |
-| Names of nested fields<br />`fieldNames` | options, default `lastPart`<br />The whole path: the sum of order.total is called sum_order_total, a space becomes an underscore too, and an empty text is no value to count or compare. The last part: it is called sum_total, and an empty text is a value. One of `wholePath` or `lastPart`. |
 | Items without a value to group by<br />`emptyGroups` | options, default `together`<br />One group: null and a field that is missing are one group, whose value is null. Null apart from missing: they are two groups, and the second one has no such field. Group by text: every value is written as a text, null as "null", a missing one as "undefined" and 5 as "5". One of `together`, `apart` or `text`. |
 | Skip empty groups<br />`skipEmptyGroups` | boolean, default `false`<br />Leave out the items without a value in a field to split by. With Group by text only an empty text is left out. |
 | Stop when a field is missing<br />`stopOnMissing` | boolean, default `false`<br />Fail when no item has a field to summarize, such as one with a typing error. Off, a count of it is 0 and a list is empty. |

@@ -229,7 +229,7 @@ func registerStrings() {
 		if !ok {
 			return Undefined, nil
 		}
-		switch typed := receiver.(type) {
+		switch typed := storedText(receiver).(type) {
 		case string:
 			if position < 0 {
 				_, length, err := e.walk(typed, math.MaxInt)
@@ -418,6 +418,7 @@ func replaceText(name string, most int) func(*evaluator, any, []any) (any, error
 		if search == "" && most < 0 {
 			return text, nil
 		}
+		e.lacks(args[1], nil)
 		replacement, err := e.argument(args[1])
 		if err != nil {
 			return nil, err
@@ -750,9 +751,10 @@ func registerLists() {
 		return reversed, nil
 	})
 	registerE("concat", anyArguments, func(e *evaluator, receiver any, args []any) (any, error) {
-		if text, ok := receiver.(string); ok {
+		if text, ok := storedText(receiver).(string); ok {
 			pieces := append(make([]string, 0, 1+len(args)), text)
 			for _, argument := range args {
+				e.lacks(argument, nil)
 				piece, err := e.text(argument)
 				if err != nil {
 					return nil, err
@@ -1255,12 +1257,18 @@ func registerCommon() {
 		if format != "" && !isDate(receiver) {
 			return dateInFormat(e, receiver, format)
 		}
+		if text, isText := receiver.(string); isText && timeAlone.MatchString(text) {
+			today := e.ctx.clock().In(e.ctx.location()).Format(time.DateOnly)
+			if date, err := parseDate(today+"T"+text, e.ctx.location()); err == nil {
+				return date, nil
+			}
+		}
 		date, err := parseDate(receiver, e.ctx.location())
 		if text, isText := receiver.(string); isText && err != nil {
 			if date, read := e.mailDate(text); read {
 				return date, nil
 			}
-			if len(text) > 10 && len(text) < 17 && digitsInRadix(text, 10) == len(text) {
+			if len(text) == 13 && digitsInRadix(text, 10) == len(text) {
 				return dateOnClock(time.UnixMilli(int64(decimalNumber(text))), e.ctx.location()), nil
 			}
 		}
@@ -1396,11 +1404,14 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			return nil, err
 		}
 		if length, isDuration := args[0].(*duration); isDuration {
-			return date.moved(length.from(date.at, sign)), nil
+			return length.total(sign).moved(date, name)
 		}
 		duration, ok := args[0].(map[string]any)
 		if !ok {
-			amount, _ := toNumber(args[0])
+			amount := 0.0
+			if !isNullish(args[0]) {
+				amount, _ = toNumber(args[0])
+			}
 			unit := "milliseconds"
 			if len(args) > 1 {
 				if unit, err = e.argument(args[1]); err != nil {
@@ -1409,7 +1420,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			var total dateDuration
 			total.add(float64(sign)*amount, unit)
-			return date.moved(total.from(date.at)), nil
+			return total.moved(date, name)
 		}
 		// The largest units go first whatever order they are written in, as in
 		// Luxon: a month and a day after 31 January is 1 March.
@@ -1418,6 +1429,10 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 		}
 		var total dateDuration
 		for unit, value := range duration {
+			if isNullish(value) {
+				// Left out, as Luxon does with a part that has no value.
+				continue
+			}
 			amount, err := e.number(value)
 			if err != nil {
 				return nil, err
@@ -1427,7 +1442,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			total.add(float64(sign)*amount, unit)
 		}
-		return date.moved(total.from(date.at)), nil
+		return total.moved(date, name)
 	}
 }
 
@@ -1445,15 +1460,16 @@ func dayShift(sign int) func(any, []any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a number of days", name)
 		}
-		return date.moved(date.at.AddDate(0, 0, sign*int(amount))), nil
+		return (&dateDuration{days: float64(sign) * math.Trunc(amount)}).moved(date, name)
 	}
 }
 
 // dateDuration is a length of time in the three measures a calendar has: a
 // month and a day are of no fixed length.
 type dateDuration struct {
-	months, days int
-	clock        time.Duration
+	months, days float64
+	// clock is in nanoseconds.
+	clock float64
 }
 
 // add counts whole units on the calendar and what is left of one on the clock,
@@ -1464,19 +1480,19 @@ func (total *dateDuration) add(amount float64, unit string) {
 	const day = 24 * float64(time.Hour)
 	// Rounded, because 2.3 hours is a hair under 2 hours and 18 minutes as a
 	// float, and would read as 17 minutes and 59.999 seconds.
-	clock := func(length float64) { total.clock += time.Duration(math.Round(length)) }
+	clock := func(length float64) { total.clock += math.Round(length) }
 	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
 	case "year":
-		total.months += 12 * int(whole)
+		total.months += 12 * whole
 		clock(rest * 365 * day)
 	case "quarter":
-		total.months += 3 * int(whole)
+		total.months += 3 * whole
 		clock(rest * 91 * day)
 	case "month":
-		total.months += int(whole)
+		total.months += whole
 		clock(rest * 30 * day)
 	case "week":
-		total.days += 7 * int(whole)
+		total.days += 7 * whole
 		clock(rest * 7 * day)
 	case "hour":
 		clock(amount * float64(time.Hour))
@@ -1487,21 +1503,22 @@ func (total *dateDuration) add(amount float64, unit string) {
 	case "millisecond":
 		clock(amount * float64(time.Millisecond))
 	default:
-		total.days += int(whole)
+		total.days += whole
 		clock(rest * day)
 	}
 }
 
-func (total *dateDuration) from(at time.Time) time.Time {
-	// A date that stays where it is keeps its offset: worked out again, the
-	// hour a clock runs through twice would be the first of the two.
-	if total.months != 0 {
-		at = datetime.AddMonths(at, total.months)
+// from is at moved by the duration, and false where that is no date.
+func (total *dateDuration) from(at time.Time) (time.Time, bool) {
+	return datetime.Move(at, total.months, total.days, total.clock)
+}
+
+func (total *dateDuration) moved(date dateValue, name string) (dateValue, error) {
+	at, isDate := total.from(date.at)
+	if !isDate {
+		return dateValue{}, fmt.Errorf("%s() needs a number that leads to a date, before the year 275760", name)
 	}
-	if total.days != 0 {
-		at = at.AddDate(0, 0, total.days)
-	}
-	return at.Add(total.clock)
+	return date.moved(at), nil
 }
 
 // dateBound is startOf or endOf, whose unit is a millisecond unless one is given.
@@ -1524,39 +1541,30 @@ func dateBound(name string, end bool) func(*evaluator, any, []any) (any, error) 
 // boundOf is Luxon's startOf/endOf. Weeks start on Monday, as Luxon's do.
 func boundOf(at time.Time, unit string, end bool) time.Time {
 	location := at.Location()
-	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, location)
+	// days is from the first day to the one after the last.
+	days := func(from, to time.Time) time.Time {
+		if end {
+			return datetime.Midnight(to.Year(), to.Month(), to.Day(), location).Add(-time.Millisecond)
+		}
+		return datetime.Midnight(from.Year(), from.Month(), from.Day(), location)
+	}
+	// Counted in UTC, where every day has 24 hours.
+	date := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	}
 	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
 	case "year":
-		day = time.Date(at.Year(), 1, 1, 0, 0, 0, 0, location)
-		if end {
-			return time.Date(at.Year(), 12, 31, 23, 59, 59, int(999*time.Millisecond), location)
-		}
-		return day
+		return days(date(at.Year(), 1, 1), date(at.Year()+1, 1, 1))
 	case "quarter":
-		firstMonth := time.Month((int(at.Month())-1)/3*3 + 1)
-		start := time.Date(at.Year(), firstMonth, 1, 0, 0, 0, 0, location)
-		if end {
-			return start.AddDate(0, 3, 0).Add(-time.Millisecond)
-		}
-		return start
+		first := time.Month((int(at.Month())-1)/3*3 + 1)
+		return days(date(at.Year(), first, 1), date(at.Year(), first+3, 1))
 	case "month":
-		start := time.Date(at.Year(), at.Month(), 1, 0, 0, 0, 0, location)
-		if end {
-			return start.AddDate(0, 1, 0).Add(-time.Millisecond)
-		}
-		return start
+		return days(date(at.Year(), at.Month(), 1), date(at.Year(), at.Month()+1, 1))
 	case "week":
-		offset := (int(at.Weekday()) + 6) % 7
-		start := day.AddDate(0, 0, -offset)
-		if end {
-			return start.AddDate(0, 0, 7).Add(-time.Millisecond)
-		}
-		return start
+		monday := at.Day() - (int(at.Weekday())+6)%7
+		return days(date(at.Year(), at.Month(), monday), date(at.Year(), at.Month(), monday+7))
 	case "day":
-		if end {
-			return day.AddDate(0, 0, 1).Add(-time.Millisecond)
-		}
-		return day
+		return days(date(at.Year(), at.Month(), at.Day()), date(at.Year(), at.Month(), at.Day()+1))
 	case "hour":
 		hour := time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), 0, 0, 0, location)
 		if end {
@@ -1667,33 +1675,41 @@ func difference(at, from time.Time, unit string) float64 {
 	return float64(estimate) + float64(at.Sub(reached))/float64(next.Sub(reached))
 }
 
-// splitDifference is a difference spread over several units, as in one month
-// and three days: `diff(other, ['months', 'days'])`. Every unit but the
-// smallest is whole.
-func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error) {
-	if err := e.charge(len(names)); err != nil {
+// splitDifference is Difference for the list of units that a call gives.
+func (e *evaluator) splitDifference(at, from time.Time, units []any) (map[string]any, error) {
+	if err := e.charge(len(units)); err != nil {
 		return nil, err
 	}
+	names := make([]string, len(units))
+	for index, unit := range units {
+		names[index], _ = unit.(string)
+	}
+	split, err := Difference(from, at, names)
+	if err != nil {
+		return nil, fmt.Errorf("diff() %w", err)
+	}
+	return split, nil
+}
+
+// Difference is how long it is from one date to another, spread over the units asked
+// for, as in one month and three days: `to.diff(from, ['months', 'days'])`. Every unit
+// but the smallest is whole.
+func Difference(from, at time.Time, names []string) (map[string]any, error) {
 	asked := map[string]bool{}
 	for _, name := range names {
-		text, _ := name.(string)
-		unit := durationUnit(text)
+		unit := durationUnit(name)
 		if unit == "" {
-			return nil, fmt.Errorf("diff() does not know the unit %q", brief(text))
+			return nil, fmt.Errorf("does not know the unit %q", brief(name))
 		}
 		asked[unit] = true
 	}
-	return differenceIn(at, from, asked).object(), nil
-}
-
-// differenceIn is how long it is from one date to another in these units, of
-// which all but the smallest are whole.
-func differenceIn(at, from time.Time, asked map[string]bool) *duration {
 	sign := 1.0
 	if at.Before(from) {
 		at, from, sign = from, at, -1
 	}
-	split := map[string]float64{}
+	// Days and months are those of the earlier date's clock.
+	at = at.In(from.Location())
+	split := map[string]any{}
 	left := len(asked)
 	for _, unit := range durationUnits {
 		if !asked[unit] {
@@ -1705,28 +1721,12 @@ func differenceIn(at, from time.Time, asked map[string]bool) *duration {
 			amount = math.Floor(amount)
 			var reached dateDuration
 			reached.add(amount, unit)
-			from = reached.from(from)
+			from, _ = reached.from(from)
 		}
 		// Adding zero turns a negative zero, which JSON writes as -0, into one.
-		split[unit] = sign*amount + 0
+		split[unit+"s"] = sign*amount + 0
 	}
-	return &duration{split}
-}
-
-// DifferenceIn is how long it is from one date to another, spread over units such
-// as days and hours as an expression's diff() does it: by the units' names, and as
-// the text ISO 8601 has for it.
-func DifferenceIn(from, at time.Time, units []string) (amounts map[string]any, text string, err error) {
-	asked := map[string]bool{}
-	for _, name := range units {
-		unit := durationUnit(name)
-		if unit == "" {
-			return nil, "", fmt.Errorf("%q is not a unit of time", brief(name))
-		}
-		asked[unit] = true
-	}
-	length := differenceIn(at, from, asked)
-	return length.object(), length.String(), nil
+	return split, nil
 }
 
 // differenceMember reads a unit off a difference that is asked for right there:
@@ -1980,3 +1980,6 @@ func listFrom(receiver any) ([]any, bool) {
 		return nil, false
 	}
 }
+
+// timeAlone is a time of today.
+var timeAlone = regexp.MustCompile(`^\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$`)

@@ -64,6 +64,7 @@ class KF:
         o['status'] = e['status']; o['errs'] = {}
         for r in e.get('nodeRuns') or []:
             nm = names.get(r['nodeId'], r['nodeId'])
+            if r.get('status') == 'skipped': continue
             if nm == 'kf start': continue
             x = lib.clean(r.get('output')) or []
             o['nodes'].setdefault(nm, []).append(x if isinstance(x, list) else [x])

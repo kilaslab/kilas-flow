@@ -253,7 +253,7 @@ func qdrantCollectionName(raw any) string {
 }
 
 func (executor *VectorStoreQdrantExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	return withStoreParameters(ctx, ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
 		return executor.run(ctx, ir, input, request)
 	})
 }
@@ -368,7 +368,7 @@ func (executor *VectorStoreQdrantExecutor) insert(ctx context.Context, ir workfl
 		} else if len(draft.Embedding) != dimension {
 			return nil, fmt.Errorf("node %q: item %d has a %d-dimension vector where the first had %d", ir.Name, index+1, len(draft.Embedding), dimension)
 		}
-		id, err := qdrantPointID(draft.ID)
+		id, err := qdrantPointID(draft.DocumentID)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

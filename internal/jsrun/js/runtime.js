@@ -15,6 +15,7 @@
   var apply = Reflect.apply;
   var defineProperty = Object.defineProperty;
   var ownKeys = Object.keys;
+  var isExtensible = Object.isExtensible;
   var ErrorType = Error;
   var ReferenceErrorType = ReferenceError;
   var DateType = Date;
@@ -1391,6 +1392,34 @@
     return copy;
   }
 
+  // shareFiles gives each of another node's items its binary, as the input's items
+  // have theirs: the files at of[index], if any. The rows of one document have the
+  // same files, and there can be very many, so an item gets a copy of its own only
+  // when the code looks at it.
+  function shareFiles(items, files, of) {
+    function keep(item, value) {
+      defineProperty(item, 'binary', { value: value, writable: true, enumerable: true, configurable: true });
+    }
+    function share(entry) {
+      return {
+        get: function () {
+          var copy = binaryOf({ binary: entry });
+          // One that was frozen gives a new copy each time.
+          if (isExtensible(this)) keep(this, copy);
+          return copy;
+        },
+        set: function (value) { keep(this, value); },
+        enumerable: true,
+        configurable: true,
+      };
+    }
+    var shared = [];
+    for (var set = 0; set < files.length; set++) shared[set] = share(files[set]);
+    for (var index = 0; index < items.length; index++) {
+      if (of[index] >= 0) defineProperty(items[index], 'binary', shared[of[index]]);
+    }
+  }
+
   // install builds the Code node's roots over this execution's input, and
   // returns the one function the runner calls the user's code through.
   function install(snapshot, input, eachItem, host, factories) {
@@ -1411,9 +1440,8 @@
       last: function () { return input[input.length - 1]; },
     };
     defineProperty(inputRoot, 'item', { get: function () { return input[current]; }, enumerable: true });
-    // Both describe the node before this one, which the runner cannot name,
-    // as with $prevNode: its settings, and whether a Loop Over Items node has
-    // items left. They refuse by name rather than read as undefined.
+    // Both describe the node before this one: its settings, and whether a Loop
+    // Over Items node has items left. They refuse by name rather than read as undefined.
     ['params', 'context'].forEach(function (name) {
       defineProperty(inputRoot, name, {
         get: function () { throw new Error(refusal('uses $input.' + name, snapshot.advice)); },
@@ -1441,6 +1469,7 @@
         for (var position = 0; position < data.items.length; position++) {
           items.push({ json: data.items[position] });
         }
+        if (apply(hasOwnProperty, data, ['files'])) shareFiles(items, data.files, data.filesOf);
       }
       function executed() {
         if (!data) throw new Error('node "' + name + '" has not run in this execution, or there is no node by that name');
@@ -1507,7 +1536,8 @@
           var list = read('$("' + name + '").last()', branchIndex === null ? undefined : branchIndex, runIndex);
           return list[list.length - 1];
         },
-        itemMatching: function (itemIndex) { return paired(itemIndex); },
+        // $itemIndex counts from firstItem. An item before it is at a negative place.
+        itemMatching: function (itemIndex) { return paired(itemIndex - snapshot.firstItem); },
         params: data ? data.params : undefined,
         isExecuted: !!data,
       };
@@ -1542,7 +1572,9 @@
         var answer = host.pair(name, current);
         var all = joined.get(String(name));
         chosen = typeof answer === 'number' ? all[answer] : (all[current] || all[0]);
-        return { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, isExecuted: true };
+        var item = { json: chosen ? chosen.json : {}, parameter: view.params, params: view.params, isExecuted: true };
+        defineProperty(item, 'binary', { get: function () { return chosen ? binaryOf(chosen) : {}; }, enumerable: true });
+        return item;
       },
     }));
 
@@ -1564,16 +1596,37 @@
     define('$vars', snapshot.vars);
     define('$runIndex', snapshot.runIndex);
     define('$nodeVersion', snapshot.nodeVersion);
+    // Asked of the host once an item, when the code first reads it.
+    var previous;
+    var previousOf = -1;
     defineProperty(global, '$prevNode', {
-      get: function () { throw new Error(refusal('uses $prevNode', snapshot.advice)); },
+      get: function () {
+        if (previousOf !== current) {
+          previous = parseJSON(host.previous(current));
+          previousOf = current;
+        }
+        return previous;
+      },
       configurable: true, enumerable: false,
     });
-    [
-      ['$jmespath', 'uses $jmespath'],
-      ['$evaluateExpression', 'uses $evaluateExpression'],
-    ].forEach(function (entry) {
-      define(entry[0], function () { throw new Error(refusal(entry[1], snapshot.advice)); });
+    // $jmespath is the expression engine's, asked for with the data as JSON.
+    // n8n has both spellings.
+    ['$jmespath', '$jmesPath'].forEach(function (name) {
+      define(name, function (data, query) {
+        if (arguments.length !== 2 || typeof query !== 'string') {
+          throw new ErrorType(name + "() needs the data and then a query as text: " + name + "($json, 'rows[*].name')");
+        }
+        var written;
+        try {
+          written = stringify(data, snapshot.caps.query);
+        } catch (error) {
+          if (error !== outputLimit) throw error;
+          throw new ErrorType('$jmespath(): the data is more than ' + snapshot.caps.query / 1048576 + ' MiB as JSON; query a part of it');
+        }
+        return parseJSON(host.query(written === undefined ? 'null' : written, query));
+      });
     });
+    define('$evaluateExpression', function () { throw new Error(refusal('uses $evaluateExpression', snapshot.advice)); });
     define('$secrets', new ProxyType({}, {
       get: function () { throw new Error(refusal('uses $secrets', snapshot.advice)); },
     }));
@@ -1708,9 +1761,10 @@
         codeBody = body;
         var item = input[itemIndex];
         var json = item === undefined ? undefined : item.json;
+        var place = snapshot.firstItem + itemIndex;
         var args = eachItem ?
-          [json, binaryOf(item), itemIndex, itemIndex, inputRoot, item, reword] :
-          [input, inputRoot, json, binaryOf(item), itemIndex, itemIndex, reword];
+          [json, binaryOf(item), place, place, inputRoot, item, reword] :
+          [input, inputRoot, json, binaryOf(item), place, place, reword];
         return apply(body, self, args);
       },
       // sort runs a Sort node's comparator: the wrapper hands it back, and

@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/ai/openaitest"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -28,6 +29,13 @@ import (
 // what it is about.
 type agentGraph struct {
 	document workflow.Document
+	// workflows answers the sub-workflows that the graph calls.
+	workflows engine.WorkflowInvoker
+	// options are the server's own settings, and policy its outbound rules when
+	// the test is about them.
+	options     []nodes.ExecutorOption
+	policy      *safehttp.Policy
+	credentials engine.CredentialResolver
 }
 
 func newAgentGraph(rootType string, parameters map[string]any) *agentGraph {
@@ -84,18 +92,32 @@ type agentRun struct {
 
 func (graph *agentGraph) run(t *testing.T) agentRun {
 	t.Helper()
-	ir, err := workflow.Compile(graph.document, aiRegistry(t))
+	catalog := aiRegistry(t)
+	if err := nodes.RegisterVectorNodes(catalog, ""); err != nil {
+		t.Fatal(err)
+	}
+	ir, err := workflow.Compile(graph.document, catalog)
 	if err != nil {
 		t.Fatalf("Compile() error = %v", err)
 	}
 	executors := engine.NewRegistry()
-	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+	policy := localPolicy()
+	if graph.policy != nil {
+		policy = *graph.policy
+	}
+	if err := nodes.RegisterExecutors(executors, policy, sqlGuard(), ai.NewLoopRuntime(), nil, nil,
+		append([]nodes.ExecutorOption{nodes.WithNodeCatalog(catalog)}, graph.options...)...); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	var resolver engine.CredentialResolver = bearerResolver()
+	if graph.credentials != nil {
+		resolver = graph.credentials
 	}
 	var run agentRun
 	run.result, run.err = engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
-		Input: workflow.Item{JSON: map[string]any{"chatInput": "Do it"}}, Credentials: bearerResolver(),
-		Events: func(event engine.NodeEvent) { run.events = append(run.events, event) },
+		Input: workflow.Item{JSON: map[string]any{"chatInput": "Do it"}}, Credentials: resolver, Workflows: graph.workflows,
+		Execution: engine.ExecutionContext{ID: "exec_1", TenantID: "tenant-a", WorkflowID: graph.document.ID},
+		Events:    func(event engine.NodeEvent) { run.events = append(run.events, event) },
 	})
 	return run
 }
@@ -375,7 +397,9 @@ func TestAnAgentWithNoOptionsIsUnchanged(t *testing.T) {
 			keys = append(keys, key)
 		}
 		slices.Sort(keys)
-		if want := []string{"iterations", "output", "toolCalls", "usage"}; !slices.Equal(keys, want) {
+		// finishReason is the provider's, beside the answer, on every run
+		// whose provider gives one; no option adds or removes it.
+		if want := []string{"finishReason", "iterations", "output", "toolCalls", "usage"}; !slices.Equal(keys, want) {
 			t.Errorf("%s: output has %v, want %v", name, keys, want)
 		}
 		for _, sent := range server.Requests() {
@@ -404,6 +428,15 @@ func TestAgentOptionsAreChecked(t *testing.T) {
 		"options in one expression":  {map[string]any{"mode": "expression", "value": "{{ $json.options }}"}, ""},
 		"a limit in an expression":   {map[string]any{"maxTotalTokens": map[string]any{"mode": "expression", "value": "{{ 5 }}"}}, ""},
 		"a negative number of calls": {map[string]any{"maxToolCalls": float64(-1)}, "Tool call limit"},
+	}
+	for value, accepted := range map[any]bool{
+		float64(1): true, float64(100): true, "5": true,
+		float64(0): false, float64(-1): false, 1.5: false, "abc": false, float64(101): false,
+	} {
+		err := definition.Validate(workflow.Node{Type: nodes.AgentNodeType, Parameters: map[string]any{"prompt": "Go", "maxIterations": value}})
+		if accepted != (err == nil) || (err != nil && !strings.Contains(err.Error(), "maxIterations must be a whole number from 1 to 100")) {
+			t.Errorf("maxIterations %v: Validate() = %v, want accepted %v", value, err, accepted)
+		}
 	}
 	for name, test := range cases {
 		parameters := map[string]any{"prompt": "Go"}

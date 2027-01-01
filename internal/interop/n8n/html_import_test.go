@@ -142,7 +142,7 @@ func TestAnHTMLExtractionReadsTextAsItsVersionDoes(t *testing.T) {
 		}
 	}
 	native, _ := exportOf(t, registry(t), workflow.Node{ID: "a", Name: "H", Type: nodes.HTMLNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"operation": "extractHtmlContent"}})
-	if got := asJSON(t, native.Parameters["options"]); native.TypeVersion != 1.1 || got != `{"cleanUpText":true,"trimValues":true}` {
+	if got := asJSON(t, native.Parameters["options"]); native.TypeVersion != 1.2 || got != `{"cleanUpText":true,"trimValues":true}` {
 		t.Errorf("a step of this server's went out as version %v with %s", native.TypeVersion, got)
 	}
 }

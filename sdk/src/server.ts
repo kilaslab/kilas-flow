@@ -34,6 +34,8 @@ import type {
 	Definition,
 	DeleteRowsOutputBody,
 	EmbedSessionResource,
+	EndpointHostBody,
+	EndpointHostResource,
 	EndpointKeyBody,
 	EndpointKeyResource,
 	EndpointListResource,
@@ -84,6 +86,7 @@ import type {
 	ToolListResource,
 	ToolResource,
 	ReadyOutputBody,
+	UpdatesOutputBody,
 	RowCountOutputBody,
 	RowListOutputBody,
 	ScheduleBody,
@@ -486,6 +489,8 @@ export interface DatastoreImportOptions {
 	upsertOn?: string;
 	/** The file's format; a string defaults to csv, an array of rows to json. */
 	format?: DatastoreImportFormat;
+	/** The IANA time zone of a date without an offset. The server's default is UTC. */
+	timezone?: string;
 	/** Answer with an import job and write in the background. */
 	async?: boolean;
 	signal?: AbortSignal;
@@ -1532,6 +1537,21 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', '/endpoints/requests', { query: { ...params }, signal });
 	}
 
+	/**
+	 * Serves the tenant's endpoints at the root of a host of its own, such as
+	 * `api.acme.com`, in place of the one it had. Give the name without a
+	 * scheme, port or path, and point it at the server first. Needs a
+	 * tenant-wide key.
+	 */
+	setEndpointHost(host: EndpointHostBody, signal?: AbortSignal): Promise<EndpointHostResource> {
+		return this.#transport.request('PUT', '/endpoints/host', { body: host, signal });
+	}
+
+	/** Stops serving the endpoints at the tenant's own host. Its `/endpoints/<handle>` address keeps answering. */
+	deleteEndpointHost(signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', '/endpoints/host', { signal });
+	}
+
 	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
 	listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]> {
 		return this.#transport.request('GET', '/endpoint-keys', { signal });
@@ -1694,6 +1714,20 @@ export class KilasFlowClient {
 	/** Readiness: the instance can serve requests, including database reachability. */
 	getReady(signal?: AbortSignal): Promise<ReadyOutputBody> {
 		return this.#transport.request('GET', '/ready', { signal });
+	}
+
+	/**
+	 * The newest version the server knows of, and the published security faults of
+	 * the one that runs. Asks nobody. Only for the server's own workspace and the
+	 * operator.
+	 */
+	getUpdates(signal?: AbortSignal): Promise<UpdatesOutputBody> {
+		return this.#transport.request('GET', '/updates', { signal });
+	}
+
+	/** Has the server ask GitHub for a newer version and for security faults now. */
+	checkUpdates(signal?: AbortSignal): Promise<UpdatesOutputBody> {
+		return this.#transport.request('POST', '/updates/check', { signal });
 	}
 
 	// --- Datastores ----------------------------------------------------------
@@ -2033,8 +2067,8 @@ export class KilasFlowClient {
 	): Promise<CSVImportReport | DatastoreImportJobResource> {
 		// The third argument was the signal alone before upsertOn existed, and
 		// still may be.
-		const { upsertOn, format, async, signal } = isAbortSignal(options)
-			? { upsertOn: undefined, format: undefined, async: undefined, signal: options }
+		const { upsertOn, format, timezone, async, signal } = isAbortSignal(options)
+			? { upsertOn: undefined, format: undefined, timezone: undefined, async: undefined, signal: options }
 			: options;
 		const structured = typeof file !== 'string';
 		const chosen = format ?? (structured ? 'json' : 'csv');
@@ -2052,7 +2086,7 @@ export class KilasFlowClient {
 		return this.#transport.request('POST', `/datastores/${encodeURIComponent(datastoreId)}/rows/import`, {
 			body,
 			contentType: importMediaTypes[chosen],
-			query: { upsertOn, async: async || undefined },
+			query: { upsertOn, timezone, async: async || undefined },
 			signal
 		});
 	}

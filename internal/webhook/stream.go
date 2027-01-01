@@ -239,6 +239,7 @@ const (
 // than lost.
 func (handler *Handler) followRun(ctx context.Context, subscription *events.Subscription, binding repository.WebhookBinding, record execution.Record, feed runFeed) (finished execution.Record, held *runmemory.Account, end runEnd) {
 	allowed, filtered := streamFilter(binding)
+	defer Awaits(handler.runner, repository.TenantScope{ID: binding.TenantID}, record.WorkflowID, record.ID, record.Status)()
 	// streamed is whether text went out since the run last started: a
 	// recovered start with nothing streamed before it has nothing to reset.
 	streamed := false

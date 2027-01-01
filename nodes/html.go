@@ -92,6 +92,7 @@ func htmlNode() node.Definition {
 			},
 			{
 				Key: "dataPropertyName", Label: "Input field", Kind: node.PropertyString, Default: "data", VisibleWhen: whenExtract,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 				Description: "The JSON field, or the binary field, that holds the HTML.",
 			},
 			{
@@ -152,7 +153,7 @@ func htmlNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A selector that matches several elements gives the text of all of them as one, and not that of the first."),
 		ExecutorID:     HTMLExecutorID,
 		Validate:       validateHTMLConfiguration,
 	}
@@ -237,9 +238,9 @@ func executeHTML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		case HTMLOperationTemplate:
 			built.JSON["html"] = textValue(parameters["html"], "")
 		case HTMLOperationExtract:
-			extracted, err := extractHTMLValues(ctx, parameters, item, request)
+			extracted, err := extractHTMLValues(ctx, ir, parameters, item, request)
 			if err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			built.JSON = extracted
 		default:
@@ -252,9 +253,16 @@ func executeHTML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 
 // --- Extract -------------------------------------------------------------------
 
+// htmlJoinedVersion is n8n's last version that took the text of every element a
+// selector matches as one. The import gives it to a step of an earlier one, whose
+// number a step made here has as well.
+var htmlJoinedVersion = workflow.MustTypeVersion("1.1")
+
 type extractionRow struct {
 	key, selector, returnValue, attribute, skip string
 	returnArray                                 bool
+	// joined takes the text of all that match, where it is one value.
+	joined bool
 }
 
 func readExtractionRows(value any) ([]extractionRow, error) {
@@ -287,7 +295,7 @@ func readExtractionRows(value any) ([]extractionRow, error) {
 	return rows, nil
 }
 
-func extractHTMLValues(ctx context.Context, parameters map[string]any, item workflow.Item, request engine.Request) (map[string]any, error) {
+func extractHTMLValues(ctx context.Context, ir workflow.IRNode, parameters map[string]any, item workflow.Item, request engine.Request) (map[string]any, error) {
 	rows, err := readExtractionRows(parameters["extractionValues"])
 	if err != nil {
 		return nil, err
@@ -315,14 +323,16 @@ func extractHTMLValues(ctx context.Context, parameters map[string]any, item work
 	}
 
 	extracted := make(map[string]any, len(rows))
+	memory := &runmemory.Gatherer{Context: ctx}
 	for index, row := range rows {
+		row.joined = workflow.KeepsOldResults(ir.Settings) || ir.TypeVersion == htmlJoinedVersion
 		if row.key == "" {
 			return nil, fmt.Errorf("extraction value %d needs a key", index+1)
 		}
 		if row.selector == "" {
 			return nil, fmt.Errorf("extraction value %q needs a CSS selector", row.key)
 		}
-		value, err := extractRow(document, row, reading)
+		value, err := extractRow(document, row, reading, memory)
 		if err != nil {
 			return nil, fmt.Errorf("extraction value %q: %w", row.key, err)
 		}
@@ -380,7 +390,7 @@ type htmlReading struct{ layout, trim, cleanUp bool }
 // does where it cleans a text that has its layout.
 var htmlLineBreaks = strings.NewReplacer("\r", "", "\n", "")
 
-func extractRow(document *html.Node, row extractionRow, reading htmlReading) (any, error) {
+func extractRow(document *html.Node, row extractionRow, reading htmlReading, memory *runmemory.Gatherer) (any, error) {
 	selector, err := cascadia.ParseGroup(row.selector)
 	if err != nil {
 		return nil, fmt.Errorf("the CSS selector %q is not valid: %w", row.selector, err)
@@ -418,7 +428,8 @@ func extractRow(document *html.Node, row extractionRow, reading htmlReading) (an
 		switch row.returnValue {
 		case "text":
 			if reading.layout {
-				return tidy(htmlLayoutText(prepared)), nil
+				text, err := htmlLayoutText(prepared, memory)
+				return tidy(text), err
 			}
 			return tidy(htmlText(prepared)), nil
 		case "html":
@@ -460,7 +471,7 @@ func extractRow(document *html.Node, row extractionRow, reading htmlReading) (an
 		}
 		return nil, nil
 	}
-	if row.returnValue == "text" && !reading.layout {
+	if row.returnValue == "text" && row.joined && !reading.layout {
 		// All the matches' text joins, as one selection's text does.
 		var joined strings.Builder
 		for _, element := range matches {

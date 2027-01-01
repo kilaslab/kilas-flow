@@ -34,8 +34,7 @@ const odsMaxCells = 5_000_000
 // cell comes out as its value rather than as text: a number as a number, a
 // boolean as true or false, a date as its spreadsheet serial number and a
 // time as a fraction of a day, which is what n8n's RAW Data option gives.
-// With isoDates on, a date stays the text ODS stores and a time reads 09:30:00.
-func extractODSRows(memory *stepMemory, payload []byte, raw, isoDates bool) (any, error) {
+func extractODSRows(memory *stepMemory, payload []byte, raw, old bool) (any, error) {
 	archive, err := openZip(memory, payload)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: %w", err)
@@ -54,7 +53,7 @@ func extractODSRows(memory *stepMemory, payload []byte, raw, isoDates bool) (any
 	if err != nil {
 		return nil, err
 	}
-	rows, err := odsFirstTable(memory, data, isoDates)
+	rows, err := odsFirstTable(memory, data)
 	if err != nil {
 		return nil, err
 	}
@@ -67,14 +66,14 @@ func extractODSRows(memory *stepMemory, payload []byte, raw, isoDates bool) (any
 	if err := gatherRecords(memory, rows); err != nil {
 		return nil, err
 	}
-	return spreadsheetRecords(rows, raw), nil
+	return spreadsheetRecords(rows, raw, old), nil
 }
 
 // odsFirstTable reads the rows of the document's first table:table, with
 // each row's trailing empty cells dropped and empty rows left out.
-func odsFirstTable(memory *stepMemory, data []byte, isoDates bool) ([][]sheetCell, error) {
+func odsFirstTable(memory *stepMemory, data []byte) ([][]sheetCell, error) {
 	decoder := newPartReader(memory, data)
-	reader := odsReader{pieces: inPieces{memory: memory}, isoDates: isoDates}
+	reader := odsReader{pieces: inPieces{memory: memory}}
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -107,7 +106,6 @@ func odsFirstTable(memory *stepMemory, data []byte, isoDates bool) ([][]sheetCel
 type odsReader struct {
 	rows       [][]sheetCell
 	seenTable  bool
-	isoDates   bool
 	pieces     inPieces
 	tableDepth int // nesting of table:table, so a table inside a cell does not end the read
 	cells      int // cells expanded so far, against odsMaxCells
@@ -287,12 +285,6 @@ func (reader *odsReader) endCell() error {
 	cell := sheetCell{text: value}
 	if reader.typedValue {
 		cell.value, cell.typed = odsTypedValue(reader.cellType, value), true
-		if reader.isoDates && (reader.cellType == "date" || reader.cellType == "time") {
-			if seconds, ok := isoDurationSeconds(value); ok && reader.cellType == "time" && seconds >= 0 && seconds < 86400 {
-				value = clockText(seconds)
-			}
-			cell = sheetCell{text: value}
-		}
 	}
 	for index := 0; index < repeat; index++ {
 		reader.row = append(reader.row, cell)
@@ -562,14 +554,15 @@ func gatherRecords(memory *stepMemory, rows [][]sheetCell) error {
 // header cell an XLSX file left out, before a header further right, names its
 // column __EMPTY, then __EMPTY_1, __EMPTY_2 and on, as SheetJS (n8n's reader)
 // does, skipping any name another header already has; a header cell the file
-// holds with no text names its column "" as it always has. Callers cap the
-// fields first with spreadsheetRecordCells.
-func spreadsheetRecords(rows [][]sheetCell, raw bool) []any {
+// holds with no text names its column "" as it always has. Of two columns with
+// one name the second is a_1, unless old is on: then only the later comes out, as
+// up to 0.1.0. Callers cap the fields first with spreadsheetRecordCells.
+func spreadsheetRecords(rows [][]sheetCell, raw, old bool) []any {
 	if len(rows) == 0 {
 		return []any{}
 	}
 	headers := rows[0]
-	keys := spreadsheetHeaderKeys(headers)
+	keys := spreadsheetHeaderKeys(headers, old)
 	items := make([]any, 0, len(rows)-1)
 	for _, row := range rows[1:] {
 		record := make(map[string]any, min(len(keys), 64))
@@ -588,14 +581,31 @@ func spreadsheetRecords(rows [][]sheetCell, raw bool) []any {
 	return items
 }
 
-// spreadsheetHeaderKeys names each column by its header cell.
-func spreadsheetHeaderKeys(headers []sheetCell) []string {
+// spreadsheetHeaderKeys names each column by its header cell. Columns without a name
+// stay "" together: a header often ends in empty cells that nobody reads.
+func spreadsheetHeaderKeys(headers []sheetCell, old bool) []string {
 	keys := make([]string, len(headers))
 	taken := map[string]bool{}
 	for index, header := range headers {
 		if !header.gap {
 			keys[index] = strings.TrimSpace(header.text)
 			taken[keys[index]] = true
+		}
+	}
+	if !old {
+		seen := map[string]int{}
+		for index, key := range keys {
+			if key == "" {
+				continue
+			}
+			repeat := seen[key]
+			seen[key]++
+			for ; repeat > 0; repeat++ {
+				if name := fmt.Sprintf("%s_%d", key, repeat); !taken[name] {
+					keys[index], taken[name], seen[key] = name, true, repeat+1
+					break
+				}
+			}
 		}
 	}
 	next := 0

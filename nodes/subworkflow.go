@@ -291,7 +291,7 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 	// failure goes on past a failed item here and reports every item's
 	// outcome, as n8n does inside its item loop; the runner routes the failed
 	// ones. Without tolerance the first failure fails the node.
-	out := make([]workflow.Item, 0, len(items))
+	out, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	var outcomes engine.ItemOutcomes
 	failed := false
 	for index, item := range items {
@@ -300,12 +300,14 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 			return nil, err
 		}
 		out = append(out, produced...)
+		ends = append(ends, len(out))
 		outcomes = append(outcomes, engine.ItemOutcome{Items: produced, Err: err})
 		failed = failed || err != nil
 	}
 	if failed {
 		return nil, outcomes
 	}
+	workflow.PairMade(ir.ID, items, out, ends)
 	return workflow.NodeOutput{out}, nil
 }
 
@@ -318,7 +320,7 @@ func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow
 	}
 	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), mode, index)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 	}
 	if mode == subworkflowFireAndForget || mode == subworkflowDetached {
 		return []workflow.Item{item}, nil
@@ -330,7 +332,7 @@ func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow
 		size += runmemory.Size(item.JSON)
 	}
 	if err := runmemory.Gather(ctx, size); err != nil {
-		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 	}
 	return produced, nil
 }

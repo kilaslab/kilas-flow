@@ -190,14 +190,16 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 
-	produced := make([]workflow.Item, 0, len(items))
+	produced, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	for index, item := range items {
 		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, len(items), public)
 		if err != nil {
 			return nil, err
 		}
 		produced = append(produced, outputs...)
+		ends = append(ends, len(produced))
 	}
+	workflow.PairMade(ir.ID, items, produced, ends)
 	return workflow.NodeOutput{produced}, nil
 }
 
@@ -272,7 +274,7 @@ func (executor *Executor) runOne(
 			// runner's count-based rule would mark every result "lineage lost".
 			// The executor does know better: each of these descends from the
 			// item that made the call, and inherits the origin that item
-			// already carried.
+			// already carried. One whose origin was lost is stamped by Execute.
 			if origin := item.Paired; origin != nil && !origin.Lost {
 				inherited := *origin
 				produced.Paired = &inherited

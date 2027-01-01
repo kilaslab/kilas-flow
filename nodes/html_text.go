@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // This file writes HTML as text a person can read, in the layout n8n's HTML node
@@ -31,10 +33,29 @@ var htmlTextBreaks = map[string][2]int{
 }
 
 // htmlLayoutText is what is inside an element as text with its layout.
-func htmlLayoutText(element *html.Node) string {
-	block := htmlTextBlock{width: htmlTextWidth}
+//
+// The text can be many times as long as the page: every list inside a list puts
+// its indent before each line. So its length is counted while it is made.
+func htmlLayoutText(element *html.Node, memory *runmemory.Gatherer) (string, error) {
+	block := htmlTextBlock{width: htmlTextWidth, room: &htmlTextRoom{memory: memory}}
 	block.children(element)
-	return block.close()
+	text := block.close()
+	return text, block.room.err
+}
+
+// htmlTextRoom is the memory of one text, and why there is no more of it.
+type htmlTextRoom struct {
+	memory *runmemory.Gatherer
+	err    error
+}
+
+// take counts text that is about to be written, and is false where there is no
+// room for it.
+func (room *htmlTextRoom) take(length int) bool {
+	if room.err == nil {
+		room.err = room.memory.Add(int64(length))
+	}
+	return room.err == nil
 }
 
 // htmlTextBlock is a piece of the text with lines of its own: all of it, or an
@@ -53,10 +74,11 @@ type htmlTextBlock struct {
 	// inside is how many lists and quotes this one is in. capitals and asWritten
 	// count the headings and the preformatted elements around what comes next.
 	inside, capitals, asWritten int
+	room                        *htmlTextRoom
 }
 
 func (block *htmlTextBlock) children(element *html.Node) {
-	for child := element.FirstChild; child != nil; child = child.NextSibling {
+	for child := element.FirstChild; child != nil && block.room.err == nil; child = child.NextSibling {
 		block.node(child)
 	}
 }
@@ -64,6 +86,9 @@ func (block *htmlTextBlock) children(element *html.Node) {
 func (block *htmlTextBlock) node(current *html.Node) {
 	if current.Type == html.TextNode {
 		text := current.Data
+		if !block.room.take(len(text)) {
+			return
+		}
 		if block.capitals > 0 {
 			text = strings.ToUpper(text)
 		}
@@ -82,6 +107,9 @@ func (block *htmlTextBlock) node(current *html.Node) {
 		// Code, and not content.
 		return
 	case "br":
+		if !block.room.take(1) {
+			return
+		}
 		block.endWord()
 		block.begin()
 		block.text.WriteByte('\n')
@@ -129,7 +157,9 @@ func (block *htmlTextBlock) node(current *html.Node) {
 		block.children(current)
 		block.asWritten--
 	case "hr":
-		block.lines(strings.Repeat("-", block.width))
+		if block.room.take(block.width) {
+			block.lines(strings.Repeat("-", block.width))
+		}
 	case "blockquote":
 		block.nested(current, "> ", "> ")
 	case "ul", "ol":
@@ -156,7 +186,7 @@ func (block *htmlTextBlock) list(list *html.Node) {
 		}
 	}
 	width := max(len(strconv.Itoa(number)), len(strconv.Itoa(last)))
-	for entry := list.FirstChild; entry != nil; entry = entry.NextSibling {
+	for entry := list.FirstChild; entry != nil && block.room.err == nil; entry = entry.NextSibling {
 		if entry.Type != html.ElementNode || entry.Data != "li" {
 			block.node(entry)
 			continue
@@ -181,10 +211,13 @@ func (block *htmlTextBlock) nested(element *html.Node, first, rest string) {
 		return
 	}
 	inner := htmlTextBlock{
-		width: max(block.width-len(first), htmlTextNarrow), inside: block.inside + 1, capitals: block.capitals, asWritten: block.asWritten,
+		width: max(block.width-len(first), htmlTextNarrow), inside: block.inside + 1, capitals: block.capitals, asWritten: block.asWritten, room: block.room,
 	}
 	inner.children(element)
-	block.lines(first + strings.ReplaceAll(inner.close(), "\n", "\n"+rest))
+	text := inner.close()
+	if block.room.take(len(first) + len(text) + strings.Count(text, "\n")*len(rest)) {
+		block.lines(first + strings.ReplaceAll(text, "\n", "\n"+rest))
+	}
 }
 
 // inline writes text whose spaces and line breaks are all the same, and are one
@@ -208,7 +241,7 @@ func (block *htmlTextBlock) inline(text string) {
 
 // address writes where a link or a picture is, which no heading makes capital.
 func (block *htmlTextBlock) address(address string, spaced bool) {
-	if address == "" {
+	if address == "" || !block.room.take(len(address)) {
 		return
 	}
 	if spaced {

@@ -16,7 +16,7 @@ An expression is JavaScript that computes one value:
   objects and [regular expressions](#regular-expressions)
 - **Lists and objects**: `[...a, b]`, `{ ...a, name, [key]: 1 }`
 - **Access**: `.field`, `["key"]`, `[0]`, `?.field`, `?.[0]`, `?.()`
-- **Operators**: `+ - * / %`, `!`, `typeof`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and
+- **Operators**: `+ - * / % **`, `!`, `typeof`, `=== !== == != < <= > >=`, `&&`, `||`, `??`, `? :` and
   parentheses
 - **Calls**: `name(args)`, methods, and `...spread` between the arguments
 - **Functions**: `x => …`, `({ name }) => …`, `([first, ...rest]) => …` and `function (x) { … }`, for
@@ -111,6 +111,7 @@ them wait. When a server is nearly out of memory, it stops the runs whose expres
 | `$now`, `$today` | This moment, and the start of today. Both stay the same within one node. |
 | `$fromAI('name')` | What an AI agent fills in. It is an error outside an agent's tool. `$fromai` and `$fromAi` work too. |
 | `$tool.name`, `$tool.parameters` | The tool an agent wants to use. It is an error outside a [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs). |
+| `$response`, `$request`, `$pageCount` | The last answer, the last request and the number of pages so far. They are an error outside the settings of an HTTP Request for [more pages](/guides/lists-in-pages/#what-the-settings-can-read). |
 
 `$input.params` is undefined. `$parameter`, `$value` and `$credentials` work only in the requests of a
 [node pack](/reference/node-packs/). `$evaluateExpression()` always fails, because it runs data as code.
@@ -129,7 +130,7 @@ functions. `$ifEmpty` counts `null`, `undefined`, `''`, `[]` and `{}` as empty.
 ```
 
 A query has at most 10,000 bytes and 200 levels. A path that does not exist gives `null`, and a query
-that cannot be read is an error. The Code nodes do not have this function.
+that cannot be read is an error. The [JavaScript Code node](/guides/code-javascript/) has the same function.
 
 ### Earlier nodes
 
@@ -195,7 +196,8 @@ The editor marks an unclosed `{{`, text that is not a JavaScript expression, an 
 unknown node name. `kilasflow workflow validate` (`POST /workflows/validate`) reports expressions that
 do not parse, unknown functions, unknown node names, and names that never have a value, such as
 `{{ $foo.x }}`, `{{ foo }}` or `{{ $evaluateExpression('1') }}`. A name like that in a part only some items
-reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid.
+reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid. So is `{{ $json.a }}`
+saved as plain text, without the expression mark: it is never evaluated.
 
 Neither stops you from saving, activating or running. A mistake fails the node when a run reaches it:
 
@@ -290,7 +292,7 @@ That gives `Rp 15.000`. About 50 languages work. Any other one is an error.
 `toDecimalNumber`, `toDate`.
 
 `toInt()` and `toFloat()` read the number a text starts with, so `'12.7kg'.toInt()` is `12`. A text with no
-number in front is an error. `toWholeNumber` and `toDecimalNumber` are their other names. `toDate()` gives
+number in front is an error. `toInt()` rounds a number, so `(7.9).toInt()` is `8`. `toWholeNumber` and `toDecimalNumber` are their other names. `toDate()` gives
 [JavaScript's Date](#javascripts-date), and reads a day without a time as midnight in UTC.
 
 `toBoolean` reads the texts `false`, `no`, `0` and an empty one as `false`, and any other text as `true`.
@@ -344,13 +346,13 @@ These work on `$now`, `$today` and every other date:
 | `isBetween(a, b)` | Whether it is between two dates. They can be in either order, and neither counts as between. |
 | `isInLast(7, 'days')` | Whether it is in the last seven days. Without a unit the number is minutes. |
 | `equals(other)`, `hasSame(other, unit)` | Whether it is the same moment in the same zone, or the same day, month and so on |
-| `diffTo(other, unit)`, `diffToNow(unit)` | How long this date is after the other one, and how long ago it was. The unit is days if you leave it out. |
+| `diffTo(other, unit)`, `diffToNow(unit)` | How long this date is after the other one, or after now. A date before it gives a number below 0. The unit is days if you leave it out. |
 | `until(other)` | An [`Interval`](#lengths-of-time) |
 | `extract(part)` | A part as a number: `'year'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'yearDayNumber'` and so on |
 | `beginningOf(unit)`, `endOfMonth()` | The start of a unit, a week if you leave it out, and the end of the month |
 | `set({hour: 9, minute: 0})` | The same date with other parts |
 | `toLocal()` | The same moment in the workflow's zone |
-| `setLocale('id')` | The same date in a language, for names and `toLocaleString()` |
+| `setLocale('id')`, `toFormat(pattern, {locale: 'id'})` | The date in a language: `Senin, 3 Agustus 2026` for `cccc, d MMMM yyyy`. A Code node has English only. |
 | `toRelative()`, `toRelativeCalendar()` | `2 hours ago`, `yesterday`. Both take `{locale, unit, base}`. |
 | `toSQL()`, `toSQLDate()`, `toSQLTime()` | `2026-09-19 15:36:41.792 +07:00` and its two parts |
 | `toRFC2822()`, `toHTTP()` | The forms of mail and HTTP headers |
@@ -424,8 +426,11 @@ and `format` write it.
   `Thu, 05 Mar 2026 10:20:30 GMT`. Any other text is an error: read it with `DateTime.fromFormat`.
 - `toLocaleString` and its two siblings write the same languages as numbers do, such as `en-GB`, `id-ID` and `de-DE`.
 - In text, say how it is written. `{{ new Date() }}` on its own is `2026-03-05T10:20:30.000Z`.
-- Saved to a `DATE` column it is the day in UTC, so before 07:00 in Jakarta it is the day before. Write
+- Mapped to a `DATE` column of a PostgreSQL or MySQL step, it is the day in the workflow's time zone. Out of
+  another step, such as Edit Fields, it is text in UTC, and that is the day before until 07:00 in Jakarta. Write
   `{{ $now.toISODate() }}` there.
+- In an *Execute query* of MySQL or MariaDB, dates are sent in UTC. To compare with a `DATE` column, write
+  `{{ $today.toISODate() }}`. MariaDB refuses a text with an offset, such as `{{ $now.toISO() }}`.
 - `plus`, `minus`, `.year` and the rest belong to `$now` and `DateTime`: add `.toDateTime()` first.
 
 #### Format tokens
@@ -466,6 +471,7 @@ today's, so `HH:mm` is a time today.
 
 ## Missing values
 
-A path that does not exist gives `null` on its own and nothing inside text. A method on it fails with
+A path that does not exist gives `null` on its own and nothing inside text. So does a field that is
+`null`, except outside quotes in a text that is JSON. A method on it fails with
 `cannot read trim() of undefined`. [Missing values](/concepts/expressions/#missing-values) shows how to
 write around that.

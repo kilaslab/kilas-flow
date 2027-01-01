@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kilaslab/kilas-flow/internal/jsmath"
 )
 
 // This file is the back half of the evaluator: it gives the syntax tree
@@ -161,22 +163,27 @@ func (all *evaluation) value(body string) (any, error) {
 // there already: all of it together is one text the evaluation makes.
 //
 // An absent value substitutes as nothing rather than the word "undefined" — a
-// URL with a hole in it is easier to spot than one with "undefined" in it — and
-// everything else follows JavaScript: a list joins with commas, an object is
-// JSON rather than Go's `map[k:v]` syntax.
-func (all *evaluation) text(body string, written int) (string, error) {
+// URL with a hole in it is easier to spot than one with "undefined" in it. So does
+// null, which the caller is told of: see nullsIn. Everything else follows
+// JavaScript: a list joins with commas, an object is JSON rather than Go's
+// `map[k:v]` syntax.
+func (all *evaluation) text(body string, written int) (text string, null bool, err error) {
 	value, err := all.run(body, written)
-	if err != nil || IsUndefined(value) {
-		return "", err
+	if err == nil && all.ctx.Missing != nil {
+		if tree, parseErr := parsed.get(body); parseErr == nil {
+			all.engine.lacks(value, tree)
+		}
 	}
-	text, err := all.engine.text(value)
-	if err != nil {
-		return "", err
+	if err != nil || isNullish(value) {
+		return "", value == nil, err
+	}
+	if text, err = all.engine.text(value); err != nil {
+		return "", false, err
 	}
 	if share := server(); written+len(text) > share.expression {
-		return "", share.errMemory
+		return "", false, share.errMemory
 	}
-	return text, nil
+	return text, false, nil
 }
 
 // run starts the evaluator afresh. held is what counts as used before it does.
@@ -314,6 +321,7 @@ func (e *evaluator) template(expression templateNode) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		e.lacks(value, expression.exprs[index])
 		if text, err = e.text(value); err != nil {
 			return nil, err
 		}
@@ -446,6 +454,9 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 	if expression.optional && isNullish(receiver) {
 		return Undefined, nil
 	}
+	if expression.name == "length" && isItemDate(receiver) {
+		receiver = storedText(receiver)
+	}
 	switch typed := receiver.(type) {
 	case string:
 		if expression.name == "length" {
@@ -534,6 +545,9 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 		if err := e.scan(len(text), copyRate); err != nil {
 			return nil, err
 		}
+	}
+	if isItemDate(receiver) && partOfText(key) {
+		receiver = storedText(receiver)
 	}
 	switch typed := receiver.(type) {
 	case string:
@@ -786,6 +800,9 @@ func (e *evaluator) run(function builtinFunc, args []any) (any, error) {
 	if err := e.scanArguments(args); err != nil {
 		return nil, err
 	}
+	if err := needDates(args...); err != nil {
+		return nil, err
+	}
 	return function.call(e, args)
 }
 
@@ -925,6 +942,9 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := needDates(left, right); err != nil {
+		return nil, err
+	}
 	switch expression.op {
 	case "===", "!==":
 		// Two texts of different lengths are different without a look at them.
@@ -939,7 +959,7 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		}
 		equal := looselyEqual(left, right) || isStoredText(left, right)
 		return equal == (expression.op == "=="), nil
-	case "-", "*", "/", "%":
+	case "-", "*", "/", "%", "**":
 		if err := e.scanNumbers(left, right); err != nil {
 			return nil, err
 		}
@@ -1048,18 +1068,23 @@ func (e *evaluator) sum(expression binaryNode) (any, error) {
 			return nil, err
 		}
 		if len(pieces) == 0 {
+			if err := needDates(total, value); err != nil {
+				return nil, err
+			}
 			if isNumericOperand(total) && isNumericOperand(value) {
 				left, _ := toNumber(total)
 				right, _ := toNumber(value)
 				total = left + right
 				continue
 			}
+			e.lacks(total, first)
 			text, err := e.text(total)
 			if err != nil {
 				return nil, err
 			}
 			pieces = append(pieces, text)
 		}
+		e.lacks(value, rest[index])
 		text, err := e.text(value)
 		if err != nil {
 			return nil, err
@@ -1094,6 +1119,8 @@ func arithmetic(operator string, left, right any) float64 {
 		return leftNumber * rightNumber
 	case "/":
 		return leftNumber / rightNumber
+	case "**":
+		return jsmath.Pow(leftNumber, rightNumber)
 	default:
 		return math.Mod(leftNumber, rightNumber)
 	}

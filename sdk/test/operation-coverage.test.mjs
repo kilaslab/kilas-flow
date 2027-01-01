@@ -97,6 +97,8 @@ const OPERATION_COVERAGE = {
 	'get-endpoints-openapi': 'getEndpointsOpenAPI',
 	'get-endpoint-stats': 'getEndpointStats',
 	'list-endpoint-requests': 'listEndpointRequests',
+	'set-endpoint-host': 'setEndpointHost',
+	'delete-endpoint-host': 'deleteEndpointHost',
 	'list-endpoint-keys': 'listEndpointKeys',
 	'create-endpoint-key': 'createEndpointKey',
 	'delete-endpoint-key': 'deleteEndpointKey',
@@ -142,6 +144,8 @@ const OPERATION_COVERAGE = {
 	'clear-datastore-file': 'clearDatastoreFile',
 	'get-health': 'getHealth',
 	'get-ready': 'getReady',
+	'get-updates': 'getUpdates',
+	'check-updates': 'checkUpdates',
 	// The operator surface: tenants, their accounts, and keys minted for
 	// another tenant. The server refuses anything but an operator credential,
 	// but every operation is still reachable through a client method.

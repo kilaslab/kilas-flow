@@ -28,8 +28,8 @@ The editor shows a field when it applies, and a field is required only then.
 | Python<br />`pythonCode` | string<br />The original Python, kept exactly as it arrived. It is not run. |
 | Specify input schema<br />`specifyInputSchema` | boolean, default `false`<br />Ask the model for structured input. Its arguments are checked against the schema, and `query` is then the object it sent. |
 | Schema type<br />`schemaType` | options, default `fromJson`<br />One of `fromJson` or `manual`. |
-| JSON example<br />`jsonSchemaExample` | string, default below<br />One example of the input; the schema is inferred from it. |
-| Input schema<br />`inputSchema` | string, default below<br />The input as a JSON Schema object. |
+| JSON example<br />`jsonSchemaExample` | string, default below<br />One example of the input; the schema is inferred from it. An expression is read for each item. |
+| Input schema<br />`inputSchema` | string, default below<br />The input as a JSON Schema object. An expression is read for each item. |
 
 The default of `jsCode`:
 

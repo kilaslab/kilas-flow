@@ -57,6 +57,8 @@ test('creating and deleting a data table each confirm in a toast', async ({ page
 	await expect(dialog).toBeHidden();
 	await expect(toast(page, `Saved “${name}”`)).toBeVisible();
 
+	// The new table opened; the list is where it is deleted.
+	await page.goto(`${server.baseURL}/datastores`);
 	await page.getByRole('button', { name: `Actions for ${name}` }).click();
 	await page.getByRole('menuitem', { name: 'Delete data table' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete data table' }).click();

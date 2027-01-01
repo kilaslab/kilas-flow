@@ -27,7 +27,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Duplicate item<br />`duplicateItem` | boolean, default `false`<br />Emit each incoming item several times. Useful for testing; it multiplies everything downstream. |
 | Duplicate count<br />`duplicateCount` | number, default `1` |
 | Options<br />`options` | collection |
-| Support dot notation<br />`options.dotNotation` | boolean, default `true`<br />On, a field named `a.b` writes `{"a": {"b": …}}`. Off, it writes a field whose name contains a dot. |
+| Support dot notation<br />`options.dotNotation` | boolean, default `true`<br />On, a field named `a.b` writes `{"a": {"b": …}}`. `items[0].price` writes into a list. Off, it writes a field with that very name. |
 | Ignore type conversion errors<br />`options.ignoreConversionErrors` | boolean, default `false`<br />Keep a value that does not match its declared type instead of failing the node. |
 | Include binary file<br />`options.includeBinary` | boolean, default `true`<br />Carry the incoming item's attachments through. |
 | Strip binary file<br />`options.stripBinary` | boolean, default `false`<br />Drop the incoming item's attachments. |

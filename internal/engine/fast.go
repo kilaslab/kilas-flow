@@ -215,6 +215,7 @@ func (service *Service) EnableFast(options FastOptions) error {
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
 	service.fast.slots.maxOut = service.waitingRuns
+	service.fast.slots.longerLine(longestWaitFast, service.lifecycle.drainBegun())
 	return nil
 }
 
@@ -560,6 +561,9 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 
 // failureOf is the status and code a run that ended with err settles with.
 func failureOf(result Result, err error) (execution.Status, string) {
+	if overTime(err) {
+		return execution.StatusFailed, "execution.timeout"
+	}
 	if errors.Is(err, context.Canceled) {
 		return execution.StatusCancelled, "execution.cancelled"
 	}

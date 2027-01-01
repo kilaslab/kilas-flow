@@ -25,6 +25,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -864,6 +865,12 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		if strings.TrimSpace(textValue(n.Parameters["collection"], "")) == "" {
 			return fmt.Errorf("collection is required")
 		}
+		// Only a mode that retrieves reads Top K.
+		if mode == VectorModeGetMany || mode == VectorModeRetrieveAsTool {
+			if _, err := vectorStoreTopK(n.Parameters["topK"]); err != nil {
+				return err
+			}
+		}
 		if raw, present := n.Parameters["distance"]; present && raw != nil && strings.TrimSpace(textValue(raw, "")) != "" {
 			if err := checkVectorDistance(textValue(raw, "")); err != nil {
 				return err
@@ -876,6 +883,15 @@ func validateVectorStore(unavailable string) workflow.ConfigValidator {
 		}
 		return nil
 	}
+}
+
+// vectorStoreTopK is the store's Top K, held to the bound the Vector Store
+// Retriever and Tool have. An expression is checked once it has been read.
+func vectorStoreTopK(raw any) (int, error) {
+	if unwritten(raw) {
+		return DefaultVectorTopK, nil
+	}
+	return wholeInRange(raw, "topK", 1, MaxVectorTopK)
 }
 
 // EmbeddingsExecutor calls an OpenAI-compatible embeddings API through the
@@ -916,13 +932,31 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 		return nil, err
 	}
 	descriptor := embeddingsDescriptorItem(ir)
-	if strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["mode"], "")), EmbeddingsModeCluster) {
+	cluster := strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["mode"], "")), EmbeddingsModeCluster)
+	if holdsExpression(ir.Parameters) {
+		written, err := writtenSubNode(ctx, ir, embeddingsDescriptorKind, nil)
+		if err != nil || cluster {
+			return written, err
+		}
+		output, err := executor.embedEachSetting(ctx, ir, input, request)
+		return workflow.NodeOutput{output, written[0]}, err
+	}
+	if cluster {
 		return workflow.NodeOutput{[]workflow.Item{descriptor}}, nil
 	}
 	items := input["main"]
 	if len(items) == 0 {
 		return workflow.NodeOutput{[]workflow.Item{}, []workflow.Item{descriptor}}, nil
 	}
+	output, err := executor.embedItems(ctx, ir, items, request)
+	if err != nil {
+		return nil, err
+	}
+	return workflow.NodeOutput{output, []workflow.Item{descriptor}}, nil
+}
+
+// embedItems embeds the text of each item. Every parameter is a value.
+func (executor *EmbeddingsExecutor) embedItems(ctx context.Context, ir workflow.IRNode, items []workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	texts := make([]string, 0, len(items))
 	for index, item := range items {
 		text, _ := item.JSON["text"].(string)
@@ -965,7 +999,48 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 		json["model"] = model
 		output = append(output, workflow.Item{JSON: json})
 	}
-	return workflow.NodeOutput{output, []workflow.Item{descriptor}}, nil
+	return output, nil
+}
+
+// embedEachSetting embeds the items of a node whose settings are expressions:
+// neighbours that come to the same settings in one go, as without expressions.
+func (executor *EmbeddingsExecutor) embedEachSetting(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) ([]workflow.Item, error) {
+	items := input["main"]
+	output := make([]workflow.Item, 0, len(items))
+	embed := func(parameters map[string]any, items []workflow.Item) error {
+		if err := numericSettings(subNodeNumbers, parameters); err != nil {
+			return fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		alike := ir
+		alike.Parameters = parameters
+		embedded, err := executor.embedItems(ctx, alike, items, request)
+		output = append(output, embedded...)
+		return err
+	}
+	var settings map[string]any
+	start := 0
+	for index, item := range items {
+		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		if err == nil {
+			err = namesItsPlace(ir.Parameters, parameters, expressionContext(item, input, request, index))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if index > start && !reflect.DeepEqual(parameters, settings) {
+			if err := embed(settings, items[start:index]); err != nil {
+				return nil, err
+			}
+			start = index
+		}
+		settings = parameters
+	}
+	if len(items) > 0 {
+		if err := embed(settings, items[start:]); err != nil {
+			return nil, err
+		}
+	}
+	return output, nil
 }
 
 // embeddingsTimeout reads the node's own timeout in milliseconds. Refused
@@ -1280,7 +1355,7 @@ func (executor *VectorStoreExecutor) WithEmbedder(embedder *EmbeddingsExecutor) 
 
 // Execute implements engine.Executor.
 func (executor *VectorStoreExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	return withStoreParameters(ctx, ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
 		return executor.run(ctx, ir, input, request)
 	})
 }
@@ -1424,9 +1499,9 @@ func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workf
 	if len(query) == 0 {
 		return nil, fmt.Errorf("node %q: queryVector must be a JSON array of numbers, for example {{ $json.embedding }} from an Embeddings node", ir.Name)
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if _, present := ir.Parameters["topK"]; !present || ir.Parameters["topK"] == nil {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	filter, err := vectorObject(ir.Parameters["metadataFilter"])
 	if err != nil {
@@ -1457,11 +1532,14 @@ func (executor *VectorStoreExecutor) executeRetrieveAsTool(ir workflow.IRNode, c
 	if description == "" {
 		description = "Retrieve relevant documents from the " + collection + " vector store."
 	}
-	topK := int(numberValue(ir.Parameters["topK"]))
-	if topK <= 0 {
-		topK = DefaultVectorTopK
+	topK, err := vectorStoreTopK(ir.Parameters["topK"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	descriptor := executor.sourceFields(ir, collection, input)
+	descriptor, err := executor.sourceFields(ir, collection, input)
+	if err != nil {
+		return nil, err
+	}
 	if err := withStoreReranker(ir, input, descriptor); err != nil {
 		return nil, err
 	}

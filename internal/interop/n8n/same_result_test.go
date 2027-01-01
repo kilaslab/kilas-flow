@@ -70,7 +70,7 @@ func runImported(t *testing.T, imported workflow.Node, inputs ...string) ([][]ma
 	}
 	output, err := executor.Execute(context.Background(), workflow.IRNode{
 		ID: imported.ID, Name: imported.Name, Type: imported.Type, TypeVersion: imported.TypeVersion,
-		Parameters: imported.Parameters, Definition: definition,
+		Parameters: imported.Parameters, Settings: imported.Settings, Definition: definition,
 	}, given, engine.Request{})
 	if err != nil {
 		return nil, err
@@ -280,6 +280,35 @@ func TestAMergeKeepsTheItemsItsSettingsName(t *testing.T) {
 	}
 }
 
+// The matches come first, in the order of input 1, and then what has none. Each expected
+// output is what n8n 2.50 gave for the same items.
+func TestAMergeGivesItsItemsInN8nsOrder(t *testing.T) {
+	t.Parallel()
+	left, right := `[{"id":3,"a":0},{"id":1,"a":1},{"id":9,"a":2},{"id":2,"a":3},{"id":1,"a":4}]`, `[{"user":2,"b":0},{"user":1,"b":1},{"user":8,"b":2},{"user":3,"b":3},{"user":1,"b":4}]`
+	const first = `{"a":0,"b":3,"id":3,"user":3},{"a":1,"b":1,"id":1,"user":1},{"a":3,"b":0,"id":2,"user":2},{"a":4,"b":1,"id":1,"user":1}`
+	const all = `{"a":0,"b":3,"id":3,"user":3},{"a":1,"b":1,"id":1,"user":1},{"a":1,"b":4,"id":1,"user":1},{"a":3,"b":0,"id":2,"user":2},{"a":4,"b":1,"id":1,"user":1},{"a":4,"b":4,"id":1,"user":1}`
+	for _, test := range []struct{ mode, matches, want string }{
+		{"keepMatches", "all", all},
+		{"keepMatches", "first", first},
+		{"keepEverything", "all", all + `,{"a":2,"id":9},{"b":2,"user":8}`},
+		{"keepEverything", "first", first + `,{"a":2,"id":9},{"b":2,"user":8},{"b":4,"user":1}`},
+		{"enrichInput1", "all", all + `,{"a":2,"id":9}`},
+		{"enrichInput1", "first", first + `,{"a":2,"id":9}`},
+		{"enrichInput2", "all", all + `,{"b":2,"user":8}`},
+		{"enrichInput2", "first", first + `,{"b":2,"user":8},{"b":4,"user":1}`},
+		{"keepNonMatches", "all", `{"_source":"input1","a":2,"id":9},{"_source":"input2","b":2,"user":8}`},
+	} {
+		own := sameResult{"n8n-nodes-base.merge", 3.2, `{"mode":"combine","combineBy":"combineByFields","advanced":true,"mergeByFields":{"values":[{"field1":"id","field2":"user"}]},"joinMode":"` + test.mode +
+			`","options":{"multipleMatches":"` + test.matches + `"}}`, []string{left, right}, []string{"[" + test.want + "]"}}.run(t)
+		if len(own.Unsupported) > 0 {
+			t.Errorf("%s, %s: issues = %+v, want none", test.mode, test.matches, own.Unsupported)
+		}
+	}
+	// Version 1 joins by key in place, and its objects are not merged.
+	sameResult{"n8n-nodes-base.merge", 1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id"}`,
+		[]string{`[{"id":1,"o":{"p":1,"q":1}},{"id":2}]`, `[{"id":1,"o":{"p":2}}]`}, []string{`[{"id":1,"o":{"p":2}},{"id":2}]`}}.run(t)
+}
+
 // n8n's Merge reads the pairs of fields only when it is told to, and the
 // branch under a name of its own.
 func TestAnExportedMergeIsOneN8nRuns(t *testing.T) {
@@ -290,13 +319,16 @@ func TestAnExportedMergeIsOneN8nRuns(t *testing.T) {
 				"mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "id"}, map[string]any{"field1": "k", "field2": "k"}}}}},
 		"by position": {map[string]any{"mode": "combineByPosition", "includeUnpaired": true},
 			map[string]any{"mode": "combine", "combineBy": "combineByPosition", "options": map[string]any{"includeUnpaired": true}}},
-		"by other rules": {map[string]any{"mode": "combineByFields", "fieldsToMatch": "id", "secondFieldsToMatch": "nr", "fuzzyCompare": true, "multipleMatches": "first",
-			"clash": "first", "skipEmpty": true},
+		"by other rules": {map[string]any{"mode": "combineByFields", "fieldsToMatch": "id", "fieldsInInput2": "nr", "fuzzyCompare": true, "multipleMatches": "first",
+			"clash": "first", "skipEmpty": true, "mergeNested": false},
 			map[string]any{"mode": "combine", "combineBy": "combineByFields", "advanced": true, "mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "nr"}}},
 				"options": map[string]any{"fuzzyCompare": true, "multipleMatches": "first",
 					"clashHandling": map[string]any{"values": map[string]any{"resolveClash": "preferInput1", "overrideEmpty": true, "mergeMode": "shallowMerge"}}}}},
 		"a branch": {map[string]any{"mode": "chooseBranch", "chooseBranch": 2.0},
 			map[string]any{"mode": "chooseBranch", "useDataOfInput": 2.0, "options": map[string]any{}}},
+		"the first match of fields with two names": {map[string]any{"mode": "combineByFields", "fieldsToMatch": "id,k", "fieldsInInput2": "user_id,k", "multipleMatches": "first"},
+			map[string]any{"mode": "combine", "combineBy": "combineByFields", "advanced": true, "options": map[string]any{"multipleMatches": "first"},
+				"mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "user_id"}, map[string]any{"field1": "k", "field2": "k"}}}}},
 	} {
 		document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, Nodes: []workflow.Node{
 			{ID: "m", Name: "Merge", Type: "kilasflow.merge", TypeVersion: workflow.V(1), Parameters: test.parameters}}}
@@ -324,6 +356,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 	for name, test := range map[string]sameResult{
 		"if":     {"n8n-nodes-base.if", 2.2, `{"conditions":` + filter("lt") + `,"options":{}}`, []string{items}, []string{low, rest}},
 		"filter": {"n8n-nodes-base.filter", 2.2, `{"conditions":` + filter("lte") + `,"options":{}}`, []string{items}, []string{low}},
+		// A Filter with no condition passes every item.
+		"filter with an empty list": {"n8n-nodes-base.filter", 2.2, `{"conditions":{"combinator":"and","conditions":[]},"options":{}}`, []string{items}, []string{items}},
+		"filter never set":          {"n8n-nodes-base.filter", 2.2, `{}`, []string{items}, []string{items}},
 		"switch": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[{"conditions":` + filter("lt") + `},{"conditions":` + filter("gte") + `}]},"options":{}}`,
 			[]string{items}, []string{low, `[{"id":4,"stock":9}]`}},
 		"if version 1": {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.stock }}","operation":"smaller","value2":5}]}}`,
@@ -333,7 +368,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			test.run(t)
+			// Running the node is not enough: a required parameter left out
+			// fails the compiler before the node is ever reached.
+			compileImported(t, test.run(t).Document, registry(t))
 		})
 	}
 }
@@ -457,8 +494,8 @@ func TestImportNamesWhatComesOutInAnotherShape(t *testing.T) {
 		"http text in a named field": {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"text","outputPropertyName":"raw"}}}}`, "options.response.outputPropertyName"},
 		"http text":                  {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"text"}}}}`, ""},
 		"http text, full response":   {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"text","outputPropertyName":"raw","fullResponse":true}}}}`, ""},
-		"http file":                  {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"file"}}}}`, "options.response.responseFormat"},
-		"http file, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"file","options":{}}`, "responseFormat"},
+		"http file":                  {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"file"}}}}`, ""},
+		"http file, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"file","options":{}}`, ""},
 		"http text, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"string","dataPropertyName":"q","options":{}}`, "dataPropertyName"},
 		"time between":               {"n8n-nodes-base.dateTime", 2, `{"operation":"getTimeBetweenDates","startDate":"2026-01-01","endDate":"2026-01-02","options":{}}`, ""},
 	} {

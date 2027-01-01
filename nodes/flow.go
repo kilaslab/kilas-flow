@@ -61,12 +61,11 @@ func switchNode() node.Definition {
 				Key: "rules", Label: "Routing rules", Kind: node.PropertyFixedCollection, Required: true,
 				Description: "Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to all matching outputs on.",
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				Initial:     map[string]any{"values": []any{map[string]any{"conditions": oneBlankCondition()}}},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Rule", Fields: []node.PropertyDefinition{
 					{
 						Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions,
-						Default: map[string]any{"combinator": "and", "conditions": []any{map[string]any{
-							"leftValue": "", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "",
-						}}},
+						Default: oneBlankCondition(),
 					},
 					{
 						Key: "outputKey", Label: "Output name", Kind: node.PropertyString,
@@ -93,11 +92,19 @@ func switchNode() node.Definition {
 				Description: "Send an item to every rule it matches rather than only the first.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     SwitchExecutorID,
 		Validate:       validateSwitchConfiguration,
 		PortsFor:       switchPorts,
 	}
+}
+
+// oneBlankCondition is what a new IF, Filter or Switch rule starts with: a row
+// to fill in, rather than an empty list with a button to press first.
+func oneBlankCondition() map[string]any {
+	return map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+		"leftValue": "", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "",
+	}}}
 }
 
 // switchRule is one branch.
@@ -182,8 +189,44 @@ func validateSwitchConfiguration(n workflow.Node) error {
 	if err != nil {
 		return err
 	}
+	if err := validateSwitchSettings(n.Parameters); err != nil {
+		return err
+	}
 	_, err = switchFallback(n.Parameters, len(rules))
 	return err
+}
+
+// validateSwitchSettings refuses a setting the Switch would not run as written.
+// A fallback of 1 or "bogus", a "true" in quotes, n8n's own options object and
+// n8n's expression mode all saved, and the run then dropped every item that
+// matched no rule while it succeeded. The editor offers none of them; a
+// document written by hand, by the API or by an agent can hold any.
+func validateSwitchSettings(parameters map[string]any) error {
+	switch fallback := parameters["fallbackOutput"].(type) {
+	case nil:
+	case string:
+		if fallback != "none" && fallback != "extra" && fallback != "rule" {
+			return fmt.Errorf("fallbackOutput is %q; use none, extra or rule (with fallbackRule for the rule's number)", fallback)
+		}
+	default:
+		return fmt.Errorf("fallbackOutput is %v; use none, extra or rule (with fallbackRule for the rule's number)", fallback)
+	}
+	switch all := parameters["allMatchingOutputs"].(type) {
+	case nil, bool:
+	default:
+		return fmt.Errorf("allMatchingOutputs is %v; turn it on or off (true or false, not text)", all)
+	}
+	if options, isMap := parameters["options"].(map[string]any); isMap {
+		for _, key := range []string{"fallbackOutput", "allMatchingOutputs", "ignoreCase", "renameFallbackOutput"} {
+			if _, present := options[key]; present {
+				return fmt.Errorf("options.%s is how n8n writes it, and this Switch does not read it there; set %s on the node itself, or import the workflow from n8n", key, key)
+			}
+		}
+	}
+	if mode, present := parameters["mode"]; present && mode != nil && textOf(mode) != "rules" {
+		return fmt.Errorf("mode is %q; this Switch routes by its rules only (n8n's expression mode does not run here)", textOf(mode))
+	}
+	return nil
 }
 
 // switchFallback is the output that items go to which matched none of the
@@ -233,7 +276,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 
 		matched := false
 		for ruleIndex, rule := range rules {
-			passed, err := filterPasses(ctx, rule.filter, &scope)
+			passed, err := filterPasses(ctx, rule.filter, &scope, ir.Settings)
 			if err != nil {
 				return nil, fmt.Errorf("node %q rule %d: %w", ir.Name, ruleIndex, err)
 			}
@@ -281,21 +324,23 @@ func routedItem(ir workflow.IRNode, item workflow.Item, index int) workflow.Item
 // filterNode keeps the items its conditions match.
 func filterNode() node.Definition {
 	return node.Definition{
-		Type:        FilterNodeType,
-		Version:     workflow.V(1),
-		DisplayName: "Filter",
-		Description: "Passes on only the items whose conditions match.",
-		Category:    "Flow",
-		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:filter"},
-		IconColor:   "#8b5cf6",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
+		Type:             FilterNodeType,
+		Version:          workflow.V(1),
+		DisplayName:      "Filter",
+		Description:      "Passes on only the items whose conditions match.",
+		Category:         "Flow",
+		Group:            []node.NodeGroup{node.GroupTransform},
+		Icon:             &node.NodeIcon{Light: "builtin:filter"},
+		IconColor:        "#8b5cf6",
+		Inputs:           mainInput(),
+		Outputs:          mainOutput(),
+		FailedItemOutput: workflow.FailedItemDropped,
 		Parameters: []node.PropertyDefinition{{
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Only items matching these conditions are passed on.",
+			Initial:     oneBlankCondition(),
 		}},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     FilterExecutorID,
 		Validate:       validateFilterConfiguration,
 	}
@@ -321,7 +366,7 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		passed, err := filterPasses(ctx, filter, &scope)
+		passed, err := filterPasses(ctx, filter, &scope, ir.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -494,7 +539,11 @@ const (
 	MergeChooseBranch = "chooseBranch"
 	MergeCombineAll   = "combineAll"
 	MergeByFields     = "combineByFields"
-	MergeByPosition   = "combineByPosition"
+	// The values of the Merge node's "Multiple matches".
+	MergeAllMatches = "all"
+	MergeFirstMatch = "first"
+	MergeLastMatch  = "last"
+	MergeByPosition = "combineByPosition"
 )
 
 func validateMergeMode(n workflow.Node) error {
@@ -522,8 +571,10 @@ func validateMergeMode(n workflow.Node) error {
 		}
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields {
-		if err := refuseMarker("Fields to match", n.Parameters["fieldsToMatch"]); err != nil {
-			return err
+		for _, field := range []struct{ label, key string }{{"Fields to match", "fieldsToMatch"}, {"Fields in Input 2", "fieldsInInput2"}} {
+			if err := refuseMarker(field.label, n.Parameters[field.key]); err != nil {
+				return err
+			}
 		}
 	}
 	if textOf(n.Parameters["mode"]) == MergeByFields && strings.TrimSpace(textOf(n.Parameters["fieldsToMatch"])) == "" {

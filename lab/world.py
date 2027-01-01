@@ -189,6 +189,13 @@ def graph(r):
     return dict(id='g1', value=[dict(id='g1', name='Satu', subject='Halo')])
 def generic(r):
     p = r['path'].lower(); a = r['h'].get('accept', '')
+    if p.startswith('/paged/'):   # three pages of two: /paged/list, /paged/obj, /paged/next, /paged/404, /paged/more
+        k = p.split('/')[2]; at = int(r['q'].get('page') or (r['body'] or {}).get('page') or 1); rows = [dict(id=at * 10 + i, page=at) for i in (1, 2)] if at < 4 else []
+        if k == 'list': return 200, json.dumps(rows).encode(), {'content-type': 'application/json'}
+        if k == '404' and at > 3: return 404, dict(error='no more'), {}
+        if k == '500' and at > 2: return 500, dict(error='broken'), {}
+        if k == 'next': return dict(rows=rows, next='https://example.com/paged/next?page=%d' % (at + 1) if at < 3 else None)
+        return dict(rows=rows, page=at, has_more=at < 3)
     if re.search(r'\.(png|jpe?g|gif|webp|ico)$', p): return 200, PNG, {'content-type': 'image/png'}
     if p.endswith('.pdf'): return 200, PDF, {'content-type': 'application/pdf'}
     if p.endswith('.csv'): return 200, b'id,name\n1,Budi\n2,Ani\n', {'content-type': 'text/csv'}

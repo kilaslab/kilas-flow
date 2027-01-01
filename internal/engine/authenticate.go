@@ -259,6 +259,49 @@ type inputView struct {
 	another func(int) expression.Context
 }
 
+// wholeInput is all the items of a node that is handed one of them at a time, and
+// its view, which its expressions share.
+type wholeInput struct {
+	input workflow.NodeInput
+	view  *inputView
+	// handed is the one item that this call got.
+	handed *workflow.Item
+}
+
+// without is the same for the call that gets one of the items alone.
+func (whole *wholeInput) without(input workflow.NodeInput) *wholeInput {
+	return &wholeInput{input: whole.input, view: whole.view, handed: &input[mainPortName][0]}
+}
+
+// of reports whether input is what the call got. A node can also make an input of
+// its own, as an agent does for a tool.
+func (whole *wholeInput) of(input workflow.NodeInput) bool {
+	items := input[mainPortName]
+	return len(items) == 1 && &items[0] == whole.handed
+}
+
+// ItemPlace is where the item at index stands among the node's items, or, in a tool,
+// among those of its agent.
+func (request Request) ItemPlace(index int) int {
+	if request.whole != nil {
+		index += request.ItemOffset
+	}
+	return request.ToolItemIndex + index
+}
+
+// StepItem is the item at a place that ItemPlace gives, when the call was handed
+// only some of the node's items, or of its agent's.
+func (request Request) StepItem(place int) (workflow.Item, bool) {
+	items := request.ToolItems
+	if request.whole != nil {
+		items = request.whole.input[mainPortName]
+	}
+	if place < 0 || place >= len(items) {
+		return workflow.Item{}, false
+	}
+	return items[place], true
+}
+
 func (view *inputView) contextOfAnother() func(int) expression.Context {
 	if view == nil {
 		return nil
@@ -341,12 +384,14 @@ func (request Request) anotherItem(input workflow.NodeInput) func(int) expressio
 		if index < 0 || index >= len(items) {
 			return expression.Context{}
 		}
-		return request.ExpressionContext(items[index], input, index)
+		whole := request
+		whole.whole = nil
+		return whole.ExpressionContext(items[index], input, index)
 	}
 }
 
-// previousNode is `$prevNode` for one of the node's items.
-func (request Request) previousNode(item workflow.Item) *expression.PreviousNode {
+// PreviousNode is `$prevNode` for one of the node's items.
+func (request Request) PreviousNode(item workflow.Item) *expression.PreviousNode {
 	if request.lineage == nil {
 		return request.previous
 	}
@@ -360,17 +405,21 @@ func (request Request) previousNode(item workflow.Item) *expression.PreviousNode
 // all see exactly the same data. The routing interpreter adds its own three
 // roots on top of this; it does not build a different context.
 func (request Request) ExpressionContext(item workflow.Item, input workflow.NodeInput, index int) expression.Context {
-	ports, files := request.inputs.of(input)
-	another := request.inputs.contextOfAnother()
+	place, view := request.ItemPlace(index), request.inputs
+	if whole := request.whole; whole != nil && whole.of(input) {
+		input, view = whole.input, whole.view
+	}
+	ports, files := view.of(input)
+	another := view.contextOfAnother()
 	if another == nil {
-		another = request.inputs.keepAnother(request.anotherItem(input))
+		another = view.keepAnother(request.anotherItem(input))
 	}
 	return expression.Context{
 		JSON:       item.JSON,
 		Binary:     item.FileMetadata(),
 		Input:      ports,
 		InputFiles: files,
-		Lists:      request.inputs.shared(),
+		Lists:      view.shared(),
 		Results:    request.results,
 		Done:       request.done,
 		Nodes:      request.NodeOutputs,
@@ -378,9 +427,9 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// the one place every executor's expression context is built: an
 		// executor that forgot it would read `$('X').item` and the legacy
 		// `$node["X"].json` from the wrong item, silently.
-		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, index),
+		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, place),
 		NodeBranches: request.NodeBranches,
-		Previous:     request.previousNode(item),
+		Previous:     request.PreviousNode(item),
 		At:           another,
 		Workflow:     request.Workflow,
 		Env:          request.Env,
@@ -398,7 +447,7 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 			ApprovalURL:   request.Execution.ApprovalURL,
 			ResumeFormURL: request.Execution.ResumeFormURL,
 		},
-		ItemIndex: index,
+		ItemIndex: place,
 		RunIndex:  request.RunIndex,
 		// The clock reads the workflow's own settings.timezone, which the
 		// importer preserves. Without it `$today` was midnight UTC, which is

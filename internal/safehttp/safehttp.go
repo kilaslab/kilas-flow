@@ -207,7 +207,13 @@ func (policy Policy) CheckEndpointAddress(host, port string, ip net.IP) error {
 	if policy.allowsPrivateEndpoint(host, port) {
 		return nil
 	}
-	return policy.CheckAddress(ip)
+	if err := policy.CheckAddress(ip); err != nil {
+		// The way out is named with the refusal: whoever meets it is often
+		// calling a service they run beside KilasFlow, and nothing else tells
+		// them which setting lets it through.
+		return fmt.Errorf("%w: this server keeps workflows away from its own machine and network; whoever runs it can allow this one by adding %q to outbound.allowed_private_endpoints", err, net.JoinHostPort(host, port))
+	}
+	return nil
 }
 
 // allowsPrivateEndpoint reports whether this exact host and port were named.
@@ -545,6 +551,17 @@ func (scope CredentialScope) allowsHop(next *url.URL, via []*http.Request) bool 
 		return false
 	}
 	return true
+}
+
+// AllowsNext reports whether the credential may go along to next, an address that
+// an answer from first named and the caller asks itself, as allowsHop does where
+// the client follows a redirect. The credential's own domains are for whoever
+// puts it on the request to check, and not checked again here.
+func (scope CredentialScope) AllowsNext(first, next *url.URL) bool {
+	if scope.Unbounded && !sameHostname(first, next) {
+		return false
+	}
+	return !strings.EqualFold(first.Scheme, "https") || strings.EqualFold(next.Scheme, "https")
 }
 
 // sameHostname compares two URLs' hostnames the way the domain rule does:

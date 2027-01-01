@@ -2,9 +2,11 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -100,7 +102,8 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text", VisibleWhen: readsText,
-				Description: "JSON field holding the document text. Also accepts pageContent and content.",
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
+				Description: "The name of the field that holds the document text, not an expression. Also accepts pageContent and content.",
 			},
 			{
 				Key: "metadata", Label: "Metadata", Kind: node.PropertyFixedCollection,
@@ -113,13 +116,27 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "metadataField", Label: "Metadata field", Kind: node.PropertyString, Default: "metadata",
-				Description: "JSON object copied onto every produced document as metadata.",
+				Description: "The name of a field that holds an object, not an expression. The object is stored beside every document.",
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     DocumentLoaderExecutorID,
+		ValidateNew:    validateDocumentLoaderNames,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Document Loaders"}}},
 	}
+}
+
+// validateDocumentLoaderNames refuses an expression where the loader takes the name
+// of a field: an item has none that is called as the expression reads.
+func validateDocumentLoaderNames(n workflow.Node) error {
+	readsText := textValue(n.Parameters[LoaderSourceKey], loaderReadsText) == loaderReadsText && blankTemplate(n.Parameters["text"])
+	if readsText && refuseExpression("Text field", n.Parameters["textField"]) != nil {
+		return fmt.Errorf("%q takes the name of a field, not an expression: switch it to Fixed and write the name, such as body, or put the expression in %q", "Text field", "Text")
+	}
+	if refuseExpression("Metadata field", n.Parameters["metadataField"]) != nil {
+		return fmt.Errorf("%q takes the name of a field, not an expression: switch it to Fixed and write the name, such as details, or put the expression in a value under %q", "Metadata field", "Metadata")
+	}
+	return nil
 }
 
 func textSplitterNode() node.Definition {
@@ -146,24 +163,9 @@ func textSplitterNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     TextSplitterExecutorID,
-		Validate:       validateTextSplitter,
+		Validate:       validateSplitterSizes,
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Text Splitters"}}},
 	}
-}
-
-func validateTextSplitter(n workflow.Node) error {
-	size := int(numberValue(n.Parameters["chunkSize"]))
-	if _, present := n.Parameters["chunkSize"]; present && n.Parameters["chunkSize"] != nil && size <= 0 {
-		return fmt.Errorf("chunkSize must be a positive number")
-	}
-	overlap := int(numberValue(n.Parameters["chunkOverlap"]))
-	if overlap < 0 {
-		return fmt.Errorf("chunkOverlap cannot be negative")
-	}
-	if size > 0 && overlap >= size {
-		return fmt.Errorf("chunkOverlap must be smaller than chunkSize")
-	}
-	return nil
 }
 
 func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -179,7 +181,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		textField = "text"
 	}
 	metadataField := strings.TrimSpace(textValue(ir.Parameters["metadataField"], "metadata"))
-	splitter := splitterConfigOf(input["splitter"])
+	splitter, splitterReadsItem := splitterConfigOf(input["splitter"]), portsReadItem(input)
 	documents := make([]workflow.Item, 0, len(items))
 	// Only these two are evaluated: an imported node also keeps n8n options
 	// that nothing here reads, and one of those must not fail the run.
@@ -202,7 +204,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		if len(perItem) > 0 {
 			var err error
 			if resolved, err = expression.Resolve(perItem, expressionContext(item, input, request, index)); err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		}
 		var text string
@@ -210,38 +212,43 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		if readsFiles {
 			var err error
 			if texts, err = loaderFileTexts(ctx, &files, request, item, resolved); err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		} else if writtenText {
 			var err error
 			if text, err = loaderText(resolved["text"]); err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			if text == "" {
-				return nil, fmt.Errorf("node %q: item %d carries no text: Text is empty for it", ir.Name, index+1)
+				return nil, fmt.Errorf("node %q: item %d carries no text: Text is empty for it", ir.Name, request.ItemOffset+index+1)
 			}
 		} else if text = documentText(item.JSON, textField); strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("node %q: item %d carries no text in %q, pageContent, content or data", ir.Name, index+1, textField)
+			return nil, fmt.Errorf("node %q: item %d carries no text in %q, pageContent, content or data", ir.Name, request.ItemOffset+index+1, textField)
 		}
 		metadata, err := vectorObject(item.JSON[metadataField])
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d carries metadata that is not a JSON object", ir.Name, index+1)
+			return nil, fmt.Errorf("node %q: item %d carries metadata that is not a JSON object", ir.Name, request.ItemOffset+index+1)
 		}
 		if metadata == nil {
 			metadata = map[string]any{}
 		}
 		if metadata, err = withLoaderMetadata(metadata, resolved["metadata"]); err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		copyDocumentIdentity(metadata, item.JSON)
 		if !readsFiles {
 			texts = []string{text}
 		}
+		if splitterReadsItem {
+			if splitter, err = splitterFor(ctx, input["splitter"], request, expressionContext(item, input, request, index)); err != nil {
+				return nil, err
+			}
+		}
 		for _, text := range texts {
 			for _, chunk := range splitter.split(text) {
 				meta, cloneErr := cloneItemJSON(metadata)
 				if cloneErr != nil {
-					return nil, fmt.Errorf("node %q: item %d metadata is not JSON-serialisable: %w", ir.Name, index+1, cloneErr)
+					return nil, fmt.Errorf("node %q: item %d metadata is not JSON-serialisable: %w", ir.Name, request.ItemOffset+index+1, cloneErr)
 				}
 				documents = append(documents, workflow.Item{JSON: map[string]any{
 					"pageContent": chunk,
@@ -436,7 +443,7 @@ func documentText(fields map[string]any, preferred string) string {
 		if key == "" {
 			continue
 		}
-		if text := strings.TrimSpace(textValue(fields[key], "")); text != "" {
+		if text := strings.TrimSpace(textValue(itemPath(fields, key), "")); text != "" {
 			return text
 		}
 	}
@@ -445,6 +452,7 @@ func documentText(fields map[string]any, preferred string) string {
 
 func documentsFromItems(items []workflow.Item) []vectorDocumentDraft {
 	drafts := make([]vectorDocumentDraft, 0, len(items))
+	chunks := map[string]int{}
 	for _, item := range items {
 		content := documentText(item.JSON, "pageContent")
 		if strings.TrimSpace(content) == "" {
@@ -453,18 +461,50 @@ func documentsFromItems(items []workflow.Item) []vectorDocumentDraft {
 		metadata, _ := vectorObject(item.JSON["metadata"])
 		id, _ := item.JSON["id"].(string)
 		embedding, _ := vectorNumbers(item.JSON["embedding"])
+		documentID := documentIDText(item.JSON["id"])
+		if documentID == "" {
+			// A data loader keeps a document's id in its metadata, and splits
+			// one document into several chunks that all carry it. Each chunk
+			// after the first is numbered, so none overwrites another.
+			documentID = documentIDText(metadata["id"])
+			if documentID == "" {
+				documentID = documentIDText(metadata["fileId"])
+			}
+			if documentID != "" {
+				chunk := chunks[documentID]
+				chunks[documentID] = chunk + 1
+				if chunk > 0 {
+					documentID += "#" + strconv.Itoa(chunk)
+				}
+			}
+		}
 		drafts = append(drafts, vectorDocumentDraft{
-			ID: strings.TrimSpace(id), Content: content, Metadata: metadata, Embedding: embedding,
+			ID: strings.TrimSpace(id), DocumentID: documentID, Content: content, Metadata: metadata, Embedding: embedding,
 		})
 	}
 	return drafts
 }
 
+// documentIDText is an id as text, whether it was written as text or as a
+// number, and "" for anything else.
+func documentIDText(value any) string {
+	switch value.(type) {
+	case string, float64, int, int64, json.Number:
+		return strings.TrimSpace(textValue(value, ""))
+	}
+	return ""
+}
+
 type vectorDocumentDraft struct {
-	ID        string
-	Content   string
-	Metadata  map[string]any
-	Embedding []float64
+	// ID is the item's own text id, which every store writes under.
+	ID string
+	// DocumentID is the same for the same chunk of the same document on every
+	// run. It is for a store that replaces what it already holds under an id;
+	// one that only inserts would refuse the second run.
+	DocumentID string
+	Content    string
+	Metadata   map[string]any
+	Embedding  []float64
 }
 
 func embeddingsDescriptorOf(items []workflow.Item) map[string]any {

@@ -98,6 +98,11 @@ func TestALegacyCronNodeMapsOntoSchedule(t *testing.T) {
 			want:       map[string]any{"field": "hours", "hoursInterval": float64(2)},
 		},
 		{
+			name:       "every five hours begins again at midnight",
+			parameters: `{"triggerTimes":{"item":[{"mode":"everyX","unit":"hours","value":5}]}}`,
+			want:       map[string]any{"field": "cronExpression", "expression": "0 */5 * * *"},
+		},
+		{
 			name:       "every minute",
 			parameters: `{"triggerTimes":{"item":[{"mode":"everyMinute"}]}}`,
 			want:       map[string]any{"field": "minutes", "minutesInterval": float64(1)},
@@ -544,12 +549,12 @@ func TestMergeClashOptionsComeAcross(t *testing.T) {
 	t.Parallel()
 	for options, want := range map[string]map[string]any{
 		`{}`: {},
-		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:                              {"clash": "last", "mergeNested": true},
-		`{"clashHandling":{"values":{"resolveClash":"preferInput2","mergeMode":"shallowMerge"}}}`: {"clash": "last"},
-		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:                                  {"mergeNested": true},
+		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:                              {"clash": "last"},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput2","mergeMode":"shallowMerge"}}}`: {"clash": "last", "mergeNested": false},
+		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:                                  {},
 		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:                               {"clash": "suffix"},
-		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`:                            {"clash": "first", "mergeNested": true},
-		`{"clashHandling":{"values":{"overrideEmpty":true,"mergeMode":"shallowMerge"}}}`:          {"skipEmpty": true},
+		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`:                            {"clash": "first"},
+		`{"clashHandling":{"values":{"overrideEmpty":true,"mergeMode":"shallowMerge"}}}`:          {"skipEmpty": true, "mergeNested": false},
 		`{"multipleMatches":"all","fuzzyCompare":false}`:                                          {},
 		`{"multipleMatches":"first","fuzzyCompare":true}`:                                         {"multipleMatches": "first", "fuzzyCompare": true},
 		`{"clashHandling":{"values":{"resolveClash":"preferInput7","mergeMode":"shallowMerge"}}}`: nil,

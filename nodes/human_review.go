@@ -233,14 +233,22 @@ func executeHumanReview(ctx context.Context, ir workflow.IRNode, input workflow.
 		return nil, fmt.Errorf("node %q: connect at least one tool that needs a person's yes", ir.Name)
 	}
 	only := splitNames(textValue(ir.Parameters["onlyTools"], ""))
+	// The tools of an MCP server that is named for each item are known only then.
+	later := slices.ContainsFunc(descriptors, toolsComeLater)
+	var expected []any
 	for _, name := range only {
-		if !slices.ContainsFunc(descriptors, func(descriptor map[string]any) bool { return textValue(descriptor["name"], "") == name }) {
-			names := make([]string, len(descriptors))
-			for index, descriptor := range descriptors {
-				names[index] = textValue(descriptor["name"], "")
-			}
-			return nil, fmt.Errorf("node %q: no connected tool is called %q, so nobody would be asked about it; the tools are %s", ir.Name, name, strings.Join(names, ", "))
+		if slices.ContainsFunc(descriptors, func(descriptor map[string]any) bool { return textValue(descriptor["name"], "") == name }) {
+			continue
 		}
+		if later {
+			expected = append(expected, name)
+			continue
+		}
+		names := make([]string, len(descriptors))
+		for index, descriptor := range descriptors {
+			names[index] = textValue(descriptor["name"], "")
+		}
+		return nil, unknownReviewedTool(ir.Name, name, names)
 	}
 	parameters := make(map[string]any, len(ir.Parameters))
 	for key, value := range ir.Parameters {
@@ -252,6 +260,17 @@ func executeHumanReview(ctx context.Context, ir workflow.IRNode, input workflow.
 	}
 	items := make([]workflow.Item, 0, len(descriptors))
 	for _, descriptor := range descriptors {
+		if toolsComeLater(descriptor) {
+			names := make([]any, len(only))
+			for index, name := range only {
+				names[index] = name
+			}
+			items = append(items, workflow.Item{JSON: map[string]any{descriptorKey: map[string]any{
+				"kind": toolKindReview, "nodeName": descriptor["nodeName"], "reviewNode": ir.Name, "tool": descriptor,
+				"parameters": parameters, "credentials": credentials, reviewOnlyKey: names, reviewExpectsKey: expected,
+			}}})
+			continue
+		}
 		if len(only) > 0 && !slices.Contains(only, textValue(descriptor["name"], "")) {
 			items = append(items, workflow.Item{JSON: map[string]any{descriptorKey: descriptor}})
 			continue
@@ -262,6 +281,23 @@ func executeHumanReview(ctx context.Context, ir workflow.IRNode, input workflow.
 		}}})
 	}
 	return workflow.NodeOutput{items}, nil
+}
+
+// A review of tools that are not known yet carries the names in Only these tools,
+// and those of them that no other connected tool has.
+const (
+	reviewOnlyKey    = "onlyTools"
+	reviewExpectsKey = "expectsTools"
+)
+
+// toolsComeLater reports whether a descriptor stands for tools whose names are
+// only known for an item.
+func toolsComeLater(descriptor map[string]any) bool {
+	return textValue(descriptor["name"], "") == "" && readsItem(descriptor)
+}
+
+func unknownReviewedTool(reviewNode, name string, names []string) error {
+	return fmt.Errorf("node %q: no connected tool is called %q, so nobody would be asked about it; the tools are %s", reviewNode, name, strings.Join(names, ", "))
 }
 
 func splitNames(text string) []string {

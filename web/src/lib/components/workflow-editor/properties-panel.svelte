@@ -7,8 +7,10 @@
 	import { loadNodePropertyOptions, loadNodePropertySchema } from '#lib/api/generated/nodes/nodes.js';
 	import { testCredential } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
+	import { splitAbout } from '#lib/workflow-editor/panel-about.js';
 	import { missingRequiredParameters } from '#lib/workflow-editor/required-parameters.js';
 	import { nothingToSet } from '#lib/workflow-editor/collection.js';
+	import { evaluatesBraces } from '#lib/workflow-editor/written-as-text.js';
 	import { propertyVisible, withDefaults } from '#lib/workflow-editor/visibility.js';
 	import type { CredentialResource, CredentialTypeResource, Definition, Node, OptionsLoader, PropertyDefinition, WebhookRouteResource, WorkflowTriggerResource } from '#lib/api/generated/models/index.js';
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
@@ -105,6 +107,7 @@
 	} = $props();
 
 	const embedded = isEmbedded();
+	const about = $derived(splitAbout(definition.description ?? ''));
 
 	// Display names for credential type ids. Loaded here rather than passed
 	// down: the panel is rendered by the canvas editor owned elsewhere, and
@@ -610,7 +613,7 @@
 					{:else if signIn && property.key === gateKey}
 						{@render credentialSection()}
 					{:else}
-						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} shownWith={shownValues} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} {workflowNodeNames} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
+						<PropertyField {property} value={values[property.key] ?? property.default} bracesEvaluated={evaluatesBraces(node.type)} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} shownWith={shownValues} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} {workflowNodeNames} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
 						{#if property.key === gateKey}{@render credentialSection()}{/if}
 					{/if}
 				{/each}
@@ -619,7 +622,18 @@
 		<!-- Whole, where it can wrap: in a bar at the foot of the panel it was
 		     one line, cut off. -->
 		<div class="grid gap-1 border-t border-border pt-3 text-2xs leading-4 text-muted-foreground" data-testid="panel-about">
-			{#if definition.description}<p>{definition.description}</p>{/if}
+			{#if definition.description}
+				<!-- A few say all a careful reader wants to know, which is ten lines
+				     under two fields: those open on their first sentence. -->
+				{#if about.rest}
+					<details class="group">
+						<summary class="cursor-pointer list-none">{about.lead} <span class="underline underline-offset-4 group-open:hidden">{m.properties_about_more()}</span></summary>
+						<p class="mt-1">{about.rest}</p>
+					</details>
+				{:else}
+					<p>{about.lead}</p>
+				{/if}
+			{/if}
 			<!-- The host's customer has no use for it. -->
 			{#if !embedded}<p class="font-mono wrap-anywhere">{definition.type}@{definition.version}</p>{/if}
 		</div>

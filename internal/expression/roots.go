@@ -348,6 +348,9 @@ type WorkflowContext struct {
 	// Nil means the names are not known here, and the error says only that
 	// the node has no output.
 	NodeNames []string
+	// NullsAsText writes a null inside a text as the word null, as up to 0.1.0.
+	// A workflow saved then may count on it. It is not part of `$workflow` either.
+	NullsAsText bool
 }
 
 // hasNode reports whether the workflow has a node with this name, and whether
@@ -519,8 +522,12 @@ func Roots() []string {
 		"$itemIndex", "$runIndex", "$vars", "$now", "$today", "$prevNode",
 	}
 	roots = append(roots, fromAISpellings...)
-	return append(roots, "$tool", "$items", "$(")
+	roots = append(roots, "$tool")
+	return append(append(roots, pageRoots...), "$items", "$(")
 }
+
+// pageRoots are the roots that Context.Page gives a value.
+var pageRoots = []string{"$response", "$request", "$pageCount"}
 
 // IsCallableRoot reports a root that is a function rather than a value, so a
 // caller listing the surface does not have to keep its own copy of that set.
@@ -591,6 +598,17 @@ func resolveRoot(name string, ctx *Context) (any, error) {
 			return nil, fmt.Errorf("$tool is only available in a Human Review node, while an agent asks to use a tool")
 		}
 		return ctx.Tool, nil
+	case "$response", "$request", "$pageCount":
+		if ctx.Page == nil {
+			return nil, fmt.Errorf("%s is only available in the settings of an HTTP Request that fetches more pages", name)
+		}
+		switch name {
+		case "$response":
+			return anyMap(ctx.Page.Response), nil
+		case "$request":
+			return anyMap(ctx.Page.Request), nil
+		}
+		return float64(ctx.Page.Count), nil
 	case "$parameter":
 		if !ctx.AllowRouting {
 			return nil, fmt.Errorf("expression root %q is only available in a node pack's routing templates", name)
@@ -719,7 +737,9 @@ func legacyItems(ctx *Context, args []any) (any, error) {
 func (e *evaluator) itemAt(index int) (any, error) {
 	input := e.ctx.input()
 	items := input.items()
-	if index < 0 || index >= len(items.data) {
+	// The tool of an agent is handed one item, whose index is its place among the
+	// agent's.
+	if (index < 0 || index >= len(items.data)) && (index != e.ctx.ItemIndex || len(items.data) == 0) {
 		return nil, fmt.Errorf("$item(%d): this node has %d items, counted from 0", index, len(items.data))
 	}
 	other := *e.ctx

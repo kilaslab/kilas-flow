@@ -1481,9 +1481,18 @@ export const TypeOptionsEditorLanguage = {
   json: 'json',
 } as const;
 
+export type TypeOptionsFieldNames = typeof TypeOptionsFieldNames[keyof typeof TypeOptionsFieldNames];
+
+
+export const TypeOptionsFieldNames = {
+  one: 'one',
+  list: 'list',
+} as const;
+
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  fieldNames?: TypeOptionsFieldNames;
   jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;
@@ -1554,6 +1563,7 @@ export interface Definition {
   outputs: Port[] | null;
   /** @nullable */
   parameters: PropertyDefinition[] | null;
+  portsFromParameters?: boolean;
   /** @nullable */
   sharedSettings: PropertyDefinition[] | null;
   source: string;
@@ -1688,6 +1698,26 @@ export interface EmbedSessionResource {
   workspace?: EmbedWorkspace;
 }
 
+export interface EndpointHostBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.
+     * @minLength 1
+     * @maxLength 253
+     */
+  host: string;
+}
+
+export interface EndpointHostResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it */
+  baseUrl: string;
+  /** The workspace's own host, such as api.acme.com; empty when it has none */
+  host: string;
+}
+
 export interface EndpointKeyBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1742,7 +1772,7 @@ export interface EndpointResource {
   pattern: string;
   /** The author's one-line description, empty when none */
   summary: string;
-  /** The endpoint's address, relative to this instance, with parameters left as :name */
+  /** The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance */
   url: string;
   /** The version segment, empty for none */
   version: string;
@@ -1752,8 +1782,10 @@ export interface EndpointResource {
 export interface EndpointListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle> */
+  /** Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance */
   baseUrl: string;
+  /** The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none */
+  host: string;
   /**
      * Every endpoint an active workflow serves, ordered by pattern then method
      * @nullable
@@ -2938,6 +2970,8 @@ export interface OverviewCount {
 }
 
 export interface OverviewFailure {
+  /** Why it failed, in one sentence, as get-execution gives it in error.message; cut off after 500 characters */
+  error?: string;
   finishedAt?: string;
   id: string;
   startedAt: string;
@@ -3243,6 +3277,14 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** The same in days, for a trigger set to every 2 days or more. The expression by itself begins again on the first of each month. */
+  everyDays?: number;
+  /** The same in hours, for a number of hours that doesn't go evenly into a day, such as 5. */
+  everyHours?: number;
+  /** The same in minutes, for a number of minutes that doesn't go evenly into an hour, such as 45. */
+  everyMinutes?: number;
+  /** The same in months, for a number of months that doesn't go evenly into a year, such as 5. */
+  everyMonths?: number;
   /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */
   everyWeeks?: number;
   id: string;
@@ -3261,6 +3303,15 @@ export interface ScheduleTimezonesResource {
      * @nullable
      */
   timezones: string[] | null;
+}
+
+export interface SecurityFaultResource {
+  /** The first version without it */
+  fixedIn?: string;
+  id: string;
+  severity: string;
+  summary: string;
+  url: string;
 }
 
 export interface SetDatastoreColumnUniqueInputBody {
@@ -3472,6 +3523,29 @@ export interface UpdateTenantInputBody {
   settings?: UpdateTenantInputBodySettings;
 }
 
+export interface UpdatesOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether the server looks once a day (updates.check). Off, it asks only when somebody calls check-updates */
+  automatic: boolean;
+  changelog: string;
+  /** When GitHub answered last. Absent if it was not asked since the server started */
+  checkedAt?: string;
+  /**
+     * Published security faults of the version that runs
+     * @nullable
+     */
+  faults: SecurityFaultResource[] | null;
+  /** Whether newest is newer than version */
+  newer: boolean;
+  /** The newest release */
+  newest?: string;
+  /** Whether that is a release. Nothing is known about the faults of any other build, and newer is false */
+  release: boolean;
+  /** The version that runs */
+  version: string;
+}
+
 /**
  * Columns to set or to insert with
  */
@@ -3601,7 +3675,7 @@ export interface ValidateWorkflowResource {
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
+     * What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a text in an on/off or a number setting that is neither, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -3838,6 +3912,33 @@ export const WorkflowTriggerResourceKind = {
 } as const;
 
 /**
+ * With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new.
+ */
+export type WorkflowTriggerResourceOwnProblem = typeof WorkflowTriggerResourceOwnProblem[keyof typeof WorkflowTriggerResourceOwnProblem];
+
+
+export const WorkflowTriggerResourceOwnProblem = {
+  unreachable: 'unreachable',
+  timeout: 'timeout',
+  tls: 'tls',
+  address_not_allowed: 'address_not_allowed',
+  login_refused: 'login_refused',
+  no_access: 'no_access',
+  not_found: 'not_found',
+  credential_missing: 'credential_missing',
+  credential_unusable: 'credential_unusable',
+  too_large: 'too_large',
+  rate_limited: 'rate_limited',
+  service_error: 'service_error',
+  unexpected_answer: 'unexpected_answer',
+  queue_full: 'queue_full',
+  monthly_limit: 'monthly_limit',
+  partition_offline: 'partition_offline',
+  over_limit: 'over_limit',
+  other: 'other',
+} as const;
+
+/**
  * What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.
  */
 export type WorkflowTriggerResourceProblem = typeof WorkflowTriggerResourceProblem[keyof typeof WorkflowTriggerResourceProblem];
@@ -3887,6 +3988,8 @@ export interface WorkflowTriggerResource {
   /** The trigger node */
   nodeId: string;
   nodeType: string;
+  /** With problem monthly_limit: what else is wrong with this trigger, as far as it is known. It has to be solved as well before the trigger starts runs again. A trigger that polls is looked after about once an hour meanwhile, without taking anything new. */
+  ownProblem?: WorkflowTriggerResourceOwnProblem;
   /** What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. */
   problem?: WorkflowTriggerResourceProblem;
   /** When the problem began or, without one, when the connection was opened */
@@ -4080,6 +4183,8 @@ export type ExportDatastoreRowsParams = {
 export type ImportDatastoreRowsParams = {
   /** A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once */
   upsertOn?: string;
+  /** The IANA time zone of a date that has no offset, such as 2026-02-01 08:00. UTC when left out. A date with an offset keeps it */
+  timezone?: string;
   /** Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB */
   async?: boolean;
 };
@@ -7523,6 +7628,106 @@ export const listEndpoints = async ( options?: RequestInit): Promise<listEndpoin
 
 
 
+export type deleteEndpointHostResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteEndpointHostResponseSuccess = (deleteEndpointHostResponse204) & {
+  headers: Headers;
+};
+export type deleteEndpointHostResponseError = (deleteEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteEndpointHostResponse = (deleteEndpointHostResponseSuccess | deleteEndpointHostResponseError)
+
+export const getDeleteEndpointHostUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/host`
+}
+
+/**
+ * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * @summary Stop serving the workspace's API at its own host
+ */
+export const deleteEndpointHost = async ( options?: RequestInit): Promise<deleteEndpointHostResponse> => {
+
+  const res = await fetch(getDeleteEndpointHostUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteEndpointHostResponse
+}
+
+
+
+export type setEndpointHostResponse200 = {
+  data: EndpointHostResource
+  status: 200
+}
+
+export type setEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setEndpointHostResponseSuccess = (setEndpointHostResponse200) & {
+  headers: Headers;
+};
+export type setEndpointHostResponseError = (setEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type setEndpointHostResponse = (setEndpointHostResponseSuccess | setEndpointHostResponseError)
+
+export const getSetEndpointHostUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/host`
+}
+
+/**
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * @summary Serve the workspace's API at a host of its own
+ */
+export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: RequestInit): Promise<setEndpointHostResponse> => {
+
+  const res = await fetch(getSetEndpointHostUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', endpointHostBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setEndpointHostResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setEndpointHostResponse
+}
+
+
+
 export type getEndpointsOpenapiResponse200 = {
   data: GetEndpointsOpenapi200
   status: 200
@@ -9839,7 +10044,7 @@ export const getGetTenantUsageUrl = (id: string,
 }
 
 /**
- * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Get a tenant's usage
  */
 export const getTenantUsage = async (id: string,
@@ -10217,6 +10422,108 @@ export const callTool = async (name: string,
 
   const data: callToolResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as callToolResponse
+}
+
+
+
+export type getUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type getUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUpdatesResponseSuccess = (getUpdatesResponse200) & {
+  headers: Headers;
+};
+export type getUpdatesResponseError = (getUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUpdatesResponse = (getUpdatesResponseSuccess | getUpdatesResponseError)
+
+export const getGetUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates`
+}
+
+/**
+ * What the last look at GitHub found: the newest release, and the published security faults of the version that runs. Contacts nobody. Only for the server's own workspace and the operator.
+ * @summary Whether there is a newer version, as far as known
+ */
+export const getUpdates = async ( options?: RequestInit): Promise<getUpdatesResponse> => {
+
+  const res = await fetch(getGetUpdatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUpdatesResponse
+}
+
+
+
+export type checkUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type checkUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type checkUpdatesResponseSuccess = (checkUpdatesResponse200) & {
+  headers: Headers;
+};
+export type checkUpdatesResponseError = (checkUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type checkUpdatesResponse = (checkUpdatesResponseSuccess | checkUpdatesResponseError)
+
+export const getCheckUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates/check`
+}
+
+/**
+ * Asks api.github.com for the newest release and for published security faults, and answers with what it finds. The question names neither this server nor its version. It installs nothing. Only for the server's own workspace and the operator.
+ * @summary Look for a newer version now
+ */
+export const checkUpdates = async ( options?: RequestInit): Promise<checkUpdatesResponse> => {
+
+  const res = await fetch(getCheckUpdatesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: checkUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as checkUpdatesResponse
 }
 
 
@@ -10963,7 +11270,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {

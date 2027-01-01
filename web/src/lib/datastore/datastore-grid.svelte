@@ -74,7 +74,7 @@
 		columnTitle,
 		shortCellText,
 		uniqueAllowed,
-		displayType,
+		typeName,
 		figures,
 		gridColumns,
 		isSystemColumn,
@@ -85,6 +85,7 @@
 		downloadExport,
 		severityLabel,
 		summarizeReport,
+		importZone,
 		uploadImport,
 		type CSVImportReport
 	} from '#lib/datastore/transfer.js';
@@ -983,13 +984,14 @@
 				<CreateApiDialog datastoreId={id} tableName={detail.name} />
 			{/if}
 			{#if canWriteRows}
-				<Button onclick={openRowDialog}>
+				<!-- A row needs a column to fill, so on a new table the column is the next step. -->
+				<Button variant={canManageColumns && userColumns.length === 0 ? 'outline' : 'default'} onclick={openRowDialog}>
 					<Plus aria-hidden="true" />{m.datastores_add_row()}
 				</Button>
 			{/if}
 			{#if canManageColumns}
 				<Button
-					variant="outline"
+					variant={userColumns.length === 0 ? 'default' : 'outline'}
 					onclick={() => {
 						resetColumnForm();
 						columnErrors.reset();
@@ -1094,7 +1096,7 @@
 											<span class="font-medium">{titleOf(column)}</span>
 										{/if}
 										{#if !column.system && !reading}
-											<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
+											<span class="font-normal text-muted-foreground">· {typeName(column.type)}</span>
 											{#each columnBadges(column) as badge (badge)}
 												<span class="rounded border border-border px-1 text-2xs font-normal text-muted-foreground" title={badge === 'required' ? m.datastores_required_title() : m.datastores_unique_title()}>{badge === 'required' ? m.datastores_required_badge() : m.datastores_unique_badge()}</span>
 											{/each}
@@ -1232,7 +1234,7 @@
 				<div class="grid gap-2">
 					<label for={kind === 'boolean' ? undefined : `row-field-${column.name}`} class="text-sm font-medium">
 						{titleOf(column)}{column.required ? ' *' : ''}
-						{#if !reading}<span class="ml-1 font-normal text-muted-foreground">· {displayType(column.type)}</span>{/if}
+						{#if !reading}<span class="ml-1 font-normal text-muted-foreground">· {typeName(column.type)}</span>{/if}
 					</label>
 					{#if kind === 'boolean'}
 						<div class="flex items-center gap-2">
@@ -1341,7 +1343,7 @@
 				<OptionSelect
 					id="column-type"
 					bind:value={columnType}
-					options={COLUMN_TYPES.map((option) => ({ value: option, label: option }))}
+					options={COLUMN_TYPES.map((option) => ({ value: option, label: typeName(option).toLowerCase() === option ? typeName(option) : `${typeName(option)} (${option})` }))}
 					aria-invalid={columnErrors.of('type') ? 'true' : undefined}
 					aria-describedby={describedBy(columnErrors.of('type') && 'column-type-error')}
 					onchange={() => columnErrors.clear('type')}
@@ -1544,7 +1546,7 @@
 					}}
 				/>
 				<p class="text-xs leading-5 text-muted-foreground">
-					{m.datastores_import_header_note()}
+					{m.datastores_import_header_note({ zone: importZone() })}
 				</p>
 			</div>
 		{/if}

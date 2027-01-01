@@ -2,6 +2,7 @@
 package nodes
 
 import (
+	"errors"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -299,6 +300,7 @@ func setNode() node.Definition {
 				Key: "assignments", Label: "Fields to set", Kind: node.PropertyAssignments, Required: true,
 				Description: "The fields to add to every item, in order, each with its own type. " +
 					"A field set twice takes the value of the later row.",
+				Initial:     map[string]any{"assignments": []any{map[string]any{"id": "row-0", "name": "", "type": "string", "value": ""}}},
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: "manual"}},
 			},
 			{
@@ -319,11 +321,13 @@ func setNode() node.Definition {
 			},
 			{
 				Key: "includeFields", Label: "Fields to include", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to keep from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "selected"}},
 			},
 			{
 				Key: "excludeFields", Label: "Fields to exclude", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to drop from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "except"}},
 			},
@@ -340,7 +344,7 @@ func setNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "dotNotation", Label: "Support dot notation", Kind: node.PropertyBoolean, Default: true,
-						Description: "On, a field named `a.b` writes `{\"a\": {\"b\": …}}`. Off, it writes a field whose name contains a dot.",
+						Description: "On, a field named `a.b` writes `{\"a\": {\"b\": …}}`. `items[0].price` writes into a list. Off, it writes a field with that very name.",
 					},
 					{
 						Key: "ignoreConversionErrors", Label: "Ignore type conversion errors", Kind: node.PropertyBoolean, Default: false,
@@ -357,7 +361,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A switch set to a text counts as not set, a field inside another one, such as address.city, is neither kept nor left out by its name, and a field named items[0].price is written under that name, not into a list."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}
@@ -378,11 +382,13 @@ func ifNode() node.Definition {
 			{Name: "true", Kind: workflow.ConnectionMain},
 			{Name: "false", Kind: workflow.ConnectionMain},
 		},
+		FailedItemOutput: "false",
 		Parameters: []node.PropertyDefinition{{
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Conditions evaluated for each incoming item.",
+			Initial:     oneBlankCondition(),
 		}},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     "core.if",
 		Validate:       validateIFConfiguration,
 	}
@@ -432,12 +438,14 @@ func mergeNode() node.Definition {
 			},
 			{
 				Key: "fieldsToMatch", Label: "Fields to match", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names that must be equal for two items to combine.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
-				Key: "secondFieldsToMatch", Label: "Fields of input 2", Kind: node.PropertyString,
-				Description: "What input 2 calls those fields, in the same order, when it has other names for them. Empty, the names are the same.",
+				Key: "fieldsInInput2", Label: "Fields in Input 2", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
+				Description: "What Input 2 calls these fields, in the same order, such as user_id where Input 1 has id. Left empty, they have the same names.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
@@ -470,23 +478,24 @@ func mergeNode() node.Definition {
 				},
 			},
 			{
-				Key: "markSource", Label: "Say where an item is from", Kind: node.PropertyBoolean, Default: false,
+				Key: "markSource", Label: "Say where an item is from", Kind: node.PropertyBoolean, Default: true,
 				Description: "Add a field _source to each item, with input1 or input2 in it.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "mode", Equals: MergeByFields}, {Key: "joinMode", Equals: "keepNonMatches"}, {Key: "outputDataFrom", Equals: "both"},
 				},
 			},
 			{
-				Key: "multipleMatches", Label: "When there are several matches", Kind: node.PropertyOptions, Default: MergeMatchesAll,
+				Key: "multipleMatches", Label: "Multiple matches", Kind: node.PropertyOptions, Default: MergeAllMatches,
 				Options: []node.PropertyOption{
-					{Label: "An item for each match", Value: MergeMatchesAll},
-					{Label: "Take the first one", Value: MergeMatchesFirst},
-					{Label: "Take the last one", Value: MergeMatchesLast},
+					{Label: "Include all matches", Value: MergeAllMatches},
+					{Label: "Include first match only", Value: MergeFirstMatch},
+					{Label: "Include last match only", Value: MergeLastMatch},
 				},
+				Description: "What an item of Input 1 gives that has several matches: an item for each, or one with the first or the last.",
 				VisibleWhen: paired,
 			},
 			{
-				Key: "matchesFirst", Label: "Matches first", Kind: node.PropertyBoolean, Default: false,
+				Key: "matchesFirst", Label: "Matches first", Kind: node.PropertyBoolean, Default: true,
 				Description: "Give the combined items first, in the order of input 1, and the items without a match after them. Off, each item stays in its place.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "mode", Equals: MergeByFields},
@@ -510,7 +519,7 @@ func mergeNode() node.Definition {
 				VisibleWhen: combining,
 			},
 			{
-				Key: "mergeNested", Label: "Merge nested fields", Kind: node.PropertyBoolean, Default: false,
+				Key: "mergeNested", Label: "Merge nested fields", Kind: node.PropertyBoolean, Default: true,
 				Description: "Where both have an object in the same field, merge the two objects too. Off, one of them stays whole.",
 				VisibleWhen: combining,
 			},
@@ -525,10 +534,13 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings:    sharedSettings(),
-		ExecutorID:        "core.merge",
-		Validate:          validateMergeConfiguration,
-		ValidateNew:       validateMergeNames,
+		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source."),
+		ExecutorID:     "core.merge",
+		Validate:       validateMergeConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			return errors.Join(takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields)(n),
+				takesNames("Fields in Input 2", "fieldsInInput2", "mode", MergeByFields)(n))
+		},
 		PortsFor:          mergePorts,
 		RequiredInputsFor: mergeRequiredInputs,
 	}
@@ -567,11 +579,7 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 // 0.2.0. before says what they were. The last setting shows only on a node that
 // has it: see workflow.OldResultsSetting.
 func settingsSince020(before string) []node.PropertyDefinition {
-	return append(sharedSettings(), node.PropertyDefinition{
-		Key: workflow.OldResultsSetting, Label: "Results as before 0.2.0", Kind: node.PropertyBoolean, Default: false,
-		Description: "This step was saved before 0.2.0 and goes on as it did then. " + before + " Switch it off for the results of a new step.",
-		VisibleWhen: []node.VisibilityCondition{{Key: workflow.OldResultsSetting, Equals: true}},
-	})
+	return append(sharedSettings(), node.OldResults(before))
 }
 
 // nothingFound is what a search puts out without a result: nothing, which ends

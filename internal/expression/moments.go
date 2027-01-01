@@ -43,26 +43,28 @@ func (value dateValue) inLanguage(name any) (dateValue, error) {
 	return value, nil
 }
 
-// withoutDate is what a method of a date answers when there is none, as Luxon
-// has it. A date made of it is none either.
+// withoutDate is what a method of a date answers when there is none. Luxon goes
+// on with "Invalid DateTime" and NaN, which end in a sheet or send a run down the
+// wrong branch. Here only the question whether it is a date has an answer, and a
+// date made of it is none either.
 func (value dateValue) withoutDate(name string) (any, error) {
 	switch name {
-	case "isValid", "equals", "hasSame", "isBetween", "isInLast", "isWeekend", "isDst", "inFuture", "isToday", "isTomorrow", "isYesterday", "isEmpty":
+	case "isValid":
 		return false, nil
-	case "isNotEmpty":
-		return true, nil
-	case "toISO", "toISODate", "toISOTime", "toJSON", "toSQL", "toSQLDate", "toSQLTime", "toRFC2822", "toHTTP", "toRelative", "toRelativeCalendar":
-		return nil, nil
-	case "toFormat", "format", "toLocaleString", "toString":
-		return invalidText, nil
-	case "toMillis", "valueOf", "toSeconds", "toUnixInteger", "extract":
-		return math.NaN(), nil
-	case "toObject":
-		return map[string]any{}, nil
 	case "plus", "minus", "plusDays", "minusDays", "startOf", "beginningOf", "endOf", "endOfMonth", "set", "setZone", "setLocale", "toUTC", "toLocal", "toDateTime":
 		return value, nil
 	}
 	return nil, value.invalid
+}
+
+// needDates is the error for a date that is none beside an operator.
+func needDates(values ...any) error {
+	for _, value := range values {
+		if date, isDate := value.(dateValue); isDate && date.invalid != nil {
+			return date.invalid
+		}
+	}
+	return nil
 }
 
 func registerMoments() {
@@ -143,7 +145,11 @@ func registerMoments() {
 		var back dateDuration
 		back.add(-count, unit)
 		now := e.ctx.clock()
-		return !date.at.Before(back.from(now)) && !date.at.After(now), nil
+		since, isDate := back.from(now)
+		if !isDate {
+			return nil, fmt.Errorf("isInLast() needs a number that leads to a date")
+		}
+		return !date.at.Before(since) && !date.at.After(now), nil
 	})
 	moment("isDst", fixed(0), func(_ *evaluator, date dateValue, _ []any) (any, error) { return date.at.IsDST(), nil })
 	moment("inFuture", fixed(0), func(e *evaluator, date dateValue, _ []any) (any, error) {
@@ -161,6 +167,7 @@ func registerMoments() {
 			bounds, units = noneOrOne, 0
 		}
 		moment(name, bounds, func(e *evaluator, date dateValue, args []any) (any, error) {
+			// How far this date is after the other, so one in the past is below 0.
 			other := dateValue{at: e.ctx.clock()}
 			if units == 1 {
 				var err error
@@ -168,12 +175,7 @@ func registerMoments() {
 					return nil, fmt.Errorf("diffTo(): %w", err)
 				}
 			}
-			// How far this date is after the other, and for diffToNow how long ago
-			// it was.
-			at, from := other.at, date.at
-			if units == 1 {
-				at, from = date.at, other.at
-			}
+			at, from := date.at, other.at
 			var asked any = "days"
 			if len(args) > units && !isNullish(args[units]) {
 				asked = args[units]

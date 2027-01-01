@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import Database from '@lucide/svelte/icons/database';
 	import Pencil from '@lucide/svelte/icons/pencil';
 
@@ -94,11 +95,18 @@
 		saving = true;
 		try {
 			const body = { name: name.trim() };
-			const response = editing
-				? await renameDatastore(editing.id, body)
-				: await createDatastore(body);
-			if (response.status !== 200 && response.status !== 201)
-				throw new Error(m.datastores_error_save_response());
+			if (editing) {
+				const response = await renameDatastore(editing.id, body);
+				if (response.status !== 200) throw new Error(m.datastores_error_save_response());
+			} else {
+				const response = await createDatastore(body);
+				if (response.status !== 201) throw new Error(m.datastores_error_save_response());
+				// A new table has nothing in it yet: its columns are the next step.
+				editorOpen = false;
+				toast.success(m.datastores_saved_toast({ name: body.name }));
+				await goto(`/datastores/${response.data.id}`);
+				return;
+			}
 			await loadDatastores();
 			editorOpen = false;
 			toast.success(m.datastores_saved_toast({ name: body.name }));

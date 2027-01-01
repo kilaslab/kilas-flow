@@ -45,14 +45,19 @@ var readsMarkedText = nodeTypeSet(
 // all, so there is no item an expression could be about.
 var readsAsWritten = nodeTypeSet(
 	nodes.RenameKeysNodeType, nodes.WebhookNodeType, nodes.FormTriggerNodeType,
+	// A polling trigger looks between runs, where nothing can be evaluated.
+	nodes.GmailTriggerNodeType, nodes.GoogleDriveTriggerNodeType, nodes.GoogleSheetsTriggerNodeType,
+	nodes.GoogleCalendarTriggerNodeType, nodes.EmailReadImapNodeType, nodes.RssFeedReadTriggerNodeType,
+)
+
+// settlesConstants are the node types that work their expressions out, and whose
+// fields are easier to edit as the fixed value that an expression always says.
+var settlesConstants = nodeTypeSet(
 	nodes.EmbeddingsNodeType, nodes.AzureOpenAIEmbeddingsNodeType, nodes.CohereEmbeddingsNodeType,
 	nodes.HuggingFaceEmbeddingsNodeType, nodes.MistralCloudEmbeddingsNodeType, nodes.AWSBedrockEmbeddingsNodeType,
 	nodes.GoogleVertexEmbeddingsNodeType,
 	nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType, nodes.TokenTextSplitterNodeType,
 	nodes.OutputParserNodeType,
-	// A polling trigger looks between runs, where nothing can be evaluated.
-	nodes.GmailTriggerNodeType, nodes.GoogleDriveTriggerNodeType, nodes.GoogleSheetsTriggerNodeType,
-	nodes.GoogleCalendarTriggerNodeType, nodes.EmailReadImapNodeType, nodes.RssFeedReadTriggerNodeType,
 )
 
 // evaluatedOnce are the parameters, by their top-level key, that a step of the whole
@@ -63,8 +68,8 @@ var evaluatedOnce = map[string][]string{
 	nodes.LoopNodeType:             {"batchSize", "maxIterations"},
 	nodes.AggregateNodeType:        {"aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation", "destinationFieldName", "itemFields", "includeFiles"},
 	nodes.SplitOutNodeType:         {"include", "destinationFieldName", "objects", "includeFiles"},
-	nodes.SortNodeType:             {"type", "textOrder"},
-	nodes.SummarizeNodeType:        {"separator", "fieldNames", "emptyGroups", "skipEmptyGroups", "stopOnMissing", "output"},
+	nodes.SortNodeType:             {"type"},
+	nodes.SummarizeNodeType:        {"separator", "emptyGroups", "skipEmptyGroups", "stopOnMissing", "output"},
 	nodes.CompareDatasetsNodeType:  {"resolve"},
 	nodes.RemoveDuplicatesNodeType: {"operation", "compare", "logic", "scope", "historySize", "dedupeValue", "incrementalDedupeValue", "dateDedupeValue"},
 	"kilasflow.merge":              {"mode", "joinMode", "outputDataFrom", "chooseBranch", "multipleMatches", "fuzzyCompare", "clash", "mergeNested", "skipEmpty", "matchesFirst", "markSource"},
@@ -86,10 +91,6 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 	}
 	switch {
 	case readsAsWritten[converted.Type]:
-		return true
-	case key == "toolDescription":
-		// The model is shown a tool's description before there is a call to
-		// evaluate anything for.
 		return true
 	case converted.Type == nodes.DocumentLoaderNodeType:
 		return key != "text" && key != "metadata" && key != "binaryDataKey"
@@ -204,8 +205,9 @@ func withNestedMarkers(value any, written map[string]bool) any {
 }
 
 // settleExpressions finishes a translated node's parameters: expressions
-// copied as n8n's text become markers, and where the node evaluates nothing an
-// expression that always says the same thing becomes the value it says.
+// copied as n8n's text become markers, and where the node evaluates nothing, or
+// settlesConstants names it, an expression that always says the same thing becomes
+// the value it says. So does a tool's description, which n8n often writes as one.
 func settleExpressions(source Node, converted *workflow.Node) {
 	if len(converted.Parameters) == 0 {
 		return
@@ -227,7 +229,7 @@ func settleExpressions(source Node, converted *workflow.Node) {
 		}
 	}
 	for key, value := range parameters {
-		if keptAsWritten(*converted, key) {
+		if settlesConstants[converted.Type] || key == "toolDescription" || keptAsWritten(*converted, key) {
 			parameters[key] = withConstantsSettled(value)
 		}
 	}
@@ -360,6 +362,9 @@ func unreadableExpressionIssues(converted workflow.Node, reported []ImportIssue)
 		read, err := expression.Inspect(template)
 		if err != nil {
 			reason = err.Error()
+		}
+		if !nodes.ReadsPages(converted.Type, site.top) {
+			read.Unresolved = append(read.Unresolved, read.PageNames...)
 		}
 		for _, name := range read.Unresolved {
 			if reason == "" || severity == SeverityLossy && name.Always {

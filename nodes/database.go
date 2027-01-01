@@ -329,21 +329,28 @@ func (executor *DatabaseExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	}
 
 	if everyItemExecutes(perItem) {
-		out, err := executor.runExecuteBatch(ctx, ir, connection, perItem)
+		out, err := executor.runExecuteBatch(ctx, ir, connection, perItem, request.ItemOffset)
 		if err != nil {
 			return nil, err
 		}
+		ends := make([]int, len(items))
+		for index := range ends {
+			ends[index] = index + 1
+		}
+		workflow.PairMade(ir.ID, items, out, ends)
 		return workflow.NodeOutput{out}, nil
 	}
 
-	out := make([]workflow.Item, 0, len(items))
+	out, ends := make([]workflow.Item, 0, len(items)), make([]int, 0, len(items))
 	for _, parameters := range perItem {
 		produced, err := executor.runOne(ctx, ir, connection, parameters)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, produced...)
+		ends = append(ends, len(out))
 	}
+	workflow.PairMade(ir.ID, items, out, ends)
 	return workflow.NodeOutput{out}, nil
 }
 
@@ -378,14 +385,14 @@ func everyItemExecutes(resolved []map[string]any) bool {
 // a maximum that varied per item inside a shared transaction would be a
 // fiction. The first item is the honest choice because it is the one whose
 // values an author reading the node would expect to apply.
-func (executor *DatabaseExecutor) runExecuteBatch(ctx context.Context, ir workflow.IRNode, connection *sqlnode.Connection, resolved []map[string]any) ([]workflow.Item, error) {
+func (executor *DatabaseExecutor) runExecuteBatch(ctx context.Context, ir workflow.IRNode, connection *sqlnode.Connection, resolved []map[string]any, itemOffset int) ([]workflow.Item, error) {
 	limits, clamped := executor.limitsFor(resolved[0])
 
 	statements := make([]sqlnode.Statement, 0, len(resolved))
 	for index, parameters := range resolved {
 		bound, err := boundParameters(parameters["parameters"], executor.driver)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, itemOffset+index+1, err)
 		}
 		statements = append(statements, sqlnode.Statement{
 			SQL:        textValue(parameters["executeStatement"], ""),

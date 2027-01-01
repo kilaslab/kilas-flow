@@ -20,9 +20,10 @@ runs one node after another and records what went into and came out of each.
 If the server dies during a run, another worker repeats the whole run [within about a
 minute](/operate/deployment/#stopping-a-process). A node that sent
 a mail or charged a card can do it twice. Where the service takes an idempotency key,
-build one from `{{ $execution.id }}`, which stays the same. After two such restarts the run
-fails with `execution.crashed`. A webhook run that had only computed or read may be [lost
-instead](#when-a-run-is-saved).
+build one from `{{ $execution.id }}`, which stays the same. This goes for every run under way, and
+those that [wait for another service](#timeouts-and-concurrency) can be many more than the server has
+places. After two such restarts the run fails with `execution.crashed`. A webhook run that had only
+computed or read may be [lost instead](#when-a-run-is-saved).
 :::
 
 A run that was `waiting` during a crash is not repeated. It goes on where it stopped. If the
@@ -119,7 +120,7 @@ node's `settings`:
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
 | On error | `onError` | What to do when the last attempt failed, below. |
 | Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
-| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0. See [below](#when-a-step-finds-nothing). |
+| Results as before 0.2.0 | `resultsBefore020` | Only on steps saved before 0.2.0 whose results changed since. Its text says what the step still does. Switch it off for the results of a new step. |
 
 | On error | What happens |
 | --- | --- |
@@ -132,7 +133,8 @@ When a node continues, one failing item does not stop the others, and the run en
 message and the line.
 
 Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-workflow and Code
-in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
+in **Run Once for All Items** mode. There a failure is one for the whole call. On the **Error** output its item has
+the fields of the first input item, whichever of them was the cause. A Code node in
 that mode is not tried again when its own code failed.
 
 A step that sends a `POST`, `PUT`, `PATCH` or `DELETE` can fail with `EOF` or `connection reset by
@@ -185,8 +187,11 @@ that wait count as well. Set it if a service of yours cannot take many calls at 
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. Once long runs have had all places for a second, a tenant with none at work gets one
-place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a busy server, small runs go [before older ones with much
-data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
+place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a
+busy server, small runs go [before older ones with much data](/operate/limits/#runs-with-much-data).
+A run whose caller waits for the answer goes before older ones of its tenant that nobody waits for,
+every other time. One with much data does so only after a minute. This works in a process that takes
+the requests and runs workflows too, which is the default. An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming
 
@@ -211,8 +216,8 @@ no host.
   set no *Limit wait time*, and the run fails with `wait.expired`. At a limit you set, the run
   goes on with the items it had.
 - **A link works once, and for the next pause only.** In a workflow that pauses twice, send the
-  second link between the two pauses. A second call gets `409`, and a call after the deadline `410`. An
-  embed session gets `403`. **Whoever has the link can answer.**
+  second link between the two pauses. A second call gets `409`, as does a call
+  after the run was cancelled. A call after the deadline gets `410`, and an embed session `403`. **Whoever has the link can answer.**
 - **The posted body** may be as large as a webhook's. Credential headers such as
   `Authorization` and `Cookie` arrive as `[redacted]`.
 - **After a restart** a wait that ended meanwhile is picked up within 10 seconds
@@ -262,8 +267,10 @@ what a caller sent to a trigger as it arrived**, headers included. See
 
 **Runs are kept for good by default.** Set
 [`execution.retention`](/operate/configuration-reference/#executionretention) to delete them,
-with their files, once they have been finished that long. A run that waits is never deleted. An
-SQLite file does not shrink by itself: stop the server and run `VACUUM`.
+with their files, once they have been finished that long, or
+[`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs) to keep
+only the newest ones. A run that waits is never deleted. An SQLite file does not shrink by
+itself: stop the server and run `VACUUM`.
 
 Versions are kept for good too, unless you set `history.retention` or `history.max_versions`.
 The published version, the newest one and any version a stored run used always stay.
@@ -282,6 +289,10 @@ that answers **Immediately**. A webhook that waits for its workflow's answer, an
 
 If the server is killed before a run is saved, the history does not show it. A normal stop saves
 everything first.
+
+A webhook that answers at once is always saved first. On a busy server its run then waits in the
+server's memory for its turn, or in the database if it came with much data or memory is short. If the
+server is killed meanwhile, the run is not lost: it starts about a minute later.
 
 To save every run before it is answered, use an [API
 Endpoint](/concepts/api-endpoints/#durable-or-fast) and set *Execution* to **Durable**. The
@@ -355,6 +366,9 @@ results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 Events can be missed, and one with more than 1 KB of data can come without it. It then has
 `dataOmitted: true`. Read the run itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
+
+For a run that waits, a stream opened after a restart of the server starts with
+`execution.waiting`, without an event id.
 
 ### The AI call log
 

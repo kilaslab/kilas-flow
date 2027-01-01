@@ -1,9 +1,11 @@
 package n8n_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -221,6 +223,46 @@ func TestProviderModelExportsAsItsOwnN8NNode(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A chat model pointed at an endpoint of the author's own leaves under this
+// server's type, which n8n has no node for. Importing that file here reads the
+// same node back; it used to ask for a "kilasflow" package in the sidecar. Not a
+// case of the test above, whose models leave as n8n's own nodes.
+func TestOurOwnChatModelTypeImportsBackAsItself(t *testing.T) {
+	t.Parallel()
+
+	imported := importFixture(t, providerModelFixture("@n8n/n8n-nodes-langchain.lmChatGroq", 1, `{"model": "llama-3.3-70b-versatile", "options": {"maxTokens": 100}}`))
+	document := imported.Document
+	var want workflow.Node
+	for index, candidate := range document.Nodes {
+		if candidate.Name == "Model" {
+			document.Nodes[index].Parameters["baseUrl"] = "https://llm.example.com/v1"
+			document.Nodes[index].Disabled = true
+			want = document.Nodes[index]
+		}
+	}
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	payload, err := json.Marshal(exported.Document)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	back := importFixture(t, string(payload))
+	got := nodeByName(back.Document, "Model")
+	if got.Type != "kilasflow.chatModel" || !got.Disabled || !reflect.DeepEqual(got.Parameters, want.Parameters) {
+		t.Errorf("node = %#v, want %#v", got, want)
+	}
+	for _, issue := range back.Unsupported {
+		if issue.NodeName == "Model" && issue.Severity == n8n.SeverityBlocking {
+			t.Errorf("blocking: %s", issue.Reason)
+		}
+	}
+	if len(back.Document.Connections) != len(document.Connections) {
+		t.Errorf("connections = %d, want %d", len(back.Document.Connections), len(document.Connections))
 	}
 }
 

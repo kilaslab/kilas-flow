@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -29,11 +30,65 @@ type lineageView struct {
 	// executor's goroutines, hence the lock.
 	mu       sync.Mutex
 	upstream map[string]map[string]bool
+	// walked is what walks from items made of several found: every item behind such
+	// a one comes by it, and walks on alike.
+	walked map[walkFrom]lineageWalk
+}
+
+// walkFrom is a walk from one item to a node.
+type walkFrom struct {
+	ref    workflow.ItemRef
+	target string
+}
+
+// maxWalked bounds the walks that are kept.
+const maxWalked = 1 << 10
+
+func (view *lineageView) remembered(from walkFrom) (lineageWalk, bool) {
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	walk, found := view.walked[from]
+	return walk, found
+}
+
+func (view *lineageView) remember(from walkFrom, walk lineageWalk) {
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	if view.walked == nil || len(view.walked) >= maxWalked {
+		view.walked = map[walkFrom]lineageWalk{}
+	}
+	view.walked[from] = walk
 }
 
 // lineageView is the view of this run's recorded outputs.
 func (state *runState) lineageView(graph preparedGraph) *lineageView {
 	return &lineageView{runs: state.runs, graph: graph, upstream: map[string]map[string]bool{}}
+}
+
+// FilesOf is the files of each item of a node that ran, in the order of its Items,
+// or nil when none has one.
+func (request Request) FilesOf(node expression.NodeItem) []map[string]workflow.BinaryRef {
+	if request.lineage == nil {
+		return nil
+	}
+	runs := request.lineage.runs[node.NodeID]
+	if node.RunIndex < 0 || node.RunIndex >= len(runs) {
+		return nil
+	}
+	var files []map[string]workflow.BinaryRef
+	at := 0
+	for _, port := range runs[node.RunIndex] {
+		for _, item := range port {
+			if len(item.Binary) > 0 && at < len(node.Items) {
+				if files == nil {
+					files = make([]map[string]workflow.BinaryRef, len(node.Items))
+				}
+				files[at] = item.Binary
+			}
+			at++
+		}
+	}
+	return files
 }
 
 // feeds reports whether items can reach nodeID from target along the graph's
@@ -49,6 +104,12 @@ func (view *lineageView) feeds(target, nodeID string) bool {
 		for len(queue) > 0 {
 			current := queue[len(queue)-1]
 			queue = queue[:len(queue)-1]
+			for _, source := range view.graph.fedBy[current] {
+				if !above[source] {
+					above[source] = true
+					queue = append(queue, source)
+				}
+			}
 			for _, edge := range view.graph.incoming[current] {
 				if edge.Kind != workflow.ConnectionMain || above[edge.Source.NodeID] {
 					continue
@@ -108,6 +169,20 @@ func (view *lineageView) item(ref workflow.ItemRef) (workflow.Item, bool) {
 	return port[ref.Index], true
 }
 
+// hops are the items that the item at ref was made from, and the nodes between.
+func (view *lineageView) hops(ref workflow.ItemRef, item workflow.Item) (from []workflow.ItemRef, between []string) {
+	if item.Paired == nil {
+		return nil, nil
+	}
+	if len(item.Paired.From) == 0 && item.Paired.Lost && ref.Index > 0 {
+		ref.Index = 0
+		if first, _ := view.item(ref); first.Paired != nil && first.Paired.Shared {
+			return first.Paired.From, nil
+		}
+	}
+	return item.Paired.From, item.Paired.Between
+}
+
 // walk follows hops back from start until each path reaches target or ends.
 //
 // Almost every lineage is a chain, one hop per item, and is walked with no
@@ -116,6 +191,13 @@ func (view *lineageView) item(ref workflow.ItemRef) (workflow.Item, bool) {
 // the items in it rather than the paths through it.
 func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWalk {
 	var result lineageWalk
+	// The first item made of several, when all there is comes from it.
+	var fork *walkFrom
+	defer func() {
+		if fork != nil {
+			view.remember(*fork, result)
+		}
+	}()
 	queue := append(make([]workflow.ItemRef, 0, len(start)), start...)
 	var seen map[workflow.ItemRef]bool
 	if len(start) > 1 {
@@ -141,9 +223,9 @@ func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWa
 			continue
 		}
 		item, recorded := view.item(ref)
-		hops := []workflow.ItemRef(nil)
-		if recorded && item.Paired != nil {
-			hops = item.Paired.From
+		hops, between := view.hops(ref, item)
+		if slices.Contains(between, target) {
+			result.lost = true
 		}
 		if len(hops) == 0 {
 			// The path ends here. It hides nothing of target unless target
@@ -159,6 +241,12 @@ func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWa
 			continue
 		}
 		if len(hops) > 1 && seen == nil {
+			if from := (walkFrom{ref, target}); !result.lost {
+				if known, found := view.remembered(from); found {
+					return known
+				}
+				fork = &from
+			}
 			seen = make(map[workflow.ItemRef]bool, len(hops))
 		}
 		for _, hop := range hops {
@@ -191,18 +279,23 @@ func (view *lineageView) pair(name string, node expression.NodeItem, current *wo
 		return 0, "", false
 	}
 	walk := view.walk(current.From, node.NodeID)
+	// A node that ran once and put out one item has no other an item could be from.
+	onlyItem := node.RunIndex == 0 && len(node.Items) == 1
 	switch {
 	case walk.exhausted:
 		return -1, fmt.Sprintf("the item being processed passed through too many nodes to follow back to node %q; use .all(), .first() or .last()", name), true
 	case walk.found > 1:
 		return -1, fmt.Sprintf("the item being processed was combined from %d items of node %q; use .all(), .first() or .last() to choose one", walk.found, name), true
-	case walk.found == 1 && (walk.lost || walk.untraced):
+	case walk.found == 1 && (walk.lost || walk.untraced) && !onlyItem:
 		// Only a forked walk gets here: one of the items this one was
 		// combined from leads to the node, and another cannot be followed, so
 		// it may lead to another of the node's items too.
 		return -1, fmt.Sprintf("the item being processed was combined from items that cannot all be traced, so it may descend from more than one item of node %q", name), true
 	case walk.found == 1:
 		return positionOf(name, node, walk.ref)
+	case walk.lost && onlyItem:
+		// A step on the way made its items from scratch, such as a Code step.
+		return 0, "", true
 	case walk.lost:
 		return -1, fmt.Sprintf("the item being processed lost its lineage after node %q, so there is no single item to pair with", name), true
 	case !walk.untraced && view.upstreamOfAny(node.NodeID, current.From):
@@ -262,4 +355,88 @@ func outputBounds(lengths []int, output int) (int, int, bool) {
 		start += length
 	}
 	return start, lengths[output], true
+}
+
+// HandedTo are the items that the step before was handed and made the given items
+// of, each once, in the order of the items: the chunks of a data loader come from
+// fewer items than there are chunks. It is nil when that is not known of one of
+// them, as with a loader whose data is pinned.
+func (request Request) HandedTo(items []workflow.Item) []workflow.Item {
+	if request.lineage == nil {
+		return nil
+	}
+	var sources []workflow.Item
+	seen := map[workflow.ItemRef]bool{}
+	for _, item := range items {
+		made, known := request.lineage.behind(item)
+		if !known {
+			return nil
+		}
+		source, known := request.lineage.behind(made)
+		if !known {
+			return nil
+		}
+		if ref := made.Paired.From[0]; !seen[ref] {
+			seen[ref] = true
+			// Its own hop, so that $('X').item can name the node that gave it.
+			source.Paired = made.Paired
+			sources = append(sources, source)
+		}
+	}
+	return sources
+}
+
+// behind is the one item that another is a copy of or was made from.
+func (view *lineageView) behind(item workflow.Item) (workflow.Item, bool) {
+	if item.Paired == nil || len(item.Paired.From) != 1 || len(item.Paired.Between) > 0 {
+		return workflow.Item{}, false
+	}
+	return view.item(item.Paired.From[0])
+}
+
+// maxJoinedHops is how many items an item made of several names one by one.
+const maxJoinedHops = 8
+
+// fewHops are the hops of an item made of several, where an Aggregate of 10,000 rows
+// would have that many. Past a few it names what those rows were made from instead,
+// one step further back at a time until there are few, such as the row of a form that
+// all of them came from, and the nodes it went past: several of their items went into
+// this one, so there is no single one of them to pair with.
+func fewHops(runs map[string][]workflow.NodeOutput, from []workflow.ItemRef) (hops []workflow.ItemRef, between []string) {
+	if len(from) <= maxJoinedHops {
+		return from, nil
+	}
+	view, places := lineageView{runs: runs}, &itemPlaces{}
+	for _, hop := range from {
+		if _, recorded := view.item(hop); !recorded {
+			return nil, nil
+		}
+		places.add(hop)
+	}
+	for range maxLineageDepth {
+		if places.count <= maxJoinedHops {
+			return places.refs(), between
+		}
+		above := &itemPlaces{}
+		for _, hop := range places.all() {
+			item, _ := view.item(hop)
+			origins, past := view.hops(hop, item)
+			if len(origins) == 0 {
+				return nil, nil
+			}
+			for _, name := range append([]string{hop.NodeID}, past...) {
+				if !slices.Contains(between, name) {
+					between = append(between, name)
+				}
+			}
+			for _, origin := range origins {
+				if _, recorded := view.item(origin); !recorded {
+					return nil, nil
+				}
+				above.add(origin)
+			}
+		}
+		places = above
+	}
+	return nil, nil
 }

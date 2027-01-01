@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Luxon's Duration and Interval: a length of time in units, and the stretch from
@@ -155,6 +154,15 @@ func (length *duration) String() string {
 		return "PT0S"
 	}
 	return text.String()
+}
+
+// DurationText is what Difference gives as ISO 8601 writes it: P1DT2H.
+func DurationText(between map[string]any) string {
+	length := &duration{map[string]float64{}}
+	for name, amount := range between {
+		length.units[durationUnit(name)], _ = amount.(float64)
+	}
+	return length.String()
 }
 
 // object is the units by their names, as toObject() has them.
@@ -627,7 +635,10 @@ func registerDurations() {
 			if err != nil {
 				return nil, err
 			}
-			other := date.moved(length.from(date.at, sign))
+			other, err := length.total(sign).moved(date, name)
+			if err != nil {
+				return nil, err
+			}
 			if sign < 0 {
 				date, other = other, date
 			}
@@ -636,13 +647,13 @@ func registerDurations() {
 	}
 }
 
-// from is a date moved by a length of time.
-func (length *duration) from(at time.Time, sign int) time.Time {
-	var total dateDuration
+// total is a length of time as what moves a date, forwards or back.
+func (length *duration) total(sign int) *dateDuration {
+	total := &dateDuration{}
 	for unit, amount := range length.units {
 		total.add(float64(sign)*amount, unit)
 	}
-	return total.from(at)
+	return total
 }
 
 // plus is the two lengths, each times a factor, unit by unit.

@@ -252,7 +252,7 @@ func TestARowFromBeforeLearnsItsWeeksWhenItComesDue(t *testing.T) {
 				t.Fatalf("started a run = %v, want %v", ran, test.runs)
 			}
 			row := setup.row(t)
-			if row.Weeks == 0 {
+			if row.Every == 0 {
 				t.Fatal("the row still says nothing of its weeks")
 			}
 			if apart := weeksApart(t, due, *row.NextRunAt); apart != test.apart {
@@ -289,8 +289,8 @@ func TestAnUpdateOverTheAPIKeepsTheWeeksOfTheSameRule(t *testing.T) {
 			t.Fatal(err)
 		}
 		updated, err := setup.schedules.Update(t.Context(), setup.tenant, setup.row(t).ID, repository.Schedule{Cron: cron, Active: true, NextRunAt: &next})
-		if err != nil || updated.Weeks != want {
-			t.Fatalf("Update(%q) = %d weeks, %v, want %d", cron, updated.Weeks, err, want)
+		if err != nil || updated.Every != want {
+			t.Fatalf("Update(%q) = %d weeks, %v, want %d", cron, updated.Every, err, want)
 		}
 		if want == 2 {
 			next = last.Add(14 * 24 * time.Hour)
@@ -309,7 +309,7 @@ func TestTheNumberOfWeeksHasALimit(t *testing.T) {
 		if err := interval.Validate(); (err == nil) != fits {
 			t.Errorf("%d weeks: Validate() = %v, want it accepted = %v", weeks, err, fits)
 		}
-		if got := interval.Weeks(); got > 1000 {
+		if got := interval.Every(); got > 1000 {
 			t.Errorf("%d weeks are counted as %d", weeks, got)
 		}
 	}

@@ -81,6 +81,9 @@ func validateCodeConfiguration(n workflow.Node) error {
 	default:
 		return fmt.Errorf("mode %q is not supported", mode)
 	}
+	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
+		return err
+	}
 	return runcode.ValidateSource(source)
 }
 
@@ -160,7 +163,7 @@ func (executor *CodeExecutor) Execute(ctx context.Context, ir workflow.IRNode, i
 		// a failure: a node that continues on failure goes on past a failed
 		// item here and reports every item's outcome, as n8n does inside its
 		// item loop, and the runner routes the failed ones.
-		out := make([]workflow.Item, 0, len(incoming))
+		out, ends := make([]workflow.Item, 0, len(incoming)), make([]int, 0, len(incoming))
 		var outcomes engine.ItemOutcomes
 		failed := false
 		for index, item := range incoming {
@@ -175,12 +178,14 @@ func (executor *CodeExecutor) Execute(ctx context.Context, ir workflow.IRNode, i
 				made = append(made, withBinaryFrom(result, incoming, index))
 			}
 			out = append(out, made...)
+			ends = append(ends, len(out))
 			outcomes = append(outcomes, engine.ItemOutcome{Items: made, Err: err})
 			failed = failed || err != nil
 		}
 		if failed {
 			return nil, outcomes
 		}
+		workflow.PairMade(ir.ID, incoming, out, ends)
 		return workflow.NodeOutput{out}, nil
 	}
 

@@ -347,6 +347,7 @@ func (service *Service) putBack(ctx context.Context, record execution.Record, ne
 	}
 	service.log.Debug("a run waits in the queue for memory", "execution", record.ID, "workflow", record.WorkflowID)
 	account.Close()
+	service.awaited.putBack(record.TenantID, record.ID)
 	run := service.shortage.add(record, need, service.turnedAway.of(record.ID).first)
 	service.memory.WhenRoom(run.id, need, run.since, func() {
 		service.shortage.tell(run)

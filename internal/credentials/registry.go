@@ -253,11 +253,17 @@ func (registry *Registry) Register(credentialType Type) error {
 
 // Get returns one type.
 func (registry *Registry) Get(id string) (Type, bool) {
+	credentialType, found := registry.look(id)
+	return cloneType(credentialType), found
+}
+
+// look is Get for a caller that changes nothing of it.
+func (registry *Registry) look(id string) (Type, bool) {
 	if registry == nil {
 		return Type{}, false
 	}
 	credentialType, found := registry.types[id]
-	return cloneType(credentialType), found
+	return credentialType, found
 }
 
 // List returns every type in stable order.
@@ -371,9 +377,7 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		if name == "" {
 			return fmt.Errorf("credential query parameter name is empty")
 		}
-		query := request.URL.Query()
-		query.Set(name, expand(descriptor.Value, fields))
-		request.URL.RawQuery = query.Encode()
+		safehttp.ChangeQuery(request.URL, func(query url.Values) { query.Set(name, expand(descriptor.Value, fields)) })
 	case PlacementCustom:
 		template := expand(descriptor.Value, fields)
 		var decoded map[string]json.RawMessage
@@ -413,11 +417,11 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 			request.Header.Set(name, headers[name])
 		}
 		if len(query) > 0 {
-			values := request.URL.Query()
-			for _, name := range sortedKeys(query) {
-				values.Set(name, query[name])
-			}
-			request.URL.RawQuery = values.Encode()
+			safehttp.ChangeQuery(request.URL, func(values url.Values) {
+				for _, name := range sortedKeys(query) {
+					values.Set(name, query[name])
+				}
+			})
 		}
 	default:
 		return fmt.Errorf("credential type %q declares unsupported placement %q", credentialType.ID, descriptor.Placement)

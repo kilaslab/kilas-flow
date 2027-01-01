@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -70,6 +71,41 @@ func TestHTTPRequestStatusErrorNamesTheStatusMethodURLAndBody(t *testing.T) {
 	}
 	if status.Body != upstreamFailure {
 		t.Errorf("status error body = %q, want %q", status.Body, upstreamFailure)
+	}
+}
+
+// A call the node's own timeout ended says so, and names the setting to raise.
+// Beside TestHTTPRequestStatusErrorNamesTheStatusMethodURLAndBody, which needs
+// a server that answers.
+func TestHTTPRequestTimeoutNamesItsLimitAndSetting(t *testing.T) {
+	t.Parallel()
+
+	for name, answerHeaders := range map[string]bool{"before the answer": false, "while the body arrives": true} {
+		release := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if answerHeaders {
+				w.WriteHeader(http.StatusOK)
+				w.(http.Flusher).Flush()
+			}
+			<-release
+		}))
+		defer server.Close()
+		defer close(release)
+		node := httpNode(map[string]any{"url": server.URL, "requestTimeoutSeconds": 0.2})
+
+		_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), node, workflow.NodeInput{}, engine.Request{})
+		if err == nil || !errors.Is(err, context.DeadlineExceeded) ||
+			!strings.Contains(err.Error(), "longer than its timeout of 200ms") || !strings.Contains(err.Error(), "Request timeout (seconds)") {
+			t.Errorf("%s: error = %v, want the limit and the setting named", name, err)
+		}
+
+		// A run that ended first did not ask for too little time.
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		_, err = nodes.NewHTTPExecutor(localPolicy()).Execute(ctx, node, workflow.NodeInput{}, engine.Request{})
+		if err == nil || strings.Contains(err.Error(), "its timeout") {
+			t.Errorf("%s: error = %v, want the node's timeout left out when the run's context ended", name, err)
+		}
 	}
 }
 

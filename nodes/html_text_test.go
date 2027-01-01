@@ -57,7 +57,8 @@ func TestHTMLReadsWithAndWithoutLayout(t *testing.T) {
 	}
 	const layout, markup = `,"textAs":"layout"`, `,"returnValue":"html"`
 	runShapeCases(t, nodes.HTMLNodeType, nodes.HTMLExecutorID, []string{string(page)}, map[string]shapeCase{
-		"plain, all matches":       {extract("p", "", ""), `[{"k":"It'sa bc"}]`},
+		"plain, the first match":   {extract("p", "", ""), `[{"k":"It'sa b"}]`},
+		"as it always was":         {extract("p", "", `,"old":true`), `[{"k":"It'sa bc"}]`},
 		"layout, the first match":  {extract("p", "", layout), `[{"k":"It's\na\u00a0b"}]`},
 		"layout, every match":      {extract("p", `,"returnArray":true`, layout), `[{"k":["It's\na\u00a0b","c"]}]`},
 		"layout, cleaned up":       {extract("p", "", layout+`,"options":{"cleanUpText":true}`), `[{"k":"It'sa b"}]`},

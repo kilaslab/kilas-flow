@@ -180,6 +180,37 @@ func TestDatastoreGetTakesTheLimitItsExpressionGives(t *testing.T) {
 	}
 }
 
+// A limit written into the node that no read could honour is refused when it is
+// saved: at run it was replaced by 50, or by every row.
+func TestDatastoreGetRefusesALimitItCannotHonourWhenSaved(t *testing.T) {
+	// Beside TestDatastoreGetTakesTheLimitItsExpressionGives, which runs the
+	// node and never validates it.
+	t.Parallel()
+	definition := datastoreNode(t, nil, nil).Definition
+	validate := func(limit any, returnAll bool) error {
+		return definition.Validate(workflow.Node{Parameters: datastoreRowParams("ds", nodes.DatastoreOperationGet,
+			map[string]any{"limitPerInputRow": limit, "returnAll": returnAll})})
+	}
+	for _, limit := range []any{"abc", 0.0, -1.0, 1.5, "0"} {
+		if err := validate(limit, false); err == nil || !strings.Contains(err.Error(), "limitPerInputRow must be a whole number") {
+			t.Errorf("Validate(limit %#v) = %v, want it refused", limit, err)
+		}
+		if err := validate(limit, true); err != nil {
+			t.Errorf("Validate(limit %#v, return all) = %v, want the hidden limit ignored", limit, err)
+		}
+	}
+	for _, limit := range []any{1.0, 50, "7", "", nil, map[string]any{"mode": "expression", "value": "{{ 0 }}"}} {
+		if err := validate(limit, false); err != nil {
+			t.Errorf("Validate(limit %#v) = %v, want it accepted", limit, err)
+		}
+	}
+	// A data table tool takes its limit from the model and never reads this one.
+	parameters := datastoreToolParams("get", map[string]any{"limitPerInputRow": 0.0})
+	if err := datastoreToolIR(t, "find", parameters).Definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
+		t.Errorf("Validate(tool) = %v, want a limit it ignores accepted", err)
+	}
+}
+
 // Get with Order By returns rows in the panel's order, ties by id, and the
 // per-row limit takes the first rows of that order.
 func TestDatastoreGetOrderBy(t *testing.T) {
@@ -649,6 +680,47 @@ func TestDatastoreFailuresNameTheirItemAndContinueOnFailEmitsTheRest(t *testing.
 	}
 }
 
+// An upsert for an item with no value for the column it matches on used to read
+// it as "title is empty", which matched the row such an earlier item had made.
+// Not a case of the test above, which is about a column type: this one needs an
+// upsert and a second item that must not overwrite the first.
+func TestDatastoreUpsertRefusesAnItemWithNoValueForItsMatchColumn(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Keys")
+	expr := func(source string) map[string]any { return map[string]any{"mode": "expression", "value": source} }
+	parameters := datastoreRowParams(id, nodes.DatastoreOperationUpsert, map[string]any{
+		"filters": datastoreConditions(map[string]any{"keyName": "title", "condition": "eq", "keyValue": expr("{{ $json.sku }}")}),
+		"columns": datastoreManualColumns(map[string]any{"score": expr("{{ $json.score }}")}),
+	})
+	items := []workflow.Item{
+		{JSON: map[string]any{"score": 1.0}},
+		{JSON: map[string]any{"sku": "", "score": 2.0}},
+		{JSON: map[string]any{"sku": "a-1", "score": 3.0}},
+	}
+	executor := nodes.NewDatastoreExecutor(store)
+	_, err := executor.Execute(context.Background(), datastoreNode(t, parameters, nil),
+		workflow.NodeInput{"main": items}, datastoreRequest())
+	if err == nil || !strings.Contains(err.Error(), "item 1") || !strings.Contains(err.Error(), `"title"`) {
+		t.Fatalf("Execute() = %v, want item 1 refused naming the column", err)
+	}
+
+	output, err := executor.Execute(context.Background(), datastoreNode(t, parameters, map[string]any{"continueOnFail": true}),
+		workflow.NodeInput{"main": items}, datastoreRequest())
+	if err != nil {
+		t.Fatalf("Execute() with continueOnFail error = %v", err)
+	}
+	for index := range 2 {
+		if _, failed := output[0][index].JSON[engine.ErrorItemKey]; !failed {
+			t.Errorf("item %d = %#v, want it failed", index+1, output[0][index].JSON)
+		}
+	}
+	rows := runDatastore(t, store, datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationGet, map[string]any{"returnAll": true}), nil), workflow.NodeInput{})
+	if len(rows[0]) != 1 || rows[0][0].JSON["title"] != "a-1" {
+		t.Fatalf("rows = %#v, want only the row of the item that had a key", rows[0])
+	}
+}
+
 // The two test node types the branch run is wired through: a seed that starts
 // item flow, and a recorder that hands back what it was given.
 const (
@@ -938,6 +1010,8 @@ func TestDatastoreIncrementAddsNothingForAnExpressionOfNothing(t *testing.T) {
 		{"below 0", "{{ -$json.points }}", -5, ""},
 		{"with a default", "{{ $json.gone ?? 1 }}", 1, ""},
 		{"an empty box", nil, 1, ""},
+		{"text of two readings", "{{ '1.500' }}", 0, `"Amount" is "1.500", which can be 1.5 or 1500`},
+		{"text of one reading", "{{ '1.50' }}", 1.5, ""},
 	} {
 		amount := test.amount
 		if amount != nil {
@@ -956,6 +1030,10 @@ func TestDatastoreIncrementAddsNothingForAnExpressionOfNothing(t *testing.T) {
 		if err != nil || len(output[0]) != 1 || output[0][0].JSON["score"] != score {
 			t.Errorf("%s: %+v, %v, want a score of %v", test.name, output, err, score)
 		}
+	}
+	saved := datastoreNode(t, datastoreIncrementParams(id, map[string]any{"amount": "1.500"}), map[string]any{workflow.OldResultsSetting: true})
+	if output := runDatastore(t, store, saved, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}); output[0][0].JSON["score"] != score+1.5 {
+		t.Errorf("a saved step made the score %v, want %v", output[0][0].JSON["score"], score+1.5)
 	}
 }
 

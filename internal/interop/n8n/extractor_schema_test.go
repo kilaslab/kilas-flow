@@ -169,7 +169,7 @@ func TestAnExtractorsUnusableShapesAreRefused(t *testing.T) {
 		"example left out":       {"fromJson", "jsonSchemaExample", ``, "built-in"},
 		"example that is broken": {"fromJson", "jsonSchemaExample", `{"a":}`, "not valid JSON"},
 		"schema left out":        {"manual", "inputSchema", ``, "built-in"},
-		"schema with a $ref":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"$ref":"#/$defs/a"}},"$defs":{"a":{"type":"string"}}}`, "uses $ref (#/$defs/a)"},
+		"schema with a $ref":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"$ref":"#/$defs/a"}},"$defs":{"a":{"type":"string"}}}`, "properties.a.$ref: is not supported"},
 		"schema of a text":       {"manual", "inputSchema", `{"type":"string"}`, "an object or a list"},
 		"schema with a typo":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"type":"text"}}}`, `"text" is not a known JSON type`},
 	} {
@@ -216,16 +216,14 @@ func TestCategoriesAndAttributesAreFixedValues(t *testing.T) {
 	}
 }
 
-// The parser takes an example and a schema as they are, but not one built by
-// an expression: it read the expression itself as the example.
-func TestAnOutputParsersShapeIsAFixedValue(t *testing.T) {
+// The parser takes an example and a schema, also one built by an expression, and
+// n8n's own where the node names none.
+func TestAnOutputParsersShapeIsCarried(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		parameters, field string
 		severity          n8n.IssueSeverity
 	}{
-		"example":           {`{"jsonSchemaExample":"={{ $json.e }}"}`, "jsonSchemaExample", n8n.SeverityBlocking},
-		"schema":            {`{"schemaType":"manual","inputSchema":"={{ $json.s }}"}`, "inputSchema", n8n.SeverityBlocking},
 		"n8n's own schema":  {`{"schemaType":"manual"}`, "inputSchema", n8n.SeverityBlocking},
 		"n8n's own example": {`{}`, "jsonSchemaExample", n8n.SeverityLossy},
 	} {
@@ -238,6 +236,15 @@ func TestAnOutputParsersShapeIsAFixedValue(t *testing.T) {
 		})
 	}
 
+	for parameters, key := range map[string]string{
+		`{"jsonSchemaExample":"={{ $json.e }}"}`:                 "exampleJson",
+		`{"schemaType":"manual","inputSchema":"={{ $json.e }}"}`: "jsonSchema",
+	} {
+		imported, own := importOne(t, parserType, 1.3, parameters)
+		if !reflect.DeepEqual(imported.Parameters[key], expressionMarker("{{ $json.e }}")) || len(own.Unsupported) > 0 {
+			t.Errorf("%s = %#v with %+v, want the expression", key, imported.Parameters[key], own.Unsupported)
+		}
+	}
 	imported, own := importOne(t, parserType, 1.3, `{"jsonSchemaExample":"={\"a\":1}"}`)
 	if imported.Parameters["exampleJson"] != `{"a":1}` || len(own.Unsupported) > 0 {
 		t.Errorf("exampleJson = %#v with %+v, want the example under the mark carried", imported.Parameters["exampleJson"], own.Unsupported)
@@ -273,14 +280,5 @@ func TestAToolsOptimizeResponseIsNamed(t *testing.T) {
 				t.Errorf("issues = %+v, want one lossy one on optimizeResponse that shows %s", own.Unsupported, test.shown)
 			}
 		})
-	}
-}
-
-// The node sends one request per item, which the report used to deny.
-func TestTheBatchingNoteSaysWhatTheNodeSends(t *testing.T) {
-	t.Parallel()
-	_, own := importOne(t, "n8n-nodes-base.httpRequest", 4.2, `{"url":"https://example.com","options":{"batching":{"batch":{"batchSize":2}}}}`)
-	if issue, found := issueOn(own, "options.batching"); !found || !strings.Contains(issue.Reason, "one request per item") {
-		t.Errorf("issues = %+v, want the batching one to say one request per item", own.Unsupported)
 	}
 }

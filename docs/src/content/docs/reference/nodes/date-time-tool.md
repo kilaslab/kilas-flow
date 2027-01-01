@@ -25,14 +25,13 @@ Guide: [AI agents](/guides/ai-agents/).
 | Date<br />`date` | string, default `={{ $json.date }}`<br />The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
 | Second date<br />`endDate` | string<br />The date the first is compared against. Supports expressions. |
 | Amount<br />`duration` | number, default `1` |
-| Unit<br />`unit` | options, default `days`<br />One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
-| Result<br />`difference` | options, default `whole`<br />A whole number: `{"days": 2}`. With its fraction: `{"days": 2.5}`, or `{"days": 2, "hours": 12}` with Hours as a further unit. ISO 8601 text: P2DT12H. One of `whole`, `split` or `iso`. |
-| Further units<br />`moreUnits` | multiOptions<br />Units to split the time over besides the one above. The largest comes first, and each smaller one counts what is left. Any of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
+| Unit<br />`unit` | options, default `days`<br />To compare two dates in several units, write them as an expression with commas: months,days,hours. One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
 | Round to<br />`roundTo` | options, default `days`<br />One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
 | Direction<br />`roundMode` | options, default `roundDown`<br />One of `roundDown` or `roundUp`. |
 | Part<br />`part` | options, default `year`<br />One of `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute` or `second`. |
 | Format<br />`format` | string, default `yyyy-MM-dd'T'HH:mm:ssZZ`<br />Luxon's format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time, ZZ for an offset such as +07:00, X for Unix seconds. Text inside single quotes is kept as written. |
+| Language<br />`locale` | options, default `en`<br />The language of the names of months and weekdays, as in MMMM and cccc. One of `en` or `id`. |
 | Timezone<br />`timezone` | string, default `UTC`<br />IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. With UTC, days and hours count in the offset the date came with. |
 | Output field<br />`outputField` | string, default `date`<br />Which field on the outgoing item the result is written to. |
-| Write milliseconds<br />`milliseconds` | boolean, default `false`<br />On, the date is 2026-02-01T09:30:00.000+07:00. Off, it is 2026-02-01T09:30:00+07:00. |
-| Keep the item's fields<br />`includeInputFields` | boolean, default `true`<br />On, the result is added to the incoming item. Off, the item has the result alone. |
+| Write as ISO 8601 text<br />`isoString` | boolean, default `false`<br />Gives the time between as one text, such as P1M3DT2H, and not as an object such as {months: 1, days: 3, hours: 2}. |
+| Write milliseconds<br />`milliseconds` | boolean, default `true`<br />On, the date is 2026-02-01T09:30:00.000+07:00. Off, it is 2026-02-01T09:30:00+07:00. |

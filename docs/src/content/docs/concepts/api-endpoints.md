@@ -37,7 +37,45 @@ https://<your instance>/endpoints/<handle>/<version>/<path>
 | version | The node's *Version*, `v1` by default. Leave it empty for no version. |
 | path | The node's *Path*: letters, digits, `-._~` and parameters written `:name` |
 
-`GET /api/v1/endpoints` lists the active endpoints of the workspace.
+`GET /api/v1/endpoints` lists the active endpoints of the workspace. The **API** page shows
+the base URL and copies each route's.
+
+### A host for your API
+
+Each workspace can be served at the root of a domain of its own, with no handle:
+
+```
+https://api.acme.com/<version>/<path>
+```
+
+On the **API** page, choose **Use your domain** beside the base URL and enter the domain,
+such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
+
+- Point the name at the server first, with a CNAME or A record, or at the proxy in front,
+  which has to pass the `Host` on and answer with a certificate for it.
+- The domain answers the API only: the dashboard and `/api` stay on the server's own address,
+  and no path reaches another workspace.
+- The API page, the editor and the OpenAPI documents give the domain. The
+  `/endpoints/<handle>` address keeps working, so links you gave out before still do.
+- The address has the scheme and port of the server's API host below, or of
+  `server.public_url`.
+- A domain is one workspace's. Another workspace's, the server's own and its API host are
+  refused. **Remove domain** frees it, and its callers get no answer from then on.
+- Anyone signed in to the workspace can set it, as can a key without scopes. A scoped key
+  cannot.
+
+The server can also give the API a host of its own, which serves the server's own
+workspace, the one made when the server was set up:
+
+```sh
+KILASFLOW_ENDPOINTS_PUBLIC_URL=https://api.example.com
+```
+
+- That workspace is then served at `https://api.example.com/<version>/<path>`, unless it set a
+  domain of its own, which comes first.
+- `make dev` serves it at `http://api.localhost:8080`, which reaches your machine with no
+  DNS setup. A workspace domain such as `acme.localhost` is then at
+  `http://acme.localhost:8080`.
 
 ![The API page: each endpoint with its calls, errors and answer time, and the newest requests below](../../../assets/guides/apis-light.webp)
 
@@ -214,7 +252,7 @@ Most endpoints keep **Automatic**.
 | The server crashes | A run that may have changed something starts again. A run that had only read is lost. | The run starts again | Requests in flight are lost, and leave no record |
 | The server is stopped or updated | The run ends within [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout), or is cancelled | It ends, or starts again | As Automatic |
 | Records of runs that ended in the last 0.2 seconds before a crash | Lost, if they only read | Kept | Lost |
-| Too many requests | They wait in the queue | They wait in the queue | They wait up to a second, then get a `503` with `Retry-After`. Send them again. |
+| Too many requests | They wait for their turn. One whose turn is not near after a second goes to the queue | They wait in the queue | They wait up to a second, or 4 if their turn is near, then get a `503` with `Retry-After`. Send them again. |
 | Watching or cancelling a run | After its first second | Yes | No |
 | Nodes that wait: Wait, Form, Respond to Chat, *Send and Wait* | Yes | Yes | No. The workflow cannot be activated. |
 | A changed variable, credential or route | At once, or within 2 seconds with several servers | At once | Within 2 seconds |
@@ -479,6 +517,9 @@ curl -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 Header and HMAC authentication are described in words, without the header's name. Notes in
 `$comment` and `$id` are left out.
 
+**API reference** on the API page opens `/api/v1/endpoints/docs`, a page to read and try
+the same document. It needs your sign-in, and works whether or not you publish it.
+
 ### Publishing the reference to callers
 
 An operator sets `endpoints.publicDocs` in the workspace's [tenant
@@ -486,6 +527,8 @@ settings](/operate/tenants/). These then answer without a sign-in:
 
 - `GET /endpoints/<handle>/docs`, a reference page people can read and try
 - `GET /endpoints/<handle>/openapi.json`, the document without workflow names
+
+On [the API host](#a-host-for-your-api) they are `/docs` and `/openapi.json`.
 
 Endpoints with an IP allow-list are left out. A change shows within 30 seconds. An endpoint
 of your own at `/docs` or `/openapi.json` takes the place of these.
@@ -504,7 +547,8 @@ it in the editor. Activate it to put it to work.
 | `DELETE /v1/products/:id` | Answers `204`. |
 
 An id that does not exist is a `404`. A body with a wrong type or an unknown column is a
-`400`. A write the table refuses, such as a value that a unique column already has, is a
+`400`. So is a create that leaves out a required column with no default, or a write that
+sends a required column `null`. A write the table refuses, such as a value that a unique column already has, is a
 `409`.
 
 Callers need an [endpoint key](#api-keys). The body takes the table's columns in [their

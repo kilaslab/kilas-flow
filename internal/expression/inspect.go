@@ -3,6 +3,7 @@ package expression
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -27,6 +28,11 @@ type Inspection struct {
 	// calls, that fail whatever item and node they are evaluated for, in the
 	// order written and each once.
 	Unresolved []UnresolvedName
+	// PageNames are those among the names it reads that have a value only in the
+	// page settings of an HTTP Request (see Context.Page). The caller knows
+	// whether the template is one of those, and otherwise they are as unresolved
+	// as the others.
+	PageNames []UnresolvedName
 }
 
 // UnresolvedName is a name no evaluation can give a value to.
@@ -74,12 +80,16 @@ func Inspect(template string) (Inspection, error) {
 			}
 		}
 		walker.unresolved = func(found UnresolvedName) {
+			list := &inspection.Unresolved
+			if slices.Contains(pageRoots, found.Name) {
+				list = &inspection.PageNames
+			}
 			if at, listed := unresolved[found.Name]; listed {
-				inspection.Unresolved[at].Always = inspection.Unresolved[at].Always || found.Always
+				(*list)[at].Always = (*list)[at].Always || found.Always
 				return
 			}
-			unresolved[found.Name] = len(inspection.Unresolved)
-			inspection.Unresolved = append(inspection.Unresolved, found)
+			unresolved[found.Name] = len(*list)
+			*list = append(*list, found)
 		}
 		walker.walk(parsed)
 	}

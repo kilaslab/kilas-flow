@@ -105,6 +105,73 @@ func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, han
 	return model.TenantID, nil
 }
 
+// ErrEndpointHostTaken is a host another workspace is served at.
+var ErrEndpointHostTaken = errors.New("another workspace is served at this host")
+
+// EndpointHostRepository keeps the host each workspace's API is served at.
+type EndpointHostRepository interface {
+	// EndpointHosts is every workspace's host, host to tenant. It is the
+	// router's unscoped read, as TenantForEndpointHandle is: a request names a
+	// host, and the host names one workspace.
+	EndpointHosts(ctx context.Context) (map[string]string, error)
+	// SetEndpointHost serves the workspace at host instead of the one it had.
+	// A host another workspace holds is ErrEndpointHostTaken, and nothing
+	// changes. host is stored as given: the caller lower-cases and checks it.
+	SetEndpointHost(ctx context.Context, tenant TenantScope, host string) error
+	// ClearEndpointHost leaves the workspace with no host of its own. A
+	// workspace with none is not an error.
+	ClearEndpointHost(ctx context.Context, tenant TenantScope) error
+}
+
+var _ EndpointHostRepository = (*GORMWorkflowStore)(nil)
+
+// EndpointHosts reads every workspace's host.
+func (store *GORMWorkflowStore) EndpointHosts(ctx context.Context) (map[string]string, error) {
+	var models []endpointHostModel
+	if err := store.db.WithContext(ctx).Find(&models).Error; err != nil {
+		return nil, fmt.Errorf("list endpoint hosts: %w: %w", ErrUnavailable, err)
+	}
+	hosts := make(map[string]string, len(models))
+	for _, model := range models {
+		hosts[model.Host] = model.TenantID
+	}
+	return hosts, nil
+}
+
+// SetEndpointHost replaces the tenant's host in one transaction: the old row
+// goes and the new one is written, so a host another tenant holds fails the
+// insert and rolls the delete back with it.
+func (store *GORMWorkflowStore) SetEndpointHost(ctx context.Context, tenant TenantScope, host string) error {
+	if err := tenant.validate(); err != nil {
+		return err
+	}
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("tenant_id = ?", tenant.ID).Delete(&endpointHostModel{}).Error; err != nil {
+			return err
+		}
+		return tx.Create(&endpointHostModel{Host: host, TenantID: tenant.ID, CreatedAt: time.Now().UTC()}).Error
+	})
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, gorm.ErrDuplicatedKey):
+		return ErrEndpointHostTaken
+	default:
+		return fmt.Errorf("record endpoint host: %w", err)
+	}
+}
+
+// ClearEndpointHost deletes the tenant's host.
+func (store *GORMWorkflowStore) ClearEndpointHost(ctx context.Context, tenant TenantScope) error {
+	if err := tenant.validate(); err != nil {
+		return err
+	}
+	if err := store.db.WithContext(ctx).Where("tenant_id = ?", tenant.ID).Delete(&endpointHostModel{}).Error; err != nil {
+		return fmt.Errorf("clear endpoint host: %w", err)
+	}
+	return nil
+}
+
 // Endpoints lists one tenant's API endpoint bindings.
 //
 // Bindings exist only for active workflows, so this is exactly the set of

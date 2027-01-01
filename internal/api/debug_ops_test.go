@@ -120,8 +120,11 @@ func TestValidateWarnsOfWhatARunWouldStopAt(t *testing.T) {
 	if got := warningsOf(request(map[string]any{"genericAuthType": "httpHeaderAuth"}, nil)); !strings.Contains(got, "httpHeaderAuth credential and has none") {
 		t.Errorf("a request without its credential warns %s", got)
 	}
+	stored, _ := server.callJSON(t, http.MethodPost, "/api/v1/credentials", keys["acme"], map[string]any{
+		"name": "Header", "type": "httpHeaderAuth", "fields": map[string]string{"name": "X-Key", "value": "secret"}, "allowedDomains": []string{"api.example.test"},
+	}, http.StatusCreated)["id"].(string)
 	for name, node := range map[string]workflow.Node{
-		"with its credential": request(map[string]any{"genericAuthType": "httpHeaderAuth"}, map[string]string{"httpHeaderAuth": "cred_1"}),
+		"with its credential": request(map[string]any{"genericAuthType": "httpHeaderAuth"}, map[string]string{"httpHeaderAuth": stored}),
 		"without a sign-in":   request(map[string]any{"authentication": "none", "genericAuthType": "httpHeaderAuth"}, nil),
 		"with no type chosen": request(map[string]any{}, nil),
 	} {

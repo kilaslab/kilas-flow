@@ -79,7 +79,7 @@ func jsCodeNode() node.Definition {
 				Description: "Bounds the code's own running time. It can lower the server's limit, never raise it.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing."),
 		ExecutorID:     JSCodeExecutorID,
 		Validate:       validateJSCodeConfiguration,
 		// The body sees its whole batch, so the runner must never split it
@@ -101,6 +101,9 @@ func validateJSCodeConfiguration(n workflow.Node) error {
 	mode := textParameter(n.Parameters, "mode")
 	if mode != "" && mode != CodeModeAllItems && mode != CodeModeEachItem {
 		return fmt.Errorf("mode %q is neither %s nor %s", mode, CodeModeAllItems, CodeModeEachItem)
+	}
+	if err := checkTimeoutSeconds(n.Parameters, "scriptTimeoutSeconds"); err != nil {
+		return err
 	}
 	_, err := jsrun.Analyze(source, jsrun.Mode(mode))
 	return err
@@ -329,7 +332,7 @@ func foreignCodeNode() node.Definition {
 				Description: "What this server suggests instead of the Python, worked out from the source when it recognised a common shape.",
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("In items of an earlier step, such as $('Download').first(), the files are missing."),
 		ExecutorID:     ForeignCodeExecutorID,
 		Validate:       validateForeignCodeConfiguration,
 		WholeBatch:     true,

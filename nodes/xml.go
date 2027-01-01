@@ -69,6 +69,7 @@ func xmlConvertNode() node.Definition {
 			},
 			{
 				Key: "dataPropertyName", Label: "Property name", Kind: node.PropertyString, Default: "data",
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 				Description: "XML to JSON: the field that holds the XML text. JSON to XML: the field the XML text is written to.",
 			},
 			{

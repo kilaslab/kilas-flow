@@ -106,10 +106,10 @@ func dedupeTarget(ir workflow.IRNode, request engine.Request) (engine.DedupeStor
 func dedupeItemValue(ir workflow.IRNode, key string, item workflow.Item, input workflow.NodeInput, request engine.Request, index int) (any, error) {
 	value, err := resolveDedupeParameter(ir.Parameters[key], expressionContext(item, input, request, index))
 	if err != nil {
-		return nil, fmt.Errorf("item %d: %w", index, err)
+		return nil, fmt.Errorf("item %d: %w", request.ItemOffset+index, err)
 	}
 	if value == nil || value == "" {
-		return nil, fmt.Errorf("item %d has no value to dedupe on", index)
+		return nil, fmt.Errorf("item %d has no value to dedupe on", request.ItemOffset+index)
 	}
 	return value, nil
 }
@@ -162,8 +162,14 @@ func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input 
 // dedupeDigest is what the history keeps of a value: a SHA-256 of its text,
 // so the history holds no customer data and every row is the same size. A
 // number and the string spelling it are the same value, as n8n compares them.
+// A date keeps the text that the history's rows were made of, where one in UTC
+// ends in +00:00: with Z, every date seen so far would count as new.
 func dedupeDigest(value any) string {
-	sum := sha256.Sum256([]byte(textValue(value, "")))
+	text := textValue(value, "")
+	if date, isDate := expression.DateOf(value); isDate {
+		text = date.Format("2006-01-02T15:04:05.000-07:00")
+	}
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -286,7 +292,7 @@ func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			return nil, err
 		}
 		if values[index], err = parse(raw); err != nil {
-			return nil, fmt.Errorf("item %d: %w", index, err)
+			return nil, fmt.Errorf("item %d: %w", request.ItemOffset+index, err)
 		}
 	}
 	for attempt := 0; attempt < dedupeMarkAttempts; attempt++ {

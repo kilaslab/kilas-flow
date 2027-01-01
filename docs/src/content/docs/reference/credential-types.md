@@ -225,7 +225,7 @@ Sent only to the host in **GitHub server**.
 
 Connects to Gmail. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -243,7 +243,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Connects to the Google Ads API. Client ID and secret can be from your Google Cloud project or the platform app; the developer token is your Google Ads manager account's.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -262,7 +262,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Connects to Google Analytics, read only. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -280,7 +280,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Connects to Google Calendar. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -298,7 +298,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -316,7 +316,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -359,7 +359,7 @@ Sent only to `generativelanguage.googleapis.com`.
 
 Connects to any Google API under the scopes you list. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -377,7 +377,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Signs in to Google as a service account, with its email address and private key. For Google Sheets, share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation. For Vertex AI, give the account the Vertex AI User role in the project.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -392,7 +392,7 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Connects to Google Sheets. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -416,7 +416,7 @@ https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/dri
 
 Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -440,7 +440,7 @@ https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com
 
 Connects to Google Tasks. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |
@@ -768,7 +768,7 @@ Sent only to the server in **Host**.
 | Database<br />`database` | string, required |
 | User<br />`user` | string, required |
 | Password<br />`password` | string, required, secret |
-| SSL mode<br />`sslMode` | options, default `verify-full`<br />verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. One of `verify-full`, `verify-ca`, `require` or `disable`. |
+| SSL mode<br />`sslMode` | options, default `verify-full`<br />verify-full (the default) checks the server's certificate and host name, and so does verify-ca; require encrypts without checking either; disable sends everything in the clear. One of `verify-full`, `verify-ca`, `require` or `disable`. |
 
 <a id="qdrantapi"></a>
 
@@ -1050,7 +1050,7 @@ Sent only to the host in **Site URL**.
 
 Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.
 
-Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
+Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`, `docs.google.com` and `drive.google.com`.
 
 | Field | What it takes |
 | --- | --- |

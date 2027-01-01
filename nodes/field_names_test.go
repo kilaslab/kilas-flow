@@ -3,9 +3,12 @@ package nodes_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -46,10 +49,10 @@ func TestStepsReadColumnsWithOddNames(t *testing.T) {
 			`[[{"order":{"total":9}},{"order":{"total":10}}]]`},
 		"summarize": {"summarize", customers, map[string]any{"fieldsToSplitBy": "No. HP",
 			"fieldsToSummarize": map[string]any{"values": []any{map[string]any{"aggregation": "sum", "field": "Jml."}}}},
-			`[[{"No. HP":"0812","sum_Jml.":11},{"No. HP":"0813","sum_Jml.":10}]]`},
+			`[[{"No__HP":"0812","sum_Jml_":11},{"No__HP":"0813","sum_Jml_":10}]]`},
 		"summarize a path": {"summarize", nested, map[string]any{
 			"fieldsToSummarize": map[string]any{"values": []any{map[string]any{"aggregation": "sum", "field": "order.total"}}}},
-			`[[{"sum_total":19}]]`},
+			`[[{"sum_order_total":19}]]`},
 		"aggregate": {"aggregate", customers, map[string]any{"aggregate": "aggregateIndividualFields", "fieldsToAggregate": "No. HP"},
 			`[[{"No. HP":["0812","0813","0812"]}]]`},
 		"split out": {"splitOut", lists, map[string]any{"fieldToSplitOut": "Isi 1.0", "include": "selectedOtherFields", "fieldsToInclude": "No. HP"},
@@ -109,5 +112,55 @@ func TestStepsReadColumnsWithOddNames(t *testing.T) {
 				t.Fatalf("output = %s, %v, want %s", text, err, step.want)
 			}
 		})
+	}
+}
+
+// A box whose names are read with refuseExpression has to say that it holds names,
+// or the editor writes an expression into it when a field is dragged there.
+func TestBoxesOfFieldNamesSaySo(t *testing.T) {
+	registry := aiRegistry(t)
+	for path, want := range map[string]node.FieldNames{
+		"kilasflow.aggregate/fieldsToAggregate":          node.FieldNamesList,
+		"kilasflow.splitOut/fieldToSplitOut":             node.FieldNamesList,
+		"kilasflow.splitOut/fieldsToInclude":             node.FieldNamesList,
+		"kilasflow.sort/sortFieldsUI":                    node.FieldNamesList,
+		"kilasflow.summarize/fieldsToSummarize/field":    node.FieldNamesOne,
+		"kilasflow.summarize/fieldsToSplitBy":            node.FieldNamesList,
+		"kilasflow.removeDuplicates/fieldsToExclude":     node.FieldNamesList,
+		"kilasflow.removeDuplicates/fieldsToCompare":     node.FieldNamesList,
+		"kilasflow.merge/fieldsToMatch":                  node.FieldNamesList,
+		"kilasflow.compareDatasets/mergeByFields/field1": node.FieldNamesOne,
+		"kilasflow.compareDatasets/mergeByFields/field2": node.FieldNamesOne,
+		"kilasflow.compareDatasets/options/skipFields":   node.FieldNamesList,
+		"kilasflow.renameKeys/keys/currentKey":           node.FieldNamesOne,
+		"kilasflow.set/includeFields":                    node.FieldNamesList,
+		"kilasflow.set/excludeFields":                    node.FieldNamesList,
+	} {
+		keys := strings.Split(path, "/")
+		definition, found := registry.Get(keys[0], workflow.V(1))
+		if !found {
+			t.Errorf("there is no %s", keys[0])
+			continue
+		}
+		fields, holds := definition.Parameters, node.FieldNames("")
+		for _, key := range keys[1:] {
+			at := slices.IndexFunc(fields, func(field node.PropertyDefinition) bool { return field.Key == key })
+			if at < 0 {
+				t.Errorf("%s: there is no %s", path, key)
+				break
+			}
+			if options := fields[at].TypeOptions; options != nil {
+				holds = options.FieldNames
+			}
+			fields = fields[at].Fields
+			for _, group := range definition.Parameters {
+				if group.Key == key && len(group.Groups) > 0 {
+					fields = group.Groups[0].Fields
+				}
+			}
+		}
+		if holds != want {
+			t.Errorf("%s holds the names of fields as %q, want %q", path, holds, want)
+		}
 	}
 }

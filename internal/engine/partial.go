@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -218,4 +221,57 @@ func storedOutput(raw json.RawMessage) (workflow.NodeOutput, bool) {
 		}
 	}
 	return output, true
+}
+
+// withoutLoaders is a partial run that runs a data loader again when the store behind
+// it, or what is connected to that store, has an expression. Those read the item that the
+// loader was handed, which the run knows only of a loader that ran in it (HandedTo).
+func (partial *Partial) withoutLoaders(ir workflow.IR) *Partial {
+	if partial == nil || len(partial.Reused) == 0 {
+		return partial
+	}
+	parameters := make(map[string]map[string]any, len(ir.Nodes))
+	for _, node := range ir.Nodes {
+		parameters[node.ID] = node.Parameters
+	}
+	// readsItem follows the sub-nodes of a store up, and not its items or documents.
+	var readsItem func(nodeID string, seen map[string]bool) bool
+	readsItem = func(nodeID string, seen map[string]bool) bool {
+		if seen[nodeID] {
+			return false
+		}
+		seen[nodeID] = true
+		return writesTemplate(parameters[nodeID]) || slices.ContainsFunc(ir.Edges, func(edge workflow.IREdge) bool {
+			return edge.Target.NodeID == nodeID && edge.Kind != workflow.ConnectionMain && edge.Kind != workflow.ConnectionDocument && readsItem(edge.Source.NodeID, seen)
+		})
+	}
+	narrowed := *partial
+	narrowed.Reused = maps.Clone(partial.Reused)
+	for _, edge := range ir.Edges {
+		if _, reused := narrowed.Reused[edge.Source.NodeID]; reused && edge.Kind == workflow.ConnectionDocument && readsItem(edge.Target.NodeID, map[string]bool{}) {
+			delete(narrowed.Reused, edge.Source.NodeID)
+		}
+	}
+	return &narrowed
+}
+
+// writesTemplate reports whether a parameter holds an expression. Some nodes read one
+// that an import left as text, too.
+func writesTemplate(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.Contains(typed, "{{")
+	case map[string]any:
+		if expression.IsExpression(typed) {
+			return true
+		}
+		for _, nested := range typed {
+			if writesTemplate(nested) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(typed, writesTemplate)
+	}
+	return false
 }

@@ -108,3 +108,34 @@ test('typing {{ into a condition’s left value saves an expression, and a reloa
 	await expect(reloaded.getByRole('switch', { name: 'Conditions left value 1: expression mode' })).toHaveAttribute('aria-checked', 'true');
 	await expect(reloaded.getByRole('switch', { name: 'Conditions right value 1: expression mode' })).toHaveAttribute('aria-checked', 'false');
 });
+
+test('braces that were saved as plain text are pointed out, and one click makes them an expression', async ({ page, server }) => {
+	const stored = async () => (await (await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}`)).json()).latestVersion.document.nodes[1].parameters.conditions.conditions[0];
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Written by an agent',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{
+				id: 'check',
+				name: 'Check',
+				type: 'kilasflow.if',
+				typeVersion: 1,
+				position: { x: 260, y: 0 },
+				parameters: { conditions: { combinator: 'and', conditions: [{ leftValue: '{{ $json.tier }}', operator: { type: 'string', operation: 'equals' }, rightValue: 'gold' }], options: { caseSensitive: true } } }
+			}
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'check', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="check"]').click();
+	const panel = page.getByRole('region', { name: 'Check properties' });
+	const notice = panel.locator('[data-braces-as-text]');
+	await expect(notice).toHaveCount(1);
+	await notice.getByRole('button', { name: 'Make it an expression' }).click();
+	await expect(notice).toHaveCount(0);
+	await expect(panel.getByLabel('Conditions left value 1', { exact: true })).toHaveValue('{{ $json.tier }}');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect.poll(async () => (await stored()).leftValue).toEqual({ mode: 'expression', value: '{{ $json.tier }}' });
+});

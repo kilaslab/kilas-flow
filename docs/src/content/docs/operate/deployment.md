@@ -241,6 +241,8 @@ volumeMounts:
   [wait for another service](/concepts/execution-model/#timeouts-and-concurrency) do not count, as long
   as they hold little data. Use the Execute Sub-workflow step to call workflows of the same server. Over
   HTTP each call is a run of its own, and callers with much data can fill all places.
+- **Many callers at once.** 128 MiB is enough for about 1,000 callers who wait at the same moment
+  with small requests, or about 600 with 15 to 300 KB each. Give the server 256 MiB for twice as many.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
   at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
   server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
@@ -279,6 +281,12 @@ Runs and old workflow versions are kept forever until you set a limit:
   that.
   Set it if you have loops that wait for an approval, a form, a webhook or a chat answer in
   every round. They keep a copy of the run for each round until the run is deleted.
+- [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs), such
+  as `10000`, keeps that many runs in each workspace and deletes older ones once a minute. Set
+  it when strangers can call your webhooks: an age limit alone doesn't stop many calls in one day
+  from filling the disk. A run stores what came in and what each step gave, so a call with 1 MB
+  and one step behind it takes 4 to 5 MB. With SQLite on a slow disk (a few hundred reads and
+  writes a second) leave it off: deleting that often slows the webhooks down.
 - [`history.retention`](/operate/configuration-reference/#historyretention) and
   [`history.max_versions`](/operate/configuration-reference/#historymax_versions) limit
   the versions of each workflow. The active one, the newest one and those a stored run

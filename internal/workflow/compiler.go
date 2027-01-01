@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -55,6 +56,13 @@ type NodeDefinition struct {
 	// required parameters unfilled: blank text, a locator with nothing chosen,
 	// an empty list. Nil means only an absent or null value is missing.
 	ParameterMissing func(key string, value any) bool
+	// ReadTexts reads a text in an on/off or a number setting as the value it says,
+	// in a copy, and reports whether there was one. Nil reads none; see ReadTexts
+	// of this package.
+	ReadTexts func(parameters map[string]any) (map[string]any, bool)
+	// UnreadTexts says, for each text in such a setting that is no such value, where
+	// it is and what the setting takes.
+	UnreadTexts func(parameters map[string]any) []UnreadText
 	// PortsFor computes a node's ports from its own configuration.
 	//
 	// Some nodes' ports are not a property of the type. A Switch has one output
@@ -153,11 +161,21 @@ type NodeDefinition struct {
 	// ErrorAsMessage marks a node whose tolerated failures carry `error` as
 	// the message alone; see node.Definition.
 	ErrorAsMessage bool
+	// FailedItemOutput says where continueRegularOutput sends an item the node
+	// failed on; see node.Definition.
+	FailedItemOutput string
 	// AttachmentRoot marks a trigger whose only inputs take attachments: an
 	// MCP Server Trigger takes tools and is still where its runs start. The
 	// root rule below reads "no inputs" as "a trigger", which such a node
 	// would otherwise fail, leaving its workflow with no root at all.
 	AttachmentRoot bool
+}
+
+// UnreadText is a text in an on/off or a number setting that counts as not set.
+type UnreadText struct {
+	Path []any
+	// Takes is what the setting takes: "true or false", or "a number".
+	Takes string
 }
 
 // ConfigValidator validates a node's server-owned configuration during
@@ -362,6 +380,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 	if err := ValidateDraft(document); err != nil {
 		return IR{}, err
 	}
+	document = ReadTexts(document, catalog)
 
 	issues := &ValidationErrors{}
 	if err := validateDocumentTimezone(document.Settings); err != nil {
@@ -547,11 +566,11 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 			}
 			issues.add(ValidationError{
 				Code: ErrorInvalidTopology, Path: fmt.Sprintf("/connections/%d", index), ConnectionID: connection.ID,
-				Message: "connection must reference registered source and target nodes",
+				Message: "connection must reference registered source and target nodes" + missingEnds(connection, nodes),
 			})
 			continue
 		case edgeUnknownPort:
-			message, nodeID := "connection must reference declared source and target ports", ""
+			message, nodeID := "connection must reference declared source and target ports"+missingPorts(connection, nodes, definitions), ""
 			if target, undeclared := rerankerWithoutInput(connection, nodes, definitions); undeclared {
 				nodeID = target.ID
 				// A store has a Reranker input only while Rerank Results is
@@ -569,7 +588,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		case edgeIncompatibleKind:
 			issues.add(ValidationError{
 				Code: ErrorIncompatiblePort, Path: fmt.Sprintf("/connections/%d/kind", index), ConnectionID: connection.ID,
-				Message: "connection kind must match both endpoint ports",
+				Message: "connection kind must match both endpoint ports" + kindsOfPorts(connection, definitions),
 			})
 			continue
 		case edgeNodeNotAllowed:
@@ -1322,6 +1341,59 @@ func resolveEdge(connection Connection, nodes map[string]Node, definitions map[s
 	}, targetPort, edgeResolved
 }
 
+// missingEnds names the ends of a connection no node of the document has.
+func missingEnds(connection Connection, nodes map[string]Node) string {
+	var missing []string
+	for _, id := range []string{connection.Source.NodeID, connection.Target.NodeID} {
+		if _, found := nodes[id]; !found {
+			missing = append(missing, strconv.Quote(id))
+		}
+	}
+	return ": no node has the id " + strings.Join(missing, " or ")
+}
+
+// missingPorts says which end names a port its node does not have, and which
+// ports it has. Some nodes have their ports from their parameters, such as a
+// Switch with one output per rule, so the document is the only place to read
+// them from, and whoever writes one by hand has to be told.
+func missingPorts(connection Connection, nodes map[string]Node, definitions map[string]NodeDefinition) string {
+	var said strings.Builder
+	say := func(end, port string, node Node, ports []Port) {
+		fmt.Fprintf(&said, "; node %q has no %s %q", nodeLabel(node), end, port)
+		if len(ports) == 0 {
+			fmt.Fprintf(&said, ", it has no %ss", end)
+			return
+		}
+		names := make([]string, 0, len(ports))
+		for _, candidate := range ports[:min(len(ports), 12)] {
+			name := strconv.Quote(candidate.Name)
+			if candidate.Kind != connection.Kind {
+				name += " (" + string(candidate.Kind) + ")"
+			}
+			names = append(names, name)
+		}
+		if more := len(ports) - len(names); more > 0 {
+			names = append(names, fmt.Sprintf("and %d more", more))
+		}
+		fmt.Fprintf(&said, ", only %s", strings.Join(names, ", "))
+	}
+	source, target := nodes[connection.Source.NodeID], nodes[connection.Target.NodeID]
+	if _, _, found := outputPort(definitions[source.ID], connection.Source.Port); !found {
+		say("output", connection.Source.Port, source, definitions[source.ID].Outputs)
+	}
+	if _, found := inputPort(definitions[target.ID], connection.Target.Port); !found {
+		say("input", connection.Target.Port, target, definitions[target.ID].Inputs)
+	}
+	return said.String()
+}
+
+// kindsOfPorts says what kinds the two ports of a connection are.
+func kindsOfPorts(connection Connection, definitions map[string]NodeDefinition) string {
+	source, _, _ := outputPort(definitions[connection.Source.NodeID], connection.Source.Port)
+	target, _ := inputPort(definitions[connection.Target.NodeID], connection.Target.Port)
+	return fmt.Sprintf(": it is %q, from an output of kind %q to an input of kind %q", connection.Kind, source.Kind, target.Kind)
+}
+
 // rerankerWithoutInput reports a reranker connection whose source is a
 // declared reranker output but whose target node declares no such input.
 func rerankerWithoutInput(connection Connection, nodes map[string]Node, definitions map[string]NodeDefinition) (Node, bool) {
@@ -1375,6 +1447,10 @@ func outputPort(definition NodeDefinition, name string) (Port, int, bool) {
 // against an upstream that is already failing. Eight is well past any retry
 // budget that is still a retry rather than a queue.
 const MaxRetryAttempts = 8
+
+// FailedItemDropped is the FailedItemOutput of a node that lets an item it
+// failed on go under continueRegularOutput, as n8n's Filter discards one.
+const FailedItemDropped = "-"
 
 // MaxLoopIterations is the instance-wide ceiling on a loop's iteration count.
 //

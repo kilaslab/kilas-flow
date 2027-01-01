@@ -304,7 +304,7 @@ func (in *language) token(at time.Time, token string) string {
 			return text
 		}
 	}
-	return datetime.Token(at, token)
+	return datetime.Token(at, token, datetime.English)
 }
 
 // nameOf is a month or a day by its token. One that stands alone is most often

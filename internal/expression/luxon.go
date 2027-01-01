@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -34,6 +33,9 @@ type dateValue struct {
 	at      time.Time
 	locale  string
 	invalid *notADate
+	// inItem is set on a date that left its expression inside an object or a list: see
+	// storeddate.go.
+	inItem bool
 }
 
 // notADate is why there is no date: Luxon's word for it, and ours.
@@ -43,7 +45,7 @@ func (reason *notADate) Error() string { return reason.explanation }
 
 // moved is another moment on the same terms.
 func (value dateValue) moved(at time.Time) dateValue {
-	value.at = at
+	value.at, value.inItem = at, false
 	return value
 }
 
@@ -136,14 +138,8 @@ func (value dateValue) property(name string) (any, error) {
 			return value.invalid.reason, nil
 		case "invalidExplanation":
 			return value.invalid.explanation, nil
-		case "zoneName", "monthLong", "monthShort", "weekdayLong", "weekdayShort":
-			return nil, nil
 		}
-		property, err := dateValue{}.property(name)
-		if _, isNumber := property.(float64); isNumber {
-			property = math.NaN()
-		}
-		return property, err
+		return nil, value.invalid
 	}
 	switch name {
 	case "year":
@@ -194,7 +190,7 @@ func (value dateValue) property(name string) (any, error) {
 		year, _ := at.ISOWeek()
 		return float64(weeksIn(year)), nil
 	case "offsetNameShort":
-		return datetime.Token(at, "ZZZZ"), nil
+		return datetime.Token(at, "ZZZZ", datetime.English), nil
 	case "isInDST":
 		return at.IsDST(), nil
 	case "locale":
@@ -236,7 +232,7 @@ func luxonFormat(at time.Time, pattern string, in *language) string {
 		} else if in != nil {
 			builder.WriteString(in.token(at, part.text))
 		} else {
-			builder.WriteString(datetime.Token(at, part.text))
+			builder.WriteString(datetime.Token(at, part.text, datetime.English))
 		}
 	}
 	return builder.String()
@@ -247,7 +243,7 @@ func isFormatLetter(char byte) bool {
 }
 
 func startOfDay(now time.Time) time.Time {
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return datetime.Midnight(now.Year(), now.Month(), now.Day(), now.Location())
 }
 
 // parseDate reads the value types a workflow hands to a date function: an ISO

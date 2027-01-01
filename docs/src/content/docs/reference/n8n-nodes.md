@@ -160,6 +160,14 @@ trigger.
 - A match on fields with a number on every clashing name takes two inputs, no more.
 - Version 1's *Merge By Index* with a left join is `lossy`.
 
+Not in the report: objects that both items have are merged, as in n8n, and a list of the
+later item replaces the other.
+
+### Split Out
+
+Not in the report: an object is split into its values in the order of their names. n8n has
+them in the order they were written.
+
 ### Switch
 
 Expression mode becomes one rule for each output: output 0 takes the items for which the
@@ -495,8 +503,8 @@ split the read.
 
 - Sign in with a Basic, Header, Bearer, Query, Custom or OAuth2 credential, or with a
   service's own type that KilasFlow has. Digest and OAuth1 are `blocking`.
-- Pagination and batching are dropped. The node sends one request for each item, without
-  pauses. Build a loop to read more pages or to slow it down.
+- [Pagination](/guides/lists-in-pages/) and batching are kept. Without a limit in n8n, the step
+  gets at most 1,000 pages for each item, and fails if there are more. A tool has no batches.
 - Certificates are always checked. A server with a private or self-signed one fails.
 
 Not in the report:
@@ -506,6 +514,8 @@ Not in the report:
   [`outbound.timeout`](/operate/configuration-reference/#outboundtimeout) and
   [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes).
 - An object inside the JSON for the query fails the item. Lists work.
+- As an agent's tool, it sends `null` for a body field whose expression finds nothing. In n8n,
+  and as a step here, the field is left out.
 
 ### PostgreSQL and MySQL
 
@@ -518,6 +528,10 @@ Not in the report:
 
 Not in the report:
 
+- JSON and array columns are objects and lists, as in n8n. Arrays of `bigint` and `numeric`
+  follow *Output large-format numbers as*, so they hold text by default. An array of an enum
+  stays text, `{a,b}`: select it as `moods::text[]`. MariaDB has no JSON type, so such a column
+  is text there.
 - A `DATE` column gives text such as `2026-12-23T00:00:00Z`. PostgreSQL nodes in n8n
   below 2.7 give a JavaScript date.
 - A `bytea` or `BLOB` value that is no text comes as hex: `\x89504e47` from PostgreSQL,
@@ -850,6 +864,9 @@ the n8n credential is not used.
 - In an HTTP Request or Workflow tool, `{{ $json… }}` is the item the agent answers, as in
   n8n. The setting **$json in this tool is** says so. In a tool you add here, it is what
   the model filled in.
+- In every tool, `$itemIndex` is the place of the item the agent answers, and
+  `$('Name').item` is the item it came from. `$input` holds that one item alone, where n8n
+  gives all of them.
 
 ### Human review
 
@@ -998,6 +1015,9 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 A JSON example and a JSON schema cross as they are, with lists, objects and expressions in
 them. These differ:
 
+- **Required** of an attribute carries across. One imported from n8n is optional unless it was
+  switched on there. One added here is required until you switch it off. An optional attribute
+  is `null` in the output, or left out, when the text does not state it.
 - Before version 1.2 the model could leave any field of an example out. Such an example
   becomes a JSON schema in which nothing is required.
 - A schema with `$ref` in it is `blocking`. Write the shared part out where it is used.
@@ -1008,6 +1028,10 @@ them. These differ:
 
 With **Allow Multiple Classes To Be True** on, it becomes a placeholder. An item leaves
 on one output here.
+
+**Discard Item** and **Output on Extra 'Other' Branch** work as in n8n. KilasFlow also
+has **Pick the closest category**. n8n has no such option, so on export that node
+discards the item instead, and the report says so.
 
 ### App nodes as tools
 

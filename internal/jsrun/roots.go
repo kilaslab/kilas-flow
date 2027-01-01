@@ -3,6 +3,8 @@ package jsrun
 import (
 	"context"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Roots are what a body's globals read beyond its own input items: the
@@ -27,6 +29,9 @@ type Roots struct {
 	// RunIndex is the Nth time this node runs in the execution, backing
 	// $runIndex.
 	RunIndex int `json:"runIndex"`
+	// FirstItem is the $itemIndex of the first input item: not zero in the tool of
+	// an agent, which is handed the one item the agent is answering.
+	FirstItem int `json:"firstItem,omitempty"`
 	// NodeVersion is the node's type version, backing $nodeVersion.
 	NodeVersion float64 `json:"nodeVersion"`
 	// Timezone is the workflow's time zone, which DateTime, $now and $today
@@ -37,8 +42,12 @@ type Roots struct {
 	Node func(name string) (NodeView, bool) `json:"-"`
 	// Pair answers which item of the named node the input item at index
 	// descends from: an index into that node's Items, or -1 and the reason
-	// there is none. It backs $('Name').item and .itemMatching(index).
+	// there is none. It backs $('Name').item and .itemMatching(index), which may
+	// name an item that the code was not handed: one before the first is below 0.
 	Pair func(name string, index int) (int, string) `json:"-"`
+	// Previous is the node that handed over the input item at index, backing
+	// $prevNode. Nil means none did.
+	Previous func(index int) *PreviousNode `json:"-"`
 	// Helpers answer this.helpers and $getWorkflowStaticData. Nil leaves the
 	// helpers unavailable and the static data empty and unsaved.
 	Helpers Helpers `json:"-"`
@@ -69,6 +78,9 @@ type ExecutionInfo struct {
 type NodeView struct {
 	// Items are the JSON of every item the node produced.
 	Items []map[string]any `json:"items"`
+	// Files are the files of each of Items, or nil when none has one. The code
+	// gets what it gets of its input's files, and may pass them on like those.
+	Files []map[string]workflow.BinaryRef `json:"-"`
 	// Params are the node's own parameters, backing .params.
 	Params map[string]any `json:"params"`
 	// Outputs are how many of Items each output produced, in output order,
@@ -83,11 +95,19 @@ type NodeView struct {
 	RunIndex int `json:"runIndex"`
 }
 
+// PreviousNode backs $prevNode: a node, and which of its outputs and runs.
+type PreviousNode struct {
+	Name        string `json:"name"`
+	OutputIndex int    `json:"outputIndex"`
+	RunIndex    int    `json:"runIndex"`
+}
+
 // Host answers what a job's code asks of the server while it runs. In a
 // worker process its answers come over the pipe from the server.
 type Host struct {
-	// Node returns a node's NodeView as JSON, or false when it has not run.
-	Node func(name string) (string, bool)
+	// Node returns a node's NodeView as JSON with the IDs of the files in it, or
+	// false when it has not run.
+	Node func(name string) (view string, fileIDs []string, found bool)
 	// Weigh is about how much memory that takes, here and in the code's hands.
 	// Only the server's host has it.
 	Weigh func(name string) int64
@@ -96,6 +116,9 @@ type Host struct {
 	Waited func() time.Duration
 	// Pair is Roots.Pair.
 	Pair func(name string, index int) (int, string)
+	// Previous is Roots.Previous, as a JSON object that is empty where no node
+	// handed the item over.
+	Previous func(index int) string
 	// StaticData returns the workflow's static data of one kind, "global" or
 	// "node", as a JSON object.
 	StaticData func(kind string) (string, error)
@@ -108,10 +131,12 @@ type Host struct {
 
 // host is what the roots call back into the server for while the code runs.
 type host struct {
-	// node returns a node's view as JSON, or false when it has not run.
-	node func(name string) (string, bool)
+	// node is Host.Node.
+	node func(name string) (view string, fileIDs []string, found bool)
 	// pair is Roots.Pair.
 	pair func(name string, index int) (int, string)
+	// previous is Host.Previous.
+	previous func(index int) string
 	// staticData is Host.StaticData, and call is Host.Call.
 	staticData func(kind string) (string, error)
 	call       func(ctx context.Context, request HostRequest) HostAnswer
@@ -127,6 +152,7 @@ type snapshot struct {
 	Env         map[string]string `json:"env"`
 	Vars        map[string]any    `json:"vars"`
 	RunIndex    int               `json:"runIndex"`
+	FirstItem   int               `json:"firstItem"`
 	NodeVersion float64           `json:"nodeVersion"`
 	Advice      string            `json:"advice"`
 	Caps        callCaps          `json:"caps"`
@@ -146,6 +172,7 @@ type callCaps struct {
 	Elements   int `json:"elements"`
 	Characters int `json:"characters"`
 	Bytes      int `json:"bytes"`
+	Query      int `json:"query"`
 }
 
 func (roots Roots) snapshot(preload []string) snapshot {
@@ -166,8 +193,8 @@ func (roots Roots) snapshot(preload []string) snapshot {
 		// $vars reads the tenant's variables, the same map an expression
 		// sees; empty when the tenant has defined none.
 		Vars:     vars,
-		RunIndex: roots.RunIndex, NodeVersion: version, Advice: UnsupportedAdvice,
-		Caps:     callCaps{Elements: MaxElementsPerCall, Characters: MaxCharactersPerCall, Bytes: MaxBytesPerCall},
+		RunIndex: roots.RunIndex, FirstItem: roots.FirstItem, NodeVersion: version, Advice: UnsupportedAdvice,
+		Caps:     callCaps{Elements: MaxElementsPerCall, Characters: MaxCharactersPerCall, Bytes: MaxBytesPerCall, Query: MaxQueryBytes},
 		Timezone: roots.Timezone, Modules: moduleOrder, Requirable: requirable,
 		Libraries: libraryNames(), Preload: preload,
 	}

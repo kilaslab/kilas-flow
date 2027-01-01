@@ -92,7 +92,7 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 				return true
 			}
 			err = errRouteChanged
-		case errors.Is(err, engine.ErrReplaced):
+		case errors.Is(err, engine.ErrReplaced), errors.Is(err, repository.ErrNotFound):
 			err = errRouteChanged
 		}
 		if errors.Is(err, errRouteChanged) && attempt < publishedAttempts {

@@ -28,6 +28,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/mcp"
 	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/signin"
@@ -326,6 +327,9 @@ func TestAnAppSignsInAndWorksWithWhatItWasAllowed(t *testing.T) {
 		t.Errorf("scope = %q", tokens.scope)
 	}
 	server.wantIn("a new token", tokens.access)
+	if got := askAt(server.handler, mcp.HTTPPath+"?tools=all", tokens.access, "tools/list", nil); got.Code != http.StatusForbidden {
+		t.Errorf("an app asked for every tool = %d, want 403: it reaches the API through its tools only", got.Code)
+	}
 
 	// It is a caller of its own workspace, with its own name on what it does.
 	document := workflowDraft(documentReferencing("Daily post"))

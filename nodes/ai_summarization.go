@@ -645,6 +645,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		return nil, fmt.Errorf("node %q: operationMode %q is not supported", ir.Name, mode)
 	}
 
+	// splitterPort is the Text Splitter to read for each item, when one of its
+	// settings is an expression.
+	var splitterPort []workflow.Item
 	var splitter *splitterConfig
 	if mode != SummaryInputDocuments && textValue(ir.Parameters["chunkingMode"], SummaryChunkingSimple) == SummaryChunkingAdvanced {
 		// A Text Splitter on the port decides the chunks. With none
@@ -654,6 +657,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			return nil, fmt.Errorf("node %q: %w", ir.Name, descriptorErr)
 		}
 		if found && textValue(descriptor["kind"], "") == splitterDescriptorKind {
+			if readsItem(descriptor) {
+				splitterPort = input["splitter"]
+			}
 			config := splitterConfigOf(input["splitter"])
 			splitter = &config
 		}
@@ -680,6 +686,9 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		runmemory.Return(ctx, asked)
 		asked = 0
 		calls.BeginItem(index)
+		// How errors name the item: its place in the node's whole input, which
+		// the runner's offset gives when it hands over one item at a time.
+		number := request.ItemOffset + index + 1
 		scope := expressionContext(job.item, input, request, index)
 		resolved, err := expression.Resolve(parameters, scope)
 		if err != nil {
@@ -691,21 +700,21 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 		settings, err := readSummarySettings(resolved, ir.Parameters)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, number, err)
 		}
 		chunks := job.texts
 		if job.binary {
 			text, taken, readErr := summaryFileText(ctx, &files, request, resolved, job.item)
 			asked = taken
 			if readErr != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, readErr)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, number, readErr)
 			}
 			// A file with no text is refused here: the chunking below would
 			// otherwise fall back to the item's JSON, and summarize (and send
 			// the model) fields nobody chose to send.
 			if strings.TrimSpace(text) == "" {
 				return nil, fmt.Errorf("node %q: item %d has no text to summarize: its file holds none "+
-					"(a scanned PDF needs OCR first)", ir.Name, index+1)
+					"(a scanned PDF needs OCR first)", ir.Name, number)
 			}
 			// The file's text is what the chunking reads, in place of the
 			// item's JSON.
@@ -713,30 +722,47 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			// The file is not needed any more, and a model takes its time.
 			files.Keep(ctx, summaryTextTakes(int64(len(text)))-asked)
 		}
-		if job.split {
-			chunks, err = summaryItemChunks(resolved, job.item, splitter)
+		if splitterPort != nil {
+			config, err := splitterFor(ctx, splitterPort, request, scope)
 			if err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, err
+			}
+			splitter = &config
+		}
+		if job.split {
+			// A file's text is always named; only a JSON item may fall back
+			// to its own text values, and only when the author named none.
+			named := job.binary || chainParameterSet(parameters["textToSummarize"])
+			chunks, err = summaryItemChunks(resolved, named, job.item, splitter)
+			if err != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, number, err)
 			}
 		}
 		if len(chunks) == 0 {
 			if mode == SummaryInputDocuments {
 				return nil, fmt.Errorf("node %q: item %d has no text to summarize: every document the loader handed "+
-					"over for it is blank; check the loader's text field", ir.Name, index+1)
+					"over for it is blank; check the loader's text field", ir.Name, number)
 			}
-			return nil, fmt.Errorf("node %q: item %d has no text to summarize; set textToSummarize or give the item a text value", ir.Name, index+1)
+			return nil, fmt.Errorf("node %q: item %d has no text to summarize; set textToSummarize or give the item a text value", ir.Name, number)
 		}
 		if len(chunks) > settings.maxChunks {
 			return nil, fmt.Errorf("node %q: item %d splits into %d chunks, more than the %d this chain may summarize "+
-				"for one item; raise Options > Max chunks (at most %d) or the chunk size", ir.Name, index+1, len(chunks),
+				"for one item; raise Options > Max chunks (at most %d) or the chunk size", ir.Name, number, len(chunks),
 				settings.maxChunks, MaxSummaryMaxChunks)
 		}
-		summary, err := executor.summarizeChunks(ctx, ir, request, calls, answering, settings, chunks)
+		var finishReason string
+		summary, err := executor.summarizeChunks(ctx, ir, request, calls, answering, settings, chunks, &finishReason)
 		if err != nil {
 			return nil, err
 		}
+		written := map[string]any{"text": summary, "output_text": summary}
+		// Beside the summary, so a workflow can tell a complete one from one
+		// the token limit cut.
+		if finishReason != "" {
+			written["finishReason"] = finishReason
+		}
 		out = append(out, workflow.Item{
-			JSON:   map[string]any{settings.outputKey: map[string]any{"text": summary, "output_text": summary}},
+			JSON:   map[string]any{settings.outputKey: written},
 			Paired: job.paired,
 		})
 	}
@@ -841,11 +867,16 @@ func summaryTextExtension(name string) bool {
 }
 
 // summaryItemChunks reads one item's text and splits it: the named text, or
-// every text value in the item, each split on its own.
-func summaryItemChunks(resolved map[string]any, item workflow.Item, splitter *splitterConfig) ([]string, error) {
+// every text value in the item, each split on its own. named says the text
+// was set (chainParameterSet): a set text that resolves to nothing is refused,
+// because reading the whole item in its place sends the model every string
+// the item holds — ids and email addresses included — that nobody chose.
+func summaryItemChunks(resolved map[string]any, named bool, item workflow.Item, splitter *splitterConfig) ([]string, error) {
 	var texts []string
-	if named := strings.TrimSpace(textValue(resolved["textToSummarize"], "")); named != "" {
-		texts = []string{named}
+	if text := strings.TrimSpace(textValue(resolved["textToSummarize"], "")); text != "" {
+		texts = []string{text}
+	} else if named {
+		return nil, fmt.Errorf("the text to summarize is empty: textToSummarize is set but resolved to no text; check the expression and the field it reads")
 	} else {
 		texts = itemTexts(item.JSON, nil)
 	}
@@ -880,8 +911,9 @@ func summaryItemChunks(resolved map[string]any, item workflow.Item, splitter *sp
 	return chunks, nil
 }
 
-// summarizeChunks runs one summary by the configured method.
-func (executor *RootChainExecutor) summarizeChunks(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, model resolvedModel, settings summarySettings, chunks []string) (string, error) {
+// summarizeChunks runs one summary by the configured method. finish receives
+// the finish reason of the call that wrote the summary, the last one.
+func (executor *RootChainExecutor) summarizeChunks(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, model resolvedModel, settings summarySettings, chunks []string, finish *string) (string, error) {
 	ask := func(template string, values map[string]string) (string, error) {
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
 			chainModelRequest(model, []ai.Message{{Role: ai.RoleUser, Content: fillSummaryPrompt(template, values)}}),
@@ -889,6 +921,7 @@ func (executor *RootChainExecutor) summarizeChunks(ctx context.Context, ir workf
 		if err != nil {
 			return "", err
 		}
+		*finish, _ = answer.JSON["finishReason"].(string)
 		text, _ := answer.JSON["text"].(string)
 		return strings.TrimSpace(text), nil
 	}

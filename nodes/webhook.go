@@ -175,10 +175,6 @@ func webhookTrigger() node.Definition {
 				Description: "A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label.",
 			},
 			{
-				Key: "deliveryIdHeader", Label: "Delivery ID header", Kind: node.PropertyString,
-				Description: "Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request.",
-			},
-			{
 				// GET is n8n's own default, which is why an n8n export of a GET
 				// webhook carries no method at all — and why every such import
 				// used to bind POST and answer 404 to its own callers.
@@ -236,6 +232,10 @@ func webhookTrigger() node.Definition {
 				},
 				Description: "What the last node's items become in the response body.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeLastNode}},
+			},
+			{
+				Key: "deliveryIdHeader", Label: "Delivery ID header", Kind: node.PropertyString,
+				Description: "Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request.",
 			},
 			{
 				// n8n's own options collection, key for key, so an imported node's
@@ -837,15 +837,17 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 		},
 		{
 			Key: "minutesInterval", Label: "Minutes between triggers", Kind: node.PropertyNumber, Default: 5,
+			Description: "Numbers that fit into an hour, such as 5, 15 and 30, are counted from each full hour. Others, such as 45, are counted from the last run.",
 			VisibleWhen: shownFor(scheduler.FieldMinutes),
 		},
 		{
 			Key: "hoursInterval", Label: "Hours between triggers", Kind: node.PropertyNumber, Default: 1,
+			Description: "2, 3, 4, 6, 8 and 12 are counted from midnight. Other numbers don't fit into a day and are counted from the last run.",
 			VisibleWhen: shownFor(scheduler.FieldHours),
 		},
 		{
 			Key: "daysInterval", Label: "Days between triggers", Kind: node.PropertyNumber, Default: 1,
-			Description: "Counted from the 1st of each month: 2 is the 1st, 3rd, 5th and so on, and starts again on the next 1st.",
+			Description: "Counted from the first run, which is at the next of these times after you publish.",
 			VisibleWhen: shownFor(scheduler.FieldDays),
 		},
 		{
@@ -855,7 +857,7 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 		},
 		{
 			Key: "monthsInterval", Label: "Months between triggers", Kind: node.PropertyNumber, Default: 1,
-			Description: "Counted from January: 3 is January, April, July and October.",
+			Description: "2, 3, 4, 6 and 12 are counted from January: 3 is January, April, July and October. Other numbers don't fit into a year and are counted from the last run.",
 			VisibleWhen: shownFor(scheduler.FieldMonths),
 		},
 		{

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/jsmath"
 )
 
 // namespaceValue is a JavaScript global object whose members are functions:
@@ -80,6 +82,9 @@ func registerBuiltins() {
 	// onText defines a function that reads its argument as text.
 	onText := func(name string, bounds arity, call func(e *evaluator, text string, rest []any) (any, error)) {
 		define(name, bounds, func(e *evaluator, args []any) (any, error) {
+			if name != "parseInt" && name != "parseFloat" {
+				e.lacks(args[0], nil)
+			}
 			text, err := e.argument(args[0])
 			if err != nil {
 				return nil, err
@@ -451,14 +456,7 @@ func registerNamespaces() {
 	mathOne("abs", math.Abs)
 	mathOne("ceil", math.Ceil)
 	mathOne("floor", math.Floor)
-	// JavaScript's Math.round is floor(x + 0.5), so a negative half goes up
-	// towards zero: -2.5 is -2 where Go's math.Round gives -3.
-	mathOne("round", func(value float64) float64 {
-		if math.IsNaN(value) || math.IsInf(value, 0) {
-			return value
-		}
-		return math.Floor(value + 0.5)
-	})
+	mathOne("round", jsmath.Round)
 	mathOne("trunc", math.Trunc)
 	mathOne("sqrt", math.Sqrt)
 	mathOne("cbrt", math.Cbrt)
@@ -474,7 +472,7 @@ func registerNamespaces() {
 	})
 	mathOne("log", math.Log)
 	mathOne("log2", math.Log2)
-	mathOne("log10", math.Log10)
+	mathOne("log10", jsmath.Log10)
 	mathOne("exp", math.Exp)
 	mathOne("sin", math.Sin)
 	mathOne("cos", math.Cos)
@@ -499,15 +497,14 @@ func registerNamespaces() {
 	namespace("Math", "pow", fixed(2), func(_ *evaluator, args []any) (any, error) {
 		base, _ := toNumber(args[0])
 		exponent, _ := toNumber(args[1])
-		return math.Pow(base, exponent), nil
+		return jsmath.Pow(base, exponent), nil
 	})
 	namespace("Math", "hypot", anyArguments, func(_ *evaluator, args []any) (any, error) {
-		total := 0.0
-		for _, argument := range args {
-			number, _ := toNumber(argument)
-			total += number * number
+		values := make([]float64, len(args))
+		for index, argument := range args {
+			values[index], _ = toNumber(argument)
 		}
-		return math.Sqrt(total), nil
+		return jsmath.Hypot(values), nil
 	})
 	namespaceProps["Math"] = map[string]any{"PI": math.Pi, "E": math.E}
 
@@ -603,28 +600,20 @@ func registerNamespaces() {
 	})
 }
 
+// smallestOf and largestOf are Math.min and Math.max. Go's min and max take NaN and the two
+// zeros as JavaScript does.
 func smallestOf(values []float64) float64 {
-	if len(values) == 0 {
-		return math.Inf(1)
-	}
-	smallest := values[0]
-	for _, value := range values[1:] {
-		if value < smallest {
-			smallest = value
-		}
+	smallest := math.Inf(1)
+	for _, value := range values {
+		smallest = min(smallest, value)
 	}
 	return smallest
 }
 
 func largestOf(values []float64) float64 {
-	if len(values) == 0 {
-		return math.Inf(-1)
-	}
-	largest := values[0]
-	for _, value := range values[1:] {
-		if value > largest {
-			largest = value
-		}
+	largest := math.Inf(-1)
+	for _, value := range values {
+		largest = max(largest, value)
 	}
 	return largest
 }

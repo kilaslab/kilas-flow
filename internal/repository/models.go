@@ -35,6 +35,7 @@ func Models() []any {
 		&webhookBindingModel{},
 		&webhookRouteModel{},
 		&endpointHandleModel{},
+		&endpointHostModel{},
 		&endpointKeyModel{},
 		&webhookDeliveryModel{},
 		&scheduleModel{},
@@ -101,6 +102,17 @@ type endpointHandleModel struct {
 
 func (endpointHandleModel) TableName(namer schema.Namer) string {
 	return namer.TableName("endpoint_handles")
+}
+
+// endpointHostModel is the host one tenant's API endpoints are served at.
+type endpointHostModel struct {
+	Host      string    `gorm:"primaryKey;size:253"`
+	TenantID  string    `gorm:"not null;size:64;uniqueIndex:uidx_endpoint_hosts_tenant"`
+	CreatedAt time.Time `gorm:"not null"`
+}
+
+func (endpointHostModel) TableName(namer schema.Namer) string {
+	return namer.TableName("endpoint_hosts")
 }
 
 // webhookRouteModel is the minted route for one workflow's trigger node.
@@ -178,9 +190,10 @@ type scheduleModel struct {
 	// UTC. It is stored beside the expression rather than folded into it as a
 	// TZ= prefix so the user's own cron reads back as they wrote it.
 	Timezone string `gorm:"not null;size:64;default:''"`
-	// Weeks is how many weeks lie between the weeks the expression counts in,
-	// and 0 in a row from before the column: see weeksOf.
-	Weeks     int  `gorm:"not null;default:0"`
+	// Every is how many weeks, days, months or hours lie between two runs, and 0 in
+	// a row from before the column: see everyOf. Which of them it counts is read off
+	// the expression. The column is named after weeks, the first it was for.
+	Every     int  `gorm:"column:weeks;not null;default:0"`
 	Active    bool `gorm:"not null;default:false"`
 	LastRunAt *time.Time
 	// NextRunAt is indexed because the scheduler's only hot query is "what is

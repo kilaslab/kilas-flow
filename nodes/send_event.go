@@ -151,7 +151,7 @@ func executeSendEvent(ctx context.Context, ir workflow.IRNode, input workflow.No
 	for index, item := range items {
 		event, err := eventOf(ir, input, request, item, index)
 		if err != nil {
-			err = fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			err = fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			if !request.TolerateItemFailures {
 				// Before anything was sent, so that the run can be tried again.
 				return nil, err
