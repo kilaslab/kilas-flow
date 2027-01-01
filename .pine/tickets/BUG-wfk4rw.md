@@ -1,10 +1,10 @@
 ---
 id: BUG-wfk4rw
 title: Vector tables are never made when pgvector is installed after the first start
-status: todo
+status: done
 priority: medium
 created: "2027-01-01T19:35:36Z"
-updated: "2027-01-01T19:35:36Z"
+updated: "2027-01-01T19:35:45Z"
 ---
 
 # Summary
@@ -20,3 +20,25 @@ At the end of Migrate, a PostgreSQL that has the extension but not the tables ru
 # Related Files
 - internal/database/migrate.go — createVectorTables
 - nodes/pgvector_test.go — TestVectorTablesComeWithAnExtensionInstalledLater
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2027-01-01.
+
+- Base: `1184d84a` (last commit at or before ticket created 2027-01-01)
+- Commits (1):
+  - `acf45263` — Vector Store on PostgreSQL: an id belongs to its collection
+- Files changed (base → working tree):
+
+```
+ .pine/tickets/BUG-fh5h9h.md                        |  47 +++++++++
+ .pine/tickets/BUG-wfk4rw.md                        |  22 ++++
+ CHANGELOG.md                                       |   7 ++
+ internal/database/migrate.go                       |  47 ++++++++-
+ .../postgres/000080_vector_document_ids.down.sql   |  18 ++++
+ .../postgres/000080_vector_document_ids.up.sql     |  41 ++++++++
+ .../sqlite/000080_vector_document_ids.down.sql     |   6 ++
+ .../sqlite/000080_vector_document_ids.up.sql       |   6 ++
+ nodes/pgvector_test.go                             | 113 ++++++++++++++++-----
+ 9 files changed, 275 insertions(+), 32 deletions(-)
+```
