@@ -70,7 +70,7 @@ func (store *GORMExecutionStore) PruneExpired(
 	// Fixed once for the whole sweep rather than recomputed per batch, so a
 	// long sweep cannot chase a moving cutoff and never terminate.
 	expired := expiredBefore(time.Now().UTC().Add(-policy.MaxAge))
-	return store.sweepExecutions(ctx, policy.BatchSize, expired, expiredOrder, discard)
+	return store.sweepExecutions(ctx, policy.BatchSize, expired, expiredOrder, discard, nil)
 }
 
 const expiredOrder = "finished_at ASC, id ASC"
@@ -103,20 +103,81 @@ func (store *GORMExecutionStore) PruneBeyond(
 			return total, nil
 		}
 		tenant = next[0]
-		var oldest []time.Time
-		if err := store.db.WithContext(ctx).Model(&executionModel{}).Where("tenant_id = ?", tenant).
-			Order("started_at DESC").Offset(keep-1).Limit(1).Pluck("started_at", &oldest).Error; err != nil {
-			return total, fmt.Errorf("find the oldest run to keep: %w", err)
+		oldest, err := store.oldestToKeep(ctx, tenant, keep)
+		if err != nil {
+			return total, err
 		}
-		if len(oldest) == 0 {
+		if oldest == nil {
 			continue
 		}
-		pruned, err := store.sweepExecutions(ctx, 0, olderThan(tenant, oldest[0], ended), "started_at ASC, id ASC", discard)
+		pruned, err := store.sweepExecutions(ctx, 0, olderThan(tenant, *oldest, ended), "started_at ASC, id ASC", discard, nil)
 		total += pruned
 		if err != nil {
 			return total, err
 		}
 	}
+}
+
+// keptForRoom is how many of its newest runs each tenant keeps however little room
+// there is. When something else has filled the disk, deleting more would not help.
+const keptForRoom = 100
+
+// answeredForRoom is answeredWithin for PruneForRoom. A flood that fills a disk
+// leaves no time for a minute.
+const answeredForRoom = 15 * time.Second
+
+// PruneForRoom deletes the oldest finished runs until enough says that there is
+// room, and reports how many went.
+//
+// It takes them from the tenant with the most runs first, which is where a flood
+// of calls leaves them, and goes on to the next only when that one has no more to
+// give. A run that is queued, at work or waiting stays.
+func (store *GORMExecutionStore) PruneForRoom(
+	ctx context.Context,
+	enough func(ctx context.Context) (bool, error),
+	discard func(tenantID, executionID string) error,
+) (int, error) {
+	if done, err := enough(ctx); done || err != nil {
+		return 0, err
+	}
+	var tenants []string
+	if err := store.db.WithContext(ctx).Model(&executionModel{}).Group("tenant_id").
+		Having("COUNT(*) > ?", keptForRoom).Order("COUNT(*) DESC, tenant_id").Pluck("tenant_id", &tenants).Error; err != nil {
+		return 0, fmt.Errorf("find the tenants with the most runs: %w", err)
+	}
+	total, ended := 0, time.Now().UTC().Add(-answeredForRoom)
+	for _, tenant := range tenants {
+		if done, err := enough(ctx); done || err != nil {
+			return total, err
+		}
+		oldest, err := store.oldestToKeep(ctx, tenant, keptForRoom)
+		if err != nil {
+			return total, err
+		}
+		if oldest == nil {
+			continue
+		}
+		pruned, err := store.sweepExecutions(ctx, 0, olderThan(tenant, *oldest, ended), "started_at ASC, id ASC", discard, enough)
+		total += pruned
+		if err != nil {
+			return total, err
+		}
+	}
+	return total, nil
+}
+
+// oldestToKeep is when the last of a tenant's newest keep runs began, or nil when it
+// has fewer.
+func (store *GORMExecutionStore) oldestToKeep(ctx context.Context, tenant string, keep int) (*time.Time, error) {
+	var oldest []time.Time
+	if err := store.db.WithContext(ctx).Model(&executionModel{}).Where("tenant_id = ?", tenant).
+		Order("started_at DESC").Offset(keep-1).Limit(1).Pluck("started_at", &oldest).Error; err != nil {
+		return nil, fmt.Errorf("find the oldest run to keep: %w", err)
+	}
+	if len(oldest) == 0 {
+		return nil, nil
+	}
+	return &oldest[0], nil
 }
 
 // answeredWithin is how long a run stays at least once it is over. Whoever waits for
@@ -140,7 +201,8 @@ func expiredBefore(cutoff time.Time) func(*gorm.DB) *gorm.DB {
 }
 
 // sweepExecutions deletes the executions that due selects, in that order, with
-// everything they own, a batch at a time.
+// everything they own, a batch at a time. enough, when set, is asked before each
+// batch and ends the sweep with a yes.
 //
 // The rows go through deleteExecutionRows, the removal a caller's own delete
 // uses, under due as its guard: the predicates are repeated rather than
@@ -154,6 +216,7 @@ func (store *GORMExecutionStore) sweepExecutions(
 	due func(*gorm.DB) *gorm.DB,
 	order string,
 	discard func(tenantID, executionID string) error,
+	enough func(ctx context.Context) (bool, error),
 ) (int, error) {
 	if batch <= 0 {
 		batch = DefaultExecutionPruneBatch
@@ -170,6 +233,11 @@ func (store *GORMExecutionStore) sweepExecutions(
 		// a transaction boundary instead of aborting one half-done.
 		if err := ctx.Err(); err != nil {
 			return total, err
+		}
+		if enough != nil {
+			if done, err := enough(ctx); done || err != nil {
+				return total, err
+			}
 		}
 
 		wanted := pace.batch

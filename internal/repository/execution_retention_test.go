@@ -655,3 +655,69 @@ func TestOnlyTheNewestRunsOfEachTenantAreKept(t *testing.T) {
 		prune(2, 0)
 	})
 }
+
+// PruneForRoom takes the oldest runs of the tenant with the most of them, and no more
+// than it has to.
+func TestRoomIsMadeWithTheOldestRunsOfTheBusiestTenant(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		flooded := newRetentionFixtureFor(t, db, "drv-room-flooded", "wf_room_flooded")
+		quiet := newRetentionFixtureFor(t, db, "drv-room-quiet", "wf_room_quiet")
+		began := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+		ids := map[string][]string{}
+		for fixture, count := range map[*retentionFixture]int{&flooded: 130, &quiet: 110} {
+			for index := range count {
+				record := fixture.queue(t)
+				if err := db.Table("executions").Where("id = ?", record.ID).Updates(map[string]any{
+					"started_at": began.Add(time.Duration(index) * time.Second), "status": "succeeded",
+					"finished_at": began.Add(time.Duration(index) * time.Second),
+				}).Error; err != nil {
+					t.Fatal(err)
+				}
+				ids[record.TenantID] = append(ids[record.TenantID], record.ID)
+			}
+		}
+		busy, other := ids["drv-room-flooded"], ids["drv-room-quiet"]
+		// The oldest waits, and the next ended just now.
+		for id, change := range map[string]map[string]any{
+			busy[0]: {"status": "running", "finished_at": nil}, busy[1]: {"finished_at": time.Now().UTC()},
+		} {
+			if err := db.Table("executions").Where("id = ?", id).Updates(change).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		left := func(tenant string) int64 {
+			t.Helper()
+			var count int64
+			if err := db.Table("executions").Where("tenant_id = ?", tenant).Count(&count).Error; err != nil {
+				t.Fatal(err)
+			}
+			return count
+		}
+
+		enough := func(context.Context) (bool, error) { return left("drv-room-flooded") <= 125, nil }
+		if _, err := flooded.executions.PruneForRoom(ctx, enough, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := left("drv-room-flooded"); got > 125 || got < 102 && db.Dialector.Name() == "sqlite" {
+			t.Errorf("runs left of the flooded tenant = %d", got)
+		}
+		if left("drv-room-quiet") != 110 {
+			t.Error("the quiet tenant lost runs while the other had some to give")
+		}
+		if flooded.gone(t, busy[0]) || flooded.gone(t, busy[1]) || !flooded.gone(t, busy[2]) {
+			t.Error("want the oldest finished run gone, and neither the one at work nor the one that ended just now")
+		}
+
+		never := func(context.Context) (bool, error) { return false, nil }
+		if _, err := flooded.executions.PruneForRoom(ctx, never, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := left("drv-room-flooded"); got != 102 {
+			t.Errorf("runs left of the flooded tenant = %d, want its newest 100 and the two that stay", got)
+		}
+		if got := left("drv-room-quiet"); got != 100 || quiet.gone(t, other[10]) {
+			t.Errorf("runs left of the quiet tenant = %d, want its newest 100", got)
+		}
+	})
+}

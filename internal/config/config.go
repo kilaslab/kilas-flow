@@ -862,6 +862,21 @@ type Execution struct {
 	// one workspace never push out those of another, and a run that waits stays.
 	// Env: KILASFLOW_EXECUTION_RETENTION_RUNS. Default: 0 (keep everything).
 	RetentionRuns int `koanf:"retention_runs"`
+	// MakeRoom deletes the oldest finished runs, with their stored binary
+	// payloads, when the disk of a SQLite database runs low: when less than 1 GB is
+	// left, or less than two fifths of a disk smaller than 2.5 GB. It stops as soon
+	// as there is that much room again. Each workspace keeps its newest 100 runs,
+	// and a run that is queued, at work or waiting always stays. If the disk fills
+	// up all the same, webhooks, forms, chats and API endpoints get a 503 until
+	// there is room.
+	//
+	// auto switches this on for a new server and leaves it off where a database
+	// from before version 0.2.0 is in use, so that an upgrade deletes nothing.
+	// Such a server only says in its log that the disk runs low.
+	//
+	// It can't see the disk of a PostgreSQL server: set retention_runs there.
+	// Env: KILASFLOW_EXECUTION_MAKE_ROOM. Default: auto.
+	MakeRoom Automatic `koanf:"make_room"`
 	// WaitSweepInterval is how often the server looks for waits that are over and
 	// whose own timer is lost: a wait goes on at its exact time, unless the server that
 	// held the timer has gone. The server looks once when it starts, too.
@@ -1814,6 +1829,7 @@ func Default() Config {
 			DefaultTimeout: 2 * time.Minute,
 			// Keep every execution. See the field.
 			Retention: 0,
+			MakeRoom:  Auto,
 			// Frequent enough that a wait whose process died is settled soon
 			// after the next boot, coarse enough that the sweep is not a
 			// per-second query on an idle install.
@@ -2058,6 +2074,7 @@ func load(path string, mustExist bool) (Config, error) {
 	}
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = cfg.Database.PoolSize(cfg.Execution.MaxConcurrent)
 	cfg.Auth.Enabled = cfg.Auth.Enabled.normalize()
+	cfg.Execution.MakeRoom = cfg.Execution.MakeRoom.normalize()
 
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -2486,6 +2503,11 @@ func (c Config) Validate() error {
 	}
 	if c.Execution.RetentionRuns < 0 {
 		return fmt.Errorf("execution.retention_runs %d must not be negative", c.Execution.RetentionRuns)
+	}
+	switch c.Execution.MakeRoom.normalize() {
+	case Auto, On, Off:
+	default:
+		return fmt.Errorf("execution.make_room %q must be auto, true or false", string(c.Execution.MakeRoom))
 	}
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)

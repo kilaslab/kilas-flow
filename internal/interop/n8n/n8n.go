@@ -2049,8 +2049,10 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		}
 		seenName[name] = true
 
+		// n8n keeps an id of any length. Here one that no node may have gives way
+		// like a missing one: nothing in an export refers to a node by its id.
 		id := strings.TrimSpace(node.ID)
-		if id == "" {
+		if id == "" || !workflow.StorableNodeID(id) {
 			id = fmt.Sprintf("n8n-%d", index+1)
 		}
 		idByName[name] = id

@@ -530,6 +530,31 @@ func syncSchedules(tx *gorm.DB, tenantID, workflowID string, document workflow.D
 	return nil
 }
 
+// MaxWorkflowSchedules is how many times of their own the Schedule Triggers of one
+// workflow may hold together. Each is a row that is claimed, run and moved on by
+// itself, so a generated workflow with thousands would keep the queue to itself.
+const MaxWorkflowSchedules = 100
+
+// scheduleLimitProblem refuses a workflow with more schedules than that. live is
+// what the version that is on now has: one that is over already may go on, with no
+// more than it has.
+func scheduleLimitProblem(document workflow.Document, triggers, live []ScheduleTrigger) error {
+	if len(triggers) <= max(MaxWorkflowSchedules, len(live)) {
+		return nil
+	}
+	last := triggers[len(triggers)-1].NodeID
+	problem := workflow.ValidationError{
+		Code: workflow.ErrorInvalidConfig, Path: "/nodes", NodeID: last,
+		Message: fmt.Sprintf("this workflow has %d schedule intervals and may have %d: use fewer, or one cron expression for several times", len(triggers), MaxWorkflowSchedules),
+	}
+	for index, node := range document.Nodes {
+		if node.ID == last {
+			problem.Path = fmt.Sprintf("/nodes/%d/parameters/rule", index)
+		}
+	}
+	return &workflow.ValidationErrors{Issues: []workflow.ValidationError{problem}}
+}
+
 // removeSchedules drops a workflow's rows that match.
 func removeSchedules(tx *gorm.DB, tenantID, workflowID string, which *gorm.DB) error {
 	if err := tx.Where("tenant_id = ? AND workflow_id = ?", tenantID, workflowID).Where(which).
