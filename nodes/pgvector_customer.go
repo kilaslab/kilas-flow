@@ -303,12 +303,12 @@ func (executor *VectorStorePGVectorExecutor) insert(ctx context.Context, ir work
 			drafts[index].Embedding = vectors[index]
 		}
 	}
-	connection, err := openCustomerPostgres(ctx, request, cfg.credentialID, executor.guard)
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	defer connection.Close()
+	insert := fmt.Sprintf(
+		`INSERT INTO %s (%s, %s, %s, %s) VALUES ($1, $2, $3::jsonb, $4::vector)`,
+		quote(cfg.table), quote(cfg.id), quote(cfg.content), quote(cfg.metadata), quote(cfg.embedding),
+	)
 	output := make([]workflow.Item, 0, len(drafts))
+	statements := make([]sqlnode.Statement, 0, len(drafts))
 	seen := map[string]struct{}{}
 	for index, draft := range drafts {
 		if len(draft.Embedding) == 0 {
@@ -316,6 +316,7 @@ func (executor *VectorStorePGVectorExecutor) insert(ctx context.Context, ir work
 		}
 		id := draft.ID
 		if id == "" {
+			var err error
 			id, err = workflow.NewID("vecdoc")
 			if err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -332,15 +333,20 @@ func (executor *VectorStorePGVectorExecutor) insert(ctx context.Context, ir work
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d metadata is not JSON: %w", ir.Name, index+1, err)
 		}
-		statement := fmt.Sprintf(
-			`INSERT INTO %s (%s, %s, %s, %s) VALUES ($1, $2, $3::jsonb, $4::vector)`,
-			quote(cfg.table), quote(cfg.id), quote(cfg.content), quote(cfg.metadata), quote(cfg.embedding),
-		)
-		_, err = connection.Execute(ctx, statement, []any{id, draft.Content, string(encoded), vectorLiteral(draft.Embedding)}, sqlnode.DefaultLimits())
-		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, customerPGVectorError(cfg.table, err))
-		}
+		statements = append(statements, sqlnode.Statement{
+			SQL: insert, Parameters: []any{id, draft.Content, string(encoded), vectorLiteral(draft.Embedding)},
+		})
 		output = appendUniqueInsertOutput(output, seen, vectorInsertOutput(draft, id, "table", cfg.table))
+	}
+	connection, err := openCustomerPostgres(ctx, request, cfg.credentialID, executor.guard)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	defer connection.Close()
+	// All or none: a document that failed left the ones before it in the table,
+	// and the next try stored those again under new ids.
+	if _, err := connection.ExecuteBatch(ctx, statements, sqlnode.DefaultLimits()); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, customerPGVectorError(cfg.table, err))
 	}
 	return workflow.NodeOutput{output}, nil
 }

@@ -166,6 +166,22 @@ func TestVectorStorePGVectorInsertsAndSearchesOnLivePostgres(t *testing.T) {
 		t.Fatalf("insert item = %#v", inserted[0][0].JSON)
 	}
 
+	// One document that fails takes the others with it. Those before it stayed,
+	// and a second try stored them again.
+	document := func(id string) workflow.Item {
+		return workflow.Item{JSON: map[string]any{"id": id, "pageContent": "a page", "embedding": []any{1.0, 0.0, 0.0, 0.0}}}
+	}
+	_, err = executor.Execute(context.Background(), ir, workflow.NodeInput{
+		"main": {document("page-1"), document("page-2"), document("page-1")},
+	}, request)
+	if err == nil || !strings.Contains(err.Error(), "item 3 failed") {
+		t.Errorf("insert of a repeated id = %v, want item 3 named", err)
+	}
+	var stored int
+	if err := admin.QueryRow(context.Background(), `SELECT count(*) FROM `+table).Scan(&stored); err != nil || stored != 1 {
+		t.Errorf("rows after a failed insert = %d, %v, want the one from before", stored, err)
+	}
+
 	searchIR := ir
 	searchIR.Parameters = map[string]any{"mode": "getMany", "tableName": table, "collection": "handbook", "query": "handbook", "topK": 1.0}
 	found, err := executor.Execute(context.Background(), searchIR, workflow.NodeInput{
