@@ -105,8 +105,9 @@ test('node settings', async ({ app, page, shop }) => {
 });
 
 test('test run', async ({ app, page, shop }) => {
-	await app.open(orders(shop));
-	const flask = page.getByRole('button', { name: /^Test run/ });
+	// The switch is there for a workflow that reads the mark.
+	await app.open(flow('Order messages', [node('start', 'Manual Trigger', 'manual', 0, 0), node('real', 'Real run?', 'if', 240, 0, { conditions: { combinator: 'and', conditions: [{ leftValue: expr('{{ $execution.test }}'), operator: { type: 'boolean', operation: 'false' } }] } })]));
+	const flask = page.getByTestId('toolbar-test-runs');
 	await shoot(page, 'test-run', { of: [page.getByTestId('toolbar-save'), page.getByTestId('editor-active-switch')], pad: { top: 10, bottom: 14, left: 12, right: 20 }, marks: [flask] });
 });
 

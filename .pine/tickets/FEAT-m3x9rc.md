@@ -1,7 +1,7 @@
 ---
 id: FEAT-m3x9rc
 title: UI sweep 4, what a person meets after the first workflow
-status: in-progress
+status: done
 priority: high
 created: "2027-01-01T10:30:00Z"
 updated: "2027-01-01T10:30:00Z"

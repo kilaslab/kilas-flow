@@ -475,7 +475,8 @@ seconds first. Your backend can also schedule a workflow through
 
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
-  when the workflow has none.
+  when the workflow has none. A Schedule you add in the editor gives a workflow without one
+  the time zone of your browser, and the step says which one it uses.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

@@ -63,6 +63,7 @@
 	import { exactly, when } from '#lib/dashboard/when.js';
 	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import type { Snapshot } from './$types';
 	import { formatDuration, statusLabel, triggerLabel } from '#lib/workflow-editor/run-words.js';
@@ -176,6 +177,7 @@
 	// cursor-page.ts has the reasoning).
 	const guard = new RequestGuard();
 	const MAX_RELOADED_ROWS = 500;
+	const phone = mediaQuery('(max-width: 639.98px)');
 	const rowFocus = new RowFocus();
 
 	const workflowNames = $derived(new Map(workflowRows.map((workflow) => [workflow.id, workflow.name])));
@@ -683,7 +685,9 @@
 										{/if}
 									</span>
 									<!-- A phone has no room for the columns this stands in for. -->
-									<span class="block truncate pb-1 text-2xs text-muted-foreground tabular-nums sm:hidden">{when(item.startedAt)} · {formatDuration(item.durationMs ?? null)} · {triggerLabel(item.trigger)}</span>
+									{#if phone.current}
+										<span class="block truncate pb-1 text-2xs text-muted-foreground tabular-nums">{when(item.startedAt)} · {formatDuration(item.durationMs ?? null)} · {triggerLabel(item.trigger)}</span>
+									{/if}
 								</Table.Cell>
 								<Table.Cell class="hidden px-3 py-0 text-muted-foreground tabular-nums sm:table-cell" title={exactly(item.startedAt)}>{when(item.startedAt)}</Table.Cell>
 								<Table.Cell class="hidden px-3 py-0 text-right tabular-nums text-muted-foreground sm:table-cell" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>

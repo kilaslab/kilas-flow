@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { createWorkflow } from '../helpers/seed';
@@ -110,7 +110,9 @@ test('JSON is kept as it is typed, finished or not', async ({ page, server }) =>
 	await expect(panel.getByRole('alert')).toHaveCount(0);
 });
 
-test('the panel says that there are unsaved changes, and saves them', async ({ page, server }) => {
+// The editor saves by itself once the typing pauses, so the panel speaks up
+// only about a change no save has taken.
+test('the panel says that a change is still unsaved, and saves it', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Hint', nodes: [at('manual', 'Manual Trigger', 'kilasflow.manual', 0), at('render', 'Render', 'kilasflow.markdown', 180, { mode: 'markdownToHtml', markdown: 'x' })], connections: [], settings: {} });
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await node(page, 'render').click();
@@ -118,8 +120,11 @@ test('the panel says that there are unsaved changes, and saves them', async ({ p
 	const hint = page.getByTestId('panel-save-hint');
 	await expect(panel).toBeVisible();
 	await expect(hint).toHaveCount(0);
+	const refuse = (route: Route) => (route.request().method() === 'PUT' ? route.abort() : route.fallback());
+	await page.route(`**/api/v1/workflows/${workflow.id}`, refuse);
 	await panel.getByLabel('Markdown', { exact: true }).fill('# Hi');
 	await expect(hint).toContainText('Unsaved changes');
+	await page.unroute(`**/api/v1/workflows/${workflow.id}`, refuse);
 	await hint.getByRole('button', { name: 'Save workflow' }).click();
 	await expect(hint).toHaveCount(0);
 	expect((await stored(server.baseURL, workflow.id, 'render')).parameters.markdown).toBe('# Hi');
