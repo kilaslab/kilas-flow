@@ -387,3 +387,15 @@ func TestStagingRefusesAScopeItCannotKeep(t *testing.T) {
 		}
 	})
 }
+
+func TestIsStagingHandle(t *testing.T) {
+	for segment, want := range map[string]bool{
+		"staging-abcdefgh22223333": true, "Staging-ABCDEFGH22223333": true,
+		"staging-": false, "staging-abcdefgh2222333": false, "staging-abcdefgh222233334": false,
+		"staging-abcdefgh2222333!": false, "staging-abcdefgh11112222": false, "abcdefgh22": false, "": false,
+	} {
+		if repository.IsStagingHandle(segment) != want {
+			t.Errorf("IsStagingHandle(%q) = %v", segment, !want)
+		}
+	}
+}

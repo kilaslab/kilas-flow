@@ -30,7 +30,7 @@ type fakeStore struct {
 // of their own.
 func (f *fakeStore) EndpointHandle(_ context.Context, tenant repository.TenantScope) (string, error) {
 	for handle, owner := range f.handles {
-		if owner == tenant.ID && !endpointaddr.IsStagingHandle(handle) {
+		if owner == tenant.ID && !repository.IsStagingHandle(handle) {
 			return handle, nil
 		}
 	}
@@ -39,7 +39,7 @@ func (f *fakeStore) EndpointHandle(_ context.Context, tenant repository.TenantSc
 
 func (f *fakeStore) StagingHandle(_ context.Context, tenant repository.TenantScope) (string, error) {
 	for handle, owner := range f.handles {
-		if owner == tenant.ID && endpointaddr.IsStagingHandle(handle) {
+		if owner == tenant.ID && repository.IsStagingHandle(handle) {
 			return handle, nil
 		}
 	}

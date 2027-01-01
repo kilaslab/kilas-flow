@@ -11,7 +11,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 )
 
 // EndpointRepository is what the API endpoint router and the endpoint listing
@@ -96,7 +95,7 @@ func (store *GORMWorkflowStore) EndpointHandle(ctx context.Context, tenant Tenan
 // Like Resolve it is deliberately unscoped: the request carries no session,
 // and the handle is the only thing it names. The handle is unique, so it names
 // at most one tenant, and everything the router does after this is scoped by
-// the tenant it returns. A staging handle (endpointaddr.IsStagingHandle) names its tenant too.
+// the tenant it returns. A staging handle (IsStagingHandle) names its tenant too.
 func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, handle string) (string, error) {
 	if !storableRoute(handle) {
 		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
@@ -106,7 +105,7 @@ func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, han
 		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
 	}
 	column := "handle"
-	if endpointaddr.IsStagingHandle(handle) {
+	if IsStagingHandle(handle) {
 		column = "staging_handle"
 	}
 	var model endpointHandleModel

@@ -147,13 +147,4 @@ func TestStagingAddresses(t *testing.T) {
 			t.Errorf("on the instance: %q", got)
 		}
 	}
-	for segment, want := range map[string]bool{
-		"staging-abcdefgh22223333": true, "Staging-ABCDEFGH22223333": true,
-		"staging-": false, "staging-abcdefgh2222333": false, "staging-abcdefgh222233334": false,
-		"staging-abcdefgh2222333!": false, "staging-abcdefgh11112222": false, "abcdefgh22": false, "": false,
-	} {
-		if endpointaddr.IsStagingHandle(segment) != want {
-			t.Errorf("IsStagingHandle(%q) = %v", segment, !want)
-		}
-	}
 }

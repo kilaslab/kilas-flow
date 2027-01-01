@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -355,6 +354,29 @@ func deleteStaging(tx *gorm.DB, tenant TenantScope, workflowID string) error {
 	return nil
 }
 
+const (
+	// StagingHandlePrefix begins every staging handle, so whoever reads an
+	// address knows which side it is. No production handle has a hyphen.
+	StagingHandlePrefix = "staging-"
+	// StagingHandleLength is how many characters follow the prefix.
+	StagingHandleLength = 16
+)
+
+// IsStagingHandle reports whether a path segment is written like a staging
+// handle, whether or not a workspace has it.
+func IsStagingHandle(segment string) bool {
+	drawn, found := strings.CutPrefix(strings.ToLower(segment), StagingHandlePrefix)
+	if !found || len(drawn) != StagingHandleLength {
+		return false
+	}
+	for _, char := range drawn {
+		if (char < 'a' || char > 'z') && (char < '2' || char > '7') {
+			return false
+		}
+	}
+	return true
+}
+
 // StagingHandle returns the tenant's staging handle, making it on first use.
 //
 // It is 80 random bits, and not made from the production handle, which every
@@ -374,14 +396,14 @@ func (store *GORMWorkflowStore) StagingHandle(ctx context.Context, tenant Tenant
 		if existing.StagingHandle != nil {
 			return *existing.StagingHandle, nil
 		}
-		drawn, err := mintHandle(endpointaddr.StagingHandleLength)
+		drawn, err := mintHandle(StagingHandleLength)
 		if err != nil {
 			return "", err
 		}
 		// Of two first requests the one that finds it unset writes it, and the
 		// next round reads what either wrote.
 		err = db.Model(&endpointHandleModel{}).Where("tenant_id = ? AND staging_handle IS NULL", tenant.ID).
-			Update("staging_handle", endpointaddr.StagingHandlePrefix+drawn).Error
+			Update("staging_handle", StagingHandlePrefix+drawn).Error
 		if err != nil && !errors.Is(err, gorm.ErrDuplicatedKey) {
 			return "", fmt.Errorf("record staging handle: %w", err)
 		}

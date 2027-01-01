@@ -161,7 +161,7 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// through to the workspace's production endpoints: written like one, it
 		// is answered as one or not at all.
 		handle, path, _ = strings.Cut(rest, "/")
-		found = endpointaddr.IsStagingHandle(handle)
+		found = repository.IsStagingHandle(handle)
 	}
 	switch {
 	case onHost && found:
@@ -244,7 +244,7 @@ type Side struct {
 }
 
 func sideOf(tenantID, handle string) Side {
-	return Side{TenantID: tenantID, Staging: endpointaddr.IsStagingHandle(handle)}
+	return Side{TenantID: tenantID, Staging: repository.IsStagingHandle(handle)}
 }
 
 // Resolve matches a method and an escaped path (after the handle) to one of

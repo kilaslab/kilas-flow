@@ -198,29 +198,6 @@ func hostname(host string) string {
 	return strings.TrimSuffix(host, ".")
 }
 
-const (
-	// StagingHandlePrefix begins every staging handle, so whoever reads an
-	// address knows which side it is. No production handle has a hyphen.
-	StagingHandlePrefix = "staging-"
-	// StagingHandleLength is how many characters follow the prefix.
-	StagingHandleLength = 16
-)
-
-// IsStagingHandle reports whether a path segment is written like a staging
-// handle, whether or not a workspace has it.
-func IsStagingHandle(segment string) bool {
-	drawn, found := strings.CutPrefix(strings.ToLower(segment), StagingHandlePrefix)
-	if !found || len(drawn) != StagingHandleLength {
-		return false
-	}
-	for _, char := range drawn {
-		if (char < 'a' || char > 'z') && (char < '2' || char > '7') {
-			return false
-		}
-	}
-	return true
-}
-
 // HostStore reads every workspace's host, host to tenant.
 type HostStore interface {
 	EndpointHosts(ctx context.Context) (map[string]string, error)
