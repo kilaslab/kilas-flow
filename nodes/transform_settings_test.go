@@ -188,3 +188,43 @@ func TestSortIgnoringCaseOrdersDates(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitOutOfObjects(t *testing.T) {
+	t.Parallel()
+	order := `[{"id":1,"o":{"lines":[1,{"q":2}],"n":5},"m":{"10":"c","2":"b","a":{"q":1}},"z":null,"e":{}}]`
+	runShapeCases(t, nodes.SplitOutNodeType, nodes.SplitOutExecutorID, []string{order}, map[string]shapeCase{
+		"as it always was":    {`{"fieldToSplitOut":"m"}`, `[{"10":"c","2":"b","a":{"q":1}}]`},
+		"null, as it was":     {`{"fieldToSplitOut":"z","include":"allOtherFields"}`, `[]`},
+		"a path, as it was":   {`{"fieldToSplitOut":"o.lines"}`, `[{"lines":1},{"q":2}]`},
+		"into its values":     {`{"fieldToSplitOut":"m","objects":"values"}`, `[{"m":"b"},{"m":"c"},{"q":1}]`},
+		"an object of none":   {`{"fieldToSplitOut":"e","objects":"values"}`, `[]`},
+		"null":                {`{"fieldToSplitOut":"z","objects":"values"}`, `[{"z":null}]`},
+		"a field nobody has":  {`{"fieldToSplitOut":"none","objects":"values","include":"allOtherFields"}`, `[]`},
+		"a path":              {`{"fieldToSplitOut":"o.lines","objects":"values"}`, `[{"o.lines":1},{"q":2}]`},
+		"a path, with others": {`{"fieldToSplitOut":"o.lines, z, m, e","objects":"values","include":"allOtherFields"}`, `[{"id":1,"o":{"n":5},"o.lines":1,"z":null,"m":"b"},{"id":1,"o":{"n":5},"o.lines":{"q":2},"m":"c"},{"id":1,"o":{"n":5},"m":{"q":1}}]`},
+		"a path that ends":    {`{"fieldToSplitOut":"o.n.x, m","objects":"values","include":"allOtherFields"}`, `[{"id":1,"o":{"lines":[1,{"q":2}],"n":5},"z":null,"e":{},"m":"b"},{"id":1,"o":{"lines":[1,{"q":2}],"n":5},"z":null,"e":{},"m":"c"},{"id":1,"o":{"lines":[1,{"q":2}],"n":5},"z":null,"e":{},"m":{"q":1}}]`},
+		"an unknown choice":   {`{"fieldToSplitOut":"m","objects":"half"}`, `error:"half" is not supported`},
+	})
+}
+
+// The item that is split goes on to other steps with all it had, and its files
+// are on the items split from it when that is asked for.
+func TestSplitOutLeavesItsInputAndCarriesFiles(t *testing.T) {
+	t.Parallel()
+	files := map[string]workflow.BinaryRef{"data": {ID: "one"}}
+	source := workflow.Item{JSON: map[string]any{"o": map[string]any{"l": []any{1.0, 2.0}, "n": 1.0}}, Binary: files}
+	for include, want := range map[bool]map[string]workflow.BinaryRef{false: nil, true: files} {
+		output, err := flowExecutor(t, nodes.SplitOutExecutorID).Execute(context.Background(), flowNode(t, nodes.SplitOutNodeType, map[string]any{
+			"fieldToSplitOut": "o.l", "objects": "values", "include": "allOtherFields", "includeFiles": include,
+		}), workflow.NodeInput{"main": {source}}, engine.Request{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(output[0]) != 2 || !reflect.DeepEqual(output[0][1].Binary, want) {
+			t.Errorf("output = %+v, want two items with the files %v", output[0], want)
+		}
+		if object, _ := source.JSON["o"].(map[string]any); len(object) != 2 {
+			t.Fatalf("the source item is %v now, want it untouched", source.JSON)
+		}
+	}
+}

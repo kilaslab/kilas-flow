@@ -6834,46 +6834,28 @@ func splitOutToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{
 		"fieldToSplitOut": splitOutFields(constantOrMarker(stringParameter(node.Parameters, "fieldToSplitOut"))),
 		"include":         defaultString(stringParameter(node.Parameters, "include"), "noOtherFields"),
+		"objects":         nodes.SplitOutObjectsValues,
 	}
 	if fields := stringParameter(node.Parameters, "fieldsToInclude"); fields != "" {
 		converted["fieldsToInclude"] = constantOrMarker(fields)
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		if name, _ := options["destinationFieldName"].(string); name != "" {
-			converted["destinationFieldName"] = constantOrMarker(name)
-		}
-	}
 	issues := make([]Unsupported, 0)
-	if options, _ := node.Parameters["options"].(map[string]any); options["includeBinary"] == true {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "options.includeBinary",
-			Reason: "this node kept the item's files on every item it gave; here it gives none of them, " +
-				"so read the files from the node before it",
-		})
+	options, _ := node.Parameters["options"].(map[string]any)
+	if name, _ := options["destinationFieldName"].(string); name != "" {
+		converted["destinationFieldName"] = constantOrMarker(name)
+	}
+	if value := constantOrMarker(options["includeBinary"]); value == true || expression.IsExpression(value) {
+		converted["includeFiles"] = value
 	}
 	fields, _ := converted["fieldToSplitOut"].(string)
-	if _, named := converted["destinationFieldName"]; named {
-		return converted, issues
-	}
-	if converted["include"] != "noOtherFields" && fields != "" && !strings.Contains(fields, ",") {
+	if _, named := converted["destinationFieldName"]; !named && converted["include"] != "noOtherFields" && fields != "" && !strings.Contains(fields, ",") {
 		// Beside other fields n8n keeps an element under the name of its list,
 		// where this node makes an object's fields the item's unless the
 		// element has a name of its own.
 		converted["destinationFieldName"] = strings.TrimSpace(fields)
-		return converted, issues
 	}
-	for _, field := range strings.Split(fields, ",") {
-		path := strings.TrimSpace(field)
-		dot := strings.LastIndex(path, ".")
-		if dot < 0 {
-			continue
-		}
-		name := path[dot+1:]
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "fieldToSplitOut",
-			Reason: fmt.Sprintf("a text or a number in the list %q lands in a field that n8n calls %q and this node %q. "+
-				"If the list holds such values and not objects, change what reads the field to {{ $json.%s }}", path, path, name, name),
-		})
+	if options["disableDotNotation"] == true {
+		issues = append(issues, dotNotationIssue(strings.Split(fields, ","))...)
 	}
 	return converted, issues
 }
@@ -6896,13 +6878,17 @@ func splitOutToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written := map[string]any{
 		"fieldToSplitOut": textOf(toN8NValue(node.Parameters["fieldToSplitOut"])),
 		"include":         defaultString(stringParameter(node.Parameters, "include"), "noOtherFields"),
-		"options":         map[string]any{},
+	}
+	options := map[string]any{}
+	written["options"] = options
+	if files := node.Parameters["includeFiles"]; files == true || expression.IsExpression(files) {
+		options["includeBinary"] = toN8NValue(files)
 	}
 	if fields := textOf(toN8NValue(node.Parameters["fieldsToInclude"])); fields != "" {
 		written["fieldsToInclude"] = fields
 	}
 	if name := textOf(toN8NValue(node.Parameters["destinationFieldName"])); name != "" {
-		written["options"] = map[string]any{"destinationFieldName": name}
+		options["destinationFieldName"] = name
 	} else if field := textOf(written["fieldToSplitOut"]); written["include"] != "noOtherFields" && !strings.Contains(field, ",") {
 		return written, []Lossy{{
 			Severity: SeverityLossy, Field: "include",

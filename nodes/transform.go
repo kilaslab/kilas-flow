@@ -333,6 +333,13 @@ func filesOfAll(ctx context.Context, items []workflow.Item) (map[string]workflow
 
 // --- Split Out ---------------------------------------------------------------
 
+// What a split does with a field that holds one object, and with it how it reads
+// a path and a null.
+const (
+	SplitOutObjectsWhole  = "whole"
+	SplitOutObjectsValues = "values"
+)
+
 // splitOutNode turns a list on one item into many items.
 func splitOutNode() node.Definition {
 	return node.Definition{
@@ -369,6 +376,20 @@ func splitOutNode() node.Definition {
 				Key: "destinationFieldName", Label: "Destination field name", Kind: node.PropertyString,
 				Description: "Where a non-object element lands on the output item: one name for each field to split. Empty uses the source field's own name.",
 			},
+			{
+				Key: "objects", Label: "A field with an object", Kind: node.PropertyOptions, Default: SplitOutObjectsWhole, Initial: SplitOutObjectsValues,
+				Options: []node.PropertyOption{
+					{Label: "Split it into its values", Value: SplitOutObjectsValues},
+					{Label: "Keep it whole", Value: SplitOutObjectsWhole},
+				},
+				Description: "Split it into its values: an item for each value, in the order of their names. A field that is null gives one item, a list inside an object, " +
+					"such as order.lines, is taken out of that object, and its elements land in a field called order.lines. " +
+					"Keep it whole: the object is one element, a null gives no item, the list also stays in its object, and its elements land in lines.",
+			},
+			{
+				Key: "includeFiles", Label: "Include files", Kind: node.PropertyBoolean, Default: false,
+				Description: "Put the files of the source item on each item split from it.",
+			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     SplitOutExecutorID,
@@ -393,6 +414,11 @@ func validateSplitOutConfiguration(n workflow.Node) error {
 	if len(splitFieldList(textOf(n.Parameters["fieldToSplitOut"]))) == 0 {
 		return fmt.Errorf("a split needs at least one field name")
 	}
+	switch objects := textOf(n.Parameters["objects"]); objects {
+	case "", SplitOutObjectsWhole, SplitOutObjectsValues:
+	default:
+		return fmt.Errorf("a field with an object: %q is not supported", objects)
+	}
 	return nil
 }
 
@@ -408,9 +434,16 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("node %q: a split needs at least one field name", ir.Name)
 	}
+	ir, err := batchParameters(ir, input, request, splitOutNode, "objects", "includeFiles")
+	if err != nil {
+		return nil, err
+	}
+	intoValues, withFiles := textOf(ir.Parameters["objects"]) == SplitOutObjectsValues, ir.Parameters["includeFiles"] == true
 	own := make([]string, len(fields))
 	for position, field := range fields {
-		own[position] = producedName(field, input["main"])
+		if own[position] = field; !intoValues {
+			own[position] = producedName(field, input["main"])
+		}
 	}
 	// Each item is split by itself, so an expression is about that item.
 	authored, perItem := ir, holdsExpression(ir.Parameters["include"]) || holdsExpression(ir.Parameters["destinationFieldName"])
@@ -434,11 +467,18 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		// element of each, and a list that ends sooner is not in the rest.
 		lists, rows := make([][]any, len(fields)), 0
 		for position, field := range fields {
-			lists[position] = splitOutElements(item.JSON, field)
+			if intoValues {
+				lists[position] = splitOutValues(item.JSON, field)
+			} else {
+				lists[position] = splitOutElements(item.JSON, field)
+			}
 			rows = max(rows, len(lists[position]))
 		}
 		for row := range rows {
 			built := workflow.Item{JSON: map[string]any{}}
+			if withFiles {
+				built.Binary = item.Binary
+			}
 			for key, value := range carried {
 				built.JSON[key] = value
 			}
@@ -509,9 +549,73 @@ func splitOutElements(item map[string]any, field string) []any {
 	}
 }
 
+// splitOutValues is splitOutElements where an object is split too, into its
+// values in the order of their names, for an item does not keep the one they were
+// written in. A null is an element, and only a field that is not there is none.
+func splitOutValues(item map[string]any, field string) []any {
+	value, found := lookupPath(item, field)
+	if !found {
+		return nil
+	}
+	switch typed := value.(type) {
+	case []any:
+		return typed
+	case map[string]any:
+		keys := slices.SortedFunc(maps.Keys(typed), byNumberThenName)
+		values := make([]any, len(keys))
+		for index, key := range keys {
+			values[index] = typed[key]
+		}
+		return values
+	default:
+		return []any{typed}
+	}
+}
+
+// byNumberThenName puts the keys "2" and "10" in the order of the numbers they
+// are, before the keys that are names.
+func byNumberThenName(left, right string) int {
+	one, oneErr := strconv.ParseUint(left, 10, 32)
+	other, otherErr := strconv.ParseUint(right, 10, 32)
+	switch {
+	case oneErr == nil && otherErr == nil:
+		return cmp.Or(cmp.Compare(one, other), strings.Compare(left, right))
+	case oneErr == nil:
+		return -1
+	case otherErr == nil:
+		return 1
+	}
+	return strings.Compare(left, right)
+}
+
+// withoutPath is an object without the field at a path, which is a copy from there
+// up: the item that holds the original goes on with it.
+func withoutPath(object map[string]any, path string) map[string]any {
+	if _, found := object[path]; found {
+		object = maps.Clone(object)
+		delete(object, path)
+		return object
+	}
+	first, rest, nested := strings.Cut(path, ".")
+	inner, isObject := object[first].(map[string]any)
+	if !nested || !isObject {
+		return object
+	}
+	object = maps.Clone(object)
+	object[first] = withoutPath(inner, rest)
+	return object
+}
+
 func splitOutCarried(parameters map[string]any, item workflow.Item, splitting []string) map[string]any {
 	switch textOf(parameters["include"]) {
 	case "allOtherFields":
+		if textOf(parameters["objects"]) == SplitOutObjectsValues {
+			carried := item.JSON
+			for _, field := range splitting {
+				carried = withoutPath(carried, field)
+			}
+			return carried
+		}
 		carried := make(map[string]any, len(item.JSON))
 		dropped := map[string]bool{}
 		for _, field := range splitting {

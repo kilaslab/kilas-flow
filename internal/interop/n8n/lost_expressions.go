@@ -62,7 +62,7 @@ var evaluatedOnce = map[string][]string{
 	nodes.LimitNodeType:            {"maxItems", "keep"},
 	nodes.LoopNodeType:             {"batchSize", "maxIterations"},
 	nodes.AggregateNodeType:        {"aggregate", "outputNames", "mergeLists", "keepMissing", "dotNotation", "destinationFieldName", "itemFields", "includeFiles"},
-	nodes.SplitOutNodeType:         {"include", "destinationFieldName"},
+	nodes.SplitOutNodeType:         {"include", "destinationFieldName", "objects", "includeFiles"},
 	nodes.SortNodeType:             {"type", "textOrder"},
 	nodes.SummarizeNodeType:        {"separator"},
 	nodes.CompareDatasetsNodeType:  {"resolve"},

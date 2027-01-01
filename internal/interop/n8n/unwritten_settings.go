@@ -183,6 +183,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 	case ExtractFromFileNodeType + " dates":
 		// What an import is set to, as the nearest to n8n's way.
 		return text(field) == nodes.ExtractDatesISO
+	case SplitOutNodeType + " objects":
+		// n8n's only way.
+		return text(field) == nodes.SplitOutObjectsValues
 	case RssFeedReadNodeType + " entryText", RssFeedReadToolNodeType + " entryText", RssFeedReadTriggerNodeType + " entryText":
 		return text(field) == "feed"
 	case "kilasflow.notion propertyValues":
