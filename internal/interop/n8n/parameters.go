@@ -6134,6 +6134,9 @@ func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	switch operation := strings.TrimSpace(textOf(written["operation"])); strings.ToLower(operation) {
 	case "":
 		written["operation"] = nodes.ExtractOperationPDF
+	case nodes.ExtractOperationDOCX:
+		issues = append(issues, Lossy{Severity: SeverityBlocking, Field: "operation",
+			Reason: "n8n's Extract From File reads no Word document: convert the file to PDF or text before this step in n8n"})
 	case nodes.ExtractOperationJSON:
 		written["operation"] = "fromJson"
 	case strings.ToLower(nodes.ExtractOperationToBinary), "binarytopropery":

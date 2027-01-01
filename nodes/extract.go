@@ -59,7 +59,7 @@ func extractFromFileNode() node.Definition {
 		Type:        ExtractFromFileNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Extract From File",
-		Description: "Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. Scanned PDFs need OCR, which this node does not run.",
+		Description: "Extracts text from a PDF with a text layer, a Word document (.docx) or a UTF-8 text file, or reads a spreadsheet or JSON. Scanned PDFs need OCR, which this node does not run.",
 		Category:    "Core",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:file-output"},
@@ -73,6 +73,7 @@ func extractFromFileNode() node.Definition {
 				Default: ExtractOperationPDF,
 				Options: []node.PropertyOption{
 					{Label: "Extract from PDF", Value: ExtractOperationPDF},
+					{Label: "Extract from Word document", Value: ExtractOperationDOCX},
 					{Label: "Extract from text file", Value: ExtractOperationText},
 					{Label: "Extract from JSON file", Value: ExtractOperationJSON},
 					{Label: "Extract from CSV", Value: ExtractOperationCSV},
@@ -81,7 +82,7 @@ func extractFromFileNode() node.Definition {
 					{Label: "Extract from CSV or XLSX (detect per file)", Value: ExtractOperationAuto},
 					{Label: "Binary to JSON property", Value: ExtractOperationToBinary},
 				},
-				Description: "PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV, XLSX and ODS produce one item per row with the columns as fields, from the first sheet of a workbook. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods.",
+				Description: "PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. Word reads a .docx file: its paragraphs, lists, tables and footnotes as text, without headers, footers and comments. CSV, XLSX and ODS produce one item per row with the columns as fields, from the first sheet of a workbook. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods.",
 			},
 			{
 				Key: "binaryPropertyName", Label: "Input binary field", Kind: node.PropertyString, Default: "data",
@@ -137,10 +138,10 @@ func extractBase64Text(raw any) (bool, error) {
 func validateExtractFromFile(n workflow.Node) error {
 	operation := strings.ToLower(strings.TrimSpace(textValue(n.Parameters["operation"], ExtractOperationPDF)))
 	switch operation {
-	case ExtractOperationPDF, ExtractOperationText, ExtractOperationJSON, ExtractOperationCSV, ExtractOperationXLSX, ExtractOperationODS, ExtractOperationAuto, strings.ToLower(ExtractOperationToBinary),
+	case ExtractOperationPDF, ExtractOperationDOCX, ExtractOperationText, ExtractOperationJSON, ExtractOperationCSV, ExtractOperationXLSX, ExtractOperationODS, ExtractOperationAuto, strings.ToLower(ExtractOperationToBinary),
 		"extractfrompdf", "extractfromfile", "extractfromjson":
 	default:
-		return fmt.Errorf("operation must be pdf, text, json, csv, xlsx, ods, auto or binaryToProperty")
+		return fmt.Errorf("operation must be pdf, docx, text, json, csv, xlsx, ods, auto or binaryToProperty")
 	}
 	if raw, set := n.Parameters["delimiter"]; set && raw != nil && !expression.IsExpression(raw) {
 		text, isText := raw.(string)
@@ -378,6 +379,8 @@ func extractOperation(raw any) string {
 	switch value {
 	case "extractfrompdf", ExtractOperationPDF, "application/pdf":
 		return ExtractOperationPDF
+	case ExtractOperationDOCX, docxMediaType:
+		return ExtractOperationDOCX
 	case "extractfromjson", ExtractOperationJSON:
 		return ExtractOperationJSON
 	case "extractfromfile", ExtractOperationText, "text/plain":
@@ -459,6 +462,12 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 		return extractXLSXRows(memory, payload, wanted.raw, wanted.old)
 	case ExtractOperationODS:
 		return extractODSRows(memory, payload, wanted.raw, wanted.old)
+	case ExtractOperationDOCX:
+		text, _, err := readDocumentText(memory, payload, itemTextTakes(memory))
+		if err != nil {
+			return nil, err
+		}
+		return text, nil
 	case ExtractOperationToBinary:
 		return map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(payload), "mimeType": mediaType}, nil
 	}
@@ -477,9 +486,7 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 		return decoded, nil
 	}
 	if operation == ExtractOperationPDF || strings.Contains(strings.ToLower(mediaType), "pdf") {
-		text, _, err := readPDFText(memory, payload, func(letters int64) int64 {
-			return letters + runmemory.Saving(memory.ctx, letters, 1, letters)
-		})
+		text, _, err := readPDFText(memory, payload, itemTextTakes(memory))
 		if err != nil {
 			return nil, err
 		}
@@ -500,6 +507,11 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 		}
 	}
 	return string(payload), nil
+}
+
+// itemTextTakes is what so much text takes in an item that is stored.
+func itemTextTakes(memory *stepMemory) func(letters int64) int64 {
+	return func(letters int64) int64 { return letters + runmemory.Saving(memory.ctx, letters, 1, letters) }
 }
 
 // csvDelimiter is what separates the columns of a CSV file whose step does not
@@ -585,13 +597,29 @@ const pdfMaxMemory = 8 * extractMaxFileBytes
 // what so much text takes afterwards. That is asked for with it, and is what the step
 // still has in the end, so that a run that has the text can go on.
 func extractPDFText(ctx context.Context, payload []byte, then func(letters int64) int64) (text string, asked int64, err error) {
+	return extractText(ctx, payload, readPDFText, then)
+}
+
+// extractText is the text of a file as read gives it, for a step that holds nothing else.
+func extractText(ctx context.Context, payload []byte, read fileTextReader, then func(letters int64) int64) (text string, asked int64, err error) {
 	memory := &stepMemory{ctx: ctx, unknown: true}
 	err = memory.holding(func() (err error) {
-		text, asked, err = readPDFText(memory, payload, then)
+		text, asked, err = read(memory, payload, then)
 		return err
 	})
 	runmemory.Return(ctx, memory.asked-asked)
 	return text, asked, err
+}
+
+type fileTextReader func(memory *stepMemory, payload []byte, then func(letters int64) int64) (text string, asked int64, err error)
+
+// readDocumentText is readDOCXText with the memory of the text alone kept afterwards.
+func readDocumentText(memory *stepMemory, payload []byte, then func(letters int64) int64) (text string, asked int64, err error) {
+	before := memory.held
+	if text, err = readDOCXText(memory, payload); err != nil {
+		return "", 0, err
+	}
+	return keepText(memory, before, text, then)
 }
 
 // readPDFText is extractPDFText for a step that holds more than the PDF.
@@ -610,6 +638,11 @@ func readPDFText(memory *stepMemory, payload []byte, then func(letters int64) in
 	if err != nil {
 		return "", 0, err
 	}
+	return keepText(memory, before, text, then)
+}
+
+// keepText lets go of what was held since before but for what the text takes.
+func keepText(memory *stepMemory, before int64, text string, then func(letters int64) int64) (_ string, asked int64, err error) {
 	asked = then(int64(len(text)))
 	err = memory.take(max(0, before+asked-memory.held))
 	if tooMuch := (*runmemory.TooMuch)(nil); errors.As(err, &tooMuch) {
@@ -1082,7 +1115,7 @@ const xlsxMaxPartBytes = 4 * extractMaxFileBytes
 
 // errZipPartTooLarge reports a workbook part that unpacks past the cap.
 func errZipPartTooLarge(name string) error {
-	return fmt.Errorf("the workbook part %q unpacks to more than %d MiB, more than Extract From File reads; the file is not a workbook this node can read",
+	return fmt.Errorf("the part %q of the file unpacks to more than %d MiB, the most that is read from one",
 		name, xlsxMaxPartBytes>>20)
 }
 

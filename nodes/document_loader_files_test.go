@@ -1,8 +1,10 @@
 package nodes_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -69,5 +71,70 @@ func TestADataLoaderReadsTheFilesOfItsItems(t *testing.T) {
 	item.Binary = nil
 	if _, err := load(item, map[string]any{"source": "files"}); err == nil || !strings.Contains(err.Error(), "carries no file") {
 		t.Errorf("no file: %v", err)
+	}
+}
+
+func wordFile(t *testing.T, text string) []byte {
+	t.Helper()
+	var packed bytes.Buffer
+	archive := zip.NewWriter(&packed)
+	part, err := archive.Create("word/document.xml")
+	if err == nil {
+		_, err = part.Write([]byte(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>` + text + `</w:t></w:r></w:p></w:body></w:document>`))
+	}
+	if err = errors.Join(err, archive.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return packed.Bytes()
+}
+
+// A Word document is told by its type, its name or its contents, or read as one where
+// the loader says so.
+func TestADataLoaderReadsWordDocuments(t *testing.T) {
+	t.Parallel()
+	const word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	store := binaryStore(t)
+	load := func(name, mediaType string, content []byte, format any) (string, error) {
+		ref, err := store.Put(name, mediaType, bytes.NewReader(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The type the store settles on is not what is tested here.
+		ref.MediaType = mediaType
+		parameters := map[string]any{"source": "files"}
+		if format != nil {
+			parameters["fileFormat"] = format
+		}
+		output, err := nodes.ExecuteDocumentLoaderForTest(context.Background(), workflow.IRNode{Name: "Loader", Parameters: parameters},
+			workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": ref}}}}, engine.Request{Binaries: store})
+		if err != nil {
+			return "", err
+		}
+		return output[0][0].JSON["text"].(string), nil
+	}
+	document := wordFile(t, "Cuti 12 hari")
+	for name, test := range map[string]struct {
+		file, mediaType string
+		format          any
+	}{
+		"by its type":       {"aturan", word, nil},
+		"by its name":       {"aturan.docx", "application/octet-stream", nil},
+		"by its contents":   {"aturan", "application/octet-stream", "auto"},
+		"with the old type": {"aturan.docx", "application/msword", nil},
+		"as chosen":         {"aturan.txt", "text/plain", "docx"},
+		"by an expression":  {"aturan.txt", "text/plain", loaderExpression("{{ 'do' + 'cx' }}")},
+	} {
+		if got, err := load(test.file, test.mediaType, document, test.format); err != nil || got != "Cuti 12 hari" {
+			t.Errorf("%s: read %q, %v", name, got, err)
+		}
+	}
+	if got, err := load("harga", "application/x-odd", []byte("Kopi 20.000"), "text"); err != nil || got != "Kopi 20.000" {
+		t.Errorf("text of an odd type = %q, %v", got, err)
+	}
+	if _, err := load("lama.doc", "application/msword", []byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"), nil); err == nil || !strings.Contains(err.Error(), "save it as .docx") {
+		t.Errorf("an old .doc: %v", err)
+	}
+	if _, err := load("a.docx", word, document, "epub"); err == nil || !strings.Contains(err.Error(), "File format must be") {
+		t.Errorf("an unknown format: %v", err)
 	}
 }

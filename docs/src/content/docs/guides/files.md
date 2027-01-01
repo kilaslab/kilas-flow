@@ -67,8 +67,10 @@ with **Convert to File**:
   `{{ Number($json.date).toDateTime('excel').toUTC().toISODate() }}` makes it a date. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
   Semicolons or tabs between the columns are found by themselves where the first row has no
   comma. *Delimiter* sets another character.
-- **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
-  to extract.
+- **PDF, Word, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
+  to extract. A Word document gives its paragraphs, lists, tables (a tab between the cells) and
+  footnotes, without headers, footers, comments and what a tracked change deleted. Save an old
+  `.doc` as `.docx` first.
 
 ## Make a file
 

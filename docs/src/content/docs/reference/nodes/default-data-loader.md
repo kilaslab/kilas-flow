@@ -20,9 +20,10 @@ Guide: [Vector search](/guides/vector-search/).
 
 | Field | What it takes |
 | --- | --- |
-| Type of data<br />`source` | options, default `text`<br />Files reads the text of a PDF, a plain text, CSV, Markdown, HTML, XML or JSON file that an item carries. One of `text` or `files`. |
+| Type of data<br />`source` | options, default `text`<br />Files reads the text of a PDF, a Word document (.docx), a plain text, CSV, Markdown, HTML, XML or JSON file that an item carries. One of `text` or `files`. |
 | Files to read<br />`binaryMode` | options, default `allInputData`<br />One of `allInputData` or `specificField`. |
 | Binary property<br />`binaryDataKey` | string, default `data`<br />The binary property that holds the file. |
+| File format<br />`fileFormat` | options, default `auto`<br />Detect per file goes by the file's type, and by its name and contents where it has none. Choose a format for files with a wrong type. Text is for plain text, CSV, Markdown, HTML, XML and JSON. One of `auto`, `pdf`, `docx` or `text`. |
 | Text<br />`text` | string<br />The document text for each item, such as `{{ $json.body.text }}`. An object or a list is written as JSON. Left empty, the text comes from Text field. |
 | Text field<br />`textField` | string, default `text`<br />The name of the field that holds the document text, not an expression. Also accepts pageContent and content. |
 | Metadata<br />`metadata` | fixedCollection<br />Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field. |

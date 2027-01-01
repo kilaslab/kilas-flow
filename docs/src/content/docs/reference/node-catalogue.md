@@ -46,7 +46,7 @@ A new server has these **165 nodes**. [Node packs](/guides/build-nodes-for-your-
 | <a id="kilasflowjscode"></a>[Code (JavaScript)](/reference/nodes/code-javascript/) | Runs JavaScript you write on the incoming items. |
 | <a id="kilasflowexecutecommand"></a>[Execute Command](/reference/nodes/execute-command/) | Runs a command on the server, or in the container, that KilasFlow itself runs in, and returns what it printed. |
 | <a id="kilasflowexecutiondata"></a>[Execution Data](/reference/nodes/execution-data/) | Saves key/value pairs on this execution, such as a customer or order ID, so you can find the run in execution history and filter by them. |
-| <a id="kilasflowextractfromfile"></a>[Extract From File](/reference/nodes/extract-from-file/) | Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. |
+| <a id="kilasflowextractfromfile"></a>[Extract From File](/reference/nodes/extract-from-file/) | Extracts text from a PDF with a text layer, a Word document (.docx) or a UTF-8 text file, or reads a spreadsheet or JSON. |
 | <a id="kilasflowhackernews"></a>[Hacker News](/reference/nodes/hacker-news/) | Searches Hacker News, or reads one item with its comments or one user's profile, through the public search API. |
 | <a id="kilasflowhttprequest"></a>[HTTP Request](/reference/nodes/http-request/) | Calls an external HTTP API and returns its response as items. |
 | <a id="kilasflowif"></a>[IF](/reference/nodes/if/) | Routes items to the true or false branch. |
