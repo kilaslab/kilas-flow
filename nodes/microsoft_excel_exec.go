@@ -804,14 +804,7 @@ func excelRowFor(columns []string, fields map[string]any) []any {
 		if !present {
 			continue
 		}
-		switch value.(type) {
-		case map[string]any, []any:
-			encoded, err := json.Marshal(value)
-			if err == nil {
-				value = string(encoded)
-			}
-		}
-		row[index] = value
+		row[index] = cellOf(value)
 	}
 	return row
 }

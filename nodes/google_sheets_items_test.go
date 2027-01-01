@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -170,5 +171,16 @@ func TestSheetsFilterFindsACheckboxAsTheSheetShowsIt(t *testing.T) {
 		if !reflect.DeepEqual(tasks, want) {
 			t.Errorf("done = %s finds %v, want %v", value, tasks, want)
 		}
+	}
+}
+
+// $now is written to the millisecond, as it reads everywhere else.
+func TestSheetsWritesADateAsItsText(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 5, sheetsRow("at"))
+	at := time.Date(2026, 2, 1, 8, 30, 0, 123456789, time.FixedZone("", 7*3600))
+	setup.run(t, sheetsParams("append", map[string]any{"columns": columnsParam("autoMapInputData", nil)}), sheetItems(map[string]any{"at": at}))
+	if grid := setup.fake.snapshot("Sheet1"); grid[1][0] != "2026-02-01T08:30:00.123+07:00" {
+		t.Errorf("the cell holds %v", grid[1][0])
 	}
 }

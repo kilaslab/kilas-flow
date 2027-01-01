@@ -119,7 +119,8 @@ func (run *sheetsRun) itemValues(index int, item workflow.Item, mapping property
 	return itemData{values: values}, nil
 }
 
-// cellOf is a value as a cell: structured data is written as its JSON text.
+// cellOf is a value as a cell: structured data is written as its JSON text, and
+// a date as the text it has in an item, to the millisecond.
 func cellOf(value any) any {
 	switch typed := value.(type) {
 	case map[string]any, []any:
@@ -129,6 +130,9 @@ func cellOf(value any) any {
 		}
 		return string(encoded)
 	default:
+		if at, ok := expression.DateOf(typed); ok {
+			return expression.DateText(at)
+		}
 		return value
 	}
 }
