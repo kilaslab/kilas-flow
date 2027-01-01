@@ -1,8 +1,8 @@
 {
   "comment": "n8n template coverage (FEAT-274c4p). ready = n8n.Import reported no blocking issue but credentials to attach that KilasFlow and the node accept; clean = no blocking issue at all. Regenerate with make templates-baseline, and say in the commit which templates moved and why.",
-  "rankedAt": "2026-12-15",
-  "total": 498,
-  "imported": 497,
+  "rankedAt": "2027-01-01",
+  "total": 500,
+  "imported": 499,
   "ready": 318,
   "clean": 64,
   "greedy": [
@@ -1124,6 +1124,28 @@
       }
     },
     {
+      "type": "n8n-nodes-base.mySql",
+      "templates": 2,
+      "only": 1,
+      "instances": 6,
+      "versions": {
+        "1": 1,
+        "2.4": 5
+      },
+      "operations": {
+        "(default)": 5,
+        "operation=executeQuery": 1
+      },
+      "parameterKeys": {
+        "operation": 1,
+        "query": 1
+      },
+      "reasons": {
+        "dataMode": 5,
+        "query": 1
+      }
+    },
+    {
       "type": "n8n-nodes-base.nocoDb",
       "templates": 2,
       "only": 0,
@@ -1513,6 +1535,29 @@
       },
       "reasons": {
         "node type": 3
+      }
+    },
+    {
+      "type": "n8n-nodes-base.airtableTool",
+      "templates": 1,
+      "only": 1,
+      "instances": 2,
+      "versions": {
+        "2.1": 2
+      },
+      "operations": {
+        "operation=create": 1,
+        "operation=update": 1
+      },
+      "parameterKeys": {
+        "base": 2,
+        "columns": 2,
+        "operation": 2,
+        "options": 2,
+        "table": 2
+      },
+      "reasons": {
+        "columns": 2
       }
     },
     {
@@ -2283,25 +2328,6 @@
       },
       "reasons": {
         "node type": 1
-      }
-    },
-    {
-      "type": "n8n-nodes-base.mySql",
-      "templates": 1,
-      "only": 0,
-      "instances": 1,
-      "versions": {
-        "1": 1
-      },
-      "operations": {
-        "operation=executeQuery": 1
-      },
-      "parameterKeys": {
-        "operation": 1,
-        "query": 1
-      },
-      "reasons": {
-        "query": 1
       }
     },
     {
@@ -4241,6 +4267,13 @@
         "openAiApi",
         "telegramApi"
       ]
+    },
+    {
+      "template": 2209,
+      "nodes": 20,
+      "imported": true,
+      "ready": true,
+      "clean": true
     },
     {
       "template": 2210,
@@ -6560,8 +6593,11 @@
       "template": 3617,
       "nodes": 30,
       "imported": true,
-      "ready": true,
-      "clean": true
+      "ready": false,
+      "clean": false,
+      "blockers": [
+        "n8n-nodes-base.mySql"
+      ]
     },
     {
       "template": 3638,
@@ -6773,6 +6809,16 @@
         "googlePalmApi",
         "googleSheetsOAuth2Api",
         "httpHeaderAuth"
+      ]
+    },
+    {
+      "template": 3879,
+      "nodes": 13,
+      "imported": true,
+      "ready": false,
+      "clean": false,
+      "blockers": [
+        "n8n-nodes-base.airtableTool"
       ]
     },
     {

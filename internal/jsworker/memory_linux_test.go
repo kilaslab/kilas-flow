@@ -24,6 +24,7 @@ return [{ json: { kept: kept.length } }];`
 // The script that holds the most goes before the container is full, which would
 // end the server. A small one beside it goes on, and so does the next one.
 func TestTheLargestScriptGoesBeforeTheContainerIsFull(t *testing.T) {
+	withoutRaceOnly(t)
 	gojaOnly(t, "the sizes are its; both are watched alike")
 	pool := newTestPool(t, Options{MaxConcurrent: 2, HeapCeiling: 1 << 30})
 	run := func(source string) error {
@@ -55,6 +56,7 @@ func TestTheLargestScriptGoesBeforeTheContainerIsFull(t *testing.T) {
 // A worker waits for its next job for minutes, and does not keep what a large
 // one took.
 func TestAWorkerGivesBackWhatALargeJobTook(t *testing.T) {
+	withoutRaceOnly(t)
 	gojaOnly(t, "a Node.js worker that holds most of its limit is replaced")
 	pool := newTestPool(t, Options{HeapCeiling: 1 << 30})
 	if _, err := pool.Run(context.Background(), jsrun.Task{Source: hoard, Limits: jsrun.Limits{Timeout: 20 * time.Second}}); err != nil {
@@ -171,6 +173,7 @@ func TestScriptsThatWaitForMemoryBeginInOrder(t *testing.T) {
 // A script that begins beside another needs room for what both may come to hold. One
 // that has run for a while without taking it no longer keeps others out.
 func TestAScriptBeginsOnceThereIsRoomForIt(t *testing.T) {
+	withoutRaceOnly(t)
 	gojaOnly(t, "the sizes are its; both begin alike")
 	busy := func(pool *testPool, milliseconds string, done chan<- error) {
 		_, err := pool.Run(t.Context(), jsrun.Task{
@@ -319,6 +322,7 @@ func TestTheOnlyScriptDoesNotWaitForItsOwnRun(t *testing.T) {
 
 // Who waits for room and gives up leaves nothing behind.
 func TestAScriptThatWaitsForRoomCanBeCancelled(t *testing.T) {
+	withoutRaceOnly(t)
 	gojaOnly(t, "the sizes are its; both begin alike")
 	pool := newTestPool(t, Options{MaxConcurrent: 2})
 	runmemory.Container(100 * mb)
@@ -348,6 +352,7 @@ func TestAScriptThatWaitsForRoomCanBeCancelled(t *testing.T) {
 // Go makes room for a script from its start, and has it back as soon as a short one
 // ends, or once a long one has had the time to grow.
 func TestRoomIsMadeForAScriptAsItBegins(t *testing.T) {
+	withoutRaceOnly(t)
 	gojaOnly(t, "both begin alike")
 	pool := newTestPool(t, Options{MaxConcurrent: 1})
 	before := debug.SetMemoryLimit(700 * mb)

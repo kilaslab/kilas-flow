@@ -11,6 +11,7 @@
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { holdPage, message } from '#lib/api/http.js';
+	import { authMode } from '#lib/dashboard/auth-mode.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
 	import { cancelExecution, getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
@@ -47,10 +48,14 @@
 	// slow line, and the workflow and the node list are asked for meanwhile.
 	let WorkflowEditor = $state.raw<typeof WorkflowEditorComponent | null>(null);
 	let editorFailed = $state(false);
+	/** Whose test chat this tab keeps: the editor reads it once, so it is known first. */
+	let chatOwner = $state<string | null>(null);
 	async function loadEditor() {
 		editorFailed = false;
 		try {
-			WorkflowEditor = (await import('#lib/components/workflow-editor/workflow-editor.svelte')).default;
+			const [editorModule, caller] = await Promise.all([import('#lib/components/workflow-editor/workflow-editor.svelte'), authMode.callerId()]);
+			chatOwner = caller;
+			WorkflowEditor = editorModule.default;
 		} catch {
 			editorFailed = true;
 		}
@@ -594,12 +599,15 @@
 			// The Chat panel's answer to a run waiting on a Respond to Chat node
 			// resumes that run rather than starting one.
 			const reply = selection?.chatReply;
-			const queued = reply
-				? await replyToExecutionChat(reply.executionId, { sessionId: reply.sessionId, chatInput: reply.chatInput })
-				: request.draft
-					? await runWorkflowDraft(currentWorkflow.id, request.body)
-					: await runWorkflow(currentWorkflow.id, request.body);
+			const queued = selection?.follow
+				? ({ status: 202, data: { id: selection.follow } } as const)
+				: reply
+					? await replyToExecutionChat(reply.executionId, { sessionId: reply.sessionId, chatInput: reply.chatInput })
+					: request.draft
+						? await runWorkflowDraft(currentWorkflow.id, request.body)
+						: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
+			selection?.onQueued?.(queued.data.id);
 			lastExecutionId = queued.data.id;
 			if (token === pollingRun) {
 				runStop.named(queued.data.id);
@@ -730,6 +738,7 @@
 				bind:this={editor}
 				header={breadcrumb}
 				workflowId={currentWorkflow.id}
+				{chatOwner}
 				document={currentWorkflow.latestVersion.document}
 				definitions={nodeTypes.data ?? []}
 				credentials={credentials}
