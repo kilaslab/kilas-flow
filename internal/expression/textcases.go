@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
-
 )
 
 // The functions n8n adds to a text: its case, what kind of text it is, and the
