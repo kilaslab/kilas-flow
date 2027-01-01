@@ -985,6 +985,18 @@ func TestHTTPRequestUnpacksAnAnswerThatAHeaderAskedToPack(t *testing.T) {
 			t.Errorf("%s: %v, %v, want the answer unpacked", accepted, output, err)
 		}
 	}
+	// Host comes along with the others. It is not sent, so another one is not passed over.
+	host := strings.TrimPrefix(server.URL, "http://")
+	for name, want := range map[string]string{host: "", "127.0.0.1": "", strings.ToUpper(host): "", "shop.example": "the header Host"} {
+		_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"url": server.URL, "sendHeaders": true, "headers": map[string]any{"host": name, "Accept-Encoding": "identity"},
+		}), workflow.NodeInput{}, engine.Request{})
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("Host %s: error = %v, want %q", name, err, want)
+		}
+	}
+	asked = asked[:2]
+
 	// A step from before 0.2.0 that stores the packed file may have another unpack it.
 	store := binaryStore(t)
 	for _, old := range []bool{false, true} {

@@ -654,6 +654,12 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, err
 	}
 
+	if host := httpRequest.Header.Get("Host"); host != "" && !workflow.KeepsOldResults(ir.Settings) {
+		// net/http leaves it out, and another site than the one meant may answer.
+		if named, err := url.Parse("//" + host); err != nil || !strings.EqualFold(named.Hostname(), httpRequest.URL.Hostname()) {
+			return nil, fmt.Errorf("node %q: the header Host is %q and the URL's host %q: a request always names the host of its URL, so put %q there or remove the header", ir.Name, host, httpRequest.URL.Host, host)
+		}
+	}
 	if accepted := httpRequest.Header.Get("Accept-Encoding"); accepted != "" && !strings.EqualFold(accepted, "identity") &&
 		(textValue(parameters["responseFormat"], "") != "file" || !workflow.KeepsOldResults(ir.Settings)) {
 		// A header copied from a browser. The transport asks for gzip by itself, and
