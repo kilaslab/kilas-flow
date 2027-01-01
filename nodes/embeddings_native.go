@@ -32,6 +32,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -258,6 +259,7 @@ func providerEmbeddingsNode(provider providerEmbeddings) node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ProviderEmbeddingsExecutorID,
 		Validate:       validateProviderEmbeddings(provider),
+		ValidateNew:    checkEmbeddingsOptions(provider),
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Embeddings"}}},
 	}
 }
@@ -383,6 +385,66 @@ func validateProviderEmbeddings(provider providerEmbeddings) workflow.ConfigVali
 		}
 		return nil
 	}
+}
+
+// checkEmbeddingsOptions refuses the numbers that the run refuses later, or
+// replaces by its own.
+func checkEmbeddingsOptions(provider providerEmbeddings) workflow.ConfigValidator {
+	return func(n workflow.Node) error {
+		options := mapValue(n.Parameters["options"])
+		if size := options["batchSize"]; !unwritten(size) && provider.takes("batchSize") {
+			if _, err := providerBatchSize(provider, options); err != nil {
+				return err
+			}
+		}
+		if size := options["dimensions"]; !unwritten(size) && provider.takes("dimensions") {
+			if _, err := embeddingsDimensions(size); err != nil {
+				return err
+			}
+		}
+		if retries := options[ModelOptionMaxRetries]; !unwritten(retries) && provider.takes(ModelOptionMaxRetries) {
+			if _, err := wholeInRange(retries, ModelOptionMaxRetries, 0, maxEmbeddingsRetries); err != nil {
+				return err
+			}
+		}
+		timeout := options["timeout"]
+		number, _ := numberIn(timeout)
+		switch {
+		case !provider.takes("timeout"):
+			return nil
+		case provider.id == embeddingsProviderAzureOpenAI && number != -1:
+			return checkEmbeddingsTimeout(timeout, time.Second)
+		case provider.id == embeddingsProviderAWSBedrock && !(number == 0 && !unwritten(timeout)):
+			return checkEmbeddingsTimeout(timeout, time.Millisecond)
+		}
+		return nil
+	}
+}
+
+// takes reports whether the provider's node has the option key.
+func (provider providerEmbeddings) takes(key string) bool {
+	for _, parameter := range providerEmbeddingsParameters(provider) {
+		if parameter.Key == "options" {
+			return slices.ContainsFunc(parameter.Fields, func(field node.PropertyDefinition) bool { return field.Key == key })
+		}
+	}
+	return false
+}
+
+// timeoutAdvice names the options the provider's node has for a request that
+// took too long.
+func (provider providerEmbeddings) timeoutAdvice() string {
+	advice := make([]string, 0, 2)
+	if provider.takes("batchSize") {
+		advice = append(advice, "lower the embeddings node's Batch size")
+	}
+	if provider.takes("timeout") {
+		advice = append(advice, "raise the embeddings node's Timeout")
+	}
+	if len(advice) == 0 {
+		return "send fewer documents at a time"
+	}
+	return strings.Join(advice, " or ")
 }
 
 // executeProviderEmbeddings emits a provider embeddings node's descriptor.
@@ -546,7 +608,7 @@ func (executor *EmbeddingsExecutor) embedWithProvider(ctx context.Context, nodeN
 		}
 		got, err := executor.sendProviderBatch(ctx, provider, call, secret, timeout, retries)
 		if err != nil {
-			return nil, err
+			return nil, embeddingsTimedOut(ctx, err, provider.displayName, len(batch), timeout, provider.timeoutAdvice())
 		}
 		if len(got) != len(batch) {
 			return nil, fmt.Errorf("%s answered %d vectors for %d texts", provider.displayName, len(got), len(batch))

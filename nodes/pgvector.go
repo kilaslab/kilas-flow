@@ -21,6 +21,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -685,7 +686,10 @@ func EmbeddingsNode(unavailable string) node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     EmbeddingsExecutorID,
 		Validate:       validateEmbeddings,
-		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Embeddings"}}},
+		ValidateNew: func(n workflow.Node) error {
+			return checkEmbeddingsTimeout(n.Parameters["timeout"], time.Millisecond)
+		},
+		Codex: &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Embeddings"}}},
 	}
 }
 
@@ -1003,6 +1007,35 @@ func embeddingsTimeout(ir workflow.IRNode) (time.Duration, error) {
 	return timeout, nil
 }
 
+// checkEmbeddingsTimeout checks the time limit of an embeddings node, which its
+// form asks for in unit.
+func checkEmbeddingsTimeout(raw any, unit time.Duration) error {
+	if unwritten(raw) {
+		return nil
+	}
+	most := float64(DefaultModelTimeoutCeiling / unit)
+	if value, isNumber := numberIn(raw); !isNumber || value <= 0 || value > most {
+		name := map[time.Duration]string{time.Millisecond: "milliseconds", time.Second: "seconds"}[unit]
+		return fmt.Errorf("timeout must be a number of %s above 0 and at most %.0f, got %v", name, most, raw)
+	}
+	return nil
+}
+
+// embeddingsTimedOut says what a request whose own time ran out carried, and
+// what makes the next one fit. Every other error is returned as it is, the end
+// of the run's time among them.
+func embeddingsTimedOut(ctx context.Context, err error, provider string, texts int, timeout time.Duration, advice string) error {
+	if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	asked := "one text"
+	if texts > 1 {
+		asked = fmt.Sprintf("%d texts", texts)
+		advice += ", or make the text splitter's Chunk size smaller"
+	}
+	return fmt.Errorf("%s did not answer a request with %s within %s (%s): %w", provider, asked, timeout, advice, err)
+}
+
 // The bounds of one embeddings request. Providers refuse a longer one: Gemini
 // takes 100 texts, OpenAI 2,048 and 300,000 tokens. An answer grows with the
 // texts too: two hundred vectors of 3,072 numbers are about 18 MB of JSON.
@@ -1036,7 +1069,7 @@ func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey s
 	for _, batch := range embeddingBatches(texts, size, embeddingsBatchBytes) {
 		vectors, err := executor.embedBatch(ctx, baseURL, apiKey, model, dimensions, batch, timeout)
 		if err != nil {
-			return nil, err
+			return nil, embeddingsTimedOut(ctx, err, "the embeddings model", len(batch), timeout, "raise the embeddings node's Timeout")
 		}
 		embeddings = append(embeddings, vectors...)
 	}
