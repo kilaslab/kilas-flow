@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -227,4 +228,173 @@ func TestNoWaitIsNoWait(t *testing.T) {
 	if len(slots.tenants) != 0 {
 		t.Errorf("%d tenants are left", len(slots.tenants))
 	}
+}
+
+// Runs whose callers have their answer have every other turn beside the requests of their
+// tenant, and all of them without any.
+func TestAnsweredRunsHaveEveryOtherTurn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(1, nil)
+		if err := slots.acquire(context.Background(), "a", "w", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		served := make(chan string, 10)
+		wait := func(kind string, acquire func(context.Context) error) {
+			go func() {
+				if acquire(context.Background()) == nil {
+					served <- kind
+				}
+			}()
+			synctest.Wait()
+		}
+		for range 5 {
+			if slots.reserve("w", 0) == 0 {
+				t.Fatal("there is no room")
+			}
+			wait("answered", func(ctx context.Context) error {
+				return slots.acquireAnswered(ctx, "a", "w", answeredMemory, time.Minute)
+			})
+		}
+		for range 3 {
+			wait("asks", func(ctx context.Context) error { return slots.acquire(ctx, "a", "w", 0, time.Minute) })
+		}
+		var order []string
+		for range 8 {
+			slots.release("a")
+			order = append(order, <-served)
+		}
+		slots.release("a")
+		if want := []string{"asks", "answered", "asks", "answered", "asks", "answered", "answered", "answered"}; !slices.Equal(order, want) {
+			t.Errorf("served %v, want %v", order, want)
+		}
+		if len(slots.tenants) != 0 || slots.waiting != 0 {
+			t.Errorf("%d tenants and %d waiting are left", len(slots.tenants), slots.waiting)
+		}
+	})
+}
+
+// A full line gives up an answered run, which is as well off in the queue, before a
+// request that somebody waits for.
+func TestAFullLineGivesUpAnsweredRunsFirst(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(1, nil)
+		slots.maxLine, slots.maxWaiting = 4, 4
+		if err := slots.acquire(context.Background(), "a", "w", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		var lost atomic.Int64
+		var asking sync.WaitGroup
+		for range 4 {
+			if slots.reserve("w", 0) == 0 {
+				t.Fatal("there is no room for four")
+			}
+			asking.Go(func() {
+				if slots.acquireAnswered(context.Background(), "a", "w", answeredMemory, time.Minute) != nil {
+					lost.Add(1)
+				}
+			})
+		}
+		synctest.Wait()
+		if slots.reserve("w", 0) != 0 {
+			t.Error("a full line has room for another answered run")
+		}
+		var refused atomic.Int64
+		for range 5 {
+			asking.Go(func() {
+				if slots.acquire(context.Background(), "a", "w", 0, time.Minute) != nil {
+					refused.Add(1)
+				}
+			})
+			synctest.Wait()
+		}
+		if lost.Load() != 4 || refused.Load() != 1 {
+			t.Errorf("%d answered runs and %d requests gave way, want 4 and 1", lost.Load(), refused.Load())
+		}
+		for range 5 {
+			slots.release("a")
+			synctest.Wait()
+		}
+		asking.Wait()
+	})
+}
+
+// Runs whose callers have their answer wait on while their turn is near, unless memory
+// gets short: the queue is not in memory. A caller who waits for the answer stays.
+func TestAnsweredRunsLeaveTheLineWhenMemoryGetsShort(t *testing.T) {
+	t.Parallel()
+	for _, roomy := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			slots := longLine(1, nil)
+			slots.roomy = func() bool { return roomy }
+			left := map[bool]int{}
+			var mu sync.Mutex
+			var group sync.WaitGroup
+			for range 15 {
+				for _, answered := range []bool{true, false} {
+					group.Go(func() {
+						err := slots.takeFor(context.Background(), "a", &fastWaiter{workflow: "w", answered: answered}, slots.share, time.Second)
+						if err != nil {
+							mu.Lock()
+							defer mu.Unlock()
+							left[answered]++
+							return
+						}
+						time.Sleep(50 * time.Millisecond)
+						slots.release("a")
+					})
+				}
+			}
+			group.Wait()
+			if left[false] > 0 || roomy != (left[true] == 0) {
+				t.Errorf("roomy %v: %d answered runs and %d requests left the line", roomy, left[true], left[false])
+			}
+		})
+	}
+}
+
+// Only so many answered runs wait: each holds all it needs, and its sender comes back with
+// the next at once. A sender beyond them waits itself, for a second at the most.
+func TestTooManyAnsweredRunsHoldTheirSendersBack(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(1, nil)
+		slots.maxAnswered = 3*answeredMemory + 100
+		if err := slots.acquire(context.Background(), "a", "w", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		var group sync.WaitGroup
+		for range 3 {
+			if slots.reserve("w", 0) == 0 {
+				t.Fatal("there is no room for three")
+			}
+			group.Go(func() {
+				if slots.acquireAnswered(context.Background(), "a", "w", answeredMemory, time.Minute) == nil {
+					slots.release("a")
+				}
+			})
+			synctest.Wait()
+		}
+		if slots.reserve("w", 0) != 0 {
+			t.Error("there is room for a fourth")
+		}
+		slots.unreserve(answeredMemory) // the next one has the room of one of the three
+		if slots.reserve("w", 1000) != 0 {
+			t.Error("its input is not counted")
+		}
+		if slots.reserve("w", 10) != answeredMemory+10*answeredCopies {
+			t.Error("there is no room for one with little input")
+		}
+		began := time.Now()
+		if err := slots.acquireBriefly(context.Background(), "a", "w", time.Second); !errors.Is(err, ErrFastBusy) || time.Since(began) != time.Second {
+			t.Errorf("a sender got %v after %s, want it sent to the queue after 1s", err, time.Since(began))
+		}
+		slots.release("a")
+		group.Wait()
+		slots.unreserve(10 * answeredCopies)
+		if slots.answeredBytes != 0 || slots.waiting != 0 || len(slots.tenants) != 0 {
+			t.Errorf("%d bytes reserved, %d waiting and %d tenants are left", slots.answeredBytes, slots.waiting, len(slots.tenants))
+		}
+	})
 }
