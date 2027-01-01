@@ -24,8 +24,8 @@ for (const [kind, width, height, scale, themes] of [['laptop', 1366, 860, 1, ['l
 			let bytes = 0;
 			const got = [];
 			page.on('response', async (r) => { if (/\.(webp|png|avif)/.test(r.url())) { const n = Number(r.headers()['content-length'] ?? 0) || (await r.body().catch(() => '')).length; bytes += n; got.push(r.url().split('/').pop()); } });
-			await page.goto(`http://localhost:4321/${path}`);
-			const first = bytes;
+			await page.goto(`http://localhost:4321/kilas-flow/${path}`);
+			if (!(await page.locator("h1").first().isVisible())) throw new Error(path); const first = bytes;
 			await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
 			await page.waitForTimeout(400);
 			const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
