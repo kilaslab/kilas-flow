@@ -1438,6 +1438,59 @@
         }
       }
     },
+    "delete-endpoint-host": {
+      "method": "DELETE",
+      "path": "/api/v1/endpoints/host",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "delete-endpoint-key": {
       "method": "DELETE",
       "path": "/api/v1/endpoint-keys/{id}",
@@ -5573,6 +5626,59 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage datastores."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
+    "set-endpoint-host": {
+      "method": "PUT",
+      "path": "/api/v1/endpoints/host",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot change the workspace's host."
         }
       },
       "workspace": {

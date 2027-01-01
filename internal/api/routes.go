@@ -111,7 +111,12 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	if store, ok := deps.Workflows.(repository.EndpointRepository); ok {
 		endpointStore = store
 	}
-	endpointsAPI := handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).WithAddress(deps.EndpointAddress)
+	var hostStore repository.EndpointHostRepository
+	if store, ok := deps.Workflows.(repository.EndpointHostRepository); ok {
+		hostStore = store
+	}
+	endpointsAPI := handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).
+		WithAddress(deps.EndpointAddress).WithHosts(hostStore)
 	endpointsAPI.Register(v1)
 	// The workspace's own reference page: HTML, so it is a plain route rather
 	// than an operation, behind the same sign-in and scopes as the document.

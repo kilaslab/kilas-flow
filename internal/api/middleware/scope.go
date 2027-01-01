@@ -556,6 +556,13 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 
+	case path == "/endpoints/host":
+		// The workspace's own host is where every caller of its API is sent:
+		// a tenant-level setting that outlives whoever set it, like an
+		// endpoint key. Setting and clearing it stay with a human or the
+		// tenant-wide key; a scoped key reads it in the endpoint list.
+		return http.StatusForbidden, subject.Denial("cannot change the workspace's host")
+
 	case path == "/tools" || strings.HasPrefix(path, "/tools/"):
 		// The list names every workflow of the tenant that publishes a tool,
 		// and a call runs one of them on the host's word about who it is for:

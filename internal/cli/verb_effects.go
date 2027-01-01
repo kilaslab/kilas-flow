@@ -132,6 +132,8 @@ var verbOperationMethods = map[string]string{
 	"revoke-api-key":                  http.MethodDelete,
 	"list-endpoints":                  http.MethodGet,
 	"get-endpoints-openapi":           http.MethodGet,
+	"set-endpoint-host":               http.MethodPut,
+	"delete-endpoint-host":            http.MethodDelete,
 	"list-endpoint-requests":          http.MethodGet,
 	"get-endpoint-stats":              http.MethodGet,
 	"list-endpoint-keys":              http.MethodGet,

@@ -3068,6 +3068,57 @@
         ],
         "type": "object"
       },
+      "EndpointHostBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointHostBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "host": {
+            "description": "A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.",
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "type": "object"
+      },
+      "EndpointHostResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointHostResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "baseUrl": {
+            "description": "Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it",
+            "type": "string"
+          },
+          "host": {
+            "description": "The workspace's own host, such as api.acme.com; empty when it has none",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "baseUrl"
+        ],
+        "type": "object"
+      },
       "EndpointKeyBody": {
         "additionalProperties": false,
         "properties": {
@@ -3167,7 +3218,11 @@
             "type": "string"
           },
           "baseUrl": {
-            "description": "Where this workspace's endpoints are served: the API host (endpoints.public_url) when it serves this workspace, else /endpoints/<handle> relative to this instance",
+            "description": "Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance",
+            "type": "string"
+          },
+          "host": {
+            "description": "The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none",
             "type": "string"
           },
           "items": {
@@ -3183,6 +3238,7 @@
         },
         "required": [
           "baseUrl",
+          "host",
           "items"
         ],
         "type": "object"
@@ -3355,7 +3411,7 @@
             "type": "string"
           },
           "url": {
-            "description": "The endpoint's address, with parameters left as :name: absolute on the API host (endpoints.public_url), else relative to this instance",
+            "description": "The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance",
             "type": "string"
           },
           "version": {
@@ -11713,6 +11769,71 @@
           }
         },
         "summary": "List the workspace's API endpoints",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
+    "/api/v1/endpoints/host": {
+      "delete": {
+        "description": "The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.",
+        "operationId": "delete-endpoint-host",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop serving the workspace's API at its own host",
+        "tags": [
+          "Endpoints"
+        ]
+      },
+      "put": {
+        "description": "Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.",
+        "operationId": "set-endpoint-host",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointHostBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointHostResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Serve the workspace's API at a host of its own",
         "tags": [
           "Endpoints"
         ]

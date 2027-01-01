@@ -95,9 +95,9 @@ func stagedOrders(revision, upstream, credential, table string) map[string]any {
 		node("in", "kilasflow.apiEndpoint", map[string]any{"method": "GET", "version": "v1", "path": "/orders", "authentication": "apiKey", "responseMode": "responseNode"}),
 		ask,
 		node("save", nodes.DatastoreNodeType, insert),
-		node("count", "kilasflow.code", map[string]any{"language": "javaScript", "code": `const kept = $getWorkflowStaticData('global'); kept.n = (kept.n || 0) + 1; return [{json: {token: $input.first().json.token, n: kept.n}}]`}),
+		node("count", nodes.JSCodeNodeType, map[string]any{"jsCode": `const kept = $getWorkflowStaticData('global'); kept.n = (kept.n || 0) + 1; return [{json: {token: $input.first().json.token, n: kept.n}}]`}),
 		node("out", "kilasflow.respondToWebhook", map[string]any{"respondWith": "json", "responseBody": map[string]any{
-			"__kilasflowExpression": true, "value": `{"revision":"` + revision + `","token":"{{ $json.token }}","test":{{ $execution.test }},"count":{{ $json.n }}}`,
+			"mode": "expression", "value": `{"revision":"` + revision + `","token":"{{ $json.token }}","test":{{ $execution.test }},"count":{{ $json.n }}}`,
 		}}),
 		node("hook", "kilasflow.webhook", map[string]any{"path": "orders-hook", "httpMethod": "POST"}),
 		node("hooked", nodes.DatastoreNodeType, maps.Clone(insert)),

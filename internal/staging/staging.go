@@ -127,7 +127,7 @@ func (service *Service) Status(ctx context.Context, tenant repository.TenantScop
 		if err != nil {
 			return Status{}, err
 		}
-		status.BaseURL = service.address.StagingBase(tenant.ID, handle)
+		status.BaseURL = service.address.StagingBase(ctx, tenant.ID, handle)
 	}
 	if state.Active {
 		bindings, err := service.store.StagingEndpoints(ctx, tenant)

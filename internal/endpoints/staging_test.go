@@ -33,7 +33,7 @@ func stagedStore(execution string) *fakeStore {
 			// What would take every address on the API host if it could.
 			on(endpoint("tenant-a", "greedy", http.MethodGet, "", "/:a/:b/:c/:d"), false),
 			on(endpoint("tenant-a", "own", http.MethodGet, "", "/endpoints/:name"), false),
-		}},
+		}, "tenant-b": {on(endpoint("tenant-b", "orders", http.MethodGet, "v1", "/orders"), false)}},
 		staging: map[string][]repository.WebhookBinding{
 			"tenant-a": {
 				on(endpoint("tenant-a", "users~staging", http.MethodGet, "v1", "/users"), true),
@@ -52,7 +52,8 @@ func TestStagingAndProductionAnswerAtTheirOwnAddresses(t *testing.T) {
 		t.Run(execution, func(t *testing.T) {
 			pipeline := &recorder{}
 			router := newRouter(stagedStore(execution), pipeline).
-				WithAddress(endpointaddr.New("https://api.example.com", "tenant-a")).
+				WithAddress(endpointaddr.New("https://api.example.com", "tenant-a").
+					WithHosts(endpointaddr.NewHosts(hostStore{"api.beta.test": "tenant-b"}, nil), "https://flows.example.com")).
 				WithPublicDocs(docsFor{"tenant-a": true})
 			cases := []struct{ host, path, workflow string }{
 				{"flows.example.com", "/endpoints/acme000001/v1/users", "users"},
@@ -72,6 +73,14 @@ func TestStagingAndProductionAnswerAtTheirOwnAddresses(t *testing.T) {
 				{"api.example.com", "/endpoints/staging-aaaaaaaaaaaaaaaa/v1/users", ""},
 				{"api.example.com", "/endpoints/" + otherStagingHandle + "/v1/users", ""},
 				{"api.example.com", "/endpoints/" + stagingHandle, ""},
+				// A workspace's own host keeps the same two sides, and neither
+				// side of another workspace.
+				{"api.beta.test", "/v1/orders", "orders"},
+				{"api.beta.test", "/v1/users", ""},
+				{"api.beta.test", "/endpoints/" + otherStagingHandle + "/v1/users", "b~staging"},
+				{"api.beta.test", "/endpoints/" + otherStagingHandle + "/v1/orders", ""},
+				{"api.beta.test", "/endpoints/" + stagingHandle + "/v1/users", ""},
+				{"api.beta.test", "/endpoints/acme000001/v1/users", ""},
 				// Anything not written like a staging handle stays the user's own.
 				{"api.example.com", "/endpoints/staging-rooms", "own"},
 				{"api.example.com", "/a/b/c/d", "greedy"},
