@@ -123,3 +123,21 @@ func TestARefusalCarriesItsReasonWhenThePageAsksForOne(t *testing.T) {
 		})
 	}
 }
+
+// Nobody answered a message whose run was stopped, so the page doesn't say that somebody did.
+func TestAnApprovalOfARunThatWasStoppedSaysSo(t *testing.T) {
+	const want = "The workflow that sent this message was stopped. No response is needed."
+	waits, pages := approvalPage(t, webhook.SendAndWaitPage{Title: "Refund?"})
+	// Stopped between the page and the press of its button.
+	waits.resumeErr = repository.ErrWaitCancelled
+	if answer := customFormRequest(t, pages, http.MethodPost, url.Values{"approved": {"true"}}, nil); answer.Code != http.StatusGone || !strings.Contains(answer.Body.String(), want) {
+		t.Errorf("an answer = %d %s", answer.Code, answer.Body)
+	}
+	now := time.Now()
+	waits.wait.ConsumedAt, waits.wait.Outcome = &now, repository.WaitOutcomeCancelled
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		if answer := customFormRequest(t, pages, method, nil, nil); answer.Code != http.StatusGone || !strings.Contains(answer.Body.String(), want) {
+			t.Errorf("%s = %d %s", method, answer.Code, answer.Body)
+		}
+	}
+}

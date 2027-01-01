@@ -46,10 +46,19 @@ var (
 	// ErrWaitConsumed reports a second call on a single-use token. Spelled
 	// like engine.ErrWaitConsumed.
 	ErrWaitConsumed = errors.New("approval request was already answered")
+	// ErrWaitCancelled is an ErrWaitConsumed of a wait that nobody answered:
+	// its run was cancelled.
+	ErrWaitCancelled error = cancelledWait{}
 	// ErrWaitExpired reports a resume past the ticket's deadline. Spelled
 	// like engine.ErrWaitExpired.
 	ErrWaitExpired = errors.New("approval request has expired")
 )
+
+type cancelledWait struct{}
+
+func (cancelledWait) Error() string { return "the run was cancelled while it waited for an answer" }
+
+func (cancelledWait) Unwrap() error { return ErrWaitConsumed }
 
 // Wait outcomes recorded when a wait is consumed.
 const (
@@ -61,7 +70,7 @@ const (
 	WaitOutcomeExpired = "expired"
 	// WaitOutcomeCancelled marks a wait whose execution was cancelled while
 	// it waited. Settled with the run so the sweeper stops listing it and the
-	// token answers "already answered" rather than resuming a cancelled run.
+	// token answers that the run was cancelled rather than resuming it.
 	WaitOutcomeCancelled = "cancelled"
 )
 
@@ -438,6 +447,9 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 			return ErrWaitExpired
 		}
 		if wait.ConsumedAt != nil {
+			if wait.Outcome == WaitOutcomeCancelled {
+				return ErrWaitCancelled
+			}
 			return ErrWaitConsumed
 		}
 		var model executionModel
