@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -224,7 +225,7 @@ func (executor *MCPClientToolExecutor) endSession(ctx context.Context, ir workfl
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return
 	}
-	if response, err := executor.client.Do(httpRequest); err == nil {
+	if response, err := awaiting.Do(executor.client, httpRequest); err == nil {
 		_ = response.Body.Close()
 	}
 }
