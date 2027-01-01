@@ -573,6 +573,7 @@ func httpToolNode() node.Definition {
 	// Inherited from the HTTP node it is built from: a tool makes the same
 	// outbound call and authenticates the same way.
 	definition.ExecutorID = HTTPToolExecutorID
+	definition.SharedSettings = sharedSettings()
 	// The tool's own naming and description sit in front of the HTTP Request
 	// parameters, which are reused verbatim rather than re-declared.
 	definition.Parameters = append([]node.PropertyDefinition{
@@ -2454,7 +2455,8 @@ func (tool *httpRequestTool) Invoke(ctx context.Context, arguments json.RawMessa
 		return "", err
 	}
 	if len(output) == 0 || len(output[0]) == 0 {
-		return "", fmt.Errorf("tool returned nothing")
+		// An empty list is an answer, and the model has to hear it as one.
+		return "[]", nil
 	}
 	return httpToolObservation(output[0])
 }

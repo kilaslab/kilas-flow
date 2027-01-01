@@ -259,7 +259,7 @@ func (store *GORMWorkflowStore) RestoreVersion(ctx context.Context, tenant Tenan
 			return err
 		}
 		label := fmt.Sprintf("Restored from revision %d", source.Revision)
-		version, err := appendVersion(tx, tenant, model, source.Definition, restored.Document, nil, &label, ActorFrom(ctx))
+		version, err := appendVersion(tx, tenant, model, source.Definition, source.DefaultsVersion, restored.Document, nil, &label, ActorFrom(ctx))
 		if err != nil {
 			return err
 		}
@@ -289,7 +289,7 @@ func (store *GORMWorkflowStore) RestoreVersion(ctx context.Context, tenant Tenan
 //
 // diagnostics is the import report the revision was created with, and is nil
 // for every writer that is not an import.
-func appendVersion(tx *gorm.DB, tenant TenantScope, model workflowModel, definition []byte, document workflow.Document, diagnostics []byte, label *string, actor Actor) (workflowVersionModel, error) {
+func appendVersion(tx *gorm.DB, tenant TenantScope, model workflowModel, definition []byte, defaults int, document workflow.Document, diagnostics []byte, label *string, actor Actor) (workflowVersionModel, error) {
 	versionID, err := workflow.NewID("wfv")
 	if err != nil {
 		return workflowVersionModel{}, err
@@ -305,6 +305,8 @@ func appendVersion(tx *gorm.DB, tenant TenantScope, model workflowModel, definit
 		Revision:      model.LatestRevision + 1,
 		SchemaVersion: document.SchemaVersion,
 		Definition:    definition,
+		// The bytes of a restore are the older revision's, and so is what they mean.
+		DefaultsVersion: defaults,
 		// A restore copies an older revision's document, deliberately not its
 		// report: the new revision is a restore, not an import, and carrying the
 		// old report forward would claim this revision's nodes were translated

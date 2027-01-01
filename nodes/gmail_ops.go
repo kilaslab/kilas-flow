@@ -877,7 +877,7 @@ func (executor *GmailExecutor) getThread(ctx context.Context, ir workflow.IRNode
 	}
 	if boolValue(gmailOptions(ir)["returnOnlyMessages"]) {
 		if len(messages) == 0 {
-			return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
+			return nothingFound(ir, item), nil
 		}
 		return messages, nil
 	}
@@ -908,7 +908,7 @@ func (executor *GmailExecutor) listThreads(ctx context.Context, ir workflow.IRNo
 		return nil, err
 	}
 	if len(listed) == 0 {
-		return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
+		return nothingFound(ir, item), nil
 	}
 	items := make([]workflow.Item, 0, len(listed))
 	for _, thread := range listed {
@@ -1031,7 +1031,7 @@ func (executor *GmailExecutor) listDrafts(ctx context.Context, ir workflow.IRNod
 		items = append(items, produced...)
 	}
 	if len(items) == 0 {
-		return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
+		return nothingFound(ir, item), nil
 	}
 	return items, nil
 }
@@ -1087,7 +1087,7 @@ func (executor *GmailExecutor) listLabels(ctx context.Context, ir workflow.IRNod
 		items = append(items, workflow.Item{JSON: label, Paired: item.Paired})
 	}
 	if len(items) == 0 {
-		return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
+		return nothingFound(ir, item), nil
 	}
 	return items, nil
 }
