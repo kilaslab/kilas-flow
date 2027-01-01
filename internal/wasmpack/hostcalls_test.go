@@ -3,6 +3,7 @@ package wasmpack_test
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -340,4 +341,69 @@ func TestBinaryReadIsLimitedToPayloadsTheItemsCarryOrThePackWrote(t *testing.T) 
 			t.Error("the store was read for a payload the run may not reach")
 		}
 	})
+}
+
+// inPlace is a stored file that may only be read from where it is.
+type inPlace struct {
+	*strings.Reader
+	t      *testing.T
+	closed *int
+}
+
+func (file inPlace) Read([]byte) (int, error) {
+	file.t.Error("the file was read into the server's memory")
+	return 0, io.EOF
+}
+
+func (file inPlace) WriteTo(io.Writer) (int64, error) {
+	file.t.Error("the file was read into the server's memory")
+	return 0, io.EOF
+}
+
+func (file inPlace) Close() error {
+	*file.closed++
+	return nil
+}
+
+type inPlaceStore struct {
+	*fakeBinaries
+	file inPlace
+}
+
+func (store inPlaceStore) Get(id string) (io.ReadCloser, workflow.BinaryRef, error) {
+	return store.file, workflow.BinaryRef{ID: id, Size: store.file.Size()}, nil
+}
+
+// TestAPayloadGoesFromItsStoreIntoThePack reads a payload in two parts, without the
+// server holding it, and closes it however often it is opened.
+func TestAPayloadGoesFromItsStoreIntoThePack(t *testing.T) {
+	const payload = "first, second"
+	closed := 0
+	store := inPlaceStore{newFakeBinaries(nil), inPlace{strings.NewReader(payload), t, &closed}}
+	head, err := json.Marshal(sdk.BinaryRef{ID: "bin_1", Size: int64(len(payload))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := callWith(0, []int{metaOffset, len("bin_1")}, int32(len(head)))
+	body := append(append([]byte{}, read...), read...)
+	body = append(body, callWith(1, []int{sdk.SlotBody}, int32(len(payload)))...)
+	body = append(body, callWith(2, []int{sdk.SlotBody, 0, dstOffset, 7}, 7)...)
+	body = append(body, callWith(2, []int{sdk.SlotBody, 7, dstOffset + 7, 64}, int32(len(payload)-7))...)
+	body = append(body, callWith(2, []int{sdk.SlotBody, len(payload), dstOffset, 64}, 0)...)
+	body = append(body, callWith(2, []int{sdk.SlotBody, len(payload) + 1, dstOffset, 64}, sdk.ErrInvalid)...)
+	again := append(append([]byte{}, read...), callWith(2, []int{sdk.SlotBody, 0, 0x00FFFFFF, 64}, sdk.ErrInvalid)...)
+	body = append(body, again...)
+	module := guest(t, []string{"binary_read", "result_len", "result_read"}, body,
+		[]wasmtest.DataSegment{dataAt(metaOffset, "bin_1")}, pageCount)
+	if _, _, err := runGuest(t, wasmpack.NewHost(wasmpack.HostDeps{Policy: safehttp.DefaultPolicy()}), module, wasmpack.Invocation{
+		Caps:        wasmpack.Capabilities{BinaryRead: true},
+		Limits:      wasmpack.DefaultLimits(),
+		InputBinary: []workflow.BinaryRef{{ID: "bin_1"}},
+		Request:     engineRequest(nil, withBinaries(store)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if closed != 3 {
+		t.Errorf("%d of 3 opened files were closed", closed)
+	}
 }

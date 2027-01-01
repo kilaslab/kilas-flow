@@ -973,7 +973,7 @@ func run(args []string) error {
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:         log,
-		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
+		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres").In(memory),
 		CompiledMemory: memory / compiledShare,
 		Executions:     executions,
 		Binaries:       binaries,
@@ -1359,7 +1359,9 @@ func run(args []string) error {
 		Commands: commandFolders(cfg),
 		Agents:   agents.Runner,
 		Sessions: agentMemory.tenantForgetter(),
-		Triggers: triggerCoordinator,
+		// The process that ran its community nodes, with their credentials.
+		Processes: sidecarRuntime,
+		Triggers:  triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so
 		// stopping a trigger resolves the hook its activation used.
 		TriggerLifecycles: func() map[string]string {

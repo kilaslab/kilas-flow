@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -628,13 +627,13 @@ func (review *reviewedTool) askByGmail(ctx context.Context, to, subject, message
 		return fmt.Errorf("exactly one address can be asked, got %q", to)
 	}
 	mailer := review.nodeWith(GmailCredentialType)
-	raw, err := gmailMail{to: to, subject: textValue(subject, "An AI agent needs your approval"), body: gmailSendAndWaitBody(message, buttons, false), html: true}.raw(mailer)
+	mailed, err := gmailMail{to: to, subject: textValue(subject, "An AI agent needs your approval"), body: gmailSendAndWaitBody(message, buttons, false), html: true}.request(mailer, "", false)
 	if err != nil {
 		return err
 	}
 	var sent map[string]any
 	return NewGoogleClient(review.executor.policy).json(ctx, review.request, mailer, GmailCredentialType, http.MethodPost,
-		gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}, &sent)
+		gmailAPIRoot+"/users/me/messages/send", nil, mailed, &sent)
 }
 
 func (review *reviewedTool) askThroughWorkflow(ctx context.Context, locator any, question map[string]any) error {

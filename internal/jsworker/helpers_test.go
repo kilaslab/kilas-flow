@@ -48,11 +48,11 @@ func (helpers *serverHelpers) HTTPRequest(ctx context.Context, request jsrun.HTT
 	return jsrun.HTTPResponse{StatusCode: 200, StatusMessage: "OK", Headers: map[string]any{"content-type": "text/plain"}}, []byte("echo " + request.URL + " " + string(body)), nil
 }
 
-func (helpers *serverHelpers) ReadFile(_ context.Context, itemIndex int, property string) ([]byte, error) {
+func (helpers *serverHelpers) ReadFile(_ context.Context, itemIndex int, property string) (jsrun.File, error) {
 	if itemIndex != 0 || property != "data" {
-		return nil, fmt.Errorf("item %d has no file %q", itemIndex, property)
+		return jsrun.File{}, fmt.Errorf("item %d has no file %q", itemIndex, property)
 	}
-	return []byte("file bytes"), nil
+	return *jsrun.FileOf([]byte("file bytes")), nil
 }
 
 func (helpers *serverHelpers) WriteFile(_ context.Context, data []byte, fileName, mimeType string) (workflow.BinaryRef, error) {
@@ -342,5 +342,71 @@ func TestATimerRunsWhileARequestIsInFlight(t *testing.T) {
 	}
 	if starts := pool.started(); starts != 1 {
 		t.Fatalf("%d workers started, want one", starts)
+	}
+}
+
+// fileHelpers hands over one file.
+type fileHelpers struct {
+	serverHelpers
+	file func() jsrun.File
+}
+
+func (helpers *fileHelpers) ReadFile(context.Context, int, string) (jsrun.File, error) {
+	return helpers.file(), nil
+}
+
+// passing is a file of any size that says how much of it was asked for at once, and
+// fails at some place, if any.
+type passing struct {
+	left, fails int64
+	most        int
+	closed      bool
+}
+
+func (file *passing) Read(into []byte) (int, error) {
+	file.most = max(file.most, len(into))
+	if file.left == file.fails {
+		return 0, errors.New("input/output error")
+	}
+	count := min(int64(len(into)), file.left-max(file.fails, 0))
+	for index := range into[:count] {
+		into[index] = 'x'
+	}
+	file.left -= count
+	return int(count), nil
+}
+
+func (file *passing) Close() error {
+	file.closed = true
+	return nil
+}
+
+// A file passes the server on its way to the script.
+func TestAFileIsNotInTheServersMemory(t *testing.T) {
+	pool := newTestPool(t, Options{})
+	const size = 8 << 20
+	read := func(file *passing) (jsrun.Result, error) {
+		return pool.Run(t.Context(), jsrun.Task{
+			Items:  []workflow.Item{{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": {ID: "bin_in", Size: size}}}},
+			Roots:  jsrun.Roots{Helpers: &fileHelpers{file: func() jsrun.File { return jsrun.File{ReadCloser: file, Size: size} }}},
+			Source: "const b = await this.helpers.getBinaryDataBuffer(0, 'data')\nreturn [{ json: { size: String(b.length), last: b.toString('latin1', b.length - 2) } }]",
+		})
+	}
+	file := &passing{left: size, fails: -1}
+	result, err := read(file)
+	if err != nil || fmt.Sprint(result.Items[0].JSON["size"]) != fmt.Sprint(size) || result.Items[0].JSON["last"] != "xx" {
+		t.Errorf("%v, %v", result.Items, err)
+	}
+	if file.most > 64<<10 || !file.closed {
+		t.Errorf("%d bytes of it were read at once, closed: %t", file.most, file.closed)
+	}
+	// One that can't be read to its end fails the step, and no other.
+	broken := &passing{left: size, fails: size / 2}
+	_, err = read(broken)
+	if err == nil || !strings.Contains(err.Error(), "a file could not be read: input/output error") || !broken.closed {
+		t.Errorf("%v, closed: %t, want the file's own error", err, broken.closed)
+	}
+	if _, err := read(&passing{left: size, fails: -1}); err != nil {
+		t.Error(err)
 	}
 }
