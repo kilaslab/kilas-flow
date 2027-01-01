@@ -184,7 +184,8 @@ func (interval Interval) Validate() error {
 // Every interval becomes cron, including the visual ones, because cron is what
 // this deployment's scheduler runs and a second scheduling engine beside it
 // would be two things to keep correct. What that costs is stated in Anchoring
-// below and reported as an import diagnostic, never silently absorbed.
+// below and reported as an import diagnostic, never silently absorbed. The one
+// thing cron can't say at all, leaving weeks out, is kept beside it: see Weeks.
 func (interval Interval) Cron() (string, error) {
 	switch interval.Field {
 	case FieldCronExpression:
@@ -210,13 +211,23 @@ func (interval Interval) Cron() (string, error) {
 	}
 }
 
+// Weeks is how many weeks lie between the weeks an interval runs in, and 1 for
+// every interval that is not in weeks.
+func (interval Interval) Weeks() int {
+	if interval.Field != FieldWeeks {
+		return 1
+	}
+	return max(interval.WeeksInterval, 1)
+}
+
 // Anchoring reports how an interval's meaning differs from n8n's, or "" when
 // it does not.
 //
 // n8n counts an interval from the moment the workflow was activated and keeps
 // the count in the node's own state; cron counts from the calendar. For every
-// interval of one — every day, every month — the two agree exactly. For a
-// larger interval they do not, and this is the sentence that says so.
+// interval of one — every day, every month — the two agree exactly, and weeks
+// are counted from the last run here too. For more days or months than one they
+// do not, and this is the sentence that says so.
 //
 // It is a diagnostic rather than a refusal because the schedule still runs at
 // the right time of day on the right kind of day; only which of them is picked
@@ -229,11 +240,6 @@ func (interval Interval) Anchoring() string {
 			return fmt.Sprintf("every %d days runs on days 1, %d, %d… of each month and restarts at each month boundary, "+
 				"rather than counting from when the workflow was activated",
 				interval.DaysInterval, 1+interval.DaysInterval, 1+2*interval.DaysInterval)
-		}
-	case FieldWeeks:
-		if interval.WeeksInterval > 1 {
-			return fmt.Sprintf("every %d weeks has no cron equivalent; it was imported as every week on the same days",
-				interval.WeeksInterval)
 		}
 	case FieldMonths:
 		if interval.MonthsInterval > 1 {

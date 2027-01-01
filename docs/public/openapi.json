@@ -6960,6 +6960,11 @@
           "cron": {
             "type": "string"
           },
+          "everyWeeks": {
+            "description": "How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches.",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },

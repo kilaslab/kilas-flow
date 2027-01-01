@@ -32,7 +32,10 @@ type Schedule struct {
 	IntervalIndex int
 	Cron          string
 	// Timezone is the IANA zone the cron is read in. Empty means UTC.
-	Timezone  string
+	Timezone string
+	// Weeks is 2 or more for a rule that leaves weeks out, which no cron can
+	// say: it runs in one week of that many, counted from the last it ran in.
+	Weeks     int
 	Active    bool
 	LastRunAt *time.Time
 	NextRunAt *time.Time
@@ -52,6 +55,9 @@ type ScheduleTrigger struct {
 	Cron          string
 	// Timezone is the IANA zone the cron is read in. Empty means UTC.
 	Timezone string
+	// Weeks is how many weeks lie between the weeks the cron counts in; 0 and 1
+	// are every week.
+	Weeks int
 }
 
 // ScheduleExtractor pulls the schedule triggers out of a document.
@@ -84,7 +90,9 @@ type ScheduleRepository interface {
 
 // GORMScheduleStore is the GORM implementation of ScheduleRepository.
 type GORMScheduleStore struct {
-	db *gorm.DB
+	db      *gorm.DB
+	extract ScheduleExtractor
+	next    func(string, time.Time) (time.Time, error)
 }
 
 var _ ScheduleRepository = (*GORMScheduleStore)(nil)
@@ -92,6 +100,15 @@ var _ ScheduleRepository = (*GORMScheduleStore)(nil)
 // NewScheduleStore constructs the schedule persistence boundary.
 func NewScheduleStore(db *gorm.DB) *GORMScheduleStore {
 	return &GORMScheduleStore{db: db}
+}
+
+// WithTriggers lets the store read the rule of a row that was written before
+// rows said how many weeks lie between their runs, and find the next run of a
+// rule that leaves weeks out when it is updated. Without it such a row goes on
+// running every week.
+func (store *GORMScheduleStore) WithTriggers(extract ScheduleExtractor, next func(string, time.Time) (time.Time, error)) *GORMScheduleStore {
+	store.extract, store.next = extract, next
+	return store
 }
 
 // Create stores a schedule and computes its first due time.
@@ -111,6 +128,7 @@ func (store *GORMScheduleStore) Create(ctx context.Context, tenant TenantScope, 
 		ID: id, TenantID: tenant.ID, WorkflowID: schedule.WorkflowID, NodeID: schedule.NodeID,
 		IntervalIndex: schedule.IntervalIndex,
 		Cron:          strings.TrimSpace(schedule.Cron), Timezone: strings.TrimSpace(schedule.Timezone),
+		Weeks:  everyWeek,
 		Active: schedule.Active, NextRunAt: schedule.NextRunAt, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := store.db.WithContext(ctx).Create(&model).Error; err != nil {
@@ -128,13 +146,25 @@ func (store *GORMScheduleStore) Update(ctx context.Context, tenant TenantScope, 
 	if err := store.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant.ID, scheduleID).First(&model).Error; err != nil {
 		return Schedule{}, mapNotFound(err, "schedule")
 	}
-	if strings.TrimSpace(schedule.Cron) != "" {
-		model.Cron = strings.TrimSpace(schedule.Cron)
+	if cron := strings.TrimSpace(schedule.Cron); cron != "" {
+		if cron != model.Cron && cron != scheduleSpec(model.Cron, model.Timezone) {
+			// Another rule than the one whose weeks were counted.
+			model.Weeks = everyWeek
+		}
+		model.Cron = cron
 	}
 	model.Timezone = strings.TrimSpace(schedule.Timezone)
 	model.Active = schedule.Active
 	model.NextRunAt = schedule.NextRunAt
 	model.UpdatedAt = time.Now().UTC()
+	if model.Weeks > everyWeek && model.NextRunAt != nil && store.next != nil {
+		// The caller knows the expression, not the weeks beside it.
+		counted, err := nextInWeeks(store.next, scheduleSpec(model.Cron, model.Timezone), model.Weeks, model.LastRunAt, model.UpdatedAt)
+		if err != nil {
+			return Schedule{}, fmt.Errorf("update schedule: %w", err)
+		}
+		model.NextRunAt = &counted
+	}
 	if err := store.db.WithContext(ctx).Save(&model).Error; err != nil {
 		return Schedule{}, fmt.Errorf("update schedule: %w", err)
 	}
@@ -324,6 +354,7 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 				Updates(map[string]any{"active": false, "next_run_at": nil, "updated_at": now}).Error
 		}
 		for _, model := range models {
+			var err error
 			var parent workflowModel
 			if err := tx.Where("tenant_id = ? AND id = ? AND active = ?", model.TenantID, model.WorkflowID, true).First(&parent).Error; err != nil {
 				// The workflow was deactivated or deleted. Deactivate the
@@ -347,9 +378,21 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 			// The zone is applied here rather than stored in the expression,
 			// so `0 9 * * *` still reads back as the user wrote it while
 			// meaning nine in the morning where they are.
-			spec := model.Cron
-			if model.Timezone != "" {
-				spec = "TZ=" + model.Timezone + " " + spec
+			spec := scheduleSpec(model.Cron, model.Timezone)
+			if model.Weeks == weeksUnknown {
+				if model.Weeks, err = store.weeksOf(tx, model, parent); err != nil {
+					return err
+				}
+			}
+			// A week to leave out is moved on from without a run. Its due time was
+			// written before the row knew its weeks.
+			leftOut := leavesOut(spec, model.Weeks, model.LastRunAt, dueAt)
+			counted := &dueAt
+			if leftOut {
+				counted = model.LastRunAt
+			}
+			next := func(spec string, after time.Time) (time.Time, error) {
+				return nextInWeeks(next, spec, model.Weeks, counted, after)
 			}
 			following, err := next(spec, dueAt)
 			if errors.Is(err, ErrNeverFires) {
@@ -386,8 +429,11 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 				}
 			}
 			if err := tx.Model(&scheduleModel{}).Where("id = ?", model.ID).
-				Updates(map[string]any{"last_run_at": dueAt, "next_run_at": following, "updated_at": now}).Error; err != nil {
+				Updates(map[string]any{"weeks": model.Weeks, "last_run_at": counted, "next_run_at": following, "updated_at": now}).Error; err != nil {
 				return fmt.Errorf("advance schedule: %w", err)
+			}
+			if leftOut {
+				continue
 			}
 			model.LastRunAt = &dueAt
 			model.NextRunAt = &following
@@ -410,14 +456,30 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 // Rows are replaced rather than reconciled in place. A schedule's identity is
 // its node and interval index, and both can move when a rule is edited — an
 // interval deleted from the middle renumbers everything after it — so matching
-// old rows to new ones would be guesswork. What is deliberately preserved is
-// nothing: a re-activated schedule starts from its next occurrence, which is
-// the same answer a user gets from any cron daemon after a restart.
+// old rows to new ones would be guesswork. A re-activated schedule starts from
+// its next occurrence, which is the same answer a user gets from any cron daemon
+// after a restart.
 //
-// A schedule created by hand through the API for a node this document does not
-// declare is left alone, because it was never this document's to own.
-func syncSchedules(tx *gorm.DB, tenantID, workflowID string, triggers []ScheduleTrigger, next func(string, time.Time) (time.Time, error)) error {
-	if err := removeSchedules(tx, tenantID, workflowID, triggers); err != nil {
+// The one thing carried over is when a rule that leaves weeks out last ran.
+// Without it every publish would begin the count again, and a payment made this
+// Monday would be made again the next.
+//
+// before holds the triggers of the version that was live until now. A schedule
+// made over the API belongs to neither and stays.
+func syncSchedules(tx *gorm.DB, tenantID, workflowID string, document workflow.Document, triggers, before []ScheduleTrigger, next func(string, time.Time) (time.Time, error)) error {
+	lastRuns, err := weeklyLastRuns(tx, tenantID, workflowID)
+	if err != nil {
+		return err
+	}
+	nodeIDs := make([]string, 0, len(document.Nodes))
+	for _, node := range document.Nodes {
+		nodeIDs = append(nodeIDs, node.ID)
+	}
+	// Also what an earlier version left behind: a rule that leaves weeks out,
+	// which the API can't make, and a row of a node that is gone.
+	leftBehind := tx.Where("weeks > ?", everyWeek).Or(tx.Where("node_id <> '' AND node_id NOT IN ?", nodeIDs))
+	if err := removeSchedules(tx, tenantID, workflowID,
+		tx.Where("node_id IN ?", triggerNodes(triggers, before)).Or(leftBehind)); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
@@ -425,11 +487,12 @@ func syncSchedules(tx *gorm.DB, tenantID, workflowID string, triggers []Schedule
 		if strings.TrimSpace(trigger.Cron) == "" {
 			continue
 		}
-		spec := trigger.Cron
-		if trigger.Timezone != "" {
-			spec = "TZ=" + trigger.Timezone + " " + spec
+		weeks := max(trigger.Weeks, everyWeek)
+		var lastRunAt *time.Time
+		if weeks > everyWeek {
+			lastRunAt = lastRuns[scheduleKey{trigger.NodeID, trigger.IntervalIndex}]
 		}
-		firstRun, err := next(spec, now)
+		firstRun, err := nextInWeeks(next, scheduleSpec(trigger.Cron, trigger.Timezone), weeks, lastRunAt, now)
 		if err != nil {
 			return fmt.Errorf("schedule for node %q: %w", trigger.NodeID, err)
 		}
@@ -439,8 +502,8 @@ func syncSchedules(tx *gorm.DB, tenantID, workflowID string, triggers []Schedule
 		}
 		row := scheduleModel{
 			ID: id, TenantID: tenantID, WorkflowID: workflowID, NodeID: trigger.NodeID,
-			IntervalIndex: trigger.IntervalIndex, Cron: trigger.Cron, Timezone: trigger.Timezone,
-			Active: true, NextRunAt: &firstRun, CreatedAt: now, UpdatedAt: now,
+			IntervalIndex: trigger.IntervalIndex, Cron: trigger.Cron, Timezone: trigger.Timezone, Weeks: weeks,
+			Active: true, LastRunAt: lastRunAt, NextRunAt: &firstRun, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := tx.Create(&row).Error; err != nil {
 			return fmt.Errorf("create schedule for node %q: %w", trigger.NodeID, err)
@@ -449,30 +512,55 @@ func syncSchedules(tx *gorm.DB, tenantID, workflowID string, triggers []Schedule
 	return nil
 }
 
-// removeSchedules drops the rows this document owns.
-//
-// "Owns" means a row whose node is one of the document's schedule triggers, or
-// — when the document has none — every row for the workflow. A row for some
-// other node came from the schedules API and is not activation's to delete.
-func removeSchedules(tx *gorm.DB, tenantID, workflowID string, triggers []ScheduleTrigger) error {
-	query := tx.Where("tenant_id = ? AND workflow_id = ?", tenantID, workflowID)
-	if len(triggers) > 0 {
-		nodeIDs := make([]string, 0, len(triggers))
-		for _, trigger := range triggers {
-			nodeIDs = append(nodeIDs, trigger.NodeID)
-		}
-		query = query.Where("node_id IN ?", nodeIDs)
-	}
-	if err := query.Delete(&scheduleModel{}).Error; err != nil {
+// removeSchedules drops a workflow's rows that match.
+func removeSchedules(tx *gorm.DB, tenantID, workflowID string, which *gorm.DB) error {
+	if err := tx.Where("tenant_id = ? AND workflow_id = ?", tenantID, workflowID).Where(which).
+		Delete(&scheduleModel{}).Error; err != nil {
 		return fmt.Errorf("clear schedules: %w", err)
 	}
 	return nil
 }
 
+func triggerNodes(lists ...[]ScheduleTrigger) []string {
+	nodeIDs := []string{}
+	for _, triggers := range lists {
+		for _, trigger := range triggers {
+			nodeIDs = append(nodeIDs, trigger.NodeID)
+		}
+	}
+	return nodeIDs
+}
+
+// pauseSchedules takes the schedules of a workflow's own triggers away while it
+// is off.
+//
+// A rule that leaves weeks out keeps its row, switched off, when it has run:
+// switching the workflow off and on again must not make it run a week early.
+func pauseSchedules(tx *gorm.DB, tenantID, workflowID string, triggers []ScheduleTrigger) error {
+	for _, trigger := range triggers {
+		if trigger.Weeks <= everyWeek {
+			continue
+		}
+		// The row may be from before rows knew their weeks.
+		if err := tx.Model(&scheduleModel{}).
+			Where("tenant_id = ? AND workflow_id = ? AND node_id = ? AND interval_index = ?", tenantID, workflowID, trigger.NodeID, trigger.IntervalIndex).
+			Update("weeks", trigger.Weeks).Error; err != nil {
+			return fmt.Errorf("pause schedules: %w", err)
+		}
+	}
+	if err := tx.Model(&scheduleModel{}).
+		Where("tenant_id = ? AND workflow_id = ? AND weeks > ? AND last_run_at IS NOT NULL", tenantID, workflowID, everyWeek).
+		Updates(map[string]any{"active": false, "next_run_at": nil, "updated_at": time.Now().UTC()}).Error; err != nil {
+		return fmt.Errorf("pause schedules: %w", err)
+	}
+	return removeSchedules(tx, tenantID, workflowID,
+		tx.Where("node_id IN ? AND (weeks <= ? OR last_run_at IS NULL)", triggerNodes(triggers), everyWeek))
+}
+
 func scheduleFromModel(model scheduleModel) Schedule {
 	return Schedule{
 		ID: model.ID, TenantID: model.TenantID, WorkflowID: model.WorkflowID, NodeID: model.NodeID,
-		IntervalIndex: model.IntervalIndex, Cron: model.Cron, Timezone: model.Timezone,
+		IntervalIndex: model.IntervalIndex, Cron: model.Cron, Timezone: model.Timezone, Weeks: model.Weeks,
 		Active: model.Active, LastRunAt: model.LastRunAt, NextRunAt: model.NextRunAt,
 		CreatedAt: model.CreatedAt, UpdatedAt: model.UpdatedAt,
 	}
