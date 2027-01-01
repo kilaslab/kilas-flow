@@ -390,7 +390,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			}
 		}
 		if err != nil && mode != BatchingIndependently {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		statements = append(statements, built{statement: statement, err: err})
 	}
@@ -457,7 +457,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		if errors.As(cause, &answer) {
 			maps.Copy(said, answer.ItemErrorFields())
 		}
-		said["message"], said["node"], said["item"] = cause.Error(), ir.Name, float64(index+1)
+		said["message"], said["node"], said["item"] = cause.Error(), ir.Name, float64(request.ItemOffset+index+1)
 		return workflow.Item{JSON: map[string]any{engine.ErrorItemKey: said}}
 	}
 	switch mode {
@@ -509,7 +509,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				// No rollback, and none promised: this mode has no transaction,
 				// so the statements that already ran have already committed.
 				// Saying so is the point of naming the item that stopped it.
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, sqlnode.Sanitize(err))
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, sqlnode.Sanitize(err))
 			}
 			answered(result)
 		}

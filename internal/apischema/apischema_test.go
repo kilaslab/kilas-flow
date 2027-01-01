@@ -130,6 +130,14 @@ func TestASchemaThisServerWouldNotEnforceIsRefused(t *testing.T) {
 		{"a required field that cannot be sent", `{"type":"object","additionalProperties":false,"properties":{"a":{}},"required":["b"]}`, `"b" is required but additionalProperties is false`},
 		{"too deep", strings.Repeat(`{"type":"array","items":`, 20) + `{}` + strings.Repeat(`}`, 20), "nests deeper"},
 		{"too long", `{"description":"` + strings.Repeat("x", apischema.MaxSchemaBytes) + `"}`, "longer than"},
+		{"minimum over maximum", `{"type":"number","minimum":10,"maximum":1}`, "minimum: 10 and maximum 1 leave no number between them"},
+		{"an empty open range", `{"type":"number","exclusiveMinimum":1,"maximum":1}`, "exclusiveMinimum: 1 and maximum 1 leave no number"},
+		{"minLength over maxLength", `{"type":"string","minLength":5,"maxLength":1}`, "minLength: 5 is above maxLength 1"},
+		{"minItems over maxItems", `{"type":"array","minItems":2,"maxItems":1}`, "minItems: 2 is above maxItems 1"},
+		{"minProperties over maxProperties", `{"type":"object","minProperties":2,"maxProperties":1}`, "minProperties: 2 is above maxProperties 1"},
+		{"an enum of another type", `{"type":"integer","enum":["x"]}`, "enum: holds no value the type accepts"},
+		{"a const of another type", `{"type":"string","const":1}`, "const: is not a value the type accepts"},
+		{"a nested impossible range", `{"type":"object","properties":{"n":{"type":"integer","minimum":10,"maximum":1}}}`, "properties.n.minimum"},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			_, _, err := apischema.Cached(check.schema)
@@ -137,6 +145,20 @@ func TestASchemaThisServerWouldNotEnforceIsRefused(t *testing.T) {
 				t.Fatalf("Cached() error = %v, want ErrInvalidSchema saying %q", err, check.says)
 			}
 		})
+	}
+}
+
+// The edges of the ranges that still admit a value stay accepted. Beside
+// TestASchemaThisServerWouldNotEnforceIsRefused, which only refuses.
+func TestASchemaWhoseRangesAdmitAValueCompiles(t *testing.T) {
+	for _, text := range []string{
+		`{"type":"number","minimum":1,"maximum":1}`,
+		`{"type":"string","minLength":1,"maxLength":1}`,
+		`{"type":"integer","enum":[1,"none"]}`,
+		`{"type":["string","null"],"enum":[null]}`,
+		`{"enum":["x"]}`,
+	} {
+		mustCompile(t, text)
 	}
 }
 

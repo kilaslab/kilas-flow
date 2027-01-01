@@ -19,4 +19,4 @@ Guide: [AI agents](/guides/ai-agents/).
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
-| Expression<br />`expression` | string<br />The arithmetic to evaluate, for example (19 - 32) \* 5 / 9. Supports expressions; the incoming item is available as $json. |
+| Expression<br />`expression` | string<br />The arithmetic to evaluate, for example round((19 - 32) \* 5 / 9, 1). Operators + - \* / % ^, pi and e, and abs, ceil, floor, round, sqrt, exp, log, log10, pow, min, max, sin, cos and tan. Supports expressions; the incoming item is available as $json. |

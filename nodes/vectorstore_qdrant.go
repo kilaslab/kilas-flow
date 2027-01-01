@@ -369,7 +369,7 @@ func (executor *VectorStoreQdrantExecutor) insert(ctx context.Context, ir workfl
 		} else if len(draft.Embedding) != dimension {
 			return nil, fmt.Errorf("node %q: item %d has a %d-dimension vector where the first had %d", ir.Name, index+1, len(draft.Embedding), dimension)
 		}
-		id, err := qdrantPointID(draft.ID)
+		id, err := qdrantPointID(draft.DocumentID)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

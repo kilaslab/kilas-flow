@@ -306,7 +306,7 @@ func providerChatModelNode(provider chatModelProvider) node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
-		Validate:       validateProviderChatModel(provider),
+		Validate:       withModelOptionChecks(validateProviderChatModel(provider)),
 	}
 }
 
@@ -503,7 +503,7 @@ func chatModelNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ChatModelExecutorID,
-		Validate:       validateChatModelConfiguration,
+		Validate:       withModelOptionChecks(validateChatModelConfiguration),
 	}
 }
 
@@ -587,6 +587,15 @@ func httpToolNode() node.Definition {
 		},
 		toolItemSourceProperty(),
 	}, definition.Parameters...)
+	// A model cannot follow a 3xx itself, and n8n's tool always follows, so the
+	// tool defaults to following where the request node does not.
+	for index := range definition.Parameters {
+		if definition.Parameters[index].Key == "followRedirects" {
+			definition.Parameters[index].Default = true
+			definition.Parameters[index].Description = "On, the request follows up to the deployment's redirect " +
+				"ceiling. Off, the model is handed the 3xx response as it is."
+		}
+	}
 	definition.Codex = toolCodex()
 	definition.Validate = validateHTTPToolConfiguration
 	return definition
@@ -1544,6 +1553,11 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		if err != nil {
 			return nil, err
 		}
+		// The runtime refuses this too, but it cannot say which field the
+		// prompt read: "an agent needs input" left the author guessing.
+		if len(agentRequest.Conversation) == 0 && strings.TrimSpace(agentRequest.Input) == "" && len(agentRequest.Images) == 0 {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, agentPromptEmpty(ir.Parameters["prompt"]))
+		}
 		agentRequest.Stream = agentRequest.Stream || boolValue(parameters["enableStreaming"])
 		if paused != nil && index == paused.Item {
 			agentRequest.Resume = paused.resume
@@ -1613,6 +1627,11 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			"iterations": float64(result.Iterations),
 			"toolCalls":  float64(result.ToolCalls),
 		}
+		// The last model turn's finish reason, beside the answer, so a
+		// workflow can tell a complete answer from one the token limit cut.
+		if result.FinishReason != "" {
+			payload["finishReason"] = result.FinishReason
+		}
 		// Off means byte-identical to the output this node always produced:
 		// the key is added, never removed, and nothing else moves. On means
 		// n8n's step list — {action, observation} per tool call — rather than
@@ -1629,6 +1648,22 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		out = append(out, output)
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// agentPromptEmpty words an agent prompt that holds no text, naming what the
+// author wrote in Prompt: the expression that resolved to nothing, or that
+// nothing was written.
+func agentPromptEmpty(stored any) error {
+	if expression.IsExpression(stored) {
+		source, _ := stored.(map[string]any)["value"].(string)
+		if strings.TrimSpace(source) != "" {
+			return fmt.Errorf("the prompt is empty: Prompt (%s) resolved to no text; check the expression and the field it reads", strings.TrimSpace(source))
+		}
+	}
+	if chainParameterSet(stored) {
+		return fmt.Errorf("the prompt is empty: Prompt resolved to no text")
+	}
+	return fmt.Errorf("the prompt is empty: Prompt is not set; set it to the text the agent answers")
 }
 
 // oneAtATime makes an event sink safe to call from tools that run together.
@@ -2054,11 +2089,28 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 			// attached, and every imported `{{ $json.text }}` downstream
 			// reads that field. Answering with `output` alone made those
 			// references resolve to nothing while the run reported success.
-			return workflow.Item{JSON: map[string]any{"text": response.Message.Content}}, nil
+			// The finish reason travels beside it, so a workflow can tell a
+			// complete answer from one the token limit cut.
+			answer := map[string]any{"text": response.Message.Content}
+			if response.FinishReason != "" {
+				answer["finishReason"] = response.FinishReason
+			}
+			return workflow.Item{JSON: answer}, nil
 		}
 		value, validationErr := ai.ParseAndValidateOutput(parserSchema, response.Message.Content)
 		if validationErr == nil {
 			return workflow.Item{JSON: map[string]any{"output": value}}, nil
+		}
+		if cutAtTokenLimit(response.FinishReason) {
+			// A repair asks again with the same limit and is cut again: the
+			// calls are paid for, and the run ended in "not valid JSON"
+			// with nothing said about the limit that caused it.
+			err := tokenLimitError(modelRequest.MaxTokens)
+			request.Events.Emit(engine.NodeEvent{
+				NodeID: ir.ID, Name: string(ai.EventAgentFailed),
+				Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempt, Model: model.name, Error: err.Error()}),
+			})
+			return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		lastErr = validationErr
 		if attempt >= attempts {
@@ -2077,6 +2129,25 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempts, Model: model.name, Error: lastErr.Error()}),
 	})
 	return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, &answerFormatError{lastErr})
+}
+
+// cutAtTokenLimit reports a finish reason that says the token limit ended the
+// answer: "length" from an OpenAI-compatible provider, "max_tokens" from
+// Anthropic.
+func cutAtTokenLimit(finishReason string) bool {
+	return finishReason == "length" || finishReason == "max_tokens"
+}
+
+// tokenLimitError is an answer the token limit cut before it was complete.
+// limit is the bound the request sent; zero sent none, so the provider's own
+// default was the limit.
+func tokenLimitError(limit int) error {
+	bound := "the provider's default limit"
+	if limit > 0 {
+		bound = fmt.Sprintf("maxTokens %d", limit)
+	}
+	return fmt.Errorf("the model stopped at the token limit (%s) before finishing its answer; "+
+		"raise the model node's Maximum number of tokens option", bound)
 }
 
 // answerFormatError is a model that answered every time, never in the
@@ -2128,15 +2199,15 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 		}
 		messages = append(messages, ai.Message{Role: role, Content: row.Text})
 	}
-	prompt := ""
+	prompt, field := "", ""
 	if textValue(parameters["promptType"], chainPromptAuto) == chainPromptDefine {
 		prompt = textValue(parameters["text"], "")
 	} else {
-		field := textValue(parameters["inputField"], "chatInput")
+		field = textValue(parameters["inputField"], "chatInput")
 		if field == "" {
 			field = "chatInput"
 		}
-		prompt, _ = item.JSON[field].(string)
+		prompt = chainFieldText(item.JSON[field])
 	}
 	if strings.TrimSpace(prompt) != "" {
 		messages = append(messages, ai.Message{Role: ai.RoleUser, Content: prompt})
@@ -2163,11 +2234,38 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 			}
 		}
 	}
-	// Checked after the pictures: one on its own is a prompt too.
-	if len(messages) == 0 {
-		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one message", nodeName)
+	// Checked after the pictures: one on its own is a prompt too. A system
+	// turn is not: sent alone, the model answers something and the run
+	// succeeds with it.
+	if !slices.ContainsFunc(messages, func(message ai.Message) bool { return message.Role == ai.RoleUser }) {
+		if field != "" {
+			return nil, fmt.Errorf("node %q: the prompt is empty: the item has no text in its %q field; set Input field to the field that holds it, or add a human message", nodeName, field)
+		}
+		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one human message", nodeName)
 	}
 	return messages, nil
+}
+
+// chainFieldText is the prompt an item's field holds: text as it is, a
+// number or a boolean written out, and an object or a list as JSON, the way
+// n8n hands the model whatever the field holds. Nothing is no prompt.
+func chainFieldText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return typed
+	case float64:
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case bool, int, int64, json.Number:
+		return fmt.Sprint(typed)
+	default:
+		encoded, err := json.Marshal(typed)
+		if err != nil {
+			return ""
+		}
+		return string(encoded)
+	}
 }
 
 // chainRowImage resolves an image row to the URL the model reads. Unlike the
@@ -2347,6 +2445,14 @@ func (executor *AgentExecutor) httpToolFrom(ir workflow.IRNode, descriptor map[s
 		return nil, fmt.Errorf("node %q: a connected tool has no name", ir.Name)
 	}
 	parameters, _ := descriptor["parameters"].(map[string]any)
+	if _, set := parameters["followRedirects"]; !set {
+		// The tool's default, which the request executor it runs on does not share.
+		parameters = maps.Clone(parameters)
+		if parameters == nil {
+			parameters = map[string]any{}
+		}
+		parameters["followRedirects"] = true
+	}
 	credentials := map[string]string{}
 	if raw, ok := descriptor["credentials"].(map[string]any); ok {
 		for typeID, id := range raw {
@@ -2705,7 +2811,7 @@ func calculatorNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "expression", Label: "Expression", Kind: node.PropertyString, Required: true,
-				Description: "The arithmetic to evaluate, for example (19 - 32) * 5 / 9. Supports expressions; the incoming item is available as $json.",
+				Description: "The arithmetic to evaluate, for example round((19 - 32) * 5 / 9, 1). Operators + - * / % ^, pi and e, and abs, ceil, floor, round, sqrt, exp, log, log10, pow, min, max, sin, cos and tan. Supports expressions; the incoming item is available as $json.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -3013,15 +3119,20 @@ func (parser *calcParser) parsePrimary() (float64, error) {
 		nameStart := parser.pos
 		for parser.pos < len(parser.input) {
 			char := parser.input[parser.pos]
-			if char < 'a' || char > 'z' {
-				if char < 'A' || char > 'Z' {
-					break
-				}
+			letter := (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z')
+			if !letter && (parser.pos == nameStart || char < '0' || char > '9') {
+				break
 			}
 			parser.pos++
 		}
-		if name := parser.input[nameStart:parser.pos]; name != "" {
-			if constant, ok := calcConstants[strings.ToLower(name)]; ok {
+		written := parser.input[nameStart:parser.pos]
+		name := strings.ToLower(written)
+		if name != "" {
+			parser.skipSpaces()
+			if parser.pos < len(parser.input) && parser.input[parser.pos] == '(' {
+				return parser.parseCall(written, name)
+			}
+			if constant, ok := calcConstants[name]; ok {
 				return constant, nil
 			}
 		}
@@ -3032,6 +3143,107 @@ func (parser *calcParser) parsePrimary() (float64, error) {
 		return 0, fmt.Errorf("invalid number %q", parser.input[start:parser.pos])
 	}
 	return value, nil
+}
+
+// calcFunction is one function the calculator evaluates: how many arguments it
+// takes (most is -1 for any number) and what it does with them.
+type calcFunction struct {
+	least, most int
+	apply       func(arguments []float64) float64
+}
+
+// calcFunctions are the functions a model reaches for in arithmetic, under
+// the names mathjs (which n8n's Calculator tool runs) gives them. An agent
+// that wrote floor(35/20) was refused and had to guess the rest.
+var calcFunctions = map[string]calcFunction{
+	"abs":   {1, 1, func(a []float64) float64 { return math.Abs(a[0]) }},
+	"ceil":  {1, 1, func(a []float64) float64 { return math.Ceil(a[0]) }},
+	"floor": {1, 1, func(a []float64) float64 { return math.Floor(a[0]) }},
+	"round": {1, 2, calcRound},
+	"sqrt":  {1, 1, func(a []float64) float64 { return math.Sqrt(a[0]) }},
+	"exp":   {1, 1, func(a []float64) float64 { return math.Exp(a[0]) }},
+	"log":   {1, 1, func(a []float64) float64 { return math.Log(a[0]) }},
+	"log10": {1, 1, func(a []float64) float64 { return math.Log10(a[0]) }},
+	"pow":   {2, 2, func(a []float64) float64 { return math.Pow(a[0], a[1]) }},
+	"min":   {1, -1, func(a []float64) float64 { return slices.Min(a) }},
+	"max":   {1, -1, func(a []float64) float64 { return slices.Max(a) }},
+	"sin":   {1, 1, func(a []float64) float64 { return math.Sin(a[0]) }},
+	"cos":   {1, 1, func(a []float64) float64 { return math.Cos(a[0]) }},
+	"tan":   {1, 1, func(a []float64) float64 { return math.Tan(a[0]) }},
+}
+
+// calcFunctionNames lists calcFunctions for a message, in a stable order.
+func calcFunctionNames() string {
+	names := slices.Sorted(maps.Keys(calcFunctions))
+	return strings.Join(names, ", ")
+}
+
+// calcRound rounds to whole numbers, or to as many decimals as the second
+// argument says. The scaled value is settled to nine decimals first, so
+// round(2.345, 2) is 2.35 as written rather than 2.34 as 2.345 is stored.
+func calcRound(arguments []float64) float64 {
+	if len(arguments) == 1 {
+		return math.Round(arguments[0])
+	}
+	scale := math.Pow(10, math.Trunc(arguments[1]))
+	settled, _ := strconv.ParseFloat(strconv.FormatFloat(arguments[0]*scale, 'f', 9, 64), 64)
+	return math.Round(settled) / scale
+}
+
+// parseCall evaluates a function call whose name has been read and whose
+// opening bracket is next.
+func (parser *calcParser) parseCall(written, name string) (float64, error) {
+	function, known := calcFunctions[name]
+	if !known {
+		return 0, fmt.Errorf("%q is not a function this calculator knows; it knows %s, and the constants pi and e", written, calcFunctionNames())
+	}
+	parser.pos++ // the opening bracket
+	var arguments []float64
+	parser.skipSpaces()
+	if parser.pos < len(parser.input) && parser.input[parser.pos] == ')' {
+		parser.pos++
+	} else {
+		for {
+			value, err := parser.parseSum()
+			if err != nil {
+				return 0, err
+			}
+			arguments = append(arguments, value)
+			parser.skipSpaces()
+			if parser.pos >= len(parser.input) {
+				return 0, fmt.Errorf("missing closing parenthesis")
+			}
+			if parser.input[parser.pos] == ',' {
+				parser.pos++
+				continue
+			}
+			if parser.input[parser.pos] != ')' {
+				return 0, fmt.Errorf("unexpected %q at offset %d", parser.input[parser.pos:], parser.pos)
+			}
+			parser.pos++
+			break
+		}
+	}
+	switch {
+	case function.least == function.most && len(arguments) != function.least:
+		return 0, fmt.Errorf("%s takes %d argument%s, not %d", name, function.least, plural(function.least), len(arguments))
+	case len(arguments) < function.least:
+		return 0, fmt.Errorf("%s takes at least %d argument%s", name, function.least, plural(function.least))
+	case function.most >= 0 && len(arguments) > function.most:
+		return 0, fmt.Errorf("%s takes at most %d arguments, not %d", name, function.most, len(arguments))
+	}
+	result := function.apply(arguments)
+	if math.IsNaN(result) || math.IsInf(result, 0) {
+		return 0, fmt.Errorf("the result of %s is out of range", name)
+	}
+	return result, nil
+}
+
+func plural(count int) string {
+	if count == 1 {
+		return ""
+	}
+	return "s"
 }
 
 // workflowToolNode exposes another workflow of the same tenant as an agent
@@ -3320,6 +3532,9 @@ func (tool *workflowTool) Invoke(ctx context.Context, arguments json.RawMessage)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
+	if err := tool.checkModelDefinedInputs(fromAI, item.JSON); err != nil {
+		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
+	}
 	scope := expressionContext(toolCallItem(tool.parameters, tool.item, item.JSON), nil, tool.request, tool.itemIndex)
 	scope.FromAIArguments = fromAI
 	target, err := workflowToolTarget(tool.agentNode, tool.rawWorkflow, parameters, scope)
@@ -3348,6 +3563,45 @@ func (tool *workflowTool) Invoke(ctx context.Context, arguments json.RawMessage)
 		return "", fmt.Errorf("encode tool result: %w", err)
 	}
 	return string(encoded), nil
+}
+
+// checkModelDefinedInputs holds the model's arguments to the inputs the
+// target declares and the tool offered it: each is required, and of its
+// declared type. The refusal returns to the model as the tool's failure, so it
+// can correct the call; passed on, a text for a number reached the
+// sub-workflow, which computed with it, and the call reported success. An
+// input a $fromAI call of its name describes is that call's, checked where
+// the call is read (toolFromAIArguments). A number or a boolean for a string
+// input is written back into supplied as its text.
+func (tool *workflowTool) checkModelDefinedInputs(fromAI, supplied map[string]any) error {
+	for _, input := range tool.modelDefinedInputs() {
+		if _, described := fromAI[input.Name]; described {
+			continue
+		}
+		value, present := supplied[input.Name]
+		if !present || value == nil {
+			return fmt.Errorf("tool argument %q is required", input.Name)
+		}
+		switch input.Type {
+		case "string", "number", "boolean":
+			// As a $fromAI argument is read: a number for a string input is
+			// its text, a text for a number is refused.
+			typed, err := toolArgumentOfType(ai.FromAIArgument{Key: input.Name, Type: input.Type}, value)
+			if err != nil {
+				return err
+			}
+			supplied[input.Name] = typed
+		case "object":
+			if _, ok := value.(map[string]any); !ok {
+				return fmt.Errorf("tool argument %q must be an object", input.Name)
+			}
+		case "array":
+			if _, ok := value.([]any); !ok {
+				return fmt.Errorf("tool argument %q must be a list", input.Name)
+			}
+		}
+	}
+	return nil
 }
 
 // workflowToolFailure words a failed sub-workflow call for the model, which
@@ -3495,7 +3749,7 @@ func (tool *calculatorTool) Definition() ai.ToolDefinition {
 			"properties": map[string]any{
 				"expression": map[string]any{
 					"type":        "string",
-					"description": "The arithmetic to evaluate, for example (19 - 32) * 5 / 9.",
+					"description": "The arithmetic to evaluate, for example floor((19 - 32) * 5 / 9). Operators + - * / % ^, the constants pi and e, and the functions " + calcFunctionNames() + ". Numbers only: no dates or text.",
 				},
 			},
 			"required": []string{"expression"},
@@ -3600,10 +3854,23 @@ func outputParserNode() node.Definition {
 }
 
 func validateOutputParserConfiguration(n workflow.Node) error {
-	if _, _, err := ai.ParseOutputSchema(n.Parameters); err != nil {
-		return err
+	_, _, err := parseOutputParserSchema(n.Parameters)
+	return err
+}
+
+// parseOutputParserSchema reads the parser's schema, refusing an empty one:
+// `{}` describes no answer, and the agent and chain read a parser without a
+// schema as a broken graph, so a node saved with it failed every run with
+// "the output parser carries no schema".
+func parseOutputParserSchema(parameters map[string]any) (map[string]any, int, error) {
+	schema, maxRetries, err := ai.ParseOutputSchema(parameters)
+	if err != nil {
+		return nil, 0, err
 	}
-	return nil
+	if len(schema) == 0 {
+		return nil, 0, fmt.Errorf("jsonSchema is empty; name at least one field of the answer, or give an example JSON")
+	}
+	return schema, maxRetries, nil
 }
 
 // executeOutputParser validates the declared shape now and emits a parser
@@ -3612,7 +3879,7 @@ func executeOutputParser(ctx context.Context, ir workflow.IRNode, _ workflow.Nod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	schema, maxRetries, err := ai.ParseOutputSchema(ir.Parameters)
+	schema, maxRetries, err := parseOutputParserSchema(ir.Parameters)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}

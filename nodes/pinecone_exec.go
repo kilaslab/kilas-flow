@@ -616,7 +616,10 @@ func (executor *VectorStorePineconeExecutor) insert(ctx context.Context, ir work
 		if index.dimension > 0 && len(draft.Embedding) != index.dimension {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, pineconeDimensionError(index, len(draft.Embedding)))
 		}
-		id := draft.ID
+		// The document's own id, from the item or the metadata a loader keeps
+		// it in, so a re-run upserts over the records it wrote rather than
+		// adding copies under new ids.
+		id := draft.DocumentID
 		if id == "" {
 			if id, err = workflow.NewID("vecdoc"); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -680,7 +683,7 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 			queryText = documentText(item.JSON, "text")
 		}
 		if queryText == "" {
-			return nil, fmt.Errorf("node %q: item %d has no query: set the Query parameter or send a text field", ir.Name, position+1)
+			return nil, fmt.Errorf("node %q: item %d has no query: set the Query parameter or send a text field", ir.Name, request.ItemOffset+position+1)
 		}
 		if session == nil {
 			opened, err := executor.session(ctx, ir, request)

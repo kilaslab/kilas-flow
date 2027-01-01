@@ -147,6 +147,15 @@ func TestProviderAppValidationNamesWhatIsMissing(t *testing.T) {
 	if err := openAI.Validate(workflow.Node{Parameters: map[string]any{"modelId": modelLocator("gpt-4o-mini")}}); err == nil {
 		t.Error("the OpenAI app node was accepted with no credential")
 	}
+	for key, value := range map[string]any{"maxTokens": 1.5, "maxRetries": float64(1e9), "timeout": "abc"} {
+		err := openAI.Validate(workflow.Node{Credentials: attached, Parameters: map[string]any{
+			"modelId": modelLocator("gpt-4o-mini"), "resource": "image", "operation": "analyze",
+			"options": map[string]any{key: value},
+		}})
+		if err == nil || !strings.Contains(err.Error(), key+" must be") {
+			t.Errorf("Validate() with %s %v = %v, want it refused", key, value, err)
+		}
+	}
 	if err := openAI.Validate(workflow.Node{
 		Credentials: attached, Parameters: map[string]any{"model": map[string]any{}},
 	}); err == nil || !strings.Contains(err.Error(), "modelId is required") {
