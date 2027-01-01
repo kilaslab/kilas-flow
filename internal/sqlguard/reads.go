@@ -15,6 +15,10 @@ import (
 // transaction refuses what that writes, and whoever needs to know beforehand
 // asks the server as well (sqlnode.Connection.QueryTables).
 func ReadsOnly(text string) bool {
+	return answers.of(question{about: "reads only", text: text}, func() bool { return onlyReads(text) })
+}
+
+func onlyReads(text string) bool {
 	if qualifiedCall.MatchString(text) {
 		return false
 	}

@@ -743,6 +743,7 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 			}
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
+			defer Awaits(handler.runner, repository.TenantScope{ID: binding.TenantID}, record.ID, record.Status)()
 			var step formStep
 			if continuesIntoFormPages(binding) {
 				since := handler.formFollow.submittedAt(record)
@@ -2022,6 +2023,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	}
 	defer waited()
 	tenant := repository.TenantScope{ID: binding.TenantID}
+	defer Awaits(handler.runner, tenant, record.ID, record.Status)()
 	polls := pollBackoff{}
 	// due is whether the stored status is to be read. It stays set until a
 	// read succeeds: the event that announced the end of the run comes once.
