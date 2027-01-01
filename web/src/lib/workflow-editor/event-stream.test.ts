@@ -242,6 +242,95 @@ describe('runOverlayViews', () => {
 		const stopped = [waiting, event({ id: 2, type: 'execution.cancelled', status: 'cancelled' })];
 		expect(runOverlayViews(document, definitions, null, stopped).nodes.get('b')).toEqual({ status: 'cancelled' });
 	});
+
+	// BUG-q3jhz8: the engine runs every sub-node of an agent before the agent,
+	// only to hand over its configuration. That handoff is a node run of its
+	// own, and read as one it lit up every tool with "1 item" whether the
+	// model called it or not. What a sub-node did is the agent's calls.
+	describe('an agent and its sub-nodes', () => {
+		const agentDefinitions: Definition[] = [
+			{ ...definitions[0], type: 'test.trigger', inputs: [] },
+			{
+				...definitions[0],
+				type: 'test.agent',
+				inputs: [
+					{ name: 'main', kind: 'main' },
+					{ name: 'model', kind: 'ai_languageModel' },
+					{ name: 'memory', kind: 'ai_memory' },
+					{ name: 'tools', kind: 'ai_tool' }
+				]
+			},
+			{ ...definitions[0], type: 'test.model', inputs: [], outputs: [{ name: 'model', kind: 'ai_languageModel' }] },
+			{ ...definitions[0], type: 'test.memory', inputs: [], outputs: [{ name: 'memory', kind: 'ai_memory' }] },
+			{ ...definitions[0], type: 'test.tool', inputs: [], outputs: [{ name: 'tool', kind: 'ai_tool' }] }
+		];
+		const node = (id: string, name: string, type: string): Node => ({ id, name, type, typeVersion: 1, position: { x: 0, y: 0 } });
+		const agentDocument = {
+			nodes: [
+				node('chat', 'Chat', 'test.trigger'),
+				node('agent', 'AI Agent', 'test.agent'),
+				node('model', 'Model', 'test.model'),
+				node('memory', 'Memory', 'test.memory'),
+				node('calc', 'Calculator', 'test.tool'),
+				node('find', 'Find products', 'test.tool')
+			],
+			connections: [
+				{ id: 'chat-agent', kind: 'main', source: { nodeId: 'chat', port: 'main' }, target: { nodeId: 'agent', port: 'main' } },
+				{ id: 'model-agent', kind: 'ai_languageModel', source: { nodeId: 'model', port: 'model' }, target: { nodeId: 'agent', port: 'model' } },
+				{ id: 'memory-agent', kind: 'ai_memory', source: { nodeId: 'memory', port: 'memory' }, target: { nodeId: 'agent', port: 'memory' } },
+				{ id: 'calc-agent', kind: 'ai_tool', source: { nodeId: 'calc', port: 'tool' }, target: { nodeId: 'agent', port: 'tools' } },
+				{ id: 'find-agent', kind: 'ai_tool', source: { nodeId: 'find', port: 'tool' }, target: { nodeId: 'agent', port: 'tools' } }
+			] satisfies Connection[]
+		};
+		const handoff = (nodeId: string, sequence: number): ExecutionNodeRunResource => ({ ...run(nodeId, 'succeeded'), sequence, output: [[{ json: { $ai: { kind: nodeId } } }]] });
+		const at = '2026-09-05T01:00:01Z';
+		const modelCall = (id: string) => ({ id, kind: 'model' as const, name: 'gpt', item: 0, iteration: 1, status: 'completed' as const, startedAt: at });
+		const trace: ExecutionNodeRunResource[] = [
+			{ ...run('chat', 'succeeded'), sequence: 1, output: [items(1)] },
+			handoff('model', 2),
+			handoff('calc', 3),
+			handoff('find', 4),
+			handoff('memory', 5),
+			{
+				...run('agent', 'succeeded'),
+				sequence: 6,
+				output: [items(1)],
+				aiLog: {
+					entries: [
+						modelCall('c1'),
+						{ id: 'c2', parentId: 'c1', kind: 'tool', name: 'find_products', source: 'Find products', item: 0, iteration: 1, status: 'completed', startedAt: at },
+						modelCall('c3')
+					]
+				}
+			}
+		];
+
+		it('lights up only the sub-nodes the agent used, with no item count on their wires', () => {
+			const views = runOverlayViews(agentDocument, agentDefinitions, trace, []);
+			expect(views.nodes.get('model')).toEqual({ status: 'succeeded', runs: 2 });
+			expect(views.nodes.get('find')).toEqual({ status: 'succeeded', runs: 1 });
+			// Memory leaves no call of its own, and is read and written on every run of its agent.
+			expect(views.nodes.get('memory')).toEqual({ status: 'succeeded' });
+			expect(views.nodes.has('calc')).toBe(false);
+			expect(views.nodes.get('agent')).toEqual({ status: 'succeeded', items: 1, runs: 1 });
+			expect(views.edges.get('chat-agent')).toEqual({ items: 1 });
+			for (const wire of ['model-agent', 'memory-agent', 'calc-agent', 'find-agent']) expect(views.edges.has(wire)).toBe(false);
+		});
+
+		it('keeps a sub-node whose handoff failed as failed, and follows a tool call the feed says is running', () => {
+			const failed = trace.map((row) => (row.nodeId === 'calc' ? { ...row, status: 'failed', output: undefined } : row));
+			expect(runOverlayViews(agentDocument, agentDefinitions, failed, []).nodes.get('calc')).toEqual({ status: 'failed', runs: 1 });
+
+			const feed = [
+				event({ id: 1, type: 'node.completed', nodeId: 'find', status: 'succeeded', sequence: 4, data: [[{ json: { $ai: {} } }]] }),
+				event({ id: 2, type: 'node.started', nodeId: 'agent', status: 'running' }),
+				event({ id: 3, type: 'ai.tool.started', nodeId: 'agent', data: { call: { id: 'c9', kind: 'tool', name: 'find_products', source: 'Find products', item: 0, iteration: 1, status: 'running', startedAt: at } } })
+			];
+			const live = runOverlayViews(agentDocument, agentDefinitions, null, feed);
+			expect(live.nodes.get('find')).toEqual({ status: 'running', runs: 1 });
+			expect(live.nodes.get('agent')).toEqual({ status: 'running' });
+		});
+	});
 });
 
 // FEAT-ktasef: the canvas reads run views by key from a reactive map, so the

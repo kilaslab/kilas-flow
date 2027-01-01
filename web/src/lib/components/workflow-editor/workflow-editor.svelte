@@ -3805,6 +3805,7 @@
 				{aiLog}
 				{runLog}
 				nodes={displayed.nodes ?? []}
+				connections={displayed.connections ?? []}
 				{definitions}
 				nodeName={runNodeName}
 				selectedNodeId={selectedNodeID}

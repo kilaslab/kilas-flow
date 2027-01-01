@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ExecutionNodeRunResource, ExecutionResource } from '#lib/api/generated/models/index.js';
+import type { Connection, ExecutionNodeRunResource, ExecutionResource } from '#lib/api/generated/models/index.js';
 
+import type { AiCall } from './ai-log.svelte';
 import type { ExecutionEvent } from './event-stream.svelte';
 import { RunLog } from './run-log.svelte';
-import { isRunLifecycleEvent, LiveRunFold, runOverview, type RunRow } from './run-overview';
+import { isRunLifecycleEvent, LiveRunFold, runOverview, stepRows, type RunRow } from './run-overview';
 
 // The Logs column's list of a run's steps. The closest test, event-stream's
 // runOverlayViews, folds the same record and feed into one view per node for
@@ -56,6 +57,68 @@ describe('runOverview from the record', () => {
 			{ nodeId: 'loop', status: 'succeeded', durationMs: 150, runs: 2 },
 			{ nodeId: 'call', status: 'succeeded', durationMs: 300, runs: 1 },
 			{ nodeId: 'untaken', status: 'skipped', durationMs: null, runs: 0 }
+		]);
+	});
+});
+
+// BUG-q3jhz8: runOverview lists what the record holds, and the record holds a
+// run for every sub-node of an agent, made before the agent to hand over its
+// configuration. The Logs column puts the agent where it ran and, under it,
+// what it used, in the order it used them.
+describe('stepRows', () => {
+	const connections: Connection[] = [
+		{ id: 'c0', kind: 'main', source: { nodeId: 'chat', port: 'main' }, target: { nodeId: 'agent', port: 'main' } },
+		{ id: 'c1', kind: 'ai_languageModel', source: { nodeId: 'model', port: 'model' }, target: { nodeId: 'agent', port: 'model' } },
+		{ id: 'c2', kind: 'ai_memory', source: { nodeId: 'memory', port: 'memory' }, target: { nodeId: 'agent', port: 'memory' } },
+		{ id: 'c3', kind: 'ai_tool', source: { nodeId: 'calc', port: 'tool' }, target: { nodeId: 'agent', port: 'tools' } },
+		{ id: 'c4', kind: 'ai_tool', source: { nodeId: 'find', port: 'tool' }, target: { nodeId: 'agent', port: 'tools' } },
+		{ id: 'c5', kind: 'main', source: { nodeId: 'agent', port: 'main' }, target: { nodeId: 'reply', port: 'main' } }
+	];
+	const nodes = [
+		{ id: 'model', name: 'Model' },
+		{ id: 'memory', name: 'Memory' },
+		{ id: 'calc', name: 'Calculator' },
+		{ id: 'find', name: 'Find products' }
+	];
+	const call = (id: string, fields: Partial<AiCall>): AiCall => ({ id, nodeId: 'agent', kind: 'model', name: 'gpt', item: 0, iteration: 1, status: 'completed', startedAt: '2026-12-21T10:00:00.200Z', ...fields });
+	const calls = [
+		call('m1', { durationMs: 900 }),
+		call('t1', { parentId: 'm1', kind: 'tool', name: 'find_products', source: 'Find products', startedAt: '2026-12-21T10:00:01.100Z', durationMs: 3 }),
+		call('m2', { startedAt: '2026-12-21T10:00:01.110Z', durationMs: 400 })
+	];
+	const rows = runOverview([
+		run('chat', 1, { startedAt: '2026-12-21T10:00:00.000Z', finishedAt: '2026-12-21T10:00:00.004Z' }),
+		run('model', 2),
+		run('calc', 3),
+		run('find', 4),
+		run('memory', 5),
+		run('agent', 6, { startedAt: '2026-12-21T10:00:00.100Z', finishedAt: '2026-12-21T10:00:01.600Z' }),
+		run('reply', 7, { startedAt: '2026-12-21T10:00:01.700Z', finishedAt: '2026-12-21T10:00:01.710Z' })
+	]);
+
+	it('nests what an agent used under it, call by call, and leaves out the tools it never called', () => {
+		expect(stepRows(rows, connections, nodes, calls).map(({ key, nodeId, depth, status, durationMs }) => [key, nodeId, depth, status, durationMs])).toEqual([
+			['chat', 'chat', 0, 'succeeded', 4],
+			['agent', 'agent', 0, 'succeeded', 1500],
+			['agent/memory', 'memory', 1, 'succeeded', null],
+			['agent/m1', 'model', 1, 'succeeded', 900],
+			['agent/t1', 'find', 1, 'succeeded', 3],
+			['agent/m2', 'model', 1, 'succeeded', 400],
+			['reply', 'reply', 0, 'succeeded', 10]
+		]);
+	});
+
+	it('keeps a sub-node whose handoff failed under its agent, and a failed call as failed', () => {
+		const failedHandoff = rows.map((row) => (row.nodeId === 'calc' ? { ...row, status: 'failed' } : row));
+		const failedCall = [calls[0], { ...calls[1], status: 'failed' as const }];
+		expect(stepRows(failedHandoff, connections, nodes, failedCall).map(({ key, status }) => [key, status])).toEqual([
+			['chat', 'succeeded'],
+			['agent', 'succeeded'],
+			['agent/calc', 'failed'],
+			['agent/memory', 'succeeded'],
+			['agent/m1', 'succeeded'],
+			['agent/t1', 'failed'],
+			['reply', 'succeeded']
 		]);
 	});
 });
