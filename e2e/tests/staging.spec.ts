@@ -53,7 +53,7 @@ test('a revision is tried on staging, promoted to production and taken back, fro
 	const productionKey = (await api(server.baseURL, 'POST', '/endpoint-keys', { name: 'app' }, 201)).token;
 	const production = `${server.baseURL}${(await api(server.baseURL, 'GET', '/endpoints')).baseUrl}`;
 	await api(server.baseURL, 'PUT', `/workflows/${workflow.id}`, ordersWorkflow('two', upstream, live.id, table.id));
-	const rows = async (id: string) => (await api(server.baseURL, 'GET', `/datastores/${id}/rows?limit=100`)).items.map((row: { values: { revision: string } }) => row.values.revision);
+	const rows = async (id: string) => (await api(server.baseURL, 'GET', `/datastores/${id}/rows?limit=100`)).items.map((row: { revision: string }) => row.revision);
 
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await page.getByTestId('open-staging').click();
@@ -126,6 +126,7 @@ test('a revision is tried on staging, promoted to production and taken back, fro
 	await page.keyboard.press('Escape');
 	await expect(question).toHaveCount(0);
 	await expect(panel).toBeVisible();
+	await expect(panel.getByTestId('staging-promote')).toBeFocused();
 	expect((await order(production, productionKey)).revision).toBe('one');
 	await panel.getByTestId('staging-promote').click();
 	await panel.getByTestId('staging-confirm-go').click();
@@ -152,7 +153,7 @@ test('a revision is tried on staging, promoted to production and taken back, fro
 
 	// The history of the workflow tells all of it.
 	await page.keyboard.press('Escape');
-	await page.getByRole('button', { name: 'Version history' }).click();
+	await page.getByRole('button', { name: 'History', exact: true }).click();
 	await page.getByRole('tab', { name: 'Publish timeline' }).click();
 	await expect(page.getByRole('list', { name: 'Publish history' })).toContainText('was put on staging');
 	await expect(page.getByRole('list', { name: 'Publish history' })).toContainText('Staging was stopped');

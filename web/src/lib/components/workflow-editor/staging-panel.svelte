@@ -74,7 +74,8 @@
 	let notices = $state<string[]>([]);
 	let confirming = $state<Move | null>(null);
 	let confirmButton = $state<HTMLButtonElement | null>(null);
-	let askedFrom: HTMLElement | null = null;
+	let root = $state<HTMLElement | null>(null);
+	const ASKED_FROM: Record<Move, string> = { promote: 'staging-promote', back: 'staging-rollback', stop: 'staging-stop' };
 
 	const needs = $derived(choosable(status?.needs));
 	const loose = $derived(chosenByExpression(status?.needs));
@@ -206,6 +207,7 @@
 	/** Runs one change, and shows what the server holds after it, whether it went through or not. */
 	async function act(change: () => Promise<void>) {
 		if (busy) return;
+		const asked = confirming;
 		busy = true;
 		actionError = null;
 		notices = [];
@@ -218,6 +220,7 @@
 		} finally {
 			await onChanged().catch(() => undefined);
 			busy = false;
+			void focusAfter(asked);
 		}
 	}
 
@@ -252,15 +255,23 @@
 		});
 
 	function ask(move: Move) {
-		askedFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		actionError = null;
 		confirming = move;
 		void tick().then(() => confirmButton?.focus());
 	}
 
 	function dismiss() {
+		const asked = confirming;
 		confirming = null;
-		void tick().then(() => askedFrom?.isConnected && askedFrom.focus());
+		void focusAfter(asked);
+	}
+
+	/** Answered, the question is gone: focus goes back to the button that asked it, or to the panel when that has nothing left to do. */
+	async function focusAfter(move: Move | null) {
+		await tick();
+		if (!open || !move) return;
+		const button = root?.querySelector<HTMLButtonElement>(`[data-testid="${ASKED_FROM[move]}"]:not(:disabled)`);
+		(button ?? root)?.focus();
 	}
 
 	const question = $derived.by(() => {
@@ -285,7 +296,7 @@
 </script>
 
 <Sheet.Root bind:open>
-	<Sheet.Content data-staging-panel data-testid="staging-panel" side="right" showOverlay={false} trapFocus={false} preventScroll={false} style="width: min({railWidth.px}px, 92vw)" class="flex flex-col gap-0 border-l border-border p-0 sm:max-w-none" aria-label={m.staging_title()}>
+	<Sheet.Content bind:ref={root} data-staging-panel data-testid="staging-panel" side="right" showOverlay={false} trapFocus={false} preventScroll={false} style="width: min({railWidth.px}px, 92vw)" class="flex flex-col gap-0 border-l border-border p-0 sm:max-w-none" aria-label={m.staging_title()}>
 		<Sheet.Header class="shrink-0 gap-1 border-b border-border px-4 py-3 pr-12">
 			<Sheet.Title class="flex items-center gap-2 text-sm">
 				<Layers2 aria-hidden="true" class="size-4 text-muted-foreground" />{m.staging_title()}

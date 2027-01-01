@@ -17,7 +17,7 @@
 	"staging_key_note": "Calls need a staging endpoint key. Production's keys do not work here.",
 	"staging_key_link": "Make a staging key",
 	"staging_uses_heading": "What staging uses",
-	"staging_uses_body": "Choose a test version of each. Nothing of production's is used unless you choose it.",
+	"staging_uses_body": "Choose a test version of each. Production's own is used only where you choose it.",
 	"staging_uses_nothing": "Nothing to choose: this revision uses no credentials, data tables or other workflows.",
 	"staging_kind_credential": "Credential",
 	"staging_kind_data_table": "Data table",
