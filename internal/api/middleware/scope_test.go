@@ -49,11 +49,11 @@ func checkScopeRoutes(t *testing.T, routes []scopeRoute) {
 	}
 }
 
-// The refusals of design §3.2, one arm at the EmbedAuth position, each with a
+// The refusals of a scoped key, one arm at the EmbedAuth position, each with a
 // named reason. Every one of these is refused *before* the handler runs, so a
 // route added later is refused by the default arm rather than by an author
 // remembering to add a check.
-func TestAScopedKeyIsRefusedTheOperationsOfSectionThreeTwo(t *testing.T) {
+func TestAScopedKeyIsRefusedWhatStaysWithAPerson(t *testing.T) {
 	t.Parallel()
 
 	full := agentKey("", embed.ScopeRead, embed.ScopeWrite, embed.ScopeRun,

@@ -296,7 +296,7 @@ func buildClient(ctx *Context) (*Client, error) {
 
 // requireAuthority refuses a guarded verb whose credential is an agent token.
 //
-// Design §4.7 gives a guarded verb two gates, and they are different
+// A guarded verb has two gates, and they are different
 // questions. --yes is the caller's *consent*: a run without it is refused
 // before anything is sent, because consent is never inferred. This is the
 // caller's *authority*: a guarded operation reaches beyond the tenant's own

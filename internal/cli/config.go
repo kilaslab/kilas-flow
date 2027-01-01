@@ -59,7 +59,7 @@ type Settings struct {
 // file.
 //
 // It is deliberately not os.UserConfigDir: on darwin that answers
-// ~/Library/Application Support, and the design names ~/.config on every
+// ~/Library/Application Support, and the CLI uses ~/.config on every
 // platform so an agent's instructions do not depend on the operating system.
 func defaultConfigPath(env Env) string {
 	home := strings.TrimSpace(getenv(env, "HOME"))

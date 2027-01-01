@@ -1,6 +1,6 @@
 // Package mcp serves the Model Context Protocol over the stdio transport.
 //
-// It is the protocol half of `kilasflow mcp serve` (design §6): it speaks
+// It is the protocol half of `kilasflow mcp serve`: it speaks
 // JSON-RPC 2.0, the initialize handshake, tools/list and tools/call, and knows
 // nothing about KilasFlow. The tool list and what a call does come from the
 // Handler, which the command tree implements — that is what keeps the adapter a

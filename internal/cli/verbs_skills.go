@@ -18,7 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/skills"
 )
 
-// skillsVerbs are the five skills verbs of design §5.6: they read the bundle
+// skillsVerbs are the five skills verbs: they read the bundle
 // out of the binary, write it into a harness's directory, compare what is
 // installed with what this build ships, and hand it out unchanged.
 //
@@ -79,7 +79,7 @@ func skillsVerbs() []Verb {
 	}
 }
 
-// The install targets and scopes of design §5.6.
+// The install targets and scopes.
 const (
 	skillsTargetAgents = "agents"
 	skillsTargetClaude = "claude"
@@ -784,7 +784,7 @@ type skillsCheck struct {
 
 // runSkillsCheck compares an installed bundle with the one this binary carries.
 //
-// It reports and never repairs: the design's §5.6 says so — the whole point of
+// It reports and never repairs: the whole point of
 // the verb is to be the thing a CI gate or a session can ask without changing
 // anything, and a check that silently updated would be a check nobody could
 // trust the answer of. Every byte of every file is compared, and each installed
@@ -1120,7 +1120,7 @@ type skillsExport struct {
 
 // runSkillsExport hands the bundle out unchanged.
 //
-// `--format json` is the machine-readable index of design §5.6: the generated
+// `--format json` is the machine-readable index: the generated
 // document a harness reads without parsing markdown. `--format tar` is the
 // whole bundle in one file, for a host that has the binary and wants the skills
 // somewhere the binary will never write — a CI cache, an image layer, another

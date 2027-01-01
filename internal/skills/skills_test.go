@@ -1,4 +1,4 @@
-// Package skills_test holds the drift gates of design §5.7 over the bundle the
+// Package skills_test holds the drift gates over the bundle the
 // binary carries: the four assertions that keep a skill from teaching a verb,
 // an operation, a node type or an expression root the product does not have.
 //
@@ -31,7 +31,7 @@
 //	                     editor
 //
 // The bundle is loaded with skills.LoadBundle — the binary's own copy, not the
-// checkout — because §5.7 gates what ships, and a reader of a distroless image
+// checkout — because the gates are about what ships, and a reader of a distroless image
 // has no checkout to consult instead.
 package skills_test
 
@@ -77,7 +77,7 @@ const binaryName = "kilasflow"
 // while an extractor that has stopped matching does.
 const fencedCommandFloor = 100
 
-// product is the four surfaces §5.7 resolves a declaration against, each as the
+// product is the four surfaces the gates resolve a declaration against, each as the
 // set the declaration has to be a member of.
 type product struct {
 	verbs      map[string]bool
@@ -93,13 +93,13 @@ type gateResult struct {
 	examined int
 }
 
-// gate is one of §5.7's four assertions.
+// gate is one of the four assertions.
 type gate struct {
 	name   string
 	report func([]skills.Skill, product) gateResult
 }
 
-// gates is §5.7's table, in the order the design lists it. G1 appears once and
+// gates lists them in order. G1 appears once and
 // covers both halves of its assertion — a declared command and a fenced one are
 // two ways of naming the same verb.
 var gates = []gate{
@@ -109,7 +109,7 @@ var gates = []gate{
 	{name: "G4 expression roots", report: rootDrift},
 }
 
-// commandDrift is G1 as the design states it: the declared commands and the
+// commandDrift is G1: the declared commands and the
 // commands the fences show.
 func commandDrift(loaded []skills.Skill, facts product) gateResult {
 	declared := declaredCommandDrift(loaded, facts)
@@ -541,7 +541,7 @@ func lineCommands(line string) []string {
 // given. Nothing else is skipped.
 //
 // That asymmetry is deliberate. A gate that skipped a `kilasflow` it could not
-// place would miss a renamed verb silently, which is the drift §5.7 exists to
+// place would miss a renamed verb silently, which is the drift the gate exists to
 // catch; a gate that reads one as a command when it is prose fails loudly and
 // names the line, and the author either fixes the verb or moves the sentence
 // out of the fence.
@@ -788,7 +788,7 @@ func gateDocument(planted plantedDeclaration) string {
 	return document.String()
 }
 
-// The honesty test of §8 is the checker's not-shipped rule: a non-empty
+// The honesty test is the checker's not-shipped rule: a non-empty
 // kilasflow_not_shipped has to be named in a '## Not shipped yet' section, and
 // a section has to have a declaration behind it. It is not re-implemented here
 // because it already covers the claim end to end — check.go's checkNotShipped,
