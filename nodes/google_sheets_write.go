@@ -402,6 +402,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 	// began: every item is matched against this snapshot, so a row one item adds
 	// is not a match for the next.
 	var keyValues []string
+	var rowOfNumber func(value any) (int, error)
 	byRowNumber := match == "row_number"
 	if !byRowNumber {
 		keyIndex := slices.Index(context.header, match)
@@ -415,6 +416,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			}
 			keyValues = append(keyValues, sheetsCellText(cell))
 		}
+		rowOfNumber = run.rowsByNumber(context, colLetters(keyIndex), keyValues)
 	}
 
 	type cellWrite struct {
@@ -453,6 +455,8 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		default:
 			if position := slices.Index(keyValues, sheetsCellText(matchValue)); position >= 0 {
 				rowNumber = context.firstDataRow + position
+			} else if rowNumber, err = rowOfNumber(matchValue); err != nil {
+				return nil, err
 			}
 		}
 		if rowNumber == 0 {
@@ -500,6 +504,65 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		return nil, nil
 	}
 	return mappedOutput(items, data), nil
+}
+
+// rowsByNumber finds the row whose cell holds a value as a number, where the
+// text that the sheet shows matched none; 0 is none. The column is read again
+// as numbers only when one of the texts shown can be that number.
+func (run *sheetsRun) rowsByNumber(context *writeContext, column string, shown []string) func(value any) (int, error) {
+	var digitsShown []string
+	return func(value any) (int, error) {
+		number, digits, ok := sheetsNumberKey(value, context.valueInput == "USER_ENTERED")
+		if !ok || digits == "" {
+			return 0, nil
+		}
+		if digitsShown == nil {
+			digitsShown = make([]string, len(shown))
+			for index, text := range shown {
+				digitsShown[index] = sheetsDigits(text)
+			}
+		}
+		if !slices.ContainsFunc(digitsShown, func(text string) bool { return strings.HasPrefix(text, digits) }) {
+			return 0, nil
+		}
+		rangeA1 := sheetsa1.Quote(context.tab.title) + "!" + column + strconv.Itoa(context.firstDataRow) + ":" + column
+		stored, err := run.values(rangeA1, "UNFORMATTED_VALUE", "")
+		if err != nil {
+			return 0, err
+		}
+		for position, cells := range stored {
+			if len(cells) > 0 && cells[0] == number {
+				return context.firstDataRow + position, nil
+			}
+		}
+		return 0, nil
+	}
+}
+
+// sheetsNumberKey is a value to match rows by as the number it stands for, and
+// that number's digits. A sheet shows 12000 as 12,000 or Rp 12.000, and what is
+// typed into it as 0812 or +62812 it keeps as 812 and 62812: asTyped reads text
+// the way it does.
+func sheetsNumberKey(value any, asTyped bool) (float64, string, bool) {
+	text := sheetsCellText(value)
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil || strings.Trim(text, "+-.0123456789") != "" {
+		return 0, "", false
+	}
+	if _, isText := value.(string); isText && !asTyped && sheetsCellText(number) != text {
+		return 0, "", false
+	}
+	return number, sheetsDigits(sheetsCellText(number)), true
+}
+
+// sheetsDigits is the digits of a text, without the zeros they begin with.
+func sheetsDigits(text string) string {
+	return strings.TrimLeft(strings.Map(func(character rune) rune {
+		if character < '0' || character > '9' {
+			return -1
+		}
+		return character
+	}, text), "0")
 }
 
 // wholeNumber reads a row number out of the shapes an expression leaves it in.
