@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -279,6 +280,49 @@ func TestOpenAIAppMessagesAModelThroughTheCompletionsEndpoint(t *testing.T) {
 	}
 	if second := promptContents(t, bodies[1]); second[1]["content"] != "Again?" {
 		t.Errorf("second item's prompt = %#v, want its own expression resolved", second)
+	}
+}
+
+// The model and the options may be expressions, read for each item. They were
+// read as written: the temperature was not sent, and the model was the text of
+// the expression. A test of its own because the one above is about one fixed
+// model.
+func TestOpenAIAppReadsTheExpressionsInItsModelAndOptions(t *testing.T) {
+	t.Parallel()
+
+	said := func(text string) map[string]any { return map[string]any{"mode": "expression", "value": text} }
+	run := startChainRun(t, "42")
+	ask := func(items ...workflow.Item) error {
+		_, err := runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, map[string]any{
+			"modelId":  map[string]any{"__rl": true, "mode": "id", "value": said("{{ $json.model }}")},
+			"baseUrl":  run.provider.URL,
+			"messages": map[string]any{"messageValues": []any{map[string]any{"role": "user", "content": "Hi"}}},
+			"options":  map[string]any{"temperature": said("{{ $json.warm }}"), "maxTokens": said("{{ $json.tokens }}")},
+		}, workflow.NodeInput{"main": items}, engine.Request{Credentials: openAICredentialWithURL(run.provider.URL)})
+		return err
+	}
+	if err := ask(
+		workflow.Item{JSON: map[string]any{"model": "gpt-a", "warm": 0.5, "tokens": "100"}},
+		workflow.Item{JSON: map[string]any{"model": "gpt-b", "warm": 1.5, "tokens": 200.0}},
+	); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	for index, want := range []string{"gpt-a 0.5 100", "gpt-b 1.5 200"} {
+		if body := (*run.bodies)[index]; fmt.Sprint(body["model"], " ", body["temperature"], " ", body["max_tokens"]) != want {
+			t.Errorf("request %d = %v, want %s", index+1, body, want)
+		}
+	}
+	for want, item := range map[string]map[string]any{
+		"the expression in Model gave nothing": {"warm": 1.0},
+		"maxTokens must be a whole number":     {"model": "gpt-a", "tokens": 0.0},
+		"temperature must be a number":         {"model": "gpt-a", "warm": "hot"},
+	} {
+		if err := ask(workflow.Item{JSON: item}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v, want %q", item, err, want)
+		}
+	}
+	if len(*run.bodies) != 2 {
+		t.Errorf("requests = %d, want none for a setting that is refused", len(*run.bodies))
 	}
 }
 
