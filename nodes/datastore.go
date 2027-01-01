@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -379,6 +381,13 @@ func validateDatastoreConfiguration(n workflow.Node) error {
 			return fmt.Errorf("%s needs a data table", operation)
 		}
 	}
+	// A limit nothing could honour would be replaced at run by a default that
+	// nobody chose. Return All hides the field, so what it holds then is unread.
+	if limit := n.Parameters["limitPerInputRow"]; operation == DatastoreOperationGet && !isTrue(n.Parameters["returnAll"]) && !unwritten(limit) {
+		if _, err := wholeInRange(limit, "limitPerInputRow", 1, math.MaxInt32); err != nil {
+			return err
+		}
+	}
 	switch operation {
 	case DatastoreOperationCreateTable, DatastoreOperationRenameTable:
 		if strings.TrimSpace(textParameter(n.Parameters, "name")) == "" {
@@ -625,6 +634,9 @@ type DatastoreExecutor struct {
 	// authored is the parameters as the tool's author wrote them: a plain text's $fromAI
 	// is filled in before they get here. Nil for the step node, whose own are.
 	authored map[string]any
+	// omitted are the columns a data table tool call sent nothing for, so the
+	// write leaves them as they are. Nil for the step node.
+	omitted map[string]bool
 }
 
 // NewDatastoreExecutor builds the data-table executor. A nil store refuses
@@ -671,7 +683,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 			engine.ErrorItemKey: map[string]any{
 				"message": cause.Error(),
 				"node":    ir.Name,
-				"item":    float64(index + 1),
+				"item":    float64(request.ItemOffset + index + 1),
 			},
 		}, Paired: &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}}
 	}
@@ -681,7 +693,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		parameters, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			if !continueOnFail {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			out = append(out, failed(index, err))
 			continue
@@ -689,7 +701,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		produced, other, isBranch, err := executor.runOne(ctx, ir, tenant, parameters, item, index, unsaved)
 		if err != nil {
 			if !continueOnFail {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			out = append(out, failed(index, err))
 			continue
@@ -759,11 +771,65 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 				}
 			}
 		}
+		if operation == DatastoreOperationUpsert {
+			authored := ir.Parameters
+			if executor.authored != nil {
+				authored = executor.authored
+			}
+			for _, key := range []string{"filters", "filterGroups"} {
+				if err := refuseMissingUpsertKey(authored[key], parameters[key]); err != nil {
+					return nil, nil, false, err
+				}
+			}
+		}
 		produced, err := executor.runRow(ctx, tenant, operation, ir.Parameters, parameters, item, emit, unsaved)
 		return produced, nil, false, err
 	default:
 		return nil, nil, false, fmt.Errorf("resource %q is not supported", resource)
 	}
+}
+
+// refuseMissingUpsertKey stops an upsert for an item that has no value for a
+// column it matches on. "Equals nothing" matches every row whose column is
+// empty, so items about different things were merged into one row. authored is
+// the conditions as written and resolved the same with their values: an empty
+// text the author typed is theirs to choose. The id column is never empty, so
+// matching it on nothing inserts a new row and merges nothing.
+func refuseMissingUpsertKey(authored, resolved any) error {
+	switch typed := resolved.(type) {
+	case []any:
+		written, _ := authored.([]any)
+		for index, entry := range typed {
+			var from any
+			if index < len(written) {
+				from = written[index]
+			}
+			if err := refuseMissingUpsertKey(from, entry); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		written, _ := authored.(map[string]any)
+		column, isCondition := typed["keyName"].(string)
+		if !isCondition {
+			for _, key := range sortedParameterKeys(typed) {
+				if err := refuseMissingUpsertKey(written[key], typed[key]); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if textValue(typed["condition"], string(datastore.CondEq)) != string(datastore.CondEq) || strings.EqualFold(column, "id") {
+			return nil
+		}
+		text, isText := typed["keyValue"].(string)
+		computed := holdsExpressionMarker(written["keyValue"]) || holdsFromAIText(written["keyValue"])
+		if typed["keyValue"] == nil || isText && strings.TrimSpace(text) == "" && computed {
+			return fmt.Errorf("upsert matches rows on the column %q, and this item has no value for it. "+
+				"Give the item a value, or use the Is empty condition to match rows without one", column)
+		}
+	}
+	return nil
 }
 
 // runTable runs the five table operations. Tables carry no per-item data, so
@@ -1070,7 +1136,11 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 	}
 	values := make(map[string]any, len(mapping.Values))
 	for column, value := range mapping.Values {
-		values[column] = value
+		// Left out only here, so that a required column the row already has
+		// does not fail the mapper's check for being left out of this call.
+		if !executor.omitted[column] {
+			values[column] = value
+		}
 	}
 	return asTimes(values), nil
 }
@@ -1362,14 +1432,15 @@ const (
 const datastoreToolLegacyInsertHint = "An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write."
 
 // datastoreToolOperations are the row operations a tool performs: the read,
-// and the four writes a model drives through $fromAI. Increment and the two
-// branches stay on the step node — a counter a model bumps by guessing is a
-// lost update, and a tool has one output, never a fork — and a tool never
-// manages tables.
+// and the five writes a model drives through $fromAI. Increment is among them
+// because a model that reads a counter, adds to it and writes it back loses
+// the updates of the chats running beside it. The two branches stay on the
+// step node — a tool has one output, never a fork — and a tool never manages
+// tables.
 var datastoreToolOperations = map[string]bool{
 	DatastoreOperationGet: true, DatastoreOperationInsert: true,
 	DatastoreOperationUpdate: true, DatastoreOperationUpsert: true,
-	DatastoreOperationDelete: true,
+	DatastoreOperationDelete: true, DatastoreOperationIncrement: true,
 }
 
 // datastoreToolNode exposes the data table as an agent tool, derived from
@@ -1411,13 +1482,15 @@ func datastoreToolParameters(inherited []node.PropertyDefinition) []node.Propert
 			declared.Options = options
 			declared.Default = DatastoreOperationGet
 			declared.Description = "What the tool does with its table. Get reads rows; the writes take their values from $fromAI. " +
-				datastoreToolLegacyInsertHint
+				"Increment adds to a number column in one atomic step. " + datastoreToolLegacyInsertHint
 			parameters = append(parameters, declared, node.PropertyDefinition{
 				Key: "legacyInsertNotice", Label: "An insert with nothing to write reads", Kind: node.PropertyNotice,
 				Description: datastoreToolLegacyInsertHint,
 				VisibleWhen: datastoreShownFor(DatastoreOperationInsert),
 			})
 			continue
+		case "columns":
+			declared.Description += " On update and upsert, a column set to $fromAI that the model leaves out keeps its value."
 		}
 		parameters = append(parameters, declared)
 	}
@@ -1492,7 +1565,7 @@ func checkDatastoreToolOperation(parameters map[string]any) error {
 	}
 	stored := strings.TrimSpace(textValue(parameters["operation"], DatastoreOperationGet))
 	if !datastoreToolOperations[stored] {
-		return fmt.Errorf("a datastore tool gets, inserts, updates, upserts or deletes rows; operation %q is not one of them", stored)
+		return fmt.Errorf("a datastore tool gets, inserts, updates, upserts, increments or deletes rows; operation %q is not one of them", stored)
 	}
 	operation := DatastoreToolOperation(parameters)
 	if (operation == DatastoreOperationUpdate || operation == DatastoreOperationUpsert) && !datastoreToolWritesValues(parameters) {
@@ -1529,6 +1602,8 @@ func checkDatastoreToolOperation(parameters map[string]any) error {
 	}
 	resolved["resource"] = datastoreResourceRow
 	resolved["operation"] = operation
+	// The tool takes its limit from the model's call and never reads this one.
+	delete(resolved, "limitPerInputRow")
 	return validateDatastoreConfiguration(workflow.Node{Parameters: resolved})
 }
 
@@ -1573,6 +1648,10 @@ func DatastoreToolStructureExpressions(parameters map[string]any) []string {
 		switch key {
 		case "toolName", "toolDescription":
 			continue
+		case "amount":
+			// The amount an increment adds is a value, like a column's.
+			increments := DatastoreToolOperation(parameters) == DatastoreOperationIncrement
+			valueSlot = func(segments []any) bool { return increments && len(segments) == 0 }
 		case "columns":
 			// columns.value.<column>: the value one mapped column receives.
 			valueSlot = func(segments []any) bool {
@@ -1663,9 +1742,9 @@ func datastoreToolExpressionsOutside(value any, path string, segments []any, val
 
 // refuseDatastoreToolStructureFromAI holds a write to one rule: the model
 // supplies values, never structure. A $fromAI call may sit only inside the
-// value of one mapped column (columns.value.<column>) or inside a condition's
-// value (filters.conditions[i].keyValue), in a plain string or an expression
-// alike. Anywhere else it would let the model shape the write itself — pick
+// value of one mapped column (columns.value.<column>), inside a condition's
+// value (filters.conditions[i].keyValue) or as the amount an increment adds,
+// in a plain string or an expression alike. Anywhere else it would let the model shape the write itself — pick
 // the column a delete filters on, turn eq into neq or all into any, hand in a
 // whole condition row or a whole mapping — and each of those can empty or
 // rewrite the table. The search is ai.ExtractFromAI over each subtree, which
@@ -1742,6 +1821,10 @@ func refuseDatastoreToolStructureFromAI(parameters map[string]any) error {
 						}
 					}
 				}
+			}
+		case "amount":
+			if DatastoreToolOperation(parameters) != DatastoreOperationIncrement && callsFromAI(value) {
+				return refuse(key)
 			}
 		case "filterGroups":
 			// The same rule at every depth: a grouped condition's value is
@@ -2107,6 +2190,8 @@ func (tool *datastoreTool) writeDefinition(names []string) ai.ToolDefinition {
 	if calls, err := ai.ExtractFromAI(tool.parameters); err == nil && len(calls) > 0 {
 		parameters = ai.FromAISchema(calls)
 	}
+	optional := datastoreToolOptionalColumns(tool.operation, tool.parameters)
+	keepOptional(parameters, optional)
 	parameters["additionalProperties"] = false
 	description := tool.description
 	if tool.datastoreName != "" {
@@ -2120,9 +2205,108 @@ func (tool *datastoreTool) writeDefinition(names []string) ai.ToolDefinition {
 			description += " Updates the matching rows of the " + table + ", or inserts one when none match."
 		case DatastoreOperationDelete:
 			description += " Deletes the matching rows from the " + table + "."
+		case DatastoreOperationIncrement:
+			amount := "the amount"
+			if calls, err := ai.ExtractFromAI(map[string]any{"amount": tool.parameters["amount"]}); err == nil && len(calls) == 0 {
+				amount = textValue(tool.parameters["amount"], "1")
+				if expression.IsExpression(tool.parameters["amount"]) {
+					amount = "the configured amount"
+				}
+			}
+			description += " Adds " + amount + " to the " + strconv.Quote(textValue(tool.parameters["counterColumn"], "")) +
+				" column of the matching rows of the " + table + " in one atomic step; a negative amount subtracts. " +
+				"Send the change, not the new total."
+		}
+	}
+	if len(optional) > 0 {
+		description += " Send only the values that change: a column you leave out keeps its current value."
+		if tool.operation == DatastoreOperationUpsert {
+			description += " On a new row it stays empty."
 		}
 	}
 	return ai.ToolDefinition{Name: tool.name, Description: description, Parameters: parameters}
+}
+
+// datastoreToolOptionalColumns are the columns an update or upsert may be
+// called without, each with the $fromAI key that fills it: a column whose whole
+// value is one call with no default. An upsert's match columns are not among
+// them, and neither is a column whose key anything else reads too. Without this
+// every such column was required, and a model asked to change one of them had
+// to invent the others, which overwrote them.
+func datastoreToolOptionalColumns(operation string, parameters map[string]any) map[string]string {
+	if operation != DatastoreOperationUpdate && operation != DatastoreOperationUpsert {
+		return nil
+	}
+	columns, _ := parameters["columns"].(map[string]any)
+	values, _ := columns["value"].(map[string]any)
+	var matched []string
+	if operation == DatastoreOperationUpsert {
+		if filter, err := datastoreItemFilter(parameters); err == nil && filter != nil {
+			matched = datastoreFilterColumns(*filter)
+		}
+	}
+	optional := map[string]string{}
+	rest := map[string]any{}
+	for column, value := range values {
+		template, isText := value.(string)
+		if expression.IsExpression(value) {
+			template, isText = value.(map[string]any)["value"].(string)
+		} else if !strings.Contains(template, "{{") {
+			template = "{{ " + template + " }}"
+		}
+		call, whole := ai.WholeFromAICall(template)
+		isMatch := slices.ContainsFunc(matched, func(name string) bool { return strings.EqualFold(name, column) })
+		if isText && whole && !call.HasDefault && !isMatch {
+			optional[column] = call.Key
+			continue
+		}
+		rest[column] = value
+	}
+	others := maps.Clone(parameters)
+	others["columns"] = map[string]any{"value": rest}
+	needed, err := ai.ExtractFromAI(others)
+	if err != nil {
+		return nil
+	}
+	for column, key := range optional {
+		if slices.ContainsFunc(needed, func(call ai.FromAIArgument) bool { return call.Key == key }) {
+			delete(optional, column)
+		}
+	}
+	return optional
+}
+
+// datastoreFilterColumns names every column a filter reads, groups included.
+func datastoreFilterColumns(filter datastore.Filter) []string {
+	var names []string
+	for _, condition := range filter.Conditions {
+		names = append(names, condition.Column)
+	}
+	for _, group := range filter.Groups {
+		names = append(names, datastoreFilterColumns(group)...)
+	}
+	return names
+}
+
+// keepOptional takes the optional columns' keys out of a write schema's
+// required list and says on each what leaving it out does.
+func keepOptional(schema map[string]any, optional map[string]string) {
+	properties, _ := schema["properties"].(map[string]any)
+	required, _ := schema["required"].([]string)
+	for _, key := range optional {
+		property, ok := properties[key].(map[string]any)
+		if !ok || !slices.Contains(required, key) {
+			continue
+		}
+		required = slices.DeleteFunc(required, func(name string) bool { return name == key })
+		described, _ := property["description"].(string)
+		property["description"] = strings.TrimSpace(described + " (Leave out to keep the column's current value.)")
+	}
+	if len(required) == 0 {
+		delete(schema, "required")
+		return
+	}
+	schema["required"] = required
 }
 
 // datastoreToolArgs is one tool call's arguments. Unknown fields — including
@@ -2337,11 +2521,33 @@ func (tool *datastoreTool) invokeWrite(ctx context.Context, arguments json.RawMe
 			fromAI[call.Key] = call.Default
 		}
 	}
-	parameters, err := ai.SubstituteFromAI(tool.parameters, fromAI)
+	// A column the model sent nothing for is not written. Its call is replaced
+	// before the filling, which would refuse a key with no value.
+	template, omitted := tool.parameters, map[string]bool{}
+	for column, key := range datastoreToolOptionalColumns(tool.operation, tool.parameters) {
+		if _, present := fromAI[key]; !present {
+			omitted[column] = true
+		}
+	}
+	if len(omitted) > 0 {
+		columns := maps.Clone(tool.parameters["columns"].(map[string]any))
+		values := maps.Clone(columns["value"].(map[string]any))
+		mapping, _ := property.ReadMapping(columns)
+		if tool.operation == DatastoreOperationUpdate && mapping.Mode == property.MappingManual && len(omitted) == len(values) {
+			return "", fmt.Errorf("node %q: tool %q: the call sends no value to write; send at least one column to change", tool.agentNode, tool.name)
+		}
+		for column := range omitted {
+			values[column] = true
+		}
+		columns["value"] = values
+		template = maps.Clone(tool.parameters)
+		template["columns"] = columns
+	}
+	parameters, err := ai.SubstituteFromAI(template, fromAI)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
-	if err := checkToolFilled(tool.parameters, parameters, "parameters"); err != nil {
+	if err := checkToolFilled(template, parameters, "parameters"); err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
 	// The item an automatic mapping writes is the columns' own $fromAI calls
@@ -2365,7 +2571,7 @@ func (tool *datastoreTool) invokeWrite(ctx context.Context, arguments json.RawMe
 			Outputs: mainOutput(), ExecutorID: DatastoreExecutorID,
 		},
 	}
-	executor := &DatastoreExecutor{store: tool.store, fromAIArguments: fromAI, authored: tool.parameters}
+	executor := &DatastoreExecutor{store: tool.store, fromAIArguments: fromAI, authored: tool.parameters, omitted: omitted}
 	output, err := executor.Execute(ctx, node, workflow.NodeInput{"main": {{JSON: item, Paired: tool.item.Paired}}}, tool.request)
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)

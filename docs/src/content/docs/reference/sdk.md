@@ -837,6 +837,22 @@ getReady(): Promise<ReadyOutputBody>
 
 Readiness: the instance can serve requests, including database reachability.
 
+#### `getUpdates`
+
+```ts
+getUpdates(): Promise<UpdatesOutputBody>
+```
+
+The newest version the server knows of, and the published security faults of the one that runs.
+
+#### `checkUpdates`
+
+```ts
+checkUpdates(): Promise<UpdatesOutputBody>
+```
+
+Has the server ask GitHub for a newer version and for security faults now.
+
 ### Datastores
 
 #### `getDatastore`

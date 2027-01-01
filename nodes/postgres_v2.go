@@ -185,7 +185,7 @@ func postgresV2Node() node.Definition {
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
 		ExecutorID:     PostgresV2ExecutorID,
 		Validate:       validatePostgresV2Configuration,
 	}
@@ -390,7 +390,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			}
 		}
 		if err != nil && mode != BatchingIndependently {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		statements = append(statements, built{statement: statement, err: err})
 	}
@@ -438,12 +438,14 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	}
 
 	out := make([]workflow.Item, 0, len(statements))
+	// Another operation without a row did its work, and the next step goes on.
+	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.KeepsOldResults(ir.Settings)
 	cutAt := 0 // the rows read of a result that had more
 	answered := func(result sqlnode.Result) {
 		if result.Truncated {
 			cutAt = len(result.Rows)
 		}
-		out = appendResultItems(out, result, batching)
+		out = appendResultItems(out, result, batching, endsBranch)
 	}
 	failed := func(index int, cause error) workflow.Item {
 		// The failure takes the failing item's place, so the output still
@@ -455,7 +457,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		if errors.As(cause, &answer) {
 			maps.Copy(said, answer.ItemErrorFields())
 		}
-		said["message"], said["node"], said["item"] = cause.Error(), ir.Name, float64(index+1)
+		said["message"], said["node"], said["item"] = cause.Error(), ir.Name, float64(request.ItemOffset+index+1)
 		return workflow.Item{JSON: map[string]any{engine.ErrorItemKey: said}}
 	}
 	switch mode {
@@ -507,7 +509,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				// No rollback, and none promised: this mode has no transaction,
 				// so the statements that already ran have already committed.
 				// Saying so is the point of naming the item that stopped it.
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, sqlnode.Sanitize(err))
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, sqlnode.Sanitize(err))
 			}
 			answered(result)
 		}
@@ -548,11 +550,11 @@ func runStatement(ctx context.Context, connection *sqlnode.Connection, statement
 }
 
 // appendResultItems turns one statement's outcome into items.
-func appendResultItems(out []workflow.Item, result sqlnode.Result, options sqlOptions) []workflow.Item {
+func appendResultItems(out []workflow.Item, result sqlnode.Result, options sqlOptions, noRowsNoItem bool) []workflow.Item {
 	for _, row := range result.Rows {
 		out = append(out, workflow.Item{JSON: shapeRow(row, result.ColumnTypes, options)})
 	}
-	if len(result.Rows) > 0 {
+	if len(result.Rows) > 0 || noRowsNoItem {
 		return out
 	}
 	summary := map[string]any{"rowsAffected": float64(result.RowsAffected)}

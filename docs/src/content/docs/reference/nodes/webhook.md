@@ -22,7 +22,6 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Field | What it takes |
 | --- | --- |
 | Path<br />`path` | string, required<br />A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label. |
-| Delivery ID header<br />`deliveryIdHeader` | string<br />Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | HTTP method<br />`httpMethod` | options, required, default `GET`<br />One of `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. |
 | Allow multiple HTTP methods<br />`multipleMethods` | boolean, default `false`<br />Answer several methods on one endpoint. |
 | HTTP methods<br />`httpMethods` | multiOptions, default `["GET"]`<br />Every method this endpoint answers. One binding is created per method. Any of `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. |
@@ -30,6 +29,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Respond<br />`responseMode` | options, required, default `immediate`<br />One of `immediate`, `lastNode` or `responseNode`. |
 | Immediate response code<br />`responseCode` | number, default `200` |
 | Response data<br />`responseData` | options, default `firstEntryJson`<br />What the last node's items become in the response body. One of `firstEntryJson`, `allEntries` or `noData`. |
+| Delivery ID header<br />`deliveryIdHeader` | string<br />Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | Options<br />`options` | collection |
 | Response code<br />`options.responseCode` | number<br />The status the caller is answered with. |
 | Response data<br />`options.responseData` | string<br />A custom acknowledgement body, sent instead of the default message. |

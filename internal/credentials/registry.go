@@ -253,11 +253,17 @@ func (registry *Registry) Register(credentialType Type) error {
 
 // Get returns one type.
 func (registry *Registry) Get(id string) (Type, bool) {
+	credentialType, found := registry.look(id)
+	return cloneType(credentialType), found
+}
+
+// look is Get for a caller that changes nothing of it.
+func (registry *Registry) look(id string) (Type, bool) {
 	if registry == nil {
 		return Type{}, false
 	}
 	credentialType, found := registry.types[id]
-	return cloneType(credentialType), found
+	return credentialType, found
 }
 
 // List returns every type in stable order.

@@ -282,12 +282,7 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 		}
 	}
 
-	definition, err := json.Marshal(document)
-	if err != nil {
-		return workflow.StoredWorkflow{}, fmt.Errorf("marshal workflow document: %w", err)
-	}
-
-	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var model workflowModel
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, document.ID).
@@ -322,7 +317,18 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			}
 		}
 
-		version, err := appendVersion(tx, tenant, model, definition, document, extras.diagnostics, nil, ActorFrom(ctx))
+		if model.LatestRevision > 0 {
+			before, err := latestDocument(tx, tenant, model)
+			if err != nil {
+				return err
+			}
+			workflow.CarryOldResults(&document, before)
+		}
+		definition, err := json.Marshal(document)
+		if err != nil {
+			return fmt.Errorf("marshal workflow document: %w", err)
+		}
+		version, err := appendVersion(tx, tenant, model, definition, currentDefaults, document, extras.diagnostics, nil, ActorFrom(ctx))
 		if err != nil {
 			return err
 		}
@@ -1172,10 +1178,27 @@ func (store *GORMWorkflowStore) activeDocument(tx *gorm.DB, tenant TenantScope, 
 	return version.Document, nil
 }
 
+// latestDocument is the newest revision of a workflow as it reads today.
+func latestDocument(tx *gorm.DB, tenant TenantScope, model workflowModel) (workflow.Document, error) {
+	var latest workflowVersionModel
+	if err := tx.Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, model.ID, model.LatestRevision).
+		First(&latest).Error; err != nil {
+		return workflow.Document{}, mapNotFound(err, "workflow version")
+	}
+	version, err := versionFromModel(latest)
+	if err != nil {
+		return workflow.Document{}, err
+	}
+	return version.Document, nil
+}
+
 func versionFromModel(model workflowVersionModel) (workflow.Version, error) {
 	var document workflow.Document
 	if err := json.Unmarshal(model.Definition, &document); err != nil {
 		return workflow.Version{}, fmt.Errorf("decode persisted workflow version %q: %w", model.ID, err)
+	}
+	if model.DefaultsVersion < defaults020 {
+		workflow.KeepOldResults(&document)
 	}
 	return workflow.Version{
 		ID:            model.ID,

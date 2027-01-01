@@ -132,7 +132,8 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 - **A run that ends without reaching the node** answers `200` with an empty body. The
   usual cause is a branch that put out no items, such as a data table lookup that
   found nothing. Turn on *Always output data* on that lookup and the Respond node answers
-  `{}`. A PostgreSQL or MySQL query without a row puts out `{"rowsAffected": 0}`.
+  `{}`. An *Execute query* without a row, on PostgreSQL or MySQL, puts out
+  `{"rowsAffected": 0}`.
 - **A binary file** is sent as a download under its own name, unless you set
   `Content-Disposition`. The server needs
   [`binary.root`](/operate/configuration-reference/#binaryroot). If API and workers

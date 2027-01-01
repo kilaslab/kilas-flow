@@ -399,3 +399,37 @@ func TestIsStagingHandle(t *testing.T) {
 		}
 	}
 }
+
+// Staging runs a revision from before 0.2.0 with the results it has in
+// production, and a new one with the new results.
+func TestStagingKeepsTheResultsOfItsRevision(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx, tenant := context.Background(), repository.TenantScope{ID: "drv-st-defaults"}
+		t.Cleanup(func() { db.Exec(`DELETE FROM endpoint_handles WHERE tenant_id = ?`, tenant.ID) })
+		store, main := newEndpointStore(db), func(name string) []workflow.Port { return []workflow.Port{{Name: name, Kind: workflow.ConnectionMain}} }
+		catalog := endpointCatalog()
+		catalog["kilasflow.httpRequest"] = workflow.NodeDefinition{Type: "kilasflow.httpRequest", Version: workflow.V(1), Inputs: main("main"), Outputs: main("main")}
+		document := endpointDocument("wf_st_defaults", endpointNode{"in", "GET", "v1", "/users"})
+		document.Nodes = append(document.Nodes, workflow.Node{ID: "call", Name: "call", Type: "kilasflow.httpRequest", TypeVersion: workflow.V(1), Parameters: map[string]any{}})
+		document.Connections = []workflow.Connection{{ID: "c", Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: "in", Port: "main"}, Target: workflow.Endpoint{NodeID: "call", Port: "main"}}}
+		saved := save(t, store, tenant.ID, document)
+		for _, old := range []bool{false, true} {
+			if old {
+				if err := db.Table("workflow_versions").Where("id = ?", saved.ID).Update("defaults_version", 0).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := store.StageRevision(ctx, tenant, repository.StageRequest{WorkflowID: document.ID}, catalog); err != nil {
+				t.Fatal(err)
+			}
+			state, err := store.Staging(ctx, tenant, document.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := workflow.KeepsOldResults(state.Version.Document.Nodes[1].Settings); got != old {
+				t.Errorf("a revision from before = %v: staging gives the old results = %v", old, got)
+			}
+		}
+	})
+}

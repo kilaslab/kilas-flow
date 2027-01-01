@@ -319,6 +319,8 @@ type Service struct {
 	hurry        chan struct{}
 	// shortage is set while a run waits in the queue for memory.
 	shortage shortage
+	// awaited are the queued runs that a request to this process waits for.
+	awaited awaitedRuns
 	// turnedAway has the runs that found no memory once they had begun.
 	turnedAway turnedAway
 	// settling has a place for each timer that settles its wait right now.
@@ -572,12 +574,14 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	claim := service.executions.ClaimNext
-	if of := service.smallFirst(of); !of.Any() {
+	of, over := service.sooner(of)
+	if !of.Any() {
 		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
 			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
 		}
 	}
 	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
+	over(record.TenantID, record.ID)
 	if err != nil || !claimed {
 		return claimed, err
 	}
@@ -3187,7 +3191,7 @@ const ExecutionTimeoutSetting = "executionTimeout"
 func (service *Service) runBudget(ctx context.Context, document workflow.Document) (context.Context, context.CancelFunc) {
 	seconds, found := settingNumber(document.Settings[ExecutionTimeoutSetting])
 	if !found || seconds == 0 {
-		return withBudget(ctx, service.defaultTimeout)
+		return withBudget(withRunLimit(ctx, runLimit{most: service.defaultTimeout, byDefault: true}), service.defaultTimeout)
 	}
 	if seconds < 0 {
 		// No timeout at all, which is what n8n's default install runs with.
@@ -3196,10 +3200,11 @@ func (service *Service) runBudget(ctx context.Context, document workflow.Documen
 		return context.WithCancel(ctx)
 	}
 	budget := time.Duration(seconds * float64(time.Second))
+	capped := false
 	if service.maxTimeout > 0 && budget > service.maxTimeout {
-		budget = service.maxTimeout
+		budget, capped = service.maxTimeout, true
 	}
-	return withBudget(ctx, budget)
+	return withBudget(withRunLimit(ctx, runLimit{most: budget, capped: capped}), budget)
 }
 
 // staticDataFor is an execution's handle on its workflow's static data,

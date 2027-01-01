@@ -206,7 +206,7 @@ func (executor ReadWriteFileExecutor) Execute(ctx context.Context, ir workflow.I
 			err = fmt.Errorf("operation must be read or write, not %q", operation)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		out = append(out, produced...)
 	}

@@ -235,8 +235,8 @@ func TestRunsThatGoSoonerLeaveTheOtherTenantsTheirTurns(t *testing.T) {
 		}
 		tenants, order := claims(ClaimOf{})
 		by := began.Add(time.Duration(random.IntN(40)) * time.Second)
-		withSooner, soonerOrder := claims(ClaimOf{Sooner: func(workflow string, _ time.Time) (ClaimOf, bool) {
-			return ClaimOf{NotOf: []string{"t0-l", "t1-l", "t2-l"}, QueuedBy: by}, strings.HasSuffix(workflow, "-l")
+		withSooner, soonerOrder := claims(ClaimOf{Sooner: func(oldest QueuedRun) (ClaimOf, bool) {
+			return ClaimOf{NotOf: []string{"t0-l", "t1-l", "t2-l"}, QueuedBy: by}, strings.HasSuffix(oldest.WorkflowID, "-l")
 		}})
 		// A tenant goes by the age of a run that is left out too, but such a run keeps no
 		// other tenant's from going sooner, so this holds without them.
@@ -265,6 +265,79 @@ func TestRunsThatGoSoonerLeaveTheOtherTenantsTheirTurns(t *testing.T) {
 	}
 	if moved < 15 {
 		t.Errorf("runs went sooner in %d of 150 rounds, so this test says little", moved)
+	}
+}
+
+// A tenant whose callers wait takes no more turns than it would without them, and its
+// older runs keep half of its own.
+func TestAwaitedRunsLeaveOtherTenantsTheirTurns(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	db, err := database.Open(t.Context(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "awaited.db")}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, quiet); err != nil {
+		t.Fatal(err)
+	}
+	seedFairTenants(t, db.DB, "", 2)
+	store := NewExecutionStore(db.DB)
+	var awaited []string
+	for index := range 20 {
+		awaited = append(awaited, fmt.Sprint("waits", index))
+	}
+	claims := func(of ClaimOf) (tenants string, taken []string) {
+		if err := db.Exec("DELETE FROM executions").Error; err != nil {
+			t.Fatal(err)
+		}
+		began := time.Now().UTC().Add(-time.Hour)
+		for index := range 20 {
+			after := time.Duration(index) * time.Second
+			insertFairRun(t, db.DB, "", fmt.Sprint("a", index), "t0", "queued", "", began.Add(after))
+			insertFairRun(t, db.DB, "", fmt.Sprint("b", index), "t1", "queued", "", began.Add(time.Minute+after))
+			insertFairRun(t, db.DB, "", awaited[index], "t0", "queued", "", began.Add(time.Hour/2+after))
+		}
+		for range 32 {
+			record, _, claimed, err := store.ClaimNextOf(t.Context(), "worker", time.Now().Add(time.Hour), of)
+			if err != nil || !claimed {
+				t.Fatalf("ClaimNextOf() = %v, %v", claimed, err)
+			}
+			tenants, taken = tenants+record.TenantID+" ", append(taken, record.ID)
+			// Four are at work at a time.
+			if len(taken) > 4 {
+				if err := db.Exec("UPDATE executions SET status = 'succeeded' WHERE id = ?", taken[len(taken)-5]).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return tenants, taken
+	}
+	without, _ := claims(ClaimOf{})
+	turn := false
+	with, taken := claims(ClaimOf{Sooner: func(oldest QueuedRun) (ClaimOf, bool) {
+		if oldest.TenantID != "t0" || slices.Contains(awaited, oldest.ID) {
+			return ClaimOf{}, false
+		}
+		turn = !turn
+		return ClaimOf{OneOf: awaited}, turn
+	}})
+	if with != without {
+		t.Errorf("the claims are for %s, and without callers for %s", with, without)
+	}
+	older, served := 0, 0
+	for _, id := range taken {
+		switch {
+		case strings.HasPrefix(id, "a"):
+			older++
+		case strings.HasPrefix(id, "waits"):
+			if id != awaited[served] {
+				t.Errorf("caller %d is served with %s", served, id)
+			}
+			served++
+		}
+	}
+	if served < 7 || served-older > 1 || older > served {
+		t.Errorf("of the tenant's claims %d are for callers and %d for older runs", served, older)
 	}
 }
 

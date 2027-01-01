@@ -7,7 +7,7 @@ sidebar:
 
 <!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-KilasFlow has 133 operations, all under `/api/v1`. Paths, methods and operation ids [stay stable](/reference/api-contract/).
+KilasFlow has 135 operations, all under `/api/v1`. Paths, methods and operation ids [stay stable](/reference/api-contract/).
 
 | Group | What you can do |
 | --- | --- |
@@ -28,7 +28,7 @@ KilasFlow has 133 operations, all under `/api/v1`. Paths, methods and operation 
 | [Tenants and accounts](/reference/api/tenants/) | Tenants, their users and their API keys, for the operator of a server. |
 | [Interop](/reference/api/interop/) | Import workflows from n8n, and export them. |
 | [Embed](/reference/api/embed/) | Create a session that opens the embedded editor on one workflow, one data table or one folder. |
-| [System](/reference/api/system/) | Whether the server is up and ready. |
+| [System](/reference/api/system/) | Whether the server is up, ready and up to date. |
 
 ## Sign in
 

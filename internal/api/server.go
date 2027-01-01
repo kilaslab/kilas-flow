@@ -235,6 +235,11 @@ type Deps struct {
 	// /tenants/{id}. Nil leaves that operation answering 503.
 	TenantSettings *tenantsettings.Cache
 	Version        string
+	// Updates knows whether there is a newer version. Nil leaves its operations
+	// answering 503.
+	Updates handlers.UpdateChecker
+	// Home is the server's own workspace, whose people run it.
+	Home string
 	// OAuthSigningKey HMAC-signs Google Connect state. Empty disables Connect.
 	OAuthSigningKey []byte
 	// OAuthTokenURL overrides Google's token endpoint in tests.
