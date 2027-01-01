@@ -21,6 +21,7 @@
 	import NewApiKey from '#lib/components/dashboard/new-api-key.svelte';
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import LocaleSwitcher from '#lib/components/dashboard/locale-switcher.svelte';
+	import ServerUpdates from '#lib/components/dashboard/server-updates.svelte';
 	import VariablesSection from '#lib/components/dashboard/variables-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -318,6 +319,7 @@
 					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_status()}</dt><dd>{health.data.status}</dd></div>
 					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_version()}</dt><dd class="font-mono text-2xs">{health.data.version}</dd></div>
 				</dl>
+				<ServerUpdates />
 			{/if}
 		</section>
 	</div>

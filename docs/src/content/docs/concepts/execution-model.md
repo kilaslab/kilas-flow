@@ -20,9 +20,10 @@ runs one node after another and records what went into and came out of each.
 If the server dies during a run, another worker repeats the whole run [within about a
 minute](/operate/deployment/#stopping-a-process). A node that sent
 a mail or charged a card can do it twice. Where the service takes an idempotency key,
-build one from `{{ $execution.id }}`, which stays the same. After two such restarts the run
-fails with `execution.crashed`. A webhook run that had only computed or read may be [lost
-instead](#when-a-run-is-saved).
+build one from `{{ $execution.id }}`, which stays the same. This goes for every run under way, and
+those that [wait for another service](#timeouts-and-concurrency) can be many more than the server has
+places. After two such restarts the run fails with `execution.crashed`. A webhook run that had only
+computed or read may be [lost instead](#when-a-run-is-saved).
 :::
 
 A run that was `waiting` during a crash is not repeated. It goes on where it stopped. If the
@@ -265,8 +266,10 @@ what a caller sent to a trigger as it arrived**, headers included. See
 
 **Runs are kept for good by default.** Set
 [`execution.retention`](/operate/configuration-reference/#executionretention) to delete them,
-with their files, once they have been finished that long. A run that waits is never deleted. An
-SQLite file does not shrink by itself: stop the server and run `VACUUM`.
+with their files, once they have been finished that long, or
+[`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs) to keep
+only the newest ones. A run that waits is never deleted. An SQLite file does not shrink by
+itself: stop the server and run `VACUUM`.
 
 Versions are kept for good too, unless you set `history.retention` or `history.max_versions`.
 The published version, the newest one and any version a stored run used always stay.
@@ -285,6 +288,10 @@ that answers **Immediately**. A webhook that waits for its workflow's answer, an
 
 If the server is killed before a run is saved, the history does not show it. A normal stop saves
 everything first.
+
+A webhook that answers at once is always saved first. On a busy server its run then waits in the
+server's memory for its turn, or in the database if it came with much data or memory is short. If the
+server is killed meanwhile, the run is not lost: it starts about a minute later.
 
 To save every run before it is answered, use an [API
 Endpoint](/concepts/api-endpoints/#durable-or-fast) and set *Execution* to **Durable**. The

@@ -105,13 +105,19 @@ const NUMBERED_PORT_WORDS: Partial<Record<string, Record<string, string>>> = {
 	id: { Rule: 'Aturan', Input: 'Input', Category: 'Kategori' }
 };
 
+/** "vectorStore" as a label: "Vector store". */
+function sentence(name: string): string {
+	const words = name.replace(/([a-z])([A-Z])/g, (_, end: string, start: string) => `${end} ${start.toLowerCase()}`);
+	return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /**
  * What a port is labelled with. A port named by the person who built the
  * workflow (a Switch rule's output) is not a word to translate, so only the
  * names listed above and the numbered ones ("Rule 2") move.
  */
 export function portWords(port: Port, locale: string = currentLocale()): string {
-	const label = port.displayName || port.name;
+	const label = port.displayName || (port.kind && port.kind !== 'main' ? sentence(port.name) : port.name);
 	const numbered = /^(\w+) (\d+)$/.exec(label);
 	const word = numbered && NUMBERED_PORT_WORDS[locale]?.[numbered[1]];
 	if (word) return `${word} ${numbered[2]}`;

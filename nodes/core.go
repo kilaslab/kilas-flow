@@ -299,6 +299,7 @@ func setNode() node.Definition {
 				Key: "assignments", Label: "Fields to set", Kind: node.PropertyAssignments, Required: true,
 				Description: "The fields to add to every item, in order, each with its own type. " +
 					"A field set twice takes the value of the later row.",
+				Initial:     map[string]any{"assignments": []any{map[string]any{"id": "row-0", "name": "", "type": "string", "value": ""}}},
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: "manual"}},
 			},
 			{
@@ -381,6 +382,7 @@ func ifNode() node.Definition {
 		Parameters: []node.PropertyDefinition{{
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Conditions evaluated for each incoming item.",
+			Initial:     oneBlankCondition(),
 		}},
 		SharedSettings: settingsSince020(secondsBefore020),
 		ExecutorID:     "core.if",

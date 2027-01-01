@@ -2938,6 +2938,8 @@ export interface OverviewCount {
 }
 
 export interface OverviewFailure {
+  /** Why it failed, in one sentence, as get-execution gives it in error.message; cut off after 500 characters */
+  error?: string;
   finishedAt?: string;
   id: string;
   startedAt: string;
@@ -3263,6 +3265,15 @@ export interface ScheduleTimezonesResource {
   timezones: string[] | null;
 }
 
+export interface SecurityFaultResource {
+  /** The first version without it */
+  fixedIn?: string;
+  id: string;
+  severity: string;
+  summary: string;
+  url: string;
+}
+
 export interface SetDatastoreColumnUniqueInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -3470,6 +3481,29 @@ export interface UpdateTenantInputBody {
   readonly $schema?: string;
   /** A merge patch over the tenant's settings: one object per section, null to remove a section or a field */
   settings?: UpdateTenantInputBodySettings;
+}
+
+export interface UpdatesOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether the server looks once a day (updates.check). Off, it asks only when somebody calls check-updates */
+  automatic: boolean;
+  changelog: string;
+  /** When GitHub answered last. Absent if it was not asked since the server started */
+  checkedAt?: string;
+  /**
+     * Published security faults of the version that runs
+     * @nullable
+     */
+  faults: SecurityFaultResource[] | null;
+  /** Whether newest is newer than version */
+  newer: boolean;
+  /** The newest release */
+  newest?: string;
+  /** Whether that is a release. Nothing is known about the faults of any other build, and newer is false */
+  release: boolean;
+  /** The version that runs */
+  version: string;
 }
 
 /**
@@ -10217,6 +10251,108 @@ export const callTool = async (name: string,
 
   const data: callToolResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as callToolResponse
+}
+
+
+
+export type getUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type getUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUpdatesResponseSuccess = (getUpdatesResponse200) & {
+  headers: Headers;
+};
+export type getUpdatesResponseError = (getUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUpdatesResponse = (getUpdatesResponseSuccess | getUpdatesResponseError)
+
+export const getGetUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates`
+}
+
+/**
+ * What the last look at GitHub found: the newest release, and the published security faults of the version that runs. Contacts nobody. Only for the server's own workspace and the operator.
+ * @summary Whether there is a newer version, as far as known
+ */
+export const getUpdates = async ( options?: RequestInit): Promise<getUpdatesResponse> => {
+
+  const res = await fetch(getGetUpdatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUpdatesResponse
+}
+
+
+
+export type checkUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type checkUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type checkUpdatesResponseSuccess = (checkUpdatesResponse200) & {
+  headers: Headers;
+};
+export type checkUpdatesResponseError = (checkUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type checkUpdatesResponse = (checkUpdatesResponseSuccess | checkUpdatesResponseError)
+
+export const getCheckUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates/check`
+}
+
+/**
+ * Asks api.github.com for the newest release and for published security faults, and answers with what it finds. The question names neither this server nor its version. It installs nothing. Only for the server's own workspace and the operator.
+ * @summary Look for a newer version now
+ */
+export const checkUpdates = async ( options?: RequestInit): Promise<checkUpdatesResponse> => {
+
+  const res = await fetch(getCheckUpdatesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: checkUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as checkUpdatesResponse
 }
 
 
