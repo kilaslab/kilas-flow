@@ -401,6 +401,8 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 	switch {
 	case err == nil:
 		return record, wait.RunCount, chatResumed
+	case errors.Is(err, repository.ErrWaitCancelled):
+		return execution.Record{}, 0, chatNotWaiting
 	case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
 		// Another message of this session resumed the run first, or the
 		// wait's limit passed between the look above and the resume. Only

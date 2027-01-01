@@ -25,6 +25,8 @@ type waitAgain struct {
 	record execution.Record
 	name   string
 	round  int
+	// left is SuspendWaitParams.EmptyTo.
+	left []byte
 }
 
 func (run *waitAgain) token() string { return fmt.Sprintf("%s-token-%08d", run.name, run.round) }
@@ -39,7 +41,7 @@ func (run *waitAgain) suspend(empty uint) (repository.Wait, error) {
 	wait, _, err := run.store.SuspendExecution(context.Background(), run.tenant, repository.SuspendWaitParams{
 		ExecutionID: run.record.ID, LeaseOwner: run.record.LeaseOwner, WorkflowID: run.record.WorkflowID,
 		NodeID: "hold", Mode: "approval", TokenHash: repository.HashWaitToken(run.token()), ResumeToken: run.token(),
-		Checkpoint: []byte(run.whole(run.round)), RunCount: 2, ExpiresAt: time.Now().UTC().Add(time.Hour), EmptyWait: empty,
+		Checkpoint: []byte(run.whole(run.round)), RunCount: 2, ExpiresAt: time.Now().UTC().Add(time.Hour), EmptyWait: empty, EmptyTo: run.left,
 	})
 	return wait, err
 }
@@ -238,6 +240,67 @@ func TestOnlyAnAnsweredWaitOfTheRunIsEmptied(t *testing.T) {
 		}
 		if _, _, err := run.store.ResumeWait(context.Background(), "", repository.HashWaitToken("wait-over-own-token-00000001"), json.RawMessage(`[[]]`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) {
 			t.Errorf("an answer to the emptied wait = %v, want ErrWaitConsumed", err)
+		}
+	})
+}
+
+// What is to be left of an answered wait takes the place of its checkpoint, and its
+// answer stays.
+func TestAnAnsweredWaitKeepsWhatItsLinkShows(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		run := startWaitAgain(t, db, "wait-over-left")
+		first, err := run.suspend(0)
+		if err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		run.goOn()
+		run.left = []byte(`{"page":"shown"}`)
+		if _, err := run.suspend(first.ID); err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		if got := run.checkpointOf(first); got != string(run.left) {
+			t.Errorf("the wait before holds %.60s, want what is left of it", got)
+		}
+		var answered int
+		if err := db.DB.Raw("SELECT COUNT(*) FROM execution_waits WHERE id = ? AND resume_output IS NOT NULL", first.ID).Scan(&answered).Error; err != nil || answered != 1 {
+			t.Errorf("its answer: %d kept (%v), want it", answered, err)
+		}
+		run.goOn()
+		run.goesOnFrom(2)
+	})
+}
+
+// A run that was cancelled before its wait is stored gets an answer of its own, also when
+// the cancel comes between the look at the run and the wait. It stores nothing.
+func TestACancelledRunDoesNotWait(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		cancel := func(tx *gorm.DB, run *waitAgain) {
+			if err := tx.Exec("UPDATE executions SET status = ? WHERE id = ?", string(execution.StatusCancelling), run.record.ID).Error; err != nil {
+				t.Errorf("cancel the run: %v", err)
+			}
+		}
+		for _, late := range []bool{false, true} {
+			run := startWaitAgain(t, db, fmt.Sprintf("wait-over-cancel-%t", late))
+			if late {
+				var once sync.Once
+				if err := db.DB.Callback().Create().Before("gorm:create").Register("test:cancelled", func(tx *gorm.DB) {
+					if tx.Statement.Table == "execution_waits" {
+						once.Do(func() { cancel(tx.Session(&gorm.Session{NewDB: true}), run) })
+					}
+				}); err != nil {
+					t.Fatalf("register callback: %v", err)
+				}
+			} else {
+				cancel(db.DB, run)
+			}
+			_, err := run.suspend(0)
+			_ = db.DB.Callback().Create().Remove("test:cancelled")
+			if !errors.Is(err, repository.ErrRunCancelled) {
+				t.Errorf("late %t: SuspendExecution() = %v, want ErrRunCancelled", late, err)
+			}
+			if open, err := run.store.FindActiveWait(context.Background(), run.tenant, run.record.ID); !errors.Is(err, repository.ErrNotFound) {
+				t.Errorf("late %t: FindActiveWait() = (%d, %v), want none", late, open.ID, err)
+			}
 		}
 	})
 }

@@ -46,10 +46,20 @@ var (
 	// ErrWaitConsumed reports a second call on a single-use token. Spelled
 	// like engine.ErrWaitConsumed.
 	ErrWaitConsumed = errors.New("approval request was already answered")
+	// ErrWaitCancelled is ErrWaitConsumed for a wait that nobody answered: its run was
+	// cancelled.
+	ErrWaitCancelled error = cancelledWait{}
+	// ErrRunCancelled reports that a run was cancelled before it could wait.
+	ErrRunCancelled = errors.New("the execution was cancelled")
 	// ErrWaitExpired reports a resume past the ticket's deadline. Spelled
 	// like engine.ErrWaitExpired.
 	ErrWaitExpired = errors.New("approval request has expired")
 )
+
+type cancelledWait struct{}
+
+func (cancelledWait) Error() string        { return "the run was cancelled, so nothing waits for an answer" }
+func (cancelledWait) Is(target error) bool { return target == ErrWaitConsumed }
 
 // Wait outcomes recorded when a wait is consumed.
 const (
@@ -61,7 +71,7 @@ const (
 	WaitOutcomeExpired = "expired"
 	// WaitOutcomeCancelled marks a wait whose execution was cancelled while
 	// it waited. Settled with the run so the sweeper stops listing it and the
-	// token answers "already answered" rather than resuming a cancelled run.
+	// token is refused (ErrWaitCancelled) rather than resuming a cancelled run.
 	WaitOutcomeCancelled = "cancelled"
 )
 
@@ -194,9 +204,12 @@ type SuspendWaitParams struct {
 	// its next message through such a claim, so the claim has to outlast the
 	// wait whether or not anybody was connected when the run paused.
 	KeepDeliveriesUntil time.Time
-	// EmptyWait is the answered wait this part of the run went on from, if its
-	// checkpoint has no reader left once the new wait is stored; zero for none.
+	// EmptyWait is the answered wait this part of the run went on from, or zero for
+	// none. Nobody goes on from its checkpoint any more once the new wait is stored.
 	EmptyWait uint
+	// EmptyTo is what is left in the place of that checkpoint for who opens the link of
+	// the wait again, and nil where nobody can.
+	EmptyTo []byte
 	// StaticData is the workflow's static data as the run leaves it, nil when it
 	// changed nothing. It is stored with the wait: the wait can be answered at
 	// once, and the run then goes on elsewhere and reads it.
@@ -234,10 +247,14 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 		if err := tx.Where("tenant_id = ? AND id = ?", tenant.ID, params.ExecutionID).First(&model).Error; err != nil {
 			return mapNotFound(err, "execution")
 		}
+		held := model.LeaseOwner != "" && model.LeaseOwner == params.LeaseOwner
+		if held && execution.Status(model.Status) == execution.StatusCancelling {
+			return ErrRunCancelled
+		}
 		if execution.Status(model.Status) != execution.StatusRunning {
 			return fmt.Errorf("cannot suspend execution %q in status %q", params.ExecutionID, model.Status)
 		}
-		if model.LeaseOwner == "" || model.LeaseOwner != params.LeaseOwner {
+		if !held {
 			return fmt.Errorf("cannot suspend execution %q without its lease", params.ExecutionID)
 		}
 		now := time.Now().UTC()
@@ -270,10 +287,18 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 		if park.RowsAffected != 1 {
 			// On PostgreSQL another worker can take the run over between the read
 			// above and this write. The run is that worker's now, with the wait it
-			// goes on from.
+			// goes on from. Or it was cancelled in between.
+			var cancelled int64
+			if err := tx.Model(&executionModel{}).Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
+				tenant.ID, params.ExecutionID, params.LeaseOwner, string(execution.StatusCancelling)).Count(&cancelled).Error; err != nil {
+				return fmt.Errorf("read an execution that does not wait: %w", err)
+			}
+			if cancelled == 1 {
+				return ErrRunCancelled
+			}
 			return fmt.Errorf("cannot suspend execution %q without its lease", params.ExecutionID)
 		}
-		if err := emptyWait(tx, tenant.ID, params.ExecutionID, params.EmptyWait); err != nil {
+		if err := emptyWait(tx, tenant.ID, params.ExecutionID, params.EmptyWait, params.EmptyTo); err != nil {
 			return err
 		}
 		if err := keepDeliveries(tx, tenant.ID, params.ExecutionID, params.KeepDeliveriesUntil); err != nil {
@@ -300,25 +325,37 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 // checkpoint holds all of its run, so a loop that waits once a round would leave as
 // many copies of it as it has rounds. Until the next wait is stored the run goes on
 // from this one, so it belongs in that transaction, after the lease was found to hold.
-func emptyWait(tx *gorm.DB, tenantID, executionID string, waitID uint) error {
+// left is what stays in the checkpoint's place. The answer stays with it.
+func emptyWait(tx *gorm.DB, tenantID, executionID string, waitID uint, left []byte) error {
 	if waitID == 0 {
 		return nil
 	}
+	columns := map[string]any{"checkpoint": []byte{}, "resume_output": nil}
+	if len(left) > 0 {
+		columns = map[string]any{"checkpoint": left}
+	}
 	if err := tx.Model(&executionWaitModel{}).
 		Where("id = ? AND tenant_id = ? AND execution_id = ? AND consumed_at IS NOT NULL", waitID, tenantID, executionID).
-		UpdateColumns(map[string]any{"checkpoint": []byte{}, "resume_output": nil}).Error; err != nil {
+		UpdateColumns(columns).Error; err != nil {
 		return fmt.Errorf("empty the wait before: %w", err)
 	}
 	return nil
 }
 
 // readWaitAhead reads what emptyWait will read, before SQLite's one writer is held.
-// It only saves time, so nothing depends on it.
+// It only saves time, and a run has most of it in the cache from going on just before, so
+// it does not wait for the clean-ups that read.
 func (store *GORMExecutionStore) readWaitAhead(ctx context.Context, waitID uint) {
 	if waitID == 0 || store.db.Name() != "sqlite" {
 		return
 	}
-	_ = readAhead(store.db.WithContext(ctx).Model(&executionWaitModel{}).
+	select {
+	case readingAhead <- struct{}{}:
+		defer func() { <-readingAhead }()
+	default:
+		return
+	}
+	_ = readPages(store.db.WithContext(ctx).Model(&executionWaitModel{}).
 		Where("id = ? AND LENGTH(checkpoint) > ?", waitID, sqlitePage), "created_at")
 }
 
@@ -447,6 +484,9 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 			return ErrWaitExpired
 		}
 		if wait.ConsumedAt != nil {
+			if wait.Outcome == WaitOutcomeCancelled {
+				return ErrWaitCancelled
+			}
 			return ErrWaitConsumed
 		}
 		var model executionModel
