@@ -83,7 +83,7 @@ async function startShop(): Promise<{ shop: Shop; close: () => Promise<void> }> 
 				return;
 			}
 			if (!path.endsWith('/chat/completions')) {
-				json(path.endsWith('/orders') ? ORDERS : path.endsWith('/stock') ? { product: 'Toraja', size: '250 g', bags: 18 } : { ok: true });
+				json(path.endsWith('/new-mail') ? [] : path.endsWith('/orders') ? ORDERS : path.endsWith('/stock') ? { product: 'Toraja', size: '250 g', bags: 18 } : { ok: true });
 				return;
 			}
 			const body = JSON.parse(Buffer.concat(chunks).toString('utf-8') || '{}') as Json;
