@@ -2004,6 +2004,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	if len(payload) == 0 {
 		return ImportResult{}, fmt.Errorf("no workflow JSON was supplied")
 	}
+	payload, title := unwrapTemplate(payload)
 	var source Document
 	decoder := json.NewDecoder(strings.NewReader(string(payload)))
 	if err := decoder.Decode(&source); err != nil {
@@ -2014,6 +2015,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	}
 
 	name := strings.TrimSpace(source.Name)
+	if name == "" {
+		name = title
+	}
 	if name == "" {
 		name = "Imported workflow"
 	}
@@ -2702,6 +2706,16 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 			issues = append(issues, ImportIssue{
 				Severity: SeverityDropped, Field: "pinData", NodeName: name,
 				Reason: fmt.Sprintf("the workflow pins data for %q, which is not a node in this workflow; the pin was not carried", name),
+			})
+			continue
+		}
+		if value == nil {
+			// The dashboard and the command line take the pins out of a file that is
+			// larger than a request may be, and leave the names.
+			issues = append(issues, ImportIssue{
+				Severity: SeverityDropped, Field: "pinData", NodeName: name,
+				Reason: fmt.Sprintf("the data pinned to node %q made the file larger than an import takes, so it was left out; "+
+					"the node runs for real until you pin its output again", name),
 			})
 			continue
 		}

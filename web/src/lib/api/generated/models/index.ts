@@ -301,6 +301,7 @@ export * from './toolResourceMetadata';
 export * from './typeOptions';
 export * from './typeOptionsEditor';
 export * from './typeOptionsEditorLanguage';
+export * from './typeOptionsFieldNames';
 export * from './updateRowsInputBody';
 export * from './updateRowsInputBodyValues';
 export * from './updateRowsOutputBody';

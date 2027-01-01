@@ -195,7 +195,7 @@ func ValidateHTTPPages(parameters map[string]any) error {
 			return errors.New("pageParameters is required: name what changes from page to page")
 		}
 		for _, row := range rows {
-			if row["type"] == HTTPPageBody && boolValue(parameters["sendBody"]) {
+			if row["type"] == HTTPPageBody && switchedOn(parameters["sendBody"], false) {
 				if kind := textValue(parameters["bodyType"], "json"); kind == "raw" || kind == HTTPBodyBinary {
 					return noPageInBody(kind)
 				}

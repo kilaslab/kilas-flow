@@ -414,7 +414,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		// Duplicating multiplies everything downstream, which is why it is off
 		// by default and named on the parameter.
 		copies := 1
-		if resolved["duplicateItem"] == true {
+		if setSwitch(node, resolved["duplicateItem"], false) {
 			if count := numberValue(resolved["duplicateCount"]); count > 1 {
 				// More than an int holds would turn negative, and hold and give nothing.
 				copies = int(min(count, math.MaxInt32))
@@ -432,13 +432,20 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 	return workflow.NodeOutput{items}, nil
 }
 
+// setSwitch reads a switch of Edit Fields. A step saved before 0.2.0 goes on as if one
+// that holds a text were not there.
+func setSwitch(node workflow.IRNode, value any, unset bool) bool {
+	if typed, isSwitch := value.(bool); isSwitch || workflow.KeepsOldResults(node.Settings) {
+		return isSwitch && typed || !isSwitch && unset
+	}
+	return switchedOn(value, unset)
+}
+
 // setItem builds one output item.
 func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any, item workflow.Item, scope expression.Context) (workflow.Item, error) {
 	options, _ := resolved["options"].(map[string]any)
-	dotted := true
-	if declared, present := options["dotNotation"].(bool); present {
-		dotted = declared
-	}
+	option := func(key string, unset bool) bool { return setSwitch(node, options[key], unset) }
+	dotted := option("dotNotation", true)
 	nested := dotted && !workflow.KeepsOldResults(node.Settings)
 
 	built := workflow.Item{JSON: map[string]any{}, Paired: item.Paired}
@@ -481,7 +488,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		for key, value := range kept {
 			built.JSON[key] = place(value)
 		}
-		ignoreErrors, _ := options["ignoreConversionErrors"].(bool)
+		ignoreErrors := option("ignoreConversionErrors", false)
 		// In order, so two rows writing the same field settle the way the user
 		// arranged them rather than the way a map iterated.
 		for _, row := range rows {
@@ -513,13 +520,7 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 	// Attachments follow the item unless told otherwise. n8n has both an
 	// include and a strip flag and strip wins, which is what a user who set
 	// both meant.
-	includeBinary := true
-	if declared, present := options["includeBinary"].(bool); present {
-		includeBinary = declared
-	}
-	if strip, _ := options["stripBinary"].(bool); strip {
-		includeBinary = false
-	}
+	includeBinary := option("includeBinary", true) && !option("stripBinary", false)
 	if includeBinary && len(item.Binary) > 0 {
 		built.Binary = item.Binary
 	}

@@ -146,8 +146,10 @@ with an object:
 { "parameters": { "chatId": { "mode": "expression", "value": "{{ $json.from.id }}" } } }
 ```
 
-Without the mark, `{{ }}` is plain text. n8n marks an expression with a leading `=`
-instead, and import and export translate between the two:
+Without the mark, `{{ }}` is plain text: an If compares the braces and matches nothing.
+The editor points such a text out, and so do `workflow validate` and the answer of a save.
+n8n marks an expression with a leading `=` instead, and import and export translate
+between the two:
 
 ```json
 { "parameters": { "chatId": "={{ $json.from.id }}" } }

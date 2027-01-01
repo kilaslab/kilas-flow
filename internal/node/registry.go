@@ -78,15 +78,18 @@ type Definition struct {
 	// Answers is workflow.NodeDefinition.Answers.
 	Answers bool `json:"-"`
 
-	DisplayName    string                   `json:"displayName"`
-	Description    string                   `json:"description,omitempty"`
-	Category       string                   `json:"category"`
-	Inputs         []workflow.Port          `json:"inputs"`
-	Outputs        []workflow.Port          `json:"outputs"`
-	Parameters     []PropertyDefinition     `json:"parameters"`
-	SharedSettings []PropertyDefinition     `json:"sharedSettings"`
-	ExecutorID     string                   `json:"-"`
-	Validate       workflow.ConfigValidator `json:"-"`
+	DisplayName string          `json:"displayName"`
+	Description string          `json:"description,omitempty"`
+	Category    string          `json:"category"`
+	Inputs      []workflow.Port `json:"inputs"`
+	Outputs     []workflow.Port `json:"outputs"`
+	// PortsFromParameters says that PortsFor is set: Inputs and Outputs are
+	// those of a node with nothing configured. The registry writes it.
+	PortsFromParameters bool                     `json:"portsFromParameters,omitempty"`
+	Parameters          []PropertyDefinition     `json:"parameters"`
+	SharedSettings      []PropertyDefinition     `json:"sharedSettings"`
+	ExecutorID          string                   `json:"-"`
+	Validate            workflow.ConfigValidator `json:"-"`
 	// ValidateNew is workflow.NodeDefinition.ValidateNew.
 	ValidateNew workflow.ConfigValidator `json:"-"`
 
@@ -545,6 +548,7 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	}
 	// Set here, never read from the definition.
 	definition.Source = source
+	definition.PortsFromParameters = definition.PortsFor != nil
 	// The picker's search terms come from the catalogue's own table, whatever
 	// registered the definition; see catalogueAliases.
 	definition = withCatalogueAliases(definition)
@@ -1046,6 +1050,9 @@ func validateProperties(nodeType, group string, properties []PropertyDefinition)
 		if err := propertypkg.ValidateOperations(declared.Kind, declared.TypeOptions); err != nil {
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
+		if err := propertypkg.ValidateFieldNames(declared.Kind, declared.TypeOptions); err != nil {
+			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
+		}
 		if err := propertypkg.ValidateRepeatedNames(declared.Kind, declared.TypeOptions); err != nil {
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
@@ -1382,8 +1389,10 @@ type (
 	PropertyGroup      = propertypkg.PropertyGroup
 	TypeOptions        = propertypkg.TypeOptions
 	// Editor and EditorLanguage are a string field's code-editor request.
-	Editor              = propertypkg.Editor
-	EditorLanguage      = propertypkg.EditorLanguage
+	Editor         = propertypkg.Editor
+	EditorLanguage = propertypkg.EditorLanguage
+	// FieldNames is how many names of fields a string field holds.
+	FieldNames          = propertypkg.FieldNames
 	VisibilityCondition = propertypkg.VisibilityCondition
 	// Visibility is the full display rule — show and hide groups, several
 	// accepted values per key.
@@ -1431,6 +1440,12 @@ const (
 	EditorLanguageGo         = propertypkg.EditorLanguageGo
 	EditorLanguagePython     = propertypkg.EditorLanguagePython
 	EditorLanguageJSON       = propertypkg.EditorLanguageJSON
+)
+
+// What a string field that holds names of fields asks for.
+const (
+	FieldNamesOne  = propertypkg.FieldNamesOne
+	FieldNamesList = propertypkg.FieldNamesList
 )
 
 // KnownPropertyKinds is the closed set, in a stable order.

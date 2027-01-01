@@ -92,6 +92,7 @@ func htmlNode() node.Definition {
 			},
 			{
 				Key: "dataPropertyName", Label: "Input field", Kind: node.PropertyString, Default: "data", VisibleWhen: whenExtract,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 				Description: "The JSON field, or the binary field, that holds the HTML.",
 			},
 			{

@@ -366,6 +366,9 @@ Events can be missed, and one with more than 1 KB of data can come without it. I
 `dataOmitted: true`. Read the run itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
 
+For a run that waits, a stream opened after a restart of the server starts with
+`execution.waiting`, without an event id.
+
 ### The AI call log
 
 Every node that calls a model records its calls to models and tools. Read them in the **Logs**

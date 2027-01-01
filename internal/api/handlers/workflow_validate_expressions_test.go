@@ -358,3 +358,81 @@ func TestExpressionDiagnosticsSurviveAPanickingLabeller(t *testing.T) {
 		t.Errorf("expressionDiagnostics() = %#v, want one: %s", diagnostics, want)
 	}
 }
+
+// TestValidateWarnsOfExpressionsWrittenAsText: an agent that leaves out the expression
+// mark gets a filter that compares the braces, and nothing else tells.
+func TestValidateWarnsOfExpressionsWrittenAsText(t *testing.T) {
+	condition := func(left, right any) map[string]any {
+		return map[string]any{"combinator": "and", "conditions": []any{
+			map[string]any{"leftValue": left, "rightValue": right, "operator": map[string]any{"type": "string", "operation": "equals"}},
+		}}
+	}
+	tests := map[string]struct {
+		node       string
+		parameters map[string]any
+		// want is the pointer and a part of the reason of each warning.
+		want [][2]string
+	}{
+		"both sides of a condition": {
+			node: "kilasflow.if", parameters: map[string]any{"conditions": condition("{{ $json.tier }}", "{{ $json.a && '<b>' }}")},
+			want: [][2]string{
+				{"/nodes/2/parameters/conditions/conditions/0/leftValue", `node "Reader": parameter "Conditions → condition 1" holds {{ }} as plain text`},
+				{"/nodes/2/parameters/conditions/conditions/0/rightValue", `write {"mode":"expression","value":"…"}`},
+			},
+		},
+		"a filter": {
+			node: nodes.FilterNodeType, parameters: map[string]any{"conditions": condition("{{ $json.tier }}", "gold")},
+			want: [][2]string{{"/nodes/2/parameters/conditions/conditions/0/leftValue", "never evaluated"}},
+		},
+		"a rule of a Switch, in n8n's spelling": {
+			node: nodes.SwitchNodeType, parameters: map[string]any{"mode": "rules", "rules": map[string]any{"values": []any{
+				map[string]any{"conditions": condition("={{ $json.tier }}", "gold")},
+			}}},
+			want: [][2]string{{"/nodes/2/parameters/rules/values/0/conditions/conditions/0/leftValue", `"mode":"expression"`}},
+		},
+		"a value of Edit Fields": {
+			node: "kilasflow.set", parameters: setAssignments(map[string]any{"id": "a", "name": "who", "type": "string", "value": "Hi {{ $json.name }}"}),
+			want: [][2]string{{"/nodes/2/parameters/assignments/assignments/0/value", `"Fields to set → who"`}},
+		},
+		"with the mark": {node: "kilasflow.if", parameters: map[string]any{"conditions": condition(expressionMarker("{{ $json.tier }}"), "gold")}},
+		"the template of another service": {
+			node: "kilasflow.set", parameters: setAssignments(map[string]any{"id": "a", "name": "who", "type": "string", "value": "Hi {{name}} {{ $name }} $json.x"}),
+		},
+		"a program": {node: "kilasflow.jsCode", parameters: map[string]any{"mode": "runOnceForAllItems", "jsCode": "// {{ $json.x }}\nreturn items"}},
+		"a note":    {node: nodes.StickyNoteNodeType, parameters: map[string]any{"content": "{{ $json.x }}"}},
+		"what another template reads": {
+			node: "kilasflow.if", parameters: map[string]any{"conditions": condition("{{ $jsonPath }}", "{{ $nodeName | quote }}")},
+		},
+		"a node that evaluates it all the same": {
+			node: nodes.GmailNodeType, parameters: map[string]any{"operation": "send", "to": "a@example.com", "subject": "Hi {{ $json.name }}", "message": "x"},
+		},
+		"a parameter the node does not show": {
+			node: "kilasflow.httpRequest", parameters: map[string]any{"url": "https://example.com", "sendBody": false, "body": "{{ $json.x }}"},
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			answer, err := validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument(test.node, test.parameters))
+			if err != nil {
+				t.Fatalf("ValidateDocument() error = %v", err)
+			}
+			var found []ValidationWarning
+			for _, warning := range answer.Body.Warnings {
+				if strings.Contains(warning.Reason, "$json") {
+					t.Errorf("warning %q repeats the text, which may hold a key", warning.Reason)
+				}
+				if strings.Contains(warning.Reason, "plain text") {
+					found = append(found, warning)
+				}
+			}
+			if len(found) != len(test.want) {
+				t.Fatalf("warnings = %+v, want %d", found, len(test.want))
+			}
+			for index, want := range test.want {
+				if found[index].Field != want[0] || !strings.Contains(found[index].Reason, want[1]) || found[index].NodeID != "reader" {
+					t.Errorf("warning %d = %+v, want %s with %s", index, found[index], want[0], want[1])
+				}
+			}
+		})
+	}
+}

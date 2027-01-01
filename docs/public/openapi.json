@@ -2633,6 +2633,9 @@
               "null"
             ]
           },
+          "portsFromParameters": {
+            "type": "boolean"
+          },
           "sharedSettings": {
             "items": {
               "$ref": "#/components/schemas/PropertyDefinition"
@@ -8056,6 +8059,13 @@
             ],
             "type": "string"
           },
+          "fieldNames": {
+            "enum": [
+              "one",
+              "list"
+            ],
+            "type": "string"
+          },
           "jsonValue": {
             "type": "boolean"
           },
@@ -8627,7 +8637,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
+            "description": "What may still fail, or not do what was meant: a credential that is gone or not connected, a parameter or a choice the node doesn't have, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },
@@ -15528,7 +15538,7 @@
     },
     "/api/v1/tenants/{id}/usage": {
       "get": {
-        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers 404: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
         "operationId": "get-tenant-usage",
         "parameters": [
           {
@@ -16800,7 +16810,7 @@
     },
     "/api/v1/workflows/{id}/activate": {
       "post": {
-        "description": "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "description": "Compiles the latest revision before pinning it as active. Send If-Match to activate only the revision you looked at. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "activate-workflow",
         "parameters": [
           {
@@ -16820,6 +16830,15 @@
             "name": "X-KilasFlow-Skills-Used",
             "schema": {
               "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The latest version ID you looked at; when a newer one exists, nothing is activated and the answer is 409",
               "type": "string"
             }
           }

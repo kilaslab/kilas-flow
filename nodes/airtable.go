@@ -232,6 +232,7 @@ func airtableNode() node.Definition {
 					},
 					{
 						Key: "ignoreFields", Label: "Ignore fields from input", Kind: node.PropertyString,
+						TypeOptions:    &node.TypeOptions{FieldNames: node.FieldNamesList},
 						Description:    "Comma-separated fields of the incoming item not to send, when the columns are mapped automatically.",
 						DisplayOptions: airtableOperationIs(writes...),
 					},

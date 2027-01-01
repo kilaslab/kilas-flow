@@ -67,6 +67,8 @@ func TestATextWithNoValueInItIsTold(t *testing.T) {
 		"$json.channel":                                false,
 		"$json.phone || 'none'":                        false,
 		"'wa-' + ($json.phone || 'none')":              false,
+		"'A2:B' + ($json.last || '')":                  false,
+		"'wa-' + $json.blank":                          true,
 	} {
 		if got := expression.OnlyText(body, context); got != want {
 			t.Errorf("OnlyText(%s) = %v, want %v", body, got, want)

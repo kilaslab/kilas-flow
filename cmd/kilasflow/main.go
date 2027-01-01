@@ -2524,7 +2524,7 @@ func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORM
 		log.Warn("the encryption key was not checked against the stored credentials", "error", err)
 	}
 	if other {
-		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or delete each credential and make it again",
+		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or edit each credential and enter its secrets again",
 			"variable", cfg.Security.EncryptionKeyEnv, "security.legacy_seals", cfg.Security.LegacySeals)
 	}
 }

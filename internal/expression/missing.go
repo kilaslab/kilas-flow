@@ -72,6 +72,9 @@ func OnlyText(body string, ctx Context) bool {
 				parts = append(parts, typed.left, typed.right)
 				continue
 			}
+			if (typed.op == "||" || typed.op == "??") && writesText(typed.right) {
+				return false // What to use without the value is written there.
+			}
 		case templateNode:
 			parts = append(parts, typed.exprs...)
 			continue

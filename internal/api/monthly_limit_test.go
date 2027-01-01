@@ -157,6 +157,9 @@ func TestACustomersPlanLimitsItsRunsOfTheMonth(t *testing.T) {
 	if report := server.callJSON(t, http.MethodGet, "/api/v1/tenants/acme/usage", operator, nil, http.StatusOK); report["monthlyLimit"].(map[string]any)["used"] != 2.0 {
 		t.Errorf("the operator's report = %v", report["monthlyLimit"])
 	}
+	if missing := server.call(t, http.MethodGet, "/api/v1/tenants/amce/usage", operator, nil); missing.Code != http.StatusNotFound {
+		t.Errorf("the usage of a tenant that does not exist = %d %s, want 404", missing.Code, missing.Body)
+	}
 	// The editor is told of each trigger that starts nothing now.
 	listed := server.callArray(t, "/api/v1/workflows/"+flows["Several"]+"/triggers", key)
 	if len(listed) != 1 {

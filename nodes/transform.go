@@ -79,6 +79,7 @@ func aggregateNode() node.Definition {
 			},
 			{
 				Key: "fieldsToAggregate", Label: "Fields to aggregate", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names. Each becomes a list on the single output item.",
 				VisibleWhen: individually,
 			},
@@ -371,6 +372,7 @@ func splitOutNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "fieldToSplitOut", Label: "Fields to split out", Kind: node.PropertyString, Required: true,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "The list field to split, or several with commas between them, which are split side by side. Of an object, its values are split. Dot notation reaches into nested objects.",
 			},
 			{
@@ -384,6 +386,7 @@ func splitOutNode() node.Definition {
 			},
 			{
 				Key: "fieldsToInclude", Label: "Fields to include", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "selectedOtherFields"}},
 			},
 			{
@@ -706,6 +709,7 @@ func sortNode() node.Definition {
 			},
 			{
 				Key: "sortFieldsUI", Label: "Fields to sort by", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names, each optionally suffixed with `:desc`. A and a are the same: adam, Budi, citra. An item without a value comes last, or first in " +
 					"descending order, and null is 0 among numbers. The step stops when no item has the field.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "simple"}},
@@ -1068,7 +1072,7 @@ func summarizeNode() node.Definition {
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Field", Fields: []node.PropertyDefinition{
 					{Key: "aggregation", Label: "Aggregation", Kind: node.PropertyOptions, Default: "count", Options: summarizeAggregations},
-					{Key: "field", Label: "Field", Kind: node.PropertyString, Required: true, Description: "The field's name, such as total or order.total."},
+					{Key: "field", Label: "Field", Kind: node.PropertyString, Required: true, TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne}, Description: "The field's name, such as total or order.total."},
 					{
 						Key: "includeEmpty", Label: "Include empty values", Kind: node.PropertyBoolean, Default: false,
 						Description: "Also take the items whose field is empty, null or missing.",
@@ -1081,6 +1085,7 @@ func summarizeNode() node.Definition {
 			},
 			{
 				Key: "fieldsToSplitBy", Label: "Fields to split by", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names to group on. Empty summarises everything into one row.",
 			},
 			{
@@ -1527,11 +1532,13 @@ func removeDuplicatesNode() node.Definition {
 			},
 			{
 				Key: "fieldsToExclude", Label: "Fields to exclude", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names left out of the comparison.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "allFieldsExcept"}},
 			},
 			{
 				Key: "fieldsToCompare", Label: "Fields to compare", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesList},
 				Description: "Comma-separated field names. Items without the field count as the same one, so two customers with no phone become one.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "selectedFields"}},
 			},

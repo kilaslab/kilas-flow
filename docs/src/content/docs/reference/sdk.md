@@ -1447,6 +1447,7 @@ interface MountOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;
@@ -1533,6 +1534,7 @@ interface MountExecutionsOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   filters?: ExecutionListFilters;
   onEvent?: (event: EditorEvent) => void;
   onError?: (error: Error) => void;
@@ -1594,6 +1596,7 @@ interface MountDatastoreOptions {
   locale?: string;
   title?: string;
   className?: string;
+  allowPopups?: boolean;
   onEvent?: (event: DatastoreEvent) => void;
   onError?: (error: Error) => void;
   handshakeTimeoutMs?: number;
