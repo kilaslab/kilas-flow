@@ -1292,6 +1292,7 @@ func run(args []string) error {
 	// same database from several processes is safe rather than coordinated.
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	startRunCountPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
@@ -1843,6 +1844,44 @@ func startExecutionPruner(
 				}
 				if pruned > 0 {
 					log.Info("pruned execution history", "executions", pruned)
+				}
+			}
+		}
+	}()
+}
+
+// runCountSweepInterval is how often runs beyond execution.retention_runs are
+// looked for. Short, because this is the bound on what a flood of calls may
+// store, and the look reads little: one index, up to the count that is kept.
+const runCountSweepInterval = time.Minute
+
+// startRunCountPruner enforces the bound on how many runs each tenant keeps.
+// Several processes may sweep at once, as with startExecutionPruner.
+func startRunCountPruner(
+	ctx context.Context,
+	cfg config.Execution,
+	store *repository.GORMExecutionStore,
+	discard func(tenantID, executionID string) error,
+	log *slog.Logger,
+) {
+	if cfg.RetentionRuns <= 0 {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(runCountSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pruned, err := store.PruneBeyond(ctx, cfg.RetentionRuns, discard)
+				if err != nil && ctx.Err() == nil {
+					// Logged rather than fatal, as in startExecutionPruner.
+					log.Error("pruning runs beyond the number to keep", "error", err)
+				}
+				if pruned > 0 {
+					log.Info("pruned runs beyond the number to keep", "executions", pruned)
 				}
 			}
 		}

@@ -279,6 +279,11 @@ Runs and old workflow versions are kept forever until you set a limit:
   that.
   Set it if you have loops that wait for an approval, a form, a webhook or a chat answer in
   every round. They keep a copy of the run for each round until the run is deleted.
+- [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs), such
+  as `10000`, keeps that many runs in each workspace and deletes older ones once a minute. Set
+  it when strangers can call your webhooks: an age limit alone doesn't stop many calls in one day
+  from filling the disk. A run stores what came in and what each step gave, so a call with 1 MB
+  and one step behind it takes 4 to 5 MB.
 - [`history.retention`](/operate/configuration-reference/#historyretention) and
   [`history.max_versions`](/operate/configuration-reference/#historymax_versions) limit
   the versions of each workflow. The active one, the newest one and those a stored run

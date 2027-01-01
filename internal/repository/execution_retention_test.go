@@ -584,3 +584,68 @@ func TestDeleteFinishedRefusesAnExecutionThatHasNotFinished(t *testing.T) {
 		}
 	})
 }
+
+// PruneBeyond counts for each tenant alone, and never takes a run that is not
+// finished, however old.
+func TestOnlyTheNewestRunsOfEachTenantAreKept(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		busy := newRetentionFixtureFor(t, db, "drv-keep-busy", "wf_keep_busy")
+		quiet := newRetentionFixtureFor(t, db, "drv-keep-quiet", "wf_keep_quiet")
+		began := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+		// Every run begins a second after the one before it.
+		at := 0
+		begin := func(record execution.Record) execution.Record {
+			at++
+			if err := db.Table("executions").Where("id = ?", record.ID).
+				Update("started_at", began.Add(time.Duration(at)*time.Second)).Error; err != nil {
+				t.Fatal(err)
+			}
+			return record
+		}
+		one := func(fixture retentionFixture) execution.Record {
+			fixture.queue(t)
+			return begin(fixture.finish(t, "worker"))
+		}
+		quietRun := one(quiet)
+		running := busy.queue(t)
+		if _, _, ok, err := busy.executions.ClaimNext(ctx, "worker", time.Now().Add(time.Hour)); err != nil || !ok {
+			t.Fatalf("ClaimNext() = %v, %v", ok, err)
+		}
+		begin(running)
+		runs := make([]execution.Record, 0, 6)
+		for range 6 {
+			runs = append(runs, one(busy))
+		}
+
+		var discarded []string
+		discard := func(tenantID, executionID string) error {
+			discarded = append(discarded, tenantID+"/"+executionID)
+			return nil
+		}
+		prune := func(keep, want int) {
+			t.Helper()
+			if pruned, err := busy.executions.PruneBeyond(ctx, keep, discard); err != nil || pruned != want {
+				t.Fatalf("PruneBeyond(%d) = %d, %v, want %d", keep, pruned, err, want)
+			}
+		}
+		prune(0, 0)
+		prune(7, 0)
+		prune(2, 4)
+		for index, run := range runs {
+			if gone := busy.gone(t, run.ID); gone != (index < 4) {
+				t.Errorf("run %d of 6 gone = %v", index+1, gone)
+			}
+		}
+		if busy.gone(t, running.ID) || quiet.gone(t, quietRun.ID) {
+			t.Error("a run at work, or one of another tenant, was deleted")
+		}
+		if nodeRunCount(t, db, runs[0].ID) != 0 || nodeRunCount(t, db, runs[5].ID) != 1 {
+			t.Error("the steps did not go with their run")
+		}
+		if len(discarded) != 4 || discarded[0] != "drv-keep-busy/"+runs[0].ID {
+			t.Errorf("files discarded for %v", discarded)
+		}
+		prune(2, 0)
+	})
+}

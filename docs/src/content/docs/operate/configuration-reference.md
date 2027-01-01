@@ -708,6 +708,16 @@ installing a new build deleted the run history they were about to debug.
 Turning it on is how an installation stops growing without bound, which
 until this key existed it had no way to do at all.
 
+### execution.retention_runs
+
+`KILASFLOW_EXECUTION_RETENTION_RUNS` (integer). Default: `0`.
+
+How many runs each workspace keeps. Once a minute the
+oldest finished ones beyond that are deleted, with their node runs and
+their stored binary payloads. Set it beside retention, which goes by age
+alone, so that many calls in a short time can't fill the disk. The runs of
+one workspace never push out those of another, and a run that waits stays.
+
 ### execution.wait_sweep_interval
 
 `KILASFLOW_EXECUTION_WAIT_SWEEP_INTERVAL` (duration). Default: `10s`.

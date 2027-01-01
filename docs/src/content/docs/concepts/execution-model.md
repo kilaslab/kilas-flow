@@ -251,8 +251,10 @@ what a caller sent to a trigger as it arrived**, headers included. See
 
 **Runs are kept for good by default.** Set
 [`execution.retention`](/operate/configuration-reference/#executionretention) to delete them,
-with their files, once they have been finished that long. A run that waits is never deleted. An
-SQLite file does not shrink by itself: stop the server and run `VACUUM`.
+with their files, once they have been finished that long, or
+[`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs) to keep
+only the newest ones. A run that waits is never deleted. An SQLite file does not shrink by
+itself: stop the server and run `VACUUM`.
 
 Versions are kept for good too, unless you set `history.retention` or `history.max_versions`.
 The published version, the newest one and any version a stored run used always stay.

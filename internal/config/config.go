@@ -855,6 +855,13 @@ type Execution struct {
 	// until this key existed it had no way to do at all.
 	// Env: KILASFLOW_EXECUTION_RETENTION. Default: 0 (keep everything).
 	Retention time.Duration `koanf:"retention"`
+	// RetentionRuns is how many runs each workspace keeps. Once a minute the
+	// oldest finished ones beyond that are deleted, with their node runs and
+	// their stored binary payloads. Set it beside retention, which goes by age
+	// alone, so that many calls in a short time can't fill the disk. The runs of
+	// one workspace never push out those of another, and a run that waits stays.
+	// Env: KILASFLOW_EXECUTION_RETENTION_RUNS. Default: 0 (keep everything).
+	RetentionRuns int `koanf:"retention_runs"`
 	// WaitSweepInterval is how often the server looks for waits that are over and
 	// whose own timer is lost: a wait goes on at its exact time, unless the server that
 	// held the timer has gone. The server looks once when it starts, too.
@@ -2476,6 +2483,9 @@ func (c Config) Validate() error {
 	// execution ever recorded is older than the future.
 	if c.Execution.Retention < 0 {
 		return fmt.Errorf("execution.retention %s must not be negative", c.Execution.Retention)
+	}
+	if c.Execution.RetentionRuns < 0 {
+		return fmt.Errorf("execution.retention_runs %d must not be negative", c.Execution.RetentionRuns)
 	}
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)

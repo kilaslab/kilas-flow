@@ -75,6 +75,59 @@ func (store *GORMExecutionStore) PruneExpired(
 
 const expiredOrder = "finished_at ASC, id ASC"
 
+// PruneBeyond keeps the newest keep runs of each tenant and deletes the finished
+// ones before them, with everything they own, and reports how many went.
+//
+// It counts for each tenant alone, so that a flood of calls to one cannot push
+// the history of another out. A run that is queued, at work or waiting counts
+// but always stays. Runs that began in the same instant as the last one kept
+// stay too: that way the count reads only the index (tenant_id, started_at).
+func (store *GORMExecutionStore) PruneBeyond(
+	ctx context.Context,
+	keep int,
+	discard func(tenantID, executionID string) error,
+) (int, error) {
+	if keep <= 0 {
+		return 0, nil
+	}
+	total, tenant := 0, ""
+	for {
+		// One tenant after the other, each a step into the index, rather than a
+		// DISTINCT over every run there is.
+		var next []string
+		if err := store.db.WithContext(ctx).Model(&executionModel{}).Where("tenant_id > ?", tenant).
+			Order("tenant_id").Limit(1).Pluck("tenant_id", &next).Error; err != nil {
+			return total, fmt.Errorf("read the next tenant with runs: %w", err)
+		}
+		if len(next) == 0 {
+			return total, nil
+		}
+		tenant = next[0]
+		var oldest []time.Time
+		if err := store.db.WithContext(ctx).Model(&executionModel{}).Where("tenant_id = ?", tenant).
+			Order("started_at DESC").Offset(keep-1).Limit(1).Pluck("started_at", &oldest).Error; err != nil {
+			return total, fmt.Errorf("find the oldest run to keep: %w", err)
+		}
+		if len(oldest) == 0 {
+			continue
+		}
+		pruned, err := store.sweepExecutions(ctx, 0, olderThan(tenant, oldest[0]), "started_at ASC, id ASC", discard)
+		total += pruned
+		if err != nil {
+			return total, err
+		}
+	}
+}
+
+// olderThan narrows a query to the finished runs of a tenant that began before
+// oldest.
+func olderThan(tenantID string, oldest time.Time) func(*gorm.DB) *gorm.DB {
+	return func(query *gorm.DB) *gorm.DB {
+		return query.Where("tenant_id = ? AND started_at < ? AND finished_at IS NOT NULL AND status NOT IN ?",
+			tenantID, oldest, activeExecutionStatuses)
+	}
+}
+
 // expiredBefore narrows a query to the runs that finished before cutoff.
 func expiredBefore(cutoff time.Time) func(*gorm.DB) *gorm.DB {
 	return func(query *gorm.DB) *gorm.DB {
