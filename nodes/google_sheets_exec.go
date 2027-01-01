@@ -671,6 +671,10 @@ func readFilters(raw any) []sheetsFilter {
 // the first row found at all. AND walks the rows once.
 func matchFilters(candidates []map[string]any, filters []sheetsFilter, anyOf, firstOnly bool) []map[string]any {
 	matches := func(candidate map[string]any, filter sheetsFilter) bool {
+		if checked, isBool := candidate[filter.column].(bool); isBool {
+			// A checkbox reads TRUE in the sheet and true here.
+			return strings.EqualFold(filter.value, strconv.FormatBool(checked))
+		}
 		return sheetsCellText(candidate[filter.column]) == filter.value
 	}
 	var found []map[string]any
