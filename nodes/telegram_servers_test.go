@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -71,11 +72,11 @@ const pollTestLease = 600 * time.Millisecond
 // that a test can wait for.
 func serve(t *testing.T, database *pollDatabase, updates *telegramUpdates, token *atomic.Pointer[string]) *pollServer {
 	t.Helper()
-	policy, api := telegramAPI(t, updates.serve)
-	server := &pollServer{pollDatabase: database, trigger: telegramLifecycleContext(t, policy, api.URL, map[string]any{"delivery": "polling"})}
+	policy, address := updates.at(t)
+	server := &pollServer{pollDatabase: database, trigger: telegramLifecycleContext(t, policy, address, map[string]any{"delivery": "polling"})}
 	binding := &server.trigger.Binding
 	binding.TenantID, binding.WorkflowID, binding.WorkflowVersionID = "tenant-a", "wf_1", "v1"
-	resolver := rotatingCredential{telegramCredential{baseURL: api.URL}, token}
+	resolver := rotatingCredential{telegramCredential{baseURL: address}, token}
 	server.trigger.Credentials = resolver
 	server.pollers = nodes.NewTelegramPollers(t.Context(), policy, database).WithStore(server).PaceForTest(20*time.Millisecond, pollTestLease)
 	server.lifecycle = nodes.NewTelegramLifecycle(server.pollers)
@@ -267,4 +268,49 @@ func TestAPollerFollowsItsCredential(t *testing.T) {
 	if got, want := database.started(), []string{"v1:100", "v1:5"}; !slices.Equal(got, want) {
 		t.Errorf("runs = %v, want %v", got, want)
 	}
+}
+
+// A batch whose runs have started, and that Telegram was not told of, comes again when
+// another server takes over. A new token for the bot in the meantime, or an upgrade,
+// starts none of them twice.
+func TestAnUpdateRunsOnceUnderANewTokenAndAfterAnUpgrade(t *testing.T) {
+	t.Parallel()
+	t.Run("a new token", func(t *testing.T) {
+		t.Parallel()
+		updates, database := &telegramUpdates{}, newPollDatabase()
+		token := botToken("123:ABC")
+		first := serve(t, database, updates, token)
+		first.activate(t)
+		updates.arrive(1, 2)
+		waitUntil(t, "the batch was not confirmed", func() bool { return updates.left() == 0 })
+		first.pollers.Close()
+
+		renewed := "123:DEF"
+		token.Store(&renewed)
+		updates.arrive(1, 2, 3)
+		serve(t, database, updates, token)
+		waitUntil(t, "the second server did not confirm the batch", func() bool { return updates.left() == 0 })
+		wantRuns(t, database, 3)
+	})
+	t.Run("an upgrade", func(t *testing.T) {
+		t.Parallel()
+		updates, database := &telegramUpdates{}, newPollDatabase()
+		server := serve(t, database, updates, botToken("123:ABC"))
+		route := server.trigger.Binding.Route
+		former := fmt.Sprintf("telegram:%.8x:", sha256.Sum256([]byte("123:ABC")))
+		// The first has its run, and the server went down before the second had.
+		database.claims[route+former+"1"] = "exec_before"
+		database.claims[route+former+"2"] = repository.PendingDelivery("exec_pending")
+		server.activate(t)
+		updates.arrive(1, 2, 3)
+		waitUntil(t, "the batch was not confirmed", func() bool { return updates.left() == 0 })
+		if got, want := database.started(), []string{"v1:2", "v1:3"}; !slices.Equal(got, want) {
+			t.Errorf("runs = %v, want %v", got, want)
+		}
+		database.mu.Lock()
+		defer database.mu.Unlock()
+		if got := database.claims[route+former+"2"]; got != "exec_pending" {
+			t.Errorf("the second update's claim names %q, want the run it was taken for", got)
+		}
+	})
 }

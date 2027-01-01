@@ -786,6 +786,17 @@ type telegramUpdates struct {
 	conflicts int
 	// tokens holds the bot tokens that were last used, oldest first.
 	tokens []string
+	api    *httptest.Server
+}
+
+// at is the one address of this Telegram, whichever server asks it.
+func (updates *telegramUpdates) at(t *testing.T) (safehttp.Policy, string) {
+	t.Helper()
+	policy, server := telegramAPI(t, updates.serve)
+	if updates.api == nil {
+		updates.api = server
+	}
+	return policy, updates.api.URL
 }
 
 func (updates *telegramUpdates) serve(w http.ResponseWriter, r *http.Request) {
@@ -916,6 +927,13 @@ func (database *pollDatabase) ClaimDelivery(_ context.Context, _, route, deliver
 	return owner, true, nil
 }
 
+func (database *pollDatabase) DeliveryClaimed(_ context.Context, _, route, deliveryID string) (bool, error) {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	_, taken := database.claims[route+deliveryID]
+	return taken, nil
+}
+
 func (database *pollDatabase) QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
 	if database.before != nil {
 		if err := database.before(string(payload)); err != nil {
@@ -957,8 +975,8 @@ func (database *pollDatabase) started() []string {
 // pollTogether starts one server's poller on the database, until stop.
 func pollTogether(t *testing.T, database *pollDatabase, updates *telegramUpdates) (stop func()) {
 	t.Helper()
-	policy, server := telegramAPI(t, updates.serve)
-	lifecycleContext := telegramLifecycleContext(t, policy, server.URL, map[string]any{"delivery": "polling"})
+	policy, address := updates.at(t)
+	lifecycleContext := telegramLifecycleContext(t, policy, address, map[string]any{"delivery": "polling"})
 	lifecycleContext.Binding.TenantID, lifecycleContext.Binding.WorkflowID = "tenant-a", "wf_1"
 	lifecycleContext.Binding.WorkflowVersionID = "v1"
 	if database.claims == nil {

@@ -160,9 +160,23 @@ type telegramBot struct {
 // an offset of one means the same to the other. A bot keeps its number, which is
 // the part of the token before the colon, when it is given a new token.
 func (bot telegramBot) numbersLike(other telegramBot) bool {
+	return bot.number() == other.number() && bot.baseURL == other.baseURL
+}
+
+func (bot telegramBot) number() string {
 	number, _, _ := strings.Cut(bot.token, ":")
-	before, _, _ := strings.Cut(other.token, ":")
-	return number == before && bot.baseURL == other.baseURL
+	return number
+}
+
+// delivery names an update for its claim. Two bots number their updates alike, and a
+// trigger can change its bot, while a new token for the same bot changes nothing.
+func (bot telegramBot) delivery(update int) string {
+	return fmt.Sprintf("telegram:%.8x:%d", sha256.Sum256([]byte(bot.number()+" "+bot.baseURL)), update)
+}
+
+// formerDelivery is the name that an update had before, with the whole token in it.
+func (bot telegramBot) formerDelivery(update int) string {
+	return fmt.Sprintf("telegram:%.8x:%d", sha256.Sum256([]byte(bot.token)), update)
 }
 
 // telegramCredentialFor resolves the trigger's Telegram credential.
@@ -328,6 +342,7 @@ type TelegramPollStore interface {
 	WebhookRoutes(ctx context.Context, tenant repository.TenantScope, workflowID string) ([]repository.WebhookBinding, error)
 	WebhookRoutesOfType(ctx context.Context, nodeType string) ([]repository.WebhookBinding, error)
 	ClaimDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (string, bool, error)
+	DeliveryClaimed(ctx context.Context, tenantID, route, deliveryID string) (bool, error)
 	LeaseTriggers(ctx context.Context, owner string, triggers []repository.WebhookBinding, lease time.Duration) (held map[string]bool, err error)
 	ReleaseTriggers(ctx context.Context, owner string, routes []string) error
 }
@@ -751,9 +766,15 @@ func (pollers *TelegramPollers) queue(ctx context.Context, binding repository.We
 		_, err := pollers.runner.QueueWebhook(ctx, binding, payload)
 		return err
 	}
-	// Two bots number their updates alike, and a trigger can change its bot.
-	delivery := fmt.Sprintf("telegram:%.8x:%d", sha256.Sum256([]byte(bot.token)), id)
-	var err error
+	delivery := bot.delivery(id)
+	former, err := pollers.store.DeliveryClaimed(ctx, binding.TenantID, binding.Route, bot.formerDelivery(id))
+	if err != nil {
+		return err
+	}
+	if former {
+		// Claimed before the upgrade: it has its run, or gets it under that claim.
+		delivery = bot.formerDelivery(id)
+	}
 	for range 3 {
 		minted, mintErr := workflow.NewID("exec")
 		if mintErr != nil {
