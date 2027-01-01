@@ -8,7 +8,7 @@
  */
 
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -26,7 +26,7 @@ const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * sign-in on a server left to its defaults, so this one asks for none unless
  * `env` says otherwise.
  */
-export async function withServerURL(fn, env = {}) {
+export async function withServerURL(fn, env = {}, { binary: built } = {}) {
 	const workspace = await mkdtemp(join(tmpdir(), 'kilasflow-openapi-'));
 	const port = await freePort();
 	const baseURL = `http://127.0.0.1:${port}`;
@@ -34,7 +34,15 @@ export async function withServerURL(fn, env = {}) {
 
 	try {
 		const binary = join(workspace, 'kilasflow');
-		await run('go', ['build', '-o', binary, './cmd/kilasflow'], repoDir);
+		if (built) {
+			// A binary built already, such as the one `make dev` rebuilds on
+			// every save. It is copied first, so a rebuild that replaces it
+			// meanwhile cannot pull it out from under the server.
+			await copyFile(built, binary);
+			await chmod(binary, 0o755);
+		} else {
+			await run('go', ['build', '-o', binary, './cmd/kilasflow'], repoDir);
+		}
 
 		server = spawn(binary, ['-config', ''], {
 			cwd: repoDir,
@@ -65,7 +73,7 @@ export async function withServerURL(fn, env = {}) {
  * Builds and runs the server, writes its OpenAPI document to `specPath`, and
  * shuts the server down again.
  */
-export async function dumpOpenAPISpec(specPath) {
+export async function dumpOpenAPISpec(specPath, options = {}) {
 	return withServerURL(async (baseURL) => {
 		const response = await fetch(`${baseURL}/api/openapi.json`);
 		if (!response.ok) {
@@ -80,7 +88,7 @@ export async function dumpOpenAPISpec(specPath) {
 		await mkdir(dirname(specPath), { recursive: true });
 		await writeFile(specPath, `${JSON.stringify(document, null, 2)}\n`);
 		return document;
-	}, { KILASFLOW_AUTH_ENABLED: 'true' });
+	}, { KILASFLOW_AUTH_ENABLED: 'true' }, options);
 }
 
 async function freePort() {

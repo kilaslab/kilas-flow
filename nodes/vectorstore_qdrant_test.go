@@ -879,3 +879,34 @@ func TestQdrantPointIDsNeverMergeDistinctDocuments(t *testing.T) {
 		}
 	}
 }
+
+// A re-run replaces the points it wrote. The id a data loader keeps in the
+// metadata names them, each later chunk numbered, and a number is an id too.
+// Not a case of the test above, which inserts once.
+func TestQdrantRerunReplacesTheDocumentsItWrote(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeQdrant(t)
+	policy := qdrantPolicy(t, fake.server.URL)
+	documents := []workflow.Item{
+		{JSON: map[string]any{"pageContent": "one", "metadata": map[string]any{"id": "file-1"}}},
+		{JSON: map[string]any{"pageContent": "two", "metadata": map[string]any{"id": "file-1"}}},
+		{JSON: map[string]any{"pageContent": "numbered", "id": 7.0}},
+	}
+	for range 2 {
+		if _, err := qdrantExecutor(policy).Execute(context.Background(), qdrantNode(map[string]any{"mode": "insert"}),
+			workflow.NodeInput{"embedding": {qdrantEmbeddingsItem(fake.server.URL + "/v1")}, "document": documents},
+			qdrantRequest(newQdrantCredentials(fake.server.URL))); err != nil {
+			t.Fatalf("Execute(insert) = %v", err)
+		}
+	}
+	points := fake.points["handbook"]
+	for index := range documents {
+		if points[index]["id"] != points[index+len(documents)]["id"] {
+			t.Errorf("point %d id = %v, then %v on the re-run", index, points[index]["id"], points[index+len(documents)]["id"])
+		}
+	}
+	if points[0]["id"] == points[1]["id"] {
+		t.Error("two chunks of one document share a point")
+	}
+}

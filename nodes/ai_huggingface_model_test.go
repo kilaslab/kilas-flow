@@ -283,6 +283,9 @@ func TestTheHuggingFaceModelValidates(t *testing.T) {
 		{map[string]any{"model": "m"}, nil, "huggingFaceApi credential"},
 		{map[string]any{"model": "m", "options": map[string]any{"endpointUrl": "ftp://example.com"}}, withCredential, "not an http or https URL"},
 		{map[string]any{"model": "m", "options": map[string]any{"endpointUrl": "https://user:pw@example.com"}}, withCredential, "user name or password"},
+		{map[string]any{"model": "m", "options": map[string]any{"maxTokens": float64(0)}}, withCredential, "maxTokens must be"},
+		{map[string]any{"model": "m", "options": map[string]any{"maxRetries": float64(11)}}, withCredential, "maxRetries must be a whole number from 0 to 10"},
+		{map[string]any{"model": "m", "options": map[string]any{"timeout": float64(-1)}}, withCredential, "timeout must be"},
 	} {
 		err := definition.Validate(workflow.Node{Parameters: test.parameters, Credentials: test.credentials})
 		if err == nil || !strings.Contains(err.Error(), test.want) {

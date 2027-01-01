@@ -28,6 +28,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/inbound"
@@ -122,6 +123,16 @@ type Deps struct {
 	// Endpoints serves tenant API endpoints under /endpoints. A nil handler
 	// answers "not implemented" there, like Webhook.
 	Endpoints http.Handler
+	// EndpointAddress is the API host (endpoints.public_url). Every request
+	// sent to it goes to Endpoints whatever its path, and the addresses the
+	// API gives name it. The zero value names no host.
+	EndpointAddress endpointaddr.Address
+	// HomeTenant is the server's own workspace. HostExempt is it too, or empty
+	// when it has to prove an API host like every other one.
+	HomeTenant string
+	HostExempt string
+	// HostDNS looks those records up. Nil is the machine's resolver.
+	HostDNS endpointaddr.Resolver
 	// EmbedIssuer mints and verifies iframe sessions. A nil issuer disables
 	// embedding rather than defaulting it open.
 	EmbedIssuer *embed.Issuer
@@ -298,6 +309,13 @@ func NewServer(deps Deps) *Server {
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Recover(deps.Logger))
 	router.Use(middleware.Logger(deps.Logger))
+	// The API host answers the API and nothing else: no dashboard, no /api and
+	// no sign-in. It is handed over before every gate below, which guard the
+	// instance's own surfaces; the endpoint pipeline authenticates its callers
+	// itself.
+	if deps.Endpoints != nil {
+		router.Use(apiHost(deps.EndpointAddress, deps.Endpoints))
+	}
 	// Ahead of the authentication gate, and that order is the point: a
 	// preflight carries no credential by definition — it is the browser asking
 	// whether it may send one — so a gate that answered it would refuse the

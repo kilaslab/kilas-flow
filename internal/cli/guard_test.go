@@ -406,6 +406,18 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "delete-endpoint-key", args: []string{"ek_1"},
 			method: http.MethodDelete, path: apiPrefix + "/endpoint-keys/ek_1",
 		},
+		"endpoint host set": {
+			operation: "set-endpoint-host", args: []string{"api.acme.com"},
+			method: http.MethodPut, path: apiPrefix + "/endpoints/host",
+		},
+		"tenant hosts remove": {
+			operation: "remove-endpoint-host", args: []string{"api.acme.com"},
+			method: http.MethodDelete, path: apiPrefix + "/endpoint-hosts/api.acme.com",
+		},
+		"endpoint host clear": {
+			operation: "delete-endpoint-host",
+			method:    http.MethodDelete, path: apiPrefix + "/endpoints/host",
+		},
 		"embed create-session": {
 			operation: "create-embed-session", args: []string{"--file", document},
 			method: http.MethodPost, path: apiPrefix + "/embed-sessions",

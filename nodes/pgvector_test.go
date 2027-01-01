@@ -93,6 +93,11 @@ func TestVectorStoreValidateChecksStaticConfiguration(t *testing.T) {
 		"missing collection": {"operation": "search"},
 		"unknown distance":   {"operation": "insert", "collection": "docs", "distance": "manhattan"},
 		"unknown index type": {"operation": "insert", "collection": "docs", "indexType": "flat"},
+		"topK zero":          {"operation": "search", "collection": "docs", "topK": float64(0)},
+		"topK negative":      {"mode": "getMany", "collection": "docs", "topK": float64(-1)},
+		"topK fraction":      {"mode": "getMany", "collection": "docs", "topK": 1.5},
+		"topK text":          {"mode": "retrieve-as-tool", "collection": "docs", "topK": "abc"},
+		"topK too large":     {"mode": "retrieve-as-tool", "collection": "docs", "topK": 1e9},
 	}
 	for name, parameters := range cases {
 		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
@@ -106,6 +111,10 @@ func TestVectorStoreValidateChecksStaticConfiguration(t *testing.T) {
 		{"operation": "insert", "collection": "docs", "distance": "cosine", "indexType": "hnsw"},
 		{"operation": "search", "collection": "docs", "distance": "l2", "indexType": "ivfflat"},
 		{"operation": "delete", "collection": "docs", "distance": "ip"},
+		{"operation": "search", "collection": "docs", "topK": float64(100)},
+		{"operation": "search", "collection": "docs", "topK": map[string]any{"mode": "expression", "value": "{{ $json.k }}"}},
+		// An insert does not read Top K, so a value left behind does not block it.
+		{"operation": "insert", "collection": "docs", "topK": float64(0)},
 	}
 	for index, parameters := range valid {
 		if err := definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
