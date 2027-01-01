@@ -26,6 +26,7 @@
 		fieldProblems,
 		isGoogleOAuthType,
 		isMicrosoftOAuthType,
+		readFromPaste,
 		redirectReach,
 		serverWrittenField,
 		shownFields,
@@ -172,9 +173,10 @@
 	}
 
 	function setField(field: Field, value: string) {
-		fields = { ...fields, [field.key]: value };
+		const read = readFromPaste(typeID, field.key, value);
+		fields = { ...fields, [field.key]: value, ...read };
 		if (field.secret) markTouched(field.key);
-		errors.clear(fieldPath(field.key));
+		for (const key of [field.key, ...Object.keys(read)]) errors.clear(fieldPath(key));
 		testResult = null;
 	}
 	// What leaving the allowed hosts empty means for the chosen type: a

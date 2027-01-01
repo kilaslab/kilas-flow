@@ -11,6 +11,7 @@ import {
 	isMicrosoftOAuthType,
 	jsonProblem,
 	OAUTH2_TYPE,
+	readFromPaste,
 	REDDIT_OAUTH_TYPE,
 	redirectReach,
 	selectOptions,
@@ -50,6 +51,22 @@ describe('the choices of an options field', () => {
 	const sslMode = { options: [{ label: 'verify-full', value: 'verify-full' }, { label: 'disable', value: 'disable' }] };
 
 	it('offers the declared options for a value among them, or none', () => {
+describe('what a pasted key file fills in', () => {
+	const file = JSON.stringify({ type: 'service_account', private_key: 'x', client_email: 'sheets@example.iam.gserviceaccount.com' });
+
+	it("reads the account's address from Google's JSON key file", () => {
+		expect(readFromPaste('googleApi', 'privateKey', `\n${file}\n`)).toEqual({ email: 'sheets@example.iam.gserviceaccount.com' });
+	});
+
+	it('fills in nothing from a key alone, half a file, another field or another type', () => {
+		expect(readFromPaste('googleApi', 'privateKey', '-----BEGIN PRIVATE KEY-----')).toEqual({});
+		expect(readFromPaste('googleApi', 'privateKey', file.slice(0, 40))).toEqual({});
+		expect(readFromPaste('googleApi', 'privateKey', '{"client_email":""}')).toEqual({});
+		expect(readFromPaste('googleApi', 'region', file)).toEqual({});
+		expect(readFromPaste('jwtAuth', 'privateKey', file)).toEqual({});
+	});
+});
+
 		expect(selectOptions(sslMode, 'disable').unlisted).toBeNull();
 		expect(selectOptions(sslMode, '').unlisted).toBeNull();
 	});

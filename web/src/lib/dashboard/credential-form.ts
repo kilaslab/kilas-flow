@@ -53,6 +53,22 @@ export function booleanValue(value: string | undefined): boolean {
 }
 
 /** Why a JSON field's text does not parse, or null when it does or is empty. */
+/**
+ * What a pasted value says about the form's other fields. Google's JSON key
+ * file names its account, so pasting the file fills in the account's address,
+ * over the address of another account too: the two are refused together.
+ */
+export function readFromPaste(typeID: string, key: string, value: string): Record<string, string> {
+	if (typeID !== 'googleApi' || key !== 'privateKey' || !value.trimStart().startsWith('{')) return {};
+	try {
+		const email = (JSON.parse(value) as { client_email?: unknown }).client_email;
+		return typeof email === 'string' && email.trim() !== '' ? { email: email.trim() } : {};
+	} catch {
+		// Not the whole file yet, or not one: the server says what is wrong with it.
+		return {};
+	}
+}
+
 export function jsonProblem(text: string): string | null {
 	if (text.trim() === '') return null;
 	try {
