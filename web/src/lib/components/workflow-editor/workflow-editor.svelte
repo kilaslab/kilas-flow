@@ -148,6 +148,7 @@
 	import { attachCredentialToNodes, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 	import { credentialTypesFor, onlyFittingCredential } from '#lib/workflow-editor/credentials.js';
 	import { message as apiMessage } from '#lib/api/http.js';
+	import { expectedInput } from '#lib/workflow-editor/expected-input.js';
 	import { evaluationRunNumber, declaredFieldPaths, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
@@ -3020,20 +3021,36 @@
 		Math.min(lastRunPick ?? Math.max(0, selectedLastRuns.indexOf(preferredNodeRun(selectedLastRuns) ?? selectedLastRuns.at(-1)!)), selectedLastRuns.length - 1)
 	);
 	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
+	// What the selected node would receive, before it ran itself: what the steps
+	// before it put out.
+	const selectedExpectedInput = $derived(
+		selectedNodeID && !selectedLastRun ? expectedInput(displayed, definitions, selectedNodeID, (id) => preferredNodeRun(lastRunGroups.get(id) ?? [])?.output) : null
+	);
 	// What the selected node's expressions complete and preview against: the
-	// items its last run received (or, before it ran, what its parents put
-	// out), and the server's evaluation of a template for one of them.
+	// items its last run received (or, before it ran, those it would), and the
+	// server's evaluation of a template for one of them.
 	const selectedFieldPaths = $derived.by(() => {
 		if (!selectedNodeID) return [];
-		const sources = (displayed.connections ?? [])
+		const recorded = previewFieldPaths(selectedLastRun ? selectedLastRun.input : selectedExpectedInput?.value);
+		if (recorded.length > 0) return recorded;
+		return (displayed.connections ?? [])
 			.filter((connection) => connection.kind === 'main' && connection.target.nodeId === selectedNodeID)
-			.map((connection) => connection.source.nodeId);
-		const recorded = previewFieldPaths(selectedLastRun?.input, sources.map((id) => preferredNodeRun(lastRunGroups.get(id) ?? [])?.output));
-		return recorded.length > 0 ? recorded : sources.flatMap((id) => declaredFieldPaths((displayed.nodes ?? []).find((node) => node.id === id)));
+			.flatMap(({ source }) => declaredFieldPaths((displayed.nodes ?? []).find((node) => node.id === source.nodeId)));
 	});
 	const selectedExpressionPreview = $derived.by((): ExpressionPreviewSource | undefined => {
 		if (!selectedNodeID) return undefined;
-		if (!lastRun || !selectedLastRun || selectedLastRun.status === 'skipped') return 'not-run';
+		if (!lastRun) return 'not-run';
+		if (!selectedLastRun) {
+			// Not run yet: evaluated where its input would come from.
+			const behind = selectedExpectedInput?.behind;
+			const items = previewItemCount(selectedExpectedInput?.value);
+			if (!behind || items === 0) return 'not-run';
+			const group = lastRunGroups.get(behind.nodeID) ?? [];
+			const source = preferredNodeRun(group);
+			const run = source ? evaluationRunNumber(group, source) : undefined;
+			return run === undefined ? 'not-run' : { items, evaluate: runEvaluator(lastRun.id, behind.nodeID, run, behind.output) };
+		}
+		if (selectedLastRun.status === 'skipped') return 'not-run';
 		const items = previewItemCount(selectedLastRun.input);
 		// A trigger receives nothing: there is no item for $json to be.
 		if (items === 0) return undefined;
@@ -3232,7 +3249,7 @@
 							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} /></div>
 						</details>
 					{:else}
-						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} />
+						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} trigger={isTriggerNode(selectedNode, definitions)} />
 					{/if}
 				</div>
 			{/if}
@@ -3803,6 +3820,7 @@
 				name={selectedNode.name}
 				nodeKey={selectedNode.id}
 				run={selectedLastRun}
+				expected={selectedExpectedInput}
 				executionId={lastRun?.id ?? null}
 				trigger={isTriggerNode(selectedNode, definitions)}
 				canRunStep={canRunStep}
