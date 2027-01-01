@@ -21,11 +21,11 @@ func checkOnTheWayIn(validate, validateNew workflow.ConfigValidator, n workflow.
 	return nil
 }
 
-// A version that was active before these numbers were checked ran with the
-// node's default, or with the number itself. An upgrade must not stop it on
+// A version that was active before these settings were checked ran with the
+// node's default, or with the setting as it was. An upgrade must not stop it on
 // its next webhook: only a version on its way in is held to the check. In a
 // test of its own because every other one looks at a single node's validators.
-func TestAnActiveVersionKeepsANumberThatIsRefusedNow(t *testing.T) {
+func TestAnActiveVersionKeepsASettingThatIsRefusedNow(t *testing.T) {
 	t.Parallel()
 	registry := aiRegistry(t)
 	model := map[string]any{"model": "llama3"}
@@ -38,6 +38,7 @@ func TestAnActiveVersionKeepsANumberThatIsRefusedNow(t *testing.T) {
 		"agent":          {nodes.AgentNodeType, map[string]any{"prompt": "Go", "maxIterations": float64(150)}, nil, "maxIterations"},
 		"model, tokens":  {nodes.ChatModelNodeType, map[string]any{"maxTokens": float64(0)}, nil, "maxTokens"},
 		"model, timeout": {nodes.ChatModelNodeType, map[string]any{"options": map[string]any{"timeout": float64(-1)}}, nil, "timeout"},
+		"parser":         {nodes.OutputParserNodeType, map[string]any{"jsonSchema": `{"type":"object","properties":{"to":{"$ref":"#/$defs/a"}},"$defs":{"a":{"type":"string"}}}`}, nil, "$ref"},
 		"splitter":       {nodes.TextSplitterNodeType, map[string]any{"chunkSize": 1500.5}, nil, "chunkSize"},
 		"vector table":   {nodes.VectorStorePGVectorNodeType, map[string]any{"mode": "getMany", "topK": float64(200)}, map[string]string{"postgres": "c"}, "topK"},
 		"HTTP Request":   {"kilasflow.httpRequest", map[string]any{"method": "GET", "url": "https://example.test", "requestTimeoutSeconds": float64(-1)}, nil, "requestTimeoutSeconds"},

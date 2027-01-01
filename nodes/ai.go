@@ -3835,6 +3835,10 @@ func outputParserNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     OutputParserExecutorID,
 		Validate:       validateOutputParserConfiguration,
+		ValidateNew: func(n workflow.Node) error {
+			_, _, err := ai.ParseOutputSchema(n.Parameters)
+			return err
+		},
 	}
 }
 
@@ -3848,7 +3852,7 @@ func validateOutputParserConfiguration(n workflow.Node) error {
 // schema as a broken graph, so a node saved with it failed every run with
 // "the output parser carries no schema".
 func parseOutputParserSchema(parameters map[string]any) (map[string]any, int, error) {
-	schema, maxRetries, err := ai.ParseOutputSchema(parameters)
+	schema, maxRetries, err := ai.ParseSavedOutputSchema(parameters)
 	if err != nil {
 		return nil, 0, err
 	}
