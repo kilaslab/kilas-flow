@@ -409,10 +409,7 @@ func (model *Anthropic) requestBody(request ModelRequest, stream bool) (anthropi
 	}
 
 	for _, tool := range request.Tools {
-		schema := tool.Parameters
-		if schema == nil {
-			schema = map[string]any{"type": "object", "properties": map[string]any{}}
-		}
+		schema := toolParameters(tool)
 		payload.Tools = append(payload.Tools, anthropicTool{
 			Name: tool.Name, Description: tool.Description, InputSchema: schema,
 		})
