@@ -14,8 +14,8 @@ An item can carry files beside its JSON. Each file sits in a named field, which 
 A node that needs the file asks for that name in a parameter such as *Input binary
 field* or *Binary property*.
 
-- **Some nodes drop the file.** HTTP Request, Send Email and Data table do. Set, IF and
-  Extract From File keep it. To get it back, add a **Merge** set to **Combine by
+- **Some nodes drop the file.** Send Email and Data table do, and HTTP Request unless it
+  downloads another one. Set, IF and Extract From File keep it. To get it back, add a **Merge** set to **Combine by
   position**, with the node that has the file on input 1 and the other on input 2.
 - **An expression reads what a file is called**: `{{ $binary.data.fileName }}`, and in the
   same way `fileExtension`, `mimeType` and `fileSize`, in bytes. Its contents take a node

@@ -475,6 +475,8 @@ Not in the report:
   [`outbound.timeout`](/operate/configuration-reference/#outboundtimeout) and
   [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes).
 - An object inside the JSON for the query fails the item. Lists work.
+- As an agent's tool, it sends `null` for a body field whose expression finds nothing. In n8n,
+  and as a step here, the field is left out.
 
 ### PostgreSQL and MySQL
 

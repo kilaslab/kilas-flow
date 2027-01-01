@@ -429,8 +429,8 @@ func TestImportNamesWhatComesOutInAnotherShape(t *testing.T) {
 		"http text in a named field": {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"text","outputPropertyName":"raw"}}}}`, "options.response.outputPropertyName"},
 		"http text":                  {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"text"}}}}`, ""},
 		"http text, full response":   {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"text","outputPropertyName":"raw","fullResponse":true}}}}`, ""},
-		"http file":                  {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"file"}}}}`, "options.response.responseFormat"},
-		"http file, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"file","options":{}}`, "responseFormat"},
+		"http file":                  {"n8n-nodes-base.httpRequest", 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"file"}}}}`, ""},
+		"http file, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"file","options":{}}`, ""},
 		"http text, version 1":       {"n8n-nodes-base.httpRequest", 1, `{"url":"http://h","responseFormat":"string","dataPropertyName":"q","options":{}}`, "dataPropertyName"},
 		"time between":               {"n8n-nodes-base.dateTime", 2, `{"operation":"getTimeBetweenDates","startDate":"2026-01-01","endDate":"2026-01-02","options":{}}`, "units"},
 	} {
