@@ -347,7 +347,7 @@ func httpRequestNode() node.Definition {
 				Key: "requestTimeoutSeconds", Label: "Request timeout (seconds)", Kind: node.PropertyNumber, Default: 30,
 			},
 		},
-		SharedSettings: searchSettings(),
+		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
 	}

@@ -4341,7 +4341,7 @@ func applyErrorHandling(exported *Node, settings map[string]any) {
 		}
 	}
 	// The setting nearest to a step from before 0.2.0 that goes on with nothing.
-	if flag, _ := settings["alwaysOutputData"].(bool); flag || workflow.PutsOutEmptyItem(settings) {
+	if flag, _ := settings["alwaysOutputData"].(bool); flag || workflow.KeepsOldResults(settings) {
 		exported.AlwaysOutputData = true
 	}
 	if flag, _ := settings["executeOnce"].(bool); flag {

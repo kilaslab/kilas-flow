@@ -500,21 +500,21 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 	return numberValue(parameters[legacyTimeoutKey])
 }
 
-// searchSettings are the shared settings of a node that may find nothing. The
-// last one shows only on a node that has it: see workflow.EmptyItemSetting.
-func searchSettings() []node.PropertyDefinition {
+// settingsSince020 are the shared settings of a node whose results changed in
+// 0.2.0. before says what they were. The last setting shows only on a node that
+// has it: see workflow.OldResultsSetting.
+func settingsSince020(before string) []node.PropertyDefinition {
 	return append(sharedSettings(), node.PropertyDefinition{
-		Key: workflow.EmptyItemSetting, Label: "Empty item when nothing is found", Kind: node.PropertyBoolean, Default: false,
-		Description: "On because this step was saved before 0.2.0, when it put out one empty item if it found nothing. " +
-			"Switch it off to end the branch there, as a new step does.",
-		VisibleWhen: []node.VisibilityCondition{{Key: workflow.EmptyItemSetting, Equals: true}},
+		Key: workflow.OldResultsSetting, Label: "Results as before 0.2.0", Kind: node.PropertyBoolean, Default: false,
+		Description: "This step was saved before 0.2.0 and goes on as it did then. " + before + " Switch it off for the results of a new step.",
+		VisibleWhen: []node.VisibilityCondition{{Key: workflow.OldResultsSetting, Equals: true}},
 	})
 }
 
 // nothingFound is what a search puts out without a result: nothing, which ends
-// the branch, or an empty item on a node from before it did.
+// the branch, or an empty item on a node that keeps its old results.
 func nothingFound(ir workflow.IRNode, item workflow.Item) []workflow.Item {
-	if !workflow.PutsOutEmptyItem(ir.Settings) {
+	if !workflow.KeepsOldResults(ir.Settings) {
 		return nil
 	}
 	return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}

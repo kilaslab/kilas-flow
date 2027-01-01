@@ -319,7 +319,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 - [ ] **A new step that finds nothing ends its branch**: HTTP Request with an empty list as its answer,
   a search in Gmail or Google Drive, and the *Select* of PostgreSQL and MySQL. They put out one item.
-  Steps in saved workflows still do, until you switch *Empty item when nothing is found* off in their
+  Steps in saved workflows still do, until you switch *Results as before 0.2.0* off in their
   **Settings**. A workflow that your backend creates or replaces over the API, or that you import
   again, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.

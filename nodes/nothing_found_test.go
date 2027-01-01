@@ -85,7 +85,7 @@ func TestAStepThatFindsNothingPutsOutNoItem(t *testing.T) {
 				t.Errorf("put out %v, want %d items", items, test.want)
 			}
 			kept := workflow.Document{Nodes: []workflow.Node{{Type: test.nodeType, Parameters: test.parameters}}}
-			workflow.KeepEmptyItems(&kept)
+			workflow.KeepOldResults(&kept)
 			if items := run(kept.Nodes[0].Settings); len(items) != 1 {
 				t.Errorf("a step from before put out %v, want the one item it always did", items)
 			}
@@ -143,7 +143,7 @@ func TestASelectWithoutARowPutsOutNoItem(t *testing.T) {
 				if got := run(byID, nil, 2); len(got) != 0 {
 					t.Errorf("%s: a Select without a row gave %v, want no item", batching, got)
 				}
-				if got := run(byID, map[string]any{workflow.EmptyItemSetting: true}, 2); !reflect.DeepEqual(got, []any{nothing}) {
+				if got := run(byID, map[string]any{workflow.OldResultsSetting: true}, 2); !reflect.DeepEqual(got, []any{nothing}) {
 					t.Errorf("%s: a Select from before gave %v, want %v", batching, got, nothing)
 				}
 			}
@@ -164,12 +164,12 @@ func TestTheStepsThatKeepTheirEmptyItemAreRegistered(t *testing.T) {
 	for _, definition := range registry.List() {
 		document := workflow.Document{Nodes: []workflow.Node{{Type: definition.Type,
 			Parameters: map[string]any{"operation": map[string]any{"mode": "expression", "value": "{{ $json.do }}"}}}}}
-		workflow.KeepEmptyItems(&document)
+		workflow.KeepOldResults(&document)
 		shows := false
 		for _, setting := range definition.SharedSettings {
-			shows = shows || setting.Key == workflow.EmptyItemSetting
+			shows = shows || setting.Key == workflow.OldResultsSetting
 		}
-		keeps := workflow.PutsOutEmptyItem(document.Nodes[0].Settings)
+		keeps := workflow.KeepsOldResults(document.Nodes[0].Settings)
 		if keeps {
 			marked[definition.Type] = true
 		}

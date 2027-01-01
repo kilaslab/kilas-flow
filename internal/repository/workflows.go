@@ -1118,8 +1118,8 @@ func versionFromModel(model workflowVersionModel) (workflow.Version, error) {
 	if err := json.Unmarshal(model.Definition, &document); err != nil {
 		return workflow.Version{}, fmt.Errorf("decode persisted workflow version %q: %w", model.ID, err)
 	}
-	if model.DefaultsVersion < defaultsNothingFound {
-		workflow.KeepEmptyItems(&document)
+	if model.DefaultsVersion < defaults020 {
+		workflow.KeepOldResults(&document)
 	}
 	return workflow.Version{
 		ID:            model.ID,

@@ -291,9 +291,9 @@ func (workflowModel) TableName(namer schema.Namer) string {
 // Values of workflowVersionModel.DefaultsVersion. A row from before the column
 // has 0.
 const (
-	// defaultsNothingFound: a step that finds nothing puts out no item.
-	defaultsNothingFound = 1
-	currentDefaults      = defaultsNothingFound
+	// defaults020: a step that finds nothing puts out no item.
+	defaults020     = 1
+	currentDefaults = defaults020
 )
 
 type workflowVersionModel struct {

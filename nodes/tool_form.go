@@ -204,7 +204,7 @@ func toolFormDefinition(base node.Definition, form toolForm) node.Definition {
 	definition.Validate = validateToolForm(form, base.Validate)
 	// A model that hears "nothing" has an answer, before 0.2.0 and after.
 	definition.SharedSettings = slices.DeleteFunc(definition.SharedSettings, func(setting node.PropertyDefinition) bool {
-		return setting.Key == workflow.EmptyItemSetting
+		return setting.Key == workflow.OldResultsSetting
 	})
 	return definition
 }

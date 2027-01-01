@@ -31,7 +31,7 @@ func TestAWorkflowFromBeforeKeepsItsEmptyItems(t *testing.T) {
 		}
 		expect := func(when string, document workflow.Document, want bool) {
 			t.Helper()
-			if got := workflow.PutsOutEmptyItem(document.Nodes[0].Settings); got != want || document.Nodes[0].Settings["retryOnFail"] != true {
+			if got := workflow.KeepsOldResults(document.Nodes[0].Settings); got != want || document.Nodes[0].Settings["retryOnFail"] != true {
 				t.Errorf("%s: settings = %v, want the empty item kept = %v", when, document.Nodes[0].Settings, want)
 			}
 			if len(document.Nodes[1].Settings) != 0 {
@@ -52,7 +52,7 @@ func TestAWorkflowFromBeforeKeepsItsEmptyItems(t *testing.T) {
 
 		expect("saved as it was read", save(before.LatestVersion.Document).LatestVersion.Document, true)
 		switched := before.LatestVersion.Document
-		switched.Nodes[0].Settings[workflow.EmptyItemSetting] = false
+		switched.Nodes[0].Settings[workflow.OldResultsSetting] = false
 		expect("switched off", save(switched).LatestVersion.Document, false)
 		expect("saved without the setting", save(document).LatestVersion.Document, false)
 

@@ -9,14 +9,14 @@ import (
 
 // n8n ends the branch where a step finds nothing. A step that goes on here has
 // to go on there too.
-func TestAStepThatKeepsItsEmptyItemExportsAsAlwaysOutputData(t *testing.T) {
+func TestAStepThatKeepsItsOldResultsExportsAsAlwaysOutputData(t *testing.T) {
 	document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf", Name: "Empty",
 		Nodes: []workflow.Node{{ID: "call", Name: "Call", Type: "kilasflow.httpRequest", TypeVersion: workflow.V(1),
 			Parameters: map[string]any{"method": "GET", "url": "https://example.test"}}},
 		Connections: []workflow.Connection{}, Settings: map[string]any{}}
 	for _, before := range []bool{false, true} {
 		if before {
-			workflow.KeepEmptyItems(&document)
+			workflow.KeepOldResults(&document)
 		}
 		exported, err := n8n.Export(document, registry(t))
 		if err != nil {

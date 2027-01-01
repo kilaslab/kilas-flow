@@ -48,7 +48,7 @@ func googleDriveNode() node.Definition {
 		Outputs:        mainOutput(),
 		Credentials:    []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
 		Parameters:     googleDriveParameters(),
-		SharedSettings: searchSettings(),
+		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
 		ExecutorID:     GoogleDriveExecutorID,
 	}
 }

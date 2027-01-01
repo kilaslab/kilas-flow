@@ -49,7 +49,7 @@ func gmailNode() node.Definition {
 		Outputs:        mainOutput(),
 		Credentials:    []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
 		Parameters:     gmailParameters(),
-		SharedSettings: searchSettings(),
+		SharedSettings: settingsSince020("A search that finds nothing gives one empty item."),
 		ExecutorID:     GmailExecutorID,
 		WholeBatchFor:  gmailIsSendAndWait,
 		Validate:       validateGmailConfiguration,

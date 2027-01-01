@@ -183,7 +183,7 @@ func postgresV2Node() node.Definition {
 			mustProperty(sqlRestartSequencesProperty(sqlbuild.Postgres)),
 			postgresOptionsCollection(),
 		},
-		SharedSettings: searchSettings(),
+		SharedSettings: settingsSince020("A Select without a row gives one item with rowsAffected 0."),
 		ExecutorID:     PostgresV2ExecutorID,
 		Validate:       validatePostgresV2Configuration,
 	}
@@ -436,7 +436,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 
 	out := make([]workflow.Item, 0, len(statements))
 	// Another operation without a row did its work, and the next step goes on.
-	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.PutsOutEmptyItem(ir.Settings)
+	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.KeepsOldResults(ir.Settings)
 	cutAt := 0 // the rows read of a result that had more
 	answered := func(result sqlnode.Result) {
 		if result.Truncated {
