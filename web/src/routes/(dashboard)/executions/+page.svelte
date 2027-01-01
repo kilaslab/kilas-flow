@@ -63,6 +63,7 @@
 	import { exactly, when } from '#lib/dashboard/when.js';
 	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import type { Snapshot } from './$types';
 	import { formatDuration, statusLabel, triggerLabel } from '#lib/workflow-editor/run-words.js';
@@ -176,6 +177,7 @@
 	// cursor-page.ts has the reasoning).
 	const guard = new RequestGuard();
 	const MAX_RELOADED_ROWS = 500;
+	const phone = mediaQuery('(max-width: 639.98px)');
 	const rowFocus = new RowFocus();
 
 	const workflowNames = $derived(new Map(workflowRows.map((workflow) => [workflow.id, workflow.name])));
@@ -638,7 +640,7 @@
 				{/if}
 			</div>
 			<div class="overflow-hidden rounded-xl border border-border bg-card transition-opacity duration-(--kf-dur-fast) {loading ? 'opacity-60' : ''}" aria-busy={loading}>
-				<Table.Root class="min-w-[40rem]">
+				<Table.Root class="sm:min-w-[40rem]">
 					<Table.Caption class="sr-only">{m.executions_table_caption()}</Table.Caption>
 					<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 						<Table.Row class="hover:bg-transparent">
@@ -650,9 +652,9 @@
 							     gives way, so a long workflow name truncates instead
 							     of pushing the actions out of the frame. -->
 							<Table.Head scope="col" class="w-full">{m.executions_workflow()}</Table.Head>
-							<Table.Head scope="col">{m.executions_started()}</Table.Head>
-							<Table.Head scope="col" class="text-right">{m.executions_duration()}</Table.Head>
-							<Table.Head scope="col">{m.executions_trigger()}</Table.Head>
+							<Table.Head scope="col" class="hidden sm:table-cell">{m.executions_started()}</Table.Head>
+							<Table.Head scope="col" class="hidden text-right sm:table-cell">{m.executions_duration()}</Table.Head>
+							<Table.Head scope="col" class="hidden sm:table-cell">{m.executions_trigger()}</Table.Head>
 							<Table.Head scope="col" class="sticky right-0 bg-card"><span class="sr-only">{m.executions_actions()}</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
@@ -682,10 +684,14 @@
 											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-2xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={`${m.executions_retry_run()}. ${m.executions_open_original({ id: item.retryOf })}`} data-testid="retry-of">{m.executions_retry_run()}</a>
 										{/if}
 									</span>
+									<!-- A phone has no room for the columns this stands in for. -->
+									{#if phone.current}
+										<span class="block truncate pb-1 text-2xs text-muted-foreground tabular-nums">{when(item.startedAt)} · {formatDuration(item.durationMs ?? null)} · {triggerLabel(item.trigger)}</span>
+									{/if}
 								</Table.Cell>
-								<Table.Cell class="px-3 py-0 text-muted-foreground tabular-nums" title={exactly(item.startedAt)}>{when(item.startedAt)}</Table.Cell>
-								<Table.Cell class="px-3 py-0 text-right tabular-nums text-muted-foreground" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>
-								<Table.Cell class="px-3 py-0 text-muted-foreground">{triggerLabel(item.trigger)}</Table.Cell>
+								<Table.Cell class="hidden px-3 py-0 text-muted-foreground tabular-nums sm:table-cell" title={exactly(item.startedAt)}>{when(item.startedAt)}</Table.Cell>
+								<Table.Cell class="hidden px-3 py-0 text-right tabular-nums text-muted-foreground sm:table-cell" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>
+								<Table.Cell class="hidden px-3 py-0 text-muted-foreground sm:table-cell">{triggerLabel(item.trigger)}</Table.Cell>
 								<!-- Sticky, so the row's controls stay in the frame when
 								     the table is narrower than its columns. The fill is
 								     opaque and follows the row's own hover and selection:
