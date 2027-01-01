@@ -12442,6 +12442,21 @@
         "operationId": "list-endpoint-requests",
         "parameters": [
           {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Only this request method",
             "explode": false,
             "in": "query",
@@ -12537,6 +12552,21 @@
         "description": "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.",
         "operationId": "get-endpoint-stats",
         "parameters": [
+          {
+            "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+            "explode": false,
+            "in": "query",
+            "name": "environment",
+            "schema": {
+              "default": "production",
+              "description": "Which side of the workspace's API: the published revisions, or the ones on staging",
+              "enum": [
+                "production",
+                "staging"
+              ],
+              "type": "string"
+            }
+          },
           {
             "description": "How far back to count",
             "explode": false,

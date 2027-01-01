@@ -1,4 +1,6 @@
 {
+  "executions_environment": "Lingkungan",
+  "executions_environment_both": "Keduanya",
 	"executions_page_title": "Run · KilasFlow",
 	"executions_list_description": "Setiap proses yang dicatat ruang kerja Anda, terbaru lebih dulu. Buka satu untuk memutar ulang grafnya.",
 	"executions_auto_refresh": "Muat ulang otomatis",

@@ -60,8 +60,8 @@ type StageRequest struct {
 type StagingRepository interface {
 	// Staging reads what a workflow has on staging.
 	Staging(ctx context.Context, tenant TenantScope, workflowID string) (StagingState, error)
-	// Stage puts a revision on staging, in place of the one that is there.
-	Stage(ctx context.Context, tenant TenantScope, request StageRequest, catalog workflow.Catalog) (StagingState, error)
+	// StageRevision puts a revision on staging, in place of the one that is there.
+	StageRevision(ctx context.Context, tenant TenantScope, request StageRequest, catalog workflow.Catalog) (StagingState, error)
 	// StopStaging takes the workflow off staging. Its choices are kept for the
 	// next time.
 	StopStaging(ctx context.Context, tenant TenantScope, workflowID string) (StagingState, error)
@@ -125,12 +125,12 @@ func stagingSide(tx *gorm.DB, tenant TenantScope, workflowID string) (workflowMo
 	return side[0], true, nil
 }
 
-// Stage puts a revision on staging.
+// StageRevision puts a revision on staging.
 //
 // It is one transaction that holds the workflow's row, as a publish does: who
 // calls meanwhile gets the revision before or this one, whole, and a server that
 // stops in between leaves the one before.
-func (store *GORMWorkflowStore) Stage(ctx context.Context, tenant TenantScope, request StageRequest, catalog workflow.Catalog) (StagingState, error) {
+func (store *GORMWorkflowStore) StageRevision(ctx context.Context, tenant TenantScope, request StageRequest, catalog workflow.Catalog) (StagingState, error) {
 	if err := tenant.validate(); err != nil {
 		return StagingState{}, err
 	}

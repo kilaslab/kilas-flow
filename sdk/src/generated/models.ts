@@ -4460,6 +4460,8 @@ export const GetEndpointsOpenapiEnvironment = {
 export type GetEndpointsOpenapi200 = {[key: string]: unknown};
 
 export type ListEndpointRequestsParams = {
+  /** Which side of the workspace's API: the published revisions, or the ones on staging */
+  environment?: ListEndpointRequestsEnvironment;
   /**
    * Only this request method
    * @maxLength 16
@@ -4485,6 +4487,14 @@ export type ListEndpointRequestsParams = {
   limit?: number;
 };
 
+export type ListEndpointRequestsEnvironment = typeof ListEndpointRequestsEnvironment[keyof typeof ListEndpointRequestsEnvironment];
+
+
+export const ListEndpointRequestsEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
+
 export type ListEndpointRequestsOutcome = typeof ListEndpointRequestsOutcome[keyof typeof ListEndpointRequestsOutcome];
 
 
@@ -4495,9 +4505,19 @@ export const ListEndpointRequestsOutcome = {
 } as const;
 
 export type GetEndpointStatsParams = {
+  /** Which side of the workspace's API: the published revisions, or the ones on staging */
+  environment?: GetEndpointStatsEnvironment;
   /** How far back to count */
   window?: GetEndpointStatsWindow;
 };
+
+export type GetEndpointStatsEnvironment = typeof GetEndpointStatsEnvironment[keyof typeof GetEndpointStatsEnvironment];
+
+
+export const GetEndpointStatsEnvironment = {
+  production: 'production',
+  staging: 'staging',
+} as const;
 
 export type GetEndpointStatsWindow = typeof GetEndpointStatsWindow[keyof typeof GetEndpointStatsWindow];
 

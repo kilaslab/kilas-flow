@@ -50,7 +50,7 @@ type EndpointStatsListResource struct {
 }
 
 type endpointStatsInput struct {
-	environmentInput
+	EnvironmentInput
 	Window string `query:"window" enum:"1h,24h,7d" default:"24h" doc:"How far back to count"`
 }
 
@@ -88,7 +88,7 @@ type EndpointRequestGapResource struct {
 }
 
 type endpointRequestsInput struct {
-	environmentInput
+	EnvironmentInput
 	Method  string `query:"method" maxLength:"16" doc:"Only this request method"`
 	Pattern string `query:"pattern" maxLength:"255" doc:"Only this route, as its pattern: /v1/users/:id"`
 	Outcome string `query:"outcome" enum:"success,clientError,serverError" doc:"Only requests answered below 400, with a 4xx, or with a 5xx"`

@@ -1676,7 +1676,6 @@ func (handler *Workflows) WithRateLimiter(limiter RateLimiter) *Workflows {
 	return handler
 }
 
-// WithCodeChecker lets the validate operation compile Go Code nodes.
 // WithEndpointAddress names the API host in the endpoint addresses this
 // handler gives.
 func (handler *Workflows) WithEndpointAddress(address endpointaddr.Address) *Workflows {
@@ -1684,6 +1683,7 @@ func (handler *Workflows) WithEndpointAddress(address endpointaddr.Address) *Wor
 	return handler
 }
 
+// WithCodeChecker lets the validate operation compile Go Code nodes.
 func (handler *Workflows) WithCodeChecker(checker CodeChecker) *Workflows {
 	handler.code = checker
 	return handler

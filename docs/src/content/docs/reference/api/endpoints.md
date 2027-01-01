@@ -134,6 +134,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/stats" \
 
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
+| `environment` | query | string | Which side of the workspace's API: the published revisions, or the ones on staging. One of `production` or `staging`. |
 | `window` | query | string | How far back to count. One of `1h`, `24h` or `7d`. |
 
 **Answers** `200`:
@@ -182,6 +183,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/requests" \
 
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
+| `environment` | query | string | Which side of the workspace's API: the published revisions, or the ones on staging. One of `production` or `staging`. |
 | `method` | query | string | Only this request method. |
 | `pattern` | query | string | Only this route, as its pattern: /v1/users/:id. |
 | `outcome` | query | string | Only requests answered below 400, with a 4xx, or with a 5xx. One of `success`, `clientError` or `serverError`. |

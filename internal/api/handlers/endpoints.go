@@ -29,12 +29,13 @@ type EndpointResource struct {
 	URL            string   `json:"url" doc:"The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance"`
 }
 
-// environmentInput chooses a side of the workspace's API.
-type environmentInput struct {
+// EnvironmentInput chooses a side of the workspace's API. It is exported because
+// Huma reads no parameter of an embedded struct that is not.
+type EnvironmentInput struct {
 	Environment string `query:"environment" enum:"production,staging" default:"production" doc:"Which side of the workspace's API: the published revisions, or the ones on staging"`
 }
 
-func (input environmentInput) staging() bool {
+func (input EnvironmentInput) staging() bool {
 	return input.Environment == repository.EnvironmentStaging
 }
 
@@ -107,7 +108,7 @@ type endpointOpenAPIOutput struct {
 }
 
 // OpenAPI answers get-endpoints-openapi.
-func (handler *Endpoints) OpenAPI(ctx context.Context, input *environmentInput) (*endpointOpenAPIOutput, error) {
+func (handler *Endpoints) OpenAPI(ctx context.Context, input *EnvironmentInput) (*endpointOpenAPIOutput, error) {
 	document, err := handler.document(ctx, input.staging(), true)
 	if err != nil {
 		return nil, err
@@ -172,7 +173,7 @@ func (handler *Endpoints) served(ctx context.Context, tenant repository.TenantSc
 }
 
 // List answers list-endpoints.
-func (handler *Endpoints) List(ctx context.Context, input *environmentInput) (*endpointListOutput, error) {
+func (handler *Endpoints) List(ctx context.Context, input *EnvironmentInput) (*endpointListOutput, error) {
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("API endpoints are not available on this instance")
 	}

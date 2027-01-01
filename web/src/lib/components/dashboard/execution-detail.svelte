@@ -266,6 +266,7 @@
 							<dd class="text-foreground">{triggerLabel(execution.data.trigger)}{#if runActor}{' · '}{#if startedByRun}<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${startedByRun}`} data-testid="started-by-run">{runActor}</a>{:else}{runActor}{/if}{/if}</dd>
 						</div>
 					</dl>
+					{#if execution.data.environment === 'staging'}<StatusBadge status="staged" label={m.staging_title()} />{/if}
 					{#if execution.data.draft}<span>{m.executions_draft_run()}</span>{/if}
 					{#if execution.data.retryOf}
 						<span data-testid="retry-of">

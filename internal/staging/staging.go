@@ -259,7 +259,6 @@ func (target *TargetError) Error() string {
 
 // Stage puts a revision on staging, the latest one when versionID is empty.
 func (service *Service) Stage(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string, choices Choices, reason string) ([]webhook.Notice, error) {
-	catalog := workflow.CatalogFor(service.catalog, tenant.ID)
 	stored, err := service.store.Get(ctx, tenant, workflowID)
 	if err != nil {
 		return nil, err
@@ -275,7 +274,7 @@ func (service *Service) Stage(ctx context.Context, tenant repository.TenantScope
 		return nil, err
 	}
 	scope := choices.over(scopeOf(state))
-	part, err := service.store.EndpointPart(version.Document, catalog)
+	part, err := service.store.EndpointPart(version.Document, workflow.CatalogFor(service.catalog, tenant.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -292,9 +291,9 @@ func (service *Service) Stage(ctx context.Context, tenant repository.TenantScope
 		return nil, err
 	}
 	// The revision is named, so what was checked is what is staged.
-	if _, err := service.store.Stage(ctx, tenant, repository.StageRequest{
+	if _, err := service.store.StageRevision(ctx, tenant, repository.StageRequest{
 		WorkflowID: workflowID, VersionID: version.ID, Scope: scope, Reason: reason,
-	}, catalog); err != nil {
+	}, workflow.CatalogFor(service.catalog, tenant.ID)); err != nil {
 		return nil, err
 	}
 	return notices, nil

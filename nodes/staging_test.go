@@ -6,7 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -90,25 +90,30 @@ func TestEveryStoreTheNodesAreGivenIsKeptApartOnStaging(t *testing.T) {
 		"WithDatabaseCeiling": "a limit",
 		"WithModelTimeout":    "a limit",
 	}
-	packages, err := parser.ParseDir(token.NewFileSet(), ".", func(info fs.FileInfo) bool { return !strings.HasSuffix(info.Name(), "_test.go") }, 0)
+	sources, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := 0
-	for _, parsed := range packages {
-		for _, file := range parsed.Files {
-			for _, declaration := range file.Decls {
-				function, is := declaration.(*ast.FuncDecl)
-				if !is || function.Recv != nil || function.Type.Results == nil || len(function.Type.Results.List) != 1 {
-					continue
-				}
-				if result, is := function.Type.Results.List[0].Type.(*ast.Ident); !is || result.Name != "ExecutorOption" {
-					continue
-				}
-				found++
-				if known[function.Name.Name] == "" {
-					t.Errorf("%s gives the nodes something: say what keeps staging out of production's, or why nothing has to", function.Name.Name)
-				}
+	for _, source := range sources {
+		if strings.HasSuffix(source, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), source, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, declaration := range file.Decls {
+			function, is := declaration.(*ast.FuncDecl)
+			if !is || function.Recv != nil || function.Type.Results == nil || len(function.Type.Results.List) != 1 {
+				continue
+			}
+			if result, is := function.Type.Results.List[0].Type.(*ast.Ident); !is || result.Name != "ExecutorOption" {
+				continue
+			}
+			found++
+			if known[function.Name.Name] == "" {
+				t.Errorf("%s gives the nodes something: say what keeps staging out of production's, or why nothing has to", function.Name.Name)
 			}
 		}
 	}

@@ -16,7 +16,7 @@ import (
 
 func stage(t *testing.T, store *repository.GORMWorkflowStore, tenant, id, versionID string) repository.StagingState {
 	t.Helper()
-	state, err := store.Stage(context.Background(), repository.TenantScope{ID: tenant}, repository.StageRequest{WorkflowID: id, VersionID: versionID}, endpointCatalog())
+	state, err := store.StageRevision(context.Background(), repository.TenantScope{ID: tenant}, repository.StageRequest{WorkflowID: id, VersionID: versionID}, endpointCatalog())
 	if err != nil {
 		t.Fatalf("Stage(%s/%s) error = %v", tenant, id, err)
 	}
@@ -97,7 +97,7 @@ func TestStagingStandsBesideProduction(t *testing.T) {
 		if _, err := store.Staging(ctx, repository.TenantScope{ID: "drv-st1-other"}, "wf_st1"); !errors.Is(err, repository.ErrNotFound) {
 			t.Errorf("another workspace reads staging: %v", err)
 		}
-		if _, err := store.Stage(ctx, repository.TenantScope{ID: "drv-st1-other"}, repository.StageRequest{WorkflowID: "wf_st1"}, endpointCatalog()); !errors.Is(err, repository.ErrNotFound) {
+		if _, err := store.StageRevision(ctx, repository.TenantScope{ID: "drv-st1-other"}, repository.StageRequest{WorkflowID: "wf_st1"}, endpointCatalog()); !errors.Is(err, repository.ErrNotFound) {
 			t.Errorf("another workspace stages it: %v", err)
 		}
 
@@ -163,7 +163,7 @@ func TestStagingRunsTheEndpointsAlone(t *testing.T) {
 		}
 		document.ID, document.Name, document.Nodes = "wf_st2b", "wf_st2b", []workflow.Node{hook}
 		save(t, store, "drv-st2", document)
-		_, err := store.Stage(context.Background(), repository.TenantScope{ID: "drv-st2"}, repository.StageRequest{WorkflowID: "wf_st2b"}, endpointCatalog())
+		_, err := store.StageRevision(context.Background(), repository.TenantScope{ID: "drv-st2"}, repository.StageRequest{WorkflowID: "wf_st2b"}, endpointCatalog())
 		if !errors.Is(err, repository.ErrNothingToStage) {
 			t.Errorf("a workflow without an endpoint: %v", err)
 		}
@@ -180,7 +180,7 @@ func TestTwoWorkflowsCannotStageOneAddress(t *testing.T) {
 		save(t, store, tenant.ID, endpointDocument("wf_st3a", endpointNode{"in", "GET", "v1", "/users/:id"}))
 		save(t, store, tenant.ID, endpointDocument("wf_st3b", endpointNode{"in", "GET", "v1", "/users/:user"}))
 		stage(t, store, tenant.ID, "wf_st3a", "")
-		if _, err := store.Stage(ctx, tenant, repository.StageRequest{WorkflowID: "wf_st3b"}, endpointCatalog()); err == nil {
+		if _, err := store.StageRevision(ctx, tenant, repository.StageRequest{WorkflowID: "wf_st3b"}, endpointCatalog()); err == nil {
 			t.Fatal("two workflows answer one address on staging")
 		}
 		if state, err := store.Staging(ctx, tenant, "wf_st3b"); err != nil || state.Version != nil {
@@ -335,7 +335,7 @@ func TestStagingAndPublishingAtOnce(t *testing.T) {
 		for round := range 12 {
 			version := versions[round%3]
 			group.Go(func() {
-				if _, err := store.Stage(ctx, tenant, repository.StageRequest{WorkflowID: "wf_st7", VersionID: version.ID}, endpointCatalog()); err != nil {
+				if _, err := store.StageRevision(ctx, tenant, repository.StageRequest{WorkflowID: "wf_st7", VersionID: version.ID}, endpointCatalog()); err != nil {
 					t.Errorf("Stage() error = %v", err)
 				}
 			})
@@ -378,7 +378,7 @@ func TestStagingRefusesAScopeItCannotKeep(t *testing.T) {
 			"two ways to read":     {Credentials: map[string]string{"cred_live": "a", "a": "b"}},
 			"something unheard of": {Credentials: map[string]string{"cred_live": "cred_live"}, Allow: []string{"all"}},
 		} {
-			if state, err := store.Stage(context.Background(), tenant, repository.StageRequest{WorkflowID: "wf_st8", Scope: scope}, endpointCatalog()); err == nil {
+			if state, err := store.StageRevision(context.Background(), tenant, repository.StageRequest{WorkflowID: "wf_st8", Scope: scope}, endpointCatalog()); err == nil {
 				t.Errorf("%s: staged %+v", name, state)
 			}
 		}

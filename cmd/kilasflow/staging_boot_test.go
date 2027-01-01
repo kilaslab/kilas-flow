@@ -328,6 +328,37 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		}) {
 		t.Errorf("the runs on staging: %+v", onStaging)
 	}
+	// So do the request log and its figures.
+	logged := func(query string) int {
+		t.Helper()
+		var page struct {
+			Items []struct{ ExecutionID, KeyPrefix string }
+		}
+		must(http.StatusOK, http.MethodGet, "/endpoints/requests?limit=100&pattern=/v1/orders"+query, nil, &page)
+		return len(page.Items)
+	}
+	counted := func(query string) int {
+		t.Helper()
+		var stats struct {
+			Items []struct {
+				Pattern  string
+				Requests int
+			}
+		}
+		must(http.StatusOK, http.MethodGet, "/endpoints/stats?window=1h"+query, nil, &stats)
+		total := 0
+		for _, item := range stats.Items {
+			if item.Pattern == "/v1/orders" {
+				total += item.Requests
+			}
+		}
+		return total
+	}
+	d.eventually("the requests are logged", server, func() bool { return logged("") >= calls && logged("&environment=staging") >= calls })
+	time.Sleep(200 * time.Millisecond)
+	if live, test := logged(""), logged("&environment=staging"); live == test || live != counted("") || test != counted("&environment=staging") || live != logged("&environment=production") {
+		t.Errorf("the request log: production %d and counted %d, staging %d and counted %d", live, counted(""), test, counted("&environment=staging"))
+	}
 	var version struct {
 		Document struct {
 			Nodes []struct{ Credentials map[string]string }
