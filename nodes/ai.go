@@ -4042,6 +4042,7 @@ func (executor *AgentExecutor) datastoreToolFrom(ir workflow.IRNode, descriptor 
 		operation:     operation,
 		parameters:    parameters,
 		request:       request,
+		oldDates:      isTrue(descriptor[oldDatesKey]),
 	}, nil
 }
 

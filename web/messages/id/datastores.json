@@ -177,7 +177,7 @@
 	"datastores_include_system_columns": "Sertakan kolom sistem",
 	"datastores_system_columns_note": "Menambahkan kolom id, createdAt dan updatedAt. Biarkan nonaktif agar file dapat diedit lalu diimpor lagi: file dengan kolom-kolom ini tidak dapat diimpor.",
 	"datastores_csv_file_label": "File CSV",
-	"datastores_import_header_note": "Baris pertama harus menyebut kolom yang Anda tambahkan ke tabel ini. File dengan kolom id, createdAt atau updatedAt tidak dapat diimpor.",
+	"datastores_import_header_note": "Baris pertama harus menyebut kolom yang Anda tambahkan ke tabel ini. File dengan kolom id, createdAt atau updatedAt tidak dapat diimpor. Tanggal tanpa offset dibaca di zona waktu Anda, {zone}.",
 	"datastores_saved": "{filename} tersimpan.",
 	"datastores_error_choose_file": "Pilih file CSV dulu.",
 	"datastores_error_file_too_large": "File ini terlalu besar untuk diimpor. Bagi menjadi beberapa file yang lebih kecil, masing-masing dengan baris pertama yang sama.",

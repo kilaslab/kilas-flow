@@ -32,6 +32,7 @@ var changedNodes = map[string]func(parameters map[string]any) bool{
 			(mayHaveDot(parameters["includeFields"]) || mayHaveDot(parameters["excludeFields"]))
 	},
 	"kilasflow.datastore":          always,
+	"kilasflow.datastoreTool":      always,
 	"kilasflow.dateTime":           always,
 	"kilasflow.redis":              always,
 	"kilasflow.readWriteFile":      always,

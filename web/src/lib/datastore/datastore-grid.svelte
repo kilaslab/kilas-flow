@@ -85,6 +85,7 @@
 		downloadExport,
 		severityLabel,
 		summarizeReport,
+		importZone,
 		uploadImport,
 		type CSVImportReport
 	} from '#lib/datastore/transfer.js';
@@ -1544,7 +1545,7 @@
 					}}
 				/>
 				<p class="text-xs leading-5 text-muted-foreground">
-					{m.datastores_import_header_note()}
+					{m.datastores_import_header_note({ zone: importZone() })}
 				</p>
 			</div>
 		{/if}

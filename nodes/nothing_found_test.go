@@ -182,8 +182,8 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 			t.Errorf("%s %v: keeps its results = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
 		}
 	}
-	if len(marked) != 24 {
-		t.Errorf("%v keep their results, want the 24 steps that changed", marked)
+	if len(marked) != 25 {
+		t.Errorf("%v keep their results, want the 25 steps that changed", marked)
 	}
 }
 

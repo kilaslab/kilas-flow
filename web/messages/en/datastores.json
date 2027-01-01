@@ -152,7 +152,7 @@
 	"datastores_include_system_columns": "Include system columns",
 	"datastores_system_columns_note": "Adds the id, createdAt and updatedAt columns. Leave it off to get a file you can edit and import again: a file with these columns can't be imported.",
 	"datastores_csv_file_label": "CSV file",
-	"datastores_import_header_note": "The first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported.",
+	"datastores_import_header_note": "The first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported. A date without an offset is read in your time zone, {zone}.",
 	"datastores_saved": "Saved {filename}.",
 	"datastores_error_choose_file": "Choose a CSV file first.",
 	"datastores_error_file_too_large": "This file is too large to import. Split it into smaller files, each with the same first row.",

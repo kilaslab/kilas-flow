@@ -489,6 +489,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Conditions read a date without an offset in the workflow's time zone**, no longer in UTC:
   "after `2026-02-01`" begins at midnight there. A stored time without a zone, such as a `timestamp`
   column, is still UTC.
+- [ ] **New Data table steps and tools read a date without an offset in the workflow's time zone.**
+  `2026-02-01` was midnight in UTC, 07:00 in Jakarta. Steps saved before go on with that while
+  *Results as before 0.2.0* is on in their **Settings**. An import in the editor reads such a date in your
+  browser's time zone, and over the API in UTC, or in the zone given in `timezone`.
 - [ ] **A date in a text has no quotation marks around it**, in a text condition, an Edit Fields string,
   a query parameter and a CSV cell. "doesn't start with 2026" was always true. Remove a
   `.replace(/"/g, '')` made for that.

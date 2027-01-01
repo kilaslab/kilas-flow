@@ -124,7 +124,7 @@ changes and deletes the rows at `/v1/<path>`. Nothing is live until you activate
 | `string` | Text. | A JSON string. |
 | `number` | A floating-point number. | A JSON number. |
 | `boolean` | `true` or `false`. | A JSON boolean. |
-| `date` | An instant in time. `datetime` is an alias. | An RFC 3339 string, read back in UTC. Without an offset it is UTC. |
+| `date` | An instant in time. `datetime` is an alias. | An RFC 3339 string, read back in UTC. See [below](#dates-without-an-offset) for one without an offset. |
 | `integer` | A whole number within ±(2^53 − 1). | A JSON number. `3.0` is accepted, `3.5` is refused. |
 | `decimal` | An exact decimal with at most 38 digits. | Send `"12.50"` or a number, and read back `"12.5"`. |
 | `dateOnly` | A calendar day, such as a birthday, with no time zone. | `"YYYY-MM-DD"`. |
@@ -132,6 +132,17 @@ changes and deletes the rows at `/v1/<path>`. Nothing is live until you activate
 | `json` | Any JSON document. | The document itself. |
 | `reference` | The id of a row in a data table of the same workspace. | A JSON number. |
 | `file` | One uploaded file. | The file's name, size and type. See [File columns](#file-columns). |
+
+### Dates without an offset
+
+`2026-02-01` and `2026-02-01 08:00` don't say which moment they are. In a `date` column:
+
+| Where | Read in |
+| --- | --- |
+| Data table node and agent tool | The workflow's time zone, in values and in conditions. Steps saved before 0.2.0 read UTC while *Results as before 0.2.0* is on in their **Settings**. |
+| Import in the editor | Your browser's time zone, the one the table shows dates in. |
+| Import over the API, the SDK or the CLI | UTC, or the zone you give in `timezone` (`--timezone` in the CLI). |
+| Rows and filters over the API | UTC. Send an offset: `2026-02-01T08:00:00+07:00`. |
 
 ## Rules for a column
 
@@ -280,6 +291,8 @@ In a CSV:
   In a required column it takes the default, or the row is refused when there is none.
 - A day is written `2026-12-31`, a reference is a row id, and a `json` cell is JSON
   text, such as `{"a":1}` or `"text"` with its quotes.
+- A date without an offset is UTC. Add `timezone=Asia/Jakarta` when the file was written in
+  that zone. This goes for JSON too.
 - A `file` cell must be empty. Upload the file to its row afterwards. This also goes for
   an exported file: empty its `file` cells before you import it.
 

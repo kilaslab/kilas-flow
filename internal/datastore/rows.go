@@ -305,7 +305,23 @@ var dateLayouts = []string{
 	"2006-01-02 15:04:05.999999999",
 	"2006-01-02 15:04:05",
 	"2006-01-02T15:04:05",
+	"2006-01-02 15:04",
+	"2006-01-02T15:04",
 	"2006-01-02",
+}
+
+// ReadDate reads a date in the forms that a date column takes. One without an offset is
+// read in the zone given, or in UTC as a column by itself does.
+func ReadDate(text string, zone *time.Location) (time.Time, error) {
+	if zone == nil {
+		zone = time.UTC
+	}
+	for _, layout := range dateLayouts {
+		if got, err := time.ParseInLocation(layout, text, zone); err == nil {
+			return got, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("%q is not a date", text)
 }
 
 func parseDateValue(column, raw string) (time.Time, error) {
@@ -317,12 +333,11 @@ func parseDateValue(column, raw string) (time.Time, error) {
 }
 
 func parseDateText(column, raw string) (time.Time, error) {
-	for _, layout := range dateLayouts {
-		if got, err := time.Parse(layout, raw); err == nil {
-			return got, nil
-		}
+	got, err := ReadDate(raw, time.UTC)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
 	}
-	return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
+	return got, nil
 }
 
 // inJSONYears reports whether a time can be written as JSON, which has four
