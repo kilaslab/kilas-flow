@@ -33,6 +33,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Fixed
+
+- A REST API made from a data table answers `400` naming the field when a create leaves out
+  a required column, or any write sends it `null`. It answered `409` with a message about
+  unique values. Make the API again from the table to get the new body schemas.
+
 ## [0.2.0] - 2026-12-29
 
 ### Upgrading from 0.1.0

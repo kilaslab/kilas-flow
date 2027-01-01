@@ -500,7 +500,8 @@ it in the editor. Activate it to put it to work.
 | `DELETE /v1/products/:id` | Answers `204`. |
 
 An id that does not exist is a `404`. A body with a wrong type or an unknown column is a
-`400`. A write the table refuses, such as a value that a unique column already has, is a
+`400`. So is a create that leaves out a required column with no default, or a write that
+sends a required column `null`. A write the table refuses, such as a value that a unique column already has, is a
 `409`.
 
 Callers need an [endpoint key](#api-keys). The body takes the table's columns in [their
