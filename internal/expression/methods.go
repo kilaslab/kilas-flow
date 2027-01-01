@@ -1229,7 +1229,18 @@ func registerDates() {
 		}
 		if len(args) > 1 {
 			if units, several := args[1].([]any); several {
-				return e.splitDifference(date.at, other.at, units)
+				if err := e.charge(len(units)); err != nil {
+					return nil, err
+				}
+				names := make([]string, len(units))
+				for index, unit := range units {
+					names[index], _ = unit.(string)
+				}
+				split, err := Difference(other.at, date.at, names)
+				if err != nil {
+					return nil, fmt.Errorf("diff() %w", err)
+				}
+				return split, nil
 			}
 		}
 		unit, err := e.differenceUnit(args)
@@ -1700,19 +1711,15 @@ func difference(at, from time.Time, unit string) float64 {
 	return float64(estimate) + float64(at.Sub(reached))/float64(next.Sub(reached))
 }
 
-// splitDifference is a difference spread over several units, as in one month
-// and three days: `diff(other, ['months', 'days'])`. Every unit but the
-// smallest is whole.
-func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error) {
-	if err := e.charge(len(names)); err != nil {
-		return nil, err
-	}
+// Difference is how long it is from one date to another, spread over the units asked
+// for, as in one month and three days: `to.diff(from, ['months', 'days'])`. Every unit
+// but the smallest is whole.
+func Difference(from, at time.Time, names []string) (map[string]any, error) {
 	asked := map[string]bool{}
 	for _, name := range names {
-		text, _ := name.(string)
-		unit := durationUnit(text)
+		unit := durationUnit(name)
 		if unit == "" {
-			return nil, fmt.Errorf("diff() does not know the unit %q", text)
+			return nil, fmt.Errorf("does not know the unit %q", name)
 		}
 		asked[unit] = true
 	}
@@ -1720,6 +1727,8 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 	if at.Before(from) {
 		at, from, sign = from, at, -1
 	}
+	// Days and months are those of the earlier date's clock.
+	at = at.In(from.Location())
 	split := map[string]any{}
 	left := len(asked)
 	for _, unit := range durationUnits {

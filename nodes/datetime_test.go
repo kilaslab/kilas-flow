@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -193,7 +194,7 @@ func TestTheDateNodeCountsInItsZone(t *testing.T) {
 		"a month more, no zone":      {nil, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-02-01T03:00:00+07:00"}, "2026-02-28T20:00:00Z"},
 		"a month less":               {jakarta, map[string]any{"operation": "subtractFromDate", "unit": "months", "duration": 1.0, "date": "2026-03-31T20:00:00Z"}, "2026-03-01T03:00:00+07:00"},
 		"a day more over the change": {"Europe/Berlin", map[string]any{"operation": "addToDate", "unit": "days", "duration": 1.0, "date": "2026-03-28T08:00:00Z"}, "2026-03-29T09:00:00+02:00"},
-		"months apart, no zone":      {nil, map[string]any{"operation": "getTimeBetweenDates", "unit": "months", "date": "2026-02-01T03:00:00+07:00", "endDate": "2026-02-28T20:00:00Z"}, map[string]any{"months": 0.0}},
+		"months apart, no zone":      {nil, map[string]any{"operation": "getTimeBetweenDates", "unit": "months", "date": "2026-02-01T03:00:00+07:00", "endDate": "2026-02-28T20:00:00Z"}, map[string]any{"months": 1.0}},
 		"months apart":               {jakarta, map[string]any{"operation": "getTimeBetweenDates", "unit": "months", "date": "2026-02-01T03:00:00+07:00", "endDate": "2026-02-28T20:00:00Z"}, map[string]any{"months": 1.0}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -565,9 +566,56 @@ func TestTheDateNodeCountsOnTheWallClock(t *testing.T) {
 		"a year from the leap day":  {between("Asia/Jakarta", "2024-02-29", "2025-02-28", "years"), map[string]any{"years": 1.0}},
 		"offsets of two dates, UTC": {between("UTC", "2026-02-02T01:00:00+07:00", "2026-02-02T20:00:00Z", "days"), map[string]any{"days": 1.0}},
 	} {
-		output := runNode(t, nodes.DateTimeNodeType, test.parameters, []workflow.Item{{JSON: map[string]any{}}})
+		// The differences are those of a step from before 0.2.0, in whole units.
+		ir := flowNode(t, nodes.DateTimeNodeType, test.parameters)
+		ir.Settings = map[string]any{workflow.OldResultsSetting: true}
+		output, err := flowExecutor(t, nodes.DateTimeExecutorID).Execute(t.Context(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{})
+		if err != nil {
+			t.Fatal(err)
+		}
 		if got := output[0][0].JSON["date"]; !reflect.DeepEqual(got, test.want) {
 			t.Errorf("%s = %v, want %v", name, got, test.want)
+		}
+	}
+}
+
+// What n8n's Date & Time gives for the time between two dates, which is Luxon's diff():
+// the wanted values are from Luxon itself.
+func TestTheTimeBetweenTwoDatesIsLuxons(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		zone, from, to, units string
+		want                  map[string]float64
+	}{
+		{"America/New_York", "2026-03-07", "2026-03-09", "days", map[string]float64{"days": 2}},
+		{"America/New_York", "2026-03-09", "2026-03-07", "days", map[string]float64{"days": -2}},
+		{"America/New_York", "2026-03-06", "2026-03-13", "weeks", map[string]float64{"weeks": 1}},
+		{"America/New_York", "2026-10-31", "2026-11-02T06:00:00", "days", map[string]float64{"days": 2.25}},
+		{"Asia/Jakarta", "2026-02-01T23:00:00", "2026-02-02T01:00:00", "days", map[string]float64{"days": 0.08333333333333333}},
+		{"Asia/Jakarta", "2026-01-31", "2026-02-28", "months", map[string]float64{"months": 1}},
+		{"Asia/Jakarta", "2026-01-15T10:00:00", "2026-02-15T09:00:00", "months", map[string]float64{"months": 0.9986559139784946}},
+		{"Asia/Jakarta", "2026-03-31", "2026-02-28", "months", map[string]float64{"months": -1.096774193548387}},
+		{"Asia/Jakarta", "2024-02-29", "2025-02-28", "years", map[string]float64{"years": 1}},
+		{"UTC", "2026-02-02T01:00:00+07:00", "2026-02-02T20:00:00Z", "days", map[string]float64{"days": 1.0833333333333333}},
+		{"Asia/Jakarta", "2026-01-01T00:00:00", "2026-02-13T10:30:00", "days", map[string]float64{"days": 43.4375}},
+		{"Asia/Jakarta", "2026-02-01", "2026-02-02T03:00:00", "days,hours", map[string]float64{"days": 1, "hours": 3}},
+		{"Asia/Jakarta", "2026-02-02T03:30:00", "2026-02-01", "days,hours", map[string]float64{"days": -1, "hours": -3.5}},
+		{"Asia/Jakarta", "2024-01-31T08:00:00", "2026-04-15T20:15:30.250", "years,months,days,hours,minutes", map[string]float64{"years": 2, "months": 2, "days": 15, "hours": 12, "minutes": 15.50416666666672}},
+		{"UTC", "2026-02-01T03:00:00+07:00", "2026-02-28T20:00:00Z", "months", map[string]float64{"months": 1}},
+		{"UTC", "2026-01-31T20:00:00Z", "2026-03-15T03:00:00+07:00", "months,days", map[string]float64{"months": 1, "days": 14}},
+		{"Asia/Jakarta", "2026-02-01", "2026-02-01T00:00:01.5", "seconds", map[string]float64{"seconds": 1.5}},
+		{"Asia/Jakarta", "2026-02-01", "2026-02-01T00:45:00", "hours", map[string]float64{"hours": 0.75}},
+	} {
+		got := runNode(t, nodes.DateTimeNodeType, map[string]any{
+			"operation": "getTimeBetweenDates", "timezone": test.zone, "date": test.from, "endDate": test.to, "unit": test.units,
+		}, []workflow.Item{{JSON: map[string]any{}}})[0][0].JSON["date"].(map[string]any)
+		same := len(got) == len(test.want)
+		for unit, want := range test.want {
+			number, _ := got[unit].(float64)
+			same = same && math.Abs(number-want) < 1e-9
+		}
+		if !same {
+			t.Errorf("from %s to %s in %s = %v, want %v", test.from, test.to, test.units, got, test.want)
 		}
 	}
 }

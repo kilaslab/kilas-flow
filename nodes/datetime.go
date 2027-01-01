@@ -163,7 +163,7 @@ func dateTimeNode() node.Definition {
 				Description: "Which field on the outgoing item the result is written to.",
 			},
 		},
-		SharedSettings: settingsSince020("An Amount whose expression comes to nothing leaves the date as it is."),
+		SharedSettings: settingsSince020("An Amount whose expression comes to nothing leaves the date as it is, and the time between two dates is counted in whole units."),
 		ExecutorID:     DateTimeExecutorID,
 		Validate:       validateDateTimeConfiguration,
 	}
@@ -222,7 +222,7 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		if err := refuseNoAmount(ir, parameters); err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
-		value, err := applyDateOperation(parameters, time.Now())
+		value, err := applyDateOperation(parameters, time.Now(), workflow.KeepsOldResults(ir.Settings))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -263,8 +263,8 @@ func refuseNoAmount(ir workflow.IRNode, parameters map[string]any) error {
 }
 
 // applyDateOperation is the whole of the node's behaviour, over already
-// resolved parameters.
-func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, error) {
+// resolved parameters. old is a step from before 0.2.0.
+func applyDateOperation(parameters map[string]any, startedAt time.Time, old bool) (any, error) {
 	location, err := datetime.Zone(textValue(parameters["timezone"], "UTC"))
 	if err != nil {
 		return nil, err
@@ -327,24 +327,26 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		if err != nil {
 			return nil, err
 		}
-		return compareDuration(instant, other, textValue(parameters["unit"], "days")), nil
+		units := splitFieldList(textValue(parameters["unit"], "days"))
+		if len(units) == 0 {
+			units = []string{"days"}
+		}
+		if old {
+			return compareDuration(instant, other, units), nil
+		}
+		between, err := expression.Difference(instant, other, units)
+		if err != nil {
+			return nil, fmt.Errorf("\"Unit\" %w", err)
+		}
+		return between, nil
 	default:
 		return nil, fmt.Errorf("operation %q is not supported", operation)
 	}
 }
 
-// compareDuration answers n8n's duration object: one key per requested unit.
-// A single unit still answers as an object (`{"days": 36}`), because a
-// downstream `{{ $json.timeDifference.days }}` that resolves empty is a
-// silent break — and the object is what n8n emits.
-func compareDuration(left, right time.Time, unit string) any {
-	units := splitFieldList(unit)
-	if len(units) == 0 {
-		units = []string{"days"}
-	}
-	if len(units) == 1 {
-		return map[string]any{durationKey(units[0]): compare(left, right, normalizeDateUnit(units[0]))}
-	}
+// compareDuration is the time between two dates as steps from before 0.2.0 give it: a
+// whole number for each unit, and the whole difference in every one of several.
+func compareDuration(left, right time.Time, units []string) any {
 	duration := make(map[string]any, len(units))
 	for _, name := range units {
 		duration[durationKey(name)] = compare(left, right, normalizeDateUnit(name))
@@ -545,8 +547,7 @@ func compare(left, right time.Time, unit string) float64 {
 // two instants, in the steps that adding them takes: from midnight to midnight is
 // a day when the clocks change too, and a month after 31 January is 28 February.
 //
-// Whole, not fractional: a difference of "1.97 months" is a number nobody has a
-// use for, and truncating toward zero is what every other unit here does.
+// Whole, not fractional: that is what a step from before 0.2.0 gives.
 func calendarUnits(left, right time.Time, unit string) int {
 	if right.Before(left) {
 		return -calendarUnits(right, left, unit)

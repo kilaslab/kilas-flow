@@ -4332,23 +4332,13 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	case "addToDate", "subtractFromDate":
 		issues = append(issues, dateShiftToKilas(node.Parameters, parameters)...)
 	case "getTimeBetweenDates":
-		if unit, issue := dateTimeUnits(node.Parameters["units"]); issue != nil {
+		if unit := dateTimeUnits(node.Parameters["units"]); unit != nil {
 			parameters["unit"] = unit
-			issues = append(issues, *issue)
-		} else if unit != nil {
-			parameters["unit"] = unit
-		}
-		if whole := textOf(parameters["unit"]); whole != "milliseconds" && options["isoString"] != true {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "units",
-				Reason: fmt.Sprintf("n8n gives the time between the dates with its fraction (43.44 days), and this node gives whole %s (43): "+
-					"where the fraction matters, choose a smaller unit and divide", defaultString(whole, "days")),
-			})
 		}
 		if options["isoString"] == true {
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "options.isoString",
-				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object with whole units such as {days: 3}, so change the " +
+				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object such as {days: 3}, so change the " +
 					"steps that read it",
 			})
 		}
@@ -4542,19 +4532,14 @@ func dateUnitValue(unit string) any {
 }
 
 // dateTimeUnits reads Get Time Between Dates' `units`, which n8n keeps as a
-// list of singular units and hands to Luxon's diff whole. One unit is this
-// node's unit. Several make Luxon split the difference across them (1 day
-// and 3 hours), where this node gives each unit the whole difference (1 day
-// or 27 hours), so the numbers would differ: the units are carried, as this
-// node's comma-separated list, with a blocking issue asking for one. nil is
-// no units, n8n's default of a day.
-func dateTimeUnits(raw any) (any, *Unsupported) {
+// list of singular units. Here they are one text with commas. nil is no units,
+// n8n's default of a day.
+func dateTimeUnits(raw any) any {
 	switch typed := raw.(type) {
 	case string:
-		if strings.TrimSpace(typed) == "" {
-			return nil, nil
+		if strings.TrimSpace(typed) != "" {
+			return dateUnitValue(typed)
 		}
-		return dateUnitValue(typed), nil
 	case []any:
 		units := make([]string, 0, len(typed))
 		for _, entry := range typed {
@@ -4562,18 +4547,11 @@ func dateTimeUnits(raw any) (any, *Unsupported) {
 				units = append(units, dateUnit(text))
 			}
 		}
-		switch len(units) {
-		case 0:
-			return nil, nil
-		case 1:
-			return units[0], nil
+		if len(units) > 0 {
+			return strings.Join(units, ",")
 		}
-		return strings.Join(units, ","), &Unsupported{Severity: SeverityBlocking, Field: "units", Reason: fmt.Sprintf(
-			"the difference is asked for in %d units (%s), which n8n splits across them, as in 1 day and 3 hours; this node gives each "+
-				"unit the whole difference, as in 1 day or 27 hours, so the numbers would differ. Choose the one unit the workflow reads",
-			len(units), strings.Join(units, ", "))}
 	}
-	return nil, nil
+	return nil
 }
 
 // dateUnit normalises n8n's singular units onto the executor's plural ones.

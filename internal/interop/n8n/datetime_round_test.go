@@ -62,13 +62,10 @@ func TestDateTimeRoundingAndComparisonUnitsRoundTrip(t *testing.T) {
 		// The nodes stand alone, which the topology check reports on each.
 		if issue.Severity == n8n.SeverityBlocking && issue.Field != "topology" && !strings.Contains(issue.Reason, "incoming") {
 			blocking = append(blocking, issue.NodeName+"/"+issue.Field)
-			if issue.NodeName == "Between in two units" && !strings.Contains(issue.Reason, "27 hours") {
-				t.Errorf("two units: reason = %q, want the difference explained", issue.Reason)
-			}
 		}
 	}
-	if !reflect.DeepEqual(blocking, []string{"Between in two units/units"}) {
-		t.Errorf("blocking issues = %v, want the two-unit comparison alone", blocking)
+	if len(blocking) != 0 {
+		t.Errorf("blocking issues = %v, want none", blocking)
 	}
 
 	exported, err := n8n.Export(result.Document, registry(t))

@@ -416,6 +416,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   before. Set the step's Timezone to the workflow's.
 - [ ] **Date & Time adds fractions and compares by the calendar.** 1.5 hours is an hour and a half, no
   longer one hour. January 31 to February 28 is 1 month, no longer 0.
+- [ ] **New Date & Time steps give the time between two dates with its fraction**, as n8n does: 43.4375 days, no
+  longer 43. Two units share it, as in 1 day and 3 hours, where each had it whole (1 day, 27 hours).
+  Steps saved before go on with whole units while *Results as before 0.2.0* is on. An agent's Date & Time
+  Tool has no such setting and gives the fraction.
 - [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
   `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
   February 29 is February 28.
