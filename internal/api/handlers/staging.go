@@ -3,8 +3,10 @@ package handlers
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -150,15 +152,104 @@ func (handler *Staging) Register(api huma.API) {
 	}, handler.Rollback)
 }
 
-// available refuses a caller that may not change staging. The routing gate does
-// so already: what staging reaches is chosen from the whole workspace, which a
-// confined caller is not given.
+// available refuses a caller that may never change staging. The routing gate does
+// so already: an embed session's holder is the host's customer, and a key held to
+// one workflow is not shown the credentials and tables to choose from.
 func (handler *Staging) available(ctx context.Context) error {
 	if handler.service == nil {
 		return huma.Error503ServiceUnavailable("staging is not available on this instance")
 	}
-	if _, _, caller, confined := confinedCaller(ctx); confined {
+	if _, bound := boundWorkflow(ctx); bound {
+		_, _, caller, _ := confinedCaller(ctx)
 		return huma.Error403Forbidden(caller + " cannot use staging")
+	}
+	return nil
+}
+
+// forCaller is the service as the caller may use it, and the context to use it
+// under. Who owns the workspace may do anything. An agent's key with
+// workflow:activate has what it has for switching workflows on: the workflows it
+// made, and no document that an agent may not run.
+func (handler *Staging) forCaller(ctx context.Context, workflowID string) (context.Context, *staging.Service, error) {
+	if err := handler.available(ctx); err != nil {
+		return ctx, nil, err
+	}
+	if _, _, _, confined := confinedCaller(ctx); !confined {
+		return ctx, handler.service, nil
+	}
+	ctx, err := handler.workflows.ownActivationProblem(ctx, workflowID)
+	return ctx, handler.service.Guarded(agentGuard{workflows: handler.workflows}), err
+}
+
+// agentGuard keeps an agent's key from giving staging what is production's, and
+// from making live what an agent may not run.
+type agentGuard struct{ workflows *Workflows }
+
+const onlyAPerson = "Only a person, or a key for the whole workspace, may let staging use "
+
+// Stage implements staging.Guard. What a person chose earlier stays.
+func (guard agentGuard) Stage(ctx context.Context, document workflow.Document, before, scope workflow.StagingScope) error {
+	if err := sharesProductions(before, scope); err != nil {
+		return err
+	}
+	// Staging sends its own credentials where the nodes point, so they are held
+	// to what an agent may attach there.
+	if err := guard.allowed(ctx, document, "put this workflow on staging. It"); err != nil {
+		return err
+	}
+	replaced := document
+	replaced.Nodes = slices.Clone(document.Nodes)
+	for index, node := range replaced.Nodes {
+		attached := maps.Clone(node.Credentials)
+		for kind, id := range attached {
+			if target, chosen := scope.Credentials[id]; chosen {
+				attached[kind] = target
+			}
+		}
+		replaced.Nodes[index].Credentials = attached
+	}
+	return guard.allowed(ctx, replaced, "put this workflow on staging with these credentials. It")
+}
+
+// sharesProductions refuses a choice, made now, that gives staging what
+// production uses.
+func sharesProductions(before, scope workflow.StagingScope) error {
+	for _, shared := range scope.Allow {
+		if !slices.Contains(before.Allow, shared) {
+			return huma.Error403Forbidden(onlyAPerson + "what production uses too (allow " + shared + ")")
+		}
+	}
+	for _, kind := range []struct {
+		name       string
+		then, both map[string]string
+	}{
+		{"credential", before.Credentials, scope.Credentials}, {"data table", before.DataTables, scope.DataTables},
+		{"workflow", before.Workflows, scope.Workflows}, {"vector collection", before.Collections, scope.Collections},
+	} {
+		for id, target := range kind.both {
+			// One that the workflow uses in production is production's, whatever it
+			// stands in for.
+			if _, used := kind.both[target]; used && kind.then[id] != target {
+				return huma.Error403Forbidden(onlyAPerson + "the " + kind.name + " " + strconv.Quote(target) +
+					", which the workflow uses in production. Choose another for it")
+			}
+		}
+	}
+	return nil
+}
+
+// Publish implements staging.Guard.
+func (guard agentGuard) Publish(ctx context.Context, document workflow.Document) error {
+	return guard.allowed(ctx, document, "put this revision live. It")
+}
+
+func (guard agentGuard) allowed(ctx context.Context, document workflow.Document, act string) error {
+	issues, err := confinedDocumentIssues(ctx, guard.workflows.credentials, guard.workflows.tenant(ctx), document)
+	if err != nil {
+		return err
+	}
+	if len(issues) > 0 {
+		return huma.Error403Forbidden("A person has to " + act + " uses what an agent token may not: " + strings.Join(issues, "; "))
 	}
 	return nil
 }
@@ -220,11 +311,12 @@ func stagingNeedResource(need staging.Need) StagingNeedResource {
 
 // Stage answers stage-workflow.
 func (handler *Staging) Stage(ctx context.Context, input *stageWorkflowInput) (*stagingOutput, error) {
-	if err := handler.available(ctx); err != nil {
+	ctx, service, err := handler.forCaller(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
 	body := input.Body
-	found, err := handler.service.Stage(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID, strings.TrimSpace(body.VersionID), staging.Choices{
+	found, err := service.Stage(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID, strings.TrimSpace(body.VersionID), staging.Choices{
 		Credentials: body.Credentials, DataTables: body.DataTables, Workflows: body.Workflows, Collections: body.Collections, Allow: body.Allow,
 	}, body.Reason)
 	if err != nil {
@@ -239,10 +331,11 @@ func (handler *Staging) Stage(ctx context.Context, input *stageWorkflowInput) (*
 
 // Stop answers unstage-workflow.
 func (handler *Staging) Stop(ctx context.Context, input *workflowWriteInput) (*stagingOutput, error) {
-	if err := handler.available(ctx); err != nil {
+	ctx, service, err := handler.forCaller(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
-	if err := handler.service.Stop(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID); err != nil {
+	if err := service.Stop(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID); err != nil {
 		return nil, handler.problem(ctx, err)
 	}
 	return handler.status(ctx, input.ID, nil)
@@ -250,11 +343,12 @@ func (handler *Staging) Stop(ctx context.Context, input *workflowWriteInput) (*s
 
 // Promote answers promote-workflow-staging.
 func (handler *Staging) Promote(ctx context.Context, input *moveVersionInput) (*activationOutput, error) {
-	if err := handler.available(ctx); err != nil {
+	ctx, service, err := handler.forCaller(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
 	versionID, reason := input.read()
-	stored, notices, err := handler.service.Promote(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID, versionID, reason)
+	stored, notices, err := service.Promote(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID, versionID, reason)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -263,11 +357,12 @@ func (handler *Staging) Promote(ctx context.Context, input *moveVersionInput) (*
 
 // Rollback answers rollback-workflow.
 func (handler *Staging) Rollback(ctx context.Context, input *moveVersionInput) (*activationOutput, error) {
-	if err := handler.available(ctx); err != nil {
+	ctx, service, err := handler.forCaller(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
 	versionID, reason := input.read()
-	stored, notices, err := handler.service.Rollback(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID, versionID, reason)
+	stored, notices, err := service.Rollback(audited(ctx, input.SkillsUsed), handler.workflows.tenant(ctx), input.ID, versionID, reason)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -289,6 +384,10 @@ var stagingFields = map[string]string{
 }
 
 func (handler *Staging) problem(ctx context.Context, err error) error {
+	// What the guard refused is an answer already.
+	if refused := huma.StatusError(nil); errors.As(err, &refused) {
+		return refused
+	}
 	if problem := triggerProblem(err); problem != nil {
 		return problem
 	}
