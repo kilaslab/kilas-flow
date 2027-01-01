@@ -33,7 +33,8 @@ def check(id, what, pr, srv='lite', guard=False, serial=False, t=60):
         return f
     return d
 def short(x, n=700):
-    s = x if isinstance(x, str) else json.dumps(x, ensure_ascii=False, default=repr)
+    try: s = x if isinstance(x, str) else json.dumps(x, ensure_ascii=False, default=repr)
+    except ValueError: s = '<a circle>'
     return s if len(s) <= n else s[:n] + '…'
 def eq(got, want, why=''):
     if got != want: raise Bad('%sgot %s, want %s' % (why + ': ' if why else '', short(got), short(want)))

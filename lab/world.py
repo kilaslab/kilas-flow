@@ -104,6 +104,7 @@ def anthropic(r):
     cont = [dict(type='tool_use', id='toolu_1', name=n, input=a) for n, a in c] or [dict(type='text', text=t)]
     return dict(id='msg_1', type='message', role='assistant', model=b.get('model'), content=cont, stop_reason='tool_use' if c else 'end_turn', stop_sequence=None, usage=dict(input_tokens=10, output_tokens=5))
 def gemini(r):
+    if '/openai/' in r['path']: return openai(r)
     p, b = r['path'], r['body'] or {}
     if r['m'] == 'GET': return dict(models=[dict(name='models/gemini-2.5-flash', supportedGenerationMethods=['generateContent'])])
     if 'embedContent' in p: return dict(embedding=dict(values=vector(texts(b.get('content')), 768)))

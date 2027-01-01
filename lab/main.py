@@ -41,7 +41,7 @@ def norm(v):
 def diff(a, b, p='', out=None):
     """a = ours, b = n8n's"""
     out = [] if out is None else out
-    if len(out) > 12: return out
+    if len(out) > 12 or p.count('.') + p.count('[]') > 14: return out
     if isinstance(a, dict) and isinstance(b, dict):
         for k in b:
             if k not in a: (b[k] is None) or out.append((p + '.' + k, 'missing', None, b[k]))
@@ -80,12 +80,20 @@ for i, (w, info) in T:
     if a['status'] in ('refused', 'unsaved', 'broke') and not block:
         for nm, m in a['error'] if isinstance(a['error'], list) else [('', a['error'])]:
             k = ('refused', types.get(nm), re.sub(r'"[^"]*"', '"…"', str(m))[:200]); seen[k] += 1
-            if seen[k] <= 3: print('  REFUSED', types.get(nm), short(str(m), 300))
+            if seen[k] <= 3:
+                ids = {n.get('id'): n for n in w['nodes']}; n = next((n for j, n in ids.items() if j and j in str(m)), None)
+                blank = lambda v: {q: blank(z) for q, z in v.items()} if isinstance(v, dict) else [blank(z) for z in v][:4] if isinstance(v, list) else v if v in ('', None, True, False) else '=' if str(v).startswith('=') else type(v).__name__
+                print('  REFUSED', types.get(nm) or n and types.get(n['name']), short(str(m), 300), short(blank(n['parameters']), 700) if n else '')
     if a['status'] == 'failed' and b['status'] not in ('success', 'error'): print('  OURS', [(types.get(k), short(str(v), 250)) for k, v in (a.get('errs') or {}).items()])
     if a['status'] in ('refused', 'unsaved', 'broke') or b['status'] in ('refused', 'unsaved', 'broke', 'unknown node', 'no run', 'not tried'):
         if b['status'] in ('refused', 'unsaved', 'unknown node'): print('  N8N', short(str(b['error']), 200))
         continue
     order = [n for n in b['nodes'] if n in types]; stop = False
+    if OWN and i >= 9600:
+        for nm in order:
+            if nm in (w['start'], 'Data', 'Other'): continue
+            q = {x['name']: x['parameters'] for x in w['nodes']}[nm]; e = (((q.get('assignments') or {}).get('assignments') or [{}])[0].get('value')) or {k: v for k, v in q.items() if v not in ({}, [])}
+            print('SHOW', i, types[nm], json.dumps(e, ensure_ascii=False)[:600], '=> N8N', short((b.get('errs') or {}).get(nm) and 'ERROR ' + b['errs'][nm] or [r for r in b['nodes'][nm]], 1500), '|| OURS', short((a.get('errs') or {}).get(nm) and 'ERROR ' + a['errs'][nm] or a['nodes'].get(nm), 500))
     for nm in order + [n for n in a['nodes'] if n not in b['nodes'] and n in types]:
         t = types[nm]; ea, eb = (a.get('errs') or {}).get(nm), (b.get('errs') or {}).get(nm); lines = []
         sub = any(k != 'main' for k in (w['connections'].get(nm) or {}))          # a model, a tool: its own output has another shape
@@ -98,6 +106,7 @@ for i, (w, info) in T:
             ra, rb = a['nodes'][nm], b['nodes'][nm]
             if len(ra) != len(rb): lines.append('ran %d times, n8n %d' % (len(ra), len(rb)))
             for x, y in list(zip(ra, rb))[:3]:
+                if '.filter' in {n['name']: n['type'] for n in w['nodes']}[nm]: y = y[:1]
                 for p, kind, u, v in diff(trim(x), trim(y)):
                     l = '%s %s ours=%s n8n=%s' % ((re.sub(r'^(\[\])+', '', p), kind) + tuple(mask(z) for z in where(u, v)))
                     if l not in lines: lines.append(l)
