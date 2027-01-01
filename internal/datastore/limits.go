@@ -251,6 +251,17 @@ func (e *Engine) checkRowRoom(tx *gorm.DB, table string, maximum, count int) err
 	return nil
 }
 
+// rowRoom is how many more rows the table takes until it holds maximum.
+func (e *Engine) rowRoom(tx *gorm.DB, table string, maximum int) (int, error) {
+	statement := "SELECT COUNT(*) FROM (SELECT 1 FROM " + quoteIdent(e.dialect(), table) + " LIMIT ?) AS held"
+	e.emit(statement)
+	var held int
+	if err := tx.Raw(statement, maximum).Scan(&held).Error; err != nil {
+		return 0, fmt.Errorf("datastore: count rows: %w", err)
+	}
+	return maximum - held, nil
+}
+
 // Usage is the observable size of one datastore: the exact row count and,
 // where the driver can answer it, the exact on-disk bytes. SizeKnown is
 // false on SQLite, where no per-table byte figure exists; SizeBytes is then
