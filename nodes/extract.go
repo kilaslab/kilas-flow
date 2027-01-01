@@ -442,7 +442,14 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 		return nil, err
 	}
 	if !utf8.Valid(payload) {
-		return nil, fmt.Errorf("the file is not valid UTF-8 text")
+		if mostlyUTF8(payload) || bytes.IndexByte(payload, 0) >= 0 {
+			return nil, fmt.Errorf("the file is not valid UTF-8 text")
+		}
+		// An older Windows program saves text in the computer's code page, as
+		// Excel does its CSV.
+		if payload, err = decodeFileText(memory, payload, charmap.Windows1252); err != nil {
+			return nil, err
+		}
 	}
 	return string(payload), nil
 }
