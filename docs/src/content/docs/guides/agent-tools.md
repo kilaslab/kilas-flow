@@ -20,6 +20,10 @@ Start the workflow with a **Tool Trigger** and fill in three things:
 - **Inputs**. Each has a name, a type (text, number, whole number, yes or no) and a
   description. It can be required, or limited to a list of choices.
 
+![The settings of a Tool Trigger: 1, Tool name. 2, When to use it. 3, Inputs](../../../assets/guides/tool-trigger-light.webp)
+
+The same node in a workflow's JSON:
+
 ```json
 {
   "id": "tool",

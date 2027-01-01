@@ -110,6 +110,8 @@ workflow and a data table.
 Open **http://localhost:4174/t/acme**. This is the host's page with Acme's name and colour,
 and the editor inside it shows one node, **Signup webhook**.
 
+![The host’s page with the editor inside it: 1, the plus beside Signup webhook. 2, Fire signup webhook, which belongs to the host](../../../assets/guides/embed-host-light.webp)
+
 1. Hover the **Signup webhook** node and click the **+** beside it.
 2. Search for **No Operation** and pick it.
 3. Click **Save**.

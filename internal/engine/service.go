@@ -3192,25 +3192,31 @@ func savesStaticData(record execution.Record) bool {
 	return record.Trigger != execution.TriggerManual && !record.Test
 }
 
+// changedStaticData is the document to save for a run, nil when it changed
+// nothing or is one that savesStaticData leaves out.
+func (service *Service) changedStaticData(record execution.Record, data *StaticData) json.RawMessage {
+	if service.staticData == nil || data == nil || !savesStaticData(record) {
+		return nil
+	}
+	document, _ := data.Changed()
+	return document
+}
+
 // saveStaticData keeps what an execution left in its workflow's static data,
-// by n8n's rule: whenever the execution ends, or parks at a Wait, having
-// changed it, whether it succeeded or failed; never for a cancelled run, and
-// never for one that savesStaticData leaves out.
+// by n8n's rule: whenever the execution ends having changed it, whether it
+// succeeded or failed; never for a cancelled run, and never for one that
+// savesStaticData leaves out. One that parks at a Wait has it stored with the
+// wait (see suspend).
 // record is the execution as it was just settled, so its status is the one
 // the store holds. A sub-workflow's own run is not a manual one, whoever
 // started its caller, and a retry runs under its original's trigger. A save
 // that fails is logged: the execution it belongs to has already settled.
 func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
-	if service.staticData == nil || data == nil || !savesStaticData(record) {
+	if record.Status != execution.StatusSucceeded && record.Status != execution.StatusFailed {
 		return
 	}
-	switch record.Status {
-	case execution.StatusSucceeded, execution.StatusFailed, execution.StatusWaiting:
-	default:
-		return
-	}
-	document, changed := data.Changed()
-	if !changed {
+	document := service.changedStaticData(record, data)
+	if document == nil {
 		return
 	}
 	if err := service.staticData.SaveStaticData(ctx, repository.TenantScope{ID: record.TenantID}, record.WorkflowID, document); err != nil {

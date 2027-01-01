@@ -10,6 +10,8 @@ description: "Adds or replaces fields on every incoming item."
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.set` |
 
+![The settings of the Set node in the editor](../../../../assets/guides/node-set-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.

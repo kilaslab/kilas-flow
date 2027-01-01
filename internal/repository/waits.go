@@ -197,6 +197,10 @@ type SuspendWaitParams struct {
 	// EmptyWait is the answered wait this part of the run went on from, if its
 	// checkpoint has no reader left once the new wait is stored; zero for none.
 	EmptyWait uint
+	// StaticData is the workflow's static data as the run leaves it, nil when it
+	// changed nothing. It is stored with the wait: the wait can be answered at
+	// once, and the run then goes on elsewhere and reads it.
+	StaticData json.RawMessage
 }
 
 // SuspendExecution parks a running execution as waiting: the wait row is
@@ -274,6 +278,11 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 		}
 		if err := keepDeliveries(tx, tenant.ID, params.ExecutionID, params.KeepDeliveriesUntil); err != nil {
 			return err
+		}
+		if params.StaticData != nil {
+			if err := saveStaticData(tx, tenant.ID, model.WorkflowID, params.StaticData); err != nil {
+				return err
+			}
 		}
 		model.Status = string(execution.StatusWaiting)
 		model.LeaseOwner = ""
