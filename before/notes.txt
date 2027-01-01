@@ -1,0 +1,476 @@
+light | CLASH 1-node-view-table-1040: "1 item" outside by 32
+light | CLASH 1-node-view-table-1040: "Write message" over "All input fields" 56x13
+light | CLASH 1-node-view-table-1040: "1" outside by 107
+light | CLASH 1-node-view-table-1040: "Manual Trigger" outside by 179
+light | CLASH 1-node-view-table-1040: "420000" outside by 13
+light | CLASH 1-node-view-table-1040: "95000" outside by 5
+light | CLASH 1-node-view-table-1040: "610000" outside by 11
+light | VIEW Table 1040: {"scrolled":0,"tooWide":19,"columns":["0+280 tooWide 19","280+414 tooWide 0","696+280 tooWide 19"],"header":[62,62]}
+light | CLASH 1-node-view-json-1040: "English" over "{
+  "main": [
+    {
+      "json": {
+    " 14x6
+light | CLASH 1-node-view-json-1040: "English" over "{
+  "main": [
+    {
+      "json": {
+    " 14x4
+light | CLASH 1-node-view-json-1040: "1 item" outside by 32
+light | CLASH 1-node-view-json-1040: "3" over "{
+  "main": [
+    {
+      "json": {
+    " 7x5
+light | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 11x9
+light | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 57x9
+light | CLASH 1-node-view-json-1040: "Write message" over "All input fields" 74x13
+light | CLASH 1-node-view-json-1040: "1" outside by 107
+light | CLASH 1-node-view-json-1040: "Manual Trigger" outside by 179
+light | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 47x14
+light | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 118x14
+light | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 19x14
+light | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 7x14
+light | VIEW JSON 1040: {"scrolled":18,"tooWide":18,"columns":["-18+280 tooWide 18","262+414 tooWide 0","678+280 tooWide 18"],"header":[62,62]}
+light | node view 1040: {"scrolled":18,"wide":994,"box":976} wf_01a2d106-925e-7925-918a-d63d1f6ea9fd
+light | CLASH 1-node-view-table-1440: "Workflows" over "Input" 32x16
+light | CLASH 1-node-view-table-1440: "Workflows" over "3 items" 18x16
+light | CLASH 1-node-view-table-1440: "Executions" over "#" 8x15
+light | CLASH 1-node-view-table-1440: "Executions" over "customer" 21x15
+light | CLASH 1-node-view-table-1440: "Schedules" over "1" 8x11
+light | CLASH 1-node-view-table-1440: "Schedules" over "Warung Sari" 17x11
+light | CLASH 1-node-view-table-1440: "Credentials" over "2" 8x4
+light | CLASH 1-node-view-table-1440: "Credentials" over "Kopi Senja" 25x4
+light | CLASH 1-node-view-table-1440: "Credentials" over "3" 8x4
+light | CLASH 1-node-view-table-1440: "Credentials" over "Batik Lestari" 25x4
+light | CLASH 1-node-view-table-1440: "Write message" over "All input fields" 28x13
+light | VIEW Table 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+light | CLASH 1-node-view-json-1440: "Workflows" over "Input" 32x16
+light | CLASH 1-node-view-json-1440: "Workflows" over "3 items" 18x16
+light | CLASH 1-node-view-json-1440: "Executions" over "{
+  "main": [
+    {
+      "json": {
+    " 7x4
+light | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 14x14
+light | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 31x14
+light | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 42x8
+light | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 11x8
+light | CLASH 1-node-view-json-1440: "Data tables" over "{
+  "main": [
+    {
+      "json": {
+    " 54x11
+light | CLASH 1-node-view-json-1440: "API" over "{
+  "main": [
+    {
+      "json": {
+    " 6x12
+light | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x7
+light | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x4
+light | CLASH 1-node-view-json-1440: "Help" over "{
+  "main": [
+    {
+      "json": {
+    " 13x8
+light | CLASH 1-node-view-json-1440: "Theme" over "{
+  "main": [
+    {
+      "json": {
+    " 25x11
+light | CLASH 1-node-view-json-1440: "Theme" over "Show item lineage (pairedItem)" 16x14
+light | CLASH 1-node-view-json-1440: "Light" over "Show item lineage (pairedItem)" 27x14
+light | CLASH 1-node-view-json-1440: "Write message" over "All input fields" 28x13
+light | CLASH 1-node-view-json-1440: "1" over "{
+  "main": [
+    {
+      "json": {
+    " 7x13
+light | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 16x9
+light | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 70x9
+light | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 19x8
+light | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 7x8
+light | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 47x8
+light | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 118x8
+light | VIEW JSON 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+light | node view 1440: {"scrolled":0,"wide":1376,"box":1376} wf_01a2d106-9cc1-768a-8b2e-5f8322da2859
+light | RUN form 1040: Waiting — resumes on its own / This is a webhook wait, not an approval: it resumes when a call reaches its resume URL. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+light | RUN form 1440: Waiting — resumes on its own / This is a webhook wait, not an approval: it resumes when a call reaches its resume URL. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+light | RUN form-limit 1040: Resumes at Jan 1, 08:33:25 PM / This is a timer wait, not an approval: the run continues on its own at that time. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+light | RUN approval 1040: Waiting for approval / This run is suspended and holds no worker. Open the approval page to record a decision, or stop it below. / Open approval page / Stop waiting run :: links ["http://localhost:8080/approve/3SBBN4asNC3m0iu-EyK8Cw"]
+light | RUN webhook 1040: Waiting — resumes on its own / This is a webhook wait, not an approval: it resumes when a call reaches its resume URL. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+light | RUN timer 1040: Resumes at Jan 1, 08:33:28 PM / This is a timer wait, not an approval: the run continues on its own at that time. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+light | EDITOR note: Run waiting… View execution / (Opens in a new tab)
+light | EDITOR form wait: nothing says how to answer
+light | CLASH 3-slots-1040: "text: message" over "Tools" 19x8
+light | SLOTS 1040: ["Tools 48/48","embedding 54/48","document 48/48","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 48/48","embedding 54/48","Chat Model * 48/48"]
+light | TILES 1040: [" 68x68","Write a reply 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+light | CLASH 3-slots-1440: "text: message" over "Tools" 24x9
+light | SLOTS 1440: ["Tools 48/48","embedding 54/48","document 48/48","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 48/48","embedding 54/48","Chat Model * 48/48"]
+light | TILES 1440: [" 68x68","Write a reply 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+light | CLASH 3-slots-close: "text: message" over "Tools" 25x10
+light | CLASH 4-empty-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+light | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+light | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | CLASH 4-pasted-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+light | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+light | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | KEY 1040: drawn as none, whole, box 498px, email ""
+light | CREDENTIAL 1040: email :: Service account email* / The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. :: holds ""
+light | CREDENTIAL 1040: privateKey :: Private key* / The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. :: holds the file
+light | CREDENTIAL 1040: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+light | CREDENTIAL 1040: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+light | CLASH 4-saved-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+light | CLASH 4-saved-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-saved-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+light | CLASH 4-saved-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-saved-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-saved-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-saved-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-saved-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | service account 1040: Enter Service account email. not saved
+light | CLASH 4-empty-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-empty-1440: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-empty-1440: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-empty-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-empty-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-empty-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | CLASH 4-pasted-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-pasted-1440: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-pasted-1440: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-pasted-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-pasted-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-pasted-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | KEY 1440: drawn as none, whole, box 498px, email ""
+light | CREDENTIAL 1440: email :: Service account email* / The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. :: holds ""
+light | CREDENTIAL 1440: privateKey :: Private key* / The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. :: holds the file
+light | CREDENTIAL 1440: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+light | CREDENTIAL 1440: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+light | CLASH 4-saved-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+light | CLASH 4-saved-1440: "No credentials yet" over "Signs in to Google as a service account," 103x9
+light | CLASH 4-saved-1440: "No credentials yet" over "Signs in to Google as a service account," 103x4
+light | CLASH 4-saved-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+light | CLASH 4-saved-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+light | CLASH 4-saved-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+light | service account 1440: Enter Service account email. not saved
+light | JWT private key keeps its line breaks: 1 lines of 29
+dark | CLASH 1-node-view-table-1040: "1 item" outside by 32
+dark | CLASH 1-node-view-table-1040: "Write message" over "All input fields" 56x13
+dark | CLASH 1-node-view-table-1040: "1" outside by 107
+dark | CLASH 1-node-view-table-1040: "Manual Trigger" outside by 179
+dark | CLASH 1-node-view-table-1040: "420000" outside by 13
+dark | CLASH 1-node-view-table-1040: "95000" outside by 5
+dark | CLASH 1-node-view-table-1040: "610000" outside by 11
+dark | VIEW Table 1040: {"scrolled":0,"tooWide":19,"columns":["0+280 tooWide 19","280+414 tooWide 0","696+280 tooWide 19"],"header":[62,62]}
+dark | CLASH 1-node-view-json-1040: "English" over "{
+  "main": [
+    {
+      "json": {
+    " 14x6
+dark | CLASH 1-node-view-json-1040: "English" over "{
+  "main": [
+    {
+      "json": {
+    " 14x4
+dark | CLASH 1-node-view-json-1040: "1 item" outside by 32
+dark | CLASH 1-node-view-json-1040: "3" over "{
+  "main": [
+    {
+      "json": {
+    " 7x5
+dark | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 11x9
+dark | CLASH 1-node-view-json-1040: "Load orders" over "{
+  "main": [
+    {
+      "json": {
+    " 57x9
+dark | CLASH 1-node-view-json-1040: "Write message" over "All input fields" 74x13
+dark | CLASH 1-node-view-json-1040: "1" outside by 107
+dark | CLASH 1-node-view-json-1040: "Manual Trigger" outside by 179
+dark | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 47x14
+dark | CLASH 1-node-view-json-1040: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 118x14
+dark | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 19x14
+dark | CLASH 1-node-view-json-1040: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 7x14
+dark | VIEW JSON 1040: {"scrolled":18,"tooWide":18,"columns":["-18+280 tooWide 18","262+414 tooWide 0","678+280 tooWide 18"],"header":[62,62]}
+dark | node view 1040: {"scrolled":18,"wide":994,"box":976} wf_01a2d107-341a-7832-bb90-c8ee7da8b4cd
+dark | CLASH 1-node-view-table-1440: "Workflows" over "Input" 32x16
+dark | CLASH 1-node-view-table-1440: "Workflows" over "3 items" 18x16
+dark | CLASH 1-node-view-table-1440: "Executions" over "#" 8x15
+dark | CLASH 1-node-view-table-1440: "Executions" over "customer" 21x15
+dark | CLASH 1-node-view-table-1440: "Schedules" over "1" 8x11
+dark | CLASH 1-node-view-table-1440: "Schedules" over "Warung Sari" 17x11
+dark | CLASH 1-node-view-table-1440: "Credentials" over "2" 8x4
+dark | CLASH 1-node-view-table-1440: "Credentials" over "Kopi Senja" 25x4
+dark | CLASH 1-node-view-table-1440: "Credentials" over "3" 8x4
+dark | CLASH 1-node-view-table-1440: "Credentials" over "Batik Lestari" 25x4
+dark | CLASH 1-node-view-table-1440: "Write message" over "All input fields" 28x13
+dark | VIEW Table 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+dark | CLASH 1-node-view-json-1440: "Workflows" over "Input" 32x16
+dark | CLASH 1-node-view-json-1440: "Workflows" over "3 items" 18x16
+dark | CLASH 1-node-view-json-1440: "Executions" over "{
+  "main": [
+    {
+      "json": {
+    " 7x4
+dark | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 14x14
+dark | CLASH 1-node-view-json-1440: "Schedules" over "{
+  "main": [
+    {
+      "json": {
+    " 31x14
+dark | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 42x8
+dark | CLASH 1-node-view-json-1440: "Credentials" over "{
+  "main": [
+    {
+      "json": {
+    " 11x8
+dark | CLASH 1-node-view-json-1440: "Data tables" over "{
+  "main": [
+    {
+      "json": {
+    " 54x11
+dark | CLASH 1-node-view-json-1440: "API" over "{
+  "main": [
+    {
+      "json": {
+    " 6x12
+dark | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x7
+dark | CLASH 1-node-view-json-1440: "Settings" over "{
+  "main": [
+    {
+      "json": {
+    " 34x4
+dark | CLASH 1-node-view-json-1440: "Help" over "{
+  "main": [
+    {
+      "json": {
+    " 13x8
+dark | CLASH 1-node-view-json-1440: "Theme" over "{
+  "main": [
+    {
+      "json": {
+    " 25x11
+dark | CLASH 1-node-view-json-1440: "Theme" over "Show item lineage (pairedItem)" 16x14
+dark | CLASH 1-node-view-json-1440: "Dark" over "Show item lineage (pairedItem)" 24x14
+dark | CLASH 1-node-view-json-1440: "Write message" over "All input fields" 28x13
+dark | CLASH 1-node-view-json-1440: "1" over "{
+  "main": [
+    {
+      "json": {
+    " 7x13
+dark | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 16x9
+dark | CLASH 1-node-view-json-1440: "Manual Trigger" over "{
+  "main": [
+    {
+      "json": {
+    " 70x9
+dark | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 19x8
+dark | CLASH 1-node-view-json-1440: "{
+  "main": [
+    {
+      "json": {
+    " over "Show item lineage (pairedItem)" 7x8
+dark | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 47x8
+dark | CLASH 1-node-view-json-1440: "[
+  [
+    {
+      "json": {
+        "cus" over "Show item lineage (pairedItem)" 118x8
+dark | VIEW JSON 1440: {"scrolled":0,"tooWide":0,"columns":["0+480 tooWide 0","480+414 tooWide 0","896+480 tooWide 0"],"header":[34,34]}
+dark | node view 1440: {"scrolled":0,"wide":1376,"box":1376} wf_01a2d107-3e3d-724f-a8fc-d0f7496048f8
+dark | RUN form 1040: Waiting — resumes on its own / This is a webhook wait, not an approval: it resumes when a call reaches its resume URL. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+dark | RUN form 1440: Waiting — resumes on its own / This is a webhook wait, not an approval: it resumes when a call reaches its resume URL. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+dark | RUN form-limit 1040: Resumes at Jan 1, 08:34:07 PM / This is a timer wait, not an approval: the run continues on its own at that time. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+dark | RUN approval 1040: Waiting for approval / This run is suspended and holds no worker. Open the approval page to record a decision, or stop it below. / Open approval page / Stop waiting run :: links ["http://localhost:8080/approve/X03quy4n2-lT3F-OkU1BSQ"]
+dark | RUN webhook 1040: Waiting — resumes on its own / This is a webhook wait, not an approval: it resumes when a call reaches its resume URL. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+dark | RUN timer 1040: Resumes at Jan 1, 08:34:09 PM / This is a timer wait, not an approval: the run continues on its own at that time. There is no decision to record. Stopping it cancels the wait. / Stop waiting run :: links []
+dark | EDITOR note: Run waiting… View execution / (Opens in a new tab)
+dark | EDITOR form wait: nothing says how to answer
+dark | CLASH 3-slots-1040: "text: message" over "Tools" 19x8
+dark | SLOTS 1040: ["Tools 48/48","embedding 54/48","document 48/48","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 48/48","embedding 54/48","Chat Model * 48/48"]
+dark | TILES 1040: [" 68x68","Write a reply 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+dark | CLASH 3-slots-1440: "text: message" over "Tools" 24x9
+dark | SLOTS 1440: ["Tools 48/48","embedding 54/48","document 48/48","Chat Model * 48/48","Memory 48/48","Tools 48/48","Output Parser 48/48","Chat Model * 48/48","embedding 54/48","Chat Model * 48/48"]
+dark | TILES 1440: [" 68x68","Write a reply 144x56","Simple Vector Store 181x56","AI Agent 192x56","Summarization Chain 188x56","Look up products 167x56","Text Classifier 149x56"]
+dark | CLASH 3-slots-close: "text: message" over "Tools" 25x10
+dark | CLASH 4-empty-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+dark | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-empty-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+dark | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-empty-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-empty-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | CLASH 4-pasted-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+dark | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-pasted-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+dark | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-pasted-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-pasted-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | KEY 1040: drawn as none, whole, box 498px, email ""
+dark | CREDENTIAL 1040: email :: Service account email* / The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. :: holds ""
+dark | CREDENTIAL 1040: privateKey :: Private key* / The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. :: holds the file
+dark | CREDENTIAL 1040: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+dark | CREDENTIAL 1040: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+dark | CLASH 4-saved-1040: "Credentials" over "Values are encrypted before they are sto" 42x7
+dark | CLASH 4-saved-1040: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-saved-1040: "Secrets are encrypted before storage and" over "Name" 28x8
+dark | CLASH 4-saved-1040: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-saved-1040: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-saved-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-saved-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-saved-1040: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | service account 1040: Enter Service account email. not saved
+dark | CLASH 4-empty-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-empty-1440: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-empty-1440: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-empty-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-empty-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-empty-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | CLASH 4-pasted-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-pasted-1440: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-pasted-1440: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-pasted-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-pasted-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-pasted-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | KEY 1440: drawn as none, whole, box 498px, email ""
+dark | CREDENTIAL 1440: email :: Service account email* / The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. :: holds ""
+dark | CREDENTIAL 1440: privateKey :: Private key* / The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. :: holds the file
+dark | CREDENTIAL 1440: delegatedEmail :: Impersonate a user / Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. :: holds ""
+dark | CREDENTIAL 1440: region :: Region / Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. :: holds ""
+dark | CLASH 4-saved-1440: "Secrets are encrypted before storage and" over "Name" 34x9
+dark | CLASH 4-saved-1440: "No credentials yet" over "Signs in to Google as a service account," 103x9
+dark | CLASH 4-saved-1440: "No credentials yet" over "Signs in to Google as a service account," 103x4
+dark | CLASH 4-saved-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 258x4
+dark | CLASH 4-saved-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 267x8
+dark | CLASH 4-saved-1440: "Add one to authenticate HTTP Request nod" over "Signs in to Google as a service account," 157x4
+dark | service account 1440: Enter Service account email. not saved
+dark | JWT private key keeps its line breaks: 1 lines of 29
