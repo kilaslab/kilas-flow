@@ -464,6 +464,8 @@ refused when you activate the workflow.
 
 - **The first look** comes right after activation. It notes what is already there and
   starts nothing.
+- **The pace holds**: every minute is 60 looks an hour. One look can come up to 15 seconds
+  early or late.
 - **After a restart**, a look that was missed happens once.
 - **A look that fails** shows [on the trigger](/guides/test-and-debug/#a-trigger-that-starts-nothing)
   and is tried again after 5 minutes, then 10, 20 and so
