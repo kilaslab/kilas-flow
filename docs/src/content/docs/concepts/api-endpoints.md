@@ -37,7 +37,28 @@ https://<your instance>/endpoints/<handle>/<version>/<path>
 | version | The node's *Version*, `v1` by default. Leave it empty for no version. |
 | path | The node's *Path*: letters, digits, `-._~` and parameters written `:name` |
 
-`GET /api/v1/endpoints` lists the active endpoints of the workspace.
+`GET /api/v1/endpoints` lists the active endpoints of the workspace. The **API** page shows
+the base URL and copies each route's.
+
+### A host for your API
+
+Give the API a name of its own, and your workspace is served at its root with no handle:
+
+```sh
+KILASFLOW_ENDPOINTS_PUBLIC_URL=https://api.example.com
+```
+
+```
+https://api.example.com/<version>/<path>
+```
+
+- It serves the server's own workspace, the one made when the server was set up.
+- Point the name at the server, or at the proxy in front, which has to pass the `Host` on.
+  The host answers the API only: the dashboard and `/api` stay on the server's own address.
+- The API page, the editor and the OpenAPI documents give the host's address. The
+  `/endpoints/<handle>` address keeps working, so links you gave out before still do.
+- `make dev` serves it at `http://api.localhost:8080`, which reaches your machine with no
+  DNS setup.
 
 ![The API page: each endpoint with its calls, errors and answer time, and the newest requests below](../../../assets/guides/apis-light.webp)
 
@@ -479,6 +500,9 @@ curl -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 Header and HMAC authentication are described in words, without the header's name. Notes in
 `$comment` and `$id` are left out.
 
+**API reference** on the API page opens `/api/v1/endpoints/docs`, a page to read and try
+the same document. It needs your sign-in, and works whether or not you publish it.
+
 ### Publishing the reference to callers
 
 An operator sets `endpoints.publicDocs` in the workspace's [tenant
@@ -486,6 +510,8 @@ settings](/operate/tenants/). These then answer without a sign-in:
 
 - `GET /endpoints/<handle>/docs`, a reference page people can read and try
 - `GET /endpoints/<handle>/openapi.json`, the document without workflow names
+
+On [the API host](#a-host-for-your-api) they are `/docs` and `/openapi.json`.
 
 Endpoints with an IP allow-list are left out. A change shows within 30 seconds. An endpoint
 of your own at `/docs` or `/openapi.json` takes the place of these.
@@ -504,7 +530,8 @@ it in the editor. Activate it to put it to work.
 | `DELETE /v1/products/:id` | Answers `204`. |
 
 An id that does not exist is a `404`. A body with a wrong type or an unknown column is a
-`400`. A write the table refuses, such as a value that a unique column already has, is a
+`400`. So is a create that leaves out a required column with no default, or a write that
+sends a required column `null`. A write the table refuses, such as a value that a unique column already has, is a
 `409`.
 
 Callers need an [endpoint key](#api-keys). The body takes the table's columns in [their

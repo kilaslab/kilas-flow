@@ -497,6 +497,28 @@ process's limit of open files with this. One more is answered 503.
 How many of them one workspace may have in one
 server process. One more is answered 429.
 
+## endpoints
+
+This section says where the API that workflows serve is reached.
+
+### endpoints.public_url
+
+`KILASFLOW_ENDPOINTS_PUBLIC_URL` (string). Default: empty.
+
+A host of its own for the API, such as
+https://api.example.com, without a path. The default workspace
+(auth.bootstrap_tenant) is then served at its root, as
+https://api.example.com/v1/products, and the API page, the editor and
+the OpenAPI documents give that address. The host answers the API and
+nothing else: no dashboard and no /api.
+
+Point the name at this server, or at the proxy in front of it, which has
+to pass the Host on. Every workspace also stays at
+/endpoints/<handle> on the instance, so addresses given out before keep
+working. Empty serves the API at the handle only. A value that is no
+http or https origin, or that is the instance's own host, stops the
+server from starting.
+
 ## metrics
 
 This section configures the opt-in Prometheus endpoint.
@@ -1400,8 +1422,10 @@ backtracking regular expression can overrun its limit by up to this long.
 
 Bounds how many JavaScript Code nodes run at
 once across the server, and so how many worker processes run them;
-more wait their turn. Zero means one per CPU, and in a container with a
-memory limit no more than one per 64 MiB of it.
+more wait their turn. Tenants take turns, and one with no script at work
+gets a place beside these once the others' have all run for a second. Zero
+means one per CPU, and in a container with a memory limit no more than one
+per 64 MiB of it.
 
 ### code.javascript_heap_ceiling_mb
 

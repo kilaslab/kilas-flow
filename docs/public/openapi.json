@@ -3167,7 +3167,7 @@
             "type": "string"
           },
           "baseUrl": {
-            "description": "Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle>",
+            "description": "Where this workspace's endpoints are served: the API host (endpoints.public_url) when it serves this workspace, else /endpoints/<handle> relative to this instance",
             "type": "string"
           },
           "items": {
@@ -3355,7 +3355,7 @@
             "type": "string"
           },
           "url": {
-            "description": "The endpoint's address, relative to this instance, with parameters left as :name",
+            "description": "The endpoint's address, with parameters left as :name: absolute on the API host (endpoints.public_url), else relative to this instance",
             "type": "string"
           },
           "version": {

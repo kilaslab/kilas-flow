@@ -89,10 +89,16 @@ func (router *Router) serveDocs(w http.ResponseWriter, r *http.Request, tenantID
 		return false
 	}
 	// The store matches handles without regard to case; the document names
-	// the canonical, lower-case one rather than echoing the request's.
-	base := Prefix + "/" + strings.ToLower(handle)
+	// the canonical, lower-case one rather than echoing the request's, or the
+	// API host for the workspace it serves.
+	base := router.address.Base(tenantID, handle)
 	if path == docsPath {
-		docspage.SandboxedHandler("API reference", base+"/"+openAPIPath).ServeHTTP(w, r)
+		// The page reads the document from where it was itself served.
+		document := Prefix + "/" + strings.ToLower(handle) + "/" + openAPIPath
+		if router.address.Serves(r) {
+			document = "/" + openAPIPath
+		}
+		docspage.SandboxedHandler("API reference", document).ServeHTTP(w, r)
 		return true
 	}
 	entry, err := router.published.document(tenantID+"\x00"+base, func() ([]byte, error) {

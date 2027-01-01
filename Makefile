@@ -91,14 +91,21 @@ setup: ## Install all dependencies
 KILASFLOW_WEB_PORT ?= 5173
 export KILASFLOW_WEB_PORT
 
+# The API that workflows serve gets a host of its own in development, as it
+# would in production: *.localhost reaches this machine with no DNS setup.
+# Set it empty to serve the API at /endpoints/<handle> only.
+DEV_ENDPOINTS_PUBLIC_URL ?= http://api.localhost:8080
+
 .PHONY: dev
 dev: ## Run backend and frontend with hot reload
 	@echo "Go   -> http://127.0.0.1:8080"
 	@echo "Vite -> http://127.0.0.1:$(KILASFLOW_WEB_PORT)   <- open this one"
+	@echo "API  -> $(DEV_ENDPOINTS_PUBLIC_URL)   (the API your workflows serve)"
 	@echo "A new database asks for an owner account first: open the setup link below."
 	@trap 'kill 0' INT TERM EXIT; \
-		KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:$(KILASFLOW_WEB_PORT) $(MAKE) dev-api & api_pid=$$!; \
+		KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:$(KILASFLOW_WEB_PORT) KILASFLOW_ENDPOINTS_PUBLIC_URL=$(DEV_ENDPOINTS_PUBLIC_URL) $(MAKE) dev-api & api_pid=$$!; \
 		$(MAKE) dev-web & web_pid=$$!; \
+		(cd $(WEB_DIR) && pnpm generate:api:watch) & \
 		while kill -0 "$$api_pid" 2>/dev/null && kill -0 "$$web_pid" 2>/dev/null; do sleep 1; done; \
 		exit 1
 
@@ -559,6 +566,7 @@ test-cover: ## Run Go tests with a coverage report
 .PHONY: lint
 lint: ## Vet Go code and typecheck the frontend
 	$(GO) vet ./...
+	$(GO) vet -tags=tla $(INTERLEAVED)
 	@test -z "$$(gofmt -l . | grep -v '^$(WEB_DIR)/')" || \
 		{ echo "gofmt needed:"; gofmt -l . | grep -v '^$(WEB_DIR)/'; exit 1; }
 	cd $(WEB_DIR) && pnpm check
@@ -572,6 +580,18 @@ lint: ## Vet Go code and typecheck the frontend
 .PHONY: lint-go
 lint-go: ## Run golangci-lint over the Go code (needs golangci-lint v2.14.0)
 	golangci-lint run ./...
+
+# The scenarios are files that only the tag tla builds, so they are not in the
+# server, and tla-go is run by version and is no module dependency. Not in CI: it
+# takes minutes and Java, and says nothing new while those packages stay as they
+# are. lint keeps the scenarios compiling.
+TLA_GO ?= $(GO) run github.com/Alishahryar1/tla-go/cmd/tla-go@v0.16.0
+INTERLEAVED = ./internal/consumer ./internal/engine ./internal/events ./internal/idleconn ./internal/runmemory
+.PHONY: interleavings
+interleavings: ## Try every order the goroutines of the scenarios can run in (needs Java and TLA2TOOLS_JAR)
+	@for package in $(INTERLEAVED); do \
+		echo "== $$package"; GOFLAGS=-tags=tla $(TLA_GO) check -timeout 5m $$package || exit 1; \
+	done
 
 # Known vulnerabilities in the Go code that the binary can actually reach:
 # govulncheck reads the call graph, so a vulnerable module the code never

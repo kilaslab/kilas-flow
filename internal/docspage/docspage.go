@@ -4,6 +4,7 @@
 package docspage
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -71,10 +72,13 @@ var page = template.Must(template.New("docs").Parse(`<!doctype html>
     </div>
 
     {{if .Sandboxed}}<script>{{.StorageShim}}</script>
-    {{end}}<script
+    {{end}}{{if .Inline}}<script
+      id="api-reference"
+      type="application/json"
+      data-configuration='{{.Configuration}}'>{{.Inline}}</script>{{else}}<script
       id="api-reference"
       data-url="{{.SpecPath}}"
-      data-configuration='{{.Configuration}}'></script>
+      data-configuration='{{.Configuration}}'></script>{{end}}
     <script>{{.ThemeScript}}</script>
     <script src="{{.BundlePath}}" onerror="document.body.classList.add('docs-failed')"></script>
   </body>
@@ -82,8 +86,11 @@ var page = template.Must(template.New("docs").Parse(`<!doctype html>
 `))
 
 type data struct {
-	Title         string
-	SpecPath      string
+	Title    string
+	SpecPath string
+	// Inline is the document itself, in place of SpecPath, as JSON whose <, >
+	// and & are escaped, so nothing in it can end the script element.
+	Inline        template.JS
 	SpecPathYAML  string
 	BundlePath    string
 	Configuration template.JS
@@ -195,7 +202,26 @@ func SandboxedHandler(title, specPath string) http.Handler {
 	return handler(title, specPath, "", true)
 }
 
+// SandboxedInlineHandler renders the reference for a document tenants wrote
+// that only a signed-in reader may see. The page is sandboxed like
+// SandboxedHandler's, so it has no credential to fetch the document with; the
+// document is written into the page instead.
+func SandboxedInlineHandler(title string, document any) http.Handler {
+	// json.Marshal escapes <, > and & to \u003c, \u003e and \u0026.
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "failed to render docs", http.StatusInternalServerError)
+		})
+	}
+	return render(title, "", "", template.JS(encoded), true)
+}
+
 func handler(title, specPath, yamlPath string, sandboxed bool) http.Handler {
+	return render(title, specPath, yamlPath, "", sandboxed)
+}
+
+func render(title, specPath, yamlPath string, inline template.JS, sandboxed bool) http.Handler {
 	policy := CSP
 	if sandboxed {
 		policy += "; " + SandboxPolicy
@@ -209,6 +235,7 @@ func handler(title, specPath, yamlPath string, sandboxed bool) http.Handler {
 		StorageShim:   template.JS(storageShim),
 		Title:         title,
 		SpecPath:      specPath,
+		Inline:        inline,
 		SpecPathYAML:  yamlPath,
 		BundlePath:    BundlePath,
 		Configuration: template.JS(configuration),

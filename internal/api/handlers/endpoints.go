@@ -7,14 +7,14 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/docspage"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
-// EndpointPrefix is where tenant API endpoints are served. It mirrors
-// endpoints.Prefix, which this package cannot import without a cycle through
-// the webhook pipeline.
-const EndpointPrefix = "/endpoints"
+// EndpointPrefix is where tenant API endpoints are served on the instance.
+const EndpointPrefix = endpointaddr.Prefix
 
 // EndpointResource is one API endpoint a workflow serves.
 type EndpointResource struct {
@@ -26,12 +26,12 @@ type EndpointResource struct {
 	Authentication string   `json:"authentication" doc:"How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey"`
 	WorkflowID     string   `json:"workflowId"`
 	NodeID         string   `json:"nodeId"`
-	URL            string   `json:"url" doc:"The endpoint's address, relative to this instance, with parameters left as :name"`
+	URL            string   `json:"url" doc:"The endpoint's address, with parameters left as :name: absolute on the API host (endpoints.public_url), else relative to this instance"`
 }
 
 // EndpointListResource is a tenant's API: where it is served and what answers.
 type EndpointListResource struct {
-	BaseURL string             `json:"baseUrl" doc:"Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle>"`
+	BaseURL string             `json:"baseUrl" doc:"Where this workspace's endpoints are served: the API host (endpoints.public_url) when it serves this workspace, else /endpoints/<handle> relative to this instance"`
 	Items   []EndpointResource `json:"items" doc:"Every endpoint an active workflow serves, ordered by pattern then method"`
 }
 
@@ -44,6 +44,13 @@ type Endpoints struct {
 	store    repository.EndpointRepository
 	requests repository.EndpointRequestRepository
 	tenants  TenantResolver
+	address  endpointaddr.Address
+}
+
+// WithAddress names the API host in the addresses this handler gives.
+func (handler *Endpoints) WithAddress(address endpointaddr.Address) *Endpoints {
+	handler.address = address
+	return handler
 }
 
 // NewEndpoints builds the handler. A nil store answers 503.
@@ -81,6 +88,34 @@ type endpointOpenAPIOutput struct {
 
 // OpenAPI answers get-endpoints-openapi.
 func (handler *Endpoints) OpenAPI(ctx context.Context, _ *struct{}) (*endpointOpenAPIOutput, error) {
+	document, err := handler.document(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	return &endpointOpenAPIOutput{Body: document}, nil
+}
+
+// DocsPage renders the workspace's own reference for whoever may read its
+// OpenAPI document, whether or not the workspace publishes one. The document
+// is tenant text, so the page is sandboxed and carries the document inline:
+// it cannot fetch with the reader's credentials, and the workflow names the
+// owner's document adds are left out, as on the published page.
+func (handler *Endpoints) DocsPage(w http.ResponseWriter, r *http.Request) {
+	document, err := handler.document(r.Context(), false)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if statusErr, ok := err.(huma.StatusError); ok {
+			status = statusErr.GetStatus()
+		}
+		http.Error(w, "The API reference is not available right now.", status)
+		return
+	}
+	docspage.SandboxedInlineHandler("API reference", document).ServeHTTP(w, r)
+}
+
+// document is the workspace's OpenAPI document; internal adds the workflow
+// behind each endpoint.
+func (handler *Endpoints) document(ctx context.Context, internal bool) (map[string]any, error) {
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("API endpoints are not available on this instance")
 	}
@@ -93,8 +128,7 @@ func (handler *Endpoints) OpenAPI(ctx context.Context, _ *struct{}) (*endpointOp
 	if err != nil {
 		return nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
 	}
-	document := endpointdocs.Build(endpointdocs.Options{Title: "API", Server: EndpointPrefix + "/" + handle, Internal: true}, bindings)
-	return &endpointOpenAPIOutput{Body: document}, nil
+	return endpointdocs.Build(endpointdocs.Options{Title: "API", Server: handler.address.Base(tenant.ID, handle), Internal: internal}, bindings), nil
 }
 
 // List answers list-endpoints.
@@ -111,7 +145,7 @@ func (handler *Endpoints) List(ctx context.Context, _ *struct{}) (*endpointListO
 	if err != nil {
 		return nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
 	}
-	base := EndpointPrefix + "/" + handle
+	base := handler.address.Base(tenant.ID, handle)
 	items := make([]EndpointResource, 0, len(bindings))
 	for _, binding := range bindings {
 		items = append(items, endpointResource(base, binding))
@@ -140,10 +174,11 @@ func endpointResource(base string, binding repository.WebhookBinding) EndpointRe
 
 // webhookRouteResources reports where each of a workflow's bindings answers.
 //
-// A webhook answers at its minted route. An API endpoint answers under its
-// tenant's handle at its pattern, so the handle is read — minted on first use
-// — once, and only when the workflow has an endpoint at all.
-func webhookRouteResources(ctx context.Context, store any, tenant repository.TenantScope, bindings []repository.WebhookBinding) ([]WebhookRouteResource, error) {
+// A webhook answers at its minted route. An API endpoint answers at its
+// pattern under its tenant's base (the API host, or the handle), so the handle
+// is read — minted on first use — once, and only when the workflow has an
+// endpoint at all.
+func webhookRouteResources(ctx context.Context, store any, address endpointaddr.Address, tenant repository.TenantScope, bindings []repository.WebhookBinding) ([]WebhookRouteResource, error) {
 	resources := make([]WebhookRouteResource, 0, len(bindings))
 	handle := ""
 	for _, binding := range bindings {
@@ -160,7 +195,7 @@ func webhookRouteResources(ctx context.Context, store any, tenant repository.Ten
 				}
 				handle = minted
 			}
-			resource.URL = EndpointPrefix + "/" + handle + binding.Endpoint.Pattern
+			resource.URL = address.Base(tenant.ID, handle) + binding.Endpoint.Pattern
 		}
 		resources = append(resources, resource)
 	}
