@@ -119,6 +119,7 @@ node's `settings`:
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
 | On error | `onError` | What to do when the last attempt failed, below. |
 | Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
+| Empty item when nothing is found | `emptyItemWhenNothingFound` | Only on steps saved before 0.2.0. See [below](#when-a-step-finds-nothing). |
 
 | On error | What happens |
 | --- | --- |
@@ -143,6 +144,16 @@ header.
 
 A run that fails has a code: `execution.failed`, `execution.timeout` or
 `execution.cancelled`.
+
+### When a step finds nothing
+
+A search, a *Select* or an HTTP Request that answers with an empty list puts out no item, and its
+branch ends there. Turn on *Always output data* if the next step should run anyway.
+
+Up to 0.1.0, HTTP Request, Gmail and Google Drive put out one empty item, and the *Select* of
+PostgreSQL and MySQL put out `{"rowsAffected": 0}`. Steps saved before 0.2.0 still do. Their
+**Settings** tab shows *Empty item when nothing is found*; switch it off and the branch ends there
+too.
 
 ### Running a finished run again
 

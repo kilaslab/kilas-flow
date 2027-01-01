@@ -4340,7 +4340,8 @@ func applyErrorHandling(exported *Node, settings map[string]any) {
 			exported.OnError = "continueRegularOutput"
 		}
 	}
-	if flag, _ := settings["alwaysOutputData"].(bool); flag {
+	// The setting nearest to a step from before 0.2.0 that goes on with nothing.
+	if flag, _ := settings["alwaysOutputData"].(bool); flag || workflow.PutsOutEmptyItem(settings) {
 		exported.AlwaysOutputData = true
 	}
 	if flag, _ := settings["executeOnce"].(bool); flag {

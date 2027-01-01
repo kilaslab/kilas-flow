@@ -318,7 +318,7 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			}
 		}
 
-		version, err := appendVersion(tx, tenant, model, definition, document, extras.diagnostics, nil, ActorFrom(ctx))
+		version, err := appendVersion(tx, tenant, model, definition, currentDefaults, document, extras.diagnostics, nil, ActorFrom(ctx))
 		if err != nil {
 			return err
 		}
@@ -1110,6 +1110,9 @@ func versionFromModel(model workflowVersionModel) (workflow.Version, error) {
 	var document workflow.Document
 	if err := json.Unmarshal(model.Definition, &document); err != nil {
 		return workflow.Version{}, fmt.Errorf("decode persisted workflow version %q: %w", model.ID, err)
+	}
+	if model.DefaultsVersion < defaultsNothingFound {
+		workflow.KeepEmptyItems(&document)
 	}
 	return workflow.Version{
 		ID:            model.ID,

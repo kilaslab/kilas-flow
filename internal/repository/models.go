@@ -285,6 +285,14 @@ func (workflowModel) TableName(namer schema.Namer) string {
 	return namer.TableName("workflows")
 }
 
+// Values of workflowVersionModel.DefaultsVersion. A row from before the column
+// has 0.
+const (
+	// defaultsNothingFound: a step that finds nothing puts out no item.
+	defaultsNothingFound = 1
+	currentDefaults      = defaultsNothingFound
+)
+
 type workflowVersionModel struct {
 	ID            string `gorm:"primaryKey;size:64"`
 	TenantID      string `gorm:"not null;size:64;index:idx_workflow_versions_tenant_workflow,priority:1;uniqueIndex:uidx_workflow_versions_revision,priority:1"`
@@ -292,6 +300,11 @@ type workflowVersionModel struct {
 	Revision      int    `gorm:"not null;uniqueIndex:uidx_workflow_versions_revision,priority:3"`
 	SchemaVersion int    `gorm:"not null"`
 	Definition    []byte `gorm:"not null"`
+	// DefaultsVersion says which of this server's defaults the document was
+	// written against. When a default changes, a document from before goes on
+	// with the one it had: versionFromModel writes it into what it hands out,
+	// and the stored bytes stay as they were saved.
+	DefaultsVersion int `gorm:"not null;default:0"`
 	// Diagnostics is the import report this revision was created with: what the
 	// n8n adapter refused to carry faithfully, per node and per field. It is
 	// nullable because most revisions are not imports, and an empty report is a

@@ -49,7 +49,7 @@ func gmailNode() node.Definition {
 		Outputs:        mainOutput(),
 		Credentials:    []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
 		Parameters:     gmailParameters(),
-		SharedSettings: sharedSettings(),
+		SharedSettings: searchSettings(),
 		ExecutorID:     GmailExecutorID,
 		WholeBatchFor:  gmailIsSendAndWait,
 		Validate:       validateGmailConfiguration,
@@ -301,7 +301,7 @@ func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, ite
 		items = append(items, produced)
 	}
 	if len(items) == 0 {
-		return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
+		return nothingFound(ir, item), nil
 	}
 	return items, nil
 }

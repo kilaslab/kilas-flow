@@ -60,9 +60,9 @@ puts out the items the transaction was given. `{{ $json.error.message }}` names 
 it failed, and `{{ $json.error.code }}` has the database's code.
 
 :::caution[A query that finds nothing]
-A PostgreSQL or MySQL step then puts out `{"rowsAffected": 0}`, and the next step runs. Check for it
-with an IF, as in step 4. A SQLite step puts out nothing, so the steps don't come back and everything
-is taken back. Turn on *Always output data* there if no rows is fine.
+An *Execute query* on PostgreSQL or MySQL then puts out `{"rowsAffected": 0}`, and the next step runs.
+Check for it with an IF, as in step 4. A *Select* and a SQLite step put out nothing, so the steps don't
+come back and everything is taken back. Turn on *Always output data* there if no rows is fine.
 :::
 
 ## What takes part

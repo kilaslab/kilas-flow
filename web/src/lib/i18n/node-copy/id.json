@@ -2,6 +2,8 @@
 	"shared": {
 		"AI": "AI",
 		"Always output data": "Selalu beri output",
+		"Empty item when nothing is found": "Item kosong kalau tidak ada hasil",
+		"On because this step was saved before 0.2.0, when it put out one empty item if it found nothing. Switch it off to end the branch there, as a new step does.": "Menyala karena langkah ini disimpan sebelum 0.2.0. Waktu itu, langkah yang tidak menemukan apa-apa tetap memberi satu item kosong. Matikan supaya alurnya berhenti di situ, seperti langkah baru.",
 		"Analytics": "Analitik",
 		"Annotation": "Catatan",
 		"Communication": "Komunikasi",

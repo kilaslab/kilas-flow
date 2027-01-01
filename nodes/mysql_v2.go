@@ -154,7 +154,7 @@ func mysqlV2Node() node.Definition {
 			sqlSortCollection(),
 			mysqlOptionsCollection(),
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: searchSettings(),
 		ExecutorID:     MySQLV2ExecutorID,
 		Validate:       validateMySQLV2Configuration,
 	}
