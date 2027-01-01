@@ -844,11 +844,11 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 		record.Status = status
 		record.Error = structuredError(code, runErr)
 		record.FinishedAt = &finishedAt
+		record.StaticData = service.leftStaticData(record, result.StaticData)
 		updated, updateErr := service.storeEnd(persistCtx, tenant, record)
 		if updateErr != nil {
 			return true, updateErr
 		}
-		service.saveStaticData(persistCtx, updated, result.StaticData)
 		service.settled(persistCtx, updated, document.Name, updated.Error)
 		// The workflow named by settings.errorWorkflow, if any. Started after
 		// the failed execution is terminal, so the error workflow reads a
@@ -885,14 +885,12 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	record.SetRedactedOutput(output)
 	record.Error = json.RawMessage("null")
 	record.FinishedAt = &finishedAt
+	record.StaticData = service.leftStaticData(record, result.StaticData)
 	updated, err := service.storeEnd(persistCtx, tenant, record)
 	saved()
 	if err != nil {
 		return true, err
 	}
-	// After the status settles, so a run cancelled as it finished saves
-	// nothing.
-	service.saveStaticData(persistCtx, updated, result.StaticData)
 	service.settled(persistCtx, updated, document.Name, updated.Output)
 	service.applySaving(persistCtx, updated, &document)
 	return true, nil
@@ -3029,11 +3027,11 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		record.SetRedactedOutput(output)
 		record.Error = json.RawMessage("null")
 	}
+	record.StaticData = service.leftStaticData(record, result.StaticData)
 	updated, err := service.storeEnd(ctx, tenant, record)
 	if err != nil {
 		return err
 	}
-	service.saveStaticData(ctx, updated, result.StaticData)
 	service.settled(ctx, updated, document.Name, updated.Output)
 	// The child's own settings decide whether it is kept, as n8n's do for a
 	// sub-workflow run. Marking it costs the caller nothing: the parent holds
@@ -3202,20 +3200,24 @@ func (service *Service) changedStaticData(record execution.Record, data *StaticD
 	return document
 }
 
-// saveStaticData keeps what an execution left in its workflow's static data,
-// by n8n's rule: whenever the execution ends having changed it, whether it
-// succeeded or failed; never for a cancelled run, and never for one that
-// savesStaticData leaves out. One that parks at a Wait has it stored with the
-// wait (see suspend).
-// record is the execution as it was just settled, so its status is the one
-// the store holds. A sub-workflow's own run is not a manual one, whoever
-// started its caller, and a retry runs under its original's trigger. A save
-// that fails is logged: the execution it belongs to has already settled.
-func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
+// leftStaticData is what a run that ends leaves, by n8n's rule: whenever the
+// execution ends having changed it, whether it succeeded or failed, and never
+// for a cancelled run. A sub-workflow's own run is not a manual one, whoever
+// started its caller, and a retry runs under its original's trigger.
+//
+// It is stored in one transaction with the end, or with the wait of a run that
+// parks (see suspend): whoever sees that the run is over finds what it left.
+func (service *Service) leftStaticData(record execution.Record, data *StaticData) json.RawMessage {
 	if record.Status != execution.StatusSucceeded && record.Status != execution.StatusFailed {
-		return
+		return nil
 	}
-	document := service.changedStaticData(record, data)
+	return service.changedStaticData(record, data)
+}
+
+// saveStaticData stores it for a run whose caller is answered before its end is
+// stored. A save that fails is logged: the run is over already.
+func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
+	document := service.leftStaticData(record, data)
 	if document == nil {
 		return
 	}
