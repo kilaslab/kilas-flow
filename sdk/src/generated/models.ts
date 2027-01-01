@@ -498,11 +498,14 @@ export interface ItemRef {
 
 export interface PairedItem {
   /** @nullable */
+  between?: string[] | null;
+  /** @nullable */
   from?: ItemRef[] | null;
   itemIndex: number;
   lost?: boolean;
   parent?: PairedItem;
   runIndex: number;
+  shared?: boolean;
   sourceNodeId: string;
   sourcePort?: string;
 }
