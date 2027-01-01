@@ -179,6 +179,14 @@ func appendTextSites(sites []textSite, value any, at sitePath) []textSite {
 	return sites
 }
 
+// saysItself reports an expression without a template in it, such as =chatInput, which
+// is the text behind the `=`. An operator such as == or => is not one, and neither is
+// the displayName of a column, which n8n only shows.
+func saysItself(text string) bool {
+	after, found := strings.CutPrefix(text, "=")
+	return found && after != "" && !strings.ContainsRune("=<>~", rune(after[0])) && !strings.Contains(after, "{{")
+}
+
 // withNestedMarkers turns the n8n expressions a translator copied as text into
 // this server's markers, which every node that evaluates anything evaluates at
 // any depth. Only text the n8n node holds as an expression is touched: a
@@ -187,6 +195,9 @@ func withNestedMarkers(value any, written map[string]bool) any {
 	switch typed := value.(type) {
 	case string:
 		if written[typed] {
+			if saysItself(typed) {
+				return typed[1:]
+			}
 			return fromN8NValue(typed)
 		}
 	case map[string]any:
@@ -218,7 +229,7 @@ func settleExpressions(source Node, converted *workflow.Node) {
 	if !readsMarkedText[converted.Type] {
 		written := map[string]bool{}
 		for _, site := range textSites(source.Parameters) {
-			if isMarkedExpression(site.text) {
+			if isMarkedExpression(site.text) || saysItself(site.text) && site.leaf != "displayName" {
 				written[site.text] = true
 			}
 		}

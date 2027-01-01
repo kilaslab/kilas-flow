@@ -593,6 +593,11 @@ describe('a Set field row', () => {
 		// The switch now follows the value rather than the name.
 		expect(toggle).toBeGreaterThan(value);
 	});
+	it('shows a name that is an expression as its template', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: { mode: 'expression', value: '{{ $json.key }}' }, type: 'string', value: 'x' }] });
+		expect(body).not.toContain('[object Object]');
+		expect(body).toMatch(/<input aria-label="Fields field name" value="{{ \$json.key }}"/);
+	});
 	it('keeps a multi-line expression in a textarea, so its line breaks are not flattened', () => {
 		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: { mode: 'expression', value: '{{ $json.a }}\nsecond line' } }] });
 

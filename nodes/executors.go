@@ -492,6 +492,9 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 		// In order, so two rows writing the same field settle the way the user
 		// arranged them rather than the way a map iterated.
 		for _, row := range rows {
+			if strings.TrimSpace(row.Name) == "" {
+				return workflow.Item{}, fmt.Errorf("the name of a field to set came to nothing: the expression in it has no value for this item")
+			}
 			if text, isText := row.Value.(string); isText && (row.Type == property.AssignmentArray || row.Type == property.AssignmentObject) {
 				if err := runmemory.Gather(ctx, runmemory.Unpacked(text)); err != nil {
 					return workflow.Item{}, err

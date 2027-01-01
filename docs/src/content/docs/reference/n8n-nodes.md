@@ -188,7 +188,9 @@ a form or [a message that waits for a response](/guides/ask-a-person/). A Wait i
 - Such a loop is `blocking` when code gathers its batches with an earlier run of a step, as in
   `$items('Step', 0, run)`: only the latest run is kept. Connect `done`, which gives the output of all
   batches, in place of that code.
-- `$('Step').item` reads the round before, as in n8n, but only where one item came back into the loop.
+- `$('Step').item` of a later step in the loop reads the round before, where one item came back into the
+  loop, and is an error where more did. In n8n it gives nothing. `.first()`, `.last()` and `.all()` read
+  the same in both.
 - A loop that ended starts again by itself when new items come in. In n8n it needs *Reset* for that.
 
 ### Form

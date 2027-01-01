@@ -19,7 +19,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Field | What it takes |
 | --- | --- |
 | Mode<br />`mode` | options, default `manual`<br />Set fields one at a time, or replace the whole item with a JSON object. One of `manual` or `raw`. |
-| Fields to set<br />`assignments` | assignmentCollection, required<br />The fields to add to every item, in order, each with its own type. A field set twice takes the value of the later row. |
+| Fields to set<br />`assignments` | assignmentCollection, required<br />The fields to add to every item, in order, each with its own type. A field set twice takes the value of the later row. A name with `{{ }}` in it is an expression. |
 | JSON<br />`jsonOutput` | json, required<br />The whole output item, as a JSON object. Supports expressions. |
 | Input fields to include<br />`include` | options, default `all`<br />Which of the incoming item's own fields survive into the output. One of `all`, `none`, `selected` or `except`. |
 | Fields to include<br />`includeFields` | string<br />Comma-separated field names to keep from the incoming item. |
