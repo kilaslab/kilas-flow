@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -402,6 +403,35 @@ func TestGoogleCalendarUpdatesTheWholeSeriesAndAddsAttendees(t *testing.T) {
 	}
 	if _, sent := patch.Body["reminders"]; sent {
 		t.Errorf("body = %#v, want reminders left alone when the node does not set them", patch.Body)
+	}
+}
+
+// Google keeps the parts of start and end that a patch does not name, and refuses
+// one that holds a day and a time: the part that no longer applies goes out as null.
+func TestGoogleCalendarUpdateTurnsATimedEventIntoAnAllDayOneAndBack(t *testing.T) {
+	for name, test := range map[string]struct {
+		fields      map[string]any
+		start       map[string]any
+		wantEndDate any
+	}{
+		"to all day": {map[string]any{"allday": "yes", "start": "2027-01-08", "end": "2027-01-10"},
+			map[string]any{"date": "2027-01-08", "dateTime": nil, "timeZone": nil}, "2027-01-10"},
+		"to a time": {map[string]any{"start": "2027-01-08T10:00:00", "end": "2027-01-08T11:00:00"},
+			map[string]any{"date": nil, "dateTime": "2027-01-08T10:00:00+07:00", "timeZone": "Asia/Jakarta"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeCalendar(t)
+			fake.on("PATCH /calendar/v3/calendars/primary/events/evt", echoEvent("evt"))
+			if _, err := runCalendar(t, fake, "Asia/Jakarta", map[string]any{
+				"operation": "update", "calendar": "primary", "eventId": "evt", "updateFields": test.fields,
+			}); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			body := fake.recorded()[0].Body
+			if !reflect.DeepEqual(body["start"], test.start) || body["end"].(map[string]any)["date"] != test.wantEndDate {
+				t.Errorf("start, end = %v, %v; want %v to %v", body["start"], body["end"], test.start, test.wantEndDate)
+			}
+		})
 	}
 }
 

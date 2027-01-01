@@ -926,6 +926,16 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 	if allDay && body["start"] != nil && body["end"] != nil {
 		body["end"] = allDayEnd(body["start"], body["end"])
 	}
+	// A patch keeps what it does not name, and Google refuses a start or end
+	// that is a day and a time at once: the one that no longer applies is
+	// emptied, so an event can become an all-day one and back.
+	for _, edge := range []string{"start", "end"} {
+		if value := mapValue(body[edge]); value["date"] != nil {
+			value["dateTime"], value["timeZone"] = nil, nil
+		} else if value != nil {
+			value["date"] = nil
+		}
+	}
 	query, err := run.eventBody(fields, body, location, false)
 	if err != nil {
 		return nil, err
