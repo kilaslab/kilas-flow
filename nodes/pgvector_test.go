@@ -465,6 +465,14 @@ func vectorStoreRoundTrip(t *testing.T, store clearableVectorStore) {
 		t.Fatalf("Insert of the wrong width = %v, want both dimensions named", err)
 	}
 
+	// One that fails takes the others of its insert with it. On PostgreSQL
+	// those before it stayed, and the next try stored them again.
+	if err := store.Insert(ctx, tenant, "handbook", []nodes.VectorDocument{
+		{ID: "doc-new", Content: "new", Embedding: handbook}, {ID: "doc-other", Content: "a repeated id", Embedding: handbook},
+	}); err == nil || !strings.Contains(err.Error(), "item 2 could not be inserted") {
+		t.Fatalf("Insert of a repeated id = %v, want item 2 named", err)
+	}
+
 	matches, err := store.Search(ctx, tenant, "handbook", handbook, 4, nil)
 	if err != nil {
 		t.Fatalf("Search = %v", err)

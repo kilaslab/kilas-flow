@@ -55,6 +55,39 @@ func openVectorSQLite(t *testing.T, path, prefix string) (*nodes.SQLiteVectorSto
 	return nodes.NewSQLiteVectorStore(raw, prefix), raw, closeHandle
 }
 
+// Clear store empties the collection for the documents that follow. When those
+// cannot be stored, it keeps what it has. Not part of the run over a whole
+// graph below, whose loader gives neither ids nor vectors of two sizes.
+func TestClearStoreKeepsTheCollectionWhenTheInsertCannotWork(t *testing.T) {
+	t.Parallel()
+
+	store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+	document := func(id string, vector ...any) workflow.Item {
+		return workflow.Item{JSON: map[string]any{"id": id, "text": "about " + id, "embedding": vector}}
+	}
+	insert := func(distance string, documents ...workflow.Item) error {
+		_, err := nodes.NewVectorStoreExecutor(store).Execute(t.Context(), vectorRequest(nodes.VectorStoreNodeType,
+			map[string]any{"mode": "insert", "collection": "notes", "clearStore": true, "distance": distance}, nil),
+			workflow.NodeInput{"main": documents}, vectorTenantRequest(nil))
+		return err
+	}
+	if err := insert("cosine", document("old", 1.0, 0.0)); err != nil {
+		t.Fatal(err)
+	}
+	for want, err := range map[string]error{
+		"item 2 carries a 3-dimensional vector": insert("cosine", document("a", 1.0, 0.0), document("b", 1.0, 0.0, 0.0)),
+		`items 1 and 2 have the same id, "a"`:   insert("cosine", document("a", 1.0, 0.0), document("a", 0.0, 1.0)),
+		"on SQLite searches by cosine distance": insert("l2", document("a", 1.0, 0.0)),
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("insert = %v, want %q", err, want)
+		}
+	}
+	if kept, err := store.Search(t.Context(), "tenant-vector", "notes", []float64{1, 0}, 4, nil); err != nil || len(kept) != 1 || kept[0].ID != "old" {
+		t.Errorf("collection = %+v, %v, want the old document", kept, err)
+	}
+}
+
 func TestVectorStoreRoundTripOnSQLite(t *testing.T) {
 	t.Parallel()
 
