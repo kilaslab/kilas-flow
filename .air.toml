@@ -14,6 +14,20 @@ tmp_dir = ".tmp"
     "web",
     # Rebuilt by `make build-web`; watching it would loop the rebuild.
     "internal/web/dist",
+    # Nothing the server is built from (`go list -deps ./cmd/kilasflow`):
+    # their lockfiles and fixtures only restarted it, and their node_modules
+    # used up watchers.
+    "docs",
+    "e2e",
+    "examples",
+    "integrations",
+    "schemas",
+    "scripts",
+    "sdk",
+    "sdk-chat",
+    "sdk-react",
+    "sdk-svelte",
+    "sdk-vue",
   ]
   exclude_regex = ["_test\\.go"]
   delay = 300

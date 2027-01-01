@@ -69,4 +69,23 @@ func TestTheEndpointsOpenAPIDocumentIsTheWorkspacesOwn(t *testing.T) {
 	if body := server.call(t, http.MethodGet, "/api/v1/endpoints/openapi.json", globex, nil).Body.String(); strings.Contains(body, id) {
 		t.Error("globex's document names acme's workflow")
 	}
+
+	// The reference page: the workspace's own document in a sandboxed page,
+	// without the workflow names, for the same callers, and nobody else.
+	page := server.call(t, http.MethodGet, "/api/v1/endpoints/docs", acme, nil)
+	if page.Code != http.StatusOK || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("docs page = %d %s", page.Code, page.Header().Get("Content-Type"))
+	}
+	if policy := page.Header().Get("Content-Security-Policy"); !strings.Contains(policy, "sandbox allow-scripts") || strings.Contains(policy, "allow-same-origin") {
+		t.Errorf("docs page policy = %q, want a sandbox without allow-same-origin", policy)
+	}
+	if body := page.Body.String(); !strings.Contains(body, "Place an order") || strings.Contains(body, id) {
+		t.Error("the docs page does not carry acme's document, or names its workflow")
+	}
+	if body := server.call(t, http.MethodGet, "/api/v1/endpoints/docs", globex, nil).Body.String(); strings.Contains(body, "Place an order") {
+		t.Error("globex's docs page shows acme's endpoints")
+	}
+	if anonymous := server.call(t, http.MethodGet, "/api/v1/endpoints/docs", "", nil); anonymous.Code != http.StatusUnauthorized {
+		t.Errorf("anonymous docs page = %d, want 401", anonymous.Code)
+	}
 }

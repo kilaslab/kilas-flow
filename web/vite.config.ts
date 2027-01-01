@@ -34,7 +34,7 @@ const backend = process.env.KILASFLOW_BACKEND_URL ?? 'http://127.0.0.1:8080';
 // KILASFLOW_WEB_PORT when 5173 is taken by another project.
 const port = Number(process.env.KILASFLOW_WEB_PORT ?? 5173);
 
-const proxied = ['/api', '/webhook', '/docs', '/resume', '/form-waiting', '/oauth', '/chat-widget', '/mcp', '/.well-known'];
+const proxied = ['/api', '/webhook', '/endpoints', '/docs', '/resume', '/form-waiting', '/oauth', '/chat-widget', '/mcp', '/.well-known'];
 
 // The /design/states harness (the VR-03 state matrix) ships only in dev and in
 // builds made with KILASFLOW_DESIGN_HARNESS=1 (the e2e global setup). The flag
@@ -140,8 +140,12 @@ export default defineConfig({
 	server: {
 		port,
 		strictPort: true,
+		// A plain key matches by string prefix, so '/api' also took the SPA's
+		// own /apis page and a reload there got the backend's build instead.
+		// A key starting with ^ is a RegExp: each prefix matches only as a whole
+		// path segment.
 		proxy: Object.fromEntries(
-			proxied.map((path) => [path, { target: backend, changeOrigin: true }])
+			proxied.map((path) => [`^${path.replace(/\./g, '\\.')}(/|\\?|$)`, { target: backend, changeOrigin: true }])
 		)
 	}
 });

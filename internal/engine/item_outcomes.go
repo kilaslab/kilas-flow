@@ -119,9 +119,12 @@ func (state *runState) assembleOutcomes(node workflow.IRNode, sources []workflow
 			assembled[0] = append(assembled[0], cloneItems(outcome.Items)...)
 		} else {
 			failed := errorItem(node, items[index], outcome.Err, mode == errorBranch)
-			if errorPort >= 0 && mode == errorBranch {
+			switch {
+			case errorPort >= 0 && mode == errorBranch:
 				assembled[errorPort] = append(assembled[errorPort], failed)
-			} else {
+			case mode == errorRegular:
+				layRegularFailure(node, assembled, items[index], failed)
+			default:
 				assembled[0] = append(assembled[0], failed)
 			}
 		}

@@ -53,6 +53,14 @@ type CanvasConnection = {
 	targetHandle?: string | null;
 };
 
+/**
+ * Whether a port with `attached` edges takes one more. No `maxConnections`
+ * (or zero) means no limit, as the compiler reads it: Tools takes many.
+ */
+export function acceptsAnother(port: Pick<Port, 'maxConnections'>, attached: number): boolean {
+	return !port.maxConnections || port.maxConnections <= 0 || attached < port.maxConnections;
+}
+
 export function canConnect(
 	connection: CanvasConnection,
 	nodes: Node[],
@@ -79,12 +87,10 @@ export function canConnect(
 	// A port may bound how many edges it accepts — one language model, one
 	// memory, many tools. The compiler enforces this too; refusing here is what
 	// stops the editor offering a connection the server will reject on save.
-	if (target.maxConnections && target.maxConnections > 0) {
-		const attached = existing.filter(
-			(edge) => edge.target.nodeId === connection.target && edge.target.port === connection.targetHandle
-		).length;
-		if (attached >= target.maxConnections) return false;
-	}
+	const attached = existing.filter(
+		(edge) => edge.target.nodeId === connection.target && edge.target.port === connection.targetHandle
+	).length;
+	if (!acceptsAnother(target, attached)) return false;
 
 	// And it may name which node types it accepts.
 	if (target.allowedNodeTypes && target.allowedNodeTypes.length > 0) {

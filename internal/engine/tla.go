@@ -28,66 +28,72 @@ func tlaSettled(slots *fastSlots, places int) {
 	}
 }
 
-// Requests of two tenants and a worker want the two places, and one leaves its
-// place for a while.
+// A run leaves its place for a while, and a request of another tenant wants it.
 //
 //tla:model
 func placesAreHandedOn() {
-	slots := newFastSlots(2)
+	slots := newFastSlots(1)
 	done, ctx := make(chan struct{}), context.Background()
-	small, stop := context.WithCancel(ctx)
 	go func() {
 		if slots.take(ctx, "a", "w", 1, forever) == nil {
 			slots.goAway("a", "w", true)
-			tlaSettled(slots, 2)
+			tlaSettled(slots, 1)
 			slots.stayAway("a", false)
 		}
 		done <- struct{}{}
 	}()
+	if slots.take(ctx, "b", "v", 1, forever) == nil {
+		slots.release("b")
+	}
+	tlaSettled(slots, 1)
+	<-done
+	tlaSettled(slots, 1)
+}
+
+// A worker that wants small runs only waits beside a run that is away, and stops.
+//
+//tla:model
+func aWorkerWantsAPlace() {
+	slots := newFastSlots(1)
+	done := make(chan struct{})
+	ctx, stop := context.WithCancel(context.Background())
 	go func() {
-		if slots.take(ctx, "b", "v", 1, forever) == nil {
-			slots.release("b")
-		}
-		tlaSettled(slots, 2)
-		done <- struct{}{}
-	}()
-	go func() {
-		if slots.acquireWorkers(small, smallRuns) == nil {
+		if slots.acquireWorkers(ctx, smallRuns) == nil {
 			slots.release(workersPlace)
 		}
 		done <- struct{}{}
 	}()
-	<-done
-	<-done
-	tlaSettled(slots, 2)
+	if slots.take(context.Background(), "a", "w", 1, forever) == nil {
+		slots.goAway("a", "w", true)
+		tlaSettled(slots, 1)
+		slots.stayAway("a", false)
+	}
 	stop()
 	<-done
-	tlaSettled(slots, 2)
+	tlaSettled(slots, 1)
 }
 
-// A request gives up while places are given out.
+// A request gives up while it is given the place.
 //
 //tla:model
 func aRequestGivesUp() {
 	slots := newFastSlots(1)
 	done := make(chan struct{})
 	ctx, leave := context.WithCancel(context.Background())
-	for index := range 3 {
-		go func() {
-			own := context.Background()
-			if index == 0 {
-				own = ctx
-			}
-			if slots.take(own, "a", "w", 1, forever) == nil {
-				slots.release("a")
-			}
-			tlaSettled(slots, 1)
-			done <- struct{}{}
-		}()
-	}
-	leave()
-	for range 3 {
-		<-done
-	}
+	_ = slots.take(context.Background(), "a", "w", 1, forever)
+	go func() {
+		if slots.take(ctx, "a", "w", 1, forever) == nil {
+			slots.release("a")
+		}
+		done <- struct{}{}
+	}()
+	go func() {
+		leave()
+		done <- struct{}{}
+	}()
+	slots.release("a")
 	tlaSettled(slots, 1)
+	<-done
+	<-done
+	tlaNobody(slots, 1)
 }
