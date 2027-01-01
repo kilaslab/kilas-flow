@@ -24,7 +24,7 @@ export type PreviewEvaluator = (template: string, item: number, signal?: AbortSi
 /**
  * What an expression field can preview against.
  *
- * `not-run` is a node the last run never reached (or no run yet): the field
+ * `not-run` is a node neither the last run nor the one before it reached: the field
  * says so rather than showing nothing, because "nothing" reads as broken.
  */
 export type ExpressionPreviewSource = { items: number; evaluate: PreviewEvaluator } | 'not-run';
@@ -139,14 +139,15 @@ export function evaluationRunNumber(
 }
 
 /**
- * The evaluator for one node run of a stored execution. A refusal (an unknown
+ * The evaluator for one node run of a stored execution, or, with `output`, for
+ * a step behind that output of it, which need not have run. A refusal (an unknown
  * node, a syntax error, a field the budget stopped) comes back as the
  * server's own reason, which is what the Result line shows.
  */
-export function runEvaluator(executionId: string, nodeId: string, run: number): PreviewEvaluator {
+export function runEvaluator(executionId: string, nodeId: string, run: number, output?: number): PreviewEvaluator {
 	return async (template, item, signal) => {
 		try {
-			const answer = await evalExpression(executionId, { expression: template, nodeId, run, item }, { signal });
+			const answer = await evalExpression(executionId, { expression: template, nodeId, run, item, ...(output === undefined ? {} : { output }) }, { signal });
 			if (answer.status !== 200) return { state: 'error', text: answer.data.detail || answer.data.title || '' };
 			return { state: 'value', text: previewText(answer.data.value) };
 		} catch (error) {

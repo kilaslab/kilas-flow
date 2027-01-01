@@ -3039,7 +3039,18 @@
 	});
 	const selectedExpressionPreview = $derived.by((): ExpressionPreviewSource | undefined => {
 		if (!selectedNodeID) return undefined;
-		if (!lastRun || !selectedLastRun || selectedLastRun.status === 'skipped') return 'not-run';
+		if (!lastRun) return 'not-run';
+		if (!selectedLastRun) {
+			// Not run yet: evaluated where its input would come from.
+			const behind = selectedExpectedInput?.behind;
+			const items = previewItemCount(selectedExpectedInput?.value);
+			if (!behind || items === 0) return 'not-run';
+			const group = lastRunGroups.get(behind.nodeID) ?? [];
+			const source = preferredNodeRun(group);
+			const run = source ? evaluationRunNumber(group, source) : undefined;
+			return run === undefined ? 'not-run' : { items, evaluate: runEvaluator(lastRun.id, behind.nodeID, run, behind.output) };
+		}
+		if (selectedLastRun.status === 'skipped') return 'not-run';
 		const items = previewItemCount(selectedLastRun.input);
 		// A trigger receives nothing: there is no item for $json to be.
 		if (items === 0) return undefined;

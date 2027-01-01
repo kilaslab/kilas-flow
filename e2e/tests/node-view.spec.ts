@@ -269,4 +269,9 @@ test('a step added after one that ran opens with the fields that step put out', 
 	await expect(input.getByTestId('node-view-expected-input')).toHaveText('What Prepare put out. This step has not run yet.');
 	await expect(input.getByTestId('run-pane-count')).toHaveText('3 items');
 	await expect(input.locator('[data-schema-field="label"]')).toContainText('row 1');
+
+	// An expression is worked out against those items too, before the step ran.
+	const url = page.getByTestId('node-view').getByRole('textbox', { name: 'URL' });
+	await url.fill('https://example.com/{{ $json.label }}');
+	await expect(page.getByTestId('node-view').getByTestId('expression-result').locator('output')).toHaveText('https://example.com/row 1');
 });

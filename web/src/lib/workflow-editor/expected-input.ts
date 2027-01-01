@@ -3,8 +3,12 @@ import type { Connection, Definition, Item, Node } from '#lib/api/generated/mode
 import { resolveDefinition } from './document';
 import { resolvedPorts } from './ports';
 
-/** What a step would receive, by input port, and the steps it comes from. */
-export type ExpectedInput = { value: Record<string, unknown[]>; from: string[] };
+/**
+ * What a step would receive, by input port, and the names of the steps it
+ * comes from. `behind` is the one recorded output all of it came out of, where
+ * there is one: the server evaluates the step's expressions there.
+ */
+export type ExpectedInput = { value: Record<string, unknown[]>; from: string[]; behind?: { nodeID: string; output: number } };
 
 /**
  * What a step that has not run yet would receive: what the steps before it
@@ -27,6 +31,8 @@ export function expectedInput(
 	const nodes = new Map((graph.nodes ?? []).map((node) => [node.id, node]));
 	const value: Record<string, unknown[]> = {};
 	const from = new Set<string>();
+	const recorded: { nodeID: string; output: number }[] = [];
+	let wires = 0;
 	for (const connection of graph.connections ?? []) {
 		if (connection.kind !== 'main' || connection.target.nodeId !== nodeID) continue;
 		const source = nodes.get(connection.source.nodeId);
@@ -42,6 +48,9 @@ export function expectedInput(
 		if (!Array.isArray(items)) continue;
 		value[connection.target.port] = [...(value[connection.target.port] ?? []), ...items];
 		from.add(source.name);
+		wires += 1;
+		if (Array.isArray(output)) recorded.push({ nodeID: source.id, output: index });
 	}
-	return from.size > 0 ? { value, from: [...from] } : null;
+	if (from.size === 0) return null;
+	return { value, from: [...from], ...(wires === 1 && recorded.length === 1 ? { behind: recorded[0] } : {}) };
 }

@@ -20,12 +20,12 @@ describe('what a step would receive before it ran', () => {
 	const graph = { nodes: [node('a', 'test.start'), node('b', 'test.step')], connections: [wire('a', 'main', 'b')] };
 
 	it('is what the step before it put out', () => {
-		expect(expectedInput(graph, definitions, 'b', outputs({ a: [[item({ total: 3 })]] }))).toEqual({ value: { main: [item({ total: 3 })] }, from: ['A'] });
+		expect(expectedInput(graph, definitions, 'b', outputs({ a: [[item({ total: 3 })]] }))).toEqual({ value: { main: [item({ total: 3 })] }, from: ['A'], behind: { nodeID: 'a', output: 0 } });
 	});
 
 	it('comes from the output the wire leaves, not from the first', () => {
 		const branches = { nodes: [node('if', 'test.if'), node('b', 'test.step')], connections: [wire('if', 'false', 'b')] };
-		expect(expectedInput(branches, definitions, 'b', outputs({ if: [[item({ kept: 1 })], [item({ dropped: 1 })]] }))?.value).toEqual({ main: [item({ dropped: 1 })] });
+		expect(expectedInput(branches, definitions, 'b', outputs({ if: [[item({ kept: 1 })], [item({ dropped: 1 })]] }))).toEqual({ value: { main: [item({ dropped: 1 })] }, from: ['IF'], behind: { nodeID: 'if', output: 1 } });
 		// Nothing went that way: an empty list, which is not "no data yet".
 		expect(expectedInput(branches, definitions, 'b', outputs({ if: [[item({ kept: 1 })], []] }))?.value).toEqual({ main: [] });
 	});
@@ -42,7 +42,8 @@ describe('what a step would receive before it ran', () => {
 
 	it('takes the pinned data of a step that has not run', () => {
 		const pinned = { ...graph, pinData: { A: [item({ pinned: true })] } } as unknown as Parameters<typeof expectedInput>[0];
-		expect(expectedInput(pinned, definitions, 'b', outputs({}))?.value).toEqual({ main: [item({ pinned: true })] });
+		// No run holds it, so there is nothing for the server to evaluate against.
+		expect(expectedInput(pinned, definitions, 'b', outputs({}))).toEqual({ value: { main: [item({ pinned: true })] }, from: ['A'] });
 		expect(expectedInput(pinned, definitions, 'b', outputs({ a: [[item({ ran: true })]] }))?.value).toEqual({ main: [item({ ran: true })] });
 	});
 
