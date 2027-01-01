@@ -12,6 +12,8 @@ description: "Calls OpenAI directly: message a model, read or draw an image, tra
 | Inputs | `main`, Tools (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.openAi` |
 
+![The settings of the OpenAI node in the editor](../../../../assets/guides/node-openai-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.

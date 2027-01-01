@@ -16,6 +16,8 @@ Guide: [AI agents](/guides/ai-agents/).
 
 **Connect this to an AI agent.** A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input.
 
+![The settings of the OpenAI Chat Model node in the editor](../../../../assets/guides/node-openai-chat-model-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

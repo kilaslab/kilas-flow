@@ -10,6 +10,8 @@ description: "Routes each item to the first rule it matches, or to a fallback."
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.switch` |
 
+![The settings of the Switch node in the editor](../../../../assets/guides/node-switch-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

@@ -12,15 +12,16 @@ that turns text into vectors.
 1. Start with a node that gives items with a `text` field, such as [Extract from
    File](/guides/files/), an HTTP Request or a data table. A `metadata` object on the
    item is stored beside the text.
-2. Add a **Vector Store** after it. Set **Mode** to *Insert documents* first, because
-   the mode decides which inputs the node has. Then give a name in **Collection**.
-3. Connect a **Default Data Loader** to **Document**. If the text is somewhere else on the
-   item, write an expression such as `{{ $json.body.text }}` in its **Text** field. The
-   values under **Metadata** take expressions too, and are stored beside the text.
+2. Add a **Default Data Loader** after it. If the text is somewhere else on the item,
+   write an expression such as `{{ $json.body.text }}` in its **Text** field. The values
+   under **Metadata** take expressions too, and are stored beside the text.
 
    For items that carry a file, such as a PDF from a download, set **Type of data** to
    *Files*. The loader reads the text of PDF, plain text, CSV, Markdown, HTML, XML and
    JSON files. A scanned PDF has none, and a Word file is refused.
+3. Add a **Vector Store**. Set **Mode** to *Insert documents* first, because the mode
+   decides which inputs the node has, and give a name in **Collection**. Then connect the
+   loader to its **Document** input.
 4. Connect a **Recursive Character Text Splitter** to the loader. It cuts long text into
    chunks, of 1,000 characters with an overlap of 200 unless you change it. A search
    returns whole chunks.
@@ -30,6 +31,8 @@ Each run adds to the collection. Turn on **Clear store** to replace what is ther
 the new documents are ready.
 
 In a loop, leave **Clear store** off, or only the last batch stays.
+
+![The finished workflow: a form, Extract From File and a Default Data Loader, which hands its documents to the Vector Store above it](../../../assets/guides/vector-fill-light.webp)
 
 Use the same embeddings model to fill and to search, because vectors of two models can't
 be compared. A collection refuses only vectors of another size.
@@ -43,6 +46,8 @@ Use the same store node with another **Mode**:
 | Get many | A step that searches. **Query** is the text to look for. An expression in it is read for each item, and each item gets an answer of its own. Left empty, it is the first item's `text`. **Top K** or **Limit** is how many to return. |
 | Retrieve as tool | A tool of an **AI Agent**, which decides when to search. Say in **Tool description** what is in the collection. |
 | Retrieve | For the two nodes below. |
+
+![An agent that searches the store: a Vector Store connected to the Tools input, with the same Embeddings node](../../../assets/guides/vector-search-light.webp)
 
 - **Question and Answer Chain** answers one question without an agent. Connect a chat
   model and a **Vector Store Retriever** to it, and the store to the retriever.

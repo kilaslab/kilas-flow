@@ -12,6 +12,8 @@ Guide: [Vector search](/guides/vector-search/).
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` |
 
+![The settings of the Vector Store node in the editor](../../../../assets/guides/node-vector-store-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

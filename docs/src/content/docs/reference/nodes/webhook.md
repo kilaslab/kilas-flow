@@ -13,6 +13,8 @@ Guide: [Triggers and webhooks](/concepts/webhooks/).
 | Credentials | [HTTP Basic Auth](/reference/credential-types/#http-basic-auth), [HTTP Header Auth](/reference/credential-types/#http-header-auth), [JWT Auth](/reference/credential-types/#jwt-auth) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.webhook` |
 
+![The settings of the Webhook node in the editor](../../../../assets/guides/node-webhook-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.

@@ -299,9 +299,11 @@ func (broker *Broker) Publish(event Event) {
 	if current.finished {
 		broker.finishedBytes += grown
 	}
-	subscribers := make([]*Subscription, 0, len(current.subscribers))
+	// Under the lock that gave the ID: otherwise another publisher's next event
+	// could overtake this one, and a reader that resumes after that one's ID
+	// would never get it.
 	for subscriber := range current.subscribers {
-		subscribers = append(subscribers, subscriber)
+		subscriber.deliver(event)
 	}
 	var released []*Subscription
 	if event.Type.Terminal() && !current.finished {
@@ -314,9 +316,6 @@ func (broker *Broker) Publish(event Event) {
 	broker.arm(now)
 	broker.mu.Unlock()
 
-	for _, subscriber := range subscribers {
-		subscriber.deliver(event)
-	}
 	for _, subscriber := range released {
 		subscriber.end(false)
 	}
@@ -599,6 +598,8 @@ func (subscription *Subscription) end(leaving bool) {
 	broker.mu.Unlock()
 }
 
+// deliver hands over one event and never waits. The broker calls it with its
+// lock held, so nothing here may take that one.
 func (subscription *Subscription) deliver(event Event) {
 	subscription.mu.Lock()
 	defer subscription.mu.Unlock()

@@ -22,6 +22,8 @@ const session = await client.createEmbedSession({
 });
 ```
 
+![The editor in Birch Books’ page, with that customer’s name, its green, a dark theme and Indonesian](../../../assets/home/embed-birch.webp)
+
 Each field is optional. Send your page the whole answer to the mint, because the editor
 reads the branding from it.
 

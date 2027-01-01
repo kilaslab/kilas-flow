@@ -17,6 +17,8 @@ Guide: [Ask a person and wait](/guides/ask-a-person/).
 
 **The person chatting decides.** This confirms what they want; it does not check that they may have it. Needs a When chat message received trigger with its response mode set to Using Respond to Chat nodes.
 
+![The settings of the Human Review node in the editor](../../../../assets/guides/node-human-review-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then.
