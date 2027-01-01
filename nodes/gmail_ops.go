@@ -625,6 +625,10 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 		copies = gmailWithout(gmailAddressList(textValue(headers["cc"], "")), own)
 	}
 	if len(recipients) == 0 {
+		// Mail that this mailbox sent to itself is answered to itself.
+		recipients = gmailAddressList(sender)
+	}
+	if len(recipients) == 0 {
 		return nil, fmt.Errorf("node %q: the message being answered names no sender to reply to", ir.Name)
 	}
 	subject := strings.TrimSpace(textValue(headers["subject"], ""))

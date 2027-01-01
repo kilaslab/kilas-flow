@@ -230,6 +230,20 @@ func TestGmailReplyAnswersInTheThreadToEveryoneButThisMailbox(t *testing.T) {
 	}
 }
 
+// Somebody who tries a workflow with one mailbox answers mail from themselves.
+func TestGmailRepliesToMailTheMailboxSentItself(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{
+		"GET /users/me/messages/m1": `{"id":"m1","threadId":"t1","payload":{"headers":[
+		  {"name":"From","value":"Me <me@example.com>"},{"name":"To","value":"me@example.com"},{"name":"Subject","value":"Test"}]}}`,
+		"GET /users/me/profile":        `{"emailAddress":"me@example.com"}`,
+		"POST /users/me/messages/send": `{"id":"r1","threadId":"t1"}`,
+	})
+	fake.run(t, map[string]any{"operation": "reply", "messageId": "m1", "message": "Works"}, workflow.Item{}, nil)
+	if raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body); !strings.Contains(raw, "To: \"Me\" <me@example.com>\r\n") {
+		t.Errorf("the reply does not go to the sender:\n%s", raw)
+	}
+}
+
 func TestGmailMessageLabelReadAndDeleteOperations(t *testing.T) {
 	fake := newFakeGmail(t, map[string]string{
 		"POST /users/me/messages/m1/modify": `{"id":"m1","labelIds":["INBOX"]}`,
