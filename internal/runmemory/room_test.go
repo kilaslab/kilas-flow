@@ -47,6 +47,11 @@ func TestWhoWaitsForRoomIsToldInTurn(t *testing.T) {
 	if runs := next(2); !slices.Equal(runs, []string{"first", "second"}) {
 		t.Errorf("%v were told", runs)
 	}
+	// Neither of them began here, as other workers had them by then, and nobody else
+	// changes anything. So those behind them have the room.
+	if runs := next(2); !slices.Equal(runs, []string{"small", "third"}) {
+		t.Errorf("%v were told next", runs)
+	}
 }
 
 // While room is made for a run, those with little data go on as ever, and the large
