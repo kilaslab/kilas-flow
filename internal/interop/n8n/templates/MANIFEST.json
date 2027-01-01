@@ -3,17 +3,12 @@
   "source": {
     "api": "https://api.n8n.io/api/templates",
     "ranking": "search?sort=views:desc",
-    "rankedAt": "2026-12-15",
+    "rankedAt": "2027-01-01",
     "ranked": 500,
     "missing": [],
     "licence": "template authors' own work, published on n8n.io \u2014 never committed"
   },
   "templates": [
-    {
-      "template": 1,
-      "sha256": "622e417a49317038670bfd3b396479cec6098c5fad4484e4f5d3afad7e049be9",
-      "nodes": 5
-    },
     {
       "template": 2,
       "sha256": "4f37ee504cfd763b813ad2d4e147f2eecf9dab1819b4f7d442b5faccf95fdd06",
@@ -571,7 +566,7 @@
     },
     {
       "template": 2209,
-      "sha256": "2a642e30666c6446390d6854abf0036b84d1bac39dd26bc38861a8fc0f386bce",
+      "sha256": "0617c8e537f0ca0d45827b34841e7888002fe270c4ca83a189262786dff4e395",
       "nodes": 20
     },
     {
@@ -1671,7 +1666,7 @@
     },
     {
       "template": 3617,
-      "sha256": "ca8b4756ba364a6650905c4f67636ce33e376474c9954517069e12a78afb336e",
+      "sha256": "9c0bce766311f8f125a044909ba866a94aacc2e8ca4580469c7213c9579b0b47",
       "nodes": 30
     },
     {
@@ -1768,6 +1763,11 @@
       "template": 3840,
       "sha256": "050835800060c9cf853946c67a3003965cbd629f129cc51a49f40779eed3bcc4",
       "nodes": 26
+    },
+    {
+      "template": 3879,
+      "sha256": "8cfae85454eb1e24493c145c4682e52a63885cd2cf71b15a0f848d7d3b138916",
+      "nodes": 13
     },
     {
       "template": 3891,

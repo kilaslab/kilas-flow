@@ -1,3 +1,6 @@
+// The race detector keeps its own notes beside Go's memory, which this would measure.
+//go:build !race
+
 package runmemory
 
 import (

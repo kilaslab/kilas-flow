@@ -92,6 +92,8 @@ type fastVersion struct {
 	// refused is why the version does not compile any more: a node that was
 	// removed, or that the tenant may no longer use. Its runs fail with it.
 	refused error
+	// plans has it ready to run.
+	plans *preparedVersions
 	// bytes is about what it takes in memory.
 	bytes int64
 }
@@ -120,10 +122,11 @@ func newVersion(document workflow.Document, ir workflow.IR, refused error) fastV
 		steps = append(steps, workflow.Item{JSON: node.Parameters}, workflow.Item{JSON: node.Settings})
 	}
 	return fastVersion{
-		document: document, ir: ir, nodeTypes: types, refused: refused,
+		document: document, ir: ir, nodeTypes: types, refused: refused, plans: &preparedVersions{},
 		pauses: workflow.HasPauses(ir), saving: workflow.ReadExecutionSaving(document.Settings),
 		bytes: runmemory.Size(document) + runmemory.Copied(steps) +
-			int64(len(document.Nodes))*compiledStep + int64(len(document.Connections))*compiledConnection,
+			int64(len(document.Nodes))*compiledStep + int64(len(document.Connections))*compiledConnection +
+			preparedBytes(ir),
 	}
 }
 
@@ -538,7 +541,11 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 		request.CustomData = left
 	}
 	request.Workflows = &watchedWorkflows{Service: service, left: left}
-	result, err = service.runner.Run(runCtx, version.ir, request)
+	prepared, err := version.prepared(record.TriggerNodeID)
+	if err != nil {
+		return Result{}, err
+	}
+	result, err = service.runner.RunPrepared(runCtx, prepared, request)
 	var suspended *SuspendError
 	if err != nil && errors.As(err, &suspended) {
 		err = errFastWait
