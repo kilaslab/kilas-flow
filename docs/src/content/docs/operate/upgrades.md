@@ -151,7 +151,7 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 71 but this build of kilasflow knows
+`database is at schema version 73 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -646,10 +646,10 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
-| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
-| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
+| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 
