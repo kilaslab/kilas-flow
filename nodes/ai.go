@@ -2583,6 +2583,11 @@ func toolVariantOf(base node.Definition, toolType, displayName, description, exe
 	base.Parameters = append([]node.PropertyDefinition{toolNameProperty(), toolDescriptionProperty()}, base.Parameters...)
 	base.ExecutorID = executorID
 	base.Codex = toolCodex()
+	// A model that hears "nothing", or why a value was refused, has an answer, before
+	// 0.2.0 and after.
+	base.SharedSettings = slices.DeleteFunc(slices.Clone(base.SharedSettings), func(setting node.PropertyDefinition) bool {
+		return setting.Key == workflow.OldResultsSetting
+	})
 	return base
 }
 

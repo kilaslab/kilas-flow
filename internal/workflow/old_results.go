@@ -18,6 +18,8 @@ var changedNodes = map[string]bool{
 	"kilasflow.postgres":    true,
 	"kilasflow.mysql":       true,
 
+	"kilasflow.datastore":          true,
+	"kilasflow.dateTime":           true,
 	"kilasflow.redis":              true,
 	"kilasflow.readWriteFile":      true,
 	"kilasflow.memoryBuffer":       true,

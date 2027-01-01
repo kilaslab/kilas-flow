@@ -402,6 +402,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   switch off *Results as before 0.2.0* in their **Settings**. The same goes for keys in a Redis step,
   such as `cart:{{ $json.customer }}`, and for a file name such as `{{ $json.name }}.pdf` in
   Read/Write Files from Disk.
+- [ ] **New Date & Time and Data table steps refuse an unclear *Amount***: in Date & Time one whose expression
+  comes to nothing, which left the date as it was, and in an Increment the text `1.500`, which added 1.5.
+  Steps saved before go on as they did, while *Results as before 0.2.0* is on.
 - [ ] **A Text Classifier with a Fallback category fails when its model can't be reached.** It sent every
   item to the fallback.
 - [ ] **Vector stores and chat models work out the expressions in their fields.** With one in *Collection*,

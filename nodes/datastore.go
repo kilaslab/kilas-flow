@@ -210,7 +210,7 @@ func datastoreNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("An Increment by the text 1.500 adds 1.5."),
 		ExecutorID:     DatastoreExecutorID,
 		Validate:       validateDatastoreConfiguration,
 		PortsFor:       datastorePortsFor,
@@ -754,7 +754,7 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 				}
 			}
 		}
-		produced, err := executor.runRow(ctx, tenant, operation, ir.Parameters, parameters, item, emit, unsaved)
+		produced, err := executor.runRow(ctx, tenant, operation, ir, parameters, item, emit, unsaved)
 		return produced, nil, false, err
 	default:
 		return nil, nil, false, fmt.Errorf("resource %q is not supported", resource)
@@ -834,7 +834,7 @@ func (executor *DatastoreExecutor) runTable(ctx context.Context, tenant, operati
 
 // runRow runs the row operations that produce one port: insert, get, update,
 // upsert and delete.
-func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, authored, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
+func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, ir workflow.IRNode, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
 	id, err := executor.datastoreID(ctx, tenant, parameters)
 	if err != nil {
 		return nil, err
@@ -864,8 +864,8 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 			query.ReturnAll = true
 		} else {
 			query.Limit = int(numberValue(parameters["limitPerInputRow"]))
-			if holdsExpression(authored["limitPerInputRow"]) {
-				count, err := countParameter(authored, parameters, "limitPerInputRow", "Limit per input row", 0, 0)
+			if holdsExpression(ir.Parameters["limitPerInputRow"]) {
+				count, err := countParameter(ir.Parameters, parameters, "limitPerInputRow", "Limit per input row", 0, 0)
 				if err != nil {
 					return nil, err
 				}
@@ -930,7 +930,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		if column == "" {
 			return nil, fmt.Errorf("increment needs a column to add to")
 		}
-		amount, err := datastoreIncrementAmount(authored, parameters)
+		amount, err := datastoreIncrementAmount(ir, parameters)
 		if err != nil {
 			return nil, err
 		}

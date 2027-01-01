@@ -1400,7 +1400,10 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 		}
 		duration, ok := args[0].(map[string]any)
 		if !ok {
-			amount, _ := toNumber(args[0])
+			amount := 0.0
+			if !isNullish(args[0]) {
+				amount, _ = toNumber(args[0])
+			}
 			unit := "milliseconds"
 			if len(args) > 1 {
 				if unit, err = e.argument(args[1]); err != nil {
@@ -1409,7 +1412,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			var total dateDuration
 			total.add(float64(sign)*amount, unit)
-			return dateValue{at: total.from(date.at)}, nil
+			return total.moved(date, name)
 		}
 		// The largest units go first whatever order they are written in, as in
 		// Luxon: a month and a day after 31 January is 1 March.
@@ -1418,6 +1421,10 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 		}
 		var total dateDuration
 		for unit, value := range duration {
+			if isNullish(value) {
+				// Left out, as Luxon does with a part that has no value.
+				continue
+			}
 			amount, err := e.number(value)
 			if err != nil {
 				return nil, err
@@ -1427,7 +1434,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			}
 			total.add(float64(sign)*amount, unit)
 		}
-		return dateValue{at: total.from(date.at)}, nil
+		return total.moved(date, name)
 	}
 }
 
@@ -1445,15 +1452,16 @@ func dayShift(sign int) func(any, []any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a number of days", name)
 		}
-		return dateValue{at: date.at.AddDate(0, 0, sign*int(amount))}, nil
+		return (&dateDuration{days: float64(sign) * math.Trunc(amount)}).moved(date, name)
 	}
 }
 
 // dateDuration is a length of time in the three measures a calendar has: a
 // month and a day are of no fixed length.
 type dateDuration struct {
-	months, days int
-	clock        time.Duration
+	months, days float64
+	// clock is in nanoseconds.
+	clock float64
 }
 
 // add counts whole units on the calendar and what is left of one on the clock,
@@ -1464,19 +1472,19 @@ func (total *dateDuration) add(amount float64, unit string) {
 	const day = 24 * float64(time.Hour)
 	// Rounded, because 2.3 hours is a hair under 2 hours and 18 minutes as a
 	// float, and would read as 17 minutes and 59.999 seconds.
-	clock := func(length float64) { total.clock += time.Duration(math.Round(length)) }
+	clock := func(length float64) { total.clock += math.Round(length) }
 	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
 	case "year":
-		total.months += 12 * int(whole)
+		total.months += 12 * whole
 		clock(rest * 365 * day)
 	case "quarter":
-		total.months += 3 * int(whole)
+		total.months += 3 * whole
 		clock(rest * 91 * day)
 	case "month":
-		total.months += int(whole)
+		total.months += whole
 		clock(rest * 30 * day)
 	case "week":
-		total.days += 7 * int(whole)
+		total.days += 7 * whole
 		clock(rest * 7 * day)
 	case "hour":
 		clock(amount * float64(time.Hour))
@@ -1487,21 +1495,22 @@ func (total *dateDuration) add(amount float64, unit string) {
 	case "millisecond":
 		clock(amount * float64(time.Millisecond))
 	default:
-		total.days += int(whole)
+		total.days += whole
 		clock(rest * day)
 	}
 }
 
-func (total *dateDuration) from(at time.Time) time.Time {
-	// A date that stays where it is keeps its offset: worked out again, the
-	// hour a clock runs through twice would be the first of the two.
-	if total.months != 0 {
-		at = datetime.AddMonths(at, total.months)
+// from is at moved by the duration, and false where that is no date.
+func (total *dateDuration) from(at time.Time) (time.Time, bool) {
+	return datetime.Move(at, total.months, total.days, total.clock)
+}
+
+func (total *dateDuration) moved(date dateValue, name string) (any, error) {
+	at, isDate := total.from(date.at)
+	if !isDate {
+		return nil, fmt.Errorf("%s() needs a number that leads to a date, before the year 275760", name)
 	}
-	if total.days != 0 {
-		at = at.AddDate(0, 0, total.days)
-	}
-	return at.Add(total.clock)
+	return dateValue{at: at}, nil
 }
 
 // dateBound is startOf or endOf, whose unit is a millisecond unless one is given.
@@ -1696,7 +1705,7 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 			amount = math.Floor(amount)
 			var reached dateDuration
 			reached.add(amount, unit)
-			from = reached.from(from)
+			from, _ = reached.from(from)
 		}
 		// Adding zero turns a negative zero, which JSON writes as -0, into one.
 		split[unit+"s"] = sign*amount + 0
