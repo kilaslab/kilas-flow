@@ -359,7 +359,7 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	var out bytes.Buffer
 	out.Grow(attachmentsText(outgoing.attachments))
 	write := func(format string, arguments ...any) {
-		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
+		_, _ = out.WriteString(foldMailHeader(fmt.Sprintf(format, arguments...)) + "\r\n")
 	}
 	if outgoing.from != "" {
 		write("From: %s", gmailEncodeAddresses(outgoing.from))
@@ -389,6 +389,14 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	contentType := "text/plain"
 	if outgoing.html {
 		contentType = "text/html"
+	}
+	if len(outgoing.attachments) == 0 && longestLine(outgoing.body) > mailLineLimit {
+		// HTML often is one long line, which a mail may not hold.
+		write("Content-Type: %s; charset=utf-8", contentType)
+		write("Content-Transfer-Encoding: base64")
+		write("")
+		err := writeBase64(&out, []byte(outgoing.body))
+		return out.Bytes(), err
 	}
 	if len(outgoing.attachments) == 0 {
 		// Gmail's API takes the 8-bit body as written.
@@ -422,6 +430,46 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	}
 	write("--%s--", boundary)
 	return out.Bytes(), nil
+}
+
+// mailLineLimit is how long a line of a mail may be (RFC 5322, 2.1.1).
+const mailLineLimit = 998
+
+// longestLine is how many bytes the longest line of a text has.
+func longestLine(text string) int {
+	longest := 0
+	for line := range strings.Lines(text) {
+		longest = max(longest, len(line))
+	}
+	return longest
+}
+
+// foldMailHeader breaks a header that is too long for one line, such as To with
+// many addresses, where it has a space or a comma. A reader joins it again.
+func foldMailHeader(header string) string {
+	const most = 900
+	if len(header) <= most {
+		return header
+	}
+	var out strings.Builder
+	start, candidate := 0, 0
+	for index := range len(header) {
+		if header[index] == ' ' {
+			candidate = index
+		} else if index > 0 && header[index-1] == ',' {
+			candidate = index
+		}
+		if index-start < most || candidate <= start {
+			continue
+		}
+		out.WriteString(header[start:candidate] + "\r\n")
+		if header[candidate] != ' ' {
+			out.WriteByte(' ')
+		}
+		start = candidate
+	}
+	out.WriteString(header[start:])
+	return out.String()
 }
 
 // gmailEncodeHeader leaves an ASCII value as it is and encodes any other as

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -142,6 +143,39 @@ func TestGmailSendAttachesBinaryPropertiesWithCopies(t *testing.T) {
 		"options": map[string]any{"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{"property": "missing"}}}},
 	}, item, store); err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatalf("a missing attachment: error = %v", err)
+	}
+}
+
+// A mail may not hold a line of more than 998 bytes (RFC 5322, 2.1.1): a longer
+// body goes out as base64, and a longer header is folded.
+func TestGmailSendsNoLineThatIsTooLong(t *testing.T) {
+	addresses := make([]string, 60)
+	for index := range addresses {
+		addresses[index] = fmt.Sprintf("person%d.of.the.team@example.com", index)
+	}
+	body := "<p>" + strings.Repeat("Halo dunia ", 300) + "</p>"
+	for _, separator := range []string{",", ", "} {
+		fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"s1"}`})
+		fake.run(t, map[string]any{
+			"operation": "send", "to": strings.Join(addresses, separator), "subject": "Hi", "message": body, "emailType": "html",
+		}, workflow.Item{}, nil)
+		raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+		for line := range strings.SplitSeq(raw, "\r\n") {
+			if len(line) > 998 {
+				t.Errorf("a line has %d bytes: %.80s", len(line), line)
+			}
+		}
+		message, err := mail.ReadMessage(strings.NewReader(raw))
+		if err != nil {
+			t.Fatalf("the mail cannot be read: %v", err)
+		}
+		if list, err := message.Header.AddressList("To"); err != nil || len(list) != len(addresses) || list[59].Address != addresses[59] {
+			t.Errorf("To = %v, %v; want all %d addresses", list, err, len(addresses))
+		}
+		if got, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, message.Body)); err != nil || string(got) != body ||
+			message.Header.Get("Content-Transfer-Encoding") != "base64" {
+			t.Errorf("the body came out as %.60q (%v)", got, err)
+		}
 	}
 }
 
