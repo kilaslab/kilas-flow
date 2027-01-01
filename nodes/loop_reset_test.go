@@ -70,7 +70,7 @@ func TestALoopStartsAgain(t *testing.T) {
 	}
 }
 
-// Code reads how far a loop is, as an expression does.
+// Code reads how far a loop is, and the item of the round before, as an expression does.
 func TestCodeReadsTheRoundsOfALoop(t *testing.T) {
 	t.Parallel()
 	bench := newMeeting(t)
@@ -84,7 +84,7 @@ func TestCodeReadsTheRoundsOfALoop(t *testing.T) {
 	}
 	code("first", `try { return [{ json: { n: [1, 2, 3], by: String($('loop').context.noItemsLeft) } }] } catch (error) { return [{ json: { n: [1, 2, 3], by: error.message } }] }`)
 	code("read", `const at = $node['loop'].context
-return items.map((item) => ({ json: { n: item.json.n, by: [at['currentRunIndex'], $('loop').context.maxRunIndex, at.noItemsLeft, at.done].join() } }))`)
+return items.map((item) => ({ json: { n: item.json.n, by: [at['currentRunIndex'], $('loop').context.maxRunIndex, at.noItemsLeft, at.done, $('last').isExecuted ? $('last').item.json.by + $node['last'].json.by : ''].join() } }))`)
 	code("last", `return [{ json: { n: 0, by: 'no' } }, { json: { n: items[0].json.n, by: 'last ' + $runIndex } }]`)
 	code("only", `return [items[1]]`)
 	code("after", `return [{ json: { n: 0, by: JSON.stringify([$('loop').context.currentRunIndex, $('loop').context.done, $('read').context]) } }]`)
@@ -92,7 +92,7 @@ return items.map((item) => ({ json: { n: item.json.n, by: [at['currentRunIndex']
 	if got, want := outputs(runs, "first", 0), `[[1 2 3]:node "loop" has not run in this execution, or there is no node by that name]`; got != want {
 		t.Errorf("before the loop: %s, want %s", got, want)
 	}
-	if got, want := outputs(runs, "read", 0), "[1:0,3,false,false] [2:1,3,false,false] [3:2,3,true,false]"; got != want {
+	if got, want := outputs(runs, "read", 0), "[1:0,3,false,false,] [2:1,3,false,false,last 0no] [3:2,3,true,false,last 1no]"; got != want {
 		t.Errorf("in the loop: %s, want %s", got, want)
 	}
 	if got, want := outputs(runs, "after", 0), "[0:[3,true,{}]]"; got != want {

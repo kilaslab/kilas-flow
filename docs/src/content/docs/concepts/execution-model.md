@@ -114,6 +114,9 @@ Any step can read how far a Loop Over Items is, in an expression or in code, as
 | `noItemsLeft` | `true` from the last batch on |
 | `done` | `true` once it gave its items to `done` |
 
+With a batch size of 1, `{{ $('Answer').item.json.text }}` reads what the step *Answer* of the loop gave
+in the round before.
+
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
 

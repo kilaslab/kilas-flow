@@ -374,6 +374,9 @@ func (v *vm) install(state string, input value, mode Mode, h host) error {
 				if index < 0 {
 					return v.rt.ToValue(reason)
 				}
+				if reason != "" {
+					index = -1 - index
+				}
 				return v.rt.ToValue(index)
 			},
 			"previous": func(call goja.FunctionCall) goja.Value {

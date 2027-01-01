@@ -308,13 +308,24 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	var view *lineageView
 	// An item stored before hops were says nothing to walk.
 	if current.Paired != nil && len(current.Paired.From) > 0 {
+		if target.Output != nil {
+			// The step behind gets it from this run.
+			from := workflow.ItemRef{NodeID: target.NodeID, Output: *target.Output, Run: record.NodeRuns[picked.position].RunIndex, Index: itemIndex}
+			if ports := revision.graph.nodes[target.NodeID].Definition.Outputs; from.Output < len(ports) {
+				from.Port = ports[from.Output].Name
+			}
+			handed := *current.Paired
+			handed.From, handed.Between, handed.Shared = []workflow.ItemRef{from}, nil, false
+			current.Paired = &handed
+		}
 		fedBy := map[string][]string{}
 		for _, connection := range document.Connections {
 			if connection.Kind == workflow.ConnectionMain {
 				fedBy[connection.Target.NodeID] = append(fedBy[connection.Target.NodeID], connection.Source.NodeID)
 			}
 		}
-		view = &lineageView{runs: outputs, graph: preparedGraph{fedBy: fedBy}, upstream: map[string]map[string]bool{}}
+		view = &lineageView{runs: outputs, graph: preparedGraph{fedBy: fedBy, roundsOf: roundsOf{returns: revision.graph.returns}},
+			upstream: map[string]map[string]bool{}, returned: loops.returned}
 	}
 	roots.NodeItems = pairNodeItems(view, items, current, itemIndex)
 	roots.NodeBranches = revision.branches(target.NodeID)

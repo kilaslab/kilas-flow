@@ -76,6 +76,8 @@ type Checkpoint struct {
 	Batches map[string]map[string]int `json:"batches,omitempty"`
 	// Floors is runState's.
 	Floors map[string]int `json:"floors,omitempty"`
+	// Returned is runState's.
+	Returned map[string]loopReturn `json:"returned,omitempty"`
 
 	NodeOutputs map[string]map[string]any      `json:"nodeOutputs"`
 	NodeItems   map[string]expression.NodeItem `json:"nodeItems"`

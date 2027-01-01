@@ -25,6 +25,8 @@ import (
 type lineageView struct {
 	runs  map[string][]workflow.NodeOutput
 	graph preparedGraph
+	// returned is what came back into a loop for the batch it is on. Nil knows of none.
+	returned func(loop string) (loopReturn, bool)
 	// upstream caches, by node ID, every node that can deliver items to it,
 	// directly or not. It is filled as walks need it, and walks may run on an
 	// executor's goroutines, hence the lock.
@@ -62,7 +64,7 @@ func (view *lineageView) remember(from walkFrom, walk lineageWalk) {
 
 // lineageView is the view of this run's recorded outputs.
 func (state *runState) lineageView(graph preparedGraph) *lineageView {
-	return &lineageView{runs: state.runs, graph: graph, upstream: map[string]map[string]bool{}}
+	return &lineageView{runs: state.runs, graph: graph, upstream: map[string]map[string]bool{}, returned: state.returnedInto}
 }
 
 // FilesOf is the files of each item of a node that ran, in the order of its Items,
@@ -137,6 +139,8 @@ type lineageWalk struct {
 	// node, which is the item it was handed on from.
 	found int
 	ref   workflow.ItemRef
+	// spread is that they are of several runs or outputs of the node.
+	spread bool
 	// lost is a path that ended at an item whose lineage was lost — a node
 	// that changed the item count — so whatever lies beyond it is unknown.
 	// Like untraced, it is counted only where the node walked for lies
@@ -219,6 +223,7 @@ func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWa
 			if result.found == 0 {
 				result.ref = ref
 			}
+			result.spread = result.spread || ref.Run != result.ref.Run || ref.Port != result.ref.Port
 			result.found++
 			continue
 		}
@@ -305,7 +310,10 @@ func (view *lineageView) pair(name string, node expression.NodeItem, current *wo
 		// origin comparison would still name an item of the node — one that
 		// shares a trigger item with this one, or simply the one at the same
 		// position — and that is not an item this one descends from. n8n
-		// refuses here too.
+		// refuses here too, but in a loop, whose last round counts.
+		if position, reason, decided := view.lastRound(name, node, current); decided {
+			return position, reason, true
+		}
 		return -1, fmt.Sprintf("the item being processed did not pass through node %q, so no item of it is paired with this one; use .all(), .first() or .last()", name), true
 	}
 	return 0, "", false

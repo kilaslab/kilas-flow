@@ -709,7 +709,8 @@
     },
     pair(name, index) {
       const { m } = ask({ method: 'pair', name, index });
-      return m.index < 0 ? m.reason || '' : m.index;
+      if (m.index < 0) return m.reason || '';
+      return m.reason ? -1 - m.index : m.index;
     },
     previous: (index) => ask({ method: 'previous', index }).blob.toString('utf8'),
     query: (data, query) => guarded(() => {

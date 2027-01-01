@@ -197,6 +197,54 @@ func TestStepsReadTheContextOfALoop(t *testing.T) {
 	}
 }
 
+// A step behind a loop reads what a later one gave in the round before, where one item came
+// back then. n8n's "previous answer" works like this with a batch size of one.
+func TestDollarItemFindsTheLastRoundOfALoop(t *testing.T) {
+	t.Parallel()
+	const last = "{{ $('last').isExecuted ? $('last').item.json.by : 'none' }}"
+	passed := `refused: the item being processed did not pass through node "last", so no item of it is paired with this one; use .all(), .first() or .last()`
+	several := func(count int) string {
+		return fmt.Sprintf(`refused: %d items came back into the loop from its last round, so no single item of node "last" belongs to this one; use .all(), .first() or .last(), or a batch size of 1`, count)
+	}
+	nested := map[string]map[string]any{"loop": {"batchSize": 1.0}, "loop2": {"batchSize": 1.0}}
+	withMerge := map[string]map[string]any{"loop": {"batchSize": 1.0}, "merge": {"mode": "combineByPosition"}}
+	for name, test := range map[string]struct {
+		items      int
+		parameters map[string]map[string]any
+		wires      []string
+		want       string
+	}{
+		"each round":                {3, ofBatch(1), []string{"start>loop", "loop.loop>step", "step>last", "last>loop"}, "none | last#0 | last#1"},
+		"from a step further on":    {3, ofBatch(1), []string{"start>loop", "loop.loop>step", "step>last", "last>more", "more>loop"}, "none | last#0 | last#1"},
+		"behind a pause":            {3, ofBatch(1), []string{"start>loop", "loop.loop>step", "step>last", "last>pause", "pause>loop"}, "none | last#0 | last#1"},
+		"several in a batch":        {3, ofBatch(2), []string{"start>loop", "loop.loop>step", "step>last", "last>loop"}, "none none | " + several(2)},
+		"one that came back of two": {4, ofBatch(2), []string{"start>loop", "loop.loop>step", "step>last", "last>drop", "drop>loop"}, "none none | last#0 last#0"},
+		"one made of two":           {2, ofBatch(1), []string{"start>loop", "loop.loop>step", "step>two", "two>last", "last>loop"}, "none | " + several(2)},
+		"both arms of a branch":     {3, ofBatch(1), []string{"start>loop", "loop.loop>step", "step>odd", "odd.yes>last", "odd.no>other", "last>loop", "other>loop"}, "none | last#0 | " + passed},
+		"a Merge that closes it":    {3, withMerge, []string{"start>loop", "loop.loop>step", "step>last", "step>other", "last>merge.input1", "other>merge.input2", "merge>loop"}, "none | last#0 | last#1"},
+		// The outer loop got an item of last#0 back, and only the latest run is kept.
+		"a loop in a loop": {2, nested, []string{"start>loop", "loop.loop>two", "two>loop2", "loop2.loop>step", "step>last", "last>loop2", "loop2.done>drop", "drop>loop"}, "none | last#0 | " + passed + " | last#2"},
+		"the outer loop":   {2, nested, []string{"start>loop", "loop.loop>step", "step>two", "two>loop2", "loop2.loop>more", "more>loop2", "loop2.done>drop", "drop>last", "last>loop"}, "none | last#0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := looping(t, test.items, test.parameters, "step", last, test.wires...); got != test.want {
+				t.Errorf("read  %s\n want %s", got, test.want)
+			}
+		})
+	}
+	// The other form goes by position where no item is paired, and still does.
+	if got := looping(t, 2, ofBatch(1), "step", `{{ $('last').isExecuted ? $('last').item.json.n + ' ' + $node['last'].json.n : 'none' }}`,
+		"start>loop", "loop.loop>step", "step>two", "two>last", "last>tail", "tail>loop"); got != "none | 11 10" {
+		t.Errorf("the item of the last round and the one at the same position: %s", got)
+	}
+	// Not for an item that the loop did not hand out.
+	if got := looping(t, 2, ofBatch(1), "beside", last, "start>loop", "loop.loop>step", "step>last", "last>loop", "start>beside"); got !=
+		`refused: no item of node "last" descends from the item being processed; use .all(), .first() or .last() last#1` {
+		t.Errorf("a step beside the loop read %s", got)
+	}
+}
+
 // A stored run may lack the input of a loop, such as one that is no longer kept whole.
 func TestThePreviewSaysWhenItDoesNotKnowTheContextOfALoop(t *testing.T) {
 	t.Parallel()

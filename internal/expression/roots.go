@@ -304,6 +304,9 @@ type NodeItem struct {
 	Paired map[string]any
 	// PairedFiles is the metadata of that item's files.
 	PairedFiles map[string]any `json:",omitempty"`
+	// PairedBefore is that Paired is of the loop's round before. `.item` reads it, and
+	// the `.json` of the node goes by position, as without a paired item.
+	PairedBefore bool `json:",omitempty"`
 	// LineageReason explains a nil Paired, so `.item` can fail with something
 	// a workflow author can act on.
 	LineageReason string
@@ -767,7 +770,7 @@ func (e *evaluator) itemAt(index int) (any, error) {
 			// What the current item descends from says nothing of another one.
 			other.NodeItems = make(map[string]NodeItem, len(e.ctx.NodeItems))
 			for name, item := range e.ctx.NodeItems {
-				item.Paired, item.PairedFiles, item.LineageReason = nil, nil, "$item() knows it by its position alone"
+				item.Paired, item.PairedFiles, item.PairedBefore, item.LineageReason = nil, nil, false, "$item() knows it by its position alone"
 				other.NodeItems[name] = item
 			}
 		}
@@ -890,7 +893,7 @@ func nodeRootMap(ctx *Context) map[string]any {
 func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[string]any {
 	current, files := item.JSON, item.Binary
 	switch {
-	case item.Paired != nil:
+	case item.Paired != nil && !item.PairedBefore:
 		current, files = item.Paired, item.PairedFiles
 	case ctx.ItemIndex >= 0 && ctx.ItemIndex < len(item.Items):
 		current, files = item.Items[ctx.ItemIndex], item.FilesAt(ctx.ItemIndex)

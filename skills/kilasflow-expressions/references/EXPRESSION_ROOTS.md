@@ -63,7 +63,8 @@ one item whose provenance is intact, and otherwise fails with the reason rather
 than a plausible wrong item — the node recorded no provenance, an item is marked
 lost so the correspondence changed, the node produced nothing, or it produced
 several and you should use `.all()`, `.first()` or `.last()`
-(docs: concepts/items-and-lineage).
+(docs: concepts/items-and-lineage). In a loop with a batch size of 1 it also reads a
+later step of the loop, and gives its item of the round before.
 
 Naming a node that has not produced output in this run is an **error** for
 `$('Name')` and `$items('Name')`, and the message says which: `no node named
