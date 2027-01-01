@@ -26,15 +26,17 @@ type stagingSide struct {
 }
 
 type stagedAnswer struct {
-	status          int
-	Revision, Token string
-	Test            bool
-	Count           int
-	raw             string
+	status                 int
+	Revision, Token, Child string
+	Test                   bool
+	// replayed says that the answer is an earlier request's.
+	replayed bool
+	Count    int
+	raw      string
 }
 
-func (side stagingSide) get(t *testing.T, path, key string) stagedAnswer {
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s%s", side.port, side.base, path), nil)
+func (side stagingSide) call(t *testing.T, path, key string, idempotencyKey ...string) stagedAnswer {
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d%s%s", side.port, side.base, path), nil)
 	if err != nil {
 		t.Error(err)
 		return stagedAnswer{}
@@ -42,13 +44,16 @@ func (side stagingSide) get(t *testing.T, path, key string) stagedAnswer {
 	if key != "" {
 		request.Header.Set("X-API-Key", key)
 	}
+	for _, value := range idempotencyKey {
+		request.Header.Set("Idempotency-Key", value)
+	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return stagedAnswer{raw: err.Error()}
 	}
 	defer func() { _ = response.Body.Close() }()
 	raw, _ := io.ReadAll(response.Body)
-	answer := stagedAnswer{status: response.StatusCode, raw: string(raw)}
+	answer := stagedAnswer{status: response.StatusCode, raw: string(raw), replayed: response.Header.Get("Idempotent-Replayed") == "true"}
 	_ = json.Unmarshal(raw, &answer)
 	return answer
 }
@@ -84,7 +89,7 @@ func (answer stagingAnswer) String() string {
 // stagedOrders is a workflow that uses one of everything staging keeps apart: a
 // credential, a data table, static data and an endpoint key, and has a trigger
 // that staging leaves alone.
-func stagedOrders(revision, upstream, credential, table string) map[string]any {
+func stagedOrders(revision, upstream, credential, table, child string) map[string]any {
 	node := func(id, kind string, parameters map[string]any) map[string]any {
 		return map[string]any{"id": id, "name": id, "type": kind, "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0}, "parameters": parameters}
 	}
@@ -92,18 +97,19 @@ func stagedOrders(revision, upstream, credential, table string) map[string]any {
 	ask["credentials"] = map[string]any{"httpHeaderAuth": credential}
 	insert := map[string]any{"resource": "row", "operation": "insert", "dataTableId": map[string]any{"__rl": true, "mode": "id", "value": table}, "columns": map[string]any{"mappingMode": "autoMapInputData"}}
 	documentNodes := []any{
-		node("in", "kilasflow.apiEndpoint", map[string]any{"method": "GET", "version": "v1", "path": "/orders", "authentication": "apiKey", "responseMode": "responseNode"}),
+		node("in", "kilasflow.apiEndpoint", map[string]any{"method": "POST", "version": "v1", "path": "/orders", "authentication": "apiKey", "responseMode": "responseNode"}),
 		ask,
 		node("save", nodes.DatastoreNodeType, insert),
-		node("count", nodes.JSCodeNodeType, map[string]any{"jsCode": `const kept = $getWorkflowStaticData('global'); kept.n = (kept.n || 0) + 1; return [{json: {token: $input.first().json.token, n: kept.n}}]`}),
+		node("call", nodes.ExecuteWorkflowNodeType, map[string]any{"workflowId": map[string]any{"__rl": true, "mode": "id", "value": child}}),
+		node("count", nodes.JSCodeNodeType, map[string]any{"jsCode": `const kept = $getWorkflowStaticData('global'); kept.n = (kept.n || 0) + 1; return [{json: {token: $('ask').first().json.token, child: $input.first().json.child, n: kept.n}}]`}),
 		node("out", "kilasflow.respondToWebhook", map[string]any{"respondWith": "json", "responseBody": map[string]any{
-			"mode": "expression", "value": `{"revision":"` + revision + `","token":"{{ $json.token }}","test":{{ $execution.test }},"count":{{ $json.n }}}`,
+			"mode": "expression", "value": `{"revision":"` + revision + `","token":"{{ $json.token }}","child":"{{ $json.child }}","test":{{ $execution.test }},"count":{{ $json.n }}}`,
 		}}),
 		node("hook", "kilasflow.webhook", map[string]any{"path": "orders-hook", "httpMethod": "POST"}),
 		node("hooked", nodes.DatastoreNodeType, maps.Clone(insert)),
 	}
 	connections := []any{}
-	for _, pair := range [][2]string{{"in", "ask"}, {"ask", "save"}, {"save", "count"}, {"count", "out"}, {"hook", "hooked"}} {
+	for _, pair := range [][2]string{{"in", "ask"}, {"ask", "save"}, {"save", "call"}, {"call", "count"}, {"count", "out"}, {"hook", "hooked"}} {
 		connections = append(connections, map[string]any{"id": pair[0] + pair[1], "kind": "main",
 			"source": map[string]any{"nodeId": pair[0], "port": "main"}, "target": map[string]any{"nodeId": pair[1], "port": "main"}})
 	}
@@ -180,9 +186,19 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		return made.Token
 	}
 
+	child := func(name string) string {
+		id := create("/workflows", map[string]any{"schemaVersion": 1, "name": name, "settings": map[string]any{}, "nodes": []any{
+			map[string]any{"id": "called", "name": "called", "type": "kilasflow.executeWorkflowTrigger", "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0}, "parameters": map[string]any{}},
+			map[string]any{"id": "say", "name": "say", "type": nodes.JSCodeNodeType, "typeVersion": 1, "position": map[string]any{"x": 1, "y": 0}, "parameters": map[string]any{"jsCode": "return [{json: {child: '" + name + "'}}]"}},
+		}, "connections": []any{map[string]any{"id": "c", "kind": "main", "source": map[string]any{"nodeId": "called", "port": "main"}, "target": map[string]any{"nodeId": "say", "port": "main"}}}})
+		must(http.StatusOK, http.MethodPost, "/workflows/"+id+"/activate", nil, nil)
+		return id
+	}
+
+	liveChild, testChild := child("live"), child("sandbox")
 	liveTable, testTable := table("Orders"), table("Orders test")
 	liveToken, testToken := credential("Shop", "live"), credential("Shop test", "sandbox")
-	id := create("/workflows", stagedOrders("one", upstream, liveToken, liveTable))
+	id := create("/workflows", stagedOrders("one", upstream, liveToken, liveTable, liveChild))
 	must(http.StatusOK, http.MethodPost, "/workflows/"+id+"/activate", nil, nil)
 	var listing struct {
 		BaseURL string
@@ -198,10 +214,10 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		must(http.StatusOK, http.MethodGet, "/workflows/"+id+"/staging", nil, &answer)
 		return answer
 	}
-	if got := sides(); got.Active || !got.Stageable || len(got.Needs) != 2 || got.BaseURL != "" || got.String() != "staged 0 production 1 previous 0 latest 1" {
+	if got := sides(); got.Active || !got.Stageable || len(got.Needs) != 3 || got.BaseURL != "" || got.String() != "staged 0 production 1 previous 0 latest 1" {
 		t.Errorf("before staging: %+v", got)
 	}
-	refusal := must(http.StatusUnprocessableEntity, http.MethodPut, "/workflows/"+id+"/staging", map[string]any{"credentials": map[string]any{liveToken: testToken}}, nil)
+	refusal := must(http.StatusUnprocessableEntity, http.MethodPut, "/workflows/"+id+"/staging", map[string]any{"credentials": map[string]any{liveToken: testToken}, "workflows": map[string]any{liveChild: testChild}}, nil)
 	if !strings.Contains(refusal, "Orders") || !strings.Contains(refusal, "staging.missing") || strings.Contains(refusal, `"credentials`) {
 		t.Errorf("the refusal does not name the data table alone: %s", refusal)
 	}
@@ -212,13 +228,14 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 	// Revision 2 goes on staging, revision 1 stays in production.
 	edit := func(revision string) {
 		t.Helper()
-		document := stagedOrders(revision, upstream, liveToken, liveTable)
+		document := stagedOrders(revision, upstream, liveToken, liveTable, liveChild)
 		must(http.StatusOK, http.MethodPut, "/workflows/"+id, document, nil)
 	}
 	edit("two")
 	var staged stagingAnswer
 	must(http.StatusOK, http.MethodPut, "/workflows/"+id+"/staging", map[string]any{
 		"credentials": map[string]any{liveToken: testToken}, "dataTables": map[string]any{liveTable: testTable},
+		"workflows": map[string]any{liveChild: testChild},
 	}, &staged)
 	if !staged.Active || staged.String() != "staged 2 production 1 previous 0 latest 2" || !strings.HasPrefix(staged.BaseURL, "/endpoints/staging-") {
 		t.Fatalf("after staging: %+v", staged)
@@ -226,7 +243,7 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 	stage := stagingSide{base: staged.BaseURL, key: key("staging"), port: d.port}
 	check := func(when string, side stagingSide, revision, token string, test bool) {
 		t.Helper()
-		if got := side.get(t, "/v1/orders", side.key); got.status != http.StatusOK || got.Revision != revision || got.Token != token || got.Test != test {
+		if got := side.call(t, "/v1/orders", side.key); got.status != http.StatusOK || got.Revision != revision || got.Token != token || got.Child != token || got.Test != test {
 			t.Errorf("%s: %s answered %d %s, want revision %s with %s", when, side.base, got.status, got.raw, revision, token)
 		}
 	}
@@ -237,8 +254,19 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		key  string
 		want int
 	}{{production, stage.key, 403}, {stage, production.key, 403}, {stage, "", 401}, {stage, "kfk1_0123456789ab_nobody", 401}} {
-		if got := wrong.side.get(t, "/v1/orders", wrong.key); got.status != wrong.want {
+		if got := wrong.side.call(t, "/v1/orders", wrong.key); got.status != wrong.want {
 			t.Errorf("%s with the wrong key = %d, want %d: %s", wrong.side.base, got.status, wrong.want, got.raw)
+		}
+	}
+	// One idempotency key is another request on each side, and the same one again
+	// on its own.
+	for _, side := range []struct {
+		stagingSide
+		token string
+	}{{production, "live"}, {stage, "sandbox"}} {
+		first, again := side.call(t, "/v1/orders", side.key, "order-1"), side.call(t, "/v1/orders", side.key, "order-1")
+		if first.Token != side.token || first.replayed || !again.replayed || again.raw != first.raw {
+			t.Errorf("one key twice at %s: %s, then %s (replayed %v)", side.base, first.raw, again.raw, again.replayed)
 		}
 	}
 	// Its list of endpoints, and production's, each have the one.
@@ -280,8 +308,8 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		t.Errorf("the tables after %d calls each: production %v, staging %v", calls, live, test)
 	}
 	// Static data is each side's own: staging's count has seen staging's runs only.
-	if got := stage.get(t, "/v1/orders", stage.key); got.Count < 1 || got.Count > calls+2 {
-		t.Errorf("staging counted %d runs, and had %d", got.Count, calls+2)
+	if got := stage.call(t, "/v1/orders", stage.key); got.Count < 1 || got.Count > calls+3 {
+		t.Errorf("staging counted %d runs, and had %d", got.Count, calls+3)
 	}
 
 	// Runs say which side they are from.
@@ -292,9 +320,9 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		must(http.StatusOK, http.MethodGet, "/executions?limit=100&workflowId="+id+query, nil, &page)
 		return page.Items
 	}
-	d.eventually("the runs are stored", server, func() bool { return len(runs("")) == 2*calls+3 })
+	d.eventually("the runs are stored", server, func() bool { return len(runs("")) == 2*calls+5 })
 	onStaging := runs("&environment=staging")
-	if len(onStaging) != calls+2 || len(runs("&environment=production")) != calls+1 ||
+	if len(onStaging) != calls+3 || len(runs("&environment=production")) != calls+2 ||
 		slices.ContainsFunc(onStaging, func(run run) bool {
 			return run.Environment != "staging" || run.WorkflowID != id || run.Status != "succeeded"
 		}) {
@@ -306,7 +334,7 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 		}
 	}
 	must(http.StatusOK, http.MethodGet, "/workflows/"+id+"/versions/"+onStaging[0].WorkflowVersionID, nil, &version)
-	if len(version.Document.Nodes) != 7 || version.Document.Nodes[1].Credentials["httpHeaderAuth"] != testToken {
+	if len(version.Document.Nodes) != 8 || version.Document.Nodes[1].Credentials["httpHeaderAuth"] != testToken {
 		t.Errorf("the revision a staging run names: %+v", version)
 	}
 	// A retry stays on the side it was on.
@@ -395,10 +423,10 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 	}
 	// Off staging, the address is nobody's. Production does not notice.
 	must(http.StatusOK, http.MethodDelete, "/workflows/"+id+"/staging", nil, &staged)
-	if got := stage.get(t, "/v1/orders", stage.key); got.status != http.StatusNotFound || staged.Active {
+	if got := stage.call(t, "/v1/orders", stage.key); got.status != http.StatusNotFound || staged.Active {
 		t.Errorf("stopped: %d %s", got.status, got.raw)
 	}
-	if got := production.get(t, "/v1/orders", production.key); got.status != http.StatusOK {
+	if got := production.call(t, "/v1/orders", production.key); got.status != http.StatusOK {
 		t.Errorf("production after staging stopped: %d %s", got.status, got.raw)
 	}
 	must(http.StatusConflict, http.MethodPost, "/workflows/"+id+"/staging/promote", nil, nil)
@@ -406,7 +434,7 @@ func stagingInTheRealServer(t *testing.T, driver, upstream string) {
 	check("staged after a stop", stage, "three", "sandbox", true)
 	// A deleted workflow takes its staging side with it.
 	must(http.StatusNoContent, http.MethodDelete, "/workflows/"+id, nil, nil)
-	if got := stage.get(t, "/v1/orders", stage.key); got.status != http.StatusNotFound {
+	if got := stage.call(t, "/v1/orders", stage.key); got.status != http.StatusNotFound {
 		t.Errorf("staging of a deleted workflow: %d %s", got.status, got.raw)
 	}
 	server.stop(t)
