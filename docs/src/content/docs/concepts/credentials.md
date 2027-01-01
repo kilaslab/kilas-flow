@@ -85,7 +85,7 @@ If Connect fails:
 
 | Credential | Enable in the project | Scopes it asks for |
 | --- | --- | --- |
-| Gmail OAuth2 | Gmail API | `gmail.modify` |
+| Gmail OAuth2 | Gmail API | `gmail.modify`. Add `https://mail.google.com/` to delete messages or threads for good, past the trash. |
 | Google Drive OAuth2 | Google Drive API | `drive` |
 | Google Sheets OAuth2 | Google Sheets API, Google Drive API | `spreadsheets`, `drive.metadata.readonly`, `drive.file` |
 | Google Sheets Trigger OAuth2 | Google Sheets API, Google Drive API | `spreadsheets.readonly`, `drive.metadata.readonly` |

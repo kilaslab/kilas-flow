@@ -41,7 +41,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Max attendees<br />`additionalFields.maxAttendees` | number<br />How many attendees the answer lists at most. |
 | Repeat frequency<br />`additionalFields.repeatFrecuency` | options<br />One of `Daily`, `weekly`, `monthly` or `yearly`. |
 | Repeat how many times<br />`additionalFields.repeatHowManyTimes` | number |
-| Repeat until<br />`additionalFields.repeatUntil` | dateTime |
+| Repeat until<br />`additionalFields.repeatUntil` | dateTime<br />The last date of the series. A date without a time counts to the end of that day. |
 | RRULE<br />`additionalFields.rrule` | string<br />A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
 | Send updates<br />`additionalFields.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
 | Show me as<br />`additionalFields.showMeAs` | options<br />Whether the event blocks time on the calendar. One of `transparent` or `opaque`. |
@@ -49,7 +49,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Time zone<br />`additionalFields.timezone` | string<br />The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | ID<br />`additionalFields.id` | string<br />Your own event ID: 5 to 1024 characters of a to v and 0 to 9. |
 | Modify<br />`modifyTarget` | options, default `instance`<br />For an occurrence of a recurring event: change only it, or the whole series. One of `instance` or `event`. |
-| Update fields<br />`updateFields` | collection |
+| Update fields<br />`updateFields` | collection<br />Only what is filled in here changes. A field left empty stays as it is. |
 | Summary<br />`updateFields.summary` | string<br />The event's title. |
 | Description<br />`updateFields.description` | string |
 | Location<br />`updateFields.location` | string |
@@ -63,7 +63,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Max attendees<br />`updateFields.maxAttendees` | number<br />How many attendees the answer lists at most. |
 | Repeat frequency<br />`updateFields.repeatFrecuency` | options<br />One of `Daily`, `weekly`, `monthly` or `yearly`. |
 | Repeat how many times<br />`updateFields.repeatHowManyTimes` | number |
-| Repeat until<br />`updateFields.repeatUntil` | dateTime |
+| Repeat until<br />`updateFields.repeatUntil` | dateTime<br />The last date of the series. A date without a time counts to the end of that day. |
 | RRULE<br />`updateFields.rrule` | string<br />A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
 | Send updates<br />`updateFields.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
 | Show me as<br />`updateFields.showMeAs` | options<br />Whether the event blocks time on the calendar. One of `transparent` or `opaque`. |
@@ -79,7 +79,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Options<br />`options` | collection |
 | Query<br />`options.query` | string<br />Free text the events must match. |
 | Single events<br />`options.singleEvents` | boolean, default `false`<br />Expand recurring events into their occurrences. |
-| Recurring event handling<br />`options.recurringEventHandling` | options<br />One of `expand`, `first` or `next`. |
+| Recurring event handling<br />`options.recurringEventHandling` | options<br />Next occurrence lists each series once, at its first date after After, or after now when After is empty. One of `expand`, `first` or `next`. |
 | Order by<br />`options.orderBy` | options<br />One of `startTime` or `updated`. |
 | Show deleted<br />`options.showDeleted` | boolean, default `false` |
 | Show hidden invitations<br />`options.showHiddenInvitations` | boolean, default `false` |
