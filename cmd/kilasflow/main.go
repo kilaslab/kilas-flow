@@ -1306,6 +1306,13 @@ func run(args []string) error {
 		logWorkersDrained(log, <-workersDrained)
 		return nil
 	}
+	// Telegram triggers that poll do so from this process, and stopped with the
+	// last one.
+	telegramTriggers, err := workflows.WebhookRoutesOfType(ctx, nodes.TelegramTriggerNodeType)
+	if err != nil {
+		return fmt.Errorf("resume Telegram triggers: %w", err)
+	}
+	triggerCoordinator.Resume(ctx, nodes.TelegramTriggerLifecycleID, telegramTriggers)
 	// The tenant purge is the one place that deletes across every store, so it
 	// is assembled from their own purge boundaries rather than reached through
 	// a repository. Binaries, sessions and triggers are optional in the Deps

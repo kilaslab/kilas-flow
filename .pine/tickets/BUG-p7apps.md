@@ -17,3 +17,5 @@ The app nodes of the 500 most viewed n8n templates, run with exactly the setting
 # Acceptance Criteria
 - [x] Telegram: an import without an operation, a binary field or a parse mode does what it did in n8n; keyboards, topics, callback answers and albums come along: `TestTelegramImportFillsInWhatN8NLeavesOut`, `TestTelegramImportCarriesTopicsKeyboardsAndAlbums`
 - [x] Telegram: Get file answers under `result` too, a cleared Binary property uploads nothing: `TestFileGetAnswersInBothShapesAndAClearedFieldUploadsNothing`
+- [x] Telegram Trigger: polling goes on after a restart of the server: `TestAPollerGoesOnAfterARestart`
+- [x] WhatsApp: someone without a phone number, which Meta allows since November 2026, can be answered: `TestWhatsAppWritesToAUserIDAsToANumber`
