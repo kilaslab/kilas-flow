@@ -655,6 +655,9 @@ func buildSQLStatement(dialect sqlbuild.Dialect, parameters, authored map[string
 				if err := refuseEmptyPattern(whereTemplate, parameters["where"], "%"); err != nil {
 					return sqlnode.Statement{}, err
 				}
+				if err := refuseEmptyComparison(whereTemplate, parameters["where"], false); err != nil {
+					return sqlnode.Statement{}, err
+				}
 			}
 			where = conditions
 			options.compareDates(where)

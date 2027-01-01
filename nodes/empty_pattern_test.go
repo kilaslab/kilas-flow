@@ -59,6 +59,67 @@ func TestADataTableWriteRefusesAPatternWhoseExpressionCameToNothing(t *testing.T
 	}
 }
 
+// Equal to nothing is every row without a value, and not equal to it is every other row. Not
+// a case of the test above, whose conditions are all patterns.
+func TestAWriteRefusesAComparisonWhoseExpressionCameToNothing(t *testing.T) {
+	t.Parallel()
+	missing := map[string]any{"mode": "expression", "value": "{{ $json.name }}"}
+	for name, test := range map[string]struct {
+		condition string
+		value     any
+		input     map[string]any
+		refused   bool
+		changed   int
+	}{
+		"equal to a missing field":     {"eq", missing, map[string]any{}, true, 0},
+		"equal to an empty field":      {"eq", missing, map[string]any{"name": ""}, true, 0},
+		"not equal to a missing field": {"neq", missing, map[string]any{}, true, 0},
+		"greater than an empty field":  {"gte", missing, map[string]any{"name": " "}, true, 0},
+		"equal to a name":              {"eq", missing, map[string]any{"name": "ann"}, false, 1},
+		"not equal to a name":          {"neq", missing, map[string]any{"name": "ann"}, false, 1},
+		"equal to an empty text typed": {"eq", "", map[string]any{}, false, 1},
+	} {
+		for _, operation := range []string{nodes.DatastoreOperationUpdate, nodes.DatastoreOperationIncrement} {
+			store := datastoreEngine(t)
+			id := datastoreTable(t, store, "Customers")
+			for _, title := range []string{"ann", ""} {
+				if _, err := store.Insert(context.Background(), "tenant-a", id, map[string]any{"title": title, "score": 1.0}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			parameters := map[string]any{"filters": datastoreConditions(map[string]any{"keyName": "title", "condition": test.condition, "keyValue": test.value}),
+				"columns": datastoreManualColumns(map[string]any{"score": 9.0}), "counterColumn": "score", "amount": 1.0}
+			_, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, operation, parameters), nil),
+				workflow.NodeInput{"main": {{JSON: test.input}}}, datastoreRequest())
+			if test.refused != (err != nil && strings.Contains(err.Error(), "no row is touched")) || !test.refused && err != nil {
+				t.Errorf("%s, %s: error = %v, want refused = %v", operation, name, err, test.refused)
+			}
+			page, err := store.List(context.Background(), "tenant-a", id, datastore.RowQuery{ReturnAll: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed := 0
+			for _, row := range page.Rows {
+				if row["score"] != 1.0 {
+					changed++
+				}
+			}
+			if changed != test.changed {
+				t.Errorf("%s, %s: %d rows changed, want %d", operation, name, changed, test.changed)
+			}
+		}
+
+		fake := newFakePostgREST(t)
+		fake.table("public", "leads", map[string]any{"id": float64(1), "status": "ann"}, map[string]any{"id": float64(2), "status": ""})
+		parameters := supabaseToolParams("delete", map[string]any{"filterType": nodes.SupabaseFilterManual,
+			"filters": pgConditions(map[string]any{"keyName": "status", "condition": test.condition, "keyValue": test.value})})
+		_, err := runSupabase(t, fake, parameters, func(run *pgRun) { run.input = workflow.NodeInput{"main": {{JSON: test.input}}} })
+		if test.refused != (err != nil && strings.Contains(err.Error(), "no row is touched")) || !test.refused && err != nil {
+			t.Errorf("supabase delete, %s: error = %v, want refused = %v", name, err, test.refused)
+		}
+	}
+}
+
 func TestASupabaseWriteRefusesAPatternWhoseExpressionCameToNothing(t *testing.T) {
 	t.Parallel()
 	marker := func(template string) any { return map[string]any{"mode": "expression", "value": template} }
