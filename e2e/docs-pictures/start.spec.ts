@@ -95,6 +95,17 @@ test('fields and expressions', async ({ app, page }) => {
 	await shoot(page, 'expression-switch', { of: [field(page, 'respondWith'), code], pad: 20, marks: [code.getByRole('switch').or(code.getByRole('button', { name: /expression/i })).first()] });
 });
 
+test('wait for a real request', async ({ app, page }) => {
+	await page.setViewportSize({ width: 1040, height: 720 });
+	await app.open(triage);
+	await page.getByTestId('canvas-execute').click();
+	const dialog = page.getByRole('dialog').first();
+	await dialog.getByTestId('listen-start').click();
+	const waiting = dialog.getByTestId('listen-for-request');
+	await expect(waiting.getByTestId('listen-url')).toBeVisible();
+	await shoot(page, 'webhook-listen', { of: dialog, pad: 0, marks: [waiting] });
+});
+
 test('run with a request', async ({ app, page }) => {
 	await page.setViewportSize({ width: 1040, height: 420 });
 	await app.open(triage);
