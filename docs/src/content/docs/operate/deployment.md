@@ -238,8 +238,8 @@ volumeMounts:
   [wait for another service](/concepts/execution-model/#timeouts-and-concurrency) do not count, as long
   as they hold little data. Use the Execute Sub-workflow step to call workflows of the same server. Over
   HTTP each call is a run of its own, and callers with much data can fill all places.
-- **Many callers at once.** 128 MiB is enough for about 1,000 callers who wait at the same moment.
-  Give the server 256 MiB for 2,000.
+- **Many callers at once.** 128 MiB is enough for about 1,000 callers who wait at the same moment
+  with small requests, or about 600 with 15 KB each. Give the server 256 MiB for twice as many.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
   at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
   server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
