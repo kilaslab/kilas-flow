@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 
+import { setExpressionGrammar } from '#lib/workflow-editor/expression-grammar.js';
 import { flipMode } from '#lib/workflow-editor/parameter.js';
 
 import PropertyField from './property-field.svelte';
@@ -1067,5 +1068,38 @@ describe('the box an expression is typed in', () => {
 
 	it('writes the example under it in the code face', () => {
 		expect(html(TEXT, { mode: 'expression', value: template })).toMatch(/for example <code class="font-mono[^"]*">\{\{ \$json\.id \}\}<\/code>\./);
+	});
+});
+
+describe('an expression that was saved as plain text', () => {
+	const notices = (property: PropertyDefinition, value: unknown) => {
+		setExpressionGrammar({ roots: ['$json', '$now'], functions: [] });
+		try {
+			return html(property, value).split('data-braces-as-text').length - 1;
+		} finally {
+			setExpressionGrammar(undefined);
+		}
+	};
+	const meant = '{{ $json.tier }}';
+	const marked = { mode: 'expression', value: meant };
+	const field = (kind: string, typeOptions = {}, key = 'text') => ({ key, label: 'Text', kind, required: false, typeOptions }) as PropertyDefinition;
+
+	it('has a notice at each side of a condition, and at a row’s or a field’s value', () => {
+		const condition = (leftValue: unknown, rightValue: unknown) => ({ combinator: 'and', conditions: [{ leftValue, operator: { type: 'string', operation: 'equals' }, rightValue }] });
+		expect(notices(field('conditions'), condition(meant, meant))).toBe(2);
+		expect(notices(field('conditions'), condition(marked, 'gold'))).toBe(0);
+		expect(notices(field('assignmentCollection'), { assignments: [{ id: 'a', name: 'x', type: 'string', value: meant }, { id: 'b', name: 'y', type: 'string', value: marked }] })).toBe(1);
+		expect(notices(field('keyValue'), { Authorization: meant, Accept: 'application/json' })).toBe(1);
+		expect(notices(field('string'), `Hi ${meant}`)).toBe(1);
+		expect(notices(field('json'), { a: meant })).toBe(1);
+		expect(notices(field('string'), marked)).toBe(0);
+	});
+
+	it('has none where text may be meant', () => {
+		expect(notices(field('string'), 'Hi {{name}}')).toBe(0);
+		expect(notices(field('string', { editor: 'code', editorLanguage: 'javaScript' }), `// ${meant}`)).toBe(0);
+		expect(notices(field('string', { fieldNames: 'list' }), meant)).toBe(0);
+		expect(notices(field('string', { password: true }), meant)).toBe(0);
+		expect(notices(field('string', {}, 'toolDescription'), meant)).toBe(0);
 	});
 });

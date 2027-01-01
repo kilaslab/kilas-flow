@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -101,6 +102,40 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 		}
 	}
 	return diagnostics, warnings
+}
+
+// textExpressionWarnings names each {{ $json… }} that was written as plain text. A
+// filter compares the braces themselves then, so no item matches, and a message goes
+// out with them in it. It is a warning because a text may hold braces on purpose.
+func textExpressionWarnings(document workflow.Document, catalog workflow.Catalog) []ValidationWarning {
+	var warnings []ValidationWarning
+	for index, candidate := range document.Nodes {
+		if candidate.Disabled {
+			continue
+		}
+		for _, site := range n8n.TextExpressions(catalog, candidate) {
+			parameter := expression.PathString(site.Path)
+			if definition, found := catalog.Lookup(candidate.Type, candidate.TypeVersion); found && definition.ParameterLabel != nil {
+				if named := definition.ParameterLabel(candidate.Parameters, candidate.TypeVersion, site.Path); named != "" {
+					parameter = named
+				}
+			}
+			text := "…"
+			if len(site.Text) <= 200 {
+				text = strings.TrimPrefix(site.Text, "=")
+			}
+			var marked strings.Builder
+			encoder := json.NewEncoder(&marked)
+			encoder.SetEscapeHTML(false)
+			_ = encoder.Encode(text)
+			warnings = append(warnings, ValidationWarning{
+				NodeID: candidate.ID, Field: parameterPointer(index, site.Path),
+				Reason: fmt.Sprintf("node %q: parameter %q holds {{ }} as plain text, so it is used as it is written and never evaluated. "+
+					"To have its value, write {\"mode\": \"expression\", \"value\": %s}", candidate.Name, parameter, strings.TrimSpace(marked.String())),
+			})
+		}
+	}
+	return warnings
 }
 
 // parameterPointer is the JSON pointer to a place in node index's parameters.

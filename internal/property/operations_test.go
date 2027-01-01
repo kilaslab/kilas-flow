@@ -47,3 +47,20 @@ func TestOnlyNamesAndValuesMayRepeatAName(t *testing.T) {
 		t.Error("a string field may hold a name several times")
 	}
 }
+
+func TestOnlyPlainTextHoldsTheNamesOfFields(t *testing.T) {
+	for _, options := range []*property.TypeOptions{nil, {}, {FieldNames: property.FieldNamesOne}, {FieldNames: property.FieldNamesList}} {
+		if err := property.ValidateFieldNames(property.KindString, options); err != nil {
+			t.Errorf("a string field with %+v is refused: %v", options, err)
+		}
+	}
+	if err := property.ValidateFieldNames(property.KindNumber, &property.TypeOptions{FieldNames: property.FieldNamesOne}); err == nil {
+		t.Error("a number field may hold the names of fields")
+	}
+	if err := property.ValidateFieldNames(property.KindString, &property.TypeOptions{FieldNames: property.FieldNamesOne, Editor: property.EditorColor}); err == nil {
+		t.Error("a colour field may hold the names of fields")
+	}
+	if err := property.ValidateFieldNames(property.KindString, &property.TypeOptions{FieldNames: "many"}); err == nil {
+		t.Error("an unknown fieldNames is taken")
+	}
+}

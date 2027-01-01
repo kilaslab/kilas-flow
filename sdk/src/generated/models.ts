@@ -1477,9 +1477,18 @@ export const TypeOptionsEditorLanguage = {
   json: 'json',
 } as const;
 
+export type TypeOptionsFieldNames = typeof TypeOptionsFieldNames[keyof typeof TypeOptionsFieldNames];
+
+
+export const TypeOptionsFieldNames = {
+  one: 'one',
+  list: 'list',
+} as const;
+
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  fieldNames?: TypeOptionsFieldNames;
   jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;
@@ -3392,7 +3401,7 @@ export interface ValidateWorkflowResource {
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
+     * What may still fail: a Go Code node this server has no toolchain to compile, a name that means nothing in a part of an expression that only some items reach, and {{ }} written as plain text, which is never evaluated. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;

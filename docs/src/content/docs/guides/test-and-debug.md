@@ -38,7 +38,8 @@ on the right.
 ![A node, opened after a run: 1, Schema, Table and JSON for what came in. 2, the same for what went out](../../../assets/guides/node-data-light.webp)
 
 - **Schema** lists the fields, **Table** shows one row per item, **JSON** shows
-  everything. Drag a field from Input into a parameter to use its value.
+  everything. Drag a field from Input into a parameter to use its value. A box that
+  takes the names of fields, such as **Fields to sort by**, gets the name.
 - Hover over a row, and the item it [came from or became](/concepts/items-and-lineage/)
   is marked on the other side.
 - Under a field in **Expression** mode, **Result** shows what the expression gives for

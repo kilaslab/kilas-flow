@@ -61,6 +61,7 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text",
+				TypeOptions: &node.TypeOptions{FieldNames: node.FieldNamesOne},
 				Description: "JSON field holding the document text. Also accepts pageContent and content.",
 			},
 			{

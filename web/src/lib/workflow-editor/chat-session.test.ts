@@ -86,6 +86,17 @@ describe('ChatSession', () => {
 		expect(session.liveEvents).toEqual([]);
 	});
 
+	it('shows no tool as running in a finished reply when the stream lost its end', async () => {
+		const session = new ChatSession(
+			host(async (_payload, onEvent) => {
+				onEvent({ id: 1, type: 'ai.tool.started', executionId: 'e', at: '', data: { tool: 'search', call: { id: 'a' } } });
+				return execution('Found it');
+			}).value
+		);
+		await session.send('Look it up');
+		expect(session.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Found it', tools: [{ name: 'search', status: 'done' }] });
+	});
+
 	it('sends nothing blank, nothing while a reply runs and nothing while another run is in flight', async () => {
 		let finish: (value: ExecutionResource) => void = () => {};
 		const fake = host(() => new Promise((resolve) => (finish = resolve)));

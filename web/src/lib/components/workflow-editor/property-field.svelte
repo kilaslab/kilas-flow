@@ -23,6 +23,7 @@
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import Plus from '@lucide/svelte/icons/plus';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 
 	import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
@@ -106,7 +107,9 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		strandedOptions,
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
-import { asExpression, asFixed, pickerColor, readMarked, choiceAfterMove, exactNumber, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+import { asExpression, asFixed, pickerColor, readMarked, choiceAfterMove, exactNumber, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline, type ExpressionValue } from '#lib/workflow-editor/parameter.js';
+	import { draggedFieldName, withFieldName } from '#lib/workflow-editor/field-names.js';
+	import { asMeant, writtenAsText } from '#lib/workflow-editor/written-as-text.js';
 	import CodeEditor from './code-editor.svelte';
 	import ExpressionText from './expression-text.svelte';
 	import SchemaEditor from './schema-editor.svelte';
@@ -190,13 +193,16 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	/**
 	 * A field dragged from the node view's Input arrives as `{{ $json.… }}`.
 	 * Dropped on a fixed text field it turns the field into an expression,
-	 * the drop appended to what was there, as n8n's mapping does.
+	 * the drop appended to what was there, as n8n's mapping does. A field that
+	 * holds the names of fields takes the name.
 	 */
 	function dropMapping(event: DragEvent) {
 		const text = event.dataTransfer?.getData('text/plain') ?? '';
 		if (!expressionCapable || !text.startsWith('{{') || !text.endsWith('}}')) return;
 		event.preventDefault();
-		onChange({ mode: 'expression', value: stringValue ? `${stringValue} ${text}` : text });
+		const name = typeOptions.fieldNames ? draggedFieldName(text) : null;
+		if (name !== null && typeOptions.fieldNames) onChange(withFieldName(stringValue, name, typeOptions.fieldNames));
+		else onChange({ mode: 'expression', value: stringValue ? `${stringValue} ${text}` : text });
 	}
 
 	const ROW_KINDS = new Set(['fixedCollection', 'keyValue', 'assignmentCollection', 'conditions']);
@@ -626,6 +632,14 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		return () => scheduler.cancel();
 	});
 	const stringValue = $derived(shownText(value));
+	/** The field's own text when it holds an expression that lacks the mark, in a box that may hold one. */
+	const bracesAsText = $derived.by(() => {
+		// The names of fields take no expression, and the model is shown a tool's description before there is anything to evaluate.
+		if (!expressionCapable || ROW_KINDS.has(property.kind) || typeOptions.password || typeOptions.editor === 'jsonSchema' || typeOptions.fieldNames || property.key === 'toolDescription') return null;
+		if (isExpression(value)) return null;
+		const text = property.kind === 'json' ? jsonText(value) : property.kind === 'resourceLocator' ? locatorDisplay : value;
+		return writtenAsText(text) ? text : null;
+	});
 	/** What was typed last into the box of a number: `-0` and `1.0` are on their way to other numbers, and drawing the stored one back dropped the sign and the point. */
 	let typedNumber = $state<{ owner: string; text: string }>();
 	const numberShown = $derived(typeof value === 'number' ? columnDraft(typedNumber?.owner === ownerID ? typedNumber.text : undefined, value) : stringValue);
@@ -1175,6 +1189,17 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	{@render modeToggle(isExpression(operand), modeLabel, m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleConditionOperand(index, side), true)}
 {/snippet}
 
+<!-- An expression that was saved without its mark looks like any other, and is
+     compared or sent as it is written. -->
+{#snippet bracesNotice(text: unknown, turn: (meant: ExpressionValue) => void)}
+	{#if writtenAsText(text)}
+		<div class="flex items-start gap-1 text-2xs leading-4 text-muted-foreground" data-braces-as-text>
+			<TriangleAlert aria-hidden="true" class="size-3.5 shrink-0 text-warning" />
+			<p>{m.properties_braces_as_text()} <button type="button" class="rounded font-medium text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring" onclick={() => turn(asMeant(text))}>{m.properties_make_expression()}</button></p>
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet columnInput(column: MapperColumn)}
 	{@const stored = mapping.value[column.id]}
 	{@const isTemplate = !modelDefinable && isExpression(stored)}
@@ -1191,6 +1216,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		{@const problemID = `property-${fieldID}-column-${schemaColumns.indexOf(column)}-problem`}
 		<ExpressionText label={column.displayName} describedBy={problem ? problemID : undefined} invalid={problem !== null} value={shownColumn(column.id)} expression={isTemplate} maxRows={8} class={isTemplate ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => columnTyping(column, event)} onpick={(next) => setColumn(column.id, { mode: 'expression', value: next })} />
 		{#if problem}<p id={problemID} class="leading-4 text-destructive">{problem}</p>{/if}
+		{@render bracesNotice(stored, (meant) => setColumn(column.id, meant))}
 	{/if}
 {/snippet}
 
@@ -1578,6 +1604,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
+					{@render bracesNotice(item, (meant) => changeKeyValue(index, { value: meant }))}
 				</div>
 			{/each}
 			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={addKeyValue}>
@@ -1614,6 +1641,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{#if rowProblem}
 						<p id={problemID} class="text-2xs leading-4 text-destructive" data-assignment-problem>{rowProblem}</p>
 					{/if}
+					{@render bracesNotice(row.value, (meant) => updateAssignment(index, { value: meant }))}
 				</div>
 			{/each}
 			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={addAssignment}>
@@ -1786,6 +1814,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					<div class="flex items-start gap-1">
 						{@render conditionOperand(index, 'leftValue', row.leftValue, m.properties_condition_left_aria({ label: property.label, index: index + 1 }), m.properties_condition_left_mode_aria({ label: property.label, index: index + 1 }), '{{ $json.field }}')}
 					</div>
+					{@render bracesNotice(row.leftValue, (meant) => pickOperand(index, 'leftValue', meant.value))}
 					<div class={declaredOperations ? 'grid gap-1' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1'}>
 						{#if !declaredOperations}
 							<OptionSelect aria-label={m.properties_condition_type_aria({ label: property.label, index: index + 1 })} value={row.operator.type} options={conditionTypeChoices} class="w-full text-2xs" onchange={(next) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: operatorForType(next, row.operator.operation) }) })} />
@@ -1796,6 +1825,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 						<div class="flex items-start gap-1">
 							{@render conditionOperand(index, 'rightValue', row.rightValue, m.properties_condition_right_aria({ label: property.label, index: index + 1 }), m.properties_condition_right_mode_aria({ label: property.label, index: index + 1 }))}
 						</div>
+						{@render bracesNotice(row.rightValue, (meant) => pickOperand(index, 'rightValue', meant.value))}
 					{/if}
 					{#if rowProblem}
 						<p class="text-2xs leading-4 text-destructive" data-condition-problem>{rowProblem}</p>
@@ -1842,6 +1872,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			<pre class="overflow-x-auto rounded bg-muted/40 px-1 py-1 font-mono text-2xs">{stringValue}</pre>
 		</div>
 	{/if}
+	{@render bracesNotice(bracesAsText, onChange)}
 	{#if missing}
 		<p id={`property-${fieldID}-required`} data-testid="property-required-empty" class="text-2xs leading-4 text-destructive">{m.properties_required_empty()}</p>
 	{/if}

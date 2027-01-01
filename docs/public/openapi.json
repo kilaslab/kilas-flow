@@ -7465,6 +7465,13 @@
             ],
             "type": "string"
           },
+          "fieldNames": {
+            "enum": [
+              "one",
+              "list"
+            ],
+            "type": "string"
+          },
           "jsonValue": {
             "type": "boolean"
           },
@@ -7966,7 +7973,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
+            "description": "What may still fail: a Go Code node this server has no toolchain to compile, a name that means nothing in a part of an expression that only some items reach, and {{ }} written as plain text, which is never evaluated. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },
