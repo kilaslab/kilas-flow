@@ -39,6 +39,18 @@ type PreviousNode struct {
 	RunIndex    int
 }
 
+// Page is what the settings for the pages of an HTTP Request read.
+type Page struct {
+	// Response is the last answer: body, headers, statusCode and statusMessage.
+	// It is empty before the first request.
+	Response map[string]any
+	// Request is the last request: url, qs, headers and body. What a credential
+	// put on it is not in there.
+	Request map[string]any
+	// Count is how many pages have been fetched.
+	Count int
+}
+
 // Memory is how a run counts what its expressions make. Either may be nil.
 type Memory struct {
 	// Keep is told of each result Resolve puts into the parameters, and may
@@ -143,6 +155,10 @@ type Context struct {
 	// and the parameters the agent wants to give it. Nil anywhere else, where
 	// the root is an error.
 	Tool map[string]any
+	// Page is how far an HTTP Request that fetches page by page has come:
+	// `$response`, `$request` and `$pageCount`. Nil anywhere else, where the
+	// roots are an error.
+	Page *Page
 
 	// --- Declarative routing ------------------------------------------------
 	//

@@ -586,7 +586,10 @@ func httpToolNode() node.Definition {
 			Description: "What the tool does, written for the model.",
 		},
 		toolItemSourceProperty(),
-	}, definition.Parameters...)
+	}, slices.DeleteFunc(definition.Parameters, func(declared node.PropertyDefinition) bool {
+		// A call is for one item, so there are no batches to pause between.
+		return slices.ContainsFunc(httpBatchProperties(), func(batch node.PropertyDefinition) bool { return batch.Key == declared.Key })
+	})...)
 	definition.Codex = toolCodex()
 	definition.Validate = validateHTTPToolConfiguration
 	return definition

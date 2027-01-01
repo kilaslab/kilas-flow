@@ -115,10 +115,14 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.dateTime":       {"locale"},
 	"kilasflow.dateTimeTool":   {"locale"},
 	// Only where the node works out the format by itself, which n8n's asks for.
-	"kilasflow.extractFromFile":            {"destinationKey"},
-	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
-	"kilasflow.googleGemini":               {"options.maxRetries"},
-	"kilasflow.httpTool":                   {"fullResponse", "requestTimeoutSeconds", "responseFormat"},
+	"kilasflow.extractFromFile": {"destinationKey"},
+	"kilasflow.formTrigger":     {"formMethods", "options.allowedOrigins"},
+	"kilasflow.googleGemini":    {"options.maxRetries"},
+	// n8n's tool has no such settings.
+	"kilasflow.httpTool": {
+		"fullResponse", "maxPages", "nextPageUrl", "pageIntervalMs", "pageParameters", "pagesDoneExpression", "pagesDoneStatusCodes",
+		"requestTimeoutSeconds", "responseFormat",
+	},
 	"kilasflow.jsCode":                     {"scriptTimeoutSeconds"},
 	"kilasflow.lmChatAnthropic":            {"stream"},
 	"kilasflow.lmChatAzureOpenAi":          {"stream"},
@@ -305,7 +309,7 @@ func otherValues(field node.PropertyDefinition) []any {
 func selectorChoices(definition node.Definition) []map[string]any {
 	choices := []map[string]any{{}}
 	for _, parameter := range definition.Parameters {
-		if !slices.Contains([]string{"resource", "operation", "mode", "action", "schemaType", "bodyType", "promptType", "respondWith", "messageType"}, parameter.Key) ||
+		if !slices.Contains([]string{"resource", "operation", "mode", "action", "schemaType", "bodyType", "promptType", "respondWith", "messageType", "pagination", "pagesDoneWhen"}, parameter.Key) ||
 			len(parameter.Options) == 0 {
 			continue
 		}

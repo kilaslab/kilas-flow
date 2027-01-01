@@ -361,6 +361,9 @@ func unreadableExpressionIssues(converted workflow.Node, reported []ImportIssue)
 		if err != nil {
 			reason = err.Error()
 		}
+		if read.PageRoot != "" && !nodes.ReadsPages(converted.Type, site.top) {
+			reason = nodes.PageRootElsewhere(read.PageRoot)
+		}
 		for _, name := range read.Unresolved {
 			if reason == "" || severity == SeverityLossy && name.Always {
 				reason = name.Reason

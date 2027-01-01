@@ -167,7 +167,7 @@ func TestHTTPRequestOptionsAndBodyFieldsAreCarried(t *testing.T) {
 	if call.Parameters["followRedirects"] != false || call.Parameters["maxRedirects"] != float64(3) {
 		t.Errorf("redirect options = %#v, want them carried", call.Parameters)
 	}
-	// Pagination has no equivalent, so it is named rather than ignored.
+	// These pages name nothing that changes, so nothing is carried and it is said.
 	named := false
 	for _, issue := range result.Unsupported {
 		if issue.Field == "options.pagination" {

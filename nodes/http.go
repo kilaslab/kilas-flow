@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,7 +127,7 @@ func httpRequestNode() node.Definition {
 	for _, credentialType := range httpGenericAuthTypes {
 		credentialRequirements = append(credentialRequirements, node.CredentialRequirement{Type: credentialType, VisibleWhen: generic})
 	}
-	return node.Definition{
+	definition := node.Definition{
 		Type:        "kilasflow.httpRequest",
 		Credentials: credentialRequirements,
 		CredentialTypeParameter: &node.CredentialTypeParameter{
@@ -353,6 +354,8 @@ func httpRequestNode() node.Definition {
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
 	}
+	definition.Parameters = append(append(definition.Parameters, httpPageProperties()...), httpBatchProperties()...)
+	return definition
 }
 
 // validateHTTPConfiguration checks what can be known before an execution.
@@ -382,6 +385,9 @@ func validateHTTPConfiguration(node workflow.Node) error {
 		if err := validateJSONObjectLiteral(node.Parameters, field); err != nil {
 			return err
 		}
+	}
+	if err := ValidateHTTPPages(node.Parameters); err != nil {
+		return err
 	}
 	if expression.IsExpression(node.Parameters["url"]) {
 		return nil
@@ -484,6 +490,7 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 
+	parameters, pageSettings := apartFromPages(ir.Parameters)
 	results := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
 		scope := expressionContext(item, input, request, index)
@@ -491,7 +498,7 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 			scope.FromAIArguments = toolCall.arguments
 			pinToolClock(&scope)
 		}
-		resolved, err := expression.Resolve(ir.Parameters, scope)
+		resolved, err := expression.Resolve(parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -506,11 +513,22 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 		}
-		produced, err := executor.sendOne(ctx, ir, resolved, request, item)
+		if err := pauseBetweenBatches(ctx, parameters, resolved, request.ItemOffset+index); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if mode := textValue(resolved["pagination"], HTTPPagesOff); mode != HTTPPagesOff {
+			produced, err := executor.sendPages(ctx, ir, mode, resolved, pageSettings, scope, request, item)
+			if err != nil {
+				return nil, err
+			}
+			results = append(results, produced...)
+			continue
+		}
+		answer, err := executor.sendOne(ctx, ir, resolved, request, item, nil)
 		if err != nil {
 			return nil, err
 		}
-		results = append(results, produced...)
+		results = append(results, answer.items...)
 	}
 	return workflow.NodeOutput{results}, nil
 }
@@ -542,29 +560,48 @@ func expressionContext(item workflow.Item, input workflow.NodeInput, request eng
 	return request.ExpressionContext(item, input, index)
 }
 
-func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request, item workflow.Item) ([]workflow.Item, error) {
+// sendOne makes one request. page is where it stands among the pages of its item, and
+// nil for a step that makes one request for each.
+func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request, item workflow.Item, page *httpPage) (httpAnswer, error) {
 	method := strings.ToUpper(textValue(parameters["method"], http.MethodGet))
 	if !knownHTTPMethod(method) {
-		return nil, fmt.Errorf("node %q: method %q is not supported", ir.Name, method)
+		return httpAnswer{}, fmt.Errorf("node %q: method %q is not supported", ir.Name, method)
 	}
 
 	target, err := url.Parse(encodeURL(withScheme(textValue(parameters["url"], ""))))
 	if err != nil {
-		return nil, fmt.Errorf("node %q: url is not a valid URL", ir.Name)
+		return httpAnswer{}, fmt.Errorf("node %q: url is not a valid URL", ir.Name)
+	}
+	if page != nil && page.next != nil {
+		next := *page.next
+		target = &next
 	}
 	if err := executor.policy.CheckURL(target); err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	address := target.String()
 	if boolValue(parameters["sendQuery"]) {
 		query := target.Query()
+		named := maps.Clone(query)
 		if textValue(parameters["specifyQuery"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
 			if err := applyJSONQuery(query, parameters["jsonQuery"], textValue(parameters["queryParameterArrays"], HTTPQueryArraysIndices)); err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 		} else {
 			for key, value := range mapValue(parameters["queryParameters"]) {
 				query.Set(key, textValue(value, ""))
 			}
+		}
+		if page != nil && page.next != nil {
+			// What the service put into the address of its next page wins.
+			maps.Copy(query, named)
+		}
+		target.RawQuery = query.Encode()
+	}
+	if page != nil && len(page.query) > 0 {
+		query := target.Query()
+		for name, value := range page.query {
+			query.Set(name, value)
 		}
 		target.RawQuery = query.Encode()
 	}
@@ -584,7 +621,12 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		body, contentType, err = requestBody(parameters)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+
+	sent, err := page.sentBody(&body, contentType)
+	if err != nil {
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 
 	timeout := executor.policy.Timeout
@@ -604,17 +646,17 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 
 	httpRequest, err := http.NewRequestWithContext(requestCtx, method, target.String(), body)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: build request: %w", ir.Name, err)
+		return httpAnswer{}, fmt.Errorf("node %q: build request: %w", ir.Name, err)
 	}
 	if multipart != nil {
 		if err := multipart.attach(httpRequest); err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		contentType = multipart.contentType()
 	}
 	if binaryBody != nil {
 		if err := binaryBody.attach(httpRequest); err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		contentType = binaryBody.mediaType
 	}
@@ -626,7 +668,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if boolValue(parameters["sendHeaders"]) {
 		if textValue(parameters["specifyHeaders"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
 			if err := applyJSONHeaders(httpRequest.Header, parameters["jsonHeaders"]); err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 		} else {
 			for key, value := range mapValue(parameters["headers"]) {
@@ -634,45 +676,86 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 			}
 		}
 	}
+	if page != nil {
+		for name, value := range page.headers {
+			httpRequest.Header.Set(name, value)
+		}
+		// Before the credential is on it, so that no expression reads one.
+		page.sent(address, httpRequest, sent)
+	}
 	if err := authenticateHTTPRequest(requestCtx, ir, parameters, request, httpRequest); err != nil {
-		return nil, err
+		return httpAnswer{}, err
+	}
+	if err := page.keepsCredential(httpRequest); err != nil {
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 
 	response, err := awaiting.Do(executor.redirectClient(parameters), httpRequest)
 	if err != nil {
 		// The transport error prints the URL, and an httpQueryAuth credential
 		// was just written into its query: only the scheme and host go on.
-		return nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}
 	defer response.Body.Close()
+
+	answer := httpAnswer{status: response.StatusCode}
+	if page != nil {
+		answer.from = response.Request.URL
+		if slices.Contains(page.doneCodes, response.StatusCode) {
+			answer.done = true
+			return answer, nil
+		}
+	}
 
 	format := textValue(parameters["responseFormat"], "autodetect")
 	responseType := response.Header.Get("Content-Type")
 	failed := !boolValue(parameters["neverError"]) && response.StatusCode >= 400
 	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
-		return executor.storeFile(ctx, ir, request, parameters, target, response, item)
+		if page == nil {
+			answer.items, err = executor.storeFile(ctx, ir, request, parameters, target, response, item)
+			return answer, err
+		}
+		answer.response = responseEnvelope(response, nil, "")
+		file, err := newHTTPPageFile(response)
+		if err != nil {
+			return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
+		}
+		if answer.empty = file.empty; answer.empty && page.endsEmpty {
+			return answer, nil
+		}
+		answer.items, err = executor.storeFile(ctx, ir, request, parameters, target, response, item)
+		answer.sum = file.sum(response.StatusCode)
+		return answer, err
 	}
 
 	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
+		return httpAnswer{}, fmt.Errorf("node %q: read response: %w", ir.Name, err)
 	}
 	if failed {
 		// The body read above is what the service said went wrong, so the
 		// error carries it, with the request it answered.
-		return nil, newHTTPStatusError(ir.Name, method, target, response, contents, truncated)
+		return httpAnswer{}, newHTTPStatusError(ir.Name, method, target, response, contents, truncated)
 	}
 	// Half an answer that reports success is worse than a failure naming the
 	// bound: a list no longer parses, a page ends in the middle, a PDF does
 	// not open.
 	if truncated {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.policy.TooLarge("the response"))
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, executor.policy.TooLarge("the response"))
 	}
 
 	if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return httpAnswer{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return decodeItems(ir, response, contents, format, responseType, parameters), nil
+	decoded := decodeBody(contents, format, responseType)
+	if page != nil {
+		answer.response = responseEnvelope(response, nil, "")
+		answer.response["body"] = decoded
+		answer.empty = nothingIn(contents, decoded)
+		answer.sum = sumOfAnswer(response.StatusCode, contents)
+	}
+	answer.items = decodeItems(ir, response, contents, decoded, parameters)
+	return answer, nil
 }
 
 // storeFile stores the answer as it arrives, so a large file is never in memory.
@@ -823,7 +906,7 @@ func (err *HTTPStatusError) ItemErrorFields() map[string]any {
 	return fields
 }
 
-// decodeItems turns one response body into the items n8n would produce.
+// decodeItems turns one response body, decoded in body, into the items n8n would produce.
 //
 // n8n's default output is the parsed body itself, not an envelope around it: an
 // object becomes the item, a top-level array becomes one item per element, any
@@ -835,8 +918,7 @@ func (err *HTTPStatusError) ItemErrorFields() map[string]any {
 // fullResponse asks for the envelope instead, and then the shape is exactly
 // n8n's: {body, headers, statusCode, statusMessage} with lower-case header
 // names.
-func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, format, contentType string, parameters map[string]any) []workflow.Item {
-	body := decodeBody(contents, format, contentType)
+func decodeItems(ir workflow.IRNode, response *http.Response, contents []byte, body any, parameters map[string]any) []workflow.Item {
 	if boolValue(parameters["fullResponse"]) {
 		// The envelope carries the body as it was decoded, not as the text it
 		// arrived as: n8n keeps the parsed object under `body`, and

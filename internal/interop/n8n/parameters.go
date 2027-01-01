@@ -2229,22 +2229,9 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 			})
 		}
 	}
-	if _, present := optionAt(options, "pagination"); present {
-		consumed["pagination"] = true
-		issues = append(issues, Unsupported{
-			Field: "options.pagination",
-			Reason: "n8n's request pagination is not implemented here; the node sends one request and " +
-				"returns its response, so add a loop node for the remaining pages",
-		})
-	}
-	if _, present := optionAt(options, "batching"); present {
-		consumed["batching"] = true
-		issues = append(issues, Unsupported{
-			Field: "options.batching",
-			Reason: "n8n pauses between batches of requests; this server sends one request per item, one after another " +
-				"with no pause between them, so add a loop and a wait if the service limits how fast it is called",
-		})
-	}
+	consumed["pagination"], consumed["batching"] = true, true
+	issues = append(issues, httpPagesToKilas(options, parameters)...)
+	httpBatchesToKilas(options, parameters)
 
 	return reportUnconsumedOptions(options, consumed, issues)
 }
@@ -2395,6 +2382,7 @@ func httpOptionsToN8N(source map[string]any) map[string]any {
 	case nodes.HTTPQueryArraysBrackets, nodes.HTTPQueryArraysRepeat:
 		options["queryParameterArrays"] = format
 	}
+	httpPagesToN8N(source, options)
 	return options
 }
 
@@ -8890,6 +8878,7 @@ func memoryToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // HTTP Request translation the two nodes share.
 func httpToolToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, issues := httpToKilas(node)
+	issues = append(issues, httpToolBatches(parameters)...)
 
 	// The tool's name derives from the node's canvas name, as n8n's does, and
 	// a missing description is filled visibly rather than failing compilation

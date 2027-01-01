@@ -507,6 +507,7 @@ func TestRootsAndFunctionsAreServedNotDuplicated(t *testing.T) {
 	// the server refuses. The callable roots are covered separately.
 	ctx := nodeContext()
 	ctx.Tool = map[string]any{"name": "refund"}
+	ctx.Page = &expression.Page{}
 	for _, root := range roots {
 		if expression.IsCallableRoot(root) {
 			continue
@@ -799,6 +800,42 @@ func TestToolRootReadsTheCallBeingAskedAbout(t *testing.T) {
 	} {
 		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
 			t.Errorf("%s = %#v (%v), want %#v", source, got, err, want)
+		}
+	}
+}
+
+// $response, $request and $pageCount are about the pages of an HTTP Request, and
+// say so anywhere else.
+func TestPageRootsReadTheLastAnswer(t *testing.T) {
+	t.Parallel()
+
+	ctx := nodeContext()
+	for _, root := range []string{"$response.body", "$request.url", "$pageCount"} {
+		if _, err := expression.Evaluate("{{ "+root+" }}", ctx); err == nil || !strings.Contains(err.Error(), "HTTP Request") {
+			t.Errorf("%s outside of pages: error = %v", root, err)
+		}
+	}
+	ctx.Page = &expression.Page{}
+	for source, want := range map[string]any{"{{ $pageCount + 1 }}": 1.0, "{{ $response.body.meta.next }}": nil, "{{ $response.headers['x'] }}": nil} {
+		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
+			t.Errorf("before the first answer, %s = %#v (%v), want %#v", source, got, err, want)
+		}
+	}
+	ctx.Page = &expression.Page{Count: 2, Response: map[string]any{"body": []any{1.0}, "statusCode": 200.0}, Request: map[string]any{"qs": map[string]any{"page": "2"}}}
+	for source, want := range map[string]any{
+		"{{ $pageCount }}": 2.0, "{{ $response.body.length }}": 1.0, "{{ $response.statusCode }}": 200.0, "{{ Number($request.qs.page) + 1 }}": 3.0,
+	} {
+		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
+			t.Errorf("%s = %#v (%v), want %#v", source, got, err, want)
+		}
+	}
+
+	for template, want := range map[string]string{
+		"{{ $response.body }}": "$response", "a {{ $json.a }} {{ $json.b && $pageCount }}": "$pageCount",
+		"{{ $json.list.map($request => $request.a) }}": "", "{{ $json.response }}": "",
+	} {
+		if read, err := expression.Inspect(template); err != nil || read.PageRoot != want || len(read.Unresolved) != 0 {
+			t.Errorf("Inspect(%s) = %+v, %v, want the page root %q", template, read, err, want)
 		}
 	}
 }

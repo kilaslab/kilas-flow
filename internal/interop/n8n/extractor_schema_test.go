@@ -275,12 +275,3 @@ func TestAToolsOptimizeResponseIsNamed(t *testing.T) {
 		})
 	}
 }
-
-// The node sends one request per item, which the report used to deny.
-func TestTheBatchingNoteSaysWhatTheNodeSends(t *testing.T) {
-	t.Parallel()
-	_, own := importOne(t, "n8n-nodes-base.httpRequest", 4.2, `{"url":"https://example.com","options":{"batching":{"batch":{"batchSize":2}}}}`)
-	if issue, found := issueOn(own, "options.batching"); !found || !strings.Contains(issue.Reason, "one request per item") {
-		t.Errorf("issues = %+v, want the batching one to say one request per item", own.Unsupported)
-	}
-}
