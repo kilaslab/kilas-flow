@@ -3,7 +3,7 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import { toast } from 'svelte-sonner';
 
-	import { ApiError, errorStatus, message } from '#lib/api/http.js';
+	import { errorStatus, message } from '#lib/api/http.js';
 	import { deleteEndpointHost, setEndpointHost } from '#lib/api/generated/endpoints/endpoints.js';
 	import { copyToClipboard } from '#lib/clipboard.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
@@ -64,7 +64,7 @@
 			// The form already checked the shape: a 422 now asks for the DNS
 			// record, or is a host of the instance itself that this page does
 			// not know of.
-			const asked = error instanceof ApiError ? proofAsked(error.problem?.errors) : null;
+			const asked = proofAsked(error);
 			if (asked) {
 				if (proof) formError = m.endpoints_host_proof_missing();
 				proof = asked;

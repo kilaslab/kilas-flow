@@ -1,3 +1,5 @@
+import { ApiError } from '#lib/api/http.js';
+
 /**
  * Reads the domain a workspace names for its API, with the rules the server
  * applies (endpointaddr.CheckHost), so a typo is caught under the field rather
@@ -37,8 +39,8 @@ export interface HostProof {
  * The record the server asks for when it refuses a domain that is not proven
  * yet, or null for every other answer.
  */
-export function proofAsked(errors: readonly { value?: unknown }[] | undefined): HostProof | null {
-	const value = errors?.[0]?.value;
+export function proofAsked(error: unknown): HostProof | null {
+	const value = error instanceof ApiError ? error.problem?.errors?.[0]?.value : undefined;
 	if (typeof value !== 'object' || value === null) return null;
 	const { type, name, value: content } = value as Record<string, unknown>;
 	return typeof type === 'string' && typeof name === 'string' && typeof content === 'string' ? { type, name, value: content } : null;
