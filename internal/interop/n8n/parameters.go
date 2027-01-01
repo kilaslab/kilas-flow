@@ -532,7 +532,7 @@ func setToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		}
 		entries = append(entries, map[string]any{
 			"id":    identifier,
-			"name":  fields["name"],
+			"name":  toN8NValue(fields["name"]),
 			"type":  declared,
 			"value": toN8NValue(fields["value"]),
 		})

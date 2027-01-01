@@ -327,12 +327,12 @@ func (executor *GmailExecutor) send(ctx context.Context, ir workflow.IRNode, ite
 	if err != nil {
 		return nil, err
 	}
-	raw, err := outgoing.raw(ir)
+	message, err := outgoing.request(ir, "", false)
 	if err != nil {
 		return nil, err
 	}
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, message, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil

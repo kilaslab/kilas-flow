@@ -402,6 +402,7 @@
 	"trigger_problem_not_found": "Yang didengarkan tidak ada. Periksa nama di pengaturannya.",
 	"trigger_problem_credential_missing": "Belum ada kredensial, atau kredensialnya sudah dihapus. Pilih satu.",
 	"trigger_problem_credential_unusable": "Kredensialnya tidak bisa dipakai. Buka kredensial lalu hubungkan lagi.",
+	"trigger_problem_in_use": "Pesan bot ini sudah diterima yang lain, misalnya workflow lain. Hanya satu yang bisa: matikan yang lain, atau pakai bot lain.",
 	"trigger_problem_too_large": "Ada pesan yang lebih besar dari batas server ini.",
 	"trigger_problem_rate_limited": "Layanannya minta dipanggil lebih jarang.",
 	"trigger_problem_service_error": "Layanannya sedang bermasalah.",

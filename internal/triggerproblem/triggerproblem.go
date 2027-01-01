@@ -49,6 +49,9 @@ const (
 	// CredentialUnusable is a credential that has to be connected again or
 	// repaired before anything can log in with it.
 	CredentialUnusable Code = "credential_unusable"
+	// InUse is a login that another program uses at the same time, where the service
+	// gives each message to one of them only.
+	InUse Code = "in_use"
 	// TooLarge is a message or an answer over this server's limit.
 	TooLarge Code = "too_large"
 	// RateLimited is a service that wants to be asked less often.
@@ -74,7 +77,7 @@ const (
 // Codes are the problems a trigger can have, for the API to list.
 var Codes = []Code{
 	Unreachable, Timeout, TLS, AddressNotAllowed, LoginRefused, NoAccess, NotFound, CredentialMissing,
-	CredentialUnusable, TooLarge, RateLimited, ServiceError, UnexpectedAnswer, QueueFull, MonthlyLimit, PartitionOffline,
+	CredentialUnusable, InUse, TooLarge, RateLimited, ServiceError, UnexpectedAnswer, QueueFull, MonthlyLimit, PartitionOffline,
 	OverLimit, Other,
 }
 

@@ -169,7 +169,7 @@ func codeToolNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "specifyInputSchema", Equals: true}, {Key: "schemaType", Equals: CodeToolSchemaManual}},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020(looseDates),
 		ExecutorID:     CodeToolExecutorID,
 		Validate:       validateCodeToolConfiguration,
 		Codex:          toolCodex(),
@@ -440,10 +440,11 @@ func (tool *codeTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 	roots := jsRootsOf(tool.node, input, tool.request)
 	roots.Helpers = &codeHelpers{ctx: ctx, http: tool.javaScript.http, request: tool.request, items: input["main"], node: tool.node.Name}
 	result, err := tool.javaScript.runner.Run(ctx, jsrun.Task{
-		Source: wrapCodeTool(tool.source),
-		Mode:   jsrun.ModeAllItems,
-		Items:  input["main"],
-		Roots:  roots,
+		Source:     wrapCodeTool(tool.source),
+		Mode:       jsrun.ModeAllItems,
+		Items:      input["main"],
+		Roots:      roots,
+		LooseDates: workflow.KeepsOldResults(tool.node.Settings),
 		// A worker pool keeps each tenant's code on workers of its own, the
 		// tool's as much as a Code node's.
 		Tenant: tool.request.Execution.TenantID,

@@ -192,10 +192,11 @@ reads its own settings at start.
 A sub-workflow that another one waits for ends at its own limit, or with the workflow that
 called it, whichever comes first.
 
-A run with little data that waits for an HTTP Request step or an AI model leaves its place to the next
-one after a moment, so slow services do not hold up other workflows. One server process has several
-hundred such runs under way at most, and fewer with little memory. Other steps keep the place of their
-run, and so does everything inside a transaction. If you set `execution.max_concurrent` yourself, runs
+A run with little data that waits for a service leaves its place to the next one after a moment, so
+slow services do not hold up other workflows. That goes for HTTP Request, AI models, mail and the app
+steps. One server process has several hundred such runs under way at most, and fewer with little
+memory. These keep their place: databases, scripts, everything inside a transaction, and a step that
+writes to a Google Sheets or Excel file, which one run does at a time. If you set `execution.max_concurrent` yourself, runs
 that wait count as well. Set it if a service of yours cannot take many calls at once.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
@@ -284,7 +285,8 @@ The API and the editor show credentials as `[redacted]`. **The database and its 
 what a caller sent to a trigger as it arrived**, headers included. See
 [Security](/operate/security/).
 
-**Runs are kept for good by default.** Set
+**Runs are kept for good by default**, except that a new server on SQLite [deletes the oldest ones
+when its disk runs low](/operate/deployment/#logs-and-stored-runs). Set
 [`execution.retention`](/operate/configuration-reference/#executionretention) to delete them,
 with their files, once they have been finished that long, or
 [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs) to keep

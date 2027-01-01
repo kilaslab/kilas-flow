@@ -91,7 +91,8 @@ at 5 a second lost none.
 [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant),
 webhook deliveries, MCP Server Trigger calls and tool calls over the API get `429` with
 `Retry-After: 30`. An Execute Sub-workflow node that starts a workflow in the background fails.
-Schedules, polls and runs started from the editor or the API are never refused. A [message
+Schedules, polls and runs started from the editor or the API are never refused. The Schedule
+Triggers of one workflow may have 100 intervals together. A [message
 queue](/guides/message-queues/) trigger waits, and leaves its messages with the broker.
 
 One tenant sent 600 a second for 20 seconds beside another at 5 a second, with 10 workers:
@@ -117,7 +118,10 @@ default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 1
 
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
-  With *Continue on error* it goes on without that data.
+  With *Continue on error* it goes on without that data, as long as the server has room for the
+  items that say what failed. Tens of thousands of small rows that went
+  through several steps can also take more than the whole server has when they are saved. Then the
+  run fails as well, and the message names the server's memory.
 - A run that would fit without the others waits for them, up to two minutes. It fails when
   that is over, or sooner when all the large runs wait for each other: then one that can start
   again goes back to the queue first (see below). Run a failed one again.
@@ -168,7 +172,7 @@ carry on. Give it [more memory](/operate/deployment/#small-pods), or lower `exec
 The estimate leaves out:
 
 - **Many small runs at once.** `execution.max_concurrent` bounds those that work. Those that wait for
-  an HTTP Request step or an AI model share a quarter of `execution.run_memory_mb`. The rest wait in the queue.
+  a service share a quarter of `execution.run_memory_mb`. The rest wait in the queue.
 - **What a script makes itself.** The items that a large run hands to a script count, with the room
   they take there: about five times a long text, and more for many small fields. So a Code step may
   wait as well. What the script makes of them counts once it is returned. When a small container is

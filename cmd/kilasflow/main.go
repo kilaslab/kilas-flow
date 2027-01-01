@@ -716,6 +716,7 @@ func run(args []string) error {
 	announceCommands(ctx, cfg, signIn, commands, log)
 
 	executions := repository.NewExecutionStore(db.DB)
+	room := newRoomKeeper(ctx, cfg, signIn.NewDefaults, db.DB, executions, log)
 	// Request idempotency over the same database. The keys are durable rather
 	// than an in-process map, so a retry that lands on another replica still
 	// replays the first outcome.
@@ -936,8 +937,11 @@ func run(args []string) error {
 	// Each workspace may also name a host of its own, read with every request
 	// that may be sent to one and kept a moment; a change this process makes
 	// is seen by its next request.
-	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).
-		WithHosts(endpointaddr.NewHosts(workflows, &configurationChanges), cfg.Server.PublicURL)
+	var workspaceHosts *endpointaddr.Hosts
+	if cfg.Endpoints.WorkspaceHosts {
+		workspaceHosts = endpointaddr.NewHosts(workflows, hostExempt(cfg), &configurationChanges)
+	}
+	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).WithHosts(workspaceHosts, cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
 		ratelimit.BucketRun:     cfg.RateLimit.RunPerMinute,
 		ratelimit.BucketWebhook: cfg.RateLimit.WebhookPerMinute,
@@ -970,7 +974,7 @@ func run(args []string) error {
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:         log,
-		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
+		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres").In(memory),
 		CompiledMemory: memory / compiledShare,
 		Executions:     executions,
 		Binaries:       binaries,
@@ -1073,7 +1077,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams).WithRoom(room.Full)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1251,13 +1255,10 @@ func run(args []string) error {
 			}
 		}
 		pollService, pollErr := poller.New(poller.Options{
-			Cursors:  repository.NewPollCursorStore(db.DB),
-			Versions: versionsReadingTexts{workflows, nodeRegistry},
-			Handlers: nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
-			Queue: func(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) error {
-				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
-				return err
-			},
+			Cursors:         repository.NewPollCursorStore(db.DB),
+			Versions:        versionsReadingTexts{workflows, nodeRegistry},
+			Handlers:        nodes.PollHandlers(outboundPolicy(cfg.Outbound)),
+			Queue:           runtime.QueuePolled,
 			Admit:           runtime.AdmitMonth,
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
@@ -1303,6 +1304,7 @@ func run(args []string) error {
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startRunCountPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	room.start(ctx, runtime.DiscardBinaries)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
@@ -1356,7 +1358,9 @@ func run(args []string) error {
 		Commands: commandFolders(cfg),
 		Agents:   agents.Runner,
 		Sessions: agentMemory.tenantForgetter(),
-		Triggers: triggerCoordinator,
+		// The process that ran its community nodes, with their credentials.
+		Processes: sidecarRuntime,
+		Triggers:  triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so
 		// stopping a trigger resolves the hook its activation used.
 		TriggerLifecycles: func() map[string]string {
@@ -1415,6 +1419,8 @@ func run(args []string) error {
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler.Following(&configurationChanges), webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
 		EndpointAddress: endpointAddress,
+		HomeTenant:      homeTenant(cfg.Auth),
+		HostExempt:      hostExempt(cfg),
 		Credentials:     credentialsRepo,
 		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {

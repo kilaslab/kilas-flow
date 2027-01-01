@@ -83,7 +83,7 @@ func newEndpointOverlapGuard(tx *gorm.DB, tenantID, workflowID string) (*endpoin
 		return nil, nil
 	}
 	var others []webhookBindingModel
-	if err := tx.Where("tenant_id = ? AND workflow_id <> ? AND api_key <> ''", tenantID, workflowID).
+	if err := tx.Where("tenant_id = ? AND workflow_id <> ? AND api_key <> '' AND staging = ?", tenantID, workflowID, false).
 		Find(&others).Error; err != nil {
 		return nil, fmt.Errorf("read the tenant's endpoints: %w", err)
 	}

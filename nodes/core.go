@@ -299,7 +299,7 @@ func setNode() node.Definition {
 			{
 				Key: "assignments", Label: "Fields to set", Kind: node.PropertyAssignments, Required: true,
 				Description: "The fields to add to every item, in order, each with its own type. " +
-					"A field set twice takes the value of the later row.",
+					"A field set twice takes the value of the later row. A name with {{ }} in it is an expression.",
 				Initial:     map[string]any{"assignments": []any{map[string]any{"id": "row-0", "name": "", "type": "string", "value": ""}}},
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: "manual"}},
 			},
@@ -581,6 +581,9 @@ func timeoutParameter(parameters map[string]any, key string) float64 {
 func settingsSince020(before string) []node.PropertyDefinition {
 	return append(sharedSettings(), node.OldResults(before))
 }
+
+// looseDates is what the steps that run JavaScript did before.
+const looseDates = `Date reads a text that is no date, such as "0812-3456-7890", as some day.`
 
 // nothingFound is what a search puts out without a result: nothing, which ends
 // the branch, or an empty item on a node that keeps its old results.

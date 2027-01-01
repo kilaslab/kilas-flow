@@ -9,6 +9,7 @@ import type { Connection } from './connection';
 import type { DocumentPinData } from './documentPinData';
 import type { DocumentSettings } from './documentSettings';
 import type { Node } from './node';
+import type { StagingScope } from './stagingScope';
 
 export interface Document {
   /** @nullable */
@@ -20,6 +21,7 @@ export interface Document {
   pinData?: DocumentPinData;
   schemaVersion: number;
   settings: DocumentSettings;
+  staging?: StagingScope;
   /** @nullable */
   tags?: string[] | null;
 }

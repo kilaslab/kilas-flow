@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -191,16 +192,18 @@ func telegramCredentialFor(ctx context.Context, lifecycleContext webhook.Lifecyc
 	references, _ := lifecycleContext.Binding.Parameters["$credentials"].(map[string]any)
 	id, _ := references[TelegramCredentialType].(string)
 	if strings.TrimSpace(id) == "" {
-		return telegramBot{}, fmt.Errorf("this trigger needs a %s credential to register itself", TelegramCredentialType)
+		return telegramBot{}, triggerproblem.As(triggerproblem.CredentialMissing,
+			fmt.Errorf("this trigger needs a %s credential to register itself", TelegramCredentialType))
 	}
 	credential, err := lifecycleContext.Credentials.ResolveCredential(ctx, id)
 	if err != nil {
 		return telegramBot{}, fmt.Errorf("resolve the Telegram credential: %w", err)
 	}
 	if err := credential.CheckType(TelegramCredentialType); err != nil {
-		return telegramBot{}, err
+		return telegramBot{}, triggerproblem.As(triggerproblem.CredentialUnusable, err)
 	}
-	return telegramBotFrom(credential)
+	bot, err := telegramBotFrom(credential)
+	return bot, triggerproblem.As(triggerproblem.CredentialUnusable, err)
 }
 
 // telegramBotFrom reads the token and address out of a Telegram credential.
@@ -286,6 +289,21 @@ func (err *telegramAPIError) Error() string {
 	return fmt.Sprintf("%s failed: %s", err.method, err.reason)
 }
 
+// TriggerProblem names the refusal for a trigger's state.
+func (err *telegramAPIError) TriggerProblem() triggerproblem.Code {
+	switch {
+	case err.status < http.StatusBadRequest:
+		return triggerproblem.UnexpectedAnswer
+	case err.status == http.StatusNotFound:
+		// What a token that is none gets.
+		return triggerproblem.LoginRefused
+	case err.status == http.StatusConflict:
+		// Another program asks for this bot's updates, or has them sent to it.
+		return triggerproblem.InUse
+	}
+	return triggerproblem.OfStatus(err.status)
+}
+
 // TelegramPollers owns one getUpdates loop per active polling trigger that is
 // this process's.
 //
@@ -305,6 +323,9 @@ type TelegramPollers struct {
 	// askAgain is telegramAskAgain as it was when the pollers were made, and
 	// interval and lease are the consumers'. A test can have them shorter.
 	askAgain, interval, lease time.Duration
+	// alone is how long no other program has asked for a bot before a trigger that
+	// shared it counts as working again.
+	alone time.Duration
 	// followed is closed once Follow has given the leases back.
 	followed chan struct{}
 
@@ -331,7 +352,7 @@ func NewTelegramPollers(root context.Context, policy safehttp.Policy, runner web
 	root, stop := context.WithCancel(root)
 	return &TelegramPollers{
 		policy: policy, runner: runner, root: root, stop: stop, owner: "poller_" + rand.Text(),
-		askAgain: telegramAskAgain, interval: consumer.DefaultInterval, lease: consumer.DefaultLease,
+		askAgain: telegramAskAgain, interval: consumer.DefaultInterval, lease: consumer.DefaultLease, alone: 2 * time.Minute,
 		running: map[string]*telegramPoll{}, leased: map[string]struct{}{},
 	}
 }
@@ -345,6 +366,8 @@ type TelegramPollStore interface {
 	DeliveryClaimed(ctx context.Context, tenantID, route, deliveryID string) (bool, error)
 	LeaseTriggers(ctx context.Context, owner string, triggers []repository.WebhookBinding, lease time.Duration) (held map[string]bool, err error)
 	ReleaseTriggers(ctx context.Context, owner string, routes []string) error
+	ReportPoller(ctx context.Context, tenantID, route string, state repository.ConsumerState) error
+	ForgetPoller(ctx context.Context, tenantID, route string) error
 }
 
 // WithStore has the pollers follow their triggers in the database, share them with
@@ -414,7 +437,10 @@ func (pollers *TelegramPollers) Start(lifecycleContext webhook.LifecycleContext)
 		if before != nil {
 			<-before.done
 		}
-		pollers.loop(poll.ending, lifecycleContext)
+		told := &telegramState{pollers: pollers, binding: binding}
+		defer told.forget()
+		told.say(poll.ending, repository.ConsumerState{})
+		pollers.loop(poll.ending, lifecycleContext, told)
 	}()
 	return nil
 }
@@ -590,7 +616,7 @@ var telegramAskAgain = 10 * time.Second
 // Long polling rather than a timer: `timeout` holds the connection open until
 // an update arrives, so an idle bot costs one open request rather than a
 // request a second, and a message is delivered as soon as it exists.
-func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webhook.LifecycleContext) {
+func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webhook.LifecycleContext, told *telegramState) {
 	binding := lifecycleContext.Binding
 	logger := slog.Default().With("route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID)
 	logger.Info("polling Telegram for updates")
@@ -608,6 +634,7 @@ func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webho
 		if ctx.Err() != nil {
 			return
 		}
+		told.failed(ctx, err)
 		failures++
 		wait := telegramBackoff(failures)
 		logger.Warn("polling Telegram failed", "error", err, "retryIn", wait)
@@ -649,6 +676,7 @@ func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webho
 					confirmed = offset
 				}
 			}
+			told.again(ctx)
 			select {
 			case <-ctx.Done():
 				return
@@ -658,7 +686,7 @@ func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webho
 		}
 		var updates []map[string]any
 		err = panics.Catch(logger, "polling Telegram", func() (err error) {
-			updates, err = pollers.fetch(ctx, binding, bot, offset, telegramPollSeconds)
+			updates, err = pollers.fetch(ctx, binding, bot, offset, told.wait())
 			return err
 		})
 		if err != nil {
@@ -666,6 +694,9 @@ func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webho
 			continue
 		}
 		failures, confirmed = 0, offset
+		if refused == 0 {
+			told.works(ctx)
+		}
 
 		for _, update := range updates {
 			// Those left over have not been confirmed, and come again.
@@ -690,6 +721,7 @@ func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webho
 				refused++
 				wait := telegramBackoff(refused)
 				if !errors.Is(queued, repository.ErrNotFound) {
+					told.failed(ctx, queued)
 					logger.Warn("a polled update could not be queued yet", "error", queued, "retryIn", wait)
 				} else {
 					// The workflow has just changed.
@@ -711,6 +743,83 @@ func (pollers *TelegramPollers) loop(ctx context.Context, lifecycleContext webho
 			// is what stops it arriving twice.
 			offset = max(offset, int(id)+1)
 		}
+	}
+}
+
+// telegramState tells the database how the trigger of a loop is doing, which the
+// editor and the API show.
+type telegramState struct {
+	pollers *TelegramPollers
+	binding repository.WebhookBinding
+	// now was written at.
+	now repository.ConsumerState
+	at  time.Time
+	// contested is when Telegram last said that another program asks too.
+	contested time.Time
+}
+
+// telegramStateAgain is how often a state that stays the same is written again.
+const telegramStateAgain = repository.PollerStateLasts / 3
+
+func (state *telegramState) say(ctx context.Context, now repository.ConsumerState) {
+	if state.pollers.store == nil || now == state.now && time.Since(state.at) < telegramStateAgain {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, telegramStoreTimeout)
+	defer cancel()
+	if err := state.pollers.store.ReportPoller(ctx, state.binding.TenantID, state.binding.Route, now); err != nil {
+		if ctx.Err() == nil {
+			slog.Default().Warn("the state of a Telegram trigger could not be stored", "route", state.binding.Route, "error", err)
+		}
+		// Said again with the next call.
+		state.at = time.Time{}
+	} else {
+		state.at = time.Now()
+	}
+	state.now = now
+}
+
+// failed names what keeps the trigger from its updates.
+func (state *telegramState) failed(ctx context.Context, err error) {
+	problem := triggerproblem.Of(err)
+	if problem == triggerproblem.InUse {
+		state.contested = time.Now()
+	}
+	state.say(ctx, repository.ConsumerState{Problem: problem})
+}
+
+// works is a call that Telegram answered. Two programs that ask for one bot end each
+// other's calls in turns, so that each has some that are answered: the trigger works
+// once it was left alone for a while.
+func (state *telegramState) works(ctx context.Context) {
+	if state.now.Problem == triggerproblem.InUse && time.Since(state.contested) < state.pollers.alone {
+		state.again(ctx)
+		return
+	}
+	state.say(ctx, repository.ConsumerState{Connected: true})
+}
+
+// again says what was said last.
+func (state *telegramState) again(ctx context.Context) { state.say(ctx, state.now) }
+
+// wait is how long the next call may take, in seconds. One that is to show whether
+// the trigger works is answered at once.
+func (state *telegramState) wait() int {
+	if state.now.Connected || state.now.Problem == triggerproblem.InUse {
+		return telegramPollSeconds
+	}
+	return 0
+}
+
+// forget ends the state with the loop.
+func (state *telegramState) forget() {
+	if state.pollers.store == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(state.pollers.root), telegramStoreTimeout)
+	defer cancel()
+	if err := state.pollers.store.ForgetPoller(ctx, state.binding.TenantID, state.binding.Route); err != nil {
+		slog.Default().Warn("the state of a Telegram trigger could not be deleted; it lapses by itself", "route", state.binding.Route, "error", err)
 	}
 }
 
@@ -835,7 +944,7 @@ func (pollers *TelegramPollers) fetch(ctx context.Context, binding repository.We
 		Result []map[string]any `json:"result"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return nil, fmt.Errorf("getUpdates returned something that is not JSON: %w", err)
+		return nil, triggerproblem.As(triggerproblem.UnexpectedAnswer, fmt.Errorf("getUpdates returned something that is not JSON: %w", err))
 	}
 	return answer.Result, nil
 }

@@ -26,9 +26,9 @@ func execVerbs() []Verb {
 			NotBlank:  []string{"workflow"},
 			Example:   `kilasflow exec list --workflow "$WORKFLOW_ID" --status failed --limit 10`,
 			Operation: "list-executions",
-			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--custom-data`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",
+			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--custom-data`, `--environment`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",
 			Flags:     registerExecListFlags,
-			Choices:   map[string]Choice{"status": choice(executionStatuses...)},
+			Choices:   map[string]Choice{"status": choice(executionStatuses...), "environment": choice(environments...)},
 			Run:       runExecList,
 			Human:     humanResourceList("id", "status", "workflowId", "startedAt", "durationMs"),
 		},
@@ -114,6 +114,7 @@ type execListFlags struct {
 	startedBefore string
 	limit         int
 	cursor        string
+	environmentFlag
 }
 
 // registerExecListFlags attaches the listing's filters.
@@ -122,6 +123,7 @@ func registerExecListFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.workflow, "workflow", "", "only executions of this workflow")
 	fs.Var(&flags.statuses, "status", "only executions in this status (repeatable)")
 	fs.StringVar(&flags.trigger, "trigger", "", "only executions started by this trigger")
+	flags.register(fs, "only runs of this side: production or staging (both when left out)")
 	fs.Var(&flags.customData, "custom-data", "only executions with this custom data: key=value, or a key alone for any value (repeatable; all must match)")
 	fs.StringVar(&flags.startedAfter, "started-after", "", "only executions that started at or after this RFC 3339 time")
 	fs.StringVar(&flags.startedBefore, "started-before", "", "only executions that started before this RFC 3339 time")
@@ -143,6 +145,7 @@ func (f *execListFlags) query() url.Values {
 	if strings.TrimSpace(f.trigger) != "" {
 		query.Set("trigger", f.trigger)
 	}
+	f.addTo(query)
 	for _, pair := range f.customData {
 		query.Add("customData", pair)
 	}

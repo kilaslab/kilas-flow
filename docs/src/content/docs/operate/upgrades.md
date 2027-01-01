@@ -178,6 +178,9 @@ Open it and create the account. On another computer, put your server's address i
 If something in front of KilasFlow decides who gets in, set `KILASFLOW_AUTH_ENABLED=false`. The
 invitation then goes away.
 
+If you open the server by a name over plain HTTP, set `server.public_url` to that address. The log
+warns about a name it doesn't know, which can be [another site's](/operate/security/#who-can-use-the-server).
+
 The port stays published as it was. Set `KILASFLOW_HOST_ADDRESS=127.0.0.1` in `.env` if only that
 computer, or a proxy on it, has to reach KilasFlow.
 
@@ -228,6 +231,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A delete or update refuses a pattern that an expression left empty.** Without a name,
   `%{{ $json.name }}%` was `%%`, and every row with a value was deleted or changed. This covers data
   tables, PostgreSQL, MySQL and Supabase.
+- [ ] **A workflow may have 100 schedule intervals.** A live one with more goes on, but once it is off it
+  can't be activated again. Use one cron expression for several times.
 - [ ] **A Wait counts an amount that comes as text**, such as `"3"` from a form or a CSV file. It did not
   wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
   is no number.
@@ -273,8 +278,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that have accounts are not affected.
 - [ ] **Stopping takes longer.** Runs may finish for up to `server.shutdown_timeout` (15 s).
   Outside the new `compose.yaml`, set your [grace period](/operate/deployment/#stopping-a-process)
-  at least 5 seconds above that. Runs that are not done by then are cancelled, and several hundred
-  can be under way now. If your services answer slowly, raise `server.shutdown_timeout`.
+  at least 5 seconds above that. Runs that are not done by then are cancelled, unless they sent and changed nothing,
+  and several hundred can be under way now. If your services answer slowly, raise `server.shutdown_timeout`.
 - [ ] **`server.public_url` must start with `http://` or `https://`.** The server refuses to start
   on `flows.example.com`.
 - [ ] **A SQLite path with a `#` is refused at start.** 0.1.0 used another file than you named. The
@@ -301,7 +306,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that went through before can fail now, above all one with a Wait: such a run could end the server.
   Raise the setting, or give the container more memory.
 - [ ] **More runs can wait for other services at once.** Runs with little data that wait for an HTTP
-  Request step or an AI model no longer count for the 10 that work at once, so a slow service may get
+  Request step, an AI model or an app step no longer count for the 10 that work at once, so a slow service may get
   several hundred calls at a time. To limit them, set `execution.max_concurrent`. If your configuration
   file already has it, as the example file of 0.1.0 did, remove the line to let waiting runs go beside
   the others.
@@ -456,6 +461,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   folder in File ID stops. Move the ID.
 - [ ] **An HTML step that reads markup writes `<br>`** and `<img …>`, where it wrote `<br/>` and
   `<img …/>`.
+- [ ] **Some regular expressions in Code steps give other results**, the ones Node.js gives. `/\p{L}+/u`
+  matched nothing, and `'foo'.replace(/o*/g, 'x')` gave `xfx` in place of `xfxx`.
+- [ ] **A new script takes fewer texts for a date.** In a Code (JavaScript) step, a Code Tool and a Sort
+  by code, `new Date("0812-3456-7890")` was a day in the year 7890. It is an *Invalid Date* now, as in
+  Node.js. Steps in saved workflows read dates as before, until you switch *Results as before 0.2.0* off.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **A date in UTC ends in `Z`** as text, `2026-09-19T08:36:41.792Z`, where it ended in `+00:00`. Look at
@@ -724,6 +734,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
 | `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
 | `000066_execution_custom_data_start_value` | Adds a column to `execution_custom_data`: the value a label had in the request that started the run. |
+| `000076_installation_defaults` | Adds a column to `installations`: which of the server's defaults it started with. |
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
@@ -731,6 +742,8 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks, days, months, hours or minutes lie between two runs, for an interval that cron has no words for. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
+| `000074_workflow_staging` | Adds columns to `workflows`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` and `execution_plans` for the [staging side of an API](/concepts/api-endpoints/#staging). Everything you have stays production. |
+| `000075_endpoint_host_proof` | Adds when the workspace proved that domain. A domain set on a development build before this one is not served until you [make its DNS record](/concepts/api-endpoints/#a-host-for-your-api) and set it again. For the server's own workspace, setting `server.public_url` is enough. |
 | `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
 
 On PostgreSQL nobody can write to a table while its index is built.

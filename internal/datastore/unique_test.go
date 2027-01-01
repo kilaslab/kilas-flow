@@ -372,3 +372,55 @@ func TestBooleanColumnCannotBeUnique(t *testing.T) {
 		t.Fatalf("normalizeColumns = %v, want a refusal", err)
 	}
 }
+
+// A batch of upserts fills a table up to its last free row and no further, and updates a
+// full one. Whether there is room it reads from the table once, not for each row.
+func TestABatchOfUpsertsReadsTheRoomOfTheTableOnce(t *testing.T) {
+	const maximum, before = 130, 50
+	for _, drv := range concurrencyDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			eng, ds := mustCreateRowStore(t, drv, "uqroom", uniqueTestColumns())
+			limits := eng.CurrentLimits()
+			limits.MaxRowsPerDatastore = maximum
+			if err := eng.SetLimits(limits); err != nil {
+				t.Fatal(err)
+			}
+			rows := func(from, to int) (rows []map[string]any) {
+				for at := from; at < to; at++ {
+					rows = append(rows, map[string]any{"email": fmt.Sprintf("user-%d@x", at), "score": 1.0})
+				}
+				return rows
+			}
+			asked := 0
+			eng.composeHook = func(statement string) {
+				if strings.Contains(statement, "OFFSET ?") || strings.Contains(statement, "COUNT(*)") {
+					asked++
+				}
+			}
+			write := func(from, to int, want KeyedUpsertCount, most int, refusal string) {
+				t.Helper()
+				asked = 0
+				count, err := eng.UpsertAllOnUnique(context.Background(), "tenant-1", ds.ID, "email", rows(from, to))
+				if refusal != "" {
+					if err == nil || !strings.Contains(err.Error(), refusal) {
+						t.Fatalf("rows %d to %d: error %v, want %q", from, to, err, refusal)
+					}
+				} else if err != nil || count != want {
+					t.Fatalf("rows %d to %d: %+v, %v; want %+v", from, to, count, err, want)
+				}
+				if asked > most {
+					t.Errorf("rows %d to %d asked %d times for room, want at most %d", from, to, asked, most)
+				}
+			}
+			write(0, before, KeyedUpsertCount{Inserted: before}, countRowsAfter+1, "")
+			write(0, maximum+1, KeyedUpsertCount{}, maximum, "table holds 130 rows, at the maximum 130")
+			write(0, maximum, KeyedUpsertCount{Inserted: maximum - before, Updated: before}, before+countRowsAfter+1, "")
+			write(0, maximum, KeyedUpsertCount{Updated: maximum}, maximum, "")
+			write(maximum-1, maximum+1, KeyedUpsertCount{}, 2, "at the maximum 130")
+			eng.composeHook = nil
+			if count, err := eng.countRows(context.Background(), ds.Table); err != nil || count != maximum {
+				t.Errorf("rows = %d, %v; want %d", count, err, maximum)
+			}
+		})
+	}
+}

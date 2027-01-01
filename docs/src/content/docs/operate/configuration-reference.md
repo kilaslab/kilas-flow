@@ -528,6 +528,14 @@ working. Empty serves the API at the handle only. A value that is no
 http or https origin, or that is the instance's own host, stops the
 server from starting.
 
+### endpoints.workspace_hosts
+
+`KILASFLOW_ENDPOINTS_WORKSPACE_HOSTS` (bool). Default: `true`.
+
+Lets each workspace serve its API at a domain of its own,
+which it proves with a DNS record. Turned off, none can be set, and those
+that were set answer no API.
+
 ## metrics
 
 This section configures the opt-in Prometheus endpoint.
@@ -739,6 +747,25 @@ oldest finished ones beyond that are deleted, with their node runs and
 their stored binary payloads. Set it beside retention, which goes by age
 alone, so that many calls in a short time can't fill the disk. The runs of
 one workspace never push out those of another, and a run that waits stays.
+
+### execution.make_room
+
+`KILASFLOW_EXECUTION_MAKE_ROOM` (string). Default: `auto`.
+
+Deletes the oldest finished runs, with their stored binary
+payloads, when the disk of a SQLite database runs low: when less than 1 GB is
+left, or less than two fifths of a disk smaller than 2.5 GB. It stops as soon
+as there is that much room again. Each workspace keeps its newest 100 runs,
+and a run that is queued, at work or waiting always stays. If the disk fills
+up all the same, webhooks, forms, chats and API endpoints get a 503 until
+there is room. After a minute of that, where the runs are what fills it, newer
+ones go too, down to the last one of each workspace.
+
+auto switches this on for a new server and leaves it off where a database
+from before version 0.2.0 is in use, so that an upgrade deletes nothing.
+Such a server only says in its log that the disk runs low.
+
+It can't see the disk of a PostgreSQL server: set retention_runs there.
 
 ### execution.wait_sweep_interval
 

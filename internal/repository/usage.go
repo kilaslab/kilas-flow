@@ -105,33 +105,40 @@ type meteredCallLog struct {
 // overflowed its entry cap (ai.MaxCallLogEntries) dropped the calls past it,
 // so those calls are not metered; the cap is far above any real agent run.
 func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
-	var model executionModel
-	if err := tx.Select("id", "tenant_id", "status", "trigger", "started_at", "finished_at").
-		Where("tenant_id = ? AND id = ?", tenantID, executionID).Take(&model).Error; err != nil {
+	// In one statement: a database may be far away, and every run that ends asks this.
+	var ended struct {
+		Status, Trigger    string
+		StartedAt          time.Time
+		FinishedAt         *time.Time
+		NodeRuns, CallLogs int64
+	}
+	traced := func(count string) *gorm.DB {
+		return tx.Model(&executionNodeRunModel{}).Select(count).Where("tenant_id = ? AND execution_id = ?", tenantID, executionID)
+	}
+	if err := tx.Model(&executionModel{}).
+		Select("status, trigger, started_at, finished_at, (?) AS node_runs, (?) AS call_logs", traced("COUNT(*)"), traced("COUNT(ai_log)")).
+		Where("tenant_id = ? AND id = ?", tenantID, executionID).Take(&ended).Error; err != nil {
 		return mapNotFound(err, "execution")
 	}
+	model := executionModel{ID: executionID, TenantID: tenantID, Status: ended.Status, Trigger: ended.Trigger, StartedAt: ended.StartedAt, FinishedAt: ended.FinishedAt}
 	switch execution.Status(model.Status) {
 	case execution.StatusSucceeded, execution.StatusFailed, execution.StatusCancelled:
 	default:
 		return nil
 	}
 
-	var nodeRuns int64
-	if err := tx.Model(&executionNodeRunModel{}).
-		Where("tenant_id = ? AND execution_id = ?", tenantID, executionID).Count(&nodeRuns).Error; err != nil {
-		return fmt.Errorf("count node runs for usage: %w", err)
-	}
-
 	var logs []json.RawMessage
-	if err := tx.Model(&executionNodeRunModel{}).
-		Where("tenant_id = ? AND execution_id = ? AND ai_log IS NOT NULL", tenantID, executionID).
-		Pluck("ai_log", &logs).Error; err != nil {
-		return fmt.Errorf("read call logs for usage: %w", err)
+	if ended.CallLogs > 0 {
+		if err := tx.Model(&executionNodeRunModel{}).
+			Where("tenant_id = ? AND execution_id = ? AND ai_log IS NOT NULL", tenantID, executionID).
+			Pluck("ai_log", &logs).Error; err != nil {
+			return fmt.Errorf("read call logs for usage: %w", err)
+		}
 	}
 	// Written after everything has been read, because the rows written here stay
 	// locked until this transaction commits, and other runs of the tenant add to
 	// them too.
-	day, byModel := usageOf(model, nodeRuns, logs)
+	day, byModel := usageOf(model, ended.NodeRuns, logs)
 	if err := upsertUsageDay(tx, day); err != nil {
 		return err
 	}

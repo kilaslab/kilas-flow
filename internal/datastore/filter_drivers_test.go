@@ -179,8 +179,8 @@ func TestDatesAndZeroAreTheSameOnBothDrivers(t *testing.T) {
 			}
 			for range 20 {
 				_, err := eng.Insert(ctx, "tenant-1", ds.ID, map[string]any{"n": "x", "b": "y", "at": "z"})
-				if err == nil || !strings.Contains(err.Error(), `"at"`) {
-					t.Fatalf("a row with three faults = %v, want the first by name", err)
+				if err == nil || !strings.Contains(err.Error(), `"n"`) {
+					t.Fatalf("a row with three faults = %v, want the first in the table", err)
 				}
 			}
 		})

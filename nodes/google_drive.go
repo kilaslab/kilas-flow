@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -428,6 +429,7 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store downloaded file: %w", ir.Name, err)
 	}
+	awaiting.Got(ctx, -reference.Size)
 	// n8n keeps the name of the file's field among the options.
 	property := textValue(ir.Parameters["binaryPropertyName"], textValue(options["binaryPropertyName"], "data"))
 	if property == "" {

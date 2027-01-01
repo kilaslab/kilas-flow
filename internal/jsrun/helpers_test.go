@@ -44,12 +44,12 @@ func (fake *fakeHelpers) HTTPRequest(ctx context.Context, request jsrun.HTTPRequ
 	return jsrun.HTTPResponse{StatusCode: 200, StatusMessage: "OK", Headers: map[string]any{"content-type": "application/json"}}, []byte(`{"ok":true}`), nil
 }
 
-func (fake *fakeHelpers) ReadFile(_ context.Context, itemIndex int, property string) ([]byte, error) {
+func (fake *fakeHelpers) ReadFile(_ context.Context, itemIndex int, property string) (jsrun.File, error) {
 	data, ok := fake.files[fmt.Sprintf("%d/%s", itemIndex, property)]
 	if !ok {
-		return nil, fmt.Errorf("item %d has no file %q", itemIndex, property)
+		return jsrun.File{}, fmt.Errorf("item %d has no file %q", itemIndex, property)
 	}
-	return data, nil
+	return *jsrun.FileOf(data), nil
 }
 
 func (fake *fakeHelpers) WriteFile(_ context.Context, data []byte, fileName, mimeType string) (workflow.BinaryRef, error) {

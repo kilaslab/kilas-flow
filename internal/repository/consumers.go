@@ -83,7 +83,7 @@ var (
 	// ErrLeaseLost reports that a consumed message was not stored because its
 	// trigger is gone or belongs to another process by now.
 	ErrLeaseLost = errors.New("the trigger is no longer this process's to consume for")
-	// ErrAlreadyQueued reports that a consumed message has a run already.
+	// ErrAlreadyQueued reports that a consumed message or a polled item has a run already.
 	ErrAlreadyQueued = errors.New("the message has a run already")
 )
 

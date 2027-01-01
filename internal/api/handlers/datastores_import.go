@@ -573,7 +573,50 @@ func holdImportFile(api huma.API, most int64, ctx huma.Context, next func(huma.C
 			free()
 		}
 	}()
-	next(huma.WithValue(ctx, importRoomKey{}, room))
+	next(arrivingImport{huma.WithValue(ctx, importRoomKey{}, room)})
+}
+
+// importStandsStill is for how long a file that others wait for may send nothing. It is
+// a variable for tests.
+var importStandsStill = 15 * time.Second
+
+// minImportRate is the bytes a second that a file has to make on average once that time
+// has passed, so one that sends a byte now and then doesn't keep its room either.
+const minImportRate = 16 << 10
+
+// arrivingImport is a request whose file holds room that others may be refused for. It
+// ends with a timeout once the file stops coming, and not only after all the time that a
+// large one may take.
+type arrivingImport struct{ anyRequest }
+
+// anyRequest is huma.Context by a name that leaves room for its method Context.
+type anyRequest = huma.Context
+
+func (ctx arrivingImport) BodyReader() io.Reader {
+	return &arrivingBody{ctx: ctx.anyRequest, body: ctx.anyRequest.BodyReader(), began: time.Now()}
+}
+
+func (ctx arrivingImport) Unwrap() huma.Context { return ctx.anyRequest }
+
+type arrivingBody struct {
+	ctx      huma.Context
+	body     io.Reader
+	began    time.Time
+	received int64
+}
+
+func (body *arrivingBody) Read(into []byte) (int, error) {
+	due := time.Now().Add(importStandsStill)
+	for _, most := range []time.Duration{importBodyReadTimeout,
+		importStandsStill + time.Duration(body.received)*time.Second/minImportRate} {
+		if by := body.began.Add(most); by.Before(due) {
+			due = by
+		}
+	}
+	_ = body.ctx.SetReadDeadline(due)
+	n, err := body.body.Read(into)
+	body.received += int64(n)
+	return n, err
 }
 
 // startImport records a queued job and hands the file to a

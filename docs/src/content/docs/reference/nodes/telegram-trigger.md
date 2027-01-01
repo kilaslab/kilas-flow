@@ -13,7 +13,7 @@ Guide: [Triggers a service calls](/concepts/webhooks/#triggers-a-service-calls).
 | Credential | [Telegram](/reference/credential-types/#telegram) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.telegramTrigger` |
 
-**One trigger per bot.** Telegram allows one webhook per bot, so activating a second workflow with the same credential takes the first one's deliveries.
+**One trigger per bot.** Telegram gives a bot's updates to one receiver, so activating a second workflow with the same bot takes the first one's. That holds for both kinds of delivery.
 
 **Attachments arrive separately.** Every uploaded attachment triggers its own update, even when several were sent together. Group them by `media_group_id`.
 
