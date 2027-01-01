@@ -19,6 +19,8 @@ curl "https://flows.example.com/endpoints/<handle>/v1/hello/Ada"
 # {"greeting":"Hello Ada"}
 ```
 
+![The settings of the API Endpoint node: 1, copy the address. 2, Method. 3, Path](../../../assets/guides/node-api-endpoint-light.webp)
+
 If another system only needs somewhere to post its events, a
 [webhook](/concepts/webhooks/) is enough. To serve a data table, [let KilasFlow make the
 workflow](#a-rest-api-from-a-data-table).
@@ -36,6 +38,8 @@ https://<your instance>/endpoints/<handle>/<version>/<path>
 | path | The node's *Path*: letters, digits, `-._~` and parameters written `:name` |
 
 `GET /api/v1/endpoints` lists the active endpoints of the workspace.
+
+![The API page: each endpoint with its calls, errors and answer time, and the newest requests below](../../../assets/guides/apis-light.webp)
 
 ## How a request is matched
 

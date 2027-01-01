@@ -11,6 +11,8 @@ description: "Classifies each item's text into one of the categories you name, a
 | Inputs | `main`, Chat Model (`ai_languageModel`, required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.textClassifier` |
 
+![The settings of the Text Classifier node in the editor](../../../../assets/guides/node-text-classifier-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

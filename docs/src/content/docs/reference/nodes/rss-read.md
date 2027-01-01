@@ -10,6 +10,8 @@ description: "Reads the entries of an RSS or Atom feed into items."
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.rssFeedRead` |
 
+![The settings of the RSS Read node in the editor](../../../../assets/guides/node-rss-read-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

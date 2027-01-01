@@ -11,6 +11,8 @@ description: "Calls an external HTTP API and returns its response as items."
 | Credentials | [HTTP Basic Auth](/reference/credential-types/#http-basic-auth), [HTTP Header Auth](/reference/credential-types/#http-header-auth), [HTTP Bearer Auth](/reference/credential-types/#http-bearer-auth), [HTTP Query Auth](/reference/credential-types/#http-query-auth), [HTTP Custom Auth](/reference/credential-types/#http-custom-auth), [OAuth2 API](/reference/credential-types/#oauth2-api) |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-base.httpRequest`, `n8n-nodes-gowa.gowa` |
 
+![The settings of the HTTP Request node in the editor](../../../../assets/guides/node-http-request-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

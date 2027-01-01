@@ -14,6 +14,8 @@ Guide: [Work with files](/guides/files/).
 | Version | 1 |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.extractFromFile`, `n8n-nodes-base.moveBinaryData` |
 
+![The settings of the Extract From File node in the editor](../../../../assets/guides/node-extract-from-file-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

@@ -11,6 +11,8 @@ description: "Adds, reads, lists, changes and removes the tasks of a Google Task
 | Credential | [Google Tasks OAuth2](/reference/credential-types/#google-tasks-oauth2) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleTasks` |
 
+![The settings of the Google Tasks node in the editor](../../../../assets/guides/node-google-tasks-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.

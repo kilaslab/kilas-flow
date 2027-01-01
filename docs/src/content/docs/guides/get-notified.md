@@ -26,7 +26,11 @@ None of these calls your backend for a cancelled run. To find those, read the li
 A workflow can name another workflow to run when it fails. That one starts with an
 **Error Trigger**, gets the failure, and calls your backend.
 
-In the editor, choose **Error workflow** in the workflow's settings. In the API, set
+In the editor, choose **Error workflow** in the workflow's settings.
+
+![Workflow settings: 1, Error workflow. 2, Execution timeout](../../../assets/guides/workflow-settings-light.webp)
+
+In the API, set
 `settings.errorWorkflow` to the **id** of the error workflow:
 
 ```json

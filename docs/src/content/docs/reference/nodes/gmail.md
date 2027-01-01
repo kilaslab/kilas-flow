@@ -11,6 +11,8 @@ description: "Gets, sends and replies to Gmail messages, with attachments, and m
 | Credential | [Gmail OAuth2](/reference/credential-types/#gmail-oauth2) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.gmail` |
 
+![The settings of the Gmail node in the editor](../../../../assets/guides/node-gmail-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

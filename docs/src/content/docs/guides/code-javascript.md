@@ -19,6 +19,8 @@ for (const item of $input.all()) {
 return Object.entries(totals).map(([customer, total]) => ({ json: { customer, total } }));
 ```
 
+![The settings of a Code node with that code in it](../../../assets/guides/node-code-javascript-light.webp)
+
 To work on one item at a time, set **Mode** to *Run once for each item* and return one
 object:
 
