@@ -67,8 +67,10 @@ func (service *Service) claimsOf(record execution.Record) *runClaims {
 	return claims
 }
 
-// undoneRuns are the execution that record retries and those which that one retried in
-// turn. One that succeeded has done what its items were let through for.
+// undoneRuns are the execution that record retries, those which that one retried in
+// turn, and the other retries of any of them: a run that failed is often retried itself
+// once more, not its failed retry, and that one has the items by then. One that
+// succeeded has done what its items were let through for.
 func (service *Service) undoneRuns(ctx context.Context, record execution.Record) (undone []string, err error) {
 	for id := record.RetryOf; id != ""; {
 		previous, err := service.GetHead(ctx, repository.TenantScope{ID: record.TenantID}, id)
@@ -82,6 +84,17 @@ func (service *Service) undoneRuns(ctx context.Context, record execution.Record)
 			break
 		}
 		undone, id = append(undone, id), previous.RetryOf
+	}
+	store, ok := service.executions.(interface {
+		UndoneRetries(ctx context.Context, tenant repository.TenantScope, workflowID string, executionIDs []string) ([]string, error)
+	})
+	for of := undone; ok && len(of) > 0; {
+		retries, err := store.UndoneRetries(ctx, repository.TenantScope{ID: record.TenantID}, record.WorkflowID, of)
+		if err != nil {
+			return nil, err
+		}
+		of = slices.DeleteFunc(retries, func(id string) bool { return slices.Contains(undone, id) })
+		undone = append(undone, of...)
 	}
 	return undone, nil
 }

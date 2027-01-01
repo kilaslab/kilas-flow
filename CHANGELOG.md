@@ -176,6 +176,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   later run had them. What another run let through stays dropped, and so does what this
   one let through before a Wait it went on from. History from before the update counts
   for every run, as it did.
+- Remove Duplicates with a history on PostgreSQL: runs at the same time with the same values no
+  longer end with "deadlock detected".
 - Remove Duplicates with a history: one item without a value no longer fails all the
   others when the step continues on error. The message counts items from 1.
 - Remove Duplicates, *Value is higher than any previous value*: IDs longer than 2^53,

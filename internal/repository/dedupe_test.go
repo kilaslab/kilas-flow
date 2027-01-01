@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"sync"
 	"testing"
 
@@ -68,6 +69,50 @@ func TestDedupeKeysAreNewOnceAndTheOldestAreForgotten(t *testing.T) {
 		if got := claimDedupe(t, store, tenant, "another-workflow", "node:n1", 3, "a"); fmt.Sprint(got) != "[true]" {
 			t.Fatalf("a for another workflow = %v, want new", got)
 		}
+	})
+}
+
+// What a claim of several forgets is the first of them, however they compare.
+func TestDedupeKeysOfOneClaimAreForgottenInItsOrder(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-dedupe-order"}
+		_, workflowID := saveDedupeWorkflow(t, ctx, db, tenant)
+		store := repository.NewDedupeStore(db.DB)
+		claimDedupe(t, store, tenant, workflowID, "workflow", 3, "d", "c", "a", "b")
+		if got := claimDedupe(t, store, tenant, workflowID, "workflow", 100, "a", "b", "c", "d"); fmt.Sprint(got) != "[false false false true]" {
+			t.Fatalf("after d, c, a and b in a history of three, new = %v, want only d", got)
+		}
+	})
+}
+
+// Runs that claim the same values at once in another order do not wait for each other:
+// PostgreSQL ended one of two that did, and the run with it.
+func TestDedupeKeysRacingInAnyOrderDoNotFail(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-dedupe-any-order"}
+		_, workflowID := saveDedupeWorkflow(t, ctx, db, tenant)
+		store := repository.NewDedupeStore(db.DB)
+		var wg sync.WaitGroup
+		for worker := range 8 {
+			wg.Go(func() {
+				draw := rand.New(rand.NewPCG(uint64(worker), 1))
+				for round := range 30 {
+					var digests []string
+					for _, at := range draw.Perm(60)[:1+draw.IntN(40)] {
+						digests = append(digests, fmt.Sprintf("v%02d", at))
+					}
+					// Some take over what the others hold, and the history is always full.
+					by := repository.DedupeClaimant{Run: fmt.Sprint("r", draw.IntN(3)), Attempt: fmt.Sprint(worker, "-", round), Undone: []string{"r0"}}
+					if _, err := store.ClaimDedupeKeys(ctx, tenant, workflowID, "workflow", digests, 30, by); err != nil {
+						t.Errorf("ClaimDedupeKeys() error = %v", err)
+						return
+					}
+				}
+			})
+		}
+		wg.Wait()
 	})
 }
 

@@ -201,13 +201,18 @@ func TestARetryLetsThroughWhatTheFailedRunDid(t *testing.T) {
 			if failed.Status != execution.StatusFailed {
 				t.Fatalf("the run ended %s", failed.Status)
 			}
+			first := failed
 			if again := retry(failed); again.Status != execution.StatusFailed {
 				t.Fatalf("a retry while the service is down ended %s", again.Status)
 			} else {
 				failed = again
 			}
+			// The run that failed first is retried once more, not its failed retry.
+			if again := retry(first); again.Status != execution.StatusFailed {
+				t.Fatalf("another retry while the service is down ended %s", again.Status)
+			}
 			down = false
-			done := retry(failed)
+			done := retry(first)
 			if got, want := fmt.Sprint(sent), map[string]string{"by value": "[3 4]", "above the highest": "[3 3 4]"}[test.name]; got != want || done.Status != execution.StatusSucceeded {
 				t.Errorf("the retry ended %s and sent %s, want %s", done.Status, got, want)
 			}

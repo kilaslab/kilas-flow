@@ -119,6 +119,34 @@ func validateDedupeScope(tenant TenantScope, workflowID, scope string) error {
 	return nil
 }
 
+// dedupeWriteOrder is the order in which a claim writes its digests, and the ID of each
+// one that is fresh, zero where the database counts itself.
+//
+// A claim holds what it wrote until it ends. Two that named the same digests in another
+// order waited for each other, PostgreSQL ended one of them after a second, and its run
+// failed. So every claim there writes in the order of the digests. The IDs keep the
+// order of the items, which is the one that the history forgets in. SQLite has one
+// writer.
+func dedupeWriteOrder(tx *gorm.DB, digests []string, fresh int) (order []int, ids []uint64, err error) {
+	order, ids = make([]int, len(digests)), make([]uint64, len(digests))
+	for index := range order {
+		order[index] = index
+	}
+	if !isPostgres(tx) || len(digests) < 2 {
+		return order, ids, nil
+	}
+	slices.SortFunc(order, func(a, b int) int { return strings.Compare(digests[a], digests[b]) })
+	if fresh == 0 {
+		return order, ids, nil
+	}
+	table := `"` + tx.NamingStrategy.TableName("dedupe_keys") + `"`
+	ids = ids[:0]
+	if err := tx.Raw("SELECT nextval(pg_get_serial_sequence(?, 'id')) FROM generate_series(1, ?)", table, len(digests)).Scan(&ids).Error; err != nil {
+		return nil, nil, fmt.Errorf("number the deduplication history: %w", err)
+	}
+	return order, ids, nil
+}
+
 // ClaimDedupeKeys records the digests a scope has not seen, or that by may take
 // over, answers which those were, and trims the scope to its newest historySize
 // keys. One transaction: a failure claims nothing. The unique index decides a
@@ -147,10 +175,15 @@ func (store *GORMDedupeStore) ClaimDedupeKeys(ctx context.Context, tenant Tenant
 			}
 		}
 		now := time.Now().UTC()
-		for index, digest := range digests {
+		order, ids, err := dedupeWriteOrder(tx, digests, len(digests)-len(held))
+		if err != nil {
+			return err
+		}
+		for _, index := range order {
+			digest := digests[index]
 			var result *gorm.DB
 			if row, seen := held[digest]; !seen {
-				row = dedupeKeyModel{TenantID: tenant.ID, WorkflowID: workflowID, Scope: scope, Digest: digest, ClaimedBy: by.String(), CreatedAt: now}
+				row = dedupeKeyModel{ID: ids[index], TenantID: tenant.ID, WorkflowID: workflowID, Scope: scope, Digest: digest, ClaimedBy: by.String(), CreatedAt: now}
 				result = tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 			} else if by.MayTake(row.ClaimedBy) {
 				result = tx.Model(&dedupeKeyModel{}).Where("id = ? AND claimed_by = ?", row.ID, row.ClaimedBy).
@@ -178,8 +211,13 @@ func (store *GORMDedupeStore) ClaimDedupeKeys(ctx context.Context, tenant Tenant
 		if len(oldest) == 0 {
 			return nil
 		}
-		if err := tx.Where("tenant_id = ? AND workflow_id = ? AND scope = ? AND id < ?", tenant.ID, workflowID, scope, oldest[0]).
-			Delete(&dedupeKeyModel{}).Error; err != nil {
+		old := tx.Where("tenant_id = ? AND workflow_id = ? AND scope = ? AND id < ?", tenant.ID, workflowID, scope, oldest[0])
+		if isPostgres(tx) {
+			// One that another claim holds is left to the next claim: waiting for it
+			// could be waiting for each other.
+			old = tx.Where("id IN (?)", old.Model(&dedupeKeyModel{}).Select("id").Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}))
+		}
+		if err := old.Delete(&dedupeKeyModel{}).Error; err != nil {
 			return fmt.Errorf("trim the deduplication history: %w", err)
 		}
 		return nil

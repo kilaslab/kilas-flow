@@ -70,6 +70,22 @@ func (store *GORMExecutionStore) GetHead(ctx context.Context, tenant TenantScope
 	return store.read(ctx, tenant, executionID, []string{"input", "output"}, settledNodeRunColumns...)
 }
 
+// UndoneRetries are the retries of any of the executions that ended without success.
+// Nothing indexes them by what they retry, so it reads those of the one workflow:
+// for a step that a retry takes once, not for a list.
+func (store *GORMExecutionStore) UndoneRetries(ctx context.Context, tenant TenantScope, workflowID string, executionIDs []string) (retries []string, err error) {
+	if err := tenant.validate(); err != nil {
+		return nil, err
+	}
+	if err := store.db.WithContext(ctx).Model(&executionModel{}).
+		Where("tenant_id = ? AND workflow_id = ? AND retry_of IN ? AND status IN ?", tenant.ID, workflowID, executionIDs,
+			[]string{string(execution.StatusFailed), string(execution.StatusCancelled)}).
+		Pluck("id", &retries).Error; err != nil {
+		return nil, fmt.Errorf("read the retries of an execution: %w", err)
+	}
+	return retries, nil
+}
+
 // DataTotal is how many bytes a run's data is, in one short query: every read of
 // a run asks for it.
 func (store *GORMExecutionStore) DataTotal(ctx context.Context, tenant TenantScope, executionID string) (int64, error) {
