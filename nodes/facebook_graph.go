@@ -519,11 +519,11 @@ func facebookGraphQueryValue(value any) string {
 		if at, ok := expression.DateOf(typed); ok {
 			return expression.DateText(at)
 		}
-		encoded, err := json.Marshal(typed)
+		encoded, err := jsonText(typed)
 		if err != nil {
 			return fmt.Sprint(typed)
 		}
-		return string(encoded)
+		return encoded
 	}
 }
 

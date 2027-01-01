@@ -1,7 +1,6 @@
 package nodes
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
@@ -126,11 +125,11 @@ func (run *sheetsRun) itemValues(index int, item workflow.Item, mapping property
 func cellOf(value any) any {
 	switch typed := value.(type) {
 	case map[string]any, []any:
-		encoded, err := json.Marshal(typed)
+		encoded, err := jsonText(typed)
 		if err != nil {
 			return sheetsCellText(typed)
 		}
-		return string(encoded)
+		return encoded
 	default:
 		if at, ok := expression.DateOf(typed); ok {
 			return expression.DateText(at)

@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -533,11 +532,11 @@ func sheetsCellText(value any) string {
 		if at, ok := expression.DateOf(typed); ok {
 			return expression.DateText(at)
 		}
-		encoded, err := json.Marshal(typed)
+		encoded, err := jsonText(typed)
 		if err != nil {
 			return ""
 		}
-		return string(encoded)
+		return encoded
 	}
 }
 

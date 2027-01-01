@@ -202,6 +202,15 @@ func TestSheetsFilterFindsACheckboxAsTheSheetShowsIt(t *testing.T) {
 	}
 }
 
+func TestSheetsWritesAListAsPeopleReadIt(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 5, sheetsRow("shops"))
+	setup.run(t, sheetsParams("append", map[string]any{"columns": columnsParam("autoMapInputData", nil)}), sheetItems(map[string]any{"shops": []any{"Jones & Co", "a<b"}}))
+	if grid := setup.fake.snapshot("Sheet1"); grid[1][0] != `["Jones & Co","a<b"]` {
+		t.Errorf("the cell holds %v", grid[1][0])
+	}
+}
+
 // $now is written to the millisecond, as it reads everywhere else.
 func TestSheetsWritesADateAsItsText(t *testing.T) {
 	setup := newSheetsSetup(t)

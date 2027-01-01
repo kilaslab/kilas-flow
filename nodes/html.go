@@ -3,7 +3,6 @@ package nodes
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"sort"
@@ -611,11 +610,11 @@ func htmlCellText(value any) string {
 	case string:
 		return typed
 	case map[string]any, []any:
-		encoded, err := json.Marshal(typed)
+		encoded, err := jsonText(typed)
 		if err != nil {
 			return ""
 		}
-		return string(encoded)
+		return encoded
 	default:
 		return xmlScalarText(typed)
 	}

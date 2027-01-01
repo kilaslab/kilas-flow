@@ -380,6 +380,13 @@ func encodeJSONFile(value any, options map[string]any) ([]byte, error) {
 	return bytes.TrimRight(buffer.Bytes(), "\n"), nil
 }
 
+// jsonText is a value as JSON in a text that somebody reads. encoding/json writes the & of
+// "Jones & Co" as \u0026 there.
+func jsonText(value any) (string, error) {
+	encoded, err := encodeJSONFile(value, nil)
+	return string(encoded), err
+}
+
 // tableColumns is the union of the fields the items have, in alphabetical
 // order because an item does not keep the order its fields were written in.
 func tableColumns(items []workflow.Item) []string {
