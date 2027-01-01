@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2/sse"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -54,5 +55,49 @@ func streamThroughRelease(t *testing.T, live bool) {
 	handler.StreamEvents(ctx, &executionEventsInput{ID: "exec_1"}, send)
 	if _, ok := last.(ExecutionCompletedEvent); !ok {
 		t.Errorf("released live=%v: the stream ended on %T, want the execution's completed event", live, last)
+	}
+}
+
+// waitsForever is a runtime with one run, which waits.
+type waitsForever struct{ ExecutionController }
+
+func (waitsForever) WaitingEvent(_ context.Context, tenant repository.TenantScope, record execution.Record) (events.Event, bool) {
+	return events.Event{TenantID: tenant.ID, ExecutionID: record.ID, NodeID: "ask", Type: engine.EventExecutionWaiting, Status: execution.StatusWaiting}, true
+}
+
+// After a restart no event of a run that waits is left, and none comes until somebody
+// answers it. Whoever opens it is told that it waits, once.
+func TestAStreamOfAWaitingRunSaysThatItWaits(t *testing.T) {
+	t.Parallel()
+	waiting := execution.Record{ID: "exec_1", TenantID: repository.DefaultTenantID, Status: execution.StatusWaiting}
+	for name, test := range map[string]struct {
+		from  string
+		held  bool
+		times int
+	}{
+		"nothing is left":          {times: 1},
+		"the event is still there": {held: true, times: 1},
+		"the reader was there":     {from: "7", times: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			broker := events.NewBroker(events.BrokerOptions{})
+			handler := &Executions{events: broker, controller: waitsForever{}, tenants: defaultTenantResolver{}}
+			if test.held {
+				event, _ := waitsForever{}.WaitingEvent(t.Context(), repository.TenantScope{ID: repository.DefaultTenantID}, waiting)
+				broker.Publish(event)
+			}
+			ctx, cancel := context.WithTimeout(context.WithValue(t.Context(), streamRecordKey{}, waiting), 200*time.Millisecond)
+			defer cancel()
+			told := 0
+			handler.StreamEvents(ctx, &executionEventsInput{ID: "exec_1", LastEventID: test.from}, func(message sse.Message) error {
+				if event, waits := message.Data.(ExecutionWaitingEvent); waits && event.NodeID == "ask" {
+					told++
+				}
+				return nil
+			})
+			if told != test.times {
+				t.Errorf("the reader was told %d times, want %d", told, test.times)
+			}
+		})
 	}
 }

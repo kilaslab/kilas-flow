@@ -632,6 +632,18 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 			sendSyntheticTerminal(send, lastSent, terminal)
 			return
 		}
+		if record.Status == execution.StatusWaiting && len(queued) == 0 && lastSent == 0 {
+			// Nothing happens to a run that waits, so a reader who is told nothing now
+			// is told nothing until somebody answers it. Without an ID the frame
+			// is no place to resume from.
+			if waits, ok := handler.controller.(waitTeller); ok {
+				if event, found := waits.WaitingEvent(ctx, tenant, record); found {
+					if err := sendEvent(event); err != nil {
+						return
+					}
+				}
+			}
+		}
 	}
 	// released ends a stream the broker dropped: its history was released, or
 	// the process is shutting down. A client watching a finished run still
@@ -1015,6 +1027,11 @@ func boundWorkflow(ctx context.Context) (string, bool) {
 // asks for its run next finds it (engine.Service).
 type historyWriter interface {
 	CatchUp(ctx context.Context, tenantID string)
+}
+
+// waitTeller is the optional controller half that says what a run waits for.
+type waitTeller interface {
+	WaitingEvent(context.Context, repository.TenantScope, execution.Record) (events.Event, bool)
 }
 
 // waitingLinker is the optional controller half that says how a waiting

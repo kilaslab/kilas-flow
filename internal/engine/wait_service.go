@@ -773,6 +773,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			trace.emit(service, events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
 				NodeID: event.NodeID, Type: events.Type(event.Name), Data: event.Detail,
+				Unasked: record.Trigger == execution.TriggerManual,
 			})
 		},
 	}
@@ -967,22 +968,38 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	// cost up to a minute and made every webhook whose workflow waits answer
 	// 504 before the wait ever ended.
 	service.armWaitTimer(wait)
+	service.publish(waitingEvent(record.WorkflowID, wait, suspended.ContinueAtLimit))
+	return true, nil
+}
+
+// waitingEvent says that a run waits. It carries the node and the deadline, never
+// the token and never the payload, both of which would put run data on a live feed.
+func waitingEvent(workflowID string, wait repository.Wait, continues bool) events.Event {
 	waiting := map[string]any{
 		"nodeId":    wait.NodeID,
 		"mode":      wait.Mode,
 		"expiresAt": wait.ExpiresAt.UTC().Format(time.RFC3339),
 	}
-	if suspended.ContinueAtLimit {
+	if continues {
 		waiting["continuesAtLimit"] = true
 	}
 	data, _ := json.Marshal(waiting)
-	// The waiting event carries the node and the deadline — never the token
-	// and never the payload, both of which would put run data on a live feed.
-	service.publish(events.Event{
-		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
+	return events.Event{
+		TenantID: wait.TenantID, ExecutionID: wait.ExecutionID, WorkflowID: workflowID,
 		NodeID: wait.NodeID, Type: EventExecutionWaiting, Status: execution.StatusWaiting, Data: data,
-	})
-	return true, nil
+	}
+}
+
+// WaitingEvent is the event that says what a run waits for, made again from its record:
+// after a restart, or an hour without news, no live feed holds the one that was sent.
+func (service *Service) WaitingEvent(ctx context.Context, tenant repository.TenantScope, record execution.Record) (events.Event, bool) {
+	wait, err := service.ActiveWait(ctx, tenant, record.ID)
+	if err != nil {
+		return events.Event{}, false
+	}
+	event := waitingEvent(record.WorkflowID, wait, continuesAtLimit(wait))
+	event.At = wait.CreatedAt
+	return event, true
 }
 
 // cancelledBeforeItWaits ends a run that was cancelled at the moment it was to wait: too
