@@ -3,6 +3,7 @@ package n8n_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,52 +31,106 @@ func extractorParameters(t *testing.T, mode, field, document string) string {
 	return string(encoded)
 }
 
-// An example or a schema that says the same as a list of attributes becomes
-// that list, in the order its author wrote.
-func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
+// The extractor here takes an example and a schema of any shape, so both cross
+// as they are and go back as they came. The list left over from another setting
+// does not come along.
+func TestAnExtractorsExampleOrSchemaCrossesAsItIs(t *testing.T) {
 	t.Parallel()
-	row := func(name, kind string) map[string]any {
-		return map[string]any{"name": name, "type": kind, "required": true}
-	}
-	optional := func(name, kind string) map[string]any {
-		return map[string]any{"name": name, "type": kind, "required": false}
-	}
-	described := row("total", "number")
-	described["description"] = "with tax"
+	marker := func(template string) map[string]any { return map[string]any{"mode": "expression", "value": template} }
 	for name, test := range map[string]struct {
-		version               float64
 		mode, field, document string
-		want                  []any
-		lossy                 string
+		// want is the setting here, and the document itself when nil.
+		want any
 	}{
-		"example":                    {1.2, "fromJson", "jsonSchemaExample", `{"name":"Ada","age":36,"active":true}`, []any{row("name", "string"), row("age", "number"), row("active", "boolean")}, ""},
-		"example, all were optional": {1.1, "fromJson", "jsonSchemaExample", `{"name":"Ada"}`, []any{optional("name", "string")}, ""},
-		"example under the mark":     {1.2, "fromJson", "jsonSchemaExample", `={"name":"Ada"}`, []any{row("name", "string")}, ""},
-		"schema": {1.2, "manual", "inputSchema", `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"total":{"type":"number","description":"with tax"},"id":{"type":"string"}},"required":["id","total"],"additionalProperties":false}`,
-			[]any{described, row("id", "string")}, ""},
-		"schema with an optional property": {1.2, "manual", "inputSchema", `{"type":"object","properties":{"id":{"type":"string"},"paid":{"type":"boolean"}},"required":["id"]}`,
-			[]any{row("id", "string"), optional("paid", "boolean")}, ""},
-		"schema that describes the answer": {1.2, "manual", "inputSchema", `{"type":"object","description":"One invoice","properties":{"id":{"type":"string"}},"required":["id"]}`,
-			[]any{row("id", "string")}, "system prompt"},
+		"flat example":             {"fromJson", "jsonSchemaExample", `{"name":"Ada","age":36,"active":true}`, nil},
+		"example under the mark":   {"fromJson", "jsonSchemaExample", `={"name":"Ada"}`, `{"name":"Ada"}`},
+		"example with a list":      {"fromJson", "jsonSchemaExample", `{"items":[{"name":"Tea","amount":2}]}`, nil},
+		"example with empty list":  {"fromJson", "jsonSchemaExample", `{"name":"Ada","tags":[]}`, nil},
+		"example that is a list":   {"fromJson", "jsonSchemaExample", `[{"address":{"city":"Solo"}}]`, nil},
+		"example by an expression": {"fromJson", "jsonSchemaExample", `={{ $json.example }}`, marker("{{ $json.example }}")},
+		"flat schema":              {"manual", "inputSchema", `{"type":"object","description":"One invoice","properties":{"total":{"type":"number","description":"with tax"}},"required":["total"]}`, nil},
+		"nested schema":            {"manual", "inputSchema", `{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"n":{"type":"integer"}}}}}}`, nil},
+		"schema with two types":    {"manual", "inputSchema", `{"type":"object","properties":{"n":{"type":["string","null"]}}}`, nil},
+		"schema with choices":      {"manual", "inputSchema", `{"type":"object","properties":{"kind":{"type":"string","enum":["a","b"]}},"additionalProperties":true}`, nil},
+		"schema of a list":         {"manual", "inputSchema", `{"type":"array","items":{"type":"string"}}`, nil},
+		"schema by an expression":  {"manual", "inputSchema", `={{ $json.schema }}`, marker("{{ $json.schema }}")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			imported, own := importOne(t, extractorType, test.version, extractorParameters(t, test.mode, test.field, test.document))
-			attributes, _ := imported.Parameters["attributes"].(map[string]any)
-			if !reflect.DeepEqual(attributes["values"], test.want) {
-				t.Errorf("attributes = %#v, want %#v", attributes["values"], test.want)
+			imported, own := importOne(t, extractorType, 1.2, extractorParameters(t, test.mode, test.field, test.document))
+			if len(own.Unsupported) > 0 {
+				t.Errorf("issues = %+v, want none", own.Unsupported)
 			}
-			if test.lossy == "" {
-				if len(own.Unsupported) > 0 {
-					t.Errorf("issues = %+v, want none", own.Unsupported)
-				}
-				return
+			want := test.want
+			if want == nil {
+				want = test.document
 			}
-			if len(own.Unsupported) != 1 || own.Unsupported[0].Severity != n8n.SeverityLossy || own.Unsupported[0].Field != test.field ||
-				!strings.Contains(own.Unsupported[0].Reason, test.lossy) {
-				t.Errorf("issues = %+v, want one lossy one on %s about %q", own.Unsupported, test.field, test.lossy)
+			if wanted := map[string]any{"text": "x", "schemaType": test.mode, test.field: want}; !reflect.DeepEqual(imported.Parameters, wanted) {
+				t.Errorf("parameters = %#v, want %#v", imported.Parameters, wanted)
+			}
+			exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{imported}}, registry(t))
+			if err != nil || len(exported.Lossy) > 0 {
+				t.Fatalf("Export() = %+v, %v, want nothing lost", exported.Lossy, err)
+			}
+			back := exportedNode(t, exported.Document, imported.Name)
+			written := test.document
+			if text, isText := want.(string); isText {
+				written = text
+			}
+			if wanted := map[string]any{"text": "x", "schemaType": test.mode, test.field: written}; !reflect.DeepEqual(back.Parameters, wanted) || back.TypeVersion != 1.2 {
+				t.Errorf("exported v%v %#v, want v1.2 %#v", back.TypeVersion, back.Parameters, wanted)
 			}
 		})
+	}
+}
+
+// Before version 1.2 the model could leave any field of an example out, which
+// only a schema says here.
+func TestAnOlderExtractorsExampleStaysOptional(t *testing.T) {
+	t.Parallel()
+	for _, version := range []float64{1, 1.1} {
+		imported, own := importOne(t, extractorType, version, extractorParameters(t, "fromJson", "jsonSchemaExample", `{"name":"Ada","items":[{"amount":2}]}`))
+		if len(own.Unsupported) > 0 {
+			t.Errorf("v%v: issues = %+v, want none", version, own.Unsupported)
+		}
+		var schema any
+		_ = json.Unmarshal([]byte(imported.Parameters["inputSchema"].(string)), &schema)
+		want := map[string]any{"type": "object", "properties": map[string]any{
+			"name":  map[string]any{"type": "string"},
+			"items": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"amount": map[string]any{"type": "number"}}}},
+		}}
+		if imported.Parameters["schemaType"] != "manual" || !reflect.DeepEqual(schema, want) {
+			t.Errorf("v%v: parameters = %#v, want the example's schema with nothing required", version, imported.Parameters)
+		}
+		_, own = importOne(t, extractorType, version, extractorParameters(t, "fromJson", "jsonSchemaExample", `={{ $json.example }}`))
+		if len(own.Unsupported) != 1 || own.Unsupported[0].Severity != n8n.SeverityLossy || !strings.Contains(own.Unsupported[0].Reason, "requires all of them") {
+			t.Errorf("v%v: issues = %+v, want one lossy one about the required fields", version, own.Unsupported)
+		}
+	}
+}
+
+// An example written here goes to the version that requires its fields too,
+// and one that is not there is named: n8n would run its own.
+func TestAnExtractorsExampleIsExportedWhereItMeansTheSame(t *testing.T) {
+	t.Parallel()
+	for name, parameters := range map[string]map[string]any{
+		"text":   {"schemaType": "fromJson", "jsonSchemaExample": `{"a":1}`},
+		"object": {"schemaType": "fromJson", "jsonSchemaExample": map[string]any{"a": 1.0}},
+		"none":   {"schemaType": "fromJson"},
+	} {
+		written := workflow.Node{ID: "x", Name: "x", Type: n8n.InformationExtractorType, TypeVersion: workflow.MustTypeVersion("1.1"), Parameters: parameters}
+		exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{written}}, registry(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		back := exportedNode(t, exported.Document, "x")
+		if back.TypeVersion != 1.2 {
+			t.Errorf("%s: exported at v%v, want 1.2", name, back.TypeVersion)
+		}
+		named := slices.ContainsFunc(exported.Lossy, func(lost n8n.Lossy) bool { return lost.Field == "jsonSchemaExample" })
+		if text, _ := back.Parameters["jsonSchemaExample"].(string); named == json.Valid([]byte(text)) {
+			t.Errorf("%s: example = %q, named as missing: %v", name, text, named)
+		}
 	}
 }
 
@@ -106,26 +161,17 @@ func TestAnExtractorsOptionalAttributesStayOptional(t *testing.T) {
 	}
 }
 
-// Any other shape is refused by name, and the list left over from another
-// setting does not stand in for it.
-func TestAnExtractorsOtherShapesAreRefused(t *testing.T) {
+// What the node refuses is refused at the import, in the node's words.
+func TestAnExtractorsUnusableShapesAreRefused(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct{ mode, field, document, shown string }{
-		"example with a list":      {"fromJson", "jsonSchemaExample", `{"name":"Ada","tags":["a"]}`, `"tags"`},
-		"example with an object":   {"fromJson", "jsonSchemaExample", `{"address":{"city":"x"}}`, `"address"`},
-		"example with a null":      {"fromJson", "jsonSchemaExample", `{"name":null}`, `"name"`},
-		"example that is a list":   {"fromJson", "jsonSchemaExample", `[1]`, "not a JSON object"},
-		"example that is empty":    {"fromJson", "jsonSchemaExample", `{}`, "names none"},
-		"example left out":         {"fromJson", "jsonSchemaExample", ``, "built-in"},
-		"example by an expression": {"fromJson", "jsonSchemaExample", `={{ $json.example }}`, "$json.example"},
-		"schema by an expression":  {"manual", "inputSchema", `={{ $json.schema }}`, "$json.schema"},
-		"schema with a list":       {"manual", "inputSchema", `{"type":"object","properties":{"tags":{"type":"array"}}}`, `"array"`},
-		"schema with an integer":   {"manual", "inputSchema", `{"type":"object","properties":{"n":{"type":"integer"}}}`, `"integer"`},
-		"schema with choices":      {"manual", "inputSchema", `{"type":"object","properties":{"kind":{"type":"string","enum":["a","b"]}}}`, `"enum"`},
-		"schema with two types":    {"manual", "inputSchema", `{"type":"object","properties":{"n":{"type":["string","null"]}}}`, "single type"},
-		"schema of a list":         {"manual", "inputSchema", `{"type":"array","items":{"type":"string"}}`, "object"},
-		"schema open to more":      {"manual", "inputSchema", `{"type":"object","properties":{"n":{"type":"string"}},"additionalProperties":true}`, "does not name"},
-		"schema with alternatives": {"manual", "inputSchema", `{"type":"object","properties":{"n":{"type":"string"}},"oneOf":[{}]}`, `"oneOf"`},
+		"example that is empty":  {"fromJson", "jsonSchemaExample", `{}`, "no field in it"},
+		"example left out":       {"fromJson", "jsonSchemaExample", ``, "built-in"},
+		"example that is broken": {"fromJson", "jsonSchemaExample", `{"a":}`, "not valid JSON"},
+		"schema left out":        {"manual", "inputSchema", ``, "built-in"},
+		"schema with a $ref":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"$ref":"#/$defs/a"}},"$defs":{"a":{"type":"string"}}}`, "uses $ref (#/$defs/a)"},
+		"schema of a text":       {"manual", "inputSchema", `{"type":"string"}`, "an object or a list"},
+		"schema with a typo":     {"manual", "inputSchema", `{"type":"object","properties":{"a":{"type":"text"}}}`, `"text" is not a known JSON type`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -134,8 +180,8 @@ func TestAnExtractorsOtherShapesAreRefused(t *testing.T) {
 				!strings.Contains(own.Unsupported[0].Reason, test.shown) {
 				t.Errorf("issues = %+v, want one blocking one on %s that shows %s", own.Unsupported, test.field, test.shown)
 			}
-			if attributes, present := imported.Parameters["attributes"]; present {
-				t.Errorf("attributes = %#v, want none", attributes)
+			if _, present := imported.Parameters["attributes"]; present || imported.Parameters["schemaType"] != test.mode {
+				t.Errorf("parameters = %#v, want the setting to correct, and no list", imported.Parameters)
 			}
 		})
 	}

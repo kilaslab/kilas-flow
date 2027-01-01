@@ -10606,9 +10606,7 @@ func fixedCollectionUnder(value any, from, to string, row func(map[string]any) m
 }
 
 // informationExtractorToKilas renames the attribute rows' list and keeps the
-// shape the target node reads. Two things genuinely differ and are named:
-// n8n's per-attribute `required` flag (every attribute is required here) and
-// the `date` type (the model answers a string).
+// shape the target node reads; an example or a schema crosses as it is.
 func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	converted := map[string]any{}
@@ -10620,11 +10618,9 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	switch mode := stringParameter(node.Parameters, "schemaType"); mode {
 	case "", "fromAttributes":
 	case "fromJson", "manual":
-		rows, reported := extractorAttributeRows(node, mode)
+		shape, reported := extractorShapeToKilas(node, mode)
 		issues = append(issues, reported...)
-		if len(rows) > 0 {
-			converted["attributes"] = map[string]any{"values": rows}
-		}
+		maps.Copy(converted, shape)
 	default:
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "schemaType",
@@ -10634,27 +10630,10 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	// n8n does not read the list while another source is chosen.
 	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
-		// An issue is about one attribute's own setting: one about the whole
-		// list would stand for an expression lost anywhere in it.
-		index := -1
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
-			index++
-			field := fmt.Sprintf("attributes.attributes[%d]", index)
-			name := textOf(row["name"])
-			if fixed, isFixed := constantOrMarker(row["name"]).(string); isFixed {
-				name = fixed
-			}
 			copied := map[string]any{}
 			for key, value := range row {
 				copied[key] = fromN8NValue(value)
-			}
-			if copied["type"] == "date" {
-				copied["type"] = "string"
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: field + ".type",
-					Reason: fmt.Sprintf("the attribute %q was typed date, which this server's extractor does not declare: "+
-						"it is read as a string, so edit the attribute if the shape must be stricter", name),
-				})
 			}
 			// n8n leaves a switch that is off out of the file, so an attribute
 			// that says nothing is an optional one.
@@ -10677,11 +10656,16 @@ func extractorReadsAttributes(node Node) bool {
 
 // informationExtractorToN8N writes the extractor back in n8n's spelling.
 func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	parameters := map[string]any{}
+	parameters, lossy := map[string]any{}, []Lossy(nil)
+	source := stringParameter(node.Parameters, "schemaType")
+	fromList := source != nodes.ExtractorFromExample && source != nodes.ExtractorFromSchema
+	if !fromList {
+		parameters, lossy = extractorShapeToN8N(node, source)
+	}
 	if value, present := node.Parameters["text"]; present {
 		parameters["text"] = toN8NValue(value)
 	}
-	if attributes, present := node.Parameters["attributes"]; present {
+	if attributes, present := node.Parameters["attributes"]; present && fromList {
 		renamed := fixedCollectionToN8N(attributes, "values", "attributes")
 		held, _ := renamed.(map[string]any)
 		rows, _ := held["attributes"].([]any)
@@ -10697,7 +10681,7 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if options, present := node.Parameters["options"]; present {
 		parameters["options"] = toN8NValue(options)
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // fixedCollectionToN8N is the export half of fixedCollectionUnder.

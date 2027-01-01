@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -56,6 +57,13 @@ const (
 const (
 	SummaryModeNode    = "node"
 	SummaryModePerItem = "perItem"
+)
+
+// Where the extractor takes the shape of its answer from, under n8n's names.
+const (
+	ExtractorFromAttributes = "fromAttributes"
+	ExtractorFromExample    = "fromJson"
+	ExtractorFromSchema     = "manual"
 )
 
 // MaxClassifierCategories bounds how many branches one Text Classifier may
@@ -246,7 +254,7 @@ func informationExtractorNode() node.Definition {
 		Type:        InformationExtractorNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Information Extractor",
-		Description: "Extracts the attributes you name from text, as a JSON object the model fills in.",
+		Description: "Extracts information from text as JSON. What to extract is a list of attributes, a JSON example or a JSON schema.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "extractor"},
@@ -262,9 +270,31 @@ func informationExtractorNode() node.Definition {
 				Description: "The text to extract from. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
+				Key: "schemaType", Label: "Attributes come from", Kind: node.PropertyOptions, Default: ExtractorFromAttributes,
+				Options: []node.PropertyOption{
+					{Label: "List of attributes", Value: ExtractorFromAttributes},
+					{Label: "JSON example", Value: ExtractorFromExample},
+					{Label: "JSON schema", Value: ExtractorFromSchema},
+				},
+				Description: "A list takes texts, numbers, booleans and dates. An example or a schema can also have lists and objects in it. The answer is in output either way.",
+			},
+			{
+				Key: "jsonSchemaExample", Label: "JSON example", Kind: node.PropertyString, Required: true,
+				TypeOptions: &node.TypeOptions{Rows: 8, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJSON},
+				Description: "One example of the answer, as a JSON object or list, such as {\"customer\": \"Ada\", \"items\": [{\"name\": \"Tea\", \"amount\": 2}]}. Every field in it is required, with the type it has here. A list takes its shape from its first entry.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "schemaType", Equals: ExtractorFromExample}},
+			},
+			{
+				Key: "inputSchema", Label: "JSON schema", Kind: node.PropertyString, Required: true,
+				TypeOptions: &node.TypeOptions{Editor: node.EditorJSONSchema},
+				Description: "The answer as a JSON Schema. Only the fields under required have to be in it, and a description tells the model what to look for. $ref is not supported.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "schemaType", Equals: ExtractorFromSchema}},
+			},
+			{
 				Key: "attributes", Label: "Attributes", Kind: node.PropertyFixedCollection, Required: true,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add attribute"},
 				Description: "The attributes to extract, each with the type the model must answer in.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "schemaType", Equals: ExtractorFromAttributes}},
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Attribute",
 					Fields: []node.PropertyDefinition{
@@ -282,7 +312,9 @@ func informationExtractorNode() node.Definition {
 								{Label: "String", Value: "string"},
 								{Label: "Number", Value: "number"},
 								{Label: "Boolean", Value: "boolean"},
+								{Label: "Date", Value: "date"},
 							},
+							Description: "A date is answered as text in the form 2027-01-31.",
 						},
 						{
 							Key: "required", Label: "Required", Kind: node.PropertyBoolean, Default: true,
@@ -330,9 +362,9 @@ func extractorAttributes(parameters map[string]any) ([]extractorAttribute, error
 		seen[name] = true
 		kind := rowLiteral(row["type"])
 		switch kind {
-		case "", "string", "number", "boolean":
+		case "", "string", "number", "boolean", "date":
 		default:
-			return nil, fmt.Errorf("attribute %d has type %q, want string, number, or boolean", index+1, kind)
+			return nil, fmt.Errorf("attribute %d has type %q, want string, number, boolean, or date", index+1, kind)
 		}
 		attributes = append(attributes, extractorAttribute{
 			name: name, description: strings.TrimSpace(rowLiteral(row["description"])), kind: kind,
@@ -345,12 +377,111 @@ func extractorAttributes(parameters map[string]any) ([]extractorAttribute, error
 	return attributes, nil
 }
 
+// extractorShapeSettings are the settings that can hold the shape of the
+// answer. Only the one that schemaType names is read.
+var extractorShapeSettings = map[string]string{
+	ExtractorFromAttributes: "attributes",
+	ExtractorFromExample:    "jsonSchemaExample",
+	ExtractorFromSchema:     "inputSchema",
+}
+
+// extractorSource is where the shape comes from. A step saved before there was
+// a choice has its list.
+func extractorSource(parameters map[string]any) (string, error) {
+	source, isText := parameters["schemaType"].(string)
+	if parameters["schemaType"] == nil || (isText && source == "") {
+		return ExtractorFromAttributes, nil
+	}
+	if _, known := extractorShapeSettings[source]; !known {
+		return "", fmt.Errorf("schemaType must be %q, %q or %q, set as a value, not an expression",
+			ExtractorFromAttributes, ExtractorFromExample, ExtractorFromSchema)
+	}
+	return source, nil
+}
+
+// extractorReads are the settings of a step without the shapes it does not use:
+// an expression left in one of them is no reason for an item to fail.
+func extractorReads(parameters map[string]any, source string) map[string]any {
+	read := maps.Clone(parameters)
+	for other, setting := range extractorShapeSettings {
+		if other != source {
+			delete(read, setting)
+		}
+	}
+	return read
+}
+
+// extractorShapeVaries reports an example or a schema that an expression
+// builds, which each item has its own of.
+func extractorShapeVaries(parameters map[string]any, source string) bool {
+	if source == ExtractorFromAttributes {
+		return false
+	}
+	setting := extractorShapeSettings[source]
+	return len(expression.ParameterExpressions(map[string]any{setting: parameters[setting]})) > 0
+}
+
+// extractorShape is the JSON Schema the model's answer is held to, and what the
+// model is asked. An example and a schema read through the output parser's own
+// reader, so both mean here what they mean on a Structured Output Parser.
+func extractorShape(parameters map[string]any, source string) (schema map[string]any, ask string, err error) {
+	ask = "Extract the requested attributes from the text below."
+	setting, present := extractorShapeSettings[source], false
+	switch source {
+	case ExtractorFromExample:
+		schema, present, err = ai.ReadExampleSchema(parameters, setting)
+	case ExtractorFromSchema:
+		schema, present, err = ai.ReadJSONSchema(parameters, setting)
+		ask += " Leave out a field the text does not give, or write null where the schema allows it; never make one up."
+	default:
+		attributes, err := extractorAttributes(parameters)
+		if err != nil {
+			return nil, "", err
+		}
+		if slices.ContainsFunc(attributes, func(attribute extractorAttribute) bool { return attribute.optional }) {
+			ask += " Write null for an attribute that may be null when the text does not give it; never make one up."
+		}
+		return extractorSchema(attributes), ask, nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if !present || len(schema) == 0 {
+		return nil, "", fmt.Errorf("%s is empty: say what to extract", setting)
+	}
+	if kind, _ := schema["type"].(string); kind != "" && kind != "object" && kind != "array" {
+		return nil, "", fmt.Errorf("%s must describe an object or a list, and it describes a %s", setting, kind)
+	}
+	if source == ExtractorFromExample {
+		properties, _ := schema["properties"].(map[string]any)
+		entry, _ := schema["items"].(map[string]any)
+		if len(properties) == 0 && len(entry) == 0 {
+			return nil, "", fmt.Errorf("%s has no field in it: show at least one to extract", setting)
+		}
+	}
+	if reference := ai.SchemaReference(schema); reference != "" {
+		return nil, "", fmt.Errorf("%s uses $ref (%s), which is not supported: write that part out where it is used", setting, reference)
+	}
+	return schema, ask, nil
+}
+
 func validateInformationExtractor(n workflow.Node) error {
-	_, err := extractorAttributes(n.Parameters)
+	return CheckExtractorShape(n.Parameters)
+}
+
+// CheckExtractorShape checks what an extractor is asked to extract, without
+// running it. Exported so the importer refuses what the node's validation
+// refuses, in the same words.
+func CheckExtractorShape(parameters map[string]any) error {
+	source, err := extractorSource(parameters)
+	if err != nil || extractorShapeVaries(parameters, source) {
+		return err
+	}
+	_, _, err = extractorShape(parameters, source)
 	return err
 }
 
-// extractorSchema builds the JSON Schema the model's answer is held to: every
+// extractorSchema builds the JSON Schema of a list of attributes: every
 // attribute a property, and every property required unless its row says that the
 // text may lack it. Such a one may be null as well, which is what a model writes
 // for what it did not find.
@@ -359,10 +490,16 @@ func extractorSchema(attributes []extractorAttribute) map[string]any {
 	required := make([]string, 0, len(attributes))
 	for _, attribute := range attributes {
 		kind := attribute.kind
-		if kind == "" {
+		property := map[string]any{}
+		switch kind {
+		case "":
 			kind = "string"
+		case "date":
+			// JSON has no date: it is a text in one form, as in n8n.
+			kind = "string"
+			property["format"], property["pattern"] = "date", `^\d{4}-\d{2}-\d{2}$`
 		}
-		property := map[string]any{"type": kind}
+		property["type"] = kind
 		if attribute.optional {
 			property["type"] = []any{kind, "null"}
 		}
@@ -383,21 +520,25 @@ func extractorSchema(attributes []extractorAttribute) map[string]any {
 
 // executeInformationExtractor runs the extractor: one call per item, the
 // schema stated up front, the answer parsed and repaired by the chain's own
-// loop, and the parsed object under `output`, where every structured answer in
+// loop, and the parsed value under `output`, where every structured answer in
 // this product lands.
 func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	attributes, err := extractorAttributes(ir.Parameters)
+	source, err := extractorSource(ir.Parameters)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	parameters := extractorReads(ir.Parameters, source)
+	varies := extractorShapeVaries(parameters, source)
+	var schema map[string]any
+	var ask string
+	if !varies {
+		if schema, ask, err = extractorShape(parameters, source); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 	}
 	model, err := executor.resolveChainModel(ctx, ir, input, request)
 	if err != nil {
 		return nil, err
-	}
-	schema := extractorSchema(attributes)
-	ask := "Extract the requested attributes from the text below."
-	if slices.ContainsFunc(attributes, func(attribute extractorAttribute) bool { return attribute.optional }) {
-		ask += " Write null for an attribute that may be null when the text does not give it; never make one up."
 	}
 
 	items := input["main"]
@@ -409,9 +550,14 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 	for index, item := range items {
 		calls.BeginItem(index)
 		scope := expressionContext(item, input, request, index)
-		resolved, err := expression.Resolve(ir.Parameters, scope)
+		resolved, err := expression.Resolve(parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if varies {
+			if schema, ask, err = extractorShape(resolved, source); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 		}
 		answering, err := model.forItem(scope)
 		if err != nil {
