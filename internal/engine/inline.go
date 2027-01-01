@@ -538,10 +538,12 @@ func (run *inlineRun) refuse(ctx context.Context, cause error) {
 func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome, finished repository.FinishedRun, place *runPlace) {
 	var status execution.Status
 	finished.Settled = &status
+	finished.Record.StaticData = run.service.leftStaticData(outcome.record, result.StaticData)
 	var taken func()
-	if !outcome.reports {
+	if !outcome.reports && finished.Record.StaticData == nil {
 		// Nothing of the workflow runs any more, so the next run need not wait
-		// for the write, only for this one to have room in the backlog.
+		// for the write, only for this one to have room in the backlog. Unless
+		// that run is to find what this one leaves.
 		taken = place.free
 	}
 	if !run.service.inline.recorder.addThen(ctx, finished, true, taken, run.letGo) || status == "" {
@@ -555,8 +557,6 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 		run.parked = true
 		outcome.record.Status, outcome.reports = status, false
 	}
-	// Before the caller hears of it, whose next request may count on it.
-	run.service.saveStaticData(context.WithoutCancel(ctx), outcome.record, result.StaticData)
 	close(run.done)
 	run.follow(ctx, version, result, runErr, outcome)
 }
