@@ -154,6 +154,7 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 		}
 		// What another run wrote since the look above counts.
 		run.aimAt("")
+		run.origin = target.items
 		written, err := run.onSheet(operation, own, parameters, target)
 		if err != nil {
 			return nil, err
@@ -255,6 +256,9 @@ type sheetsRun struct {
 	ir       workflow.IRNode
 	input    workflow.NodeInput
 	docID    string
+	// origin is the place in the input of each item in hand, where only some of
+	// them go to the sheet that is written. nil is all, in their order.
+	origin []int
 	// auth is how the calls are signed: the node's OAuth credential, the
 	// trigger's own, or a service account with the scope the node needs.
 	auth googleAuth
@@ -274,6 +278,14 @@ type sheetsTab struct {
 
 func (run *sheetsRun) errorf(format string, args ...any) error {
 	return fmt.Errorf("node %q: %w", run.ir.Name, fmt.Errorf(format, args...))
+}
+
+// itemNumber is the place in the input of an item in hand, for an error about it.
+func (run *sheetsRun) itemNumber(index int) int {
+	if index < len(run.origin) {
+		return run.origin[index]
+	}
+	return index
 }
 
 // --- Locators ------------------------------------------------------------------

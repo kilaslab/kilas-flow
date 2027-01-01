@@ -107,7 +107,7 @@ func (run *sheetsRun) itemValues(index int, item workflow.Item, mapping property
 		return itemData{values: values, auto: true}, nil
 	}
 	if len(mapping.Values) == 0 {
-		return itemData{}, run.errorf("item %d maps no columns, so it has nothing to write: map at least one", index)
+		return itemData{}, run.errorf("item %d maps no columns, so it has nothing to write: map at least one", run.itemNumber(index))
 	}
 	values := make(map[string]any, len(mapping.Values))
 	for column, value := range mapping.Values {
@@ -442,7 +442,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			hasMatch = false
 		}
 		if !entry.auto && (!hasMatch || sheetsCellText(matchValue) == "") {
-			return nil, run.errorf("item %d: the value of the matching column %q is empty, so no row can be found", index, match)
+			return nil, run.errorf("item %d: the value of the matching column %q is empty, so no row can be found", run.itemNumber(index), match)
 		}
 		rowNumber := 0
 		switch {
@@ -450,7 +450,7 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		case byRowNumber:
 			number, ok := wholeNumber(matchValue)
 			if !ok || number < 1 {
-				return nil, run.errorf("item %d: row_number %v is not a row of the sheet", index, matchValue)
+				return nil, run.errorf("item %d: row_number %v is not a row of the sheet", run.itemNumber(index), matchValue)
 			}
 			if run.isToolCall() && number < context.firstDataRow {
 				return nil, run.errorf("item %d: row %d is not a data row. The rows before row %d hold the sheet's column names, "+
