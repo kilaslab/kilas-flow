@@ -91,3 +91,32 @@ describe('a node with a red logo says it is in error without relying on red', ()
 		expect(ring?.[2]).toMatch(/outline:\s*2px solid/);
 	});
 });
+
+// What a hub says used to be printed over the names of its slots.
+describe('a node with slots under it', () => {
+	const hub: Definition = {
+		...gmail,
+		type: 'kilasflow.openAi',
+		displayName: 'OpenAI',
+		subtitle: '{{ $parameter.resource }}: {{ $parameter.operation }}',
+		inputs: [{ name: 'main', kind: 'main' }, { name: 'tools', kind: 'ai_tool', displayName: 'Tools' }]
+	};
+	const { nodes } = documentFromCanvas(
+		{ ...document, nodes: [{ ...document.nodes[0], name: 'Write', type: hub.type, parameters: { resource: 'text', operation: 'message' } }] },
+		[hub]
+	);
+
+	it('carries its second line and the run caption in the tile, on both canvases', () => {
+		for (const replay of [false, true]) {
+			const html = render(CanvasNodeHarness, { props: { nodes, runs: { mail: { status: 'succeeded', items: 2, runs: 2 } }, replay } }).body.replace(/<!--.*?-->/g, '');
+			const tileEnd = html.indexOf('</div>', html.indexOf('kf-node-tile'));
+			const inside = (part: string) => {
+				expect(html.split(part), `${part}, replay ${replay}`).toHaveLength(2);
+				return html.indexOf(part) < tileEnd;
+			};
+			expect(inside('data-node-subtitle')).toBe(true);
+			expect(inside('data-run-caption="mail"')).toBe(true);
+			expect(html).toContain('text: message');
+		}
+	});
+});

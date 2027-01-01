@@ -68,6 +68,29 @@ test('slot labels, step names and the workflow name are whole; the next step cle
 	expect((await page.getByTestId('workflow-title').boundingBox())!.width).toBeGreaterThanOrEqual(90);
 });
 
+test("a node's second line is clear of the names of its slots, and no name is cut", async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Two hubs',
+		nodes: [
+			node('openai', 'OpenAI', 'openAi', 0, 0, { resource: 'text', operation: 'message' }),
+			node('store', 'Simple Vector Store', 'vectorStoreInMemory', 400, 0, { mode: 'insert' })
+		],
+		connections: [],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	for (const id of ['openai', 'store']) {
+		const labels = tile(page, id).locator('[data-attachment-label]');
+		await expect(labels.first()).toBeVisible();
+		const line = (await tile(page, id).locator('[data-node-subtitle]').boundingBox())!;
+		for (const label of await labels.all()) {
+			expect((await label.boundingBox())!.y, `${id}: ${await label.textContent()}`).toBeGreaterThanOrEqual(line.y + line.height);
+			expect(await label.evaluate((one) => one.scrollWidth <= one.clientWidth && one.scrollHeight <= one.clientHeight + 1), `${id}: ${await label.textContent()}`).toBe(true);
+		}
+	}
+});
+
 test('a sticky note is typed on the note, as one undoable edit', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
