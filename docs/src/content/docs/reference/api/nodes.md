@@ -417,6 +417,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
         ]
       }
     ],
+    "portsFromParameters": false,
     "sharedSettings": [
       {
         "assignments": [
@@ -743,7 +744,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
 ]
 ```
 
-Can be missing: `codex`, `credentialTypeParameter`, `credentials`, `description`, `documentationUrl`, `eventCatalogue`, `hostEvents`, `icon`, `iconColor`, `loopEntry`, `subtitle`, `unavailable`, `webhook`.
+Can be missing: `codex`, `credentialTypeParameter`, `credentials`, `description`, `documentationUrl`, `eventCatalogue`, `hostEvents`, `icon`, `iconColor`, `loopEntry`, `portsFromParameters`, `subtitle`, `unavailable`, `webhook`.
 
 | Field | Description |
 | --- | --- |

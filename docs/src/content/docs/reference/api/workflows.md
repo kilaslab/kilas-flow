@@ -266,7 +266,7 @@ Can be missing: `warnings`.
 | --- | --- |
 | `diagnostics` | What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label. |
 | `valid` | True when the document compiles and would run. |
-| `warnings` | What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
+| `warnings` | What may still fail, or not do what was meant: a credential that is gone or not connected, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
 
 **Embed sessions** need `workflow:read`.
 
