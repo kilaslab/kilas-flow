@@ -82,7 +82,7 @@ func TestAStoppingServerLeavesItsRunsToTheNextOne(t *testing.T) {
 						}
 						id = record.ID
 						if test.waited {
-							defer first.Awaited(site.tenant, id)()
+							defer first.Awaited(site.tenant, "wf_reads", id)()
 						}
 					} else if err := first.EnableInline(engine.InlineOptions{Concurrency: 4}); err != nil {
 						t.Fatal(err)

@@ -2432,6 +2432,9 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if err = heldErr; err == nil && !held {
 			err = fmt.Errorf("sub-workflow run %s went to another worker while the database was away", model.ID)
 		}
+		if err == nil {
+			document, err = store.begunWith(ctx, tenant, &model, document)
+		}
 	}
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err
@@ -2442,6 +2445,21 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 	record := executionFromModel(model)
 	record.Test = call.Test
 	return record, document, nil
+}
+
+// begunWith is the document a called run was stored with, where it is not the one at hand:
+// the workflow may have been published anew since.
+func (store *GORMExecutionStore) begunWith(ctx context.Context, tenant TenantScope, model *executionModel, document workflow.Document) (workflow.Document, error) {
+	var begun executionModel
+	if err := store.db.WithContext(ctx).Select("workflow_version_id", "trigger_node_id").
+		Where("tenant_id = ? AND id = ?", tenant.ID, model.ID).Take(&begun).Error; err != nil {
+		return document, mapNotFound(err, "execution")
+	}
+	if begun.WorkflowVersionID == model.WorkflowVersionID {
+		return document, nil
+	}
+	model.WorkflowVersionID, model.TriggerNodeID = begun.WorkflowVersionID, begun.TriggerNodeID
+	return store.RanDocument(ctx, tenant, executionFromModel(*model))
 }
 
 // ActiveDocument reads the document a sub-workflow call to the workflow would
