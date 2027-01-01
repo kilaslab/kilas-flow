@@ -1,10 +1,10 @@
 ---
 id: BUG-vd2gby
 title: Runs that remove the same duplicates at once end with a deadlock on PostgreSQL
-status: todo
+status: done
 priority: medium
 created: "2027-01-01T20:41:27Z"
-updated: "2027-01-01T20:41:27Z"
+updated: "2027-01-01T20:41:53Z"
 ---
 
 # Description
@@ -27,3 +27,24 @@ one writer and stays as it is.
 
 # Related Files
 - internal/repository/dedupe.go
+
+## Work Evidence
+
+Recorded from commits by `pine close --evidence --commit` on 2027-01-01.
+
+- Commits (1):
+  - `3c5abfc7` — fix(repository): runs that remove the same duplicates at once do not wait for each other
+- Files changed:
+
+```
+3c5abfc7f fix(repository): runs that remove the same duplicates at once do not wait for each other
+
+ .pine/tickets/BUG-vd2gby.md            | 29 +++++++++++++++++++++
+ CHANGELOG.md                           |  2 ++
+ internal/engine/dedupe.go              | 17 +++++++++++--
+ internal/engine/dedupe_service_test.go |  7 +++++-
+ internal/repository/dedupe.go          | 46 +++++++++++++++++++++++++++++++---
+ internal/repository/dedupe_test.go     | 45 +++++++++++++++++++++++++++++++++
+ internal/repository/execution_data.go  | 16 ++++++++++++
+ 7 files changed, 155 insertions(+), 7 deletions(-)
+```
