@@ -1,10 +1,10 @@
 ---
 id: BUG-wz6v3p
 title: An Hmac without a secret succeeds with an empty key
-status: todo
+status: done
 priority: medium
 created: "2027-01-01T20:24:05Z"
-updated: "2027-01-01T20:24:05Z"
+updated: "2027-01-01T20:34:32Z"
 ---
 
 # Description
@@ -18,3 +18,20 @@ A Crypto step with the action Hmac and an empty secret, or an expression that ca
 
 # Related Files
 - nodes/crypto.go
+
+## Work Evidence
+
+Recorded from commits by `pine close --evidence --commit` on 2027-01-01.
+
+- Commits (1):
+  - `366ed2be` — fix(nodes): an Hmac needs a secret
+- Files changed:
+
+```
+366ed2be8 fix(nodes): an Hmac needs a secret
+
+ .pine/tickets/BUG-wz6v3p.md | 20 ++++++++++++++++++++
+ nodes/crypto.go             | 22 +++++++++++++++++++++-
+ nodes/crypto_test.go        | 39 +++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 80 insertions(+), 1 deletion(-)
+```
