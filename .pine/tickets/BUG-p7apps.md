@@ -24,3 +24,4 @@ The app nodes of the 500 most viewed n8n templates, run with exactly the setting
 - [x] Redis: a TTL that is no time is refused instead of storing a key for ever: `TestRedisRefusesATTLThatIsNoTime`
 - [x] Send Email: only the body of the chosen format goes out, and an import takes the format of its version: `TestSendEmailSendsTheFormatItShows`, `TestSendEmailImportsTheFormatOfItsVersion`
 - [x] LinkedIn: asks for version 202611, served until November 2027; 202604 would end in April
+- [x] YouTube: an update of a video or playlist keeps the description and tags it does not set: `TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor`, `TestYouTubePlaylistWritesSendTheSnippetAndStatusTheyHave`

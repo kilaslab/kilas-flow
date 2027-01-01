@@ -366,10 +366,13 @@ func TestYouTubeVideoSearchRefusesRelatedToVideoWithForDeveloper(t *testing.T) {
 	}
 }
 
-// videoWithStatus answers videos.list for one video with the given status.
+// videoWithStatus answers videos.list for one video with the given status and
+// a snippet of its own.
 func videoWithStatus(status map[string]any) func(youTubeRequest) youTubeAnswer {
 	return func(youTubeRequest) youTubeAnswer {
-		return answerJSON(http.StatusOK, map[string]any{"items": []any{map[string]any{"id": "v1", "status": status}}})
+		return answerJSON(http.StatusOK, map[string]any{"items": []any{map[string]any{"id": "v1", "status": status, "snippet": map[string]any{
+			"title": "Old title", "categoryId": "10", "channelId": "UC1", "description": "Old words", "tags": []any{"old"}, "defaultAudioLanguage": "id",
+		}}}})
 	}
 }
 
@@ -398,13 +401,13 @@ func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 	}
 	// The status part is completed with what the update does not set, read
 	// from the video first.
-	wantQuery(t, fake.recorded()[0], map[string]string{"part": "status", "id": "v1", "onBehalfOfContentOwner": "owner7"})
+	wantQuery(t, fake.recorded()[0], map[string]string{"part": "snippet,status", "id": "v1", "onBehalfOfContentOwner": "owner7"})
 	request := fake.recorded()[1]
 	wantQuery(t, request, map[string]string{"part": "snippet,status,recordingDetails", "onBehalfOfContentOwner": "owner7"})
 	wantBody(t, request, `{
 		"id": "v1",
 		"snippet": {"title": "New title", "categoryId": "22", "description": "Line one\n{{not an expression}}",
-			"tags": ["launch", "kilas", "flow"], "defaultLanguage": "id"},
+			"tags": ["launch", "kilas", "flow"], "defaultLanguage": "id", "defaultAudioLanguage": "id"},
 		"status": {"privacyStatus": "unlisted", "license": "creativeCommon", "embeddable": false, "publishAt": "2026-12-20T02:00:00Z",
 			"publicStatsViewable": false, "selfDeclaredMadeForKids": false},
 		"recordingDetails": {"recordingDate": "2026-11-30T17:00:00Z"}
@@ -414,12 +417,21 @@ func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 	}
 
 	// Title and category alone touch the snippet only: an empty status part
-	// would reset the video's privacy.
+	// would reset the video's privacy. YouTube clears a description and tags
+	// that the snippet leaves out.
 	if _, err := fake.run(t, map[string]any{"resource": "video", "operation": "update", "videoId": "v1", "title": "T", "categoryId": "22"}); err != nil {
 		t.Fatal(err)
 	}
-	wantQuery(t, fake.recorded()[2], map[string]string{"part": "snippet"})
-	wantBody(t, fake.recorded()[2], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22"}}`)
+	wantQuery(t, fake.recorded()[2], map[string]string{"part": "snippet", "id": "v1"})
+	wantQuery(t, fake.recorded()[3], map[string]string{"part": "snippet"})
+	wantBody(t, fake.recorded()[3], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22", "description": "Old words", "tags": ["old"], "defaultAudioLanguage": "id"}}`)
+
+	// A field that is set and empty is cleared.
+	if _, err := fake.run(t, map[string]any{"resource": "video", "operation": "update", "videoId": "v1", "title": "T", "categoryId": "22",
+		"updateFields": map[string]any{"description": ""}}); err != nil {
+		t.Fatal(err)
+	}
+	wantBody(t, fake.recorded()[5], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22", "tags": ["old"], "defaultAudioLanguage": "id"}}`)
 
 	for name, parameters := range map[string]map[string]any{
 		"no category": {"resource": "video", "operation": "update", "videoId": "v1", "title": "T"},
@@ -431,8 +443,8 @@ func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if calls := len(fake.recorded()); calls != 3 {
-		t.Errorf("%d requests, want none for the refused updates", calls-3)
+	if calls := len(fake.recorded()); calls != 6 {
+		t.Errorf("%d requests, want none for the refused updates", calls-6)
 	}
 }
 
@@ -459,9 +471,9 @@ func TestYouTubeVideoUpdateKeepsThePrivacyItDoesNotSet(t *testing.T) {
 	if len(calls) != 2 || calls[0].Method != http.MethodGet || calls[1].Method != http.MethodPut {
 		t.Fatalf("requests = %d, want the video read and then the update", len(calls))
 	}
-	wantQuery(t, calls[0], map[string]string{"part": "status", "id": "v1"})
+	wantQuery(t, calls[0], map[string]string{"part": "snippet,status", "id": "v1"})
 	wantQuery(t, calls[1], map[string]string{"part": "snippet,status"})
-	wantBody(t, calls[1], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22"},
+	wantBody(t, calls[1], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22", "description": "Old words", "tags": ["old"], "defaultAudioLanguage": "id"},
 		"status": {"privacyStatus": "private", "embeddable": false, "license": "creativeCommon", "publicStatsViewable": true,
 			"publishAt": "2027-01-05T02:00:00Z", "selfDeclaredMadeForKids": true, "containsSyntheticMedia": false}}`)
 
@@ -473,7 +485,7 @@ func TestYouTubeVideoUpdateKeepsThePrivacyItDoesNotSet(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	wantBody(t, fake.recorded()[3], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22"},
+	wantBody(t, fake.recorded()[3], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22", "description": "Old words", "tags": ["old"], "defaultAudioLanguage": "id"},
 		"status": {"privacyStatus": "public", "embeddable": true, "license": "creativeCommon", "publicStatsViewable": true,
 			"selfDeclaredMadeForKids": true, "containsSyntheticMedia": false}}`)
 
@@ -1018,6 +1030,11 @@ func TestYouTubePlaylistWritesSendTheSnippetAndStatusTheyHave(t *testing.T) {
 	}
 	fake.on("POST /youtube/v3/playlists", echo)
 	fake.on("PUT /youtube/v3/playlists", echo)
+	fake.on("GET /youtube/v3/playlists", func(youTubeRequest) youTubeAnswer {
+		return answerJSON(http.StatusOK, map[string]any{"items": []any{map[string]any{"id": "PL1", "snippet": map[string]any{
+			"title": "Launch week", "description": "Everything we shipped", "defaultLanguage": "en",
+		}}}})
+	})
 
 	items, err := fake.run(t, map[string]any{
 		"resource": "playlist", "operation": "create", "title": "Launch week",
@@ -1038,8 +1055,14 @@ func TestYouTubePlaylistWritesSendTheSnippetAndStatusTheyHave(t *testing.T) {
 	if _, err := fake.run(t, map[string]any{"resource": "playlist", "operation": "update", "playlistId": "PL1", "title": "Renamed", "updateFields": map[string]any{"description": "Now"}}); err != nil {
 		t.Fatal(err)
 	}
-	wantQuery(t, fake.recorded()[1], map[string]string{"part": "snippet"})
-	wantBody(t, fake.recorded()[1], `{"id": "PL1", "snippet": {"title": "Renamed", "description": "Now"}}`)
+	wantQuery(t, fake.recorded()[2], map[string]string{"part": "snippet"})
+	wantBody(t, fake.recorded()[2], `{"id": "PL1", "snippet": {"title": "Renamed", "description": "Now", "defaultLanguage": "en"}}`)
+
+	// YouTube clears a description that an update leaves out.
+	if _, err := fake.run(t, map[string]any{"resource": "playlist", "operation": "update", "playlistId": "PL1", "title": "Renamed"}); err != nil {
+		t.Fatal(err)
+	}
+	wantBody(t, fake.recorded()[4], `{"id": "PL1", "snippet": {"title": "Renamed", "description": "Everything we shipped", "defaultLanguage": "en"}}`)
 
 	if _, err := fake.run(t, map[string]any{"resource": "playlist", "operation": "create"}); err == nil || !strings.Contains(err.Error(), "title") {
 		t.Errorf("no title: %v", err)

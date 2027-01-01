@@ -595,8 +595,8 @@ Not in the report: **After task** on an update moves the task. In n8n it has no 
 ### YouTube
 
 - An update of a video needs its category. Without one the node is `blocking`.
-- Not in the report: an update sends only what you set, and the other settings of the
-  video stay. n8n's update can reset them.
+- Not in the report: an update of a video or a playlist changes only what you set. n8n's
+  update can clear the description and the tags and reset other settings.
 - Not in the report: an HTTP Request that reads captions or comments with this credential
   needs `youtube.force-ssl` added to the scope.
 
