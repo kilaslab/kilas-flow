@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -180,5 +181,40 @@ func TestTheStepsThatKeepTheirEmptyItemAreRegistered(t *testing.T) {
 	}
 	if len(marked) != 5 {
 		t.Errorf("%v keep their empty item, want the 5 steps that changed", marked)
+	}
+}
+
+// An empty list is an answer, and the model has to hear it as one.
+func TestAnAgentsHTTPRequestHearsAnEmptyList(t *testing.T) {
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(service.Close)
+	heard := ""
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var asked struct {
+			Messages []struct{ Role, Content string } `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		w.Header().Set("Content-Type", "application/json")
+		if last := asked.Messages[len(asked.Messages)-1]; last.Role == "tool" {
+			heard = last.Content
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"none"},"finish_reason":"stop"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function","function":{"name":"orders","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`))
+	}))
+	t.Cleanup(provider.Close)
+	input := agentModelInput(provider.URL)
+	input["tools"] = []workflow.Item{{JSON: map[string]any{"$ai": map[string]any{
+		"kind": "tool", "name": "orders", "description": "Orders", "nodeName": "Orders",
+		"parameters": map[string]any{"method": "GET", "url": service.URL}, "credentials": map[string]any{},
+	}}}}
+	if _, err := runAgentNode(t, map[string]any{"prompt": "Any orders?", "maxIterations": 3}, input, bearerResolver(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if heard != "[]" {
+		t.Errorf("the model heard %q, want []", heard)
 	}
 }

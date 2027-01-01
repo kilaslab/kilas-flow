@@ -114,7 +114,7 @@ full.
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. On a slow disk that can be minutes, and the server answers nothing
 meanwhile. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 71 but this build of kilasflow knows
+`database is at schema version 72 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -317,6 +317,12 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Steps**
 
+- [ ] **A new step that finds nothing ends its branch**: HTTP Request with an empty list as its answer,
+  a search in Gmail or Google Drive, and the *Select* of PostgreSQL and MySQL. They put out one item.
+  Steps in saved workflows still do, until you switch *Empty item when nothing is found* off in their
+  **Settings**. A workflow that your backend creates or replaces over the API, or that you import
+  again, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
+  run.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
@@ -550,6 +556,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
+| `000072_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 
