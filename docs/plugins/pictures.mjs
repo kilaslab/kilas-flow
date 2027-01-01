@@ -48,7 +48,7 @@ const both = defineHastPlugin({
 			const one = (theme, url) => ({
 				type: 'element',
 				tagName: 'img',
-				properties: { src: url, alt: shows, className: ['shot', `on-${theme}`], style: `--natural:${width(name, theme) / 2}px` },
+				properties: { src: url, alt: shows, className: `shot on-${theme}`, style: `--natural:${width(name, theme) / 2}px` },
 				children: [],
 			});
 			ctx.replaceNode(node, [one('light', src), one('dark', darkOf(src)), ...key]);

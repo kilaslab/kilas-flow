@@ -1,4 +1,4 @@
-import { APP, canvas, expect, expr, field, fields, fit, flow, node, panel, shoot, snug, test, tile, wire } from './kit';
+import { APP, expect, expr, field, fields, fit, flow, node, panel, shoot, snug, test, tile, wire } from './kit';
 
 // start/install and start/first-workflow, in the order of their steps.
 
@@ -69,8 +69,10 @@ test('webhook settings', async ({ app, page }) => {
 	await page.setViewportSize({ width: 1040, height: 700 });
 	await app.open(flow('Order triage', [webhook]));
 	await tile(page, 'webhook').click();
+	const settings = await snug(panel(page), { until: field(page, 'responseMode') });
+	const left = (await tile(page, 'webhook').boundingBox())!.x - 70;
 	await shoot(page, 'webhook-settings', {
-		of: [canvas(page), panel(page)],
+		of: { ...settings, x: left, width: settings.x + settings.width - left },
 		pad: 0,
 		marks: [field(page, 'path'), field(page, 'httpMethod'), field(page, 'responseMode')]
 	});

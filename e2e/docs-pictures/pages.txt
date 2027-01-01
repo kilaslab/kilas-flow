@@ -19,3 +19,4 @@ guides/embed-in-your-saas/
 guides/files/
 templates/
 reference/nodes/google-sheets/
+guides/agent-tools/

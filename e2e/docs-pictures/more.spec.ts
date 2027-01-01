@@ -15,7 +15,7 @@ test('a template on the canvas', async ({ app, page }) => {
 	await page.setViewportSize({ width: 1040, height: 800 });
 	await app.open(document);
 	await fit(page, 1);
-	await shoot(page, 'template-canvas', { of: ids(document).map((id) => tile(page, id)), pad: 24 });
+	await shoot(page, 'template-canvas', { of: ids(document).map((id) => tile(page, id)), pad: 40 });
 });
 
 test('vector store', async ({ app, page }) => {

@@ -1,1 +1,1 @@
-service account|vector store|tool trigger
+service account|vector store|tool trigger|template on the canvas|webhook settings

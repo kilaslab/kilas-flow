@@ -31,7 +31,7 @@ for (const [kind, width, height, scale, themes] of [['laptop', 1366, 860, 1, ['l
 			const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 			const shots = await page.$$eval('img.shot', (all) => all.map((i) => [getComputedStyle(i).display, Math.round(i.getBoundingClientRect().width), i.naturalWidth, i.alt.length]));
 			console.log(kind, theme, path, 'first', first, 'all', bytes, 'overflow', wide, 'wrong theme loaded', got.filter((n) => n.includes(theme === 'light' ? '-dark' : '-light')).length, JSON.stringify(shots));
-			await page.screenshot({ path: `/tmp/pages/${path.replace(/\W+/g, '-')}-${kind}-${theme}.jpg`, type: 'jpeg', quality: 70, fullPage: true });
+			await page.screenshot({ path: `/tmp/pages/${path.replace(/\W+/g, '-')}-${kind}-${theme}.jpg`, type: 'jpeg', quality: 70, fullPage: true, clip: { x: 0, y: 0, width, height: Math.min(7800, await page.evaluate(() => document.body.scrollHeight)) } });
 			await page.close();
 		}
 		await context.close();
