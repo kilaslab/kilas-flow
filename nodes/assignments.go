@@ -52,7 +52,7 @@ func readAssignments(value any) ([]assignmentRow, error) {
 	rows := make([]assignmentRow, 0, len(names))
 	for _, name := range names {
 		if strings.TrimSpace(name) == "" {
-			return nil, fmt.Errorf("assignment keys must not be empty")
+			return nil, fmt.Errorf("a field to set has no name: name it, or remove its row")
 		}
 		// No declared type: the value is written as it is, which is what the
 		// old executor did.
