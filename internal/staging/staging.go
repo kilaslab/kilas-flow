@@ -50,6 +50,7 @@ type Service struct {
 	credentials Credentials
 	tables      DataTables
 	address     endpointaddr.Address
+	guard       Guard
 }
 
 // New composes the service. tables may be nil on a server without data tables.
@@ -203,6 +204,24 @@ func (choices Choices) over(before workflow.StagingScope) workflow.StagingScope 
 	return scope
 }
 
+// Guard holds a caller with less than the whole workspace's authority to its own.
+// It is asked about exactly what is staged or published, after every other check,
+// so nothing can change in between.
+type Guard interface {
+	// Stage may refuse a document with the choices of scope. before is what was
+	// chosen earlier, by whoever it was.
+	Stage(ctx context.Context, document workflow.Document, before, scope workflow.StagingScope) error
+	// Publish may refuse a document that a promote or a rollback makes live.
+	Publish(ctx context.Context, document workflow.Document) error
+}
+
+// Guarded is the service for a caller that a guard holds.
+func (service *Service) Guarded(guard Guard) *Service {
+	held := *service
+	held.guard = guard
+	return &held
+}
+
 // MissingError is a revision that uses something nobody has chosen a counterpart
 // for. Nothing was staged.
 type MissingError struct{ Needs []Need }
@@ -290,6 +309,11 @@ func (service *Service) Stage(ctx context.Context, tenant repository.TenantScope
 	if err != nil {
 		return nil, err
 	}
+	if service.guard != nil {
+		if err := service.guard.Stage(ctx, version.Document, scopeOf(state), scope); err != nil {
+			return nil, err
+		}
+	}
 	notices = append(notices, unused(needs, choices)...)
 	// The revision is named, so what was checked is what is staged.
 	if _, err := service.store.StageRevision(ctx, tenant, repository.StageRequest{
@@ -360,6 +384,15 @@ func (service *Service) publish(ctx context.Context, tenant repository.TenantSco
 	}
 	if stored.Active && stored.ActiveVersion != nil && stored.ActiveVersion.ID == versionID {
 		return stored, nil, nil
+	}
+	if service.guard != nil {
+		version, err := service.store.GetVersionByID(ctx, tenant, workflowID, versionID)
+		if err != nil {
+			return workflow.StoredWorkflow{}, nil, err
+		}
+		if err := service.guard.Publish(ctx, version.Document); err != nil {
+			return workflow.StoredWorkflow{}, nil, err
+		}
 	}
 	return service.activation.Publish(ctx, tenant, workflowID, versionID, reason)
 }

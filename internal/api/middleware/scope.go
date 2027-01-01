@@ -333,16 +333,23 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// Staging is what publishing is, at an address of its own, and what
 			// it may reach is chosen from every credential and data table of
 			// the workspace. Promoting and going back change what production
-			// runs. All of it stays with whoever may publish: no embed session,
-			// whose holder is the host's customer, and no scoped key. A key
-			// that reads the whole workspace may look at it.
-			if r.Method == http.MethodGet && subject.Kind() == kindKey && bound == "" {
-				return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+			// runs. An embed session, whose holder is the host's customer, has
+			// none of it, and neither has a key bound to one workflow, which
+			// is not shown the workspace's credentials. Another key reads it
+			// with what reads a workflow, and changes it with what switches one
+			// on; the handler holds it to the workflows it made, and keeps
+			// production's own credentials and data from it.
+			if subject.Kind() != kindKey {
+				return http.StatusForbidden, subject.Denial("cannot use staging")
 			}
-			if subject.Kind() == kindKey {
+			if bound != "" {
 				return http.StatusForbidden, subject.Denial("cannot use staging: a person does it in the editor, or a key for the whole workspace")
 			}
-			return http.StatusForbidden, subject.Denial("cannot use staging")
+			if r.Method == http.MethodGet {
+				return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+			}
+			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot use staging: a person does it in the editor, a key for the whole workspace, "+
+				"or a key with workflow:activate for the workflows it made itself")
 		case strings.HasSuffix(action, "publish"):
 			// Publishing a revision is activation by another name: it pins the
 			// revision production traffic runs. A scoped key is refused it the

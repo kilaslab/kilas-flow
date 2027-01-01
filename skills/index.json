@@ -661,14 +661,11 @@
         "kilasflow workflow rollback",
         "kilasflow workflow run-draft",
         "kilasflow workflow set-metadata",
-<<<<<<< refs/tmp/p788
         "kilasflow workflow staging get",
         "kilasflow workflow staging promote",
         "kilasflow workflow staging set",
         "kilasflow workflow staging stop",
-=======
         "kilasflow workflow tidy",
->>>>>>> feat/agents-edit-like-the-editor
         "kilasflow workflow update",
         "kilasflow workflow validate",
         "kilasflow workflow versions"
