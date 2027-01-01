@@ -323,6 +323,18 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   **Settings**. A workflow that your backend creates or replaces over the API, or that you import
   again, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
   run.
+- [ ] **Five more steps give n8n's results.** Steps in saved workflows go on as before, until you switch
+  *Results as before 0.2.0* off in their **Settings**. Workflows that you create or replace over the API, or
+  import again, have new steps.
+
+  | Step | Before | Now |
+  | --- | --- | --- |
+  | Sort, by a text | Capital letters first: `Zoe`, `adam` | Ignores case: `adam`, `Zoe` |
+  | Merge, where both items have an object of the same name | Input 2's object replaces the other | Their fields are merged, and input 2 wins where both have one |
+  | Split Out, of an object | One item, the object | One item for each of its values |
+  | HTML, *Extract*, where a selector matches several elements and *Return array* is off | The text of all of them | The text of the first |
+  | Edit Fields, *Selected input fields* or *All input fields except*, with `address.city` | No field has that name | The field inside `address` |
+- [ ] **Rename Keys works out an expression in *New key name*.** It was refused.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that

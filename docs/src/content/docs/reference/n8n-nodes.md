@@ -153,6 +153,15 @@ trigger.
 - A join on two fields with different names uses the first name for both inputs. Rename
   one of the fields before the Merge.
 
+Not in the report: objects that both items have are merged, as in n8n, and a list of the
+later item replaces the other. When a Merge also keeps the items without a match, those of
+input 1 stay in their place between the matched ones.
+
+### Split Out
+
+Not in the report: an object is split into its values in the order of their names. n8n has
+them in the order they were written.
+
 ### Switch
 
 Expression mode is `blocking`. Rebuild the node with rules.

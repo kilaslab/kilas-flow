@@ -357,7 +357,7 @@ func setNode() node.Definition {
 				},
 			},
 		},
-		SharedSettings: sharedSettings(),
+		SharedSettings: settingsSince020("A field inside another one, such as address.city, is neither kept nor left out by its name."),
 		ExecutorID:     "core.set",
 		Validate:       validateSetConfiguration,
 	}
@@ -462,7 +462,7 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings:    sharedSettings(),
+		SharedSettings:    settingsSince020("Where two items have an object of the same name, the later one replaces it."),
 		ExecutorID:        "core.merge",
 		Validate:          validateMergeConfiguration,
 		ValidateNew:       takesNames("Fields to match", "fieldsToMatch", "mode", MergeByFields),
