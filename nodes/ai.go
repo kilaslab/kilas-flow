@@ -4424,14 +4424,15 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	callCtx := ctx
-	if timeout := mcpTimeout(resolved, executor.policy); timeout > 0 {
+	timeout := mcpTimeout(resolved, executor.policy)
+	if timeout > 0 {
 		var cancel context.CancelFunc
 		callCtx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
 	listed, err := executor.listTools(callCtx, ir, request, endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.timedOut(ctx, callCtx, timeout, err))
 	}
 	wanted, err := mcpToolNameSet(ir.Parameters, resolved, "tools")
 	if err != nil {
@@ -4573,6 +4574,19 @@ func mcpTimeout(parameters map[string]any, policy safehttp.Policy) time.Duration
 	return timeout
 }
 
+// timedOut names the limit and who set it, when the node's own time ended the
+// call and not the run's.
+func (executor *MCPClientToolExecutor) timedOut(ctx, callCtx context.Context, timeout time.Duration, err error) error {
+	if err == nil || ctx.Err() != nil || !errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	remedy := "raise Request timeout on the MCP Client Tool"
+	if timeout == executor.policy.Timeout {
+		remedy = "it is this deployment's outbound timeout, which a node cannot raise"
+	}
+	return fmt.Errorf("the MCP server did not answer within %s (%s): %w", timeout, remedy, err)
+}
+
 // mcpListedTool is one entry of an MCP tools/list result.
 type mcpListedTool struct {
 	name        string
@@ -4666,8 +4680,13 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 	}
 	var decoded struct {
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			URI      string `json:"uri"`
+			Resource struct {
+				URI  string `json:"uri"`
+				Text string `json:"text"`
+			} `json:"resource"`
 		} `json:"content"`
 		IsError bool `json:"isError"`
 	}
@@ -4676,8 +4695,17 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 	}
 	texts := make([]string, 0, len(decoded.Content))
 	for _, block := range decoded.Content {
-		if block.Type == "text" {
+		switch {
+		case block.Type == "text":
 			texts = append(texts, block.Text)
+		case block.Resource.Text != "":
+			// A file server answers "read it" as text, with the file here.
+			texts = append(texts, strings.TrimSpace(block.Resource.URI+"\n"+block.Resource.Text))
+		case block.Type == "resource_link":
+			texts = append(texts, "Link: "+block.URI)
+		default:
+			// Said, since the model would take the rest for the whole answer.
+			texts = append(texts, strings.TrimSpace("[A part of the answer that is no text is left out: "+block.Type+" "+block.Resource.URI)+"]")
 		}
 	}
 	joined := strings.Join(texts, "\n")
@@ -4821,9 +4849,13 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	}
 	defer response.Body.Close()
 	next := response.Header.Get("mcp-session-id")
-	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, mcpMaxResponseBytes(executor.policy))))
+	limit := mcpMaxResponseBytes(executor.policy)
+	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, limit+1)))
 	if err != nil {
 		return nil, "", fmt.Errorf("MCP %s: read response: %w", method, err)
+	}
+	if int64(len(body)) > limit {
+		return nil, "", fmt.Errorf("MCP %s: the answer is larger than the %d bytes this deployment reads; ask the tool for less", method, limit)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, "", &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet([]byte(request.Scrub(string(body))))}
@@ -5065,5 +5097,6 @@ func (tool *mcpTool) Invoke(ctx context.Context, arguments json.RawMessage) (str
 	if err := tool.server.policy.CheckURL(target); err != nil {
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
-	return tool.server.callTool(callCtx, tool.node, tool.request, tool.serverURL, tool.serverTool, args)
+	answer, err := tool.server.callTool(callCtx, tool.node, tool.request, tool.serverURL, tool.serverTool, args)
+	return answer, tool.server.timedOut(ctx, callCtx, tool.timeout, err)
 }
