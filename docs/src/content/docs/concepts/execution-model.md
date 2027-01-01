@@ -152,7 +152,8 @@ branch ends there. Turn on *Always output data* if the next step should run anyw
 
 Up to 0.1.0, HTTP Request, Gmail and Google Drive put out one empty item, and the *Select* of
 PostgreSQL and MySQL put out `{"rowsAffected": 0}`. Steps saved before 0.2.0 still do. Their
-**Settings** tab shows *Results as before 0.2.0*. Switch it off, and the branch ends there too.
+**Settings** tab shows *Results as before 0.2.0*. Switch it off, and the branch ends there too. Over the API, send
+`"resultsBefore020": false`: a step that leaves the key out keeps its old results.
 
 ### Running a finished run again
 
