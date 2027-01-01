@@ -53,6 +53,10 @@ func (key workflowKey) compare(other workflowKey) int {
 	return cmp.Or(cmp.Compare(key.tenantID, other.tenantID), cmp.Compare(key.workflowID, other.workflowID))
 }
 
+// WritesSideBySide reports whether two calls of RecordFinished get more done at
+// the same time than one after the other. SQLite takes one write at a time.
+func (store *GORMExecutionStore) WritesSideBySide() bool { return store.db.Name() == "postgres" }
+
 // RecordFinished stores runs that already ended, in one transaction: their
 // rows, their usage and their notifications, each as UpdateRuntime writes them
 // for a queued run. All of them are written or none.
