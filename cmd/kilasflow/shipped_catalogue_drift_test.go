@@ -40,6 +40,7 @@ var runCallsThatAddNoShippedNode = map[string]string{
 	"(registry).ApplyAvailability": "hides built-ins that are already registered from some tenants, through nodes.allow and nodes.deny",
 	"(registry).RegisterSettings":  "registers the tenant-settings \"nodes\" section; it adds no node definition",
 	"webhook.NewFormFollow":        "reads the registry to see which nodes serve a page of a form",
+	"readingTexts":                 "reads the definitions to know which settings of a trigger are switches and numbers; it registers nothing",
 }
 
 // registryCalls lists, sorted and without repeats, the calls in the function

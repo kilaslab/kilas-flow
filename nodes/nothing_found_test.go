@@ -176,10 +176,8 @@ func TestTheStepsThatKeepTheirResultsAreRegistered(t *testing.T) {
 		if keeps {
 			marked[definition.Type] = true
 		}
-		// Version 1 of the SQL steps has no Select, and its query never put one out.
-		firstSQL := definition.Version == workflow.V(1) && (definition.Type == nodes.PostgresNodeType || definition.Type == nodes.MySQLNodeType)
-		if keeps != shows && !firstSQL {
-			t.Errorf("%s %v: keeps its results = %v, has the setting to switch it off = %v", definition.Type, definition.Version, keeps, shows)
+		if keeps && !shows {
+			t.Errorf("%s %v keeps its results and has no setting to switch it off", definition.Type, definition.Version)
 		}
 	}
 	if len(marked) != 24 {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
@@ -213,7 +214,8 @@ func Resolve(parameters map[string]any, ctx Context) (map[string]any, error) {
 
 func resolveValue(value any, ctx Context, path []any) (any, error) {
 	if IsExpression(value) {
-		template, _ := value.(map[string]any)[valueKey].(string)
+		marker := value.(map[string]any)
+		template, _ := marker[valueKey].(string)
 		evaluated, room, err := evaluate(template, ctx)
 		if err != nil {
 			room.giveBack()
@@ -225,6 +227,13 @@ func resolveValue(value any, ctx Context, path []any) (any, error) {
 		room.giveBack()
 		if err != nil {
 			return nil, err
+		}
+		if text, isText := evaluated.(string); isText {
+			if kind, _ := marker[property.ExpressionAs].(string); kind != "" {
+				if settled, ok := property.ReadText(property.Kind(kind), text); ok {
+					return settled, nil
+				}
+			}
 		}
 		return evaluated, nil
 	}

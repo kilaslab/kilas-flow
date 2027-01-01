@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // OldResultsSetting, in the settings of a workflow, writes a null inside a text as the
@@ -144,7 +145,7 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 	cloned := false
 	for index, node := range document.Nodes {
 		about := changedNodes[node.Type]
-		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSwitch(node) {
+		if _, chosen := node.Settings[OldResultsSetting]; chosen || (about == nil || !about(node.Parameters)) && !holdsTextSetting(node) {
 			continue
 		}
 		value, set := choose(node)
@@ -163,25 +164,61 @@ func settle(document *Document, choose func(Node) (value, set bool)) {
 	}
 }
 
-// switches are the on/off parameters of the node types that took a text in one for
-// nothing set, and read "true" and "false" as what they say now.
-var switches = map[string][]string{
-	"kilasflow.set":      {"duplicateItem", "dotNotation", "ignoreConversionErrors", "includeBinary", "stripBinary"},
-	"kilasflow.httpTool": {"sendQuery", "sendHeaders", "sendBody", "fullResponse", "neverError"},
+// textReaders are, by node type and version, what finds a text in an on/off or a
+// number setting. Such a text counted as not set in most steps, and is read as the
+// value it says now.
+var textReaders = struct {
+	sync.RWMutex
+	byType map[string]map[TypeVersion]func(parameters map[string]any) bool
+}{byType: map[string]map[TypeVersion]func(map[string]any) bool{}}
+
+// NoteTextReader is called by the node registry for each definition it takes: what
+// reads a stored document for its old results has no catalogue.
+func NoteTextReader(nodeType string, version TypeVersion, holdsText func(parameters map[string]any) bool) {
+	textReaders.Lock()
+	defer textReaders.Unlock()
+	if textReaders.byType[nodeType] == nil {
+		textReaders.byType[nodeType] = map[TypeVersion]func(map[string]any) bool{}
+	}
+	textReaders.byType[nodeType][version] = holdsText
 }
 
-// holdsTextSwitch reports a node with something else than true or false in one of its
-// switches. Every other node of its type gives what it gave, and needs no setting.
-func holdsTextSwitch(node Node) bool {
-	options, _ := node.Parameters["options"].(map[string]any)
-	for _, key := range switches[node.Type] {
-		for _, value := range []any{node.Parameters[key], options[key]} {
-			if _, isSwitch := value.(bool); value != nil && !isSwitch {
-				return true
-			}
+// holdsTextSetting reports a node with a text, or an expression that may come to one,
+// in an on/off or a number setting. Every other node gives what it gave.
+func holdsTextSetting(node Node) bool {
+	textReaders.RLock()
+	defer textReaders.RUnlock()
+	for _, holdsText := range textReaders.byType[node.Type] {
+		if holdsText(node.Parameters) {
+			return true
 		}
 	}
 	return false
+}
+
+// ReadTexts is the document as a run reads it: a text in an on/off or a number
+// setting is the value it says. A node that keeps its old results stays as it is,
+// and so does the caller's document.
+func ReadTexts(document Document, catalog Catalog) Document {
+	cloned := false
+	for index, node := range document.Nodes {
+		if len(node.Parameters) == 0 || KeepsOldResults(node.Settings) {
+			continue
+		}
+		definition, found := catalog.Lookup(node.Type, node.TypeVersion)
+		if !found || definition.ReadTexts == nil {
+			continue
+		}
+		parameters, changed := definition.ReadTexts(node.Parameters)
+		if !changed {
+			continue
+		}
+		if !cloned {
+			document.Nodes, cloned = slices.Clone(document.Nodes), true
+		}
+		document.Nodes[index].Parameters = parameters
+	}
+	return document
 }
 
 // settleTexts sets the mark on the workflow, where it says that a null inside a text
