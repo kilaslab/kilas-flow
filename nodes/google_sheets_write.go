@@ -2,6 +2,8 @@ package nodes
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -404,8 +406,8 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 	}
 
 	// The values of the matching column, as the sheet had them when the batch
-	// began: every item is matched against this snapshot, so a row one item adds
-	// is not a match for the next.
+	// began: every item is matched against this snapshot, and then against the
+	// rows that the items before it add.
 	var keyValues []string
 	var rowOfNumber func(value any) (int, error)
 	byRowNumber := match == "row_number"
@@ -429,7 +431,11 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		value   any
 	}
 	var writes []cellWrite
-	var appended [][]any
+	// The rows to append, and for each the value it was not found by: a later item with the
+	// same one goes into that row instead of adding a second.
+	var added []map[string]any
+	var addedFor []any
+	var unfound, unkeyed []string
 	updated := false
 	for index, entry := range data {
 		matchValue, hasMatch := entry.values[match]
@@ -465,8 +471,19 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			}
 		}
 		if rowNumber == 0 {
-			if upsert {
-				appended = append(appended, rowFor(context.header, entry.values, ""))
+			number := strconv.Itoa(run.itemNumber(index))
+			switch {
+			case !upsert:
+				unfound = append(unfound, number)
+			case !hasMatch:
+				unkeyed = append(unkeyed, number)
+				added, addedFor = append(added, entry.values), append(addedFor, nil)
+			default:
+				if position := slices.IndexFunc(addedFor, func(value any) bool { return sheetsSameKey(value, matchValue, context.valueInput == "USER_ENTERED") }); position >= 0 {
+					added[position] = filledOver(added[position], entry.values)
+				} else {
+					added, addedFor = append(added, entry.values), append(addedFor, matchValue)
+				}
 			}
 			continue
 		}
@@ -498,8 +515,18 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 			return nil, err
 		}
 	}
+	appended := make([][]any, len(added))
+	for index, values := range added {
+		appended[index] = rowFor(context.header, values, "")
+	}
 	if err := run.appendValues(context, appended); err != nil {
 		return nil, err
+	}
+	if len(unfound) > 0 {
+		warnOnRun(run.ir, run.request, fmt.Sprintf("No row has the value of %q, so nothing was changed for these items: %s", match, fieldList(unfound)))
+	}
+	if len(unkeyed) > 0 {
+		warnOnRun(run.ir, run.request, fmt.Sprintf("Added as new rows, because they have no value for the matching column %q. Items: %s", match, fieldList(unkeyed)))
 	}
 
 	if data[0].auto {
@@ -509,6 +536,31 @@ func (run *sheetsRun) updateRows(items []workflow.Item, resolved []workflow.IRNo
 		return nil, nil
 	}
 	return mappedOutput(items, data), nil
+}
+
+// sheetsSameKey reports whether two values are found by the same cell.
+func sheetsSameKey(one, other any, asTyped bool) bool {
+	if one == nil || other == nil {
+		return false
+	}
+	if sheetsCellText(one) == sheetsCellText(other) {
+		return true
+	}
+	first, _, isNumber := sheetsNumberKey(one, asTyped)
+	second, _, alsoNumber := sheetsNumberKey(other, asTyped)
+	return isNumber && alsoNumber && first == second
+}
+
+// filledOver is a row's values with those that a later item has written over them, as an
+// update of the row would.
+func filledOver(values, later map[string]any) map[string]any {
+	values = maps.Clone(values)
+	for name, value := range later {
+		if value != nil {
+			values[name] = value
+		}
+	}
+	return values
 }
 
 // rowsByNumber finds the row whose cell holds a value as a number, where the

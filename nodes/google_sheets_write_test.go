@@ -1,8 +1,10 @@
 package nodes_test
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -389,28 +391,47 @@ func TestSheetsAppendOrUpdateUpdatesMatchesAndAppendsTheRest(t *testing.T) {
 	}
 }
 
-// Every item is matched against the sheet as it was when the batch began, so
-// two items with a new key both append, as n8n's node does.
-func TestSheetsAppendOrUpdateMatchesAgainstTheSheetAsItWas(t *testing.T) {
+// Two items with one new key became two rows, and every run after that changed the first of
+// them and left the second as it was.
+func TestSheetsAppendOrUpdateAddsOneRowForAKeyThatComesTwice(t *testing.T) {
 	setup := newSheetsSetup(t)
 	setup.peopleTab()
-	params := sheetsParams("appendOrUpdate", map[string]any{"columns": columnsParam("defineBelow", map[string]any{
-		"name": sheetsExpr("{{ $json.name }}"), "status": "x",
-	}, "name")})
-	setup.run(t, params, sheetItems(map[string]any{"name": "Gus"}, map[string]any{"name": "Gus"}))
+	params := sheetsParams("appendOrUpdate", map[string]any{"columns": columnsParam("autoMapInputData", map[string]any{}, "name")})
+	setup.run(t, params, sheetItems(
+		map[string]any{"name": "Gus", "status": "x", "age": 1.0}, map[string]any{"name": "Hal"}, map[string]any{"name": "Gus", "status": "y"},
+		// The sheet keeps both of these as the number 812.
+		map[string]any{"name": "0812", "status": "x"}, map[string]any{"name": "812", "age": 2.0}))
 	got := setup.fake.snapshot("Sheet1")
-	if len(got) != 7 {
-		t.Fatalf("the sheet holds %d rows, want the header, the four people and two Guses: %v", len(got), got)
+	if want := [][]any{sheetsRow("Gus", "y", 1.0), sheetsRow("Hal"), sheetsRow("812", "x", 2.0)}; !equalGrid(got[5:], want) {
+		t.Errorf("the new rows are %v, want %v", got[5:], want)
 	}
 }
 
 func TestSheetsAppendOrUpdateAutoMapAppendsAnItemWithoutTheKey(t *testing.T) {
 	setup := newSheetsSetup(t)
 	setup.peopleTab()
-	setup.run(t, sheetsParams("appendOrUpdate", map[string]any{
-		"columns": columnsParam("autoMapInputData", map[string]any{}, "name"),
-		"options": map[string]any{"handlingExtraData": "ignoreIt"},
-	}), sheetItems(map[string]any{"status": "keyless"}, map[string]any{"name": "Ann", "status": "again"}))
+	var said []string
+	setup.request.Events = func(event engine.NodeEvent) {
+		var detail engine.ConsoleDetail
+		if event.Name == engine.ConsoleEventName && json.Unmarshal(event.Detail, &detail) == nil {
+			for _, line := range detail.Lines {
+				said = append(said, line.Text)
+			}
+		}
+	}
+	params := func(operation string) map[string]any {
+		return sheetsParams(operation, map[string]any{
+			"columns": columnsParam("autoMapInputData", map[string]any{}, "name"),
+			"options": map[string]any{"handlingExtraData": "ignoreIt"},
+		})
+	}
+	setup.run(t, params("appendOrUpdate"), sheetItems(map[string]any{"status": "keyless"}, map[string]any{"name": "Ann", "status": "again"}))
+	// An Update adds nothing, and says so.
+	setup.run(t, params("update"), sheetItems(map[string]any{"name": "Ann", "status": "again"}, map[string]any{"name": "Zed", "status": "x"}, map[string]any{"status": "x"}))
+	if want := []string{`Added as new rows, because they have no value for the matching column "name". Items: 1`,
+		`No row has the value of "name", so nothing was changed for these items: 2, 3`}; !slices.Equal(said, want) {
+		t.Errorf("the run says %q, want %q", said, want)
+	}
 	expectGrid(t, setup,
 		sheetsRow("name", "status", "age"),
 		sheetsRow("Ann", "again", 31.0),
