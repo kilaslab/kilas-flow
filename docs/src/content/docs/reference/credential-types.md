@@ -568,7 +568,7 @@ Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT 
 | Key type<br />`keyType` | options, required, default `passphrase`<br />One of `passphrase` or `pemKey`. |
 | Secret<br />`secret` | string, secret<br />The shared secret tokens are signed and verified with. Use at least 32 random characters. |
 | Public key<br />`publicKey` | multiline<br />PEM-encoded public key (RSA or ECDSA) the token signature is checked against. |
-| Private key<br />`privateKey` | string, secret<br />PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
+| Private key<br />`privateKey` | multiline, secret<br />PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
 | Algorithm<br />`algorithm` | options, required, default `HS256`<br />One of `HS256`, `HS384`, `HS512`, `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384` or `PS512`. |
 
 ## Kafka

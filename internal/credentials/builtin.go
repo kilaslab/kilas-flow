@@ -81,8 +81,9 @@ func RegisterAll(registry *Registry) error {
 					Description: "PEM-encoded public key (RSA or ECDSA) the token signature is checked against.",
 				},
 				{
+					// Rows, because a one-line field drops the line breaks a PEM key needs.
 					Key: "privateKey", Label: "Private key", Kind: property.KindString,
-					TypeOptions: &property.TypeOptions{Password: true},
+					TypeOptions: &property.TypeOptions{Password: true, Rows: 6},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded private key the JWT node signs with. Verifying needs only the public key.",
 				},
