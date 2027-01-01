@@ -114,8 +114,8 @@ func TestAScriptLeavesItsPlaceWhileItsResultWaits(t *testing.T) {
 	}
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
-	if pool.workers != len(pool.idle) || pool.workers > 1 || len(pool.slots) != 0 {
-		t.Errorf("%d workers, %d of them idle, %d places taken, want at most the one there is a place for", pool.workers, len(pool.idle), len(pool.slots))
+	if pool.workers != len(pool.idle) || pool.workers > 1 || pool.running.count() != 0 {
+		t.Errorf("%d workers, %d of them idle, %d places taken, want at most the one there is a place for", pool.workers, len(pool.idle), pool.running.count())
 	}
 }
 
@@ -179,7 +179,8 @@ func TestTheWaitForTheItemsOfAnotherNodeIsNotTheCodesTime(t *testing.T) {
 		over := make(chan error, 1)
 		go func() { over <- run(source) }()
 		until(t, "the wait", other.Wanted)
-		pool.slots <- struct{}{}
+		beside := pool.newPlace(t.Context(), "")
+		beside.take()
 		other.Hold(-70 * mb)
 		time.Sleep(limit + limit/5)
 		select {
@@ -187,7 +188,7 @@ func TestTheWaitForTheItemsOfAnotherNodeIsNotTheCodesTime(t *testing.T) {
 			t.Fatalf("%s: over without its place: %v", source, err)
 		default:
 		}
-		<-pool.slots
+		beside.done()
 		if err := <-over; !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", source, err, want)
 		}
@@ -238,8 +239,8 @@ func TestACancelledWaitLeavesNoPlaceBehind(t *testing.T) {
 	if err := <-made; !errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v, want the cancellation", err)
 	}
-	if len(pool.slots) != 0 {
-		t.Errorf("%d places are still taken", len(pool.slots))
+	if pool.running.count() != 0 {
+		t.Errorf("%d places are still taken", pool.running.count())
 	}
 	if _, err := pool.Run(t.Context(), jsrun.Task{Source: "return items"}); err != nil {
 		t.Errorf("the next script: %v", err)
