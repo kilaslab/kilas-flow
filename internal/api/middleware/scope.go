@@ -142,6 +142,12 @@ func EmbedPermit(session embed.Session, r *http.Request) (int, string) {
 	return permits(sessionSubject{session: session}, r)
 }
 
+// KeyPermit is the same answer for a scoped API key. The tools an agent is
+// offered at /mcp?tools=all are held to it (internal/agentmcp).
+func KeyPermit(principal auth.Principal, r *http.Request) (int, string) {
+	return permits(keySubject{principal: principal}, r)
+}
+
 // permits decides whether one request is inside a subject's authority.
 //
 // The rule is deliberately about *what the request targets*, not about which
@@ -177,6 +183,12 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// internal loader reads this process's own state. The handler bounds it
 		// by the session's WorkflowID rather than only its tenant, because
 		// nothing here checks a workflow — see LoadOptions.
+		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+
+	case path == "/expression-grammar" && r.Method == http.MethodGet && subject.Kind() == kindKey:
+		// The functions and operators an expression may use, the same for
+		// everybody. An agent that writes expressions reads it beside the
+		// node catalogue.
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
 	case path == "/credential-types" || strings.HasPrefix(path, "/credential-types/"):

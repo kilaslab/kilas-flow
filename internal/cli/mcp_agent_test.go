@@ -40,8 +40,8 @@ func agentSet(t *testing.T) *mcpCatalogue {
 // OpenClaw passes on only the first 2,000 characters of the instructions.
 func TestTheAgentSetIsSmall(t *testing.T) {
 	set := agentSet(t)
-	if len(set.descriptors) != len(mcpAgentTools) || len(set.descriptors) > 24 {
-		t.Errorf("the agent set has %d tools of %d named, want all of them and at most 24", len(set.descriptors), len(mcpAgentTools))
+	if len(set.descriptors) != len(mcpAgentTools) || len(set.descriptors) > 30 {
+		t.Errorf("the agent set has %d tools of %d named, want all of them and at most 30", len(set.descriptors), len(mcpAgentTools))
 	}
 	encoded, err := json.Marshal(set.descriptors)
 	if err != nil {
