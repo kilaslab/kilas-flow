@@ -485,7 +485,7 @@ The address needs no key and works once. It answers:
 | `200` | The run goes on. |
 | `400` | The body is not a JSON object. The run still waits. |
 | `404` | Unknown address, or the run is not asleep yet. Try again shortly. |
-| `409` | It was already answered. |
+| `409` | It was already answered, or the run was cancelled. |
 | `410` | The time is over. |
 
 `seconds` is the longest wait: one day by default, seven at most. After that the run

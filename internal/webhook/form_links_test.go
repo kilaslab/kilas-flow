@@ -68,13 +68,21 @@ func TestTheLinkOfAnAnsweredPageOutlastsTheWaitsAfterIt(t *testing.T) {
 		var kept []struct {
 			NodeID string
 			Size   int
+			Text   string
 		}
-		if err := h.db.DB.Raw("SELECT node_id, LENGTH(checkpoint) AS size FROM execution_waits WHERE execution_id = ? ORDER BY id", executionID).Scan(&kept).Error; err != nil {
+		text := "CAST(checkpoint AS TEXT)"
+		if h.db.DB.Name() == "postgres" {
+			text = "convert_from(checkpoint, 'UTF8')"
+		}
+		if err := h.db.DB.Raw("SELECT node_id, LENGTH(checkpoint) AS size, "+text+" AS text FROM execution_waits WHERE execution_id = ? ORDER BY id", executionID).Scan(&kept).Error; err != nil {
 			t.Fatal(err)
 		}
 		for _, wait := range kept {
 			if emptied := wait.Size == 0; emptied != (wait.NodeID == "pause") {
 				t.Errorf("the wait at %q keeps %d bytes, want only the pause to keep none", wait.NodeID, wait.Size)
+			}
+			if short := strings.Contains(wait.Text, "inputLeftOut"); short != (wait.NodeID != "pause" && wait.NodeID != "last") {
+				t.Errorf("the wait at %q keeps %.300s, want only the open one to hold the run", wait.NodeID, wait.Text)
 			}
 		}
 		if len(kept) != 6 {

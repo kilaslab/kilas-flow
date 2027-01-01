@@ -109,19 +109,7 @@ func shortCheckpoint(raw []byte) (json.RawMessage, error) {
 	if err := json.Unmarshal(rest, &also); err != nil {
 		return nil, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
-	short := struct {
-		Version         int                `json:"version"`
-		SuspendNode     string             `json:"suspendNode"`
-		Partial         *struct{}          `json:"partial,omitempty"`
-		Reenter         bool               `json:"reenter,omitempty"`
-		Input           workflow.NodeInput `json:"input,omitempty"`
-		InputLeftOut    bool               `json:"inputLeftOut,omitempty"`
-		ChatMessage     string             `json:"chatMessage,omitempty"`
-		ContinueAtLimit bool               `json:"continueAtLimit,omitempty"`
-		Page            json.RawMessage    `json:"page,omitempty"`
-		Completed       map[string]bool    `json:"completed,omitempty"`
-		Pending         any                `json:"pending,omitempty"`
-	}{
+	short := shortenedCheckpoint{
 		// None of its data is in a list any more.
 		Version: min(head.Version, checkpointVersionReenter), SuspendNode: head.SuspendNode, Reenter: bool(head.Reenter),
 		ChatMessage: head.ChatMessage, ContinueAtLimit: also.ContinueAtLimit, Page: head.Page,
@@ -135,6 +123,45 @@ func shortCheckpoint(raw []byte) (json.RawMessage, error) {
 	}
 	if short.InputLeftOut = longerThan(head.Input, largestInputKept); !short.InputLeftOut {
 		short.Input = head.Input
+	}
+	return json.Marshal(short)
+}
+
+// shortenedCheckpoint is what shortCheckpoint writes.
+type shortenedCheckpoint struct {
+	Version         int                `json:"version"`
+	SuspendNode     string             `json:"suspendNode"`
+	Partial         *struct{}          `json:"partial,omitempty"`
+	Reenter         bool               `json:"reenter,omitempty"`
+	Input           workflow.NodeInput `json:"input,omitempty"`
+	InputLeftOut    bool               `json:"inputLeftOut,omitempty"`
+	ChatMessage     string             `json:"chatMessage,omitempty"`
+	ContinueAtLimit bool               `json:"continueAtLimit,omitempty"`
+	Page            json.RawMessage    `json:"page,omitempty"`
+	Completed       map[string]bool    `json:"completed,omitempty"`
+	Pending         any                `json:"pending,omitempty"`
+}
+
+// overCheckpoint is shortCheckpoint for an answered wait, without its input: only who
+// answers needs that.
+func overCheckpoint(whole Checkpoint) ([]byte, error) {
+	type pending struct {
+		NodeID string `json:"nodeId"`
+	}
+	waiting := make([]pending, 0, len(whole.Pending))
+	for _, node := range whole.Pending {
+		waiting = append(waiting, pending{node.NodeID})
+	}
+	short := shortenedCheckpoint{
+		Version: min(whole.Version, checkpointVersionReenter), SuspendNode: whole.SuspendNode, Reenter: len(whole.Reenter) > 0,
+		InputLeftOut: len(whole.Input) > 0, ChatMessage: whole.ChatMessage, ContinueAtLimit: whole.ContinueAtLimit, Page: whole.Page,
+		Completed: make(map[string]bool, len(whole.Completed)), Pending: waiting,
+	}
+	if whole.Partial != nil {
+		short.Partial = &struct{}{}
+	}
+	for nodeID := range whole.Completed {
+		short.Completed[nodeID] = true
 	}
 	return json.Marshal(short)
 }
