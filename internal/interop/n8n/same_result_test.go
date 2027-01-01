@@ -289,6 +289,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 		// A Filter with no condition passes every item.
 		"filter with an empty list": {"n8n-nodes-base.filter", 2.2, `{"conditions":{"combinator":"and","conditions":[]},"options":{}}`, []string{items}, []string{items}},
 		"filter never set":          {"n8n-nodes-base.filter", 2.2, `{}`, []string{items}, []string{items}},
+		// An If sends every item to true.
+		"if with an empty list": {"n8n-nodes-base.if", 2.2, `{"conditions":{"combinator":"and","conditions":[]},"options":{}}`, []string{items}, []string{items, `[]`}},
+		"if never set":          {"n8n-nodes-base.if", 2.2, `{}`, []string{items}, []string{items, `[]`}},
 		"switch": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[{"conditions":` + filter("lt") + `},{"conditions":` + filter("gte") + `}]},"options":{}}`,
 			[]string{items}, []string{low, `[{"id":4,"stock":9}]`}},
 		"if version 1": {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.stock }}","operation":"smaller","value2":5}]}}`,

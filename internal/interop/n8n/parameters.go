@@ -626,7 +626,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	declared, ok := value.(map[string]any)
 	if !ok {
-		return nil, append(issues, Unsupported{Reason: "this node has no readable conditions; set one before running the workflow"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "this node has no readable conditions; set one before running the workflow"})
 	}
 
 	entries, _ := declared["conditions"].([]any)
@@ -647,7 +647,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 		}
 	}
 	if len(entries) == 0 {
-		return nil, append(issues, Unsupported{Reason: "this node has no readable conditions; set one before running the workflow"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "this node has no readable conditions; set one before running the workflow"})
 	}
 
 	converted := make([]any, 0, len(entries))
@@ -684,7 +684,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 		})
 	}
 	if len(converted) == 0 {
-		return nil, append(issues, Unsupported{Reason: "none of this node's conditions could be read"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "none of this node's conditions could be read"})
 	}
 
 	filter := map[string]any{"conditions": converted}
@@ -828,6 +828,11 @@ func operatorToN8N(value any) any {
 }
 
 func ifToKilas(node Node) (map[string]any, []Unsupported) {
+	// Any of none is another question than all of none, so that one is asked.
+	declared, _ := node.Parameters["conditions"].(map[string]any)
+	if anyOf := declared["combinator"] == "or" || stringParameter(node.Parameters, "combineOperation") == "any"; !anyOf && emptyFilter(node.Parameters["conditions"]) {
+		return map[string]any{"conditions": noConditions()}, nil
+	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
 		return map[string]any{}, issues
@@ -1253,11 +1258,16 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // --- Flow control -----------------------------------------------------------
 
+// noConditions is the filter of an If or a Filter without a condition, which
+// every item passes, in n8n as here. It is an empty list because the nodes
+// require the parameter.
+func noConditions() map[string]any {
+	return map[string]any{"combinator": "and", "conditions": []any{}}
+}
+
 func filterNodeToKilas(node Node) (map[string]any, []Unsupported) {
-	// A Filter with no condition passes every item, in n8n as here. It is
-	// carried as an empty list, because the node requires the parameter.
 	if emptyFilter(node.Parameters["conditions"]) {
-		return map[string]any{"conditions": map[string]any{"combinator": "and", "conditions": []any{}}}, nil
+		return map[string]any{"conditions": noConditions()}, nil
 	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
@@ -1313,7 +1323,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		filter, ruleIssues := filterToKilas(rule["conditions"])
 		for _, issue := range ruleIssues {
 			if issue.Field == "" {
-				issue.Reason = "this rule has no readable conditions, so nothing leaves by its output until you set one"
+				issue.Severity, issue.Reason = SeverityLossy, "this rule has no readable conditions, so nothing leaves by its output until you set one"
 			}
 			issue.Field = strings.TrimSuffix(fmt.Sprintf("rules[%d].%s", index, issue.Field), ".")
 			issues = append(issues, issue)
@@ -1335,7 +1345,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if len(converted) == unread {
 		return map[string]any{}, append(issues, Unsupported{
-			Reason: "this Switch has no readable rules; add one before running the workflow",
+			Severity: SeverityBlocking, Reason: "this Switch has no readable rules; add one before running the workflow",
 		})
 	}
 
@@ -1489,7 +1499,7 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 	if len(groups) == 0 {
 		if len(rows) == 0 {
 			return map[string]any{}, append(issues, Unsupported{
-				Reason: "this Switch has no readable rules; add one before running the workflow",
+				Severity: SeverityBlocking, Reason: "this Switch has no readable rules; add one before running the workflow",
 			})
 		}
 		return map[string]any{}, append(issues, Unsupported{
