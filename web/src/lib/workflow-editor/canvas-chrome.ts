@@ -153,6 +153,17 @@ export function fitPadding(width: number = globalThis.innerWidth): number | { to
 	return width < 640 ? { top: 0.15, bottom: 0.15, left: 0.15, right: '48px' } : 0.15;
 }
 
+/**
+ * The room kept around the workflow above an open dock, where height is scarce:
+ * little at the top, and at the bottom the run buttons and the name under the
+ * lowest step, which a tile's own box leaves out.
+ */
+export function dockPadding(width: number = globalThis.innerWidth) {
+	const sides = fitPadding(width);
+	const { left, right } = typeof sides === 'number' ? { left: sides, right: sides } : sides;
+	return { top: '24px', bottom: '80px', left, right } as const;
+}
+
 /** What a node's toolbar keeps from the canvas's edge, and from the tile. */
 export const TOOLBAR_GAP = 8;
 /** The room a node's name takes under its tile, in the graph's units. */

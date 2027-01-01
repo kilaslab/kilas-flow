@@ -168,7 +168,7 @@
 	import { connectTargets, mainOutputCount, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, sameView, showsBox, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, dockPadding, fitPadding, runButtonsPlacement, sameView, showsBox, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
 	import { createCanvasWalk, flowOrder } from '#lib/workflow-editor/keyboard-walk.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { boxOf, createTidyViews } from '#lib/workflow-editor/tidy-view.js';
@@ -2295,7 +2295,7 @@
 			}
 			const box = wholeBox();
 			if (!box || !showsBox(box, now, { width: canvasWidth, height: was }) || showsBox(box, now, { width: canvasWidth, height })) return;
-			const fitted = getViewportForBounds(box, canvasWidth, height, MIN_ZOOM, now.zoom, fitPadding());
+			const fitted = getViewportForBounds(box, canvasWidth, height, MIN_ZOOM, now.zoom, dockPadding());
 			dockView = { before: now, fitted };
 			void flow.setViewport(fitted, { duration: canvasDuration() });
 		}, 60);
