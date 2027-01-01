@@ -89,39 +89,32 @@ Two things break it:
   goes on, so 40 seconds ahead is enough. A process logs a warning at the start
   when its clock is 10 seconds away from the database's.
 
-## Backup and restore: SQLite
+## Backup and restore
 
-The database is one file (default `./data/kilasflow.db`, `/app/data/` in the
-image) plus its WAL sidecars.
-
-1. Stop the container, or checkpoint first — copying a live WAL without one can
-   hand you a backup that needs recovery on open.
-2. Copy the data directory, the file and its `-wal`/`-shm` siblings together.
-3. Confirm the copy is readable by the non-root UID before trusting it: the image
-   runs as `nonroot`, and a backup restored root-only is a database the server
-   cannot open.
-
-Restore is the reverse: stop, put the files back, fix ownership, start.
-
-## Backup and restore: PostgreSQL
-
-Use the database's own tools against the Compose service (its port is not
-published to the host). A dump does not hold the data directory: copy that too
-(`binary.root`, `sql.sqlite_root`), and keep the keys somewhere else.
+These run on the server's own machine with the server's own settings, like
+`-reset-password`. No API operation does it: a backup holds every tenant.
 
 ```sh
-docker compose -f compose.yaml -f compose.postgres.yaml exec postgres \
-  pg_dump -U kilasflow kilasflow > kilasflow.sql
+docker compose run --rm -T kilasflow -backup - > backup.tar.gz
+docker compose run --rm -T kilasflow -check-backup - < backup.tar.gz
+docker compose stop kilasflow
+docker compose run --rm -T kilasflow -restore - < backup.tar.gz
+docker compose start kilasflow
 ```
 
-Restore into a server that can provide the same extensions on the same major
-version. PostgreSQL does not read a data directory written by a newer major,
-which is why the Compose service pins one — and it pins
-`pgvector/pgvector:pg17` rather than stock PostgreSQL because migration
-`000006_vector_store` creates the `vector` extension, so a dump contains that
-`CREATE EXTENSION` and a restore into `postgres:17-alpine` fails on the first
-statement. The named volume can also be backed up at the volume level, but a dump
-is the form that survives a move between machines and majors.
+- `-backup` takes the database as it is at one moment and the files of `binary.root`,
+  `sql.sqlite_root`, `files.root`, `commands.root` and the coding agents' folders, while the
+  server runs, on both drivers. It applies no migration, so a new build can back up the
+  database of an old one.
+- The encryption key is not in it. `-check-backup` and `-restore` refuse a backup whose
+  credentials the configured key does not open.
+- `-restore` refuses while any process still uses the database, and replaces nothing until it has
+  read the whole file. What was there stays beside it: `*.before-restore-<time>`, and the schema
+  `before_restore_<time>` on PostgreSQL. Tell the person where it is, and never delete it yourself.
+- A backup goes back into the same driver and the same `database.table_prefix`, and into the same
+  or a newer schema version.
+- On SQLite the server copies the database before it applies migrations, to
+  `<database>.before-upgrade-<old schema version>`. `-restore` takes that file too.
 
 ## Upgrade order
 

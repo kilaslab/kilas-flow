@@ -126,6 +126,15 @@ the populated one. A prefix is a naming convention, not access
 control: anything holding this connection can still read every
 prefixed table.
 
+### database.copy_before_upgrade
+
+`KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE` (bool). Default: `true`.
+
+Keeps a copy of a SQLite database before a new version
+changes it, beside it and with `.before-upgrade-` and the schema version
+at the end of its name. Only the newest copy is kept. None is made on a
+disk with too little room, or on PostgreSQL.
+
 ### database.max_open_conns
 
 `KILASFLOW_DATABASE_MAX_OPEN_CONNS` (integer). Default: `0`.

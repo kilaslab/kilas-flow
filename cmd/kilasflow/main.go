@@ -166,6 +166,7 @@ func run(args []string) error {
 		"create the owner account with this email address, for a server without a browser, then exit; the password is read from standard input")
 	resetPassword := flag.String("reset-password", "",
 		"give the account with this email address a new password, read from standard input, then exit; it signs that account out everywhere")
+	backups := backupFlags(flag.CommandLine)
 	flag.Usage = func() { serverUsage(flag.CommandLine) }
 	_ = flag.CommandLine.Parse(args)
 
@@ -194,6 +195,8 @@ func run(args []string) error {
 		// start a server in place of the command that was asked for.
 		case (visited.Name == "create-owner" || visited.Name == "reset-password") && visited.Value.String() == "":
 			emptyAddress = fmt.Errorf("-%s needs an email address", visited.Name)
+		case backups.isEmpty(visited):
+			emptyAddress = fmt.Errorf("-%s needs the name of a file, or - for a stream", visited.Name)
 		}
 	})
 	if emptyAddress != nil {
@@ -205,8 +208,15 @@ func run(args []string) error {
 		return nil
 	}
 
-	installBootLogger(os.Stdout)
 	load := config.Load
+	if backups.asked() {
+		if configNamed {
+			load = config.LoadExplicit
+		}
+		return backups.run(load, *configPath)
+	}
+
+	installBootLogger(os.Stdout)
 	if configNamed {
 		load = config.LoadExplicit
 	}
@@ -269,6 +279,9 @@ func run(args []string) error {
 			log.Error("closing database", "error", err)
 		}
 	}()
+	if cfg.Database.CopyBeforeUpgrade {
+		copyBeforeUpgrade(ctx, cfg.Database, db, log)
+	}
 	if err := database.Migrate(db, log); err != nil {
 		return err
 	}

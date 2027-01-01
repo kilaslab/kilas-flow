@@ -241,6 +241,13 @@ type Database struct {
 	// Env: KILASFLOW_DATABASE_TABLE_PREFIX. Default: "".
 	TablePrefix string `koanf:"table_prefix"`
 
+	// CopyBeforeUpgrade keeps a copy of a SQLite database before a new version
+	// changes it, beside it and with `.before-upgrade-` and the schema version
+	// at the end of its name. Only the newest copy is kept. None is made on a
+	// disk with too little room, or on PostgreSQL.
+	// Env: KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE. Default: true.
+	CopyBeforeUpgrade bool `koanf:"copy_before_upgrade"`
+
 	// MaxOpenConns and MaxIdleConns size the connection pool. Zero on either
 	// means "work one out", which PoolSize does from the driver and the
 	// configured execution concurrency — see it for the sizes and for why they
@@ -1692,8 +1699,9 @@ func Default() Config {
 			ShutdownTimeout:   15 * time.Second,
 		},
 		Database: Database{
-			Driver: "sqlite",
-			DSN:    "./data/kilasflow.db",
+			Driver:            "sqlite",
+			DSN:               "./data/kilasflow.db",
+			CopyBeforeUpgrade: true,
 			// Left at zero so PoolSize works them out after every layer has
 			// merged. A number here could not follow execution.max_concurrent,
 			// because koanf cannot tell a default of 1 apart from a file that

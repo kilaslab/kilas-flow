@@ -174,16 +174,12 @@ the server with the extension in place.
 
 ## Upgrading
 
-These commands are for SQLite. For PostgreSQL, see [Backups and
-upgrades](/operate/upgrades/).
-
-Copy your data first. An upgrade changes the database, and that copy is the only way
-back:
+Back up first. An upgrade changes the database, and an older version cannot read it then. See
+[Backups and upgrades](/operate/upgrades/#back-up), also for PostgreSQL:
 
 ```sh
+docker compose run --rm -T kilasflow -backup - > kilasflow.tar.gz
 docker compose stop
-docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
-  tar czf /backup/kilasflow-data.tar.gz -C /data .
 ```
 
 Then get the new code and build it:
