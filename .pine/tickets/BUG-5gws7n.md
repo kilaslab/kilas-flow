@@ -89,9 +89,3 @@ Closed by `pine close --evidence` on 2026-09-20.
 - Base: `8bbff74c` (last commit at or before ticket created 2026-09-20)
 - Commits (1):
   - `9e3134f1` — BUG-5gws7n: the wait timer hands its handle to the callback instead of capturing it
-- Files changed (base → working tree):
-
-```
- .pine/tickets/BUG-rpkjpy.md | 185 +++++++++++++++++++++-----------------------
- 1 file changed, 89 insertions(+), 96 deletions(-)
-```
