@@ -80,6 +80,18 @@
 		target.focus();
 	}
 
+	/**
+	 * With the type and the name filled in, what is left to type is the key:
+	 * the caret starts there rather than on a name that is fine as it is.
+	 */
+	function startAtFirstEmptyField(event: Event) {
+		if (editing || !typeID) return;
+		const first = [...(form?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-credential-field] :is(input, textarea):not([type="hidden"])') ?? [])].find((input) => input.value === '');
+		if (!first) return;
+		event.preventDefault();
+		first.focus();
+	}
+
 	let open = $state(false);
 	// A background request that finds the session gone must not take a half-filled
 	// form with it.
@@ -87,6 +99,8 @@
 	let typeLocked = $state(false);
 	let editing = $state<CredentialResource | null>(null);
 	let name = $state('');
+	// A new credential is called after its type until someone names it.
+	let nameTyped = $state(false);
 	let typeID = $state('');
 	let fields = $state<Record<string, string>>({});
 	let touchedSecrets = $state<Set<string>>(new Set());
@@ -209,13 +223,21 @@
 		return next;
 	}
 
+	function defaultName(id: string): string {
+		const type = types.find((candidate) => candidate.id === id);
+		return type ? m.credentials_default_name({ type: type.displayName }) : '';
+	}
+
 	function markTouched(key: string) {
 		touchedSecrets = new Set(touchedSecrets).add(key);
 	}
 
 	function onTypeChange(next: string) {
 		typeID = next;
-		if (!editing) fields = defaultsFor(next);
+		if (!editing) {
+			fields = defaultsFor(next);
+			if (!nameTyped) name = defaultName(next);
+		}
 		errors.reset();
 		testResult = null;
 		connectResult = null;
@@ -246,17 +268,18 @@
 
 	/**
 	 * Opens the form for a new credential. A caller that already knows the
-	 * type (a node asking for one) passes it, and may hold it there; the name
-	 * then starts as that type's name, which is what most people call it.
+	 * type (a node asking for one) passes it, and may hold it there; without
+	 * one the form starts at the type, which everything under it depends on.
+	 * The name starts as the type's name, which is what most people call it.
 	 */
 	export function openCreate(presetType = '', lockType = false) {
 		// A popup from an earlier form must not report into this one.
 		stopConnectListener();
 		noteOpener();
-		const preset = presetType ? types.find((candidate) => candidate.id === presetType) : undefined;
 		editing = null;
-		name = preset ? m.credentials_default_name({ type: preset.displayName }) : '';
-		typeID = presetType || (types[0]?.id ?? '');
+		name = defaultName(presetType);
+		nameTyped = false;
+		typeID = presetType;
 		typeLocked = Boolean(presetType) && lockType;
 		fields = defaultsFor(typeID);
 		touchedSecrets = new Set();
@@ -301,6 +324,7 @@
 		// once, and kept where a refusal from the server is kept: under the
 		// field, which then takes focus.
 		errors.reset();
+		if (!typeID) errors.set('type', m.credentials_error_type_required());
 		if (!name.trim()) errors.set('name', m.credentials_error_name_required());
 		const problems = fieldProblems(visibleFields, fields, (key) =>
 			visibleFields.some((field) => field.key === key && isSecretStored(field))
@@ -440,7 +464,7 @@
 	<!-- A layer above the sheets: the import and paste reports open this form
 	     while their own sheet stays open, and a sheet mounted after this
 	     dialog would otherwise cover it. -->
-	<Dialog.Content aria-describedby="credential-form-description" size="md" class="z-[60]" overlayClass="z-[60]" onCloseAutoFocus={returnFocus}>
+	<Dialog.Content aria-describedby="credential-form-description" size="md" class="z-[60]" overlayClass="z-[60]" onOpenAutoFocus={startAtFirstEmptyField} onCloseAutoFocus={returnFocus}>
 		<Dialog.Header>
 			<Dialog.Title>{editing ? m.credentials_edit_title() : m.credentials_new()}</Dialog.Title>
 			<Dialog.Description id="credential-form-description">
@@ -449,20 +473,7 @@
 		</Dialog.Header>
 		<form bind:this={form} class="grid min-w-0 gap-4" novalidate onsubmit={(event) => { event.preventDefault(); void save(); }}>
 			<div class="grid gap-2">
-				<label for="credential-name" class="text-sm font-medium">{m.credentials_name()}<span aria-hidden="true" class="text-destructive"> *</span></label>
-				<Input
-					id="credential-name"
-					bind:value={name}
-					placeholder={m.credentials_name_placeholder()}
-					aria-required="true"
-					aria-invalid={errors.of('name') ? 'true' : undefined}
-					aria-describedby={describedBy(errors.of('name') && 'credential-name-error')}
-					oninput={() => errors.clear('name')}
-				/>
-				<FieldError id="credential-name-error" text={errors.of('name')} />
-			</div>
-			<div class="grid gap-2">
-				<label for="credential-type" class="text-sm font-medium">{m.credentials_type()}</label>
+				<label for="credential-type" class="text-sm font-medium">{m.credentials_type()}<span aria-hidden="true" class="text-destructive"> *</span></label>
 				<!-- Sixty types and more: typing finds one. -->
 				<SearchSelect
 					id="credential-type"
@@ -479,6 +490,19 @@
 				/>
 				<FieldError id="credential-type-error" text={errors.of('type')} />
 				{#if definition?.description}<p id="credential-type-description" class="text-xs leading-5 text-muted-foreground">{definition.description}</p>{/if}
+			</div>
+			<div class="grid gap-2">
+				<label for="credential-name" class="text-sm font-medium">{m.credentials_name()}<span aria-hidden="true" class="text-destructive"> *</span></label>
+				<Input
+					id="credential-name"
+					bind:value={name}
+					placeholder={m.credentials_name_placeholder()}
+					aria-required="true"
+					aria-invalid={errors.of('name') ? 'true' : undefined}
+					aria-describedby={describedBy(errors.of('name') && 'credential-name-error')}
+					oninput={() => { nameTyped = true; errors.clear('name'); }}
+				/>
+				<FieldError id="credential-name-error" text={errors.of('name')} />
 			</div>
 			{#if redirectUrl && connects}
 				<div
@@ -575,19 +599,21 @@
 					{/if}
 				</div>
 			{/if}
-			<div class="grid gap-2">
-				<label for="credential-domains" class="text-sm font-medium">{m.credentials_allowed_hosts()}</label>
-				<Input
-					id="credential-domains"
-					bind:value={domains}
-					placeholder={scope.kind === 'hosts' ? scope.hosts.join(', ') : m.credentials_allowed_hosts_placeholder()}
-					aria-invalid={errors.of('allowedDomains') ? 'true' : undefined}
-					aria-describedby={describedBy(errors.of('allowedDomains') && 'credential-domains-error', 'credential-domains-hint')}
-					oninput={() => errors.clear('allowedDomains')}
-				/>
-				<FieldError id="credential-domains-error" text={errors.of('allowedDomains')} />
-				<p id="credential-domains-hint" class="text-xs leading-5 text-muted-foreground">{hostsHint}</p>
-			</div>
+			{#if typeID}
+				<div class="grid gap-2">
+					<label for="credential-domains" class="text-sm font-medium">{m.credentials_allowed_hosts()}</label>
+					<Input
+						id="credential-domains"
+						bind:value={domains}
+						placeholder={scope.kind === 'hosts' ? scope.hosts.join(', ') : m.credentials_allowed_hosts_placeholder()}
+						aria-invalid={errors.of('allowedDomains') ? 'true' : undefined}
+						aria-describedby={describedBy(errors.of('allowedDomains') && 'credential-domains-error', 'credential-domains-hint')}
+						oninput={() => errors.clear('allowedDomains')}
+					/>
+					<FieldError id="credential-domains-error" text={errors.of('allowedDomains')} />
+					<p id="credential-domains-hint" class="text-xs leading-5 text-muted-foreground">{hostsHint}</p>
+				</div>
+			{/if}
 			{#if testResult}
 				{#if testResult.kind === 'untestable'}
 					<p role="status" class="text-sm text-muted-foreground">{m.credentials_test_untestable()}</p>
