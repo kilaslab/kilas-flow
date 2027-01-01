@@ -279,8 +279,9 @@ Runs and old workflow versions are kept forever until you set a limit:
   With SQLite on a slow disk and little memory, clearing runs with large data can make
   webhooks wait for some seconds, and a few get a `503`. More memory or PostgreSQL avoids
   that.
-  Set it if you have loops that wait for an approval, a form, a webhook or a chat answer in
-  every round. They keep a copy of the run for each round until the run is deleted.
+  A run that waited in a *Wait* keeps a second copy of its data until it is over. The copy stays
+  until the run is deleted if the run ended before version 0.2.0, was too large to read again, or
+  the server stopped just as it ended.
 - [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs), such
   as `10000`, keeps that many runs in each workspace and deletes older ones once a minute. Set
   it when strangers can call your webhooks: an age limit alone doesn't stop many calls in one day

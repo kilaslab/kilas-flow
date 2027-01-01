@@ -40,13 +40,25 @@ type sweepPace struct {
 	batch, limit int
 	// free is a sweep that takes full batches and no rest.
 	free bool
+	// rests is how long it rests, in batches.
+	rests time.Duration
 }
 
 func newSweepPace(db *gorm.DB, limit int) *sweepPace {
 	if db.Dialector.Name() != "sqlite" {
 		return &sweepPace{batch: limit, limit: limit, free: true}
 	}
-	return &sweepPace{batch: min(sweepFirstBatch, limit), limit: limit}
+	return &sweepPace{batch: min(sweepFirstBatch, limit), limit: limit, rests: sweepRest}
+}
+
+// newDataPace is newSweepPace for rows that can be large, which starts with one: none of
+// what belongs to it may be in the cache yet. Where it is, the batches double.
+func newDataPace(db *gorm.DB, limit int) *sweepPace {
+	pace := newSweepPace(db, limit)
+	if !pace.free {
+		pace.batch = 1
+	}
+	return pace
 }
 
 // took learns from a batch that held the database for this long, and answers
@@ -60,7 +72,7 @@ func (pace *sweepPace) took(elapsed time.Duration) time.Duration {
 		next = min(next, int(time.Duration(pace.batch)*sweepBatchTime/elapsed))
 	}
 	pace.batch = min(max(next, 1), pace.limit)
-	return min(sweepRest*elapsed, sweepLongestRest)
+	return min(pace.rests*elapsed, sweepLongestRest)
 }
 
 // after is took for a batch of rows that were read ahead for a while first, which may be
@@ -72,6 +84,21 @@ func (pace *sweepPace) after(rows int, held, reading time.Duration) time.Duratio
 	}
 	pace.batch = rows
 	return max(pace.took(held), min(reading, sweepLongestRest))
+}
+
+// othersSweep is what a sweep remembers of a batch of which it removed nothing. Somebody
+// else was there first, and the sweep goes on behind those rows. Found again, they would be
+// found for ever.
+type othersSweep[K comparable] struct {
+	gone  bool
+	first K
+}
+
+// stuck reports whether the batch that begins with first was met before.
+func (others *othersSweep[K]) stuck(gone bool, first K) bool {
+	again := gone && others.gone && others.first == first
+	others.gone, others.first = gone, first
+	return again
 }
 
 // timed runs query on a connection of its own and reports how long it took,
@@ -103,13 +130,23 @@ func rest(ctx context.Context, pause time.Duration) error {
 // pace of a sweepPace, and returns how many went. what names them in an error.
 //
 // remove has to ask again whether a row may go: it can have changed since it was found.
-func sweepRows[K any](
+func sweepRows[K comparable](
 	ctx context.Context, db *gorm.DB, batch int, what string,
 	find func(tx *gorm.DB, limit int) ([]K, error),
 	remove func(tx *gorm.DB, keys []K) *gorm.DB,
 ) (int64, error) {
-	pace := newSweepPace(db, batch)
+	return sweepLargeRows(ctx, db, newSweepPace(db, batch), nil, what, find, remove)
+}
+
+// sweepLargeRows is sweepRows at a pace of the caller's, for rows whose data in these
+// tables is read before it is deleted.
+func sweepLargeRows[K comparable](
+	ctx context.Context, db *gorm.DB, pace *sweepPace, data []largeRows, what string,
+	find func(tx *gorm.DB, limit int) ([]K, error),
+	remove func(tx *gorm.DB, keys []K) *gorm.DB,
+) (int64, error) {
 	var total int64
+	var others othersSweep[K]
 	for {
 		if err := ctx.Err(); err != nil {
 			return total, err
@@ -122,9 +159,15 @@ func sweepRows[K any](
 		if len(keys) == 0 {
 			return total, nil
 		}
+		began := time.Now()
+		taken, err := readAhead(db.WithContext(ctx), data, keys)
+		if err != nil {
+			return total, fmt.Errorf("read %s: %w", what, err)
+		}
+		reading := time.Since(began)
 		var removed int64
 		held, err := timed(db.WithContext(ctx), func(tx *gorm.DB) error {
-			result := remove(tx, keys)
+			result := remove(tx, keys[:taken])
 			removed = result.RowsAffected
 			return result.Error
 		})
@@ -132,12 +175,10 @@ func sweepRows[K any](
 			return total, fmt.Errorf("delete %s: %w", what, err)
 		}
 		total += removed
-		// A batch that removed nothing means that another process was there first,
-		// and the same rows would be found for ever.
-		if removed == 0 || len(keys) < wanted {
+		if others.stuck(removed == 0, keys[0]) || taken == len(keys) && len(keys) < wanted {
 			return total, nil
 		}
-		if err := rest(ctx, pace.took(held)); err != nil {
+		if err := rest(ctx, pace.after(taken, held, reading)); err != nil {
 			return total, err
 		}
 	}
