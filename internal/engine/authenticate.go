@@ -345,8 +345,8 @@ func (request Request) anotherItem(input workflow.NodeInput) func(int) expressio
 	}
 }
 
-// previousNode is `$prevNode` for one of the node's items.
-func (request Request) previousNode(item workflow.Item) *expression.PreviousNode {
+// PreviousNode is `$prevNode` for one of the node's items.
+func (request Request) PreviousNode(item workflow.Item) *expression.PreviousNode {
 	if request.lineage == nil {
 		return request.previous
 	}
@@ -378,9 +378,9 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// the one place every executor's expression context is built: an
 		// executor that forgot it would read `$('X').item` and the legacy
 		// `$node["X"].json` from the wrong item, silently.
-		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, index),
+		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, request.ToolItemIndex+index),
 		NodeBranches: request.NodeBranches,
-		Previous:     request.previousNode(item),
+		Previous:     request.PreviousNode(item),
 		At:           another,
 		Workflow:     request.Workflow,
 		Env:          request.Env,
@@ -398,7 +398,7 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 			ApprovalURL:   request.Execution.ApprovalURL,
 			ResumeFormURL: request.Execution.ResumeFormURL,
 		},
-		ItemIndex: index,
+		ItemIndex: request.ToolItemIndex + index,
 		RunIndex:  request.RunIndex,
 		// The clock reads the workflow's own settings.timezone, which the
 		// importer preserves. Without it `$today` was midnight UTC, which is

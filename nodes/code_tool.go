@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -379,7 +381,7 @@ func (tool *codeTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 	if err != nil {
 		return "", err
 	}
-	item := workflow.Item{JSON: map[string]any{"query": query}, Paired: tool.item.Paired}
+	item := workflow.Item{JSON: tool.itemJSON(query), Paired: tool.item.Paired}
 	input := workflow.NodeInput{"main": []workflow.Item{item}}
 	roots := jsRootsOf(tool.node, input, tool.request)
 	roots.Helpers = &codeHelpers{ctx: ctx, http: tool.javaScript.http, request: tool.request, items: input["main"], node: tool.node.Name}
@@ -402,6 +404,18 @@ func (tool *codeTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 		return "", fmt.Errorf("tool %q: %w", tool.name, inCodeTool(err))
 	}
 	return codeToolAnswer(result.Items)
+}
+
+// itemJSON is the code's `$json`: the item the agent is answering, as in n8n, and in
+// it the query, which is all there was before 0.2.0. The item crosses into the
+// script, so code that reads no input goes without.
+func (tool *codeTool) itemJSON(query any) map[string]any {
+	object := map[string]any{}
+	if slices.ContainsFunc([]string{"$json", "$input", "items"}, func(root string) bool { return strings.Contains(tool.source, root) }) {
+		maps.Copy(object, tool.item.JSON)
+	}
+	object["query"] = query
+	return object
 }
 
 // query is what the code sees as `query`: the object the model sent when the

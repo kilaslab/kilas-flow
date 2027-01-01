@@ -865,6 +865,9 @@ the n8n credential is not used.
 - In an HTTP Request or Workflow tool, `{{ $json… }}` is the item the agent answers, as in
   n8n. The setting **$json in this tool is** says so. In a tool you add here, it is what
   the model filled in.
+- In every tool, `$itemIndex` is the place of the item the agent answers, and
+  `$('Name').item` is the item it came from. `$input` holds that one item alone, where n8n
+  gives all of them.
 
 ### Human review
 

@@ -43,14 +43,23 @@ func borrowInput(ctx context.Context, task jsrun.Task) (handBack func(), err err
 // script keeps its process meanwhile. The code is not charged for it (see
 // message.Waited), except in a Node.js worker, which cannot stop its time.
 func borrowView(ctx context.Context, host jsrun.Host, name string, timeout time.Duration, deadline *deadline) (handBack func(), err error) {
-	if host.Weigh == nil || !runmemory.IsLarge(ctx) {
+	if host.Weigh == nil {
+		return func() {}, nil
+	}
+	return borrow(ctx, func() int64 { return host.Weigh(name) }, timeout, deadline)
+}
+
+// borrow is how a running script's job borrows what weigh says, where its run is
+// counted.
+func borrow(ctx context.Context, weigh func() int64, timeout time.Duration, deadline *deadline) (handBack func(), err error) {
+	if !runmemory.IsLarge(ctx) {
 		return func() {}, nil
 	}
 	deadline.hold()
 	defer deadline.release()
 	ctx, cancel := context.WithTimeout(ctx, timeout/2)
 	defer cancel()
-	return runmemory.Borrow(ctx, large(host.Weigh(name)))
+	return runmemory.Borrow(ctx, large(weigh()))
 }
 
 func textOf(outputs []string) (bytes int64) {

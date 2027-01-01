@@ -146,8 +146,7 @@ func TestPerItemCodeReadsItsOwnItemThroughTheRoots(t *testing.T) {
 // refusal sentence, even when the analyser could not see it coming.
 func TestUnavailableRootsFailWithTheirName(t *testing.T) {
 	for source, subject := range map[string]string{
-		"return [{ json: { value: $jmespath({}, 'a') } }]":                                "uses $jmespath",
-		"return [{ json: { value: $prevNode.name } }]":                                    "uses $prevNode",
+		"return [{ json: { value: $evaluateExpression('1') } }]":                          "uses $evaluateExpression",
 		"return [{ json: { value: $input.params.operation } }]":                           "uses $input.params",
 		"return [{ json: { value: $input.context.noItemsLeft } }]":                        "uses $input.context",
 		"return [{ json: { value: $execution.customData } }]":                             "uses $execution.customData",
@@ -191,7 +190,7 @@ func TestTheSandboxExposesExactlyTheseGlobals(t *testing.T) {
 	// Intl is new too: goja has none, and the runtime provides it. The Luxon
 	// globals are there whether or not the code names Luxon; the library
 	// itself loads only when one is first read.
-	shared := []string{"$", "$env", "$items", "$evaluateExpression", "$execution", "$getWorkflowStaticData", "$jmespath", "$node", "$nodeVersion", "$now", "$prevNode", "$runIndex", "$secrets", "$today", "$vars", "$workflow",
+	shared := []string{"$", "$env", "$items", "$evaluateExpression", "$execution", "$getWorkflowStaticData", "$jmesPath", "$jmespath", "$node", "$nodeVersion", "$now", "$prevNode", "$runIndex", "$secrets", "$today", "$vars", "$workflow",
 		"DateTime", "Duration", "Info", "Interval", "Intl", "Settings", "console", "crypto", "require",
 		"Buffer", "DOMException", "TextDecoder", "TextEncoder", "URL", "URLSearchParams", "atob", "btoa", "queueMicrotask", "structuredClone",
 		"setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "clearImmediate"}

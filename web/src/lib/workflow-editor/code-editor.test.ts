@@ -62,7 +62,7 @@ describe('Code node completions', () => {
 
 	it('never offer a root the runtime refuses', () => {
 		const labels = CODE_NODE_GLOBALS.map((option) => option.label);
-		for (const refused of ['$prevNode', '$secrets', '$jmespath', '$evaluateExpression']) {
+		for (const refused of ['$secrets', '$evaluateExpression']) {
 			expect(labels).not.toContain(refused);
 		}
 	});

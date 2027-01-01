@@ -131,7 +131,7 @@ func (runner *Runner) Execute(ctx context.Context, job Job, answers Host) (execu
 	}
 	clock := newClock(limits.Timeout, func() { v.interrupt(timedOut(limits.Timeout)) })
 	v.clock = clock
-	answer := host{node: clock.node(answers), pair: answers.Pair, staticData: answers.StaticData, call: answers.Call, console: printed.write}
+	answer := host{node: clock.node(answers), pair: answers.Pair, previous: answers.Previous, staticData: answers.StaticData, call: answers.Call, console: printed.write}
 	if err := v.install(string(state), parsed, mode, answer); err != nil {
 		return Executed{}, err
 	}
@@ -347,6 +347,9 @@ func bounded(err error) error {
 	return err
 }
 
+// noPreviousNode is an object whose fields read as undefined, as an expression's.
+const noPreviousNode = "{}"
+
 // hostFor answers what the code asks of the server, from the roots,
 // recording in the job's ledger what the helpers hand out.
 func hostFor(roots Roots, handedOut *ledger) Host {
@@ -385,6 +388,20 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 				return -1, "item lineage is not available here"
 			}
 			return roots.Pair(name, index)
+		},
+		Previous: func(index int) string {
+			if roots.Previous == nil {
+				return noPreviousNode
+			}
+			previous := roots.Previous(index)
+			if previous == nil {
+				return noPreviousNode
+			}
+			encoded, err := json.Marshal(previous)
+			if err != nil {
+				return noPreviousNode
+			}
+			return string(encoded)
 		},
 	}
 }

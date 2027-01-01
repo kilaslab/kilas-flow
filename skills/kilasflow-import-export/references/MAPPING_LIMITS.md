@@ -65,7 +65,7 @@ constructs: async generators, `for await`, `import`/`export`, the regex flags
 `v` and `d`, `\p{…}` property escapes under `u`, `this.getCredentials`, any
 `this.helpers` function other than `httpRequest`, `getBinaryDataBuffer` and
 `prepareBinaryData`, and `require()` of a module
-outside lodash, luxon, crypto, util, buffer and url; `$jmespath`, `$prevNode`,
+outside lodash, luxon, crypto, util, buffer and url;
 `$secrets` and `$evaluateExpression` fail by name when reached. Binary crosses as
 metadata, whose bytes `getBinaryDataBuffer` reads, and the time limit counts the
 code's own running time (docs: guides/code-javascript).

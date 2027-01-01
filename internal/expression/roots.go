@@ -737,7 +737,9 @@ func legacyItems(ctx *Context, args []any) (any, error) {
 func (e *evaluator) itemAt(index int) (any, error) {
 	input := e.ctx.input()
 	items := input.items()
-	if index < 0 || index >= len(items.data) {
+	// The tool of an agent is handed one item, whose index is its place among the
+	// agent's.
+	if (index < 0 || index >= len(items.data)) && (index != e.ctx.ItemIndex || len(items.data) == 0) {
 		return nil, fmt.Errorf("$item(%d): this node has %d items, counted from 0", index, len(items.data))
 	}
 	other := *e.ctx

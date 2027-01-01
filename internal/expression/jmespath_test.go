@@ -2,6 +2,7 @@ package expression_test
 
 import (
 	"encoding/json"
+	"errors"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -156,6 +157,30 @@ func TestJMESPathInAnExpression(t *testing.T) {
 	})
 	if got, _ := json.Marshal(ctx.JSON); string(got) != `{"rows":[{"at":"2026-02-01T00:00:00Z","n":1},{"n":2}]}` {
 		t.Errorf("a query changed the item: %s", got)
+	}
+}
+
+// A script's query is read and written as JSON, and has no more of the server than
+// an expression. It ends with the script.
+func TestAQueryOfAScript(t *testing.T) {
+	t.Parallel()
+	if got, err := expression.JMESPathJSON(`{"a":[1,{"b":"<é>"}]}`, "a[1]", nil); err != nil || got != `{"b":"<é>"}` {
+		t.Errorf("the answer is %s (%v)", got, err)
+	}
+	over := make(chan struct{})
+	close(over)
+	if _, err := expression.JMESPathJSON(`{}`, "@", over); !errors.Is(err, expression.ErrStopped) {
+		t.Errorf("error = %v, want %v", err, expression.ErrStopped)
+	}
+	// Six million empty objects are 18 MB of text and over 256 MB once read.
+	large := "[" + strings.Repeat("{},", 6_000_000) + "{}]"
+	if _, err := expression.JMESPathJSON(large, "length(@)", nil); err == nil || !strings.Contains(err.Error(), "the data takes more than") {
+		t.Errorf("error = %v, want the data refused", err)
+	}
+	for data, want := range map[string]string{"{": "JSON", strings.Repeat("[", 20_000) + strings.Repeat("]", 20_000): "depth"} {
+		if _, err := expression.JMESPathJSON(data, "@", nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%.10s: error = %v, want %q", data, err, want)
+		}
 	}
 }
 

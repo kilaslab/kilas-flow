@@ -2,12 +2,15 @@ package expression
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/bits"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // Running a query that jmespath.go has read. Each part that is asked counts as a
@@ -55,6 +58,37 @@ func JMESPath(data any, query string, done <-chan struct{}) (any, error) {
 		return nil, err
 	}
 	return value, nil
+}
+
+// JMESPathJSON is JMESPath for a script, which hands its data over as JSON and
+// reads the answer as JSON. Unlike the item of an expression the data is made for
+// the query, so it has a limit too: that of a value an expression hands back.
+func JMESPathJSON(data, query string, done <-chan struct{}) (string, error) {
+	all := newEvaluation(&Context{Done: done})
+	all.engine = evaluator{ctx: &all.ctx}
+	defer all.leave()
+	share := server()
+	unpacked := runmemory.Unpacked(data)
+	if unpacked > int64(share.value()) {
+		return "", fmt.Errorf("$jmespath(): the data takes more than %d MiB; query a part of it", share.value()>>20)
+	}
+	if unpacked > int64(share.small) {
+		if err := all.engine.place(share); err != nil {
+			return "", err
+		}
+	}
+	var value any
+	if err := json.Unmarshal([]byte(data), &value); err != nil {
+		return "", fmt.Errorf("$jmespath(): %w", err)
+	}
+	if err := all.engine.look(); err != nil {
+		return "", err
+	}
+	answer, err := all.engine.jmesPath(value, query)
+	if err != nil {
+		return "", err
+	}
+	return all.engine.json(answer, "")
 }
 
 // query runs one part of a query on a value.

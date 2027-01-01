@@ -28,6 +28,8 @@ import (
 // what it is about.
 type agentGraph struct {
 	document workflow.Document
+	// workflows answers the sub-workflows that the graph calls.
+	workflows engine.WorkflowInvoker
 }
 
 func newAgentGraph(rootType string, parameters map[string]any) *agentGraph {
@@ -84,17 +86,18 @@ type agentRun struct {
 
 func (graph *agentGraph) run(t *testing.T) agentRun {
 	t.Helper()
-	ir, err := workflow.Compile(graph.document, aiRegistry(t))
+	catalog := aiRegistry(t)
+	ir, err := workflow.Compile(graph.document, catalog)
 	if err != nil {
 		t.Fatalf("Compile() error = %v", err)
 	}
 	executors := engine.NewRegistry()
-	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil, nodes.WithNodeCatalog(catalog)); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
 	}
 	var run agentRun
 	run.result, run.err = engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
-		Input: workflow.Item{JSON: map[string]any{"chatInput": "Do it"}}, Credentials: bearerResolver(),
+		Input: workflow.Item{JSON: map[string]any{"chatInput": "Do it"}}, Credentials: bearerResolver(), Workflows: graph.workflows,
 		Events: func(event engine.NodeEvent) { run.events = append(run.events, event) },
 	})
 	return run

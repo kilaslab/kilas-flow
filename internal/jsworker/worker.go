@@ -330,6 +330,13 @@ func (l *link) host(nonce string) jsrun.Host {
 			}
 			return reply.m.Index, reply.m.Reason
 		},
+		Previous: func(index int) string {
+			reply, err := l.ask(context.Background(), nonce, message{Method: methodPrevious, Index: index}, "")
+			if err != nil {
+				return "{}"
+			}
+			return string(reply.blob)
+		},
 		StaticData: func(kind string) (string, error) {
 			reply, err := l.ask(context.Background(), nonce, message{Method: methodStatic, Name: kind}, "")
 			if err != nil {

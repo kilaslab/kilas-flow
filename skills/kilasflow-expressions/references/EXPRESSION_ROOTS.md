@@ -145,7 +145,7 @@ rather than a call and is defined on strings and lists but not on objects, and
 n8n's own functions are there too, such as `toTitleCase`, `toSnakeCase`, `isEmail`, `pluck`, `smartJoin`, `union`,
 `merge`, `renameKeys`, `compact`, `isBetween`, `isInLast`, `diffTo`, `toRelative` and `setLocale`, and
 `toLocaleString('id-ID', { style: 'currency', currency: 'IDR' })` writes numbers in about 50 languages.
-`$jmespath(data, 'people[?age > `20`].name')` takes the data first. It works in expressions and not in a Code
+`$jmespath(data, 'people[?age > `20`].name')` takes the data first. It works the same in a JavaScript Code
 node. `$evaluateExpression()` exists as a name and refuses, because it would run data as code.
 
 `DateTime.fromISO(text).isValid` is `false` for a text that is no date. To write such a date out is an error.

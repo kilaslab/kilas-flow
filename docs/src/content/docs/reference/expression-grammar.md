@@ -130,7 +130,7 @@ functions. `$ifEmpty` counts `null`, `undefined`, `''`, `[]` and `{}` as empty.
 ```
 
 A query has at most 10,000 bytes and 200 levels. A path that does not exist gives `null`, and a query
-that cannot be read is an error. The Code nodes do not have this function.
+that cannot be read is an error. The [JavaScript Code node](/guides/code-javascript/) has the same function.
 
 ### Earlier nodes
 
