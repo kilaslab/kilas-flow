@@ -129,7 +129,8 @@ func TestEveryFieldOfAnOperationHasAFlagOrAReason(t *testing.T) {
 				if !slices.Contains(flags[operation], other) && !slices.Contains(arguments[operation], other) {
 					t.Errorf("fieldByAnotherName says %s is %q, which the verb does not take", key, other)
 				}
-			case excused, wholeFile, slices.Contains(flags[operation], "--"+kebab(field.name)):
+			case excused, wholeFile, slices.Contains(flags[operation], "--"+kebab(field.name)),
+				!field.query && slices.Contains(arguments[operation], field.name):
 			default:
 				missing = append(missing, key)
 			}
