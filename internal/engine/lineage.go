@@ -203,6 +203,10 @@ func (view *lineageView) pair(name string, node expression.NodeItem, current *wo
 		return -1, fmt.Sprintf("the item being processed was combined from items that cannot all be traced, so it may descend from more than one item of node %q", name), true
 	case walk.found == 1:
 		return positionOf(name, node, walk.ref)
+	case walk.lost && node.RunIndex == 0 && len(node.Items) == 1:
+		// A step on the way made its items from scratch, such as a Code step. The
+		// node ran once and put out one item, so there is no other it could be.
+		return 0, "", true
 	case walk.lost:
 		return -1, fmt.Sprintf("the item being processed lost its lineage after node %q, so there is no single item to pair with", name), true
 	case !walk.untraced && view.upstreamOfAny(node.NodeID, current.From):

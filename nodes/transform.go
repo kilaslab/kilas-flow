@@ -191,7 +191,7 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		built.JSON[destination] = gathered
+		built.JSON[destination], built.Paired = gathered, madeFrom(items)
 		return workflow.NodeOutput{{built}}, nil
 	}
 
@@ -228,9 +228,26 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 	}
-	// One item out of many: the correspondence is genuinely gone, and the
-	// runner's own rule says so when the counts differ.
+	built.Paired = madeFrom(items)
 	return workflow.NodeOutput{{built}}, nil
+}
+
+// madeFrom is the lineage of an item made of all these, as a Merge records it: a
+// later $('Form').item finds the one item of Form that they all descend from, and
+// is refused where there are several. Nil leaves it to the runner, which has the
+// answer for a single item.
+func madeFrom(items []workflow.Item) *workflow.PairedItem {
+	if len(items) < 2 {
+		return nil
+	}
+	hops := make([]workflow.ItemRef, 0, len(items))
+	for _, item := range items {
+		if item.Paired == nil || len(item.Paired.From) == 0 {
+			return nil
+		}
+		hops = append(hops, item.Paired.From...)
+	}
+	return &workflow.PairedItem{Lost: true, From: hops}
 }
 
 // anyBytes is what one element of a list takes besides its value.
@@ -1293,11 +1310,11 @@ func executeSummarize(ctx context.Context, ir workflow.IRNode, input workflow.No
 			built[produced[position]] = summarize(ir.Parameters, column, groups[key], !old, &texts)
 		}
 		if !oneItem {
-			items = append(items, workflow.Item{JSON: built})
+			items = append(items, workflow.Item{JSON: built, Paired: madeFrom(groups[key])})
 		}
 	}
 	if oneItem && len(order) > 0 {
-		items = append(items, workflow.Item{JSON: single})
+		items = append(items, workflow.Item{JSON: single, Paired: madeFrom(input["main"])})
 	}
 	texts.warn(ir, request)
 	return workflow.NodeOutput{items}, nil
