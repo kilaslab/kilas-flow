@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { APP, expect, field, flow, node, panel, shoot, snug, test, tile } from './kit';
 
 // concepts/credentials.
@@ -37,6 +38,43 @@ test('Google', async ({ page, app }) => {
 		marks: [dialog.getByTestId('oauth-redirect-url'), [dialog.getByLabel('Client ID'), dialog.getByLabel('Client secret')], dialog.getByRole('button', { name: 'Connect with Google' })].map((at) => ({ at }))
 	});
 	void app;
+});
+
+// Only Google can connect an account, so the answer that says it did is made up here.
+test('Google, connected', async ({ app, page }) => {
+	await app.credential('Google Sheets', 'googleSheetsOAuth2Api', { clientId: '1234567890-sample.apps.googleusercontent.com', clientSecret: 'sample-secret' });
+	await page.route('**/api/v1/credentials*', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, body: (await response.text()).replaceAll('"connected":false', '"connected":true,"connectedAs":"hello@kopikilas.example"') });
+	});
+	await page.setViewportSize({ width: 1040, height: 1000 });
+	await page.goto(`${APP}/credentials`);
+	await page.getByRole('button', { name: 'Edit Google Sheets' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByTestId('credential-account')).toBeVisible();
+	await shoot(page, 'credential-connected', { of: dialog.getByRole('group', { name: 'Google account' }), pad: 20 });
+});
+
+const ACCOUNT = 'sheets@kopikilas-sample.iam.gserviceaccount.com';
+
+test('Google service account', async ({ app, page }) => {
+	const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+	await page.setViewportSize({ width: 1040, height: 1000 });
+	await page.goto(`${APP}/credentials`);
+	await page.getByRole('button', { name: 'New credential' }).first().click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('combobox', { name: 'Type', exact: true }).fill('google service');
+	await page.getByRole('option', { name: 'Google Service Account' }).first().click();
+	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Google service account');
+	const email = dialog.getByLabel('Service account email');
+	const key = dialog.getByLabel('Private key');
+	await email.fill(ACCOUNT);
+	await key.fill(privateKey);
+	await shoot(page, 'credential-service-account', { of: dialog, pad: 0, marks: [email, key] });
+	const { id } = await app.credential('Google service account', 'googleApi', { email: ACCOUNT, privateKey });
+	await app.open(flow('Read the price list', [{ ...node('read', 'Google Sheets', 'googleSheets', 0, 0, { authentication: 'serviceAccount', resource: 'sheet', operation: 'read', documentId: { __rl: true, mode: 'id', value: '1kopikilas-prices-2027' }, sheetName: { __rl: true, mode: 'name', value: 'Prices' } }), credentials: { googleApi: id } }]));
+	await tile(page, 'read').click();
+	await shoot(page, 'sheets-service-account', { of: await snug(panel(page), { until: field(page, 'documentId') }), pad: 0, marks: [field(page, 'authentication'), page.getByTestId('credential-select').first()] });
 });
 
 test('on a node', async ({ app, page }) => {
