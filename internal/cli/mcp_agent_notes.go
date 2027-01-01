@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -117,7 +118,7 @@ func nextRuns(ctx *Context, workflowID, timezone string) []nextRun {
 // API gives from the root of its own server. A person sees them whole in the
 // editor; an agent passes on what it reads.
 func absoluteAddresses(ctx *Context) {
-	if ctx.Verb.Path != "workflow webhooks" && ctx.Verb.Path != "endpoint list" {
+	if !slices.Contains([]string{"workflow webhooks", "endpoint list", "endpoint host get"}, ctx.Verb.Path) {
 		return
 	}
 	base, err := url.Parse(editorBase(ctx))

@@ -10,9 +10,8 @@ import (
 	"time"
 )
 
-// A workspace proves that a host is its own with a DNS record only the host's
-// owner can make. Without it, whoever asks first could take a name that belongs
-// to another workspace, or one that the server itself is reached at.
+// A workspace proves that a host is its own with a DNS record, which only the
+// host's owner can make.
 
 // Proof is the DNS record that proves a host for one workspace.
 type Proof struct {
