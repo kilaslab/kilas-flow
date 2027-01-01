@@ -491,3 +491,73 @@ func TestHTTPRequestRawBodyNeverSendsLeftoverFields(t *testing.T) {
 		})
 	}
 }
+
+// An expression that finds nothing left out what it stands for, and the request went out
+// as another one: a DELETE without the query that says what to delete.
+func TestHTTPRequestIsNotSentWithoutWhatAnExpressionWasToGive(t *testing.T) {
+	t.Parallel()
+	missing := expr("{{ $json.missing }}")
+	query := func(value any) map[string]any {
+		return map[string]any{"method": "DELETE", "sendQuery": true, "specifyQuery": nodes.HTTPSpecifyJSON, "jsonQuery": value}
+	}
+	body := func(kind string, value any) map[string]any {
+		return map[string]any{"method": "PUT", "sendBody": true, "bodyType": kind, "body": value}
+	}
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		// names is the field an item is refused for, and before020 whether a step
+		// saved before 0.2.0 refuses it too.
+		names     string
+		before020 bool
+	}{
+		"method":              {map[string]any{"method": missing}, "method", true},
+		"query":               {query(missing), "jsonQuery", true},
+		"query, blank text":   {query(expr("{{ $json.blank }}")), "jsonQuery", true},
+		"query, empty object": {query(expr("{{ {} }}")), "", false},
+		"query, not sent":     {map[string]any{"specifyQuery": nodes.HTTPSpecifyJSON, "jsonQuery": missing}, "", false},
+		"query, left blank":   {query(""), "", false},
+		"JSON body":           {body("json", missing), "body", false},
+		"form body":           {body("form", missing), "body", false},
+		"raw body":            {body("raw", missing), "", false},
+		"JSON body, blank":    {body("json", ""), "", false},
+		"timeout":             {map[string]any{"requestTimeoutSeconds": missing}, "requestTimeoutSeconds", false},
+		"timeout of -5":       {map[string]any{"requestTimeoutSeconds": expr("{{ -5 }}")}, "requestTimeoutSeconds", false},
+		"timeout as text":     {map[string]any{"requestTimeoutSeconds": expr("{{ '20' }}")}, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, old := range []bool{false, true} {
+				upstream := newRequestRecorder(t)
+				parameters := map[string]any{"url": upstream.server.URL + "/orders"}
+				for key, value := range test.parameters {
+					parameters[key] = value
+				}
+				ir := httpNode(parameters)
+				ir.Settings = map[string]any{workflow.OldResultsSetting: old}
+				_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir,
+					workflow.NodeInput{"main": {{JSON: map[string]any{"blank": " "}}}}, engine.Request{})
+				refused := test.names != "" && (!old || test.before020)
+				if (err != nil) != refused || refused && !strings.Contains(err.Error(), test.names) {
+					t.Errorf("before 0.2.0 %v: error = %v, want the field %q named: %v", old, err, test.names, refused)
+				}
+				if sent := len(upstream.sent()); (sent == 0) != refused {
+					t.Errorf("before 0.2.0 %v: %d requests sent", old, sent)
+				}
+			}
+		})
+	}
+}
+
+func TestHTTPRequestFormBodyKeepsTheDigitsOfALongNumber(t *testing.T) {
+	t.Parallel()
+	upstream := newRequestRecorder(t)
+	if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+		"method": "POST", "url": upstream.server.URL, "sendBody": true, "bodyType": "form",
+		"body": `{"chat_id": -1001234567890123456, "price": 10.50, "count": 3}`,
+	}), workflow.NodeInput{}, engine.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(upstream.sent()[0].body); got != "chat_id=-1001234567890123456&count=3&price=10.5" {
+		t.Errorf("sent %s", got)
+	}
+}

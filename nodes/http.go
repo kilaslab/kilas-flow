@@ -352,6 +352,11 @@ func httpRequestNode() node.Definition {
 		SharedSettings: settingsSince020("An empty list as the answer gives one empty item."),
 		ExecutorID:     HTTPExecutorID,
 		Validate:       validateHTTPConfiguration,
+		// A workflow that was active with such a number runs on, with the
+		// server's own limit as before.
+		ValidateNew: func(n workflow.Node) error {
+			return checkTimeoutSeconds(n.Parameters, "requestTimeoutSeconds")
+		},
 	}
 }
 
@@ -367,9 +372,6 @@ func validateHTTPConfiguration(node workflow.Node) error {
 	}
 	if method != "" && !knownHTTPMethod(method) {
 		return fmt.Errorf("method %q is not supported", method)
-	}
-	if err := checkTimeoutSeconds(node.Parameters, "requestTimeoutSeconds"); err != nil {
-		return err
 	}
 	raw, err := stringParameter(node.Parameters, "url")
 	if err != nil {
@@ -507,11 +509,24 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 		}
 		produced, err := executor.sendOne(ctx, ir, resolved, request, item)
 		if err != nil {
-			return nil, err
+			return nil, sentBefore(err, index, len(items))
 		}
 		results = append(results, produced...)
 	}
 	return workflow.NodeOutput{results}, nil
+}
+
+// sentBefore adds to the error of one of several items which one it was, and that the
+// requests before it went out: running the step again sends those again.
+func sentBefore(err error, index, count int) error {
+	switch {
+	case count < 2:
+		return err
+	case index == 0:
+		return fmt.Errorf("%w (item 1 of %d, before any other was sent)", err, count)
+	default:
+		return fmt.Errorf("%w (item %d of %d; the requests of the items before it were sent)", err, index+1, count)
+	}
 }
 
 // expressionContext is the runtime's shared context builder, kept as a local
@@ -524,6 +539,9 @@ func expressionContext(item workflow.Item, input workflow.NodeInput, request eng
 func switchText(value any) bool { return textValue(value, "") == "true" }
 
 func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request, item workflow.Item) ([]workflow.Item, error) {
+	if err := refuseEmptyExpressions(ir, parameters); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	method := strings.ToUpper(textValue(parameters["method"], http.MethodGet))
 	if !knownHTTPMethod(method) {
 		return nil, fmt.Errorf("node %q: method %q is not supported", ir.Name, method)
@@ -1095,12 +1113,23 @@ func requestBody(parameters map[string]any) (io.Reader, string, error) {
 	case "form":
 		fields := map[string]any{}
 		if strings.TrimSpace(raw) != "" {
-			if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+			if !json.Valid([]byte(raw)) {
+				return nil, "", fmt.Errorf("form body must be a JSON object of fields")
+			}
+			decoder := json.NewDecoder(strings.NewReader(raw))
+			decoder.UseNumber()
+			if err := decoder.Decode(&fields); err != nil {
 				return nil, "", fmt.Errorf("form body must be a JSON object of fields")
 			}
 		}
 		form := url.Values{}
 		for key, value := range fields {
+			if number, isNumber := value.(json.Number); isNumber {
+				if float, err := number.Float64(); err == nil && math.Abs(float) < 1<<53 {
+					value = float
+				}
+				// A longer one is an ID, which a float would round.
+			}
 			form.Set(key, textValue(value, ""))
 		}
 		return strings.NewReader(form.Encode()), "application/x-www-form-urlencoded", nil

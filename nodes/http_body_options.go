@@ -216,6 +216,41 @@ func validateJSONObjectLiteral(parameters map[string]any, field string) error {
 	return err
 }
 
+// refuseEmptyExpressions fails an item for which an expression gave nothing where the
+// request would go out as another one than its author wrote: a DELETE without the query
+// that says what to delete, a GET in place of the method the item was to name.
+func refuseEmptyExpressions(ir workflow.IRNode, resolved map[string]any) error {
+	empty := func(key string) error {
+		if !expression.IsExpression(ir.Parameters[key]) || strings.TrimSpace(textValue(resolved[key], "")) != "" {
+			return nil
+		}
+		return fmt.Errorf("%s is an expression that came out empty, so the request was not sent; check the field it reads", key)
+	}
+	if err := empty("method"); err != nil {
+		return err
+	}
+	if switchText(resolved["sendQuery"]) && textValue(resolved["specifyQuery"], "") == HTTPSpecifyJSON {
+		if err := empty("jsonQuery"); err != nil {
+			return err
+		}
+	}
+	if workflow.KeepsOldResults(ir.Settings) {
+		return nil
+	}
+	if kind := textValue(resolved["bodyType"], "json"); switchText(resolved["sendBody"]) && (kind == "json" || kind == "form") && len(mapValue(resolved["bodyFields"])) == 0 {
+		if err := empty("body"); err != nil {
+			return err
+		}
+	}
+	if !expression.IsExpression(ir.Parameters["requestTimeoutSeconds"]) {
+		return nil
+	}
+	if err := empty("requestTimeoutSeconds"); err != nil {
+		return err
+	}
+	return checkTimeoutSeconds(resolved, "requestTimeoutSeconds")
+}
+
 // binaryRequestBody is one stored payload sent as the whole request body,
 // streamed from binary storage while the request is written and re-opened if
 // a 307 or 308 makes the client send it again.

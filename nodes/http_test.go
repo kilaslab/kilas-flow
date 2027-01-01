@@ -589,14 +589,26 @@ func TestHTTPRequestCompilerValidationRejectsBadFixedConfiguration(t *testing.T)
 		"bad scheme":     {"method": "GET", "url": "ftp://api.test/x"},
 		"unknown method": {"method": "TRACE", "url": "https://api.test/x"},
 		"host-less url":  {"method": "GET", "url": "https:///x"},
+	} {
+		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	// Up to 0.1.0 a time limit no run can use was let in and ignored. It is refused
+	// now, but an active workflow that has one does not stop over it.
+	for name, parameters := range map[string]map[string]any{
 		"timeout zero":   {"url": "https://api.test/x", "requestTimeoutSeconds": float64(0)},
 		"timeout minus":  {"url": "https://api.test/x", "requestTimeoutSeconds": float64(-1)},
 		"timeout text":   {"url": "https://api.test/x", "requestTimeoutSeconds": "abc"},
 		"timeout a day":  {"url": "https://api.test/x", "requestTimeoutSeconds": float64(86400)},
 		"legacy timeout": {"url": "https://api.test/x", "timeoutSeconds": float64(-1)},
 	} {
-		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
-			t.Errorf("%s was accepted", name)
+		document := wired([]workflow.Node{plainNode("start", "kilasflow.manual", nil), plainNode("step", "kilasflow.httpRequest", parameters)}, "start>step")
+		if _, err := workflow.Compile(document, registry); err == nil || !strings.Contains(err.Error(), "imeoutSeconds") {
+			t.Errorf("%s: a new workflow: %v, want the field named", name, err)
+		}
+		if _, err := workflow.CompileAdmitted(document, registry); err != nil {
+			t.Errorf("%s: an active workflow: %v", name, err)
 		}
 	}
 	for _, timeout := range []any{0.5, float64(3600), "30", map[string]any{"mode": "expression", "value": "{{ $json.t }}"}} {

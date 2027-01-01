@@ -269,3 +269,32 @@ func TestHTTPRequestErrorItemFieldsAreScrubbedOfTheCredential(t *testing.T) {
 		t.Errorf("the trace row's error = %q, want the credential withheld", run.Error)
 	}
 }
+
+// Run again, a step sends the requests of every item once more, so its error says that
+// some went out.
+func TestHTTPRequestErrorSaysWhichItemAndWhatWasSent(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bad" {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	for paths, want := range map[string]string{
+		"/ok /ok /bad": "(item 3 of 3; the requests of the items before it were sent)",
+		"/bad /ok":     "(item 1 of 2, before any other was sent)",
+		"/bad":         "",
+	} {
+		items := []workflow.Item{}
+		for _, path := range strings.Fields(paths) {
+			items = append(items, workflow.Item{JSON: map[string]any{"path": path}})
+		}
+		_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"method": "POST", "url": expr(server.URL + "{{ $json.path }}"),
+		}), workflow.NodeInput{"main": items}, engine.Request{})
+		var status *nodes.HTTPStatusError
+		if !errors.As(err, &status) || !strings.Contains(err.Error(), want) || want == "" && strings.Contains(err.Error(), "item") {
+			t.Errorf("%s: error = %v, want %q in it", paths, err, want)
+		}
+	}
+}

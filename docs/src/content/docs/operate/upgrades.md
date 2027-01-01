@@ -393,6 +393,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   pass on the start of it. Raise the setting if you expect more.
 - [ ] **HTTP Request sends its Raw body, even an empty one, when Body type is Raw text.** It used to
   send the Body fields. Set Body type to JSON or a form to send those.
+- [ ] **HTTP Request fails an item whose *Method* or *Query parameters (JSON)* is an expression that
+  finds nothing.** It sent a `GET`, or the request without its query, such as a `DELETE` of everything.
 - [ ] **A data table write fails if no field matches a column.** It used to write an empty row.
   Rename the fields, or map the columns yourself. Continue on fail goes on with the other items.
 - [ ] **Data table mapping ignores case, spaces, `_` and `-` in names.** `Full name` now fills
