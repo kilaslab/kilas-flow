@@ -49,8 +49,8 @@ func TestAStepCrossesAsItsVersionReadIt(t *testing.T) {
 		"if 1, contains":         {"n8n-nodes-base.if", 1, empty("contains"), lists, nil, ""},
 		"sort":                   {"n8n-nodes-base.sort", 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"name"}]}}`, version, "1", ""},
 		"merge, as by default":   {"n8n-nodes-base.merge", 3, clash(`{"resolveClash":"preferInput2","mergeMode":"deepMerge"}`), version, "3", ""},
-		"merge, shallow":         {"n8n-nodes-base.merge", 3, clash(`{"mergeMode":"shallowMerge"}`), version, "3", "options.clashHandling"},
-		"merge, input 1":         {"n8n-nodes-base.merge", 3, clash(`{"resolveClash":"preferInput1"}`), version, "3", "options.clashHandling"},
+		"merge, shallow":         {"n8n-nodes-base.merge", 3, clash(`{"mergeMode":"shallowMerge"}`), version, "3", ""},
+		"merge, input 1":         {"n8n-nodes-base.merge", 3, clash(`{"resolveClash":"preferInput1"}`), version, "3", ""},
 	} {
 		first := `{"node":"Step","type":"main","index":0},{"node":"Step","type":"main","index":1}`
 		if !strings.Contains(test.nodeType, "merge") && !strings.Contains(test.nodeType, "compare") {

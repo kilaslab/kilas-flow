@@ -55,13 +55,13 @@ const (
 //
 // Its parameters carry n8n's own shape — a fixed collection `keys` whose `key`
 // rows hold `currentKey` and `newKey` — so an import is a copy and an export
-// writes the same rows back.
+// writes the same rows back. `patterns` has the renames by regular expression.
 func renameKeysNode() node.Definition {
 	return node.Definition{
 		Type:        RenameKeysNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Rename Keys",
-		Description: "Renames fields on each item. Dot notation reaches into nested objects.",
+		Description: "Renames fields on each item, by name or by a pattern. Dot notation reaches into nested objects.",
 		Category:    "Transform",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:key-round"},
@@ -70,7 +70,7 @@ func renameKeysNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "keys", Label: "Keys", Kind: node.PropertyFixedCollection, Required: true,
+				Key: "keys", Label: "Keys", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add rename"},
 				Description: "The renames, applied in order. A field an item does not have is left alone; a new name that already exists is overwritten.",
 				Groups: []node.PropertyGroup{{
@@ -84,6 +84,32 @@ func renameKeysNode() node.Definition {
 						{
 							Key: "newKey", Label: "New key name", Kind: node.PropertyString, Required: true,
 							Description: "What to call it. Dot notation moves the value into a nested object. An expression is worked out on each item.",
+						},
+					},
+				}},
+			},
+			{
+				Key: "patterns", Label: "Patterns", Kind: node.PropertyFixedCollection,
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add pattern"},
+				Description: "Renames every field whose name matches a regular expression. Patterns run in order, after the keys above.",
+				Groups: []node.PropertyGroup{{
+					Key: "pattern", Label: "Pattern",
+					Fields: []node.PropertyDefinition{
+						{
+							Key: "pattern", Label: "Regular expression", Kind: node.PropertyString, Required: true,
+							Description: "What to look for in a name, such as `^old_`, without slashes around it. Only the first match in a name is replaced.",
+						},
+						{
+							Key: "replacement", Label: "Replace with", Kind: node.PropertyString,
+							Description: "What to put in place of the match. `$1` is the first group of the pattern. Empty removes the match. A dot stays a dot in the name.",
+						},
+						{
+							Key: "ignoreCase", Label: "Ignore case", Kind: node.PropertyBoolean, Default: false,
+							Description: "Match upper and lower case alike.",
+						},
+						{
+							Key: "depth", Label: "Depth", Kind: node.PropertyNumber, Default: -1,
+							Description: "How many levels of nested objects to go into. 0 renames top-level fields only, -1 all levels. A list is not a level of its own.",
 						},
 					},
 				}},
@@ -143,7 +169,110 @@ func readRenameRows(value any) ([]renameRow, error) {
 	return rows, nil
 }
 
+// renamePattern is one rename by regular expression.
+type renamePattern struct {
+	replacer *expression.Replacer
+	// depth is how many levels below the top one it goes, and negative for all.
+	depth int
+}
+
+// readRenamePatterns reads the `patterns` collection.
+func readRenamePatterns(ctx context.Context, value any) ([]renamePattern, error) {
+	if value == nil {
+		return nil, nil
+	}
+	malformed := fmt.Errorf("patterns must be a fixed collection of patterns, written out and not computed by an expression")
+	collection, ok := value.(map[string]any)
+	if !ok || expression.IsExpression(value) {
+		return nil, malformed
+	}
+	raw, present := collection["pattern"]
+	if !present {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, malformed
+	}
+	patterns := make([]renamePattern, 0, len(list))
+	for index, entry := range list {
+		fields, ok := entry.(map[string]any)
+		if !ok {
+			return nil, malformed
+		}
+		for _, field := range fields {
+			if expression.IsExpression(field) {
+				return nil, fmt.Errorf("pattern %d must be written out, not computed by an expression", index+1)
+			}
+		}
+		source := textOf(fields["pattern"])
+		if source == "" {
+			return nil, fmt.Errorf("pattern %d needs a regular expression", index+1)
+		}
+		depth := -1
+		if given, set := fields["depth"]; set && given != nil && given != "" {
+			if depth, ok = wholeNumber(given); !ok {
+				return nil, fmt.Errorf("pattern %d: the depth must be a whole number, 0 for top-level fields only or -1 for all levels", index+1)
+			}
+		}
+		ignoreCase, _ := fields["ignoreCase"].(bool)
+		replacer, err := expression.NewReplacer(ctx, source, textOf(fields["replacement"]), ignoreCase)
+		if err != nil {
+			return nil, fmt.Errorf("pattern %d: %w", index+1, err)
+		}
+		patterns = append(patterns, renamePattern{replacer: replacer, depth: depth})
+	}
+	return patterns, nil
+}
+
+// apply renames the fields of value and of what is in it, down to depth levels below.
+// The new names are worked out before any is given, so that no field is renamed twice.
+func (rename renamePattern) apply(value any, depth int, gatherer *runmemory.Gatherer) error {
+	switch typed := value.(type) {
+	case []any:
+		for _, entry := range typed {
+			if err := rename.apply(entry, depth, gatherer); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		var changed [][2]string
+		for name, inner := range typed {
+			made, err := rename.replacer.Replace(name)
+			if err != nil {
+				return err
+			}
+			if made != name {
+				if err := gatherer.Add(int64(len(made))); err != nil {
+					return err
+				}
+				changed = append(changed, [2]string{name, made})
+			}
+			if depth != 0 {
+				if err := rename.apply(inner, depth-1, gatherer); err != nil {
+					return err
+				}
+			}
+		}
+		// Of two fields that get the same name, the last by its old name stays.
+		sort.Slice(changed, func(a, b int) bool { return changed[a][0] < changed[b][0] })
+		values := make([]any, len(changed))
+		for index, names := range changed {
+			values[index] = typed[names[0]]
+			delete(typed, names[0])
+		}
+		for index, names := range changed {
+			typed[names[1]] = values[index]
+		}
+	}
+	return nil
+}
+
 func validateRenameKeysConfiguration(n workflow.Node) error {
+	patterns, err := readRenamePatterns(context.Background(), n.Parameters["patterns"])
+	if err != nil {
+		return err
+	}
 	if expression.IsExpression(n.Parameters["keys"]) {
 		return nil
 	}
@@ -151,8 +280,8 @@ func validateRenameKeysConfiguration(n workflow.Node) error {
 	if err != nil {
 		return err
 	}
-	if len(rows) == 0 {
-		return fmt.Errorf("a rename needs at least one key to rename")
+	if len(rows)+len(patterns) == 0 {
+		return fmt.Errorf("a rename needs at least one key to rename, or a pattern")
 	}
 	return nil
 }
@@ -184,13 +313,18 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("node %q: a rename needs at least one key to rename", ir.Name)
+	patterns, err := readRenamePatterns(ctx, ir.Parameters["patterns"])
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if len(rows)+len(patterns) == 0 {
+		return nil, fmt.Errorf("node %q: a rename needs at least one key to rename, or a pattern", ir.Name)
 	}
 
 	for index := range rows {
 		rows[index].current = fieldName(rows[index].current, input["main"])
 	}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	renamed := make([]workflow.Item, 0, len(input["main"]))
 	for index, item := range input["main"] {
 		// cloneItem keeps the binary attachments and the provenance: a renamed
@@ -219,6 +353,11 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 		}
+		for _, pattern := range patterns {
+			if err := pattern.apply(built.JSON, pattern.depth, &gatherer); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		}
 		renamed = append(renamed, built)
 	}
 	return workflow.NodeOutput{renamed}, nil
@@ -230,20 +369,23 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 // A field whose own name has the dot comes first, as in n8n: the column "No. HP"
 // of a spreadsheet is that field, not " HP" inside an object "No".
 func lookupPath(object map[string]any, path string) (any, bool) {
-	if value, found := object[path]; found || !strings.Contains(path, ".") {
+	if value, found := object[path]; found || !strings.ContainsAny(path, ".[") {
 		return value, found
 	}
-	current := any(object)
-	for _, segment := range strings.Split(path, ".") {
-		next, ok := current.(map[string]any)
-		if !ok {
+	value, found := lookupNames(object, splitPath(path))
+	if !found && strings.Contains(path, "[") {
+		// A field that is itself called choices[0].
+		return lookupNames(object, strings.Split(path, "."))
+	}
+	return value, found
+}
+
+func lookupNames(object map[string]any, names []string) (any, bool) {
+	current, found := any(object), false
+	for _, name := range names {
+		if current, found = stepInto(current, name); !found {
 			return nil, false
 		}
-		value, found := next[segment]
-		if !found {
-			return nil, false
-		}
-		current = value
 	}
 	return current, true
 }
@@ -259,7 +401,7 @@ func setPath(object map[string]any, path string, value any) error {
 		return nil
 	}
 	if strings.Count(path, ".") >= maxPathDepth {
-		return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
+		return tooDeep(path)
 	}
 	segments := strings.Split(path, ".")
 	current := object
@@ -275,6 +417,10 @@ func setPath(object map[string]any, path string, value any) error {
 	return nil
 }
 
+func tooDeep(path string) error {
+	return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
+}
+
 // maxPathDepth bounds the objects one dotted name makes, as the expression
 // language bounds what is written in it: the name may come from data, and
 // everything that reads the item goes into it object by object.
@@ -287,16 +433,23 @@ func unsetPath(object map[string]any, path string) {
 		delete(object, path)
 		return
 	}
-	segments := strings.Split(path, ".")
-	current := object
-	for _, segment := range segments[:len(segments)-1] {
-		next, ok := current[segment].(map[string]any)
-		if !ok {
-			return
-		}
-		current = next
+	names := splitPath(path)
+	if _, found := lookupNames(object, names); !found {
+		names = strings.Split(path, ".")
 	}
-	delete(current, segments[len(segments)-1])
+	current, last := any(object), names[len(names)-1]
+	for _, name := range names[:len(names)-1] {
+		current, _ = stepInto(current, name)
+	}
+	switch typed := current.(type) {
+	case map[string]any:
+		delete(typed, last)
+	case []any:
+		// The others keep their places.
+		if place, isPlace := placeOf(last); isPlace && place < len(typed) {
+			typed[place] = nil
+		}
+	}
 }
 
 // --- Compare Datasets ----------------------------------------------------------

@@ -25,7 +25,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | Date<br />`date` | string, default `={{ $json.date }}`<br />The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
 | Second date<br />`endDate` | string<br />The date the first is compared against. Supports expressions. |
 | Amount<br />`duration` | number, default `1` |
-| Unit<br />`unit` | options, default `days`<br />One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
+| Unit<br />`unit` | options, default `days`<br />To compare two dates in several units, write them as an expression with commas: months,days,hours. One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
 | Round to<br />`roundTo` | options, default `days`<br />One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
 | Direction<br />`roundMode` | options, default `roundDown`<br />One of `roundDown` or `roundUp`. |
 | Part<br />`part` | options, default `year`<br />One of `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute` or `second`. |
@@ -34,3 +34,4 @@ Guide: [AI agents](/guides/ai-agents/).
 | Timezone<br />`timezone` | string, default `UTC`<br />IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. With UTC, days and hours count in the offset the date came with. A new step starts with the workflow's own zone. |
 | Output field<br />`outputField` | string, default `date`<br />Which field on the outgoing item the result is written to. |
 | Write as ISO 8601 text<br />`isoString` | boolean, default `false`<br />Gives the time between as one text, such as P1M3DT2H, and not as an object such as {months: 1, days: 3, hours: 2}. |
+| Write milliseconds<br />`milliseconds` | boolean, default `true`<br />On, the date is 2026-02-01T09:30:00.000+07:00. Off, it is 2026-02-01T09:30:00+07:00. |

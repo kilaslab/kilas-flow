@@ -72,7 +72,7 @@ func jsCodeNode() node.Definition {
 				Key: "jsCode", Label: "JavaScript", Kind: node.PropertyString, Required: true,
 				Default:     defaultJSCode,
 				TypeOptions: &node.TypeOptions{Rows: 16, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJavaScript},
-				Description: "The body of an async function: `await` works, and what it returns becomes the node's items. The items are in `items` and `$input.all()`, or in `$json` and `$itemIndex` when it runs once for each item. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy.",
+				Description: "The body of an async function: `await` works, and what it returns becomes the node's items; `return null` gives none. The items are in `items` and `$input.all()`, or in `$json` and `$itemIndex` when it runs once for each item. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy.",
 			},
 			{
 				Key: "scriptTimeoutSeconds", Label: "Time limit (seconds)", Kind: node.PropertyNumber, Default: 10,

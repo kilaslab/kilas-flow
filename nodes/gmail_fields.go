@@ -35,6 +35,7 @@ func gmailParameters() []node.PropertyDefinition {
 	message, thread, draft, label := "message", "thread", "draft", "label"
 	written := []string{message, thread, draft}
 	return slices.Concat([]node.PropertyDefinition{
+		googleAuthentication(googleAuthAsUser),
 		{
 			Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: message,
 			Options: []node.PropertyOption{

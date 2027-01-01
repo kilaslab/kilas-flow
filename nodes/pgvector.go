@@ -25,11 +25,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -921,7 +923,7 @@ func NewEmbeddingsExecutor(policy safehttp.Policy, store VectorAvailability) *Em
 	return &EmbeddingsExecutor{
 		client: safehttp.NewClient(modelPolicy), policy: policy, store: store,
 		googleTokens: credentials.NewServiceAccountTokens(safehttp.NewClient(policy), googleServiceAccountTokenURL),
-		now:          time.Now, sleep: sleepWithContext,
+		now:          time.Now, sleep: awaiting.Pause,
 	}
 }
 
@@ -931,13 +933,31 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 		return nil, err
 	}
 	descriptor := embeddingsDescriptorItem(ir)
-	if strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["mode"], "")), EmbeddingsModeCluster) {
+	cluster := strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["mode"], "")), EmbeddingsModeCluster)
+	if holdsExpression(ir.Parameters) {
+		written, err := writtenSubNode(ctx, ir, embeddingsDescriptorKind, nil)
+		if err != nil || cluster {
+			return written, err
+		}
+		output, err := executor.embedEachSetting(ctx, ir, input, request)
+		return workflow.NodeOutput{output, written[0]}, err
+	}
+	if cluster {
 		return workflow.NodeOutput{[]workflow.Item{descriptor}}, nil
 	}
 	items := input["main"]
 	if len(items) == 0 {
 		return workflow.NodeOutput{[]workflow.Item{}, []workflow.Item{descriptor}}, nil
 	}
+	output, err := executor.embedItems(ctx, ir, items, request)
+	if err != nil {
+		return nil, err
+	}
+	return workflow.NodeOutput{output, []workflow.Item{descriptor}}, nil
+}
+
+// embedItems embeds the text of each item. Every parameter is a value.
+func (executor *EmbeddingsExecutor) embedItems(ctx context.Context, ir workflow.IRNode, items []workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	texts := make([]string, 0, len(items))
 	for index, item := range items {
 		text, _ := item.JSON["text"].(string)
@@ -980,7 +1000,48 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 		json["model"] = model
 		output = append(output, workflow.Item{JSON: json})
 	}
-	return workflow.NodeOutput{output, []workflow.Item{descriptor}}, nil
+	return output, nil
+}
+
+// embedEachSetting embeds the items of a node whose settings are expressions:
+// neighbours that come to the same settings in one go, as without expressions.
+func (executor *EmbeddingsExecutor) embedEachSetting(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) ([]workflow.Item, error) {
+	items := input["main"]
+	output := make([]workflow.Item, 0, len(items))
+	embed := func(parameters map[string]any, items []workflow.Item) error {
+		if err := numericSettings(subNodeNumbers, parameters); err != nil {
+			return fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		alike := ir
+		alike.Parameters = parameters
+		embedded, err := executor.embedItems(ctx, alike, items, request)
+		output = append(output, embedded...)
+		return err
+	}
+	var settings map[string]any
+	start := 0
+	for index, item := range items {
+		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		if err == nil {
+			err = namesItsPlace(ir.Parameters, parameters, expressionContext(item, input, request, index))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if index > start && !reflect.DeepEqual(parameters, settings) {
+			if err := embed(settings, items[start:index]); err != nil {
+				return nil, err
+			}
+			start = index
+		}
+		settings = parameters
+	}
+	if len(items) > 0 {
+		if err := embed(settings, items[start:]); err != nil {
+			return nil, err
+		}
+	}
+	return output, nil
 }
 
 // embeddingsTimeout reads the node's own timeout in milliseconds. Refused
@@ -1112,7 +1173,7 @@ func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL,
 	if apiKey != "" {
 		call.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	response, err := executor.client.Do(call)
+	response, err := awaiting.Do(executor.client, call)
 	if err != nil {
 		return nil, 0, safehttp.RedactError(err)
 	}
@@ -1295,7 +1356,7 @@ func (executor *VectorStoreExecutor) WithEmbedder(embedder *EmbeddingsExecutor) 
 
 // Execute implements engine.Executor.
 func (executor *VectorStoreExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+	return withStoreParameters(ctx, ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
 		return executor.run(ctx, ir, input, request)
 	})
 }
@@ -1481,7 +1542,10 @@ func (executor *VectorStoreExecutor) executeRetrieveAsTool(ir workflow.IRNode, c
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	descriptor := executor.sourceFields(ir, collection, input)
+	descriptor, err := executor.sourceFields(ir, collection, input)
+	if err != nil {
+		return nil, err
+	}
 	if err := withStoreReranker(ir, input, descriptor); err != nil {
 		return nil, err
 	}

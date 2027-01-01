@@ -219,7 +219,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
 	document := readerDocument("kilasflow.set", setAssignments(
 		map[string]any{"id": "a", "name": "a", "type": "string", "value": expressionMarker(`{{ $foo.x }}`)},
-		map[string]any{"id": "b", "name": "b", "type": "string", "value": expressionMarker(`{{ $jmespath($json, 'a') }}`)},
+		map[string]any{"id": "b", "name": "b", "type": "string", "value": expressionMarker(`{{ $evaluateExpression('1') }}`)},
 		map[string]any{"id": "c", "name": "c", "type": "string", "value": expressionMarker(`{{ $json.c || foo }}`)},
 	))
 	output, err := validationHandler(t, nil).ValidateDocument(context.Background(), document)
@@ -232,7 +232,7 @@ func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
 	}
 	for index, want := range []wantDiagnostic{
 		{"/nodes/2/parameters/assignments/assignments/0/value", `node "Reader": parameter "Fields to set → a": expression root "$foo" is not supported; an expression can read $json, `},
-		{"/nodes/2/parameters/assignments/assignments/1/value", `node "Reader": parameter "Fields to set → b": $jmespath is not available in this runtime`},
+		{"/nodes/2/parameters/assignments/assignments/1/value", `node "Reader": parameter "Fields to set → b": $evaluateExpression is not available in this runtime`},
 	} {
 		if got := body.Diagnostics[index]; got.Severity != n8n.SeverityBlocking || got.NodeID != "reader" || got.Field != want.field || !strings.HasPrefix(got.Reason, want.reason) {
 			t.Errorf("diagnostic %d = %#v, want %s at %s", index, got, want.reason, want.field)
@@ -248,6 +248,24 @@ func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
 	))
 	if output, err = validationHandler(t, nil).ValidateDocument(context.Background(), document); err != nil || !output.Body.Valid || len(output.Body.Warnings) != 1 {
 		t.Errorf("validate(only a name some items reach) = %#v, %v, want valid with a warning", output.Body, err)
+	}
+}
+
+// What only the page settings of an HTTP Request can read is fine there and
+// nowhere else, its own address included.
+func TestValidateKnowsWhereThePagesAreRead(t *testing.T) {
+	parameters := map[string]any{
+		"method": "GET", "url": "https://x.example", "pagination": "nextUrl", "nextPageUrl": expressionMarker("{{ $response.body.next }}"),
+		"pagesDoneWhen": "expression", "pagesDoneExpression": expressionMarker("{{ $pageCount > 3 && $request.qs.a }}"),
+	}
+	output, err := validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument("kilasflow.httpRequest", parameters))
+	if err != nil || !output.Body.Valid || len(output.Body.Warnings) != 0 {
+		t.Errorf("validate = %#v, %v, want it valid", output.Body, err)
+	}
+	parameters["url"] = expressionMarker("https://x.example/{{ $pageCount }}")
+	output, err = validationHandler(t, nil).ValidateDocument(context.Background(), readerDocument("kilasflow.httpRequest", parameters))
+	if err != nil || output.Body.Valid || len(output.Body.Diagnostics) != 1 || output.Body.Diagnostics[0].Field != "/nodes/2/parameters/url" {
+		t.Errorf("validate = %#v, %v, want the address refused", output.Body, err)
 	}
 }
 

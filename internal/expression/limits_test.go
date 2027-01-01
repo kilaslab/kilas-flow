@@ -120,7 +120,7 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"characters", large("x"), "$json.text.split('').length", stopped},
 		{"parts", large(","), "$json.text.split(',').length", stopped},
 		// Written out larger than it is held.
-		{"characters JSON escapes", large("<"), "JSON.stringify($json.text).length", memory},
+		{"characters JSON escapes", large("\x01"), "JSON.stringify($json.text).length", memory},
 		{"characters a URL escapes", large("%"), "encodeURIComponent($json.text).length", memory},
 		{"the input for every entry", items, "JSON.stringify($json.rows.map(r => $input)).length", memory},
 		{"a node for every entry", items, "JSON.stringify($json.rows.map(r => $('X'))).length", memory},
@@ -194,6 +194,19 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"constants for every row", many, "$json.rows.map(r => { const t = $json.text + r; return t; }).length", stopped},
 		{"a hash of every row", many, "$json.rows.map(r => $json.text.hash('sha512')).length", steps},
 		{"a list for every date", many, "$json.rows.map(r => $json.rows.map(s => new Date(s).toLocaleString('en-US', { month: 'long' }))).length", steps},
+		// The functions of n8n.
+		{"a set of large lists", lists, "$json.rows.union($json.rows).length", stopped},
+		{"every row against every other", many, "$json.rows.map(r => $json.rows.difference([r]).length).length", steps},
+		{"a list that is appended to", small, "$json.rows.reduce((a, b) => a.append(...a), ['x']).length", stopped},
+		{"merged for every row", rowsContext(5_000, number), "$json.rows.reduce((o, r) => o.merge({ [r]: { ...o } }), {}).keys().length", stopped},
+		{"compacting a doubled list", small, doubled + ".compact().length", stopped},
+		{"markdown in every row", many, "$json.rows.map(r => $json.text.removeMarkdown().length).length", steps},
+		{"a deep value compacted", rowsContext(200_000, number), "$json.rows.reduce((a, b) => [a], 'x').compact()", "nested too deep"},
+		{"a query over every row for every row", many, "$json.rows.map(r => $jmespath($json, 'rows[?@ > `5`] | length(@)')).length", steps},
+		{"a query that doubles", small, "$jmespath('x', '" + strings.Repeat("[@, @] | ", 60) + "to_string(@)').length", memory},
+		{"a query that sorts for every row", many, "$json.rows.map(r => $jmespath($json, 'sort_by(rows, &to_string(@))[0]')).length", stopped},
+		{"a query deep in brackets", small, "$jmespath($json, '" + strings.Repeat("[", 1_000) + "a" + strings.Repeat("]", 1_000) + "')", "nested more than"},
+		{"a long query", small, "$jmespath($json, $json.text)", "longer than"},
 		{"a long date pattern", small, "$now.format('zy'.repeat(8000000))", "the pattern is longer than"},
 	}
 	for _, c := range cases {
@@ -363,7 +376,7 @@ func TestSumsAreWorkedOutFromTheLeft(t *testing.T) {
 	}
 }
 
-// The same by sameValueZero, whatever the entries are.
+// The same by sameValueZero, or by what they hold, whatever the entries are.
 func TestRemoveDuplicatesComparesEntriesOfEveryKind(t *testing.T) {
 	t.Parallel()
 	ctx := expression.Context{JSON: map[string]any{
@@ -371,7 +384,7 @@ func TestRemoveDuplicatesComparesEntriesOfEveryKind(t *testing.T) {
 		"at":   time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC),
 	}}
 	for body, want := range map[string]string{
-		"JSON.stringify($json.list.unique())":                                                   `[1,"1",true,null,0,false,"",{},{},[]]`,
+		"JSON.stringify($json.list.unique())":                                                   `[1,"1",true,null,0,false,"",{},[]]`,
 		"[0 / 0, 0 / 0, 1, 0, -0, undefined, null, undefined].removeDuplicates().length + ''":   "5",
 		"[$json.at, $json.at.setZone('Asia/Tokyo'), $json.at.plusDays(1)].unique().length + ''": "2",
 	} {

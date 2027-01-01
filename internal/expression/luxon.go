@@ -1,6 +1,7 @@
 package expression
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -24,20 +25,37 @@ import (
 //     n8n produces (`2026-09-19T15:36:41.792+07:00`) and what an upstream API
 //     accepts. Dropping the milliseconds made every round-tripped timestamp
 //     compare unequal.
+//
+// locale is the language setLocale() asked for, and American English without one.
+// invalid is why the date is none: DateTime.fromISO() answers with such a date for
+// a text it cannot read, as Luxon does, so that `.isValid` can ask.
 type dateValue struct {
-	at time.Time
-	// language is what setLocale() chose for the names of months and weekdays, and
-	// English where it is empty.
-	language datetime.Language
+	at      time.Time
+	locale  string
+	invalid *notADate
 	// inItem is set on a date that left its expression inside an object or a list: see
 	// storeddate.go.
 	inItem bool
 }
 
-// moved is another moment in the same language.
+// notADate is why there is no date: Luxon's word for it, and ours.
+type notADate struct{ reason, explanation string }
+
+func (reason *notADate) Error() string { return reason.explanation }
+
+// moved is another moment on the same terms.
 func (value dateValue) moved(at time.Time) dateValue {
 	value.at, value.inItem = at, false
 	return value
+}
+
+// in is the language a date is written in, or nil for the English that the
+// tokens are in by themselves.
+func (value dateValue) in() *language {
+	if value.locale == "" || value.locale == americanEnglish {
+		return nil
+	}
+	return languageNamed(value.locale)
 }
 
 // isDate reports whether a value is a date: the evaluator's own, or one a node
@@ -52,14 +70,36 @@ func isDate(value any) bool {
 }
 
 // isoMilliLayout is n8n's rendering of a DateTime: ISO 8601, milliseconds,
-// numeric offset.
+// numeric offset. See isoOffset for UTC.
 const isoMilliLayout = "2006-01-02T15:04:05.000-07:00"
 
-func (value dateValue) String() string { return DateText(value.at) }
+func (value dateValue) String() string {
+	if value.invalid != nil {
+		return invalidText
+	}
+	return DateText(value.at)
+}
+
+// invalidText is what Luxon writes for a date that is none.
+const invalidText = "Invalid DateTime"
 
 // DateText is a date as text, the way an expression writes one into a longer
 // text. A node that puts a date it was handed into a text field uses it.
-func DateText(at time.Time) string { return at.Format(isoMilliLayout) }
+func DateText(at time.Time) string { return at.Format(isoOffset(at, isoMilliLayout)) }
+
+// isoOffset is a layout that ends in the offset, for this date. As in Luxon, one
+// in UTC itself ends in Z: the + of +00:00 is a space in an address, and some
+// services do not read it. A zone that is at UTC for now, as London in winter,
+// keeps the numbers.
+func isoOffset(at time.Time, layout string) string {
+	if _, offset := at.Zone(); offset != 0 || at.Location().String() != "UTC" && at.Location().String() != "" {
+		return layout
+	}
+	if cut, ends := strings.CutSuffix(layout, "-07:00"); ends {
+		return cut + "Z"
+	}
+	return layout
+}
 
 // DateOf is the moment of a date in an item or a parameter, and whether the value
 // is one. A date that is a whole field reaches a node as a time.Time. Inside an
@@ -78,6 +118,9 @@ func DateOf(value any) (time.Time, bool) {
 
 // MarshalJSON keeps a date that ends up inside an object or a list readable.
 func (value dateValue) MarshalJSON() ([]byte, error) {
+	if value.invalid != nil {
+		return []byte("null"), nil
+	}
 	return json.Marshal(value.String())
 }
 
@@ -87,6 +130,17 @@ func (value dateValue) MarshalJSON() ([]byte, error) {
 // work and `$now.year()` has to not.
 func (value dateValue) property(name string) (any, error) {
 	at := value.at
+	if value.invalid != nil {
+		switch name {
+		case "isValid":
+			return false, nil
+		case "invalidReason":
+			return value.invalid.reason, nil
+		case "invalidExplanation":
+			return value.invalid.explanation, nil
+		}
+		return nil, value.invalid
+	}
 	switch name {
 	case "year":
 		return float64(at.Year()), nil
@@ -132,19 +186,25 @@ func (value dateValue) property(name string) (any, error) {
 		return float64(time.Date(at.Year(), 12, 31, 0, 0, 0, 0, time.UTC).YearDay()), nil
 	case "isInLeapYear":
 		return time.Date(at.Year(), 12, 31, 0, 0, 0, 0, time.UTC).YearDay() == 366, nil
-	case "monthLong":
-		return datetime.MonthName(at, value.language, true), nil
-	case "monthShort":
-		return datetime.MonthName(at, value.language, false), nil
-	case "weekdayLong":
-		return datetime.WeekdayName(at, value.language, true), nil
-	case "weekdayShort":
-		return datetime.WeekdayName(at, value.language, false), nil
+	case "weeksInWeekYear":
+		year, _ := at.ISOWeek()
+		return float64(weeksIn(year)), nil
+	case "offsetNameShort":
+		return datetime.Token(at, "ZZZZ", datetime.English), nil
+	case "isInDST":
+		return at.IsDST(), nil
 	case "locale":
-		if value.language == datetime.Indonesian {
-			return "id", nil
-		}
-		return "en-US", nil
+		return cmp.Or(value.locale, americanEnglish), nil
+	case "invalidReason", "invalidExplanation":
+		return nil, nil
+	case "monthLong":
+		return luxonFormat(at, "LLLL", value.in()), nil
+	case "monthShort":
+		return luxonFormat(at, "LLL", value.in()), nil
+	case "weekdayLong":
+		return luxonFormat(at, "cccc", value.in()), nil
+	case "weekdayShort":
+		return luxonFormat(at, "ccc", value.in()), nil
 	case "ts":
 		return float64(at.UnixMilli()), nil
 	case "zone":
@@ -163,14 +223,16 @@ func (value dateValue) property(name string) (any, error) {
 //
 // The tokens are the Date & Time node's, from one table; one it does not know
 // is emitted as written, and text inside single quotes or square brackets is
-// literal, which is Luxon's own escaping.
-func luxonFormat(at time.Time, pattern string, language datetime.Language) string {
+// literal, which is Luxon's own escaping. in is the language, or nil for English.
+func luxonFormat(at time.Time, pattern string, in *language) string {
 	var builder strings.Builder
 	for _, part := range patternParts(pattern) {
 		if part.literal {
 			builder.WriteString(part.text)
+		} else if in != nil {
+			builder.WriteString(in.token(at, part.text))
 		} else {
-			builder.WriteString(datetime.Token(at, part.text, language))
+			builder.WriteString(datetime.Token(at, part.text, datetime.English))
 		}
 	}
 	return builder.String()
@@ -191,6 +253,9 @@ func startOfDay(now time.Time) time.Time {
 func parseDate(value any, zone *time.Location) (dateValue, error) {
 	switch typed := value.(type) {
 	case dateValue:
+		if typed.invalid != nil {
+			return dateValue{}, typed.invalid
+		}
 		return typed, nil
 	case time.Time:
 		return dateValue{at: typed}, nil

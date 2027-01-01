@@ -23,6 +23,13 @@ func SetGoogleServiceAccountTokenURLForTest(tokenURL string) func() {
 	return func() { googleServiceAccountTokenURL = previous }
 }
 
+// SetGoogleCalendarBaseForTest aims the calendar list at a stub.
+func SetGoogleCalendarBaseForTest(base string) func() {
+	previous := googleCalendarBase
+	googleCalendarBase = base
+	return func() { googleCalendarBase = previous }
+}
+
 // SetAirtableMetaBaseForTest aims the Airtable loaders at a stub and returns
 // the function that puts the real address back.
 func SetAirtableMetaBaseForTest(base string) func() {

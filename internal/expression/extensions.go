@@ -1,6 +1,7 @@
 package expression
 
 import (
+	"cmp"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -8,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"github.com/kilaslab/kilas-flow/internal/datetime"
 	"math"
 	"math/rand/v2"
 	"strings"
@@ -17,8 +17,8 @@ import (
 )
 
 // The functions n8n adds to JavaScript, and the few of JavaScript's own that
-// change a list or look at a character. One that n8n has and that is not here is
-// left out because what it answers cannot be told from its description.
+// change a list or look at a character. More of n8n's are in textcases.go, lists.go
+// and moments.go.
 
 func registerExtensions() {
 	registerLocal()
@@ -26,6 +26,10 @@ func registerExtensions() {
 	registerListExtensions()
 	registerObjectExtensions()
 	registerNumberExtensions()
+	registerTextCases()
+	registerListTools()
+	registerObjectTools()
+	registerMoments()
 
 	choose := func(name string, bounds arity, call func(args []any) (any, error)) {
 		builtins[name] = builtinFunc{bounds: bounds, call: func(_ *evaluator, args []any) (any, error) { return call(args) }}
@@ -42,6 +46,21 @@ func registerExtensions() {
 		}
 		return args[0], nil
 	})
+	choose("$not", fixed(1), func(args []any) (any, error) { return !truthy(args[0]), nil })
+	// $average(1, 2) and $average([1, 2]) are the same.
+	builtins["$average"] = builtinFunc{bounds: arity{min: 1, max: -1}, call: func(e *evaluator, args []any) (any, error) {
+		if list, isList := args[0].([]any); isList && len(args) == 1 {
+			args = list
+			if err := e.charge(len(list)); err != nil {
+				return nil, err
+			}
+		}
+		numbers, err := e.numbersOf(args, "$average")
+		if err != nil {
+			return nil, err
+		}
+		return averageOf(numbers), nil
+	}}
 	for name, pick := range map[string]string{"$max": "max", "$min": "min"} {
 		builtins[name] = builtinFunc{bounds: arity{min: 1, max: -1}, call: func(e *evaluator, args []any) (any, error) {
 			for _, argument := range args {
@@ -78,27 +97,34 @@ func registerLocal() {
 			return typed, nil
 		case float64, int, int64:
 			number, _ := numberValue(typed)
-			text, err := localNumber(number, args)
-			if err != nil {
-				return nil, err
-			}
-			if err := e.scan(len(text), convertRate/4); err != nil {
-				return nil, err
-			}
-			return text, e.holdText(len(text))
+			return e.localNumber(number, args)
 		case dateValue, time.Time:
 			// Luxon's takes the options first.
 			date, _ := needDate(receiver, "toLocaleString")
-			if len(args) > 1 {
-				return nil, fmt.Errorf("toLocaleString() of a date takes its options, such as { month: 'long' }")
+			date, err := date.inLocaleOf(args, 1)
+			if err != nil {
+				return nil, err
 			}
-			if len(args) == 1 && args[0] == nil {
-				args = nil
+			if len(args) > 0 {
+				if options, isObject := args[0].(map[string]any); !isObject && !isNullish(args[0]) {
+					return nil, fmt.Errorf("toLocaleString() of a date takes its options, such as { month: 'long' }; for its language, use .setLocale('id') before it")
+				} else if options["locale"] != nil {
+					// Luxon takes the language among them as well.
+					if date, err = date.inLocaleOf(args, 0); err != nil {
+						return nil, err
+					}
+					without := map[string]any{}
+					if err := e.copyFields(without, options); err != nil {
+						return nil, err
+					}
+					delete(without, "locale")
+					args = []any{without}
+				}
 			}
-			if date.language == datetime.Indonesian {
-				return nil, fmt.Errorf("toLocaleString() writes dates in English only; write this one with .toFormat('d MMMM yyyy')")
+			if len(args) == 0 || args[0] == nil {
+				args = []any{Undefined}
 			}
-			return e.localDate(date.at, append([]any{Undefined}, args...), "date", "")
+			return e.localDate(date.at, []any{cmp.Or(date.locale, americanEnglish), args[0]}, "date", "")
 		case *jsDate:
 			return e.localJSDate(typed, args, "date time", "")
 		}
@@ -139,6 +165,21 @@ func registerLocal() {
 	}
 	style("TIME_SIMPLE", "hour", "numeric", "minute", "numeric")
 	style("TIME_WITH_SECONDS", "hour", "numeric", "minute", "numeric", "second", "numeric")
+}
+
+// localNumber is a number in a language, counted.
+func (e *evaluator) localNumber(number float64, args []any) (any, error) {
+	if err := e.charge(dateSteps); err != nil {
+		return nil, err
+	}
+	text, err := localNumber(number, args)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.scan(len(text), convertRate/4); err != nil {
+		return nil, err
+	}
+	return text, e.holdText(len(text))
 }
 
 func (e *evaluator) localJSDate(date *jsDate, args []any, want, always string) (any, error) {
@@ -231,13 +272,19 @@ func registerTextExtensions() {
 
 	// A reader of the address, or all of it, as encodeURIComponent and encodeURI.
 	for name, functions := range map[string][2]string{"urlEncode": {"encodeURIComponent", "encodeURI"}, "urlDecode": {"decodeURIComponent", "decodeURI"}} {
-		registerE(name, noneOrOne, stringMethod(name, func(e *evaluator, text string, args []any) (any, error) {
+		encode := stringMethod(name, func(e *evaluator, text string, args []any) (any, error) {
 			function := functions[0]
 			if len(args) > 0 && truthy(args[0]) {
 				function = functions[1]
 			}
 			return e.run(builtins[function], []any{text})
-		}))
+		})
+		registerE(name, noneOrOne, func(e *evaluator, receiver any, args []any) (any, error) {
+			if object, isObject := receiver.(map[string]any); isObject && name == "urlEncode" {
+				return e.queryOf(object)
+			}
+			return encode(e, receiver, args)
+		})
 	}
 	registerE("base64Encode", fixed(0), stringMethod("base64Encode", func(e *evaluator, text string, _ []any) (any, error) {
 		if err := e.scan(len(text), convertRate); err != nil {
@@ -407,29 +454,6 @@ func registerListExtensions() {
 		}
 		return parts, nil
 	})
-	registerE("compact", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
-		list, err := needList(receiver, "compact")
-		if err != nil {
-			return nil, err
-		}
-		if err := e.holdList(len(list)); err != nil {
-			return nil, err
-		}
-		kept := []any{}
-		for _, entry := range list {
-			switch entry.(type) {
-			case []any, map[string]any:
-				return nil, fmt.Errorf("compact() here leaves empty entries out of a list of texts and numbers; for objects, use filter()")
-			}
-			if entry == "nil" {
-				return nil, fmt.Errorf(`compact() would take the text "nil" for nothing; use filter()`)
-			}
-			if !isEmptyValue(entry) {
-				kept = append(kept, entry)
-			}
-		}
-		return kept, nil
-	})
 }
 
 func registerObjectExtensions() {
@@ -510,6 +534,9 @@ func registerNumberExtensions() {
 			return math.Abs(math.Mod(number, 2)) == rest, nil
 		})
 	}
+	whole("isInteger", fixed(0), func(number float64, _ []any) (any, error) {
+		return number == math.Trunc(number) && !math.IsInf(number, 0), nil
+	})
 	register("isWeekend", fixed(0), func(receiver any, _ []any) (any, error) {
 		at := time.Time{}
 		if date, isJSDate := receiver.(*jsDate); isJSDate && date.valid() {

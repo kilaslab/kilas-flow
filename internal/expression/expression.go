@@ -8,6 +8,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // ExecutionContext is the `$execution` root: identity a parameter may read
@@ -30,6 +31,26 @@ type ExecutionContext struct {
 	// can fill in the form a Wait node is waiting on. Empty alongside
 	// ResumeURL.
 	ResumeFormURL string
+}
+
+// PreviousNode is the `$prevNode` root: which output of which run of which node
+// handed the item over.
+type PreviousNode struct {
+	Name        string
+	OutputIndex int
+	RunIndex    int
+}
+
+// Page is what the settings for the pages of an HTTP Request read.
+type Page struct {
+	// Response is the last answer: body, headers, statusCode and statusMessage.
+	// It is empty before the first request.
+	Response map[string]any
+	// Request is the last request: url, qs, headers and body. What a credential
+	// put on it is not in there.
+	Request map[string]any
+	// Count is how many pages have been fetched.
+	Count int
 }
 
 // Memory is how a run counts what its expressions make. Either may be nil.
@@ -57,7 +78,7 @@ type Context struct {
 	Input map[string][]map[string]any
 	// InputFiles is Binary for each item of Input. A port none of whose items
 	// has a file may be left out.
-	InputFiles map[string][]map[string]any
+	InputFiles map[string][]workflow.ItemFiles
 	// Lists is shared by the contexts of one node's items, which read the same
 	// lists. Nil makes each anew.
 	Lists *Lists
@@ -73,6 +94,8 @@ type Context struct {
 	Memory *Memory
 	// all is the evaluation this is the context of.
 	all *evaluation
+	// tracer, if set, keeps what the values are made of (see Origins).
+	tracer *tracer
 	// Env is the allowlisted environment, `$env`. The runtime decides what
 	// enters this map; the evaluator never reads os.Environ itself.
 	Env       map[string]string
@@ -85,6 +108,12 @@ type Context struct {
 	// `.last()` read that output, as n8n's do; a node missing from it is read
 	// at its first output.
 	NodeBranches map[string]int
+	// Previous is the node the current item came from, `$prevNode`. Nil for a node
+	// that nothing leads to.
+	Previous *PreviousNode
+	// At is the context of another item of this node, which `$item(index)` reads.
+	// Nil leaves the index in Input to answer, with other nodes read by position.
+	At func(index int) Context
 	// Workflow is the `$workflow` root, including the timezone the clock reads.
 	Workflow WorkflowContext
 	// ItemIndex is the current item's position, `$itemIndex`.
@@ -130,6 +159,10 @@ type Context struct {
 	// and the parameters the agent wants to give it. Nil anywhere else, where
 	// the root is an error.
 	Tool map[string]any
+	// Page is how far an HTTP Request that fetches page by page has come:
+	// `$response`, `$request` and `$pageCount`. Nil anywhere else, where the
+	// roots are an error.
+	Page *Page
 
 	// --- Declarative routing ------------------------------------------------
 	//
@@ -383,6 +416,9 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 			// marshalled it to "{}" and the DateTime and IF nodes refused it.
 			// time.Time is what those nodes already accept, and it marshals as
 			// an ISO timestamp with an offset.
+			if typed.invalid != nil {
+				return nil, typed.invalid
+			}
 			return typed.at, nil
 		case *jsDate:
 			if all.ctx.KeepJSDate && typed.valid() {
@@ -533,12 +569,17 @@ func (copying *copying) plainValue(value any) (any, error) {
 		return typed.json(), nil
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
+	case *duration, *interval:
+		return jsString(typed), nil
 	case dateValue:
+		if typed.invalid != nil {
+			return nil, typed.invalid
+		}
 		// A date keeps its own type inside a container because it knows how to
 		// marshal as an ISO timestamp.
 		typed.inItem = true
 		// What setLocale chose is for the text made here, and JSON has no place for it.
-		typed.language = ""
+		typed.locale = ""
 		return typed, nil
 	case time.Time, FromAIRequest:
 		// The agent's marker is a plain struct.

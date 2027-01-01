@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"compress/flate"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -344,6 +345,18 @@ func (from *reader) end() (Contents, error) {
 		return contents, cut(err)
 	}
 	return contents, nil
+}
+
+// blame is why a restore failed: the file, where the rest of it does not fit its
+// checksum, and otherwise err. A damaged file can hold SQL that only fails to run.
+func (from *reader) blame(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	if _, broken := io.Copy(io.Discard, &cancelled{ctx, from.zip}); broken != nil && ctx.Err() == nil {
+		return cut(broken)
+	}
+	return err
 }
 
 var errCut = errors.New("the backup is not complete: it ends too early")

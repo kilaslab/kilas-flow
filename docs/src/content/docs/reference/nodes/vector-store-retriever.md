@@ -18,4 +18,4 @@ Guide: [Vector search](/guides/vector-search/).
 
 | Field | What it takes |
 | --- | --- |
-| Top K<br />`topK` | number, default `4`<br />How many documents to retrieve for each question, from 1 to 100. 1 to 100. |
+| Top K<br />`topK` | number, default `4`<br />How many documents to retrieve for each question, from 1 to 100. An expression is read for each item. 1 to 100. |

@@ -12,7 +12,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | Type | `kilasflow.googleCalendarTool` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required) |
+| Credentials | [Google Calendar OAuth2](/reference/credential-types/#google-calendar-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | Outputs | `tool` (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleCalendarTool` |
 
@@ -24,6 +24,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Authentication<br />`authentication` | options, default `oAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the calendars shared with its address. Give such a calendar by its ID. One of `serviceAccount` or `oAuth2`. |
 | Resource<br />`resource` | options, default `event`<br />One of `event` or `calendar`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll`, `update` or `availability`. |
 | Calendar<br />`calendar` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `list` and `id`. |

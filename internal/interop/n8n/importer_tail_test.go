@@ -167,7 +167,7 @@ func TestHTTPRequestOptionsAndBodyFieldsAreCarried(t *testing.T) {
 	if call.Parameters["followRedirects"] != false || call.Parameters["maxRedirects"] != float64(3) {
 		t.Errorf("redirect options = %#v, want them carried", call.Parameters)
 	}
-	// Pagination has no equivalent, so it is named rather than ignored.
+	// These pages name nothing that changes, so nothing is carried and it is said.
 	named := false
 	for _, issue := range result.Unsupported {
 		if issue.Field == "options.pagination" {
@@ -361,16 +361,17 @@ func TestDateTimeV1FormatTokensAreTranslatedInOnePass(t *testing.T) {
 // TestMergeOutputTypeReachesJoinMode covers the options bag the Merge mapping
 // parked its keys in.
 //
-// includeUnpaired/keepNonMatches/enrichInput2/mergeMode were copied into
+// keepNonMatches/enrichInput2/mergeMode were copied into
 // `converted["options"]`, a bag no Merge path reads, and marked consumed so
 // nothing was reported either — while the executor implements exactly those
 // semantics under `joinMode`. Unpaired items therefore vanished from the output
-// of an import that reported nothing.
+// of an import that reported nothing. includeUnpaired is not one of them: n8n
+// reads it only where it combines by position.
 func TestMergeOutputTypeReachesJoinMode(t *testing.T) {
 	t.Parallel()
 
-	for name, want := range map[string]string{
-		"Include unpaired":  "keepEverything",
+	for name, want := range map[string]any{
+		"Include unpaired":  nil,
 		"Keep non-matches":  "keepNonMatches",
 		"Enrich input two":  "enrichInput2",
 		"Modern merge mode": "keepEverything",
@@ -385,7 +386,7 @@ func TestMergeOutputTypeReachesJoinMode(t *testing.T) {
 		}`)
 		node := nodeByName(result.Document, name)
 		if got := node.Parameters["joinMode"]; got != want {
-			t.Errorf("%s joinMode = %#v, want %q", name, got, want)
+			t.Errorf("%s joinMode = %#v, want %v", name, got, want)
 		}
 		if _, parked := node.Parameters["options"]; parked {
 			t.Errorf("%s kept an options bag nothing reads: %#v", name, node.Parameters["options"])
@@ -417,8 +418,8 @@ func TestMergeOptionWithNoEquivalentIsNamed(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Join","type":"n8n-nodes-base.merge","typeVersion":3.1,"position":[0,0],
 	     "parameters":{"mode":"combineByFields","fieldsToMatchString":"id","options":{
-	       "clashHandling":{"values":{"resolveClash":"preferInput1","mergeFields":""}},
-	       "fuzzyCompare":true}}}
+	       "clashHandling":{"values":{"resolveClash":"preferInput5","mergeFields":""}},
+	       "someday":"first"}}}
 	  ],
 	  "connections": {}
 	}`)
@@ -430,7 +431,7 @@ func TestMergeOptionWithNoEquivalentIsNamed(t *testing.T) {
 	for _, issue := range result.Unsupported {
 		named[issue.Field] = true
 	}
-	for _, field := range []string{"options.clashHandling", "options.fuzzyCompare"} {
+	for _, field := range []string{"options.clashHandling", "options.someday"} {
 		if !named[field] {
 			t.Errorf("unsupported = %#v, want %s named", result.Unsupported, field)
 		}

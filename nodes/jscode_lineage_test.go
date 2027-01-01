@@ -123,6 +123,26 @@ func TestDollarItemInCodePairsByLineageAfterAFanOutAndASort(t *testing.T) {
 	}
 }
 
+// `$prevNode` and `$jmespath` in code answer what an expression does, also for an
+// item that does not come from the first node that is connected.
+func TestPrevNodeAndJMESPathInCodeAreThoseOfAnExpression(t *testing.T) {
+	gate := workflow.Node{ID: "sort", Name: "Sort", Type: nodes.SortNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"type": "simple", "sortFieldsUI": "amount:desc"}}
+	read := jsChainNode("read", "Read", nodes.CodeModeEachItem,
+		"return { json: { id: $json.id, prev: $jmespath($prevNode, '[name, outputIndex, runIndex]') } }")
+	all := jsChainNode("all", "All", nodes.CodeModeAllItems,
+		"return items.map((item) => ({ json: { ...item.json, all: [$prevNode.name, $prevNode.outputIndex, $prevNode.runIndex] }, pairedItem: items.indexOf(item) }))")
+	check := workflow.Node{ID: "check", Name: "Check", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"includeOtherFields": true, "assignments": map[string]any{
+			"here": map[string]any{"mode": "expression", "value": "{{ [$prevNode.name, $prevNode.outputIndex, $prevNode.runIndex] }}"},
+		}}}
+	rows := runLineageChain(t, []workflow.Node{gate, read, all, check}, "id", "prev", "all", "here")
+	if got, want := strings.Join(rows, ", "), "o2/[Sort 0 0]/[Read 0 0]/[All 0 0], o4/[Sort 0 0]/[Read 0 0]/[All 0 0], "+
+		"o3/[Sort 0 0]/[Read 0 0]/[All 0 0], o1/[Sort 0 0]/[Read 0 0]/[All 0 0]"; got != want {
+		t.Errorf("$prevNode =\n  %s\nwant\n  %s", got, want)
+	}
+}
+
 // A Code node can be the fan-out itself: several items for one input, each
 // naming that input with pairedItem. After a sort, a read of the Code node
 // finds each item's own, and a read of Split Out, before it, finds the order

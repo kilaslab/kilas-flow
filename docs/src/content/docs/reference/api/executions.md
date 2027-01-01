@@ -163,6 +163,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
   "output": null,
   "parentExecutionId": "string",
   "resumeAt": "2026-01-02T15:04:05Z",
+  "resumeMethod": "POST",
   "resumeUrl": "https://flows.example",
   "retryOf": "string",
   "reusedExecutionId": "string",
@@ -178,7 +179,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 }
 ```
 
-Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `environment`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
+Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `environment`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeMethod`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
 
 | Field | Description |
 | --- | --- |
@@ -195,6 +196,7 @@ Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl
 | `omitted` | What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. |
 | `parentExecutionId` | The execution that called this one, for a sub-workflow run. |
 | `resumeAt` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit. |
+| `resumeMethod` | The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person. One of `POST`, `GET`, `PUT`, `PATCH`, `DELETE` or `ANY`. |
 | `resumeUrl` | The link a call resumes a waiting run with. Absent for an embed session and a scoped API key. |
 | `retryOf` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
 | `reusedExecutionId` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |

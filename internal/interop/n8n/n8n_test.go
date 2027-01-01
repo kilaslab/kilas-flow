@@ -2556,8 +2556,9 @@ func TestMergeModesSurviveImport(t *testing.T) {
 	result := importFixture(t, fixture)
 	merged := nodeByName(result.Document, "Join")
 	for key, want := range map[string]any{
-		"mode": "combine", "combineBy": "combineByFields",
-		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything",
+		// The way to combine is the node's mode here, which its form goes by.
+		"mode": "combineByFields", "combineBy": nil,
+		"numberInputs": float64(3), "fieldsToMatch": "id", "joinMode": "keepEverything", "matchesFirst": nil,
 	} {
 		if merged.Parameters[key] != want {
 			t.Errorf("%s = %#v, want %#v", key, merged.Parameters[key], want)

@@ -58,10 +58,6 @@ func sameAsLuxon(t *testing.T, sources []string) {
 			if err != nil {
 				got = nil
 			}
-			// Luxon writes UTC as Z where an expression writes +00:00.
-			if text, ok := got.(string); ok && strings.HasSuffix(source, ".toISO()") {
-				got = strings.Replace(text, "+00:00", "Z", 1)
-			}
 			if want := result.Items[index].JSON["value"]; got != want {
 				t.Errorf("zone %q: %s = %#v (%v), Luxon has %#v", zone, source, got, err, want)
 			}
@@ -164,9 +160,9 @@ func TestFromFormatReadsWhatLuxonReads(t *testing.T) {
 		"{{ DateTime.fromFormat('09:30', 'HH:mm').toISODate() === $now.toISODate() }}":                 true,
 		"{{ DateTime.fromFormat('23/12', 'dd/MM').toFormat('dd-MM HH:mm') }}":                          "23-12 00:00",
 		"{{ DateTime.fromFormat('23/12', 'dd/MM').year === $now.year }}":                               true,
-		"{{ '2026-12-23T09:30:15.250Z'.toDateTime(\"yyyy-MM-dd'T'HH:mm:ss.SSSZZ\").toUTC().toISO() }}": "2026-12-23T09:30:15.250+00:00",
+		"{{ '2026-12-23T09:30:15.250Z'.toDateTime(\"yyyy-MM-dd'T'HH:mm:ss.SSSZZ\").toUTC().toISO() }}": "2026-12-23T09:30:15.250Z",
 		"{{ '2026-12-23 9:30:15.5'.toDateTime('yyyy-MM-dd HH:mm:ss').millisecond }}":                   float64(500),
-		"{{ '2026-12-23T9:30:00Z'.toDateTime().toISO() }}":                                             "2026-12-23T09:30:00.000+00:00",
+		"{{ '2026-12-23T9:30:00Z'.toDateTime().toISO() }}":                                             "2026-12-23T09:30:00.000Z",
 		"{{ '2026-12-23'.toDateTime({}).toISODate() }}":                                                "2026-12-23",
 		"{{ $now.setZone('').toISO() === $now.toUTC().toISO() }}":                                      true,
 	} {
@@ -206,7 +202,7 @@ func TestToDateTimeReadsWhatItIsTold(t *testing.T) {
 		"{{ (1766457000000).toDateTime().toMillis() }}":                    float64(1766457000000),
 		"{{ $now.toDateTime('s').toMillis() === $now.toMillis() }}":        true,
 		"{{ $json.missing?.toDateTime('s') ?? 'none' }}":                   "none",
-		"{{ DateTime.fromISO('2026-12-23T09:30').toUTC().toISO() }}":       "2026-12-23T02:30:00.000+00:00",
+		"{{ DateTime.fromISO('2026-12-23T09:30').toUTC().toISO() }}":       "2026-12-23T02:30:00.000Z",
 		"{{ DateTime.fromISO('2026-12-23').toISODate() }}":                 "2026-12-23",
 		"{{ DateTime.fromISO('2026-12-23').plus({days: 1}).toISODate() }}": "2026-12-24",
 	} {
@@ -283,11 +279,11 @@ func TestWhatAlreadyHasAZoneKeepsIt(t *testing.T) {
 		"{{ $now.toISO() }}":                                                        "2026-09-05T21:30:00.250+07:00",
 		"{{ $today.toISO() }}":                                                      "2026-09-05T00:00:00.000+07:00",
 		"{{ DateTime.now().toISO() }}":                                              "2026-09-05T21:30:00.250+07:00",
-		"{{ DateTime.utc().toISO() }}":                                              "2026-09-05T14:30:00.250+00:00",
+		"{{ DateTime.utc().toISO() }}":                                              "2026-09-05T14:30:00.250Z",
 		"{{ $now.setZone('America/New_York').toISO() }}":                            "2026-09-05T10:30:00.250-04:00",
 		"{{ $now.setZone('America/New_York').toDateTime().toISO() }}":               "2026-09-05T10:30:00.250-04:00",
-		"{{ $json.at.toDateTime().toISO() }}":                                       "2026-09-05T14:30:00.250+00:00",
-		"{{ $json.due.toDateTime().toISO() }}":                                      "2026-09-04T17:00:00.000+00:00",
+		"{{ $json.at.toDateTime().toISO() }}":                                       "2026-09-05T14:30:00.250Z",
+		"{{ $json.due.toDateTime().toISO() }}":                                      "2026-09-04T17:00:00.000Z",
 		"{{ '2026-12-23T09:30:00+01:00'.toDateTime().hour }}":                       float64(9),
 		"{{ '2026-12-23 23:30 +01:00'.toDateTime('yyyy-MM-dd HH:mm ZZ').toISO() }}": "2026-12-24T05:30:00.000+07:00",
 		"{{ (1766457000000).toDateTime().toISO() }}":                                "2025-12-23T09:30:00.000+07:00",
@@ -299,8 +295,8 @@ func TestWhatAlreadyHasAZoneKeepsIt(t *testing.T) {
 		"{{ DateTime.fromISO($json.due) }}":                                         time.Date(2026, 9, 5, 0, 0, 0, 0, mustZone(t, "Asia/Jakarta")),
 		"{{ DateTime.fromMillis(1766457000000).toMillis() === 1766457000000 }}":     true,
 		// "Never" in many an API. Jakarta's year 10000 could not be saved as JSON.
-		"{{ DateTime.fromISO('9999-12-31T23:59:59Z').toISO() }}": "9999-12-31T23:59:59.000+00:00",
-		"{{ (253402300799000).toDateTime().toISO() }}":           "9999-12-31T23:59:59.000+00:00",
+		"{{ DateTime.fromISO('9999-12-31T23:59:59Z').toISO() }}": "9999-12-31T23:59:59.000Z",
+		"{{ (253402300799000).toDateTime().toISO() }}":           "9999-12-31T23:59:59.000Z",
 	} {
 		got := evaluateOne(t, template, ctx)
 		if at, ok := want.(time.Time); ok {

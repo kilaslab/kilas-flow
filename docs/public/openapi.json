@@ -4372,6 +4372,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "resumeMethod": {
+            "description": "The HTTP method that resumeUrl takes; ANY is each of the others. Absent where resumeUrl is, and where it is a page for a person",
+            "enum": [
+              "POST",
+              "GET",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "ANY"
+            ],
+            "type": "string"
+          },
           "resumeUrl": {
             "description": "The link a call resumes a waiting run with. Absent for an embed session and a scoped API key",
             "type": "string"
@@ -6898,6 +6910,15 @@
       "PairedItem": {
         "additionalProperties": false,
         "properties": {
+          "between": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "from": {
             "items": {
               "$ref": "#/components/schemas/ItemRef"
@@ -6920,6 +6941,9 @@
           "runIndex": {
             "format": "int64",
             "type": "integer"
+          },
+          "shared": {
+            "type": "boolean"
           },
           "sourceNodeId": {
             "type": "string"
@@ -10234,6 +10258,7 @@
               "not_found",
               "credential_missing",
               "credential_unusable",
+              "in_use",
               "too_large",
               "rate_limited",
               "service_error",
@@ -10258,6 +10283,7 @@
               "not_found",
               "credential_missing",
               "credential_unusable",
+              "in_use",
               "too_large",
               "rate_limited",
               "service_error",
@@ -18638,7 +18664,7 @@
     },
     "/api/v1/workflows/{id}/triggers": {
       "get": {
-        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
+        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka, a Telegram bot that is polled and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed, unless the workspace has used its runs for the month (limits.maxExecutionsPerMonth): then every trigger is, with problem monthly_limit. The list is empty while the workflow is inactive.",
         "operationId": "list-workflow-triggers",
         "parameters": [
           {

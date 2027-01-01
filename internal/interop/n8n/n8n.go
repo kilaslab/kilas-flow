@@ -351,7 +351,6 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.merge", kilasType: "kilasflow.merge", kilasVersion: workflow.V(1),
 		exportTypeVersion: 3, toKilas: mergeToKilas, toN8N: mergeToN8N,
-		importSettings: legacyMergeSettings,
 	},
 	{
 		n8nType: "n8n-nodes-base.httpRequest", kilasType: "kilasflow.httpRequest", kilasVersion: workflow.V(1),
@@ -482,7 +481,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.summarize", kilasType: SummarizeNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
+		exportTypeVersion: 1.1, exportVersionFor: summarizeVersionFor, toKilas: summarizeToKilas, toN8N: summarizeToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.removeDuplicates", kilasType: RemoveDuplicatesNodeType, kilasVersion: workflow.V(1),
@@ -964,15 +963,18 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleDrive", kilasType: GoogleDriveNodeType, kilasVersion: workflow.V(1),
 		alsoRuns:          map[string]bool{"deleteFile": true, "deleteFolder": true},
 		exportTypeVersion: 3, toKilas: googleDriveToKilas, toN8N: googleDriveToN8N,
+		credentialsInUse: googleCredentialInUse(credentials.GoogleDriveOAuthType, atVersionOne),
 	},
 	{
 		n8nType: "n8n-nodes-base.googleDriveTrigger", kilasType: GoogleDriveTriggerNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1, toKilas: googleDriveTriggerToKilas, toN8N: packToN8N,
+		credentialsInUse: googleCredentialInUse(credentials.GoogleDriveOAuthType, never),
 	},
 	{
 		n8nType: "n8n-nodes-base.gmail", kilasType: GmailNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.1, toKilas: gmailToKilas, toN8N: gmailToN8N,
 		minimumExportVersion: gmailMinimumExportVersion,
+		credentialsInUse:     googleCredentialInUse(credentials.GmailOAuthType, never),
 		// The version-2 implementation's versions: export writes that shape
 		// (sendTo, emailType), which version 1 does not read. 2.3 is the
 		// same implementation with the same parameters; only its custom
@@ -983,6 +985,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: gmailTriggerToKilas, toN8N: gmailTriggerToN8N,
+		credentialsInUse: googleCredentialInUse(credentials.GmailOAuthType, never),
 	},
 	// Google Sheets and its trigger. The action node imports at the version it
 	// was authored at and goes back out at it; 4.7 is the pin because it is the
@@ -1019,17 +1022,18 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
-		toKilas: googleCalendarToKilas, toN8N: googleCalendarToN8N, refuseKilas: refuseUnsupportedGoogleCalendar,
+		toKilas: googleCalendarToKilas, toN8N: withoutGoogleSignIn(googleCalendarToN8N), refuseKilas: refuseUnsupportedGoogleCalendar,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleCalendarTrigger", kilasType: "kilasflow.googleCalendarTrigger", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
-		toKilas: packToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
+		toKilas: packToKilas, toN8N: withoutGoogleSignIn(packToN8N), refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleDocs", kilasType: "kilasflow.googleDocs", kilasVersion: workflow.V(1),
 		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
 		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
+		credentialsInUse: googleCredentialInUse(credentials.GoogleDocsOAuthType, atVersionOne),
 	},
 	// Google Analytics, on the native node that reads n8n's version 2 GA4
 	// report keys; see googleanalytics.go. Version 1 spoke Universal
@@ -1044,7 +1048,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.googleTasks", kilasType: "kilasflow.googleTasks", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
-		toKilas: googleTasksToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
+		toKilas: googleTasksToKilas, toN8N: withoutGoogleSignIn(packToN8N), refuseKilas: refuseUnsupportedGoogleTasks,
 	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
@@ -1343,7 +1347,8 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.informationExtractor", kilasType: InformationExtractorType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, publishedVersions: []float64{1, 1.1, 1.2},
-		toKilas: informationExtractorToKilas, toN8N: informationExtractorToN8N,
+		minimumExportVersion: extractorExportVersion,
+		toKilas:              informationExtractorToKilas, toN8N: informationExtractorToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textClassifier", kilasType: TextClassifierType, kilasVersion: workflow.V(1),
@@ -2030,9 +2035,8 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	sentimentTrimmed := trimSentimentTrailingBlanks(&source)
 	// And a reranker wire n8n ignores is dropped, as n8n treats it.
 	rerankerIssues := rerankerWireIssues(&source)
-	// A Split In Batches v1/v2 whose context another node reads cannot be
-	// carried; one whose context nobody reads can.
-	rerankerIssues = append(rerankerIssues, splitInBatchesContextIssues(&source)...)
+	// Code that gathers the batches of an older loop run by run finds the last only.
+	rerankerIssues = append(rerankerIssues, splitInBatchesRunIssues(&source)...)
 	// And a tool wired to an OpenAI node that hides its tools input is one
 	// n8n never called.
 	rerankerIssues = append(rerankerIssues, openAiHiddenToolWireIssues(&source)...)
@@ -2079,8 +2083,10 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		}
 		seenName[name] = true
 
+		// n8n keeps an id of any length. Here one that no node may have gives way
+		// like a missing one: nothing in an export refers to a node by its id.
 		id := strings.TrimSpace(node.ID)
-		if id == "" {
+		if id == "" || !workflow.StorableNodeID(id) {
 			id = fmt.Sprintf("n8n-%d", index+1)
 		}
 		idByName[name] = id

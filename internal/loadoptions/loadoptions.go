@@ -161,7 +161,7 @@ func acceptsCredential(wanted, got string) bool {
 	if got == wanted {
 		return true
 	}
-	for _, alternate := range googleSheetsCredentialAlternates[wanted] {
+	for _, alternate := range credentialAlternates[wanted] {
 		if got == alternate {
 			return true
 		}

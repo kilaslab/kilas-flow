@@ -441,7 +441,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		}
 	}
 
-	out := make([]workflow.Item, 0, len(statements))
+	// ends is where the items of each input item end in out.
+	out, ends := make([]workflow.Item, 0, len(statements)), make([]int, 0, len(statements))
 	// Another operation without a row did its work, and the next step goes on.
 	endsBranch := textValue(ir.Parameters["operation"], "") == PostgresOperationSelect && !workflow.KeepsOldResults(ir.Settings)
 	cutAt := 0 // the rows read of a result that had more
@@ -450,8 +451,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			cutAt = len(result.Rows)
 		}
 		out = appendResultItems(out, result, batching, endsBranch)
+		ends = append(ends, len(out))
 	}
-	failed := func(index int, cause error) workflow.Item {
+	failed := func(index int, cause error) {
 		// The failure takes the failing item's place, so the output still
 		// lines up one-to-one with the input and a downstream node can tell
 		// which item did not go through.
@@ -462,7 +464,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			maps.Copy(said, answer.ItemErrorFields())
 		}
 		said["message"], said["node"], said["item"] = cause.Error(), ir.Name, float64(request.ItemOffset+index+1)
-		return workflow.Item{JSON: map[string]any{engine.ErrorItemKey: said}}
+		out = append(out, workflow.Item{JSON: map[string]any{engine.ErrorItemKey: said}})
+		ends = append(ends, len(out))
 	}
 	switch mode {
 	case BatchingTransaction:
@@ -489,7 +492,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				// An item whose parameters would not build never reaches the
 				// database, and is still that item's failure rather than the
 				// run's.
-				out = append(out, failed(index, entry.err))
+				failed(index, entry.err)
 				continue
 			}
 			result, err := run(ctx, connection, entry.statement, limits)
@@ -497,7 +500,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				return nil, fmt.Errorf("node %q: %w", ir.Name, notStored)
 			}
 			if err != nil {
-				out = append(out, failed(index, err))
+				failed(index, err)
 				continue
 			}
 			answered(result)
@@ -521,7 +524,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	if cutAt > 0 {
 		warnOnRun(ir, request, fmt.Sprintf("The database had more rows. This step reads at most %d, and left the rest out: raise Maximum rows, or read them in parts.", cutAt))
 	}
-	return workflow.NodeOutput{appendClamped(out, clamped)}, nil
+	out = appendClamped(out, clamped)
+	workflow.PairMade(ir.ID, items, out, ends)
+	return workflow.NodeOutput{out}, nil
 }
 
 // open connects within the time that the step gives it.

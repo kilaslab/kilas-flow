@@ -75,7 +75,13 @@ func orderedAssignments(object map[string]any) ([]assignmentRow, bool) {
 			return nil, false
 		}
 		name, named := declared["name"].(string)
-		if !named {
+		if marker, isMarker := declared["name"].(map[string]any); isMarker && expression.IsExpression(marker) {
+			// Before the item is there, the name is its template.
+			name, _ = marker["value"].(string)
+		} else if _, present := declared["name"]; !named && present {
+			// What an expression gave.
+			name, _ = scalarText(declared["name"])
+		} else if !named {
 			return nil, false
 		}
 		typeName, _ := declared["type"].(string)

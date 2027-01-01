@@ -30,7 +30,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | File<br />`file` | string<br />A file_id Telegram already holds, or a public URL. Leave empty and name a binary property to upload the item's own attachment instead. |
 | Binary Property<br />`binaryPropertyName` | string<br />The item's binary property to upload. Leave empty to send the File field instead. |
 | Caption<br />`caption` | string<br />Text shown under the attachment. |
-| Parse Mode<br />`parseMode` | options<br />How Telegram reads the markup in the text. One of `Markdown`, `MarkdownV2` or `HTML`. |
+| Parse Mode<br />`parseMode` | options<br />How Telegram reads the markup in the text. Text that it cannot read this way, such as a single \_ in Markdown, goes out as plain text. One of `Markdown`, `MarkdownV2` or `HTML`. |
 | Reply Markup<br />`replyMarkup` | json<br />An inline keyboard or reply keyboard, as the Bot API's JSON. |
 | Reply To Message ID<br />`replyToMessageId` | number<br />Answer a specific message. |
 | Message Thread ID<br />`messageThreadId` | number<br />The topic of a group to post in, as `message_thread_id` of a message in it says. Leave empty for the general topic. |

@@ -152,7 +152,7 @@ func (fixture *pollFixture) service(worker string, change ...func(*poller.Option
 	options := poller.Options{
 		Cursors: repository.NewPollCursorStore(fixture.db.DB), Versions: fixture.workflows,
 		Handlers: map[string]poller.Handler{nodes.RssFeedReadTriggerNodeType: fixture.handler},
-		Queue:    func(context.Context, string, string, string, string, json.RawMessage) error { return nil },
+		Queue:    func(context.Context, string, string, string, string, string, json.RawMessage) error { return nil },
 		WorkerID: worker, Clock: fixture.clock,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
@@ -634,7 +634,7 @@ func TestAFailedPollIsNotTheLastPoll(t *testing.T) {
 			}
 			full := false
 			service := fixture.service("a", func(options *poller.Options) {
-				options.Queue = func(context.Context, string, string, string, string, json.RawMessage) error {
+				options.Queue = func(context.Context, string, string, string, string, string, json.RawMessage) error {
 					full = true
 					return errors.New("queue down")
 				}
@@ -713,7 +713,10 @@ func TestATriggerWithoutRunsLeftKeepsItsPlace(t *testing.T) {
 			}
 			return &execution.MonthlyLimitError{}
 		}
-		options.Queue = func(context.Context, string, string, string, string, json.RawMessage) error { queued++; return nil }
+		options.Queue = func(context.Context, string, string, string, string, string, json.RawMessage) error {
+			queued++
+			return nil
+		}
 	})
 	fixture.runUntil(time.Date(2030, 1, 31, 23, 0, 0, 0, time.UTC), service)
 	fixture.wantPolls(time.UTC, "01-30 10:00", "01-31 09:00")
@@ -747,7 +750,7 @@ func TestATriggerWithoutRunsLeftShowsItsOwnProblem(t *testing.T) {
 	}
 	service := fixture.service("a", func(options *poller.Options) {
 		options.Admit = func(context.Context, string) error { return &execution.MonthlyLimitError{} }
-		options.Queue = func(context.Context, string, string, string, string, json.RawMessage) error {
+		options.Queue = func(context.Context, string, string, string, string, string, json.RawMessage) error {
 			t.Error("a run was queued")
 			return nil
 		}

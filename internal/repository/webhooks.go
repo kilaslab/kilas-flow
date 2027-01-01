@@ -829,22 +829,30 @@ func (store *GORMWorkflowStore) TakeOverDelivery(ctx context.Context, tenantID, 
 // most batch rows per statement, and returns how many went. A claim is only
 // cleared by its own identifier arriving again, and most never do, so without
 // this the table would keep every delivery it ever saw.
+//
+// A trigger's lease is there for less than a minute, and every server counts on it,
+// so it goes by the database's clock, as LeaseTriggers does, and not by now.
 func (store *GORMWorkflowStore) PruneExpiredDeliveries(ctx context.Context, now time.Time, batch int) (int64, error) {
 	if batch <= 0 {
 		batch = 1000
 	}
 	cutoff := now.UTC()
+	leaseCutoff, err := leaseTime(store.db.WithContext(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("delete expired deliveries: %w", err)
+	}
+	const expired = "expires_at < ? AND (delivery_id <> ? OR expires_at < ?)"
 	return sweepRows(ctx, store.db, batch, "expired deliveries",
 		func(tx *gorm.DB, limit int) (ids []uint, err error) {
 			err = tx.Model(&webhookDeliveryModel{}).
-				Where("expires_at < ?", cutoff).
+				Where(expired, cutoff, pollerLease, leaseCutoff).
 				Order("expires_at ASC, id ASC").
 				Limit(limit).
 				Pluck("id", &ids).Error
 			return ids, err
 		},
 		func(tx *gorm.DB, ids []uint) *gorm.DB {
-			return tx.Where("id IN ? AND expires_at < ?", ids, cutoff).Delete(&webhookDeliveryModel{})
+			return tx.Where("id IN ?", ids).Where(expired, cutoff, pollerLease, leaseCutoff).Delete(&webhookDeliveryModel{})
 		})
 }
 

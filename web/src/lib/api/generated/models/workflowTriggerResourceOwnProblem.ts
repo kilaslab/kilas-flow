@@ -22,6 +22,7 @@ export const WorkflowTriggerResourceOwnProblem = {
   not_found: 'not_found',
   credential_missing: 'credential_missing',
   credential_unusable: 'credential_unusable',
+  in_use: 'in_use',
   too_large: 'too_large',
   rate_limited: 'rate_limited',
   service_error: 'service_error',

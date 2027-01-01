@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -719,7 +720,7 @@ func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map
 	if err := credentials.Apply(request, call.credential.Type, fields); err != nil {
 		return nil, supabaseKeyTaken, call.fail(err)
 	}
-	response, err := call.executor.client.Do(request)
+	response, err := awaiting.Do(call.executor.client, request)
 	if err != nil {
 		hint := ""
 		if call.project != nil {

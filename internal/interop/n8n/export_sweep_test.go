@@ -38,6 +38,8 @@ var leftOutOfExports = map[string][]string{
 	"kilasflow.stopAndError": {"errorObject"}, "kilasflow.vectorStorePinecone": {"toolName"},
 	// A transaction's values are in its statements.
 	"kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
+	// Only a column that joins its values has a separator.
+	"kilasflow.summarize": {"separator"},
 	// The original is what goes back.
 	"kilasflow.unsupported": {"originalType"},
 	// This server's own setting for repeated deliveries.
@@ -113,10 +115,14 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.dateTime":       {"locale"},
 	"kilasflow.dateTimeTool":   {"locale"},
 	// Only where the node works out the format by itself, which n8n's asks for.
-	"kilasflow.extractFromFile":            {"destinationKey"},
-	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
-	"kilasflow.googleGemini":               {"options.maxRetries"},
-	"kilasflow.httpTool":                   {"followRedirects", "fullResponse", "requestTimeoutSeconds", "responseFormat"},
+	"kilasflow.extractFromFile": {"destinationKey"},
+	"kilasflow.formTrigger":     {"formMethods", "options.allowedOrigins"},
+	"kilasflow.googleGemini":    {"options.maxRetries"},
+	// n8n's tool has no such settings.
+	"kilasflow.httpTool": {
+		"followRedirects", "fullResponse", "maxPages", "nextPageUrl", "pageIntervalMs", "pageParameters", "pagesDoneExpression", "pagesDoneStatusCodes",
+		"requestTimeoutSeconds", "responseFormat",
+	},
 	"kilasflow.jsCode":                     {"scriptTimeoutSeconds"},
 	"kilasflow.lmChatAnthropic":            {"stream"},
 	"kilasflow.lmChatAzureOpenAi":          {"stream"},
@@ -243,7 +249,8 @@ var changesNothing = map[string][]string{
 	// n8n's forms always read their answers so.
 	"kilasflow.form": {"options.typedAnswers"}, "kilasflow.formTrigger": {"typedAnswers"}, "kilasflow.wait": {"typedAnswers"},
 	// The other choice is what n8n's node does, and what an import is set to.
-	"kilasflow.notion":      {"propertyValues"},
+	"kilasflow.summarize": {"emptyGroups", "separator"},
+	"kilasflow.notion":    {"propertyValues"}, "kilasflow.extractFromFile": {"base64As"},
 	"kilasflow.rssFeedRead": {"entryText"}, "kilasflow.rssFeedReadTool": {"entryText"}, "kilasflow.rssFeedReadTrigger": {"entryText"},
 }
 
@@ -301,7 +308,7 @@ func otherValues(field node.PropertyDefinition) []any {
 func selectorChoices(definition node.Definition) []map[string]any {
 	choices := []map[string]any{{}}
 	for _, parameter := range definition.Parameters {
-		if !slices.Contains([]string{"resource", "operation", "mode", "action", "schemaType", "bodyType", "promptType", "respondWith", "messageType"}, parameter.Key) ||
+		if !slices.Contains([]string{"resource", "operation", "mode", "action", "schemaType", "bodyType", "promptType", "respondWith", "messageType", "pagination", "pagesDoneWhen"}, parameter.Key) ||
 			len(parameter.Options) == 0 {
 			continue
 		}

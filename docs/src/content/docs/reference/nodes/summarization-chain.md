@@ -17,7 +17,7 @@ These are the parameters of version 2. A key with a dot is an option you add. It
 
 | Field | What it takes |
 | --- | --- |
-| Data to summarize<br />`operationMode` | options, required, default `nodeInputJson`<br />Summarize each incoming item, the file each item carries (PDF, plain text, CSV, Markdown, HTML or JSON), or the documents a Default Data Loader on the document port hands over. One of `nodeInputJson`, `nodeInputBinary` or `documentLoader`. |
+| Data to summarize<br />`operationMode` | options, required, default `nodeInputJson`<br />Summarize each incoming item, the file each item carries (PDF, Word, plain text, CSV, Markdown, HTML or JSON), or the documents a Default Data Loader on the document port hands over. One of `nodeInputJson`, `nodeInputBinary` or `documentLoader`. |
 | Text to summarize<br />`textToSummarize` | string<br />Optional. Supports expressions. Left empty, every text value in the item is summarized. |
 | Chunking strategy<br />`chunkingMode` | options, default `simple`<br />Split long text with the sizes below, or with the Text Splitter connected to the splitter port. One of `simple` or `advanced`. |
 | Characters per chunk<br />`chunkSize` | number, default `1000`<br />Longest chunk, in characters. Text is split at paragraphs, then lines, then words. |

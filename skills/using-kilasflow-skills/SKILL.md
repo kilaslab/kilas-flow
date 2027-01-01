@@ -209,6 +209,7 @@ kilasflow credential test               test-credential                        r
 kilasflow credential create             create-credential [guarded]            store a credential from a JSON document (--file <path>|-, guarded)
 kilasflow credential update             update-credential [guarded]            replace a stored credential from a JSON document (--file <path>|-, guarded)
 kilasflow credential delete             delete-credential [guarded]            remove a stored credential; one a workflow attaches is refused unless --force (guarded)
+kilasflow credential import-n8n         create-credential [guarded]            store the credentials of n8n export:credentials --all --decrypted (--file <path>|-; --preview stores nothing) (guarded)
 kilasflow credential types              list-credential-types                  list the credential types the server knows, with the fields each takes
 kilasflow credential test-payload       test-credential-payload                probe credential fields without saving them (--file <path>|-)
 kilasflow datastore list                list-datastores                        list datastores (--limit, --cursor)
