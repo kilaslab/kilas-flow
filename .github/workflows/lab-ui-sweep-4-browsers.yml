@@ -1,0 +1,55 @@
+# Lab only, never merged: the kept test chat in Firefox and WebKit, and how often
+# the import says each of its sentences about the public templates.
+name: Lab browsers
+on:
+  push:
+    branches: [lab/ui-sweep-4-browsers]
+permissions:
+  contents: write
+concurrency:
+  group: lab-ui-sweep-4-browsers
+  cancel-in-progress: true
+jobs:
+  reasons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: |
+          scripts/template-corpus-sync.sh --lenient
+          go test ./internal/interop/n8n/templates -run TestLabReasons -count=1 -v
+      - &keep
+        name: Keep
+        if: always()
+        env:
+          OUT: ${{ github.job }}
+        run: |
+          set -euo pipefail
+          branch="lab-out/ui-sweep-4-$OUT"; out="$RUNNER_TEMP/out"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          git clone --quiet --depth 1 --branch "$branch" "$remote" "$out" 2>/dev/null || { rm -rf "$out"; git init --quiet -b "$branch" "$out"; git -C "$out" remote add origin "$remote"; }
+          cp /tmp/reasons.json /tmp/browsers.log "$out/" 2>/dev/null || true
+          [ -d e2e/test-results ] && (cd e2e/test-results && find . -name '*.png' -exec cp --parents {} "$out/" \;) || true
+          cd "$out" && git add -A && git commit --quiet --allow-empty -m "from ${{ github.sha }}" && git push --quiet origin "$branch"
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: |
+          (cd web && pnpm install --frozen-lockfile)
+          cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps firefox webkit
+      - continue-on-error: true
+        run: |
+          set -o pipefail
+          cd e2e && pnpm exec playwright test -c playwright.lab.config.ts canvas-chat-dock smoke new-step-rows 2>&1 | tee /tmp/browsers.log
+      - *keep
