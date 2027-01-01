@@ -208,8 +208,9 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 	// is listed under. That key only chose the control the value was typed
 	// into. The node writes what an expression gives as it arrives, so a list
 	// or an object kept under `string` is still one in the output, and the row
-	// declares no type here.
-	untyped := false
+	// declares no type here. Version 2 makes one thing of it: a number that
+	// arrives as text, under `number`, becomes the number.
+	untyped, numbers := false, false
 	if values, ok := node.Parameters["values"].(map[string]any); ok {
 		for _, kind := range sortedKeys(values) {
 			list, ok := values[kind].([]any)
@@ -232,7 +233,11 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 					value = legacyValueDefault(kind)
 				}
 				if loneExpression(value) {
-					declared, untyped = "", true
+					if kind == "number" && node.TypeVersion >= 2 {
+						numbers = true
+					} else {
+						declared, untyped = "", true
+					}
 				}
 				entries = append(entries, assignmentEntry(node, len(entries), identifier, name,
 					declared, fromN8NValue(value)))
@@ -257,6 +262,15 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{"assignments": map[string]any{"assignments": entries}}
 	issues = append(issues, setIncludeToKilas(node, converted)...)
 	issues = append(issues, setModeToKilas(node, converted)...)
+	if numbers {
+		// What is no number goes through as it is, and does not fail the item.
+		options, _ := converted["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+			converted["options"] = options
+		}
+		options["ignoreConversionErrors"] = true
+	}
 	if len(entries) == 0 && textOf(converted["mode"]) != "raw" {
 		issues = append(issues, Unsupported{
 			Reason: "this Set node has no readable assignments; add at least one field before running the workflow",
