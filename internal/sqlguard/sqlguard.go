@@ -18,6 +18,19 @@ var ErrRefused = fmt.Errorf("statement refused")
 // which is reachable through a credential field — so agreeing with both is the
 // only answer that does not depend on guessing right.
 func Check(dialect Dialect, text string) error {
+	// Only that nothing is wrong is remembered. What is wrong is worth reading anew.
+	var refusal error
+	asked := question{about: dialect.name, known: knownEscapes{dialect.backslashMayEscape, dialect.backslashAlwaysEscapes}, text: text}
+	if answers.of(asked, func() bool { refusal = read(dialect, text); return refusal == nil }) {
+		return nil
+	}
+	if refusal == nil {
+		refusal = read(dialect, text)
+	}
+	return refusal
+}
+
+func read(dialect Dialect, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return fmt.Errorf("%w: there is no statement to run", ErrRefused)
 	}

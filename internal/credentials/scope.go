@@ -44,7 +44,7 @@ const unreachableScope = "unusable-subdomain.invalid"
 // saved none: the type's fixed list, or the host of the URL one of its own
 // fields names. Nil when the type has neither, or is not registered.
 func DefaultDomains(record Record) []string {
-	credentialType, found := Default().Get(record.Type)
+	credentialType, found := Default().look(record.Type)
 	if !found {
 		return nil
 	}

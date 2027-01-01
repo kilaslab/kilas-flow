@@ -340,6 +340,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 // work executes the run and hands its outcome over to be written.
 func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, place *runPlace, release func()) {
 	defer release()
+	growStack(0)
 	ctx = place.with(ctx)
 	service := run.service
 	defer service.unwritten.handedOver(run.FastRun)
@@ -385,6 +386,15 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 	}()
 	result, runErr = run.execute(runCtx, version, resume)
 	returned = true
+}
+
+// growStack gives a new goroutine the stack that a run takes, while there is hardly
+// anything on the one it has. Otherwise it grows step by step, and is copied each time.
+//
+//go:noinline
+func growStack(at int) byte {
+	var room [16 << 10]byte
+	return room[at]
 }
 
 // fail settles the run's row when its outcome cannot be written there. Left
