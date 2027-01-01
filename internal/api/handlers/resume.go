@@ -74,35 +74,49 @@ func (handler *Resume) WithMaxBodyBytes(limit int64) *Resume {
 	return handler
 }
 
-// Handler answers /resume/{token}. A wait for a call goes on with the method its step
-// asks for; of any other wait GET gives the info for the approval page and POST resumes
-// it. Any other shape under the prefix is not a resume URL.
+// resumeInfoSuffix after a resume URL asks what waits there, and never resumes it. No
+// token has a slash in it.
+const resumeInfoSuffix = "/info"
+
+// Handler answers /resume/{token} and /resume/{token}/info. A wait for a call goes on
+// with the method its step asks for; any other goes on with POST, and a GET shows its
+// info, which approval pages of before /info ask for. Any other shape under the prefix is
+// not a resume URL.
 func (handler *Resume) Handler() http.Handler {
 	return http.HandlerFunc(handler.serve)
 }
 
 func (handler *Resume) serve(writer http.ResponseWriter, request *http.Request) {
 	if handler.service == nil {
-		writeResumeProblem(writer, http.StatusServiceUnavailable, "wait.unavailable", "approval resume is not configured on this instance")
+		writeResumeProblem(writer, request, http.StatusServiceUnavailable, "wait.unavailable", "approval resume is not configured on this instance")
 		return
 	}
 	token := strings.TrimPrefix(request.URL.Path, ResumePrefix)
-	token = strings.Trim(token, "/")
+	token, looks := strings.CutSuffix(strings.Trim(token, "/"), resumeInfoSuffix)
 	if token == "" || strings.Contains(token, "/") {
-		writeResumeProblem(writer, http.StatusNotFound, "wait.not_found", engine.ErrWaitNotFound.Error())
+		writeResumeProblem(writer, request, http.StatusNotFound, "wait.not_found", engine.ErrWaitNotFound.Error())
 		return
 	}
 	// Unknown answers before anything else of the call is considered, so a denied
 	// call and a wrong link stay distinguishable without consuming.
 	wait, err := handler.service.WaitInfo(request.Context(), handler.tenants.Resolve(request.Context()).ID, token)
 	if err != nil {
-		writeResumeRefusal(writer, err)
+		writeResumeRefusal(writer, request, err)
 		return
 	}
-	if refuseWaitAnsweredElsewhere(writer, wait) {
+	if refuseWaitAnsweredElsewhere(writer, request, wait) {
 		return
 	}
 	asked := engine.ResumeMethodOf(wait)
+	if looks {
+		if request.Method != http.MethodGet {
+			writer.Header().Set("Allow", http.MethodGet)
+			writeResumeProblem(writer, request, http.StatusMethodNotAllowed, "wait.method_not_allowed", "this address only shows what waits, to a GET request")
+			return
+		}
+		handler.info(writer, request, wait, asked)
+		return
+	}
 	allowed, detail := []string{asked}, fmt.Sprintf("this wait goes on with a %s request, and this was a %s request", asked, request.Method)
 	switch asked {
 	case "":
@@ -113,9 +127,9 @@ func (handler *Resume) serve(writer http.ResponseWriter, request *http.Request) 
 	switch {
 	case !slices.Contains(allowed, request.Method):
 		writer.Header().Set("Allow", strings.Join(allowed, ", "))
-		writeResumeProblem(writer, http.StatusMethodNotAllowed, "wait.method_not_allowed", detail)
+		writeResumeProblem(writer, request, http.StatusMethodNotAllowed, "wait.method_not_allowed", detail)
 	case asked == "" && request.Method == http.MethodGet:
-		handler.info(writer, wait)
+		handler.info(writer, request, wait, asked)
 	default:
 		handler.resume(writer, request, token, wait)
 	}
@@ -124,32 +138,34 @@ func (handler *Resume) serve(writer http.ResponseWriter, request *http.Request) 
 // resumeInfoResource is what the approval page renders: who waits, on what,
 // until when — never the checkpoint and never the token.
 type resumeInfoResource struct {
-	ExecutionID string    `json:"executionId"`
-	WorkflowID  string    `json:"workflowId"`
-	NodeID      string    `json:"nodeId"`
-	Mode        string    `json:"mode"`
-	ExpiresAt   time.Time `json:"expiresAt"`
+	ExecutionID string `json:"executionId"`
+	WorkflowID  string `json:"workflowId"`
+	NodeID      string `json:"nodeId"`
+	Mode        string `json:"mode"`
+	// ResumeMethod is set where a call ends the wait, and not a person's decision.
+	ResumeMethod string    `json:"resumeMethod,omitempty"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 }
 
-func (handler *Resume) info(writer http.ResponseWriter, wait repository.Wait) {
+func (handler *Resume) info(writer http.ResponseWriter, request *http.Request, wait repository.Wait, asked string) {
 	// Refused without consuming: the info call never marks anything, so each
 	// refusal is stable and asking again gets the same answer.
 	now := time.Now().UTC()
 	if wait.Outcome == repository.WaitOutcomeCancelled {
-		writeResumeRefusal(writer, repository.ErrWaitCancelled)
+		writeResumeRefusal(writer, request, repository.ErrWaitCancelled)
 		return
 	}
 	if wait.ConsumedAt != nil && !wait.TimedOut() {
-		writeResumeProblem(writer, http.StatusConflict, "wait.answered", engine.ErrWaitConsumed.Error())
+		writeResumeProblem(writer, request, http.StatusConflict, "wait.answered", engine.ErrWaitConsumed.Error())
 		return
 	}
 	if !now.Before(wait.ExpiresAt) {
-		writeResumeProblem(writer, http.StatusGone, "wait.expired", engine.ErrWaitExpired.Error())
+		writeResumeProblem(writer, request, http.StatusGone, "wait.expired", engine.ErrWaitExpired.Error())
 		return
 	}
 	writeResumeJSON(writer, http.StatusOK, resumeInfoResource{
 		ExecutionID: wait.ExecutionID, WorkflowID: wait.WorkflowID,
-		NodeID: wait.NodeID, Mode: wait.Mode, ExpiresAt: wait.ExpiresAt,
+		NodeID: wait.NodeID, Mode: wait.Mode, ResumeMethod: asked, ExpiresAt: wait.ExpiresAt,
 	})
 }
 
@@ -168,11 +184,9 @@ type resumeAcceptedResource struct {
 
 func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request, token string, wait repository.Wait) {
 	ctx := request.Context()
-	// The answer to a GET is for this once.
-	writer.Header().Set("Cache-Control", "no-store")
 	_, viaEmbed := middleware.EmbedSessionFrom(ctx)
 	if viaEmbed {
-		writeResumeProblem(writer, http.StatusForbidden, "wait.embed_denied", engine.ErrWaitEmbedDenied.Error())
+		writeResumeProblem(writer, request, http.StatusForbidden, "wait.embed_denied", engine.ErrWaitEmbedDenied.Error())
 		return
 	}
 	tenant := handler.tenants.Resolve(ctx).ID
@@ -183,15 +197,15 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		if status == http.StatusServiceUnavailable {
 			writer.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
 		}
-		writeResumeProblem(writer, status, "wait.body_refused", detail)
+		writeResumeProblem(writer, request, status, "wait.body_refused", detail)
 		return
 	}
 	if err != nil {
-		writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "the request body could not be read")
+		writeResumeProblem(writer, request, http.StatusBadRequest, "wait.bad_request", "the request body could not be read")
 		return
 	}
 	if more {
-		writeResumeProblem(writer, http.StatusRequestEntityTooLarge, "wait.too_large",
+		writeResumeProblem(writer, request, http.StatusRequestEntityTooLarge, "wait.too_large",
 			fmt.Sprintf("the request body exceeds the %d byte limit", handler.maxBodyBytes))
 		return
 	}
@@ -199,7 +213,7 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		var decision resumeDecision
 		if len(bytes.TrimSpace(raw)) != 0 {
 			if err := json.Unmarshal(raw, &decision); err != nil {
-				writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "approval resume wants {approved, decidedBy?, note?}")
+				writeResumeProblem(writer, request, http.StatusBadRequest, "wait.bad_request", "approval resume wants {approved, decidedBy?, note?}")
 				return
 			}
 		}
@@ -210,10 +224,10 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 			Note:        decision.Note,
 		}, viaEmbed)
 		if err != nil {
-			writeResumeRefusal(writer, err)
+			writeResumeRefusal(writer, request, err)
 			return
 		}
-		writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
+		writeResumed(writer, request, record)
 		return
 	}
 	if wait.Mode == engine.WaitModeCallback {
@@ -225,15 +239,15 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		// store is refused here too.
 		answer, isObject := webhook.DecodeBody(raw, "application/json").(map[string]any)
 		if !isObject {
-			writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "this wait takes its answer as a JSON object")
+			writeResumeProblem(writer, request, http.StatusBadRequest, "wait.bad_request", "this wait takes its answer as a JSON object")
 			return
 		}
 		_, record, err := handler.service.ResumeCallback(ctx, tenant, token, answer, viaEmbed)
 		if err != nil {
-			writeResumeRefusal(writer, err)
+			writeResumeRefusal(writer, request, err)
 			return
 		}
-		writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
+		writeResumed(writer, request, record)
 		return
 	}
 	// Any other wait is resumed by a webhook call, and the call — whatever it
@@ -247,10 +261,10 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		Body:    webhook.DecodeBody(raw, request.Header.Get("Content-Type")),
 	}, viaEmbed)
 	if err != nil {
-		writeResumeRefusal(writer, err)
+		writeResumeRefusal(writer, request, err)
 		return
 	}
-	writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
+	writeResumed(writer, request, record)
 }
 
 // resumeCallHeaders is a resume call's headers as its item carries them,
@@ -288,15 +302,15 @@ func resumeCallHeaders(request *http.Request) map[string]any {
 // $execution.resumeUrl, which a workflow may have shown anyone, so the answer
 // is exactly the one for a token that names nothing (GET and POST alike), and
 // says nothing about the wait.
-func refuseWaitAnsweredElsewhere(writer http.ResponseWriter, wait repository.Wait) bool {
+func refuseWaitAnsweredElsewhere(writer http.ResponseWriter, request *http.Request, wait repository.Wait) bool {
 	if wait.Mode == engine.WaitModeChat {
-		writeResumeRefusal(writer, engine.ErrWaitNotFound)
+		writeResumeRefusal(writer, request, engine.ErrWaitNotFound)
 		return true
 	}
 	if _, servesPage := engine.FormPageOf(wait); !servesPage {
 		return false
 	}
-	writeResumeProblem(writer, http.StatusNotFound, "wait.form_page",
+	writeResumeProblem(writer, request, http.StatusNotFound, "wait.form_page",
 		"this wait is answered on its hosted form page, not at the resume URL")
 	return true
 }
@@ -305,22 +319,22 @@ func refuseWaitAnsweredElsewhere(writer http.ResponseWriter, wait repository.Wai
 // HTTP statuses: unknown (404), already-answered or cancelled (409), expired (410),
 // embed-denied (403) and an output that cannot become items (400). Anything
 // else is a server fault, never a refusal.
-func writeResumeRefusal(writer http.ResponseWriter, err error) {
+func writeResumeRefusal(writer http.ResponseWriter, request *http.Request, err error) {
 	switch {
 	case errors.Is(err, repository.ErrWaitNotFound) || errors.Is(err, engine.ErrWaitNotFound):
-		writeResumeProblem(writer, http.StatusNotFound, "wait.not_found", engine.ErrWaitNotFound.Error())
+		writeResumeProblem(writer, request, http.StatusNotFound, "wait.not_found", engine.ErrWaitNotFound.Error())
 	case errors.Is(err, repository.ErrWaitCancelled):
-		writeResumeProblem(writer, http.StatusConflict, "wait.cancelled", repository.ErrWaitCancelled.Error())
+		writeResumeProblem(writer, request, http.StatusConflict, "wait.cancelled", repository.ErrWaitCancelled.Error())
 	case errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, engine.ErrWaitConsumed):
-		writeResumeProblem(writer, http.StatusConflict, "wait.answered", engine.ErrWaitConsumed.Error())
+		writeResumeProblem(writer, request, http.StatusConflict, "wait.answered", engine.ErrWaitConsumed.Error())
 	case errors.Is(err, repository.ErrWaitExpired) || errors.Is(err, engine.ErrWaitExpired):
-		writeResumeProblem(writer, http.StatusGone, "wait.expired", engine.ErrWaitExpired.Error())
+		writeResumeProblem(writer, request, http.StatusGone, "wait.expired", engine.ErrWaitExpired.Error())
 	case errors.Is(err, engine.ErrWaitEmbedDenied):
-		writeResumeProblem(writer, http.StatusForbidden, "wait.embed_denied", engine.ErrWaitEmbedDenied.Error())
+		writeResumeProblem(writer, request, http.StatusForbidden, "wait.embed_denied", engine.ErrWaitEmbedDenied.Error())
 	case errors.Is(err, engine.ErrWaitBadOutput):
-		writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", engine.ErrWaitBadOutput.Error())
+		writeResumeProblem(writer, request, http.StatusBadRequest, "wait.bad_request", engine.ErrWaitBadOutput.Error())
 	default:
-		writeResumeProblem(writer, http.StatusInternalServerError, "wait.failed", "the wait could not be resumed")
+		writeResumeProblem(writer, request, http.StatusInternalServerError, "wait.failed", "the wait could not be resumed")
 	}
 }
 
@@ -329,12 +343,37 @@ type resumeProblem struct {
 	Message string `json:"message"`
 }
 
-func writeResumeProblem(writer http.ResponseWriter, status int, code, message string) {
+// resumePages is what somebody reads who opened a link that did not end a wait.
+var resumePages = map[string]webhook.PageNotice{
+	"wait.not_found":          webhook.NoticeLinkUnknown,
+	"wait.form_page":          webhook.NoticeLinkUnknown,
+	"wait.answered":           webhook.NoticeLinkUsed,
+	"wait.cancelled":          webhook.NoticeLinkOver,
+	"wait.expired":            webhook.NoticeLinkOver,
+	"wait.method_not_allowed": webhook.NoticeLinkForPrograms,
+	"wait.unavailable":        webhook.NoticeTryAgain,
+	"wait.failed":             webhook.NoticeTryAgain,
+}
+
+// writeResumed answers a call that ended its wait: a page that says so to a browser, in
+// which somebody clicked a link, and the run to a program.
+func writeResumed(writer http.ResponseWriter, request *http.Request, record execution.Record) {
+	if !webhook.WriteNotice(writer, request, http.StatusOK, webhook.NoticeReceived) {
+		writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
+	}
+}
+
+func writeResumeProblem(writer http.ResponseWriter, request *http.Request, status int, code, message string) {
+	if notice, found := resumePages[code]; found && webhook.WriteNotice(writer, request, status, notice) {
+		return
+	}
 	writeResumeJSON(writer, status, resumeProblem{Code: code, Message: message})
 }
 
 func writeResumeJSON(writer http.ResponseWriter, status int, value any) {
 	writer.Header().Set("Content-Type", "application/json")
+	// The answer to a GET is for this once.
+	writer.Header().Set("Cache-Control", "no-store")
 	writer.WriteHeader(status)
 	_ = json.NewEncoder(writer).Encode(value)
 }

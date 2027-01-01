@@ -1,0 +1,32 @@
+name: Popular nodes web
+on:
+  push:
+    branches: ['lab/popular-nodes']
+permissions:
+  contents: read
+concurrency:
+  group: lab-popular-web
+  cancel-in-progress: true
+jobs:
+  web:
+    name: Editor, clients and a few browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: (cd web && pnpm install --frozen-lockfile) && (cd e2e && pnpm install --frozen-lockfile) && (cd sdk && pnpm install --frozen-lockfile)
+      - name: Lint, types, unit tests
+        run: make lint
+      - name: Web client
+        if: always()
+        run: make generate-api-check || (git diff | head -400; git status --short; exit 1)
+      - name: SDK types
+        if: always()
+        run: make generate-types-check || (git diff | head -400; git status --short; exit 1)
+      - name: Browser tests
+        if: always()
+        run: (cd e2e && pnpm exec playwright install --with-deps chromium) && cd e2e && pnpm exec playwright test condition-operators import-template-envelope node-view panel-fields waiting-run

@@ -236,7 +236,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		var texts []string
 		if readsFiles {
 			var err error
-			if texts, err = loaderFileTexts(ctx, &files, request, item, resolved); err != nil {
+			if texts, err = loaderFileTexts(ctx, &files, ir, request, item, resolved); err != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 		} else if writtenText {
@@ -288,7 +288,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 
 // loaderFileTexts is the text of every file an item carries, or of the one in
 // the binary property that the node names.
-func loaderFileTexts(ctx context.Context, files *engine.HeldFiles, request engine.Request, item workflow.Item, resolved map[string]any) ([]string, error) {
+func loaderFileTexts(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, request engine.Request, item workflow.Item, resolved map[string]any) ([]string, error) {
 	keys := slices.Sorted(maps.Keys(item.Binary))
 	if named, one := resolved[loaderFilePropertyKey]; one {
 		keys = []string{strings.TrimSpace(textValue(named, DefaultSummaryBinaryKey))}
@@ -308,7 +308,7 @@ func loaderFileTexts(ctx context.Context, files *engine.HeldFiles, request engin
 		if !found || ref.ID == "" {
 			return nil, fmt.Errorf("it has no file in binary property %q; set Binary property to the property that holds it", key)
 		}
-		text, asked, err := itemFileText(ctx, files, request, ref, format)
+		text, asked, err := itemFileText(ctx, files, ir, request, ref, format)
 		if err != nil {
 			return nil, err
 		}

@@ -51,6 +51,10 @@ func mergeRulesOf(parameters map[string]any, old bool) mergeRules {
 			*rule = !old
 		}
 	}
+	if old {
+		// 0.1.0 imported the choice and never read it.
+		rules.from = ""
+	}
 	if rules.clash == MergeClashUsual {
 		rules.clash = ""
 	}

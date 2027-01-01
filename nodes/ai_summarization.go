@@ -704,7 +704,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 		chunks := job.texts
 		if job.binary {
-			text, taken, readErr := summaryFileText(ctx, &files, request, resolved, job.item)
+			text, taken, readErr := summaryFileText(ctx, &files, ir, request, resolved, job.item)
 			asked = taken
 			if readErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, number, readErr)
@@ -774,7 +774,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 // only file. A PDF's text layer, and text files (plain, CSV, Markdown, HTML,
 // XML, JSON) as they are; any other kind is refused by name, rather than
 // summarized as bytes. asked is the memory that the text has besides what files hold.
-func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
+func summaryFileText(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
 	key := strings.TrimSpace(textValue(mapValue(resolved[modelOptionsKey])["binaryDataKey"], DefaultSummaryBinaryKey))
 	if key == "" {
 		key = DefaultSummaryBinaryKey
@@ -795,12 +795,12 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 			return "", 0, fmt.Errorf("it has no file in binary property %q to summarize", key)
 		}
 	}
-	return itemFileText(ctx, files, request, ref, fileFormatAuto)
+	return itemFileText(ctx, files, ir, request, ref, fileFormatAuto)
 }
 
 // itemFileText is the text of one file, and the memory it has besides what
 // files hold.
-func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, ref workflow.BinaryRef, format string) (text string, asked int64, err error) {
+func itemFileText(ctx context.Context, files *engine.HeldFiles, ir workflow.IRNode, request engine.Request, ref workflow.BinaryRef, format string) (text string, asked int64, err error) {
 	if request.Binaries == nil {
 		return "", 0, fmt.Errorf("binary storage is not configured on this install")
 	}
@@ -830,7 +830,10 @@ func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.R
 	case format == fileFormatPDF || detected && (mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-")))):
 		return extractPDFText(ctx, payload, summaryTextTakes)
 	case format == fileFormatWord || detected && isWordFile(mediaType, name, payload):
-		return extractText(ctx, payload, readDocumentText, summaryTextTakes)
+		return extractText(ctx, payload, func(memory *stepMemory, payload []byte, then func(letters int64) int64) (string, int64, error) {
+			memory.warn = func(text string) { warnOnRun(ir, request, text) }
+			return readDocumentText(memory, payload, then)
+		}, summaryTextTakes)
 	case format == fileFormatText || strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
 		if !utf8.Valid(payload) {
 			return "", 0, fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))

@@ -90,7 +90,23 @@ func (service *Service) WholeWait(ctx context.Context, wait repository.Wait) (wh
 }
 
 // shortCheckpoint is a checkpoint with only what it says about its wait.
-func shortCheckpoint(raw []byte) (json.RawMessage, error) {
+func shortCheckpoint(raw []byte) (json.RawMessage, error) { return shortened(raw, largestInputKept) }
+
+// endedCheckpoint is what stays of the checkpoint of a wait that ended with its run (see
+// leftWhenOver).
+func endedCheckpoint(wait repository.Wait) ([]byte, error) {
+	left, err := shortened(wait.Checkpoint, 0)
+	if err != nil {
+		return nil, err
+	}
+	if _, serves := FormPageOf(wait); !serves && (wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil) {
+		return []byte{}, nil
+	}
+	return left, nil
+}
+
+// shortened is a checkpoint without the run's data but for an input of up to most bytes.
+func shortened(raw []byte, most int) (json.RawMessage, error) {
 	head, err := readCheckpointHead(raw)
 	if err != nil {
 		return nil, err
@@ -121,7 +137,7 @@ func shortCheckpoint(raw []byte) (json.RawMessage, error) {
 	for nodeID := range also.Completed {
 		short.Completed[nodeID] = true
 	}
-	if short.InputLeftOut = longerThan(head.Input, largestInputKept); !short.InputLeftOut {
+	if short.InputLeftOut = longerThan(head.Input, most); !short.InputLeftOut {
 		short.Input = head.Input
 	}
 	return json.Marshal(short)

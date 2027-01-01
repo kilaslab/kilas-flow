@@ -82,9 +82,6 @@ func registerBuiltins() {
 	// onText defines a function that reads its argument as text.
 	onText := func(name string, bounds arity, call func(e *evaluator, text string, rest []any) (any, error)) {
 		define(name, bounds, func(e *evaluator, args []any) (any, error) {
-			if name != "parseInt" && name != "parseFloat" {
-				e.lacks(args[0], nil)
-			}
 			text, err := e.argument(args[0])
 			if err != nil {
 				return nil, err

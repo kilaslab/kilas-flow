@@ -466,6 +466,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   were two entries.
 - [ ] **`extractDomain()` of an address gives the domain**: `x.id` of `budi.santoso@x.id`, where it gave
   `budi.santoso`.
+- [ ] **The text of Google's errors changed.** Look at workflows that continue on error and compare
+  `$json.error` with `google api status 404` or the like. It is a sentence now, with the status in brackets:
+  `Google Drive refused "download" on a file (404): …`.
 - [ ] **A limit from an expression that gives 0 or no number stops the step** in Gmail, Slack, Google Drive and
   Google Calendar. It was left out, and the step read the usual number.
 - [ ] **`JSON.stringify()` and an object in a text keep `&`, `<` and `>`** as they are. They came out as
@@ -728,6 +731,7 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
 | `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks, days, months, hours or minutes lie between two runs, for an interval that cron has no words for. |
 | `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
+| `000078_waits_expiry_index` | Drops the index over all waits that `000070` replaced. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

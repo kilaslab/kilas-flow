@@ -69,8 +69,9 @@ with **Convert to File**:
   comma. *Delimiter* sets another character.
 - **PDF, Word, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
   to extract. A Word document gives its paragraphs, lists, tables (a tab between the cells) and
-  footnotes, without headers, footers, comments and what a tracked change deleted. Save an old
-  `.doc` as `.docx` first.
+  footnotes, without headers, footers, comments and what a tracked change deleted. A
+  checkbox is `☐`, or `☑` or `☒` when ticked, and a symbol it does not know is `□`. Save an old
+  `.doc` as `.docx` first, and so a file that another program made by embedding HTML.
 
 ## Make a file
 

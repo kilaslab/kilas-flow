@@ -399,3 +399,103 @@ func TestACancelAndAnAnswerAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// The end of a run and the deletion of its tenant that come together take the run and its
+// wait in the same order, so that neither ends as a deadlock.
+func TestTheEndOfARunWhileItsTenantIsDeleted(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		run := startWaitAgain(t, db, "wait-over-purge")
+		wait, err := run.suspend(0)
+		if err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		run.goOn()
+		// The deletion starts once the end has written the run, and has time to begin.
+		var once sync.Once
+		purged := make(chan error, 1)
+		if err := db.DB.Callback().Update().After("gorm:update").Register("test:purge", func(tx *gorm.DB) {
+			if tx.Statement.Table != "executions" {
+				return
+			}
+			once.Do(func() {
+				go func() {
+					_, err := repository.NewExecutionStore(db.DB).PurgeTenant(ctx, run.tenant)
+					purged <- err
+				}()
+				time.Sleep(200 * time.Millisecond)
+			})
+		}); err != nil {
+			t.Fatalf("register callback: %v", err)
+		}
+		now := time.Now().UTC()
+		ending := run.record
+		ending.Status, ending.Output, ending.Error, ending.FinishedAt = execution.StatusSucceeded, json.RawMessage(`[]`), json.RawMessage("null"), &now
+		ending.LastWait = execution.EndedWait{ID: wait.ID}
+		_, ended := run.store.UpdateRuntime(ctx, run.tenant, ending)
+		purge := <-purged
+		_ = db.DB.Callback().Update().Remove("test:purge")
+		if ended != nil || purge != nil {
+			t.Errorf("the run ends with %v, and the deletion with %v, want neither refused", ended, purge)
+		}
+		if _, err := run.store.Get(ctx, run.tenant, run.record.ID); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("Get() after the deletion error = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+// The end of a run takes its data out of the wait that it went on from last, in the same
+// transaction. A worker that has lost the run, and an end that is not stored, take nothing.
+func TestTheEndOfARunEmptiesItsLastWait(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		for name, left := range map[string][]byte{"nothing": nil, "page": []byte(`{"page":"shown"}`)} {
+			run := startWaitAgain(t, db, "wait-over-end-"+name)
+			wait, err := run.suspend(0)
+			if err != nil {
+				t.Fatalf("SuspendExecution() error = %v", err)
+			}
+			run.goOn()
+			now := time.Now().UTC()
+			ending := run.record
+			ending.Status, ending.Output, ending.Error, ending.FinishedAt = execution.StatusSucceeded, json.RawMessage(`[]`), json.RawMessage("null"), &now
+			ending.LastWait = execution.EndedWait{ID: wait.ID, Left: left}
+
+			lost := ending
+			lost.LeaseOwner = "somebody-else"
+			if _, err := run.store.UpdateRuntime(ctx, run.tenant, lost); !errors.Is(err, repository.ErrNotFound) {
+				t.Fatalf("UpdateRuntime(another worker) error = %v, want ErrNotFound", err)
+			}
+			run.goesOnFrom(1)
+			full := errors.New("database or disk is full")
+			if err := db.DB.Callback().Update().After("gorm:update").Register("test:disk_full", func(tx *gorm.DB) {
+				if tx.Statement.Table == "execution_waits" {
+					_ = tx.AddError(full)
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := run.store.UpdateRuntime(ctx, run.tenant, ending); !errors.Is(err, full) {
+				t.Fatalf("UpdateRuntime(full) error = %v, want %v", err, full)
+			}
+			if err := db.DB.Callback().Update().Remove("test:disk_full"); err != nil {
+				t.Fatal(err)
+			}
+			run.goesOnFrom(1)
+			if _, err := run.store.FindEndedWait(ctx, run.tenant, run.record.ID); !errors.Is(err, repository.ErrNotFound) {
+				t.Errorf("FindEndedWait(a run that goes on) error = %v, want ErrNotFound", err)
+			}
+
+			if _, err := run.store.UpdateRuntime(ctx, run.tenant, ending); err != nil {
+				t.Fatalf("UpdateRuntime() error = %v", err)
+			}
+			if got := run.checkpointOf(wait); got != string(left) {
+				t.Errorf("the last wait holds %.60q, want %q", got, left)
+			}
+			ended, err := run.store.FindEndedWait(ctx, run.tenant, run.record.ID)
+			if err != nil || ended.ID != wait.ID || ended.CheckpointBytes != int64(len(left)) {
+				t.Errorf("FindEndedWait() = (%d, %d bytes, %v), want wait %d", ended.ID, ended.CheckpointBytes, err, wait.ID)
+			}
+		}
+	})
+}

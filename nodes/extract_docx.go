@@ -45,6 +45,8 @@ const (
 	docxStrictNS = "http://purl.oclc.org/ooxml/wordprocessingml/main"
 	docxMathNS   = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 	docxCompatNS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+	docxWord14NS = "http://schemas.microsoft.com/office/word/2010/wordml"
+	docxSymbolNS = "http://schemas.microsoft.com/office/word/2015/wordml/symex"
 
 	// docxTextBytes is what a letter takes: in its paragraph, and in the text that grows.
 	docxTextBytes = 3
@@ -82,6 +84,12 @@ func readDOCXText(memory *stepMemory, payload []byte) (string, error) {
 		return "", err
 	}
 	text := &reader.out
+	if reader.embeds && text.Len() == 0 {
+		return "", fmt.Errorf("the file's text is in a part that the program that made it embedded (altChunk), and only Word can read that: open the file in Word, save it again, and use that copy")
+	}
+	if reader.embeds && memory.warn != nil {
+		memory.warn("A part of a Word document is not in its text: the program that made the file embedded it (altChunk). Open the file in Word, save it again, and use that copy.")
+	}
 	for _, kind := range []struct{ element, part string }{{"footnote", "word/footnotes.xml"}, {"endnote", "word/endnotes.xml"}} {
 		part, found := findZipFile(archive, kind.part)
 		if !found || !reader.cites(kind.element) {
@@ -125,6 +133,14 @@ type docxReader struct {
 	skipped    int // depth inside an element that is left out
 	properties int // depth inside the properties of a paragraph
 	inText     bool
+
+	// embeds is set where a part of the text is a whole file of its own, mostly HTML, that
+	// Word takes in when it opens the document.
+	embeds bool
+	// box is the state of a checkbox control for as long as nothing in it shows it.
+	box string
+	// field is set inside of a checkbox of an old form, and ticked is its state.
+	field, ticked bool
 
 	notes  []docxNote // in the order of their first mention
 	number map[docxNote]int
@@ -175,7 +191,7 @@ func (reader *docxReader) read(part *zip.File) error {
 		case xml.StartElement:
 			err = reader.start(element)
 		case xml.EndElement:
-			reader.end(element.Name)
+			err = reader.end(element.Name)
 		case xml.CharData:
 			if reader.inText && reader.skipped == 0 {
 				err = reader.write(string(element))
@@ -206,6 +222,18 @@ func (reader *docxReader) start(element xml.StartElement) error {
 	case name.Space == docxMathNS && name.Local == "t":
 		reader.inText = true
 		return nil
+	case name.Space == docxSymbolNS && name.Local == "symEx":
+		return reader.write(docxSymbol(docxAttribute(element, "font"), docxAttribute(element, "char")))
+	case name.Space == docxWord14NS:
+		switch name.Local {
+		case "checkbox":
+			reader.box = boxEmpty
+		case "checked":
+			if reader.box != "" && !docxOff(docxAttribute(element, "val")) {
+				reader.box = boxTicked
+			}
+		}
+		return nil
 	case name.Space != docxNS && name.Space != docxStrictNS:
 		return nil
 	}
@@ -232,6 +260,7 @@ func (reader *docxReader) start(element xml.StartElement) error {
 	case "del", "moveFrom", "rt":
 		// rt is how the characters beside it are read aloud.
 		reader.skipped++
+		reader.box = ""
 	case "p":
 		paragraph := reader.carried
 		if reader.carried = nil; paragraph == nil {
@@ -249,6 +278,17 @@ func (reader *docxReader) start(element xml.StartElement) error {
 		return reader.write("\t")
 	case "br", "cr":
 		return reader.write("\n")
+	case "altChunk":
+		reader.embeds = true
+	case "sym":
+		return reader.write(docxSymbol(docxAttribute(element, "font"), docxAttribute(element, "char")))
+	case "checkBox":
+		reader.field, reader.ticked = true, false
+	case "default", "checked":
+		// checked comes second, and is there where somebody answered.
+		if reader.field {
+			reader.ticked = !docxOff(docxAttribute(element, "val"))
+		}
 	case "noBreakHyphen":
 		return reader.write("-")
 	case "footnoteReference", "endnoteReference":
@@ -272,27 +312,38 @@ func (reader *docxReader) start(element xml.StartElement) error {
 	return nil
 }
 
-func (reader *docxReader) end(name xml.Name) {
+func (reader *docxReader) end(name xml.Name) error {
 	if reader.skipped > 0 {
 		reader.skipped--
-		return
+		return nil
 	}
 	if name.Local == "t" {
 		reader.inText = false
-		return
+		return nil
 	}
 	if name.Space != docxNS && name.Space != docxStrictNS {
-		return
+		return nil
 	}
 	if reader.properties > 0 {
 		reader.properties--
-		return
+		return nil
 	}
 	switch name.Local {
+	case "checkBox":
+		reader.field = false
+		if reader.ticked {
+			return reader.write(boxTicked)
+		}
+		return reader.write(boxEmpty)
+	case "sdt":
+		return reader.showBox()
 	case "p":
 		last := len(reader.paragraphs) - 1
 		if last < 0 {
-			return
+			return nil
+		}
+		if err := reader.showBox(); err != nil {
+			return err
 		}
 		if paragraph := reader.paragraphs[last]; paragraph.endDeleted {
 			reader.carried = paragraph
@@ -328,10 +379,22 @@ func (reader *docxReader) end(name xml.Name) {
 		reader.out.Reset()
 		reader.gap, reader.tabs = "", 0
 	}
+	return nil
+}
+
+// showBox writes the state of a checkbox control that has no character for it.
+func (reader *docxReader) showBox() error {
+	if reader.box == "" {
+		return nil
+	}
+	return reader.write(reader.box)
 }
 
 // write puts text into the paragraph that is open.
 func (reader *docxReader) write(text string) error {
+	if strings.TrimSpace(text) != "" {
+		reader.box = ""
+	}
 	if len(reader.paragraphs) == 0 {
 		return nil
 	}

@@ -246,7 +246,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	var output []workflow.Item
 	// What was read of the files is let go of where there is no room for the rest, so
 	// that runs with large files take turns, and none waits for another that waits for it.
-	memory := &stepMemory{ctx: ctx, unknown: true}
+	memory := &stepMemory{ctx: ctx, unknown: true, warn: func(text string) { warnOnRun(ir, request, text) }}
 	err = memory.holding(func() (err error) {
 		output, err = extractItems(memory, ir, input, request, extraction{
 			operation: operation, propertyName: propertyName, destination: destination, replace: replace, raw: raw, base64Text: base64Text,
