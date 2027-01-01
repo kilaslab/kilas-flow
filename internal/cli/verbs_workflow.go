@@ -76,6 +76,7 @@ func workflowVerbs() []Verb {
 			Run:       runWorkflowImport,
 			Human:     humanWorkflowImport,
 		},
+		workflowImportAllVerb(),
 		{
 			Path:      "workflow validate",
 			Example:   `kilasflow workflow validate --file patch.json`,
@@ -1111,9 +1112,10 @@ func runWorkflowDeactivate(ctx *Context, args []string) error {
 
 // runWorkflowLifecycle is the shared body of the two lifecycle verbs: one
 // workflow by id, or — with --all — every workflow whose active flag is
-// `currently`, in listing order. A bulk run stops at the first refusal and
-// names the workflow it stopped on, so a migration reports exactly where it
-// ended rather than skipping onward.
+// `currently`, in listing order. A workflow that calls another one can only be
+// activated after it, so what the server refuses is tried again once the others
+// are active. When none more can be, the run fails and names the first that is
+// still refused.
 func runWorkflowLifecycle(ctx *Context, args []string, action string, currently bool) error {
 	flags, ok := ctx.VerbFlags.(*lifecycleFlags)
 	if !ok {
@@ -1146,17 +1148,32 @@ func runWorkflowLifecycle(ctx *Context, args []string, action string, currently 
 
 	changed := make([]string, 0, len(ids))
 	var notices []workflowNotice
-	for _, id := range ids {
-		answer, err := ctx.Client.Do(ctx.Ctx, http.MethodPost,
-			apiPath("/workflows/"+url.PathEscape(id)+"/"+action), nil, nil, nil)
-		if err != nil {
-			return annotatePathError(id, err)
+	for before := 0; len(ids) > 0; {
+		var refused []string
+		var first error
+		for _, id := range ids {
+			answer, err := ctx.Client.Do(ctx.Ctx, http.MethodPost,
+				apiPath("/workflows/"+url.PathEscape(id)+"/"+action), nil, nil, nil)
+			if failure, ok := err.(*ExitError); ok && failure.ErrCode == "bad_request" {
+				if first == nil {
+					first = annotatePathError(id, err)
+				}
+				refused = append(refused, id)
+				continue
+			}
+			if err != nil {
+				return annotatePathError(id, err)
+			}
+			changed = append(changed, id)
+			for _, notice := range workflowNoticesOf(answer.Body) {
+				notice.WorkflowID = id
+				notices = append(notices, notice)
+			}
 		}
-		changed = append(changed, id)
-		for _, notice := range workflowNoticesOf(answer.Body) {
-			notice.WorkflowID = id
-			notices = append(notices, notice)
+		if len(refused) > 0 && len(changed) == before {
+			return first
 		}
+		ids, before = refused, len(changed)
 	}
 	ctx.Data = workflowBatch{Action: action, Changed: changed, Count: len(changed), Notices: notices}
 	ctx.Primary = strings.Join(changed, "\n")

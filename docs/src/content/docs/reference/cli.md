@@ -286,7 +286,7 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 | Needs | Commands |
 | --- | --- |
 | `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
-| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes` and a tenant-wide key | `workflow import`, `import-all`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
@@ -391,7 +391,8 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 - `publish` also activates a workflow that was off. Use it to roll back.
 - A webhook's address stays the same, so you can hand it out early. It answers `404` until
   the workflow is active.
-- `--all` stops at the first workflow the server refuses and names it. `data.changed` lists
+- `activate --all` works out the order: a workflow that calls another is activated after it.
+  If the server still refuses some at the end, it names the first. `data.changed` lists
   the ids that changed.
 
 ### Import and export n8n workflows
@@ -399,6 +400,10 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 ```bash
 kilasflow workflow import --file n8n.json --yes --quiet
 kilasflow workflow import --dir exports/ --yes
+
+# A whole n8n export: first the report, then the import, with the calls connected
+kilasflow workflow import-all --file export.json --preview
+kilasflow workflow import-all --file export.json --connect-by-name --yes
 
 # Translate and save nothing. --workflow n8nId=workflowId swaps ids in Execute Workflow nodes
 kilasflow workflow convert --file n8n.json

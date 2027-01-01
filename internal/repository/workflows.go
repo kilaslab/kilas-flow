@@ -788,6 +788,13 @@ func refuseInactiveSubworkflows(tx *gorm.DB, tenant TenantScope, workflowID stri
 			continue
 		}
 		if !model.Active {
+			circle, err := callsBack(tx, tenant, model, workflowID, extract)
+			if err != nil {
+				return err
+			}
+			if circle {
+				continue
+			}
 			refusal.WorkflowName = model.Name
 			refused = append(refused, refusal)
 		}
@@ -796,6 +803,50 @@ func refuseInactiveSubworkflows(tx *gorm.DB, tenant TenantScope, workflowID stri
 		return nil
 	}
 	return &SubworkflowRefusalError{Refusals: refused}
+}
+
+// callsBack reports whether a workflow that is not active calls the one with this
+// ID, itself or through others that are not active either. Of such a circle none
+// can be activated last, so the first that is asked for starts it. Until the
+// others follow, a call to one of them fails and says why.
+func callsBack(tx *gorm.DB, tenant TenantScope, from workflowModel, workflowID string, extract SubworkflowExtractor) (bool, error) {
+	seen, open := map[string]bool{from.ID: true}, []workflowModel{from}
+	for len(open) > 0 {
+		model := open[0]
+		open = open[1:]
+		var version workflowVersionModel
+		err := tx.Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, model.ID, model.LatestRevision).First(&version).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("read the workflow %q that is called: %w", model.Name, err)
+		}
+		stored, err := versionFromModel(version)
+		if err != nil {
+			return false, err
+		}
+		for _, call := range extract(stored.Document) {
+			target := strings.TrimSpace(call.WorkflowID)
+			if target == workflowID {
+				return true, nil
+			}
+			if target == "" || seen[target] {
+				continue
+			}
+			seen[target] = true
+			var next workflowModel
+			err := tx.Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, target, false).First(&next).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				continue
+			}
+			if err != nil {
+				return false, fmt.Errorf("look up a workflow that is called: %w", err)
+			}
+			open = append(open, next)
+		}
+	}
+	return false, nil
 }
 
 // SubworkflowRefusalError is the refusal of an activation whose document calls
