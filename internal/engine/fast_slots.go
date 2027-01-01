@@ -147,7 +147,22 @@ const (
 // acquireWorkers takes a place for a worker, which may have all of them, waiting for
 // as long as ctx lets it.
 func (slots *fastSlots) acquireWorkers(ctx context.Context, what string) error {
+	if what == othersRun {
+		return slots.take(ctx, othersTurn, what, math.MaxInt)
+	}
 	return slots.take(ctx, workersPlace, what, math.MaxInt)
+}
+
+// othersTurn is the worker for othersRun in the line. Under the name of the others, its
+// turn beside the places would cost them theirs in the line each time.
+const othersTurn = "\x00others' turn"
+
+// runsFor is who has the place that one in the line gets. The caller holds the lock.
+func (slots *fastSlots) runsFor(tenant *fastTenant) *fastTenant {
+	if tenant.id == othersTurn {
+		return slots.of(workersPlace, math.MaxInt)
+	}
+	return tenant
 }
 
 func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most int) error {
@@ -155,7 +170,8 @@ func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most 
 	state := slots.of(tenant, most)
 	if slots.mayBegin(state, workflow) {
 		ordinary := slots.left() > 0
-		slots.takes(state)
+		slots.takes(slots.runsFor(state))
+		slots.forget(state)
 		if !ordinary {
 			slots.standsBeside(besideFor(tenant, workflow))
 		}
@@ -343,14 +359,30 @@ func (slots *fastSlots) tenantsAtWork() (tenants []string) {
 	return tenants
 }
 
-// holds notes that a run that a worker claimed for a tenant has a place, or no more.
-func (slots *fastSlots) holds(tenant string, place bool) {
+// holds notes that a run that a worker claimed for a tenant has a place.
+func (slots *fastSlots) holds(tenant string) {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
-	if place {
-		slots.claimed[tenant]++
-	} else {
-		slots.letsGo(tenant)
+	slots.claimed[tenant]++
+}
+
+// holdsNone notes that it has none any more, and reports whether it was the one beside the
+// others.
+func (slots *fastSlots) holdsNone(tenant string) (wasBeside bool) {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	wasBeside = slots.beside == tenant
+	slots.letsGo(tenant)
+	return wasBeside && slots.beside == ""
+}
+
+// holdsStill takes holdsNone back.
+func (slots *fastSlots) holdsStill(tenant string, wasBeside bool) {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	slots.claimed[tenant]++
+	if wasBeside && slots.beside == "" && slots.free < 0 {
+		slots.beside = tenant
 	}
 }
 
@@ -672,9 +704,10 @@ func (slots *fastSlots) handOutBeside() {
 			waiter := next.queue[place]
 			next.queue = slices.Delete(next.queue, place, place+1)
 			slots.count(next, -1)
-			slots.give(next, waiter)
+			slots.give(slots.runsFor(next), waiter)
 			slots.standsBeside(besideFor(next.id, waiter.workflow))
 			slots.hadTurn(index)
+			slots.forget(next)
 			return
 		}
 	}

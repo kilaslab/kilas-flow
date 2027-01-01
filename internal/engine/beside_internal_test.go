@@ -121,13 +121,12 @@ func TestOneThatWaitsBeginsBesideTheOthersInTime(t *testing.T) {
 	if !slots.goOut(workersPlace) {
 		t.Fatal("it cannot wait without a place")
 	}
-	place.holds(false)
+	place.holdsNone()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if !slots.comeBack(ctx, workersPlace, "b", true, true) {
 		t.Error("it does not come back")
 	}
-	place.holds(true)
 	place.free()
 }
 
@@ -142,7 +141,7 @@ func TestRequestsWithoutEndLeaveThePlacesToTheOthers(t *testing.T) {
 		if !slots.goOut(workersPlace) {
 			t.Fatal("it cannot wait without a place")
 		}
-		away.holds(false)
+		away.holdsNone()
 		if err := slots.acquireWorkers(t.Context(), anyRun); err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +169,7 @@ func TestRequestsWithoutEndLeaveThePlacesToTheOthers(t *testing.T) {
 			}
 		}
 		go func() {
-			for slots.acquireWorkers(ctx, anyRun) == nil {
+			for ctx.Err() == nil && slots.acquireWorkers(ctx, anyRun) == nil {
 				place := slots.workerPlace(anyRun)
 				place.claimed("a", "queued")
 				time.Sleep(50 * time.Millisecond)
@@ -179,7 +178,7 @@ func TestRequestsWithoutEndLeaveThePlacesToTheOthers(t *testing.T) {
 			}
 		}()
 		go func() {
-			for slots.acquireWorkers(ctx, othersRun) == nil {
+			for ctx.Err() == nil && slots.acquireWorkers(ctx, othersRun) == nil {
 				place := slots.workerPlace(othersRun)
 				place.claimed("z", "queued")
 				time.Sleep(50 * time.Millisecond)
@@ -212,4 +211,78 @@ func TestRequestsWithoutEndLeaveThePlacesToTheOthers(t *testing.T) {
 		synctest.Wait()
 		slots.empty(t, 4)
 	})
+}
+
+// The worker for runs of tenants without one at work stands in the line for itself: each
+// place beside the others that it got had cost the other workers their turn, so that they
+// had next to none beside requests that take equally long.
+func TestTheWorkerBesideCostsTheOthersNoTurn(t *testing.T) {
+	t.Parallel()
+	turns := func(beside bool) int64 {
+		var worked atomic.Int64
+		synctest.Test(t, func(t *testing.T) {
+			slots := newFastSlots(4)
+			slots.maxOut = 4
+			ctx, stop := context.WithTimeout(t.Context(), 20*time.Minute)
+			defer stop()
+			for index := range 8 {
+				tenant := string(rune('b' + index%4))
+				go func() {
+					time.Sleep(time.Duration(index) * 750 * time.Millisecond)
+					for ctx.Err() == nil && slots.acquire(ctx, tenant, "slow", 0, 10*time.Minute) == nil {
+						place := slots.placeOf(tenant, "slow")
+						time.Sleep(3 * time.Second)
+						place.free()
+					}
+				}()
+			}
+			worker := func(what, owner string, count *atomic.Int64) {
+				for ctx.Err() == nil && slots.acquireWorkers(ctx, what) == nil {
+					place := slots.workerPlace(what)
+					place.claimed(owner, "queued")
+					time.Sleep(50 * time.Millisecond)
+					place.free()
+					count.Add(1)
+				}
+			}
+			time.Sleep(6 * time.Second)
+			go worker(anyRun, "a", &worked)
+			var other atomic.Int64
+			if beside {
+				go worker(othersRun, "z", &other)
+			}
+			<-ctx.Done()
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			slots.empty(t, 4)
+		})
+		return worked.Load()
+	}
+	if with, without := turns(true), turns(false); with < without*2/3 {
+		t.Errorf("the other workers had %d turns, and %d without it", with, without)
+	}
+}
+
+// A run that stays where it is because too many wait already is still the one beside the
+// others.
+func TestARunThatCannotLeaveStaysBeside(t *testing.T) {
+	t.Parallel()
+	slots, runs := full(t, 4, besideAfter)
+	if err := slots.acquireWorkers(t.Context(), othersRun); err != nil {
+		t.Fatal(err)
+	}
+	place := slots.workerPlace(othersRun)
+	place.claimed("b", "quick")
+	slots.holdsStill("b", slots.holdsNone("b"))
+	if slots.beside != "b" || slots.claimed["b"] != 1 {
+		t.Errorf("%q stands beside the others, and %v have places", slots.beside, slots.claimed)
+	}
+	runs[0].free()
+	if !acquired(slots, "c", "") {
+		t.Error("the place of one that is over is given to nobody")
+	}
+	place.free()
+	if slots.beside != "" {
+		t.Errorf("%q still stands beside them", slots.beside)
+	}
 }

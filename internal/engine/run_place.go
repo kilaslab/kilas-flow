@@ -91,11 +91,9 @@ func (slots *fastSlots) workerPlace(what string) *runPlace {
 	return place
 }
 
-// holds tells the places whether a run that a worker claimed has one.
-func (place *runPlace) holds(one bool) {
-	if place.owner != "" {
-		place.slots.holds(place.owner, one)
-	}
+// holdsNone tells the places that a run which a worker claimed has none any more.
+func (place *runPlace) holdsNone() (wasBeside bool) {
+	return place.owner != "" && place.slots.holdsNone(place.owner)
 }
 
 // claimed is called by a worker that has a run for its place.
@@ -105,7 +103,7 @@ func (place *runPlace) claimed(tenant, workflow string) {
 		place.slots.found(tenant)
 		return
 	}
-	place.holds(true)
+	place.slots.holds(tenant)
 }
 
 // leave gives the place up until back is called, which waits for it for as long
@@ -137,7 +135,7 @@ func (place *runPlace) goAway() {
 
 func (place *runPlace) goAwayLocked() {
 	if place.is == placed {
-		place.holds(false)
+		place.holdsNone()
 		place.slots.goAway(place.tenant, place.workflow, false)
 		place.is, place.service = away, false
 	}
@@ -213,14 +211,14 @@ func (place *runPlace) goOut(ctx context.Context) {
 	case place.is != placed || ctx.Err() != nil:
 		return
 	case place.asking > 0:
-		place.holds(false)
+		place.holdsNone()
 		place.slots.goAway(place.tenant, place.workflow, false)
 		place.is, place.service = away, false
 		return
 	case place.serving == 0:
 		return
 	}
-	place.holds(false)
+	wasBeside := place.holdsNone()
 	aside, takes, ok := runmemory.From(ctx).Aside(place.takes(), place.got)
 	if ok && place.slots.goOut(place.tenant) {
 		place.is, place.service, place.aside = out, true, aside
@@ -236,7 +234,9 @@ func (place *runPlace) goOut(ctx context.Context) {
 		place.is, place.service = away, true
 		return
 	}
-	place.holds(true)
+	if place.owner != "" {
+		place.slots.holdsStill(place.owner, wasBeside)
+	}
 }
 
 // takes is what the run holds beside the data of its steps while it waits. The caller
@@ -377,7 +377,7 @@ func (place *runPlace) free() {
 	}
 	switch place.is {
 	case placed:
-		place.holds(false)
+		place.holdsNone()
 		place.slots.release(place.tenant)
 	case away, out:
 		place.slots.stayAway(place.tenant, place.is == out)
