@@ -1,0 +1,943 @@
+{
+ "rows": [
+  {
+   "Text": "this node used {*} in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: {*} before activating.",
+   "Count": 2192,
+   "Templates": 406
+  },
+  {
+   "Text": "n8n's per-node webhook identity is meaningless in this installation; KilasFlow assigns its own webhook binding on activation",
+   "Count": 782,
+   "Templates": 328
+  },
+  {
+   "Text": "this HTTP Request authenticated with n8n's {*} credential. Credentials are not imported: create {*} and attach it before running the workflow.",
+   "Count": 244,
+   "Templates": 100
+  },
+  {
+   "Text": "n8n mints its own webhook route and carries no path, so this trigger was given the label {q}. The public URL is a route KilasFlow mints on activation; rename the label freely.",
+   "Count": 101,
+   "Templates": 96
+  },
+  {
+   "Text": "{*}. It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.",
+   "Count": 200,
+   "Templates": 83
+  },
+  {
+   "Text": "this HTTP Request signed its request with n8n's {*} credential. Credentials are not imported: create {*} and attach it before running the workflow.",
+   "Count": 131,
+   "Templates": 62
+  },
+  {
+   "Text": "{*} credential holding the same secret n8n kept in {*}",
+   "Count": 83,
+   "Templates": 60
+  },
+  {
+   "Text": "the items {q} sends to {q} arrive on its data loader {q} instead: in KilasFlow an insert-mode vector store receives documents from its loader rather than items on main",
+   "Count": 47,
+   "Templates": 43
+  },
+  {
+   "Text": "n8n workflow settings beyond the timezone, the execution timeout, the error workflow, the execution order and the four execution-saving settings — the caller policy and the rest — have no KilasFlow equivalent yet and were not carried",
+   "Count": 39,
+   "Templates": 39
+  },
+  {
+   "Text": "n8n generates this tool's description from its operation when none is written; this server needs one written, so it was set to {q}. Describe when the model should call the tool.",
+   "Count": 119,
+   "Templates": 33
+  },
+  {
+   "Text": "the expression {*} cannot be evaluated here, {*}: {*}. Write it another way, or work the value out in a Code node before this one",
+   "Count": 48,
+   "Templates": 32
+  },
+  {
+   "Text": "This node is not connected to any trigger, so n8n never ran it. It was imported switched off, so it does not stop this workflow from running; connect it to a trigger and switch it on if it should run.",
+   "Count": 150,
+   "Templates": 32
+  },
+  {
+   "Text": "the node names no model, which n8n reads as its default at this version, {*}; that model was written explicitly, because vectors from another model would not match the stored ones",
+   "Count": 57,
+   "Templates": 30
+  },
+  {
+   "Text": "in n8n an item that gets a file keeps the fields it had, and here it holds the file alone: where a later node reads one of them from $json, read it from the node before this one, as $('Name').item.json.field",
+   "Count": 27,
+   "Templates": 26
+  },
+  {
+   "Text": "version {*} of this node writes what an expression gives without converting it, and so do the rows here. The editor shows them as text: if you change the fields of this node, choose the type of each list, object, number or boolean again",
+   "Count": 29,
+   "Templates": 22
+  },
+  {
+   "Text": "this Set node has no readable assignments; add at least one field before running the workflow",
+   "Count": 36,
+   "Templates": 22
+  },
+  {
+   "Text": "this node reads and writes files only in the tenant's own folder under the server's files.root, and is off on a server whose operator has not set it (KILASFLOW_FILES_ROOT). A path starting with / means that folder, not the machine's root, so files the workflow expects (such as /data) have to be placed there. fileSize is a number of bytes, where n8n writes a size like 1.2 kB",
+   "Count": 30,
+   "Templates": 21
+  },
+  {
+   "Text": "a text or a number in the list {q} lands in a field that n8n calls {q} and this node {q}. If the list holds such values and not objects, change what reads the field to {{ $json.{*} }}",
+   "Count": 24,
+   "Templates": 20
+  },
+  {
+   "Text": "this node listed {*} in n8n, which its authentication setting does not read (n8n keeps a credential chosen under an earlier setting); {*}.",
+   "Count": 18,
+   "Templates": 16
+  },
+  {
+   "Text": "the loader here stores each file as one text. n8n's makes a document of each page of a PDF, each row of a CSV and each value of a JSON file, so the chunks are cut elsewhere. A Word or EPUB file fails the step",
+   "Count": 16,
+   "Templates": 16
+  },
+  {
+   "Text": "n8n appends a line crediting the workflow to this message; this server's Slack node sends the message as written, without it",
+   "Count": 20,
+   "Templates": 15
+  },
+  {
+   "Text": "the node names no model, which n8n reads as its default at this version, {*}; that model was written explicitly so the node names what it will call",
+   "Count": 21,
+   "Templates": 15
+  },
+  {
+   "Text": "the node's output-parser switch was on with no parser connected, which n8n runs as plain text; the switch was not carried and the node answers the same way here",
+   "Count": 14,
+   "Templates": 14
+  },
+  {
+   "Text": "attach a linkedInOAuth2Api credential and paste into it a LinkedIn member access token granted {*}; LinkedIn's member tokens expire after about 60 days and must then be pasted again, as there is no Connect button for LinkedIn yet",
+   "Count": 14,
+   "Templates": 13
+  },
+  {
+   "Text": "texts are sorted with capital letters first here (Zoe, adam), and n8n ignores case (adam, Zoe). Numbers and dates sort alike. For n8n's order, sort by a field that holds the text in lower case",
+   "Count": 17,
+   "Templates": 12
+  },
+  {
+   "Text": "?? n8n-nodes-base.whatsAppTrigger/webhook n8n registers this trigger's",
+   "Count": 12,
+   "Templates": 12
+  },
+  {
+   "Text": "this MCP Server Trigger served n8n's legacy SSE transport at \u003cpath\u003e/sse; this server speaks Streamable HTTP only, at the trigger's own URL, so point MCP clients at that URL",
+   "Count": 14,
+   "Templates": 11
+  },
+  {
+   "Text": "n8n built this chat's public address from its webhook id, which means nothing in this installation. KilasFlow gives the chat an address of its own on activation, so every page that embeds the chat and every link shared to it must be updated to the new address",
+   "Count": 11,
+   "Templates": 11
+  },
+  {
+   "Text": "this step asked {*}, which OpenAI shut down on 12 May 2026; it now asks {*}, whose pictures, sizes and prices differ",
+   "Count": 12,
+   "Templates": 11
+  },
+  {
+   "Text": "n8n counts this splitter's tokens with the cl100k_base tokenizer; this server estimates them (a word, up to three digits, a run of punctuation or of whitespace is one token, and a piece longer than 8 characters is one token per 4), so chunks are about the same size but break in different places",
+   "Count": 11,
+   "Templates": 11
+  },
+  {
+   "Text": "this extractor took its attributes from {*}, and {*}. The extractor here takes a list of texts, numbers and booleans: add the attributes on the node before activating, or use a Basic LLM Chain with a Structured Output Parser, which takes the example or schema as it is",
+   "Count": 11,
+   "Templates": 10
+  },
+  {
+   "Text": "this trigger was set to fetch every matching mail on every poll; the leased cursor's UID watermark is always on here, so each mail is emitted once",
+   "Count": 10,
+   "Templates": 10
+  },
+  {
+   "Text": "?? @n8n/n8n-nodes-langchain.lmChatOllama/credentials this model's endpoint came",
+   "Count": 11,
+   "Templates": 10
+  },
+  {
+   "Text": "this server's Gmail node lists at most {n} results per run, which may be fewer than this node asked for",
+   "Count": 10,
+   "Templates": 10
+  },
+  {
+   "Text": "this model's endpoint came from an n8n credential, which does not import; the base URL was set to {*} — point it at your deployment before running the workflow",
+   "Count": 21,
+   "Templates": 10
+  },
+  {
+   "Text": "n8n pauses between batches of requests; this server sends one request per item, one after another with no pause between them, so add a loop and a wait if the service limits how fast it is called",
+   "Count": 15,
+   "Templates": 10
+  },
+  {
+   "Text": "n8n loads each whole item, its JSON written out as lines of text; here the document is the item's JSON as it is, so it holds the same values and is cut into other chunks. To store one field, such as {{ $json.text }}, set Text to it",
+   "Count": 11,
+   "Templates": 9
+  },
+  {
+   "Text": "what this form's item says of a file is under fileName, mimeType and fileSize here, where n8n has filename, mimetype and size; change the expressions that read those. The files themselves are in the binary fields n8n puts them in",
+   "Count": 10,
+   "Templates": 9
+  },
+  {
+   "Text": "n8n keeps the Gemini key in a googlePalmApi credential; here the same key is a googleGeminiApi credential. The base URL was set to Gemini's OpenAI-compatible API, https://generativelanguage.googleapis.com/v1beta/openai.",
+   "Count": 16,
+   "Templates": 9
+  },
+  {
+   "Text": "the {q} connection from {q} to {q} was held back because {q} declares no {*} port for it",
+   "Count": 28,
+   "Templates": 9
+  },
+  {
+   "Text": "this prompt row carried an image, which this server's chain does not implement. The row was dropped and the chain runs on its text rows.",
+   "Count": 22,
+   "Templates": 8
+  },
+  {
+   "Text": "this Extract From File moves the file into a field as base64 text, and here the field holds an object with that text in dataBase64 and the file's type in mimeType: where a later node reads $json.{*}, write $json.{*}.dataBase64",
+   "Count": 10,
+   "Templates": 8
+  },
+  {
+   "Text": "n8n writes a tool's values as typed, so a value that starts with = becomes a formula. This server's Google Sheets tool always writes RAW, whatever Cell format says, so a value a model supplies stays text.",
+   "Count": 11,
+   "Templates": 8
+  },
+  {
+   "Text": "{*} It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this tool is replaced.",
+   "Count": 9,
+   "Templates": 8
+  },
+  {
+   "Text": "the sub-workflow is identified by its n8n workflow ID, which does not exist on this server; set this node's Workflow to the KilasFlow workflow that should run",
+   "Count": 10,
+   "Templates": 7
+  },
+  {
+   "Text": "the n8n OpenAI node's {*}/{*} operation calls OpenAI's Assistants API, which OpenAI shut down on August 26, 2026, so this step no longer runs anywhere. Rebuild it as an AI Agent with an OpenAI Chat Model: put the assistant's instructions in the agent's system message, its file search in a vector store tool, and its conversation in a chat memory",
+   "Count": 10,
+   "Templates": 7
+  },
+  {
+   "Text": "this node's range {q} names no tab, so n8n used the spreadsheet's first tab. Here it uses the tab whose id is 0, which is the first tab a spreadsheet starts with: choose the tab if the first one was since deleted or moved.",
+   "Count": 8,
+   "Templates": 7
+  },
+  {
+   "Text": "this chain processed items in parallel batches, which this server does not implement. The batching options were dropped and items run in order.",
+   "Count": 7,
+   "Templates": 7
+  },
+  {
+   "Text": "{*}; set them on the trigger to choose the words",
+   "Count": 7,
+   "Templates": 7
+  },
+  {
+   "Text": "this node has no readable conditions; set one before running the workflow",
+   "Count": 10,
+   "Templates": 7
+  },
+  {
+   "Text": "this node gathered only some of each item's fields, and this server's Aggregate gathers whole items; put an Edit Fields node before it to keep the fields you want",
+   "Count": 6,
+   "Templates": 6
+  },
+  {
+   "Text": "the tool calls its workflow by its n8n workflow ID, which does not exist on this server; point the tool at the KilasFlow workflow that should run, or import with the ID mapped",
+   "Count": 17,
+   "Templates": 6
+  },
+  {
+   "Text": "this node skipped TLS certificate checks; this server always verifies certificates, so the request goes out verified, and an endpoint with a self-signed or private certificate will fail until its certificate is trusted",
+   "Count": 7,
+   "Templates": 6
+  },
+  {
+   "Text": "where a selector matches several elements, the text of all of them is joined here, and n8n takes the first. For the first alone, make the selector match one element, or turn on Return Array and use [0]",
+   "Count": 8,
+   "Templates": 6
+  },
+  {
+   "Text": "the n8nApi credential is not carried and none is needed: the node now acts on this workspace, the one the workflow is imported into, rather than on the n8n instance the credential pointed at",
+   "Count": 10,
+   "Templates": 6
+  },
+  {
+   "Text": "the node returns this server's own workflow and execution objects rather than n8n's: a workflow's tags are names, its nodes and connections are KilasFlow's document form, and an execution's status reads succeeded, failed, waiting, running, queued or cancelled, with its run data under data when Include execution details is on; check the expressions that read its output",
+   "Count": 10,
+   "Templates": 6
+  },
+  {
+   "Text": "the node names no model, which n8n reads as its default, {*}; that model was written explicitly, because vectors from another model would not match the stored ones",
+   "Count": 10,
+   "Templates": 6
+  },
+  {
+   "Text": "this is the expression {*}, and {*} reads {q} as it is written, without evaluating an expression in it. Set a fixed value before activating",
+   "Count": 27,
+   "Templates": 6
+  },
+  {
+   "Text": "this tool reached its MCP server over SSE; this server's client speaks the streamable HTTP transport, so point the Server URL at the server's streamable HTTP endpoint (usually /mcp)",
+   "Count": 11,
+   "Templates": 6
+  },
+  {
+   "Text": "the Auto-fixing Output Parser {q} was merged into the parser it wrapped ({q}): this server's parser carries its own repair loop, so the wrapper's retries run inside it",
+   "Count": 5,
+   "Templates": 5
+  },
+  {
+   "Text": "the command runs where KilasFlow runs, as its user, and starts in this workspace's files folder, the one Read/Write Files from Disk uses. The programs it calls, and files it names by a path from the machine's root, have to be there. It gets a clean environment without n8n's or this server's own variables",
+   "Count": 10,
+   "Templates": 5
+  },
+  {
+   "Text": "this node matched the item's fields to the column names in {*} only; the native node uses the whole header row of the tab, so a field named like a column outside that range is written too.",
+   "Count": 5,
+   "Templates": 5
+  },
+  {
+   "Text": "?? n8n-nodes-base.code/pythonCode this node's code is",
+   "Count": 5,
+   "Templates": 5
+  },
+  {
+   "Text": "n8n's request pagination is not implemented here; the node sends one request and returns its response, so add a loop node for the remaining pages",
+   "Count": 8,
+   "Templates": 5
+  },
+  {
+   "Text": "n8n's error workflow is carried as the workflow ID it named; unless that workflow was imported into this workspace as well, the reference resolves to nothing",
+   "Count": 5,
+   "Templates": 5
+  },
+  {
+   "Text": "this HTTP Request signed its request with n8n's {*} credential, which KilasFlow has no credential type for; switch to generic authentication with one of {*} that carries the same secret",
+   "Count": 8,
+   "Templates": 5
+  },
+  {
+   "Text": "this parser used n8n's built-in example, which was not stored in the export; n8n's own default example was applied, so edit it to the shape this parser should return",
+   "Count": 5,
+   "Templates": 5
+  },
+  {
+   "Text": "a list with nothing in it is not an empty text here, and in n8n it is. If the value can be a list, compare it as an Array instead",
+   "Count": 6,
+   "Templates": 4
+  },
+  {
+   "Text": "this tool builds its SQL from an expression, so the model (through $fromAI) or upstream data writes part of the statement. This server's PostgreSQL tool only runs SQL the author wrote: put $1, $2 placeholders in the query and the values in Query parameters, or use the select, insert, update or delete operation, before activating.",
+   "Count": 7,
+   "Templates": 4
+  },
+  {
+   "Text": "this node asked for the provider's raw response shape; the simplified completion is always emitted here",
+   "Count": 4,
+   "Templates": 4
+  },
+  {
+   "Text": "this tool named no workflow to call, so it imports with nothing to execute. Point it at a workflow before activating.",
+   "Count": 9,
+   "Templates": 4
+  },
+  {
+   "Text": "?? n8n-nodes-base.aggregate/options.mergeLists this node merged the",
+   "Count": 5,
+   "Templates": 4
+  },
+  {
+   "Text": "{*}. Run and activate refuse this workflow until it is fixed.",
+   "Count": 16,
+   "Templates": 4
+  },
+  {
+   "Text": "this Webhook used n8n header auth. Attach a KilasFlow httpHeaderAuth credential before activating the workflow.",
+   "Count": 4,
+   "Templates": 4
+  },
+  {
+   "Text": "?? n8n-nodes-base.spreadsheetFile/fileFormat this node detected each",
+   "Count": 4,
+   "Templates": 4
+  },
+  {
+   "Text": "the command holds an expression, and the shell runs whatever text it turns into: a quote, a $( ) or a ; in the data is a command of its own. It was imported as written. Where the data comes from somebody else, add it under Variables and write \"$NAME\" in the command",
+   "Count": 5,
+   "Templates": 4
+  },
+  {
+   "Text": "this tool listed the MCP server's tools for the agent, and {q} ran them. KilasFlow's MCP Client Tool offers the agent each of the server's tools with its description and arguments, so {q} now does both, and this node was imported switched off: switched on it would offer the agent the same tools a second time.",
+   "Count": 5,
+   "Templates": 4
+  },
+  {
+   "Text": "the n8n Form Trigger option {q} has no KilasFlow equivalent and was not carried",
+   "Count": 5,
+   "Templates": 4
+  },
+  {
+   "Text": "this tool started its MCP server as a local command (stdio) named in its n8n credential {*}. KilasFlow never starts a process for a workflow: it runs many tenants' workflows, embedded in other products, and a workflow that names a command would run whatever its author wrote on the server's host. Serve the MCP server over streamable HTTP (many servers can, or run it behind an MCP gateway), then set Server URL to that endpoint and attach an HTTP credential if it needs a token, before activating.",
+   "Count": 5,
+   "Templates": 4
+  },
+  {
+   "Text": "this workflow disabled n8n's execution timeout, and this server always applies one; the instance's limit applies instead",
+   "Count": 4,
+   "Templates": 4
+  },
+  {
+   "Text": "in n8n the model called this one tool with the name of the server tool to run. KilasFlow's MCP Client Tool offers each of the server's tools to the agent as a tool of its own, under the server's name for it and with its own arguments; a system prompt that tells the model to call {*} should name the server's tools instead.",
+   "Count": 5,
+   "Templates": 4
+  },
+  {
+   "Text": "this step asked for the {*} style, which only DALL·E 3 took; it is not sent",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "the {q} setting has no counterpart on this server's Qdrant store and was not carried",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "this form used n8n {*} auth. Attach the matching KilasFlow credential before activating the workflow.",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "this query's text is built by an expression, so a value from an earlier node would become SQL, and the node refuses to run it. Write the query with $1, $2 placeholders and put the values in Query parameters before activating",
+   "Count": 4,
+   "Templates": 3
+  },
+  {
+   "Text": "the n8n option {q} has no KilasFlow equivalent and was not carried",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "this Merge declared {n} inputs and {n} are connected ({*}); it appends, so the unconnected inputs added nothing and were removed: it now has {n} inputs, in the same order, and exports that way",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "this Merge matched {q} against {q}; KilasFlow matches one field name across every input, so {q} was used",
+   "Count": 5,
+   "Templates": 3
+  },
+  {
+   "Text": "n8n's version 1 read the range once whatever number of items came in; the native node reads it for each item, so turn on Execute once in the step's settings if more than one item reaches it.",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "n8n sent this model's prompt to Hugging Face's text-generation task, which no inference provider serves any more; this server sends it to the router's OpenAI-compatible chat completions instead, so the model has to be a chat (instruct) model an inference provider serves — check it on the model's Hub page under Inference Providers",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "n8n's version 1 left out the fields of empty cells and skipped empty rows; the native node returns every row of the range, with an empty value for an empty cell and the row's number as row_number.",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "this form sets custom CSS; hosted pages here are styled by the server alone, so the page keeps the standard look",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "the {q} option has no counterpart on this server's OpenAI-compatible chat model and was not carried; the model runs with the provider's own default for it",
+   "Count": 5,
+   "Templates": 3
+  },
+  {
+   "Text": "n8n's Slack OAuth2 credential acted as the person who connected it; this server's Slack OAuth2 credential acts as the app's bot, so what this node sends shows the bot as its author and it reads only the channels the bot is in. Invite the bot to those channels before activating.",
+   "Count": 4,
+   "Templates": 3
+  },
+  {
+   "Text": "the model {q} powered this Auto-fixing Output Parser's repair loop. This server's parser repairs with the schema's own validation errors through the chain's model, so the separate repair model is not connected",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "no person is chosen: the post is made as the member the credential's token belongs to, which needs a token granted the openid and profile scopes",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "the n8n Telegram option {q} has no equivalent in this server's Telegram node and was not carried",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "?? n8n-nodes-base.scheduleTrigger/rule.interval trigger rule 1: every",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "this server's Google Calendar node answers every field of an event rather than the ones the Fields option named",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "the column {q} holds the text {*}, which is not set to be an expression, so n8n writes it into the cell as it stands, and so does this server. If a value was meant, write the expression again, and check that the node it names is in this workflow",
+   "Count": 3,
+   "Templates": 3
+  },
+  {
+   "Text": "this WordPress create has no title, which WordPress needs; set one before activating",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this node's Ollama address came from an n8n credential, which does not import; the base URL was set to {*}, Ollama's OpenAI-compatible API on its default port — point it at your Ollama server before running. No credential is needed: Ollama authenticates nobody",
+   "Count": 4,
+   "Templates": 2
+  },
+  {
+   "Text": "this tool carried its workflow as inline JSON, which this server's workflow tool does not implement. Save the JSON as a workflow and point the tool at it before activating.",
+   "Count": 4,
+   "Templates": 2
+  },
+  {
+   "Text": "this node drew its text in the default font of the machine n8n ran on; KilasFlow's Edit Image node draws in the Go Regular typeface it ships, so the letters' shapes and widths differ",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "the n8n OpenAI node's {*}/{*} operation has no equivalent on this server's OpenAI node. It messages a model (text/message), reads or draws an image (image/analyze, image/generate), and transcribes, translates or speaks audio (audio/transcribe, audio/translate, audio/generate); rebuild the step around one of those or an HTTP Request before activating",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this Aggregate lists fields in a shape the importer could not read; add the field names before running the workflow",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this Wait went on when its address was called with {*}, such as from a link in a mail; here only a POST resumes it. For a person's answer, have the Wait wait for a form, or use a node that sends a message and waits for the response",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "?? n8n-nodes-base.aggregate/options.includeBinaries this node put the",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this trigger's resolved format resolves attachments into binary data, which this server's polling framework does not store; it emits the simple shape instead (headers, text and HTML)",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this node writes each of the item's fields to the column of the same name and carries no list of the table's columns, which n8n reads when it runs. This server keeps that list in the node: attach the credential, open Columns and load them, before activating",
+   "Count": 6,
+   "Templates": 2
+  },
+  {
+   "Text": "this Switch has no readable rules; add one before running the workflow",
+   "Count": 3,
+   "Templates": 2
+  },
+  {
+   "Text": "this MCP tool named no server endpoint, so it imports with nothing to call; set the Server URL before activating.",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this node reported everything its image library knew about the picture; KilasFlow's Edit Image node reports format, Geometry and size (width and height) only",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "{*}; here the value of the last input stays. Rename the field with an Edit Fields node before the Merge to keep both",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this chat is not public, and n8n never asked a private chat's visitors to sign in, so its authentication ({*}) had no effect there and was not carried. Choose one again after making the chat public",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this trigger downloaded attachments as binary data, which this server's polling framework does not store; only the headers and the text and HTML bodies are emitted",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "the store names no table; it reads and writes {*}, the table Supabase's guide creates, until you name one",
+   "Count": 7,
+   "Templates": 2
+  },
+  {
+   "Text": "this Extract From File reads an Excel 97-2003 workbook (.xls, the binary BIFF format), which this server has no reader for: it reads XLSX, ODS and CSV. Save the file in one of those formats where it is made and choose that operation, or the run fails",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "this model only powered an Auto-fixing Output Parser's repair loop, which the parser it wrapped now runs through the chain's own model, so it was left out: it would have stood wired to nothing",
+   "Count": 2,
+   "Templates": 2
+  },
+  {
+   "Text": "the limit was left at n8n's default, which the file does not record; this server's Slack node returns up to 100. Set Limit before activating if it should be another number.",
+   "Count": 4,
+   "Templates": 2
+  },
+  {
+   "Text": "the store names no Pinecone index; choose one before running",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this trigger's custom IMAP search rules were not carried: it watches for every message above its UID watermark instead. Rebuild the filter around the workflow if the rules mattered",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this GitHub {*}: {*} has no {*}, which GitHub needs; set it before activating",
+   "Count": 4,
+   "Templates": 1
+  },
+  {
+   "Text": "the attribute {q} was typed date, which this server's extractor does not declare: it is read as a string, so edit the attribute if the shape must be stricter",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "the node does not run this query: {*}",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this form page sets custom CSS; hosted pages here are styled by the server alone, so the page keeps the standard look",
+   "Count": 3,
+   "Templates": 1
+  },
+  {
+   "Text": "this form page went on without an answer after a time of its own; here it waits for as long as a run may wait, and the run then fails. Use a Wait node that waits for a form and has a limit instead",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this node posts as an organization but names none; set the organization's ID before activating",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this webhook also gave the request's body as it was sent, as the file data, which most use to check a signature; here it gives only the body it read. Start with an API Endpoint node instead and choose HMAC signature, and the server checks it",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Microsoft Outlook node works on the {*} resource, which KilasFlow's Outlook node does not: {*}; it was imported as an unsupported placeholder so the workflow does not act on the mailbox differently from how it was written",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Discord node is version 1, which keeps its webhook URL in the workflow itself; KilasFlow's Discord node reads it from a credential, so recreate the node as version 2 with a Discord Webhook credential; it was imported as an unsupported placeholder so the workflow does not send something other than what it was written to send",
+   "Count": 3,
+   "Templates": 1
+  },
+  {
+   "Text": "n8n's Optimize Response made this tool's answer shorter before the model read it{*}. The tool here gives the model the whole response, which uses more tokens: if it is long, ask the service for less, or do the request in a workflow the agent calls as a tool",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this node continues on fail. n8n puts a refused call's statusCode and Graph's error fields (message, type, code, error_subcode, fbtrace_id) at the top of the item it continues with; here they are under the item's error object, with the status as httpCode written as text, so an expression reading $json.code or $json.statusCode after this node reads nothing. Read $json.error.code and $json.error.httpCode instead.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Extract From File sets the option {*}, which the native Extract From File does not implement, so it would read different data; remove the option or rebuild the step without it",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this node signed in to GitHub with OAuth2 (githubOAuth2Api), which this server does not support: it signs in with an access token. It was imported set to Access token: create a fine-grained personal access token with access to the repositories this node uses, attach it as a GitHub API credential, and check its server before activating.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this node put the response's text in {q}; here it is in \"data\", so change the expressions that read it",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "a connection points at {q}, which is not a node in this workflow; it was dropped",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "?? n8n-nodes-base.code/jsCode this node's code requires",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "?? @n8n/n8n-nodes-langchain.lmOllama/credentials this model's endpoint came",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "these nodes connect in a loop: {*}. KilasFlow runs a loop only when it closes back onto a Loop Over Items (Split In Batches) node, passes through a Wait, or goes through a branch such as an If whose other output leaves the loop, with no Merge on it, so run and activate refuse this workflow until the loop is removed, rebuilt around Loop Over Items, or given a Wait or a way out.",
+   "Count": 3,
+   "Templates": 1
+  },
+  {
+   "Text": "this Notion node {*}; it was imported as an unsupported placeholder so the workflow does not read or write Notion differently from how it was written",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this MCP tool authenticated with an n8n credential. Credentials are not imported; attach a KilasFlow HTTP credential before running the workflow.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "nested blocks are followed at most 10 levels deep; a block deeper than that keeps has_children and its children are not read",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Supabase Vector Store is in update mode, which KilasFlow's vector stores do not implement; it was imported as an unsupported placeholder so the workflow does not run a different operation than the one it was written for",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "when several items of input 2 match one of input 1, this Merge took the last of them; here each match gives an item of its own",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "this form ending answers with a file, which a hosted form here cannot return yet; show a completion screen instead, with a link to the file if it is stored somewhere",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Discord node runs {*}: {*}, which KilasFlow's Discord node does not: {*}; it was imported as an unsupported placeholder so the workflow does not send something other than what it was written to send",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "{*} It was imported with what it carried: set the step up again before activating.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Webhook used n8n basic auth. Attach a KilasFlow httpBasicAuth credential before activating the workflow.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "{*}it is carried as an assignment of type {q}, which writes the same value",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Supabase {*} {*}; set it before activating",
+   "Count": 12,
+   "Templates": 1
+  },
+  {
+   "Text": "this form shows a block of custom HTML; a hosted form here shows it as its text only, so links, images and styling in it are not rendered",
+   "Count": 4,
+   "Templates": 1
+  },
+  {
+   "Text": "this Merge kept every item of input 1 and as many of input 2; here the last items of input 2 pass too when it is the longer one",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this node compared the key column's cells as {*}; the native node compares them as the sheet shows them, so a key with a number format (such as 1,000, a price or a date) may no longer match the item's value.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this tool clears a sheet, which empties a whole tab or range in one call. This server's Google Sheets tool does not offer clear to a model: use delete for rows or columns of a size you set, or the Google Sheets node as a step, before activating.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "{*}the row is carried with no declared type, which also writes the value as it arrives; the editor shows the row as a string, and saving the node's fields there makes it one",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this form field could not be read and was dropped; add it again before activating",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "?? n8n-nodes-base.linkedIn/credentials n8n's linkedInCommunityManagementOAuth2Api signed in",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "the reranker connection from {q} to {q} was dropped: Rerank results (useReranker) is off on {q}, or it does not search, so n8n never reranked with it. Turn on Rerank results on {q} and connect the reranker again to use it",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "the n8n Merge mode {q} has no KilasFlow equivalent; replace it before running the workflow",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this step writes its date in UTC, as in n8n, but n8n keeps the offset of a date that has one, such as +07:00. Set Timezone if your dates have one",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "the n8n Wait option {q} has no KilasFlow equivalent and was not carried",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this step answers with links to the pictures, which only the DALL·E models gave and OpenAI shut down on 12 May 2026; the pictures now arrive as files in the item's binary data. Point the steps after it at the file rather than at $json.url before activating",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this loader reads Word or EPUB files, which no step here takes the text out of: convert them to PDF or text first",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this tool maps its columns automatically from the item it runs on, which for a tool is the agent's input rather than a row to write. This server's Google Sheets tool writes only columns the author mapped: map each column, using $fromAI for the values the model supplies, before activating.",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "the expression {*} has no field on {*}: the import keeps it so an export returns it, and the node runs without it",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "n8n appends an attribution line to the mail; this server's Gmail node appends none",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this auto-fixing parser carried its own repair prompt. This server's parser repairs with the schema's own validation errors, so the custom prompt was not carried",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this step has no {*}, so it has nothing to send; write one before activating",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this server's tool would refuse it: {*}. Change it in the tool before activating.",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "this YouTube video update has no category, which YouTube needs to update a video's title; set categoryId before activating",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "{*}. It was left out rather than run at another time: set a fixed value before activating",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "the list of {q} was called {q} in n8n, and this server's Aggregate names a list after its field; rename it in an Edit Fields node, or change what reads it",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this node ignored the feed server's certificate, which this server's outbound policy never does: every request checks certificates. The feed is read only over a connection the policy trusts",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "the node names no model, which n8n reads as its default at this version; {*} was written explicitly — check it is the model you meant",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this tool maps its columns automatically from the item it runs on, which for a tool is the agent's input rather than a row to write. This server's PostgreSQL tool writes only columns the author mapped: map each column, using $fromAI for the values the model supplies, before activating.",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "a connection starts at {q}, which is not a node in this workflow; it was dropped",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "the {q} setting has no counterpart on this server's vector store and was not carried",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "n8n's OpenAI node before version {*} called tools with no bound on the number of model calls; Max tool calls iterations was set to 0, which here stops at this server's cap of {n} model calls",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "clearNamespace was on with no namespace named, which n8n ignores; it was not carried, so nothing is cleared, as in n8n",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Markdown node sets the option {*}, which KilasFlow's Markdown node does not implement; it was imported as an unsupported placeholder so the workflow does not run with a different conversion than the one it was written for",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this form sends the visitor to {*} after submitting, which this form trigger does not do: end the workflow with a Form Page node that redirects there, before activating",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Wait answered its caller with what the workflow made; here the caller is answered at once, with no data of the workflow",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Compare Datasets node resolves differences with a mix of versions per field, which KilasFlow does not do (it keeps the whole item from Input A or Input B, or reports both versions){*}",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this Spreadsheet File node writes {*} files, which KilasFlow does not: Convert to File (kilasflow.convertToFile) writes CSV and XLSX{*}",
+   "Count": 1,
+   "Templates": 1
+  },
+  {
+   "Text": "this server's Webhook does not read n8n's option {q}, so it changes nothing here",
+   "Count": 2,
+   "Templates": 1
+  },
+  {
+   "Text": "the tool had no description, which the model reads to decide when to call it; {q} was written in its place, so replace it with what the stored documents hold",
+   "Count": 1,
+   "Templates": 1
+  }
+ ],
+ "sentences": 1139,
+ "templates": 500,
+ "total": 5224,
+ "unmatched": 45
+}
