@@ -129,6 +129,51 @@ func importsOneFile(t *testing.T, contents string) {
 	}
 }
 
+// TestWorkflowImportLeavesOutPinsTooLargeToSend: the API reads 1 MiB, and an export
+// with much pinned data was refused although the workflow itself is small.
+func TestWorkflowImportLeavesOutPinsTooLargeToSend(t *testing.T) {
+	sent := map[string]json.RawMessage{}
+	srv := stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/auth/me": jsonBody(http.StatusOK, identityWithoutScopes),
+		apiPrefix + "/workflows/import": func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Workflow map[string]json.RawMessage `json:"workflow"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+				t.Errorf("the request does not fit: %v", err)
+			}
+			sent = body.Workflow
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"workflow":{"id":"wf_1","name":"Orders"},"unsupported":[{"field":"pinData"}],"webhooks":[]}`)
+		},
+	})
+	run := func(pinned int) {
+		export := `{"name":"Orders","nodes":[{"name":"Edit"}],"connections":{"B":{},"A":{}},"pinData":{"Edit":[{"json":{"text":"` +
+			strings.Repeat("x", pinned) + `"}}]}}`
+		code, _, stdout, stderr := runCLI(t, Env{
+			Args: []string{"workflow", "import", "--file", "-", "--url", srv.URL, "--yes", "--json"}, Stdin: strings.NewReader(export),
+			Getenv: homeEnv(t.TempDir(), nil),
+		})
+		if code != ExitOK {
+			t.Fatalf("exit = %d (stdout=%q stderr=%q)", code, stdout, stderr)
+		}
+	}
+
+	run(1 << 20)
+	if got := string(sent["pinData"]); got != `{"Edit":null}` {
+		t.Errorf("pinData = %.80s, want the node's name alone", got)
+	}
+	// The order of the connections means something, so the rest is sent as written.
+	if string(sent["nodes"]) != `[{"name":"Edit"}]` || string(sent["connections"]) != `{"B":{},"A":{}}` {
+		t.Errorf("sent %s and %s, want what the file holds", sent["nodes"], sent["connections"])
+	}
+	run(10)
+	if got := string(sent["pinData"]); got != `{"Edit":[{"json":{"text":"xxxxxxxxxx"}}]}` {
+		t.Errorf("pinData = %.80s, want it as it is in a file that fits", got)
+	}
+}
+
 // TestWorkflowImportQuietPrintsTheNewId pins the line an agent pipes onward.
 func TestWorkflowImportQuietPrintsTheNewId(t *testing.T) {
 	document := n8nDocument(t, `{"name":"Imported","nodes":[],"connections":{}}`)

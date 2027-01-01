@@ -2680,6 +2680,16 @@ func importPinData(source map[string]any, known, leftOut map[string]bool) (map[s
 			})
 			continue
 		}
+		if value == nil {
+			// The dashboard and the command line take the pins out of a file that is
+			// larger than a request may be, and leave the names.
+			issues = append(issues, ImportIssue{
+				Severity: SeverityDropped, Field: "pinData", NodeName: name,
+				Reason: fmt.Sprintf("the data pinned to node %q made the file larger than an import takes, so it was left out; "+
+					"the node runs for real until you pin its output again", name),
+			})
+			continue
+		}
 		items, err := pinnedItems(value)
 		if err != nil {
 			issues = append(issues, ImportIssue{

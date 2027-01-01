@@ -654,15 +654,16 @@ func importDocument(ctx *Context, path string) (importedDocument, error) {
 	if err != nil {
 		return importedDocument{}, err
 	}
-	// The wrapper the audit's step 1 demanded: {format, workflow} around the
-	// bare n8n document, so the file an n8n export wrote needs no editing
-	// before it can be imported here.
-	body, err := json.Marshal(struct {
-		Format   string          `json:"format"`
-		Workflow json.RawMessage `json:"workflow"`
-	}{Format: "n8n", Workflow: document})
+	body, err := importBody(document)
 	if err != nil {
 		return importedDocument{}, usageError("could not render the import request: %v", err)
+	}
+	if len(body) > largestImport {
+		if lighter, found := withoutPins(document); found {
+			if body, err = importBody(lighter); err != nil {
+				return importedDocument{}, usageError("could not render the import request: %v", err)
+			}
+		}
 	}
 
 	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodPost, apiPath("/workflows/import"), nil, nil, body)
@@ -699,6 +700,39 @@ func importDocument(ctx *Context, path string) (importedDocument, error) {
 	}
 
 	return one, nil
+}
+
+// largestImport is the most the import operation reads.
+const largestImport = 1 << 20
+
+// importBody is the wrapper the audit's step 1 demanded: {format, workflow}
+// around the bare n8n document, so the file an n8n export wrote needs no editing
+// before it can be imported here.
+func importBody(document json.RawMessage) ([]byte, error) {
+	return json.Marshal(struct {
+		Format   string          `json:"format"`
+		Workflow json.RawMessage `json:"workflow"`
+	}{Format: "n8n", Workflow: document})
+}
+
+// withoutPins takes the pinned data out of an n8n export and leaves the names of its
+// nodes, so that the server's report says for each that it was left out. The data is a
+// convenience for trying a workflow out, and nearly always what makes a file too large.
+// It reports false for a document that pins nothing.
+func withoutPins(document json.RawMessage) (json.RawMessage, bool) {
+	var workflow, pins map[string]json.RawMessage
+	if json.Unmarshal(document, &workflow) != nil || json.Unmarshal(workflow["pinData"], &pins) != nil || len(pins) == 0 {
+		return nil, false
+	}
+	for name := range pins {
+		pins[name] = json.RawMessage("null")
+	}
+	var err error
+	if workflow["pinData"], err = json.Marshal(pins); err != nil {
+		return nil, false
+	}
+	lighter, err := json.Marshal(workflow)
+	return lighter, err == nil
 }
 
 // displayPath is the name a report prints for a document's source: "." for

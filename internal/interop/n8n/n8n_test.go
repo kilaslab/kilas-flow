@@ -5501,3 +5501,18 @@ func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
 		t.Errorf("ordered read diagnostics = %+v, want one on orderBy", lossy)
 	}
 }
+
+// The dashboard and the command line send null for the pinned data of an export that is
+// too large for a request, and the report says what became of it.
+func TestImportReportsPinsLeftOutOfALargeFile(t *testing.T) {
+	result := importFixture(t, strings.Replace(annotatedFixture, `{"Edit": [{"json":{"pinned":true}}], "Ghost": [{"json":{"stale":true}}]}`, `{"Edit": null}`, 1))
+	if len(result.Document.PinData) != 0 {
+		t.Errorf("pinData = %v, want none", result.Document.PinData)
+	}
+	for _, issue := range result.Unsupported {
+		if issue.Field == "pinData" && issue.NodeName == "Edit" && issue.Severity == n8n.SeverityDropped && strings.Contains(issue.Reason, "larger than an import takes") {
+			return
+		}
+	}
+	t.Errorf("the report %+v does not say that the pin of Edit was left out", result.Unsupported)
+}
