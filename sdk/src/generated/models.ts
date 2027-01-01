@@ -1738,7 +1738,7 @@ export interface EndpointResource {
   pattern: string;
   /** The author's one-line description, empty when none */
   summary: string;
-  /** The endpoint's address, relative to this instance, with parameters left as :name */
+  /** The endpoint's address, with parameters left as :name: absolute on the API host (endpoints.public_url), else relative to this instance */
   url: string;
   /** The version segment, empty for none */
   version: string;
@@ -1748,7 +1748,7 @@ export interface EndpointResource {
 export interface EndpointListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle> */
+  /** Where this workspace's endpoints are served: the API host (endpoints.public_url) when it serves this workspace, else /endpoints/<handle> relative to this instance */
   baseUrl: string;
   /**
      * Every endpoint an active workflow serves, ordered by pattern then method

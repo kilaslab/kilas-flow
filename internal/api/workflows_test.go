@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -581,7 +582,7 @@ func newWorkflowAPIWithEmbedConfig(t *testing.T, issuer *embed.Issuer, cfg confi
 	return handler, created.ID, executions
 }
 
-func newWorkflowAPIWithController(t *testing.T, controller handlers.ExecutionController) (http.Handler, *repository.GORMWorkflowStore, *repository.GORMExecutionStore) {
+func newWorkflowAPIWithController(t *testing.T, controller handlers.ExecutionController, edits ...func(*api.Deps)) (http.Handler, *repository.GORMWorkflowStore, *repository.GORMExecutionStore) {
 	t.Helper()
 	db, err := database.Open(context.Background(), config.Database{
 		Driver: "sqlite",
@@ -603,13 +604,17 @@ func newWorkflowAPIWithController(t *testing.T, controller handlers.ExecutionCon
 	workflows := repository.NewWorkflowStore(db.DB).
 		WithWebhooks(webhook.Extract(registry, nodes.WebhookPath))
 	executions := repository.NewExecutionStore(db.DB)
-	return newTestServer(t, api.Deps{
+	deps := api.Deps{
 		DB:                  db,
 		NodeRegistry:        registry,
 		Workflows:           workflows,
 		Executions:          executions,
 		ExecutionController: controller,
-	}), workflows, executions
+	}
+	for _, edit := range edits {
+		edit(&deps)
+	}
+	return newTestServer(t, deps), workflows, executions
 }
 
 func createWorkflow(t *testing.T, handler http.Handler, document workflow.Document) workflowResource {
@@ -1527,6 +1532,19 @@ func TestEndpointAddressesAreReportedUnderTheTenantHandle(t *testing.T) {
 	}
 	if item.URL != listed[0].URL || !strings.HasPrefix(item.URL, all.BaseURL) {
 		t.Errorf("url = %q (base %q), want the address the workflow reported, %q", item.URL, all.BaseURL, listed[0].URL)
+	}
+
+	// With an API host for the workspace, both lists give the host's address.
+	hosted, _, _ := newWorkflowAPIWithController(t, nil, func(deps *api.Deps) {
+		deps.EndpointAddress = endpointaddr.New("https://api.example.com", repository.DefaultTenantID)
+	})
+	onHost := createWorkflow(t, hosted, created.LatestVersion.Document)
+	requestJSON[workflowResource](t, hosted, http.MethodPost, "/api/v1/workflows/"+onHost.ID+"/activate", nil, http.StatusOK)
+	hostListed := requestJSON[[]webhookRouteResource](t, hosted, http.MethodGet, "/api/v1/workflows/"+onHost.ID+"/webhooks", nil, http.StatusOK)
+	hostAll := requestJSON[endpointList](t, hosted, http.MethodGet, "/api/v1/endpoints", nil, http.StatusOK)
+	if len(hostListed) != 1 || hostListed[0].URL != "https://api.example.com/v1/users/:id" ||
+		hostAll.BaseURL != "https://api.example.com" || len(hostAll.Items) != 1 || hostAll.Items[0].URL != hostListed[0].URL {
+		t.Errorf("with an API host: webhooks %#v, list %#v, want https://api.example.com/v1/users/:id", hostListed, hostAll)
 	}
 }
 

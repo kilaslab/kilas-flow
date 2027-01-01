@@ -337,6 +337,23 @@ webhook:
   # Env: KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT
   max_streams_per_tenant: 2000
 
+endpoints:
+  # PublicURL is a host of its own for the API, such as
+  # https://api.example.com, without a path. The default workspace
+  # (auth.bootstrap_tenant) is then served at its root, as
+  # https://api.example.com/v1/products, and the API page, the editor and
+  # the OpenAPI documents give that address. The host answers the API and
+  # nothing else: no dashboard and no /api.
+  #
+  # Point the name at this server, or at the proxy in front of it, which has
+  # to pass the Host on. Every workspace also stays at
+  # /endpoints/<handle> on the instance, so addresses given out before keep
+  # working. Empty serves the API at the handle only. A value that is no
+  # http or https origin, or that is the instance's own host, stops the
+  # server from starting.
+  # Env: KILASFLOW_ENDPOINTS_PUBLIC_URL
+  public_url: ''
+
 metrics:
   # Enabled turns the endpoint on: a second listener serving the text
   # exposition format on Host:Port, on every process role, so the workers

@@ -33,7 +33,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- `endpoints.public_url` gives the API your workflows serve a host of its own, such as
+  `https://api.example.com/v1/products`, with no `/endpoints/<handle>` in front. It serves the
+  server's own workspace, answers the API only, and the old address keeps working. `make
+  dev` serves it at `http://api.localhost:8080`.
+- The API page shows the base URL, copies each route's URL, and opens the workspace's API
+  reference, which no longer needs public docs to be on.
+- `make dev` regenerates the web API client when a Go change alters the API.
+
 ### Fixed
+
+- In `make dev`, an endpoint's address on the Vite port answered the app's page instead of
+  the endpoint.
 
 - A REST API made from a data table answers `400` naming the field when a create leaves out
   a required column, or any write sends it `null`. It answered `409` with a message about

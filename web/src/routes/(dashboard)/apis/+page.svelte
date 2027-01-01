@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Braces from '@lucide/svelte/icons/braces';
+	import Copy from '@lucide/svelte/icons/copy';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
 	import { keepPreviousData } from '@tanstack/svelte-query';
@@ -22,7 +24,9 @@
 	import RequestLog from '#lib/endpoints/request-log.svelte';
 	import StatsNotes from '#lib/endpoints/stats-notes.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import { exactly, when } from '#lib/dashboard/when.js';
+	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
 
 	/**
 	 * The API page: each route the workspace's endpoints serve, how often it
@@ -78,6 +82,12 @@
 	);
 
 	const routes = $derived(mergeRoutes(endpoints.data?.items ?? [], stats.data?.items ?? []));
+
+	// The server gives the API host's address whole, or /endpoints/<handle>
+	// with no host; the latter is reached at the origin this page came from.
+	const origin = globalThis.location?.origin ?? '';
+	const baseURL = $derived(endpoints.data?.baseUrl ? absoluteWebhookURL(endpoints.data.baseUrl, origin) : '');
+	const urlOf = (url: string) => absoluteWebhookURL(url, origin);
 
 	// The request list pages by a cursor, newest first. A change of filter starts it
 	// again; an answer for a filter that has since changed is dropped.
@@ -191,6 +201,20 @@
 						</div>
 					</div>
 					<StatsNotes sampled={stats.data?.sampled ?? false} missing={stats.data?.missing ?? 0} />
+					{#if baseURL}
+						<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-card px-3 py-2" data-testid="api-base-url">
+							<span class="text-xs text-muted-foreground">{m.endpoints_base_url()}</span>
+							<code class="min-w-0 flex-1 truncate font-mono text-xs select-all" title={baseURL}>{baseURL}</code>
+							<div class="flex shrink-0 items-center gap-1">
+								<Button variant="outline" size="xs" aria-label={m.endpoints_copy_base_url()} onclick={() => void copyToClipboard(baseURL, m.endpoints_url_copied())}>
+									<Copy aria-hidden="true" />{m.settings_copy()}
+								</Button>
+								<Button variant="ghost" size="xs" href="/api/v1/endpoints/docs" target="_blank" rel="noopener">
+									<ExternalLink aria-hidden="true" />{m.endpoints_reference()}
+								</Button>
+							</div>
+						</div>
+					{/if}
 					<div class="mt-2 overflow-x-auto rounded-xl border border-border bg-card">
 						<Table.Root class="min-w-[40rem]" data-testid="api-routes">
 							<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
@@ -208,19 +232,34 @@
 									{@const chosen = route !== null && routeKey(route.method, route.pattern) === routeKey(row.method, row.pattern)}
 									<Table.Row class="[&_td]:px-3 [&_td]:py-2 {chosen ? 'bg-(--kf-pressed)' : ''}">
 										<Table.Cell class="max-w-0">
-											<button
-												type="button"
-												class="focus-inset flex w-full min-w-0 items-center gap-2 rounded text-left"
-												aria-pressed={chosen}
-												title={m.endpoints_show_requests({ route: label })}
-												onclick={() => pick(row)}
-											>
-												<span class="w-14 shrink-0 font-mono text-(length:--kf-text-2xs) font-semibold">{row.method}</span>
-												<span class="truncate font-mono text-xs" title={row.pattern}>{row.pattern}</span>
-												{#if !row.live}
-													<span class="shrink-0 text-(length:--kf-text-2xs) text-muted-foreground">{m.endpoints_not_served()}</span>
+											<div class="flex min-w-0 items-center gap-1">
+												<button
+													type="button"
+													class="focus-inset flex min-w-0 flex-1 items-center gap-2 rounded text-left"
+													aria-pressed={chosen}
+													title={m.endpoints_show_requests({ route: label })}
+													onclick={() => pick(row)}
+												>
+													<span class="w-14 shrink-0 font-mono text-(length:--kf-text-2xs) font-semibold">{row.method}</span>
+													<span class="truncate font-mono text-xs" title={row.pattern}>{row.pattern}</span>
+													{#if !row.live}
+														<span class="shrink-0 text-(length:--kf-text-2xs) text-muted-foreground">{m.endpoints_not_served()}</span>
+													{/if}
+												</button>
+												{#if row.url}
+													{@const url = urlOf(row.url)}
+													<Button
+														variant="ghost"
+														size="icon-xs"
+														class="shrink-0 text-muted-foreground"
+														aria-label={m.endpoints_copy_route_url({ route: label })}
+														title={url}
+														onclick={() => void copyToClipboard(url, m.endpoints_url_copied())}
+													>
+														<Copy aria-hidden="true" />
+													</Button>
 												{/if}
-											</button>
+											</div>
 										</Table.Cell>
 										{#if row.stats}
 											{@const share = errorShare(row.stats)}

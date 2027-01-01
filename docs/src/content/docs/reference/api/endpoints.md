@@ -43,7 +43,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints" \
 
 | Field | Description |
 | --- | --- |
-| `baseUrl` | Where this workspace's endpoints are served, relative to this instance: /endpoints/\<handle>. |
+| `baseUrl` | Where this workspace's endpoints are served: the API host (endpoints.public_url) when it serves this workspace, else /endpoints/\<handle> relative to this instance. |
 | `items` | Every endpoint an active workflow serves, ordered by pattern then method. |
 
 ## Get the workspace's API as an OpenAPI document
