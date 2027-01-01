@@ -708,3 +708,76 @@ func TestANewPostgresChatMemoryNamesItsOwnTableAndAStoredOneKeepsItsOld(t *testi
 	}
 	t.Fatal("Postgres Chat Memory has no tableName")
 }
+
+// Runs of one conversation at the same moment: the first ones all find no
+// table, and each has to keep its question beside its answer. Not part of
+// TestPostgresChatMemoryOnLivePostgres, whose steps read rows by their place.
+func TestPostgresChatMemoryTakesSeveralRunsAtOnce(t *testing.T) {
+	dsn := os.Getenv("KILASFLOW_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("set KILASFLOW_TEST_POSTGRES_DSN to run the Postgres Chat Memory coverage")
+	}
+	admin, err := pgx.Connect(t.Context(), dsn)
+	if err != nil {
+		t.Fatalf("Connect() error = %v", err)
+	}
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	config := admin.Config()
+	table := "kf_chat_histories_" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	role := "r_" + table
+	policy := localPolicy()
+	policy.AllowPrivateNetworks = false
+	policy.AllowedPrivateEndpoints = []string{config.Host + ":" + strconv.Itoa(int(config.Port))}
+	credentials := credentialMap{}
+	for id, user := range map[string]string{"cred-pg": config.User, "cred-limited": role} {
+		credentials[id] = engine.Credential{ID: id, Name: id, Type: "postgres", Fields: map[string]string{
+			"host": config.Host, "port": strconv.Itoa(int(config.Port)),
+			"database": config.Database, "user": user, "password": config.Password, "sslMode": "disable",
+		}}
+	}
+	manager := nodes.NewMemoryManagerExecutor(nil, sqlnode.Guard{Policy: policy}, policy)
+	memoryOf := func(credential string) map[string]any {
+		return externalMemoryDescriptor(t, nodes.MemoryPostgresChatNodeType, nodes.MemoryPostgresChatExecutorID,
+			"postgres", credential, map[string]any{"sessionIdType": "customKey", "sessionKey": "chat-1", "tableName": table})
+	}
+	descriptor := memoryOf("cred-pg")
+	const runs = 12
+	for round := range 5 {
+		if _, err := admin.Exec(t.Context(), `DROP TABLE IF EXISTS `+table); err != nil {
+			t.Fatal(err)
+		}
+		failures := make(chan error, runs)
+		for run := range runs {
+			go func() {
+				_, err := runManager(t, manager, descriptor,
+					insertMessages("insert", [2]string{"user", fmt.Sprint("q", run)}, [2]string{"ai", fmt.Sprint("a", run)}), credentials)
+				failures <- err
+			}()
+		}
+		for range runs {
+			if err := <-failures; err != nil {
+				t.Errorf("round %d: %v", round, err)
+			}
+		}
+		var apart int
+		if err := admin.QueryRow(t.Context(), `SELECT count(*) FROM `+table+` q JOIN `+table+` a ON a.message->>'content' = 'a' || substr(q.message->>'content', 2)
+			WHERE q.message->>'type' = 'human' AND (SELECT min(n.id) FROM `+table+` n WHERE n.id > q.id) <> a.id`).Scan(&apart); err != nil {
+			t.Fatal(err)
+		}
+		if apart > 0 {
+			t.Errorf("round %d: %d of %d questions are followed by another run's row", round, apart, runs)
+		}
+	}
+
+	// A user who may write the table but not create one is enough for it.
+	if _, err := admin.Exec(t.Context(), `CREATE ROLE `+role+` LOGIN;
+		GRANT USAGE ON SCHEMA public TO `+role+`; GRANT SELECT, INSERT, DELETE ON `+table+` TO `+role+`; GRANT USAGE ON SEQUENCE `+table+`_id_seq TO `+role); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(context.Background(), `DROP OWNED BY `+role+`; DROP ROLE `+role+`; DROP TABLE IF EXISTS `+table)
+	})
+	if _, err := runManager(t, manager, memoryOf("cred-limited"), insertMessages("insert", [2]string{"user", "hello"}), credentials); err != nil {
+		t.Errorf("with a user who may not create tables: %v", err)
+	}
+}
