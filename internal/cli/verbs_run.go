@@ -40,12 +40,13 @@ func runVerbs() []Verb {
 	return []Verb{
 		{
 			Path:      "run",
-			NotBlank:  []string{"trigger", "revision", "idempotency-key"},
+			NotBlank:  []string{"trigger", "revision", "idempotency-key", "destination-node", "destination-mode"},
 			Example:   `kilasflow run "$WORKFLOW_ID" --input '{"n":1}' --trigger manual`,
 			Operation: "run-workflow",
 			Summary:   "start a workflow run (`--wait` to watch it finish)",
 			Args:      []Arg{arg("workflow id")},
 			Flags:     registerRunFlags,
+			Choices:   map[string]Choice{"destination-mode": choice(destinationModes...)},
 			Run:       runWorkflow,
 			Human:     humanExecution,
 		},
@@ -61,6 +62,32 @@ type runFlags struct {
 	wait      bool
 	poll      time.Duration
 	key       string
+	// destination and destinationMode say how far to run, and test marks the
+	// run as a test run.
+	destination     string
+	destinationMode string
+	test            bool
+}
+
+// destinationModes are the values of --destination-mode.
+var destinationModes = []string{"inclusive", "exclusive"}
+
+// registerDestinationFlags attaches what a run and a draft run share: how far
+// to go, and that it is a test.
+func registerDestinationFlags(fs *flag.FlagSet, flags *runFlags) {
+	fs.StringVar(&flags.destination, "destination-node", "", "run only up to this node; without --input and --trigger it starts as the last manual run did")
+	fs.StringVar(&flags.destinationMode, "destination-mode", "", "with --destination-node: inclusive (the default) runs that node, exclusive stops before it")
+	fs.BoolVar(&flags.test, "test", false, "mark the run as a test run")
+}
+
+// destinationOf reads the two destination flags together.
+func (f *runFlags) destinationOf() (node, mode string, err error) {
+	node, mode = strings.TrimSpace(f.destination), strings.TrimSpace(f.destinationMode)
+	if mode != "" && node == "" {
+		return "", "", usageError("--destination-mode says how to treat --destination-node: pass that too")
+	}
+
+	return node, mode, nil
 }
 
 // registerRunFlags attaches the run parameters.
@@ -76,6 +103,7 @@ func registerRunFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.revision, "revision", "", "run this revision of the workflow instead of the latest saved one")
 	fs.BoolVar(&flags.wait, "wait", false, "watch the run until it reaches a terminal state")
 	durationFlag(fs, &flags.poll, "poll", runPollDefault, "how often to read a waited-for execution back")
+	registerDestinationFlags(fs, flags)
 	registerIdempotencyFlag(fs, &flags.key)
 
 	return flags
@@ -178,12 +206,18 @@ func readExecution(ctx *Context, executionID string, withData bool) (json.RawMes
 	if !withData {
 		query = url.Values{"data": {"false"}}
 	}
-	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodGet, apiPath("/executions/"+url.PathEscape(executionID)), query, nil, nil)
+	record, status, err := readExecutionWith(ctx, executionID, query)
 	if withData && tooLarge(err) {
 		ctx.Warnings = append(ctx.Warnings, "the data of this run is too much to read here, so only its steps are shown")
 
 		return readExecution(ctx, executionID, false)
 	}
+
+	return record, status, err
+}
+
+func readExecutionWith(ctx *Context, executionID string, query url.Values) (json.RawMessage, string, error) {
+	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodGet, apiPath("/executions/"+url.PathEscape(executionID)), query, nil, nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -248,7 +282,11 @@ func (f *runFlags) request(ctx *Context) ([]byte, error) {
 
 	trigger := strings.TrimSpace(f.trigger)
 	revision := strings.TrimSpace(f.revision)
-	if len(input) == 0 && trigger == "" && revision == "" {
+	destination, mode, err := f.destinationOf()
+	if err != nil {
+		return nil, err
+	}
+	if len(input) == 0 && trigger == "" && revision == "" && destination == "" && !f.test {
 		// Nothing to say: the API reads an absent body as "every trigger, no
 		// input, the active revision", which is what a bare `run` means.
 		return nil, nil
@@ -258,7 +296,13 @@ func (f *runFlags) request(ctx *Context) ([]byte, error) {
 		Input             json.RawMessage `json:"input,omitempty"`
 		TriggerNodeID     string          `json:"triggerNodeId,omitempty"`
 		WorkflowVersionID string          `json:"workflowVersionId,omitempty"`
-	}{Input: input, TriggerNodeID: trigger, WorkflowVersionID: revision}
+		DestinationNodeID string          `json:"destinationNodeId,omitempty"`
+		DestinationMode   string          `json:"destinationMode,omitempty"`
+		Test              bool            `json:"test,omitempty"`
+	}{
+		Input: input, TriggerNodeID: trigger, WorkflowVersionID: revision,
+		DestinationNodeID: destination, DestinationMode: mode, Test: f.test,
+	}
 
 	encoded, err := json.Marshal(body)
 	if err != nil {

@@ -31,6 +31,15 @@ func agentPowers(identity map[string]any) []string {
 		powers = append(powers, "NOT switch a workflow on: the user does that")
 	}
 
+	switch {
+	case whole || scopes["datastore:write"]:
+		powers = append(powers, "read and change the rows of data tables")
+	case scopes["datastore:read"]:
+		powers = append(powers, "read data tables")
+	default:
+		powers = append(powers, "NOT read data tables here, though a workflow can")
+	}
+
 	return append(powers, "NOT save credentials: the user does that")
 }
 

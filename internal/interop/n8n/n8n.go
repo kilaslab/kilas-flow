@@ -2002,6 +2002,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	if len(payload) == 0 {
 		return ImportResult{}, fmt.Errorf("no workflow JSON was supplied")
 	}
+	payload, title := unwrapTemplate(payload)
 	var source Document
 	decoder := json.NewDecoder(strings.NewReader(string(payload)))
 	if err := decoder.Decode(&source); err != nil {
@@ -2012,6 +2013,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	}
 
 	name := strings.TrimSpace(source.Name)
+	if name == "" {
+		name = title
+	}
 	if name == "" {
 		name = "Imported workflow"
 	}
