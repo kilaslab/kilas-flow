@@ -768,7 +768,7 @@ Sent only to the server in **Host**.
 | Database<br />`database` | string, required |
 | User<br />`user` | string, required |
 | Password<br />`password` | string, required, secret |
-| SSL mode<br />`sslMode` | options, default `verify-full`<br />verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. One of `verify-full`, `verify-ca`, `require` or `disable`. |
+| SSL mode<br />`sslMode` | options, default `verify-full`<br />verify-full (the default) checks the server's certificate and host name, and so does verify-ca; require encrypts without checking either; disable sends everything in the clear. One of `verify-full`, `verify-ca`, `require` or `disable`. |
 
 <a id="qdrantapi"></a>
 
