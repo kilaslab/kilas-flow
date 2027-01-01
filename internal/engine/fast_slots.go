@@ -422,9 +422,8 @@ func (slots *fastSlots) goesAway(tenant, workflow string, small bool) {
 
 // comeBack takes a place again for a run that went away: the next one that its
 // tenant may have, before any request. It waits as long as ctx goes on, and
-// reports whether it has one. owner is its tenant where a worker claimed it. A run that
-// waited for another service does not wait
-// without end (see unstick).
+// reports whether it has one. owner is its tenant where a worker claimed it. A run
+// that waited for another service does not wait without end (see unstick).
 func (slots *fastSlots) comeBack(ctx context.Context, tenant, owner string, out, service bool) bool {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
