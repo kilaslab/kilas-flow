@@ -210,6 +210,11 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 			writeWaitEnding(w, r, wait, *page.Ending)
 			return
 		}
+		if wait.Outcome == repository.WaitOutcomeCancelled {
+			// Nobody answered it, so there is no run to follow.
+			writeMessage(w, r, http.StatusGone, "Form unavailable", "This form was cancelled and can no longer be submitted.", false)
+			return
+		}
 		visit := formVisit{
 			run:   execution.Record{ID: wait.ExecutionID, TenantID: wait.TenantID, WorkflowID: wait.WorkflowID},
 			since: *wait.ConsumedAt, page: wait,

@@ -46,6 +46,11 @@ func (store *oneTrigger) Postpone(_ context.Context, _ repository.DuePoll, next 
 	return nil
 }
 
+func (store *oneTrigger) Defer(_ context.Context, _ repository.DuePoll, next time.Time, _ string) error {
+	store.row.NextPollAt = &next
+	return nil
+}
+
 func (store *oneTrigger) Extend(context.Context, repository.DuePoll, time.Time, string) (bool, error) {
 	return true, nil
 }

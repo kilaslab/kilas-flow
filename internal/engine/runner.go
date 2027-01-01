@@ -1993,7 +1993,7 @@ func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request 
 		// cancelled run would execute every remaining node and only be
 		// relabelled cancelled when the terminal write raced the request.
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, overRunLimit(ctx, err)
 		}
 		invocation, found, err := state.next(graph)
 		if err != nil {
@@ -2327,16 +2327,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if errors.Is(err, panics.ErrStopped) || runmemory.Refused(err) {
 			return output, cause, code, attempt, nil, nil
 		}
-		// A limit that ended the step is named, with where to raise it: the
-		// client's own "context deadline exceeded" said neither.
+		// The run's time first: when it is over, the step's own is as well.
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			code = "execution.timeout"
-			err = runTimedOut(ctx, err)
-			cause = err
+			cause, code = overRunLimit(ctx, err), "execution.timeout"
 		} else if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
-			code = "node.timeout"
-			err = stepTimedOut(timeout, err)
-			cause = err
+			cause, code = overStepLimit(timeout, err), "node.timeout"
 		}
 		// A batch that failed as a whole while the node continues on failure
 		// is its answer too: n8n's Code node catches that failure itself. It
@@ -2349,13 +2344,17 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// succeeded on its third try rather than only that it succeeded.
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
 				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
-				// The execution was cancelled while waiting; stop here rather
-				// than burning the remaining attempts.
-				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: "execution.cancelled"}, request)
-				return nil, nil, "", attempt, nil, nodeFailure(node, ctx.Err())
+				// The execution was cancelled while waiting, or its time was over;
+				// stop here rather than burning the remaining attempts.
+				cause, code = overRunLimit(ctx, ctx.Err()), "execution.cancelled"
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					code = "execution.timeout"
+				}
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: code}, request)
+				return nil, nil, "", attempt, nil, nodeFailure(node, cause)
 			}
 		}
 	}
@@ -2910,7 +2909,8 @@ func itemMessageOf(node workflow.IRNode, cause error) string {
 // toleratedOutput is a node-level tolerated failure: one error item per input
 // item, so downstream item counts and paired-item lineage survive, and a single
 // item when the node had no input to pair against or failed as a whole batch
-// (a BatchFailure), which no one input item did.
+// (a BatchFailure). That one has the first input item's fields on the error output, as
+// n8n's has.
 func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error, mode errorMode, withInput bool) workflow.NodeOutput {
 	withInput = withInput && mode == errorBranch
 	output := make(workflow.NodeOutput, len(node.Definition.Outputs))
@@ -2919,10 +2919,15 @@ func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error
 	}
 	items := make([]workflow.Item, 0, len(input[mainPortName]))
 	var batch *BatchFailure
-	if !errors.As(cause, &batch) {
-		for _, item := range input[mainPortName] {
-			items = append(items, errorItem(node, item, cause, withInput))
+	failed := input[mainPortName]
+	if errors.As(cause, &batch) {
+		failed = failed[:min(len(failed), 1)]
+		if !withInput || workflow.KeepsOldResults(node.Settings) {
+			failed = nil
 		}
+	}
+	for _, item := range failed {
+		items = append(items, errorItem(node, item, cause, withInput))
 	}
 	if mode == errorRegular && node.Definition.FailedItemOutput != "" && len(items) > 0 {
 		for index, item := range input[mainPortName] {
@@ -4054,6 +4059,7 @@ func workflowContextFor(ir workflow.IR, provided expression.WorkflowContext) exp
 			provided.Timezone = timezone
 		}
 	}
+	provided.NullsAsText = workflow.KeepsOldResults(ir.Settings)
 	// Always the compiled graph's: it is what `$('Name')` is checked against
 	// when the node it names has no output, and a caller's list could only be
 	// staler.

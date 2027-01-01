@@ -244,6 +244,7 @@ describe('<KilasFlowEditor> (Svelte)', () => {
 		['locale', 'id', null],
 		['frameClass', 'other', null],
 		['title', 'Other title', null],
+		['allowPopups', true, null],
 		['handshakeTimeoutMs', 1234, null],
 		['commandTimeoutMs', 4321, null]
 	])('remounts the frame when %s changes', (name, value, src) => {
@@ -256,6 +257,14 @@ describe('<KilasFlowEditor> (Svelte)', () => {
 		if (src) expect(after.src).toBe(src);
 		expect(document.querySelectorAll('iframe')).toHaveLength(1);
 		expect(messageListeners).toBe(1);
+	});
+
+	it('opens links in a tab of their own only with allowPopups', () => {
+		const { props } = render(KilasFlowEditor, { baseUrl: ORIGIN, session: session() } as Record<string, unknown>);
+		expect(frame().iframe.getAttribute('sandbox')).not.toContain('allow-popups');
+		props.allowPopups = true;
+		flushSync();
+		expect(frame().iframe.getAttribute('sandbox')).toContain('allow-popups allow-popups-to-escape-sandbox');
 	});
 
 	it('keeps the frame when only the wrapper class or style changes', () => {

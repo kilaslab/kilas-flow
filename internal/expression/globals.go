@@ -426,14 +426,7 @@ func registerNamespaces() {
 	mathOne("abs", math.Abs)
 	mathOne("ceil", math.Ceil)
 	mathOne("floor", math.Floor)
-	// JavaScript's Math.round is floor(x + 0.5), so a negative half goes up
-	// towards zero: -2.5 is -2 where Go's math.Round gives -3.
-	mathOne("round", func(value float64) float64 {
-		if math.IsNaN(value) || math.IsInf(value, 0) {
-			return value
-		}
-		return math.Floor(value + 0.5)
-	})
+	mathOne("round", jsmath.Round)
 	mathOne("trunc", math.Trunc)
 	mathOne("sqrt", math.Sqrt)
 	mathOne("cbrt", math.Cbrt)
@@ -464,9 +457,7 @@ func registerNamespaces() {
 			}
 			smallest := values[0]
 			for _, value := range values[1:] {
-				if value < smallest {
-					smallest = value
-				}
+				smallest = min(smallest, value)
 			}
 			return smallest
 		}},
@@ -476,9 +467,7 @@ func registerNamespaces() {
 			}
 			largest := values[0]
 			for _, value := range values[1:] {
-				if value > largest {
-					largest = value
-				}
+				largest = max(largest, value)
 			}
 			return largest
 		}},
@@ -499,12 +488,11 @@ func registerNamespaces() {
 		return jsmath.Pow(base, exponent), nil
 	})
 	namespace("Math", "hypot", anyArguments, func(_ *evaluator, args []any) (any, error) {
-		total := 0.0
-		for _, argument := range args {
-			number, _ := toNumber(argument)
-			total += number * number
+		values := make([]float64, len(args))
+		for index, argument := range args {
+			values[index], _ = toNumber(argument)
 		}
-		return math.Sqrt(total), nil
+		return jsmath.Hypot(values), nil
 	})
 	namespaceProps["Math"] = map[string]any{"PI": math.Pi, "E": math.E}
 

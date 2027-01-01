@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -101,6 +102,9 @@ type Context struct {
 	// for it: `$json.stock < 5` is false for an item without a stock, and true
 	// for one whose stock is null.
 	KeepUndefined bool
+	// KeepJSDate hands back a JSDate for a lone expression that is a `new Date()`,
+	// in place of its text. A step asks for it that stores days.
+	KeepJSDate bool
 	// Now fixes the clock for `$now` and `$today`, so one evaluation of a
 	// parameter tree sees a single instant and a test can pin it.
 	Now time.Time
@@ -211,7 +215,8 @@ func Resolve(parameters map[string]any, ctx Context) (map[string]any, error) {
 
 func resolveValue(value any, ctx Context, path []any) (any, error) {
 	if IsExpression(value) {
-		template, _ := value.(map[string]any)[valueKey].(string)
+		marker := value.(map[string]any)
+		template, _ := marker[valueKey].(string)
 		evaluated, room, err := evaluate(template, ctx)
 		if err != nil {
 			room.giveBack()
@@ -223,6 +228,13 @@ func resolveValue(value any, ctx Context, path []any) (any, error) {
 		room.giveBack()
 		if err != nil {
 			return nil, err
+		}
+		if text, isText := evaluated.(string); isText {
+			if kind, _ := marker[property.ExpressionAs].(string); kind != "" {
+				if settled, ok := property.ReadText(property.Kind(kind), text); ok {
+					return settled, nil
+				}
+			}
 		}
 		return evaluated, nil
 	}
@@ -374,6 +386,9 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 			// an ISO timestamp with an offset.
 			return typed.at, nil
 		case *jsDate:
+			if all.ctx.KeepJSDate && typed.valid() {
+				return JSDate{At: typed.local(), Text: jsString(typed.json())}, nil
+			}
 			return typed.json(), nil
 		}
 		return (&copying{all: all, whole: value}).plainValue(value)
@@ -390,7 +405,8 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 // given, and each expression's value in its place.
 func (all *evaluation) render(segments []segment, literal func(string) string) (string, error) {
 	var builder strings.Builder
-	for _, segment := range segments {
+	nulls := nullsIn{segments: segments, always: all.ctx.Workflow.NullsAsText}
+	for index, segment := range segments {
 		if !segment.isExpression {
 			if literal != nil {
 				segment.text = literal(segment.text)
@@ -400,9 +416,12 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 			}
 			continue
 		}
-		text, err := all.text(segment.text, builder.Len())
+		text, null, err := all.text(segment.text, builder.Len())
 		if err != nil {
 			return "", err
+		}
+		if null && nulls.written(index) {
+			text = "null"
 		}
 		if err := all.refusal(); err != nil {
 			return "", err
@@ -412,6 +431,51 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 		}
 	}
 	return builder.String(), all.kept(builder.Len())
+}
+
+// nullsIn is where in a template a null is written as such. In a text for people it is
+// nothing, as in n8n, and no customer is greeted as "null". A JSON text needs it: one
+// that begins with { or [ and ends with } or ], as the author wrote it. There it is a
+// value, unless it stands between quotes, which is a text again.
+type nullsIn struct {
+	segments []segment
+	// always is set for a workflow from before this was so.
+	always bool
+	// looked says whether json is known, and quoted whether a quote is open before
+	// the segment at.
+	looked, json, quoted bool
+	at                   int
+}
+
+func (nulls *nullsIn) written(index int) bool {
+	if nulls.always {
+		return true
+	}
+	if !nulls.looked {
+		first, last := nulls.segments[0], nulls.segments[len(nulls.segments)-1]
+		start, end := strings.TrimSpace(first.text), strings.TrimSpace(last.text)
+		nulls.looked = true
+		nulls.json = !first.isExpression && !last.isExpression &&
+			(strings.HasPrefix(start, "{") && strings.HasSuffix(end, "}") || strings.HasPrefix(start, "[") && strings.HasSuffix(end, "]"))
+	}
+	if !nulls.json {
+		return false
+	}
+	for ; nulls.at < index; nulls.at++ {
+		if nulls.segments[nulls.at].isExpression {
+			continue
+		}
+		text := nulls.segments[nulls.at].text
+		for at := 0; at < len(text); at++ {
+			switch text[at] {
+			case '"':
+				nulls.quoted = !nulls.quoted
+			case '\\':
+				at++
+			}
+		}
+	}
+	return !nulls.quoted
 }
 
 // write puts text behind what is written already. That moves where there is no room
@@ -470,9 +534,15 @@ func (copying *copying) plainValue(value any) (any, error) {
 		return typed.json(), nil
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
-	case dateValue, time.Time, FromAIRequest:
+	case dateValue:
 		// A date keeps its own type inside a container because it knows how to
-		// marshal as an ISO timestamp, and the agent's marker is a plain struct.
+		// marshal as an ISO timestamp.
+		typed.inItem = true
+		// What setLocale chose is for the text made here, and JSON has no place for it.
+		typed.language = ""
+		return typed, nil
+	case time.Time, FromAIRequest:
+		// The agent's marker is a plain struct.
 		return value, nil
 	case float64:
 		// JSON cannot carry NaN or Infinity. JavaScript's own encoding of them
@@ -482,7 +552,9 @@ func (copying *copying) plainValue(value any) (any, error) {
 		if math.IsNaN(typed) || math.IsInf(typed, 0) {
 			return nil, nil
 		}
-		return typed, nil
+		// JSON in JavaScript has no negative zero, and Go's writes one as -0. Adding
+		// zero makes it the other.
+		return typed + 0, nil
 	case []any:
 		if err := copying.add(listSize(typed)); err != nil {
 			return nil, err

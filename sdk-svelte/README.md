@@ -53,6 +53,9 @@ Props: `baseUrl` and `session` (required), `workflowId`, `locale`, `title`,
 element), `refreshSession`, `handshakeTimeoutMs`; on the editor `executionId`
 and `commandTimeoutMs`, on `<KilasFlowExecutions>` `filters`.
 
+`allowPopups` lets links in the frame open in a tab of their own, outside the
+sandbox. It is off by default, and a click on a link then does nothing.
+
 Events arrive as callback props, named as in `@kilaslab/flow-react`:
 `onReady`, `onWorkflowSaved`, `onWorkflowPublished`, `onExecutionStarted`,
 `onExecutionFinished`, `onDirtyChange`, `onSessionExpiring`, `onUnauthorized`,
@@ -69,7 +72,7 @@ loads, and so is a write into a `$state` session in place
 `$state.snapshot`, and hands the frame a plain copy, so a session kept in
 `$state` works. (The React and Vue components hand over only a new session
 object.) Anything that names a different frame (`baseUrl`, the workflow,
-`executionId`, `locale`, `title`, `frameClass`, `filters`, the timeouts)
+`executionId`, `locale`, `title`, `frameClass`, `allowPopups`, `filters`, the timeouts)
 remounts it; `filters` is compared by value, so a new object with the same
 status and trigger keeps the frame. Unmounting the component removes the
 iframe and its message listener, and a refresh still in flight is dropped.
@@ -83,7 +86,7 @@ and `focusNode(id)`; on `<KilasFlowExecutions>`, `getIframe()`. The types
 `<KilasFlowDatastore>` takes a datastore session (`datastoreId` with
 `datastore:read` or `datastore:write`) and mounts the grid with
 `mountDatastore`. Props: `baseUrl` and `session` (required), `datastoreId`,
-`locale`, `title`, `frameClass`, `class`, `style`, `refreshSession`,
+`locale`, `title`, `frameClass`, `allowPopups`, `class`, `style`, `refreshSession`,
 `handshakeTimeoutMs`, `commandTimeoutMs`. Callbacks: `onEvent`, then
 `onReady`, `onRowsChanged`, `onSessionExpiring`, `onUnauthorized` and
 `onGridError` (the grid's own `error` event), and `onError` for the

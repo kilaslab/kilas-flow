@@ -3,6 +3,4 @@
 // Respond to Webhook node.
 //
 // The route is reserved in internal/api/routes.go.
-//
-// Milestone 2.
 package webhook

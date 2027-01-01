@@ -61,7 +61,7 @@ func TestTheWeeksOfAScheduleAreKeptInBothDatabases(t *testing.T) {
 			t.Fatalf("ClaimDue() in a week to leave out = %#v, %v, want nothing", claimed, err)
 		}
 		for _, row := range list(2) {
-			if row.Weeks != 2 || !row.NextRunAt.Equal(due.AddDate(0, 0, 7)) || !row.LastRunAt.Equal(due.AddDate(0, 0, -7)) {
+			if row.Every != 2 || !row.NextRunAt.Equal(due.AddDate(0, 0, 7)) || !row.LastRunAt.Equal(due.AddDate(0, 0, -7)) {
 				t.Errorf("row after the week left out = %#v, want the run a week on", row)
 			}
 		}
