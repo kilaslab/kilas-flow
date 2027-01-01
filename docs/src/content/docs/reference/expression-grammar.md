@@ -385,6 +385,7 @@ today's, so `HH:mm` is a time today.
 
 ## Missing values
 
-A path that does not exist gives `null` on its own and nothing inside text. A method on it fails with
+A path that does not exist gives `null` on its own and nothing inside text. So does a field that is
+`null`, except outside quotes in a text that is JSON. A method on it fails with
 `cannot read trim() of undefined`. [Missing values](/concepts/expressions/#missing-values) shows how to
 write around that.
