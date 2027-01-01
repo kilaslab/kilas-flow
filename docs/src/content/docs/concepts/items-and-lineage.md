@@ -34,7 +34,8 @@ needs the order number again. After the HTTP Request, `$json` is the customer.
 
 This works for several items at once, because KilasFlow records which item each one was
 made from. It follows that record back through IF, Switch, Set, Filter, Sort, Merge and
-loops.
+loops. Behind an Aggregate or a Summarize it finds the item that all the gathered ones
+came from, if there is one.
 
 When there is no single answer, the expression fails and says why. It never takes the
 first item instead.
@@ -42,7 +43,7 @@ first item instead.
 | What happened | What to write |
 | --- | --- |
 | A **Merge** combined two items of that node into this one | `$('Name').all()`, `.first()` or `.last()` |
-| A node changed the number of items without saying how, such as a Code node that returns new objects | Set [`pairedItem`](#in-a-code-node) there, or keep the value you need in the item |
+| A node got several items and gave another number without saying how, such as a Code node that returns new objects | Set [`pairedItem`](#in-a-code-node) there, or keep the value you need in the item |
 | The item came from an earlier run of a node in a loop. Only the latest run can be read. | Keep the value in the item |
 | The item never passed that node, for example it came down the other branch of an IF | `$('Name').first()` or `.all()` |
 

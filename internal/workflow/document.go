@@ -181,6 +181,9 @@ type PairedItem struct {
 	// made of so many items that From names what those came from instead. Several
 	// items of each of them went into this one.
 	Between []string `json:"between,omitempty"`
+	// Shared, on the first item of an output, says that the others there that name
+	// no item in From were made from the same: the rows that one item got.
+	Shared bool `json:"shared,omitempty"`
 }
 
 // ItemRef names one item of one run of a node's recorded output: the node,

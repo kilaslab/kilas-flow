@@ -2573,7 +2573,7 @@ func withoutHops(output workflow.NodeOutput) workflow.NodeOutput {
 				continue
 			}
 			paired := *port[index].Paired
-			paired.From, paired.Between = nil, nil
+			paired.From, paired.Between, paired.Shared = nil, nil, false
 			port[index].Paired = &paired
 		}
 	}
@@ -3033,6 +3033,7 @@ func deliveredItems(edge workflow.IREdge, run int, items []workflow.Item) []work
 		if cloned[index].Paired == nil {
 			continue
 		}
+		cloned[index].Paired.Between, cloned[index].Paired.Shared = nil, false
 		cloned[index].Paired.From = []workflow.ItemRef{{
 			NodeID: edge.Source.NodeID, Port: edge.Source.Port, Output: edge.SourceOutputIndex,
 			Run: run, Index: index,
@@ -3465,7 +3466,13 @@ func (state *runState) stampProvenance(node workflow.IRNode, edges []workflow.IR
 			if oneToOne {
 				from = &incoming[itemIndex]
 			}
-			output[portIndex][itemIndex].Paired = state.lineageOf(node, sources, itemIndex, from)
+			stamp := state.lineageOf(node, sources, itemIndex, from)
+			if itemIndex == 0 && !oneToOne && len(incoming) == 1 && incoming[0].Paired != nil && stamp.From == nil {
+				// Whatever one item gave was made from it. The first says so for all:
+				// a hop on each of 50,000 rows would be megabytes.
+				stamp.From, stamp.Shared = incoming[0].Paired.From, true
+			}
+			output[portIndex][itemIndex].Paired = stamp
 		}
 	}
 }

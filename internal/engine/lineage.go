@@ -137,6 +137,20 @@ func (view *lineageView) item(ref workflow.ItemRef) (workflow.Item, bool) {
 	return port[ref.Index], true
 }
 
+// hops are the items that the item at ref was made from, and the nodes between.
+func (view *lineageView) hops(ref workflow.ItemRef, item workflow.Item) (from []workflow.ItemRef, between []string) {
+	if item.Paired == nil {
+		return nil, nil
+	}
+	if len(item.Paired.From) == 0 && item.Paired.Lost && ref.Index > 0 {
+		ref.Index = 0
+		if first, _ := view.item(ref); first.Paired != nil && first.Paired.Shared {
+			return first.Paired.From, nil
+		}
+	}
+	return item.Paired.From, item.Paired.Between
+}
+
 // walk follows hops back from start until each path reaches target or ends.
 //
 // Almost every lineage is a chain, one hop per item, and is walked with no
@@ -177,12 +191,9 @@ func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWa
 			continue
 		}
 		item, recorded := view.item(ref)
-		hops := []workflow.ItemRef(nil)
-		if recorded && item.Paired != nil {
-			hops = item.Paired.From
-			if slices.Contains(item.Paired.Between, target) {
-				result.lost = true
-			}
+		hops, between := view.hops(ref, item)
+		if slices.Contains(between, target) {
+			result.lost = true
 		}
 		if len(hops) == 0 {
 			// The path ends here. It hides nothing of target unless target
@@ -376,15 +387,16 @@ func fewHops(runs map[string][]workflow.NodeOutput, from []workflow.ItemRef) (ho
 		above := &itemPlaces{}
 		for _, hop := range places.all() {
 			item, _ := view.item(hop)
-			if item.Paired == nil || len(item.Paired.From) == 0 {
+			origins, past := view.hops(hop, item)
+			if len(origins) == 0 {
 				return nil, nil
 			}
-			for _, name := range append([]string{hop.NodeID}, item.Paired.Between...) {
+			for _, name := range append([]string{hop.NodeID}, past...) {
 				if !slices.Contains(between, name) {
 					between = append(between, name)
 				}
 			}
-			for _, origin := range item.Paired.From {
+			for _, origin := range origins {
 				if _, recorded := view.item(origin); !recorded {
 					return nil, nil
 				}

@@ -144,3 +144,52 @@ func TestDollarItemRefusesANodeThatGaveSeveralOfManyRows(t *testing.T) {
 		}
 	}
 }
+
+// Rows that one item got, as from a request or a query, are all of that item, though
+// the step says nothing of it.
+func TestDollarItemFindsTheItemThatGotManyRows(t *testing.T) {
+	t.Parallel()
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.probe", "Probe"))
+	into := func(source, target string) workflow.Connection {
+		return workflow.Connection{ID: source + target, Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: source, Port: "main"}, Target: workflow.Endpoint{NodeID: target, Port: "main"}}
+	}
+	for _, only := range []bool{true, false} {
+		between := workflow.Node{ID: "one", Name: "One", Type: nodes.LimitNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"maxItems": 1.0, "keep": "lastItems"}}
+		if !only {
+			between.Parameters["maxItems"] = 2.0
+		}
+		ir := compileDoc(t, catalog, workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_rows", Name: "Rows", Settings: map[string]any{},
+			Nodes: []workflow.Node{{ID: "people", Name: "People", Type: "test.start", TypeVersion: workflow.V(1)}, between,
+				{ID: "query", Name: "Query", Type: "test.probe", TypeVersion: workflow.V(1)},
+				{ID: "sort", Name: "Sort", Type: nodes.SortNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"sortFieldsUI": "row:desc"}},
+				{ID: "probe", Name: "Probe", Type: "test.probe", TypeVersion: workflow.V(1)}},
+			Connections: []workflow.Connection{into("people", "one"), into("one", "query"), into("query", "sort"), into("sort", "probe")}})
+		tallies := map[string]*pairingTally{}
+		probe := readsProbe(map[string]string{"People": "{{ $('People').item.json.who }}"}, func(string, workflow.Item) string {
+			if only {
+				return "cid"
+			}
+			return ""
+		}, tallies)
+		executors := withExecutors(t, map[string]engine.ExecutorFunc{
+			"test.start": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+				return workflow.NodeOutput{{{JSON: map[string]any{"who": "ann"}}, {JSON: map[string]any{"who": "bob"}}, {JSON: map[string]any{"who": "cid"}}}}, nil
+			},
+			"test.probe": func(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+				if ir.ID == "query" {
+					return workflow.NodeOutput{{{JSON: map[string]any{"row": 1.0}}, {JSON: map[string]any{"row": 2.0}}, {JSON: map[string]any{"row": 3.0}}}}, nil
+				}
+				return probe(ctx, ir, input, request)
+			},
+		})
+		if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+			t.Fatal(err)
+		}
+		want := "cid,cid,cid refused 0"
+		if !only {
+			want = " refused 3"
+		}
+		checkTallies(t, tallies, map[string]string{"People": want})
+	}
+}

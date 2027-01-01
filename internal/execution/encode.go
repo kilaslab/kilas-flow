@@ -387,6 +387,9 @@ func appendPaired(text []byte, paired *workflow.PairedItem) []byte {
 	if len(paired.Between) > 0 {
 		text = append(text, ']')
 	}
+	if paired.Shared {
+		text = append(text, `,"shared":true`...)
+	}
 	return append(text, '}')
 }
 
