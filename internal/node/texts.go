@@ -17,6 +17,12 @@ func OldResults(before string) PropertyDefinition {
 	}
 }
 
+// Nearly every node has one of these, so there is one of each.
+var (
+	readsTextsAsBefore = OldResults("A switch or a number that was written as text is read as it was then.")
+	failsAsBefore      = OldResults("A switch or a number that was written as text is read as it was then. When the whole step fails, the item on its error output holds the error alone.")
+)
+
 // withOldResults gives every node with an on/off or a number setting the setting
 // that says how it reads a text in one, and every node that can fail as a whole the
 // one that says what its error output holds. A note has no settings and never runs.
@@ -27,11 +33,11 @@ func withOldResults(definition Definition) Definition {
 	}) {
 		return definition
 	}
-	before := "A switch or a number that was written as text is read as it was then."
+	setting := readsTextsAsBefore
 	if wholly {
-		before += " When the whole step fails, the item on its error output holds the error alone."
+		setting = failsAsBefore
 	}
-	definition.SharedSettings = append(slices.Clone(definition.SharedSettings), OldResults(before))
+	definition.SharedSettings = append(slices.Clone(definition.SharedSettings), setting)
 	return definition
 }
 
