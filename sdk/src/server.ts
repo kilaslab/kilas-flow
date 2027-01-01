@@ -84,6 +84,7 @@ import type {
 	ToolListResource,
 	ToolResource,
 	ReadyOutputBody,
+	UpdatesOutputBody,
 	RowCountOutputBody,
 	RowListOutputBody,
 	ScheduleBody,
@@ -1694,6 +1695,20 @@ export class KilasFlowClient {
 	/** Readiness: the instance can serve requests, including database reachability. */
 	getReady(signal?: AbortSignal): Promise<ReadyOutputBody> {
 		return this.#transport.request('GET', '/ready', { signal });
+	}
+
+	/**
+	 * The newest version the server knows of, and the published security faults of
+	 * the one that runs. Asks nobody. Only for the server's own workspace and the
+	 * operator.
+	 */
+	getUpdates(signal?: AbortSignal): Promise<UpdatesOutputBody> {
+		return this.#transport.request('GET', '/updates', { signal });
+	}
+
+	/** Has the server ask GitHub for a newer version and for security faults now. */
+	checkUpdates(signal?: AbortSignal): Promise<UpdatesOutputBody> {
+		return this.#transport.request('POST', '/updates/check', { signal });
 	}
 
 	// --- Datastores ----------------------------------------------------------

@@ -39,6 +39,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		system = system.WithFleet(deps.Datastores)
 	}
 	system.Register(v1)
+	handlers.NewUpdates(deps.Updates, deps.Tenants, deps.Home).Register(v1)
 	handlers.NewAuth(deps.AuthStore, deps.AuthIssuer, deps.Executions, deps.Tenants).
 		WithCookies(sessionCookies(deps.Config)).
 		WithSetup(deps.Owners, deps.SignIn, deps.Config.Server, deps.Config.Auth.BootstrapTenant).Register(v1)
