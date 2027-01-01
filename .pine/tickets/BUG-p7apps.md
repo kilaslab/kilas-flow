@@ -12,7 +12,7 @@ updated: "2027-01-01T06:00:00Z"
 
 # Description
 
-The app nodes of the 500 most viewed n8n templates, run with exactly the settings that those use, against stand-ins that answer as the services' own documentation says.
+The app nodes of the most viewed n8n templates, run with exactly the settings that those use, against stand-ins that answer as the services' own documentation says.
 
 # Acceptance Criteria
 - [x] Telegram: an import without an operation, a binary field or a parse mode does what it did in n8n; keyboards, topics, callback answers and albums come along: `TestTelegramImportFillsInWhatN8NLeavesOut`, `TestTelegramImportCarriesTopicsKeyboardsAndAlbums`
