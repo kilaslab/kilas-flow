@@ -84,6 +84,7 @@ the API surface, the SDK or the configuration.
 | `make smoke-cli-examples` | every shell example in `reference/cli.md` runs against a booted server and ends with the exit code its `# exit N` comment names |
 | `make skills-check` | the agent skills name verbs, operations and nodes that exist, and an install matches the binary |
 | `make vulncheck` | no known vulnerability is reachable from the Go code (needs govulncheck v1.11.0) |
+| `make known-faults` | no locked dependency that ships has a known fault which a newer version fixes (needs osv-scanner v2.8.1) |
 | `make coordinates-check` | no published coordinate names the wrong GitHub owner |
 | `make build-clean-check` | a build changes no tracked file |
 | `make sdk-package-check` | the packed SDK installs into a scratch project and typechecks under `bundler`, `node16` and `nodenext` |

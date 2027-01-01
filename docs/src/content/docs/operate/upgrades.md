@@ -325,6 +325,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   host of an endpoint of your own to **Allowed hosts**.
 - [ ] **Google Sheets' Delete document needs you to connect again.** Everything else works with the
   old sign-in. The new one also asks for the scope `drive.file`.
+- [ ] **A PostgreSQL credential with *SSL mode* `verify-ca` checks the host name too.** If a step can't
+  connect any more, put the name that the certificate is for in *Host*.
 
 **Triggers**
 
