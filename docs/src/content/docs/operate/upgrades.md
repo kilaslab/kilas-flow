@@ -328,6 +328,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   match. It kept the items of input 1.
 - [ ] **Split Out splits every field you name**, not only the first. With several, an object stays under
   the name of its field.
+- [ ] **Summarize's Max and Min read `"10"` as the number 10** in a field that also has numbers, and leave
+  out other texts there. Beside a text, a number was compared as text, so `"9"` was more than 10.
 - [ ] **Execute Once takes the first item of each input**, on a step with several, such as Merge. It took
   all of them.
 - [ ] **Columns with a dot in their name are found**, such as `No. HP`. If you worked around that in Sort,
@@ -361,6 +363,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message came back.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
+- [ ] **An HTML step that reads markup writes `<br>`** and `<img …>`, where it wrote `<br/>` and
+  `<img …/>`.
 - [ ] **Google Drive uploads have the type of their file**, no longer always
   `application/octet-stream`.
 - [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
