@@ -547,6 +547,9 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 		if err == nil {
 			return ExpiredResolution{Requeue: true, ResumeOutput: output}, nil
 		}
+		if errors.Is(err, errInputLeftOut) {
+			return ExpiredResolution{}, repository.ErrWaitConsumed
+		}
 		// A checkpoint that cannot be read cannot be continued: fail
 		// the wait rather than re-queueing a run that would crash.
 		service.log.Error("expired wait has an unreadable checkpoint; failing it",
@@ -590,7 +593,7 @@ func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
 		return nil, err
 	}
 	if head.InputLeftOut {
-		return nil, errors.New("the wait's items were not read")
+		return nil, errInputLeftOut
 	}
 	items := head.Input["main"]
 	if items == nil {
@@ -598,6 +601,10 @@ func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
 	}
 	return json.Marshal(workflow.NodeOutput{items})
 }
+
+// errInputLeftOut is said of the short form of a checkpoint. In the database only a wait
+// whose run waits again has that.
+var errInputLeftOut = errors.New("the wait's items were not read")
 
 // passedThrough is the stored output of a wait whose node hands on what it was
 // given. An output with items is a list.

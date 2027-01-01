@@ -244,13 +244,19 @@ func (store settledMeanwhile) ListExpiredWaits(ctx context.Context, now time.Tim
 // A wait that was settled between the list and its turn is nobody's any more: the sweep
 // neither fails it nor says that it cannot be read.
 func TestASweepPassesAWaitThatWasSettledMeanwhile(t *testing.T) {
+	for name, page := range map[string]json.RawMessage{"pause": nil, "page": json.RawMessage(`{"title":"Go on?"}`)} {
+		t.Run(name, func(t *testing.T) { sweepAfterAnother(t, page) })
+	}
+}
+
+func sweepAfterAnother(t *testing.T, page json.RawMessage) {
 	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
 	clock := newWaitClock()
 	done := 0
 	var inputs []workflow.NodeInput
 	if err := errors.Join(
 		executors.Register("test.hold", engine.ExecutorFunc(func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
-			return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: clock.Now().Add(time.Minute)}
+			return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: clock.Now().Add(time.Minute), Page: page}
 		})),
 		executors.Register("test.passthrough", &waitPassthrough{calls: &done, inputs: &inputs}),
 		catalog.Register(waitTestDefinition("test.again", "test.hold"))); err != nil {

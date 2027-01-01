@@ -70,7 +70,11 @@ func TestTheLinkOfAnAnsweredPageOutlastsTheWaitsAfterIt(t *testing.T) {
 			Size   int
 			Text   string
 		}
-		if err := h.db.DB.Raw("SELECT node_id, LENGTH(checkpoint) AS size, CAST(checkpoint AS TEXT) AS text FROM execution_waits WHERE execution_id = ? ORDER BY id", executionID).Scan(&kept).Error; err != nil {
+		text := "CAST(checkpoint AS TEXT)"
+		if h.db.DB.Name() == "postgres" {
+			text = "convert_from(checkpoint, 'UTF8')"
+		}
+		if err := h.db.DB.Raw("SELECT node_id, LENGTH(checkpoint) AS size, "+text+" AS text FROM execution_waits WHERE execution_id = ? ORDER BY id", executionID).Scan(&kept).Error; err != nil {
 			t.Fatal(err)
 		}
 		for _, wait := range kept {

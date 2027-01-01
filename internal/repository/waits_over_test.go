@@ -304,3 +304,98 @@ func TestACancelledRunDoesNotWait(t *testing.T) {
 		}
 	})
 }
+
+// A cancel that finds its run waiting looks again when nothing was there to cancel: the run
+// was answered meanwhile, and can wait again by then.
+func TestACancelFindsARunThatWaitsAgain(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		if db.DB.Name() == "sqlite" {
+			t.Skip("one connection writes, so nothing comes between")
+		}
+		run := startWaitAgain(t, db, "wait-over-cancel-again")
+		first, err := run.suspend(0)
+		if err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		step := 0
+		updates := db.DB.Callback().Update()
+		if err := errors.Join(
+			updates.Before("gorm:update").Register("test:answered", func(tx *gorm.DB) {
+				if tx.Statement.Table == "executions" && step == 0 {
+					step = 1
+					run.goOn()
+					step = 2
+				}
+			}),
+			updates.After("gorm:update").Register("test:waits_again", func(tx *gorm.DB) {
+				if tx.Statement.Table == "executions" && tx.RowsAffected == 0 && step == 2 {
+					step = 3
+					if _, err := run.suspend(first.ID); err != nil {
+						t.Errorf("SuspendExecution() error = %v", err)
+					}
+				}
+			})); err != nil {
+			t.Fatalf("register callbacks: %v", err)
+		}
+		got, err := repository.NewExecutionStore(db.DB).Cancel(context.Background(), run.tenant, run.record.ID)
+		_ = errors.Join(updates.Remove("test:answered"), updates.Remove("test:waits_again"))
+		if err != nil || got.Status != execution.StatusCancelled || step != 3 {
+			t.Errorf("Cancel() = (%s, %v) after step %d, want it cancelled", got.Status, err, step)
+		}
+	})
+}
+
+// An answer, or a sweep, and a cancel that come together take the run and its wait in the
+// same order, so that neither ends as a deadlock.
+func TestACancelAndAnAnswerAtOnce(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		for name, settle := range map[string]func(*waitAgain, repository.Wait) error{
+			"answer": func(run *waitAgain, _ repository.Wait) error {
+				_, _, err := run.store.ResumeWait(ctx, "", repository.HashWaitToken(run.token()), json.RawMessage(`[[]]`), time.Now().UTC())
+				return err
+			},
+			"timer": func(run *waitAgain, wait repository.Wait) error {
+				_, _, err := run.store.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{Requeue: true, ResumeOutput: json.RawMessage(`[[]]`)}, time.Now().UTC().Add(2*time.Hour))
+				return err
+			},
+			"limit": func(run *waitAgain, wait repository.Wait) error {
+				_, _, err := run.store.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{FailCode: "wait.expired", FailMessage: "too late"}, time.Now().UTC().Add(2*time.Hour))
+				return err
+			},
+		} {
+			run := startWaitAgain(t, db, "wait-over-both-"+name)
+			wait, err := run.suspend(0)
+			if err != nil {
+				t.Fatalf("SuspendExecution() error = %v", err)
+			}
+			// The cancel starts once the other has written its first row, and has time to
+			// write one itself.
+			var once sync.Once
+			cancelled := make(chan error, 1)
+			if err := db.DB.Callback().Update().After("gorm:update").Register("test:cancel", func(tx *gorm.DB) {
+				if tx.Statement.Table != "executions" && tx.Statement.Table != "execution_waits" {
+					return
+				}
+				once.Do(func() {
+					go func() {
+						_, err := repository.NewExecutionStore(db.DB).Cancel(ctx, run.tenant, run.record.ID)
+						cancelled <- err
+					}()
+					time.Sleep(200 * time.Millisecond)
+				})
+			}); err != nil {
+				t.Fatalf("register callback: %v", err)
+			}
+			settled := settle(run, wait)
+			cancel := <-cancelled
+			_ = db.DB.Callback().Update().Remove("test:cancel")
+			if settled != nil || cancel != nil {
+				t.Errorf("%s: it ends with %v, and the cancel with %v, want neither refused", name, settled, cancel)
+			}
+			if after, err := run.store.Get(ctx, run.tenant, run.record.ID); err != nil || (after.Status != execution.StatusCancelled) != (name == "limit") {
+				t.Errorf("%s: the run is %s (%v)", name, after.Status, err)
+			}
+		}
+	})
+}
