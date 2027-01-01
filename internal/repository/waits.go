@@ -12,7 +12,7 @@
 //
 // Lookup is by SHA-256 of the resume token, never the token itself, so a
 // database dump, a replica, or a support export discloses no resume
-// capability. Refusals mirror engine's in-memory registry exactly — unknown
+// capability. Refusals are spelled like the engine's — unknown
 // (or wrong-tenant, which answers identically so tokens cannot oracle other
 // tenants), already-answered, and expired each have their own stable error —
 // and the messages are spelled the same on purpose, so the HTTP surface

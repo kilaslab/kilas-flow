@@ -156,7 +156,7 @@ type resumeAcceptedResource struct {
 
 func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request, token string) {
 	ctx := request.Context()
-	// Like the registry: unknown answers before embed is even considered, so
+	// Unknown answers before embed is even considered, so
 	// a denied call and a wrong link stay distinguishable without consuming.
 	wait, err := handler.service.WaitInfo(ctx, handler.tenants.Resolve(ctx).ID, token)
 	if err != nil {

@@ -3836,14 +3836,8 @@ func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key 
 // descends from: an index into item.Items, or -1 and the reason there is no
 // single one. It is PairNodeItems for one node, answering with a position, so
 // the JavaScript Code node pairs `$('X').item` by exactly the rules an
-// expression does.
-func PairedIndex(name string, item expression.NodeItem, current workflow.Item, itemIndex int) (int, string) {
-	return pairIndex(nil, name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
-}
-
-// PairedIndex is the package function of the same name, answered with the
-// run's recorded outputs to walk when the request is the runner's own, so a
-// Code node pairs through IF, Merge or a loop exactly as an expression does.
+// expression does. It walks the run's recorded outputs when the request is the
+// runner's own, so a Code node pairs through IF, Merge or a loop too.
 func (request Request) PairedIndex(name string, item expression.NodeItem, current workflow.Item, itemIndex int) (int, string) {
 	return pairIndex(request.lineage, name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
 }
