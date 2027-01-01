@@ -487,6 +487,10 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	parameters["resource"] = resource
 	parameters["operation"] = operation
+	if resource != "label" && (operation == "get" || operation == "getAll") {
+		// The expressions after the node read a mail by n8n's names.
+		parameters["messageFields"] = gmailMessageFields
+	}
 	switch operations, known := gmailOperations[resource]; {
 	case !known:
 		issues = append(issues, Unsupported{
@@ -847,6 +851,8 @@ func gmailLiteralJSONRows(raw any) []any {
 // and is nothing a tool call can answer its agent with.
 func gmailToolToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, issues := toolFormToKilas(mapping{toKilas: gmailToKilas})(node)
+	// A model reads the mail as it is: the same parts twice only cost tokens.
+	delete(parameters, "messageFields")
 	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
@@ -942,12 +948,35 @@ func gmailRecipients(value any) any {
 	return strings.Join(addresses, ", ")
 }
 
+// gmailMessageFields is the Message fields setting of an import: n8n's names
+// for the parts of a mail.
+const gmailMessageFields = "detailed"
+
+// gmailTriggerToKilas carries the trigger's parameters, whose names are n8n's.
+func gmailTriggerToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := packToKilas(node)
+	if parameters == nil {
+		parameters = map[string]any{}
+	}
+	parameters["messageFields"] = gmailMessageFields
+	return parameters, issues
+}
+
+// gmailTriggerToN8N writes the trigger back, but for the setting that says
+// which names a mail's parts come under.
+func gmailTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, issues := packToN8N(node)
+	delete(parameters, "messageFields")
+	return parameters, issues
+}
+
 // gmailToN8N writes the node back in n8n's version 2 shape.
 func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters, _ := packToN8N(node)
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
+	delete(parameters, "messageFields")
 	for _, collection := range []string{"options", "filters", "approvalOptions"} {
 		if nested, present := parameters[collection]; present {
 			parameters[collection] = deepToN8NValue(nested)

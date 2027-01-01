@@ -160,6 +160,9 @@ func settingUnread(exported workflow.Node, field string) bool {
 		return filled("systemMessage")
 	case "kilasflow.memoryBuffer sessionId":
 		return filled("sessionKey")
+	case nodes.GmailNodeType + " messageFields", nodes.GmailToolNodeType + " messageFields", nodes.GmailTriggerNodeType + " messageFields":
+		// n8n has one set of names, and the setting of an import is that one.
+		return text(field) == gmailMessageFields
 	case nodes.StopAndErrorNodeType + " errorObject":
 		// The message comes first, and an object without one is an entry of its own.
 		return true

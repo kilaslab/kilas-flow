@@ -130,8 +130,9 @@ func gmailTrigger() node.Definition {
 			{
 				Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true,
 				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
-					"Off: the whole message as Gmail returns it, with its payload and every part, and from, to, date, text and html read out of it.",
+					"Off: the whole message as Gmail returns it, with its payload and every part.",
 			},
+			gmailMessageFieldsProperty(nil),
 			{Key: "q", Label: "Search", Kind: node.PropertyString,
 				Description: "Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too."},
 			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection, Fields: gmailFilterFields()},
@@ -375,12 +376,6 @@ func simplifyGmailMessage(raw map[string]any) map[string]any {
 	payload, _ := raw["payload"].(map[string]any)
 	headers := gmailHeaderMap(payload)
 	simplified["headers"] = headers
-	// The names n8n gives these headers, which an imported workflow reads.
-	for _, name := range []string{"From", "To", "Cc", "Bcc", "Subject"} {
-		if value := textValue(headers[strings.ToLower(name)], ""); value != "" {
-			simplified[name] = value
-		}
-	}
 	addGmailBodies(simplified, raw, payload, headers)
 	return simplified
 }
@@ -401,6 +396,44 @@ func addGmailBodies(out, raw, payload, headers map[string]any) {
 	if htmlBody != "" {
 		out["html"] = htmlBody
 	}
+}
+
+// gmailFieldsDetailed is the choice of Message fields that an import from n8n
+// makes.
+const gmailFieldsDetailed = "detailed"
+
+// gmailMessageFieldsProperty adds n8n's names for the parts of a mail. They are
+// a choice, since a step after this one that takes every field of an item, such
+// as an append to a sheet, would write them too.
+func gmailMessageFieldsProperty(shown []node.VisibilityCondition) node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: "messageFields", Label: "Message fields", Kind: node.PropertyOptions, Default: "plain",
+		Options: []node.PropertyOption{{Label: "Plain", Value: "plain"}, {Label: "With details", Value: gmailFieldsDetailed}},
+		Description: "With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc and Subject. " +
+			"Simplify off: from, to, cc, date, subject, text and html, read out of the message.",
+		VisibleWhen: shown,
+	}
+}
+
+// shapeGmailMessage is a message as the node's Simplify and Message fields ask
+// for it.
+func shapeGmailMessage(raw, parameters map[string]any) map[string]any {
+	detailed := parameters["messageFields"] == gmailFieldsDetailed
+	if !gmailSimple(parameters) {
+		if detailed {
+			return wholeGmailMessage(raw)
+		}
+		return raw
+	}
+	simplified := simplifyGmailMessage(raw)
+	if headers, _ := simplified["headers"].(map[string]any); detailed {
+		for _, name := range []string{"From", "To", "Cc", "Bcc", "Subject"} {
+			if value := textValue(headers[strings.ToLower(name)], ""); value != "" {
+				simplified[name] = value
+			}
+		}
+	}
+	return simplified
 }
 
 // wholeGmailMessage is Gmail's own message with what it says beside it, under
@@ -928,10 +961,7 @@ func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.
 	if gmailOwnMail(ir, raw) || gmailLeftOut(ir, raw) {
 		return workflow.Item{}, false, nil
 	}
-	if gmailSimple(ir.Parameters) {
-		return workflow.Item{JSON: simplifyGmailMessage(raw)}, true, nil
-	}
-	return workflow.Item{JSON: wholeGmailMessage(raw)}, true, nil
+	return workflow.Item{JSON: shapeGmailMessage(raw, ir.Parameters)}, true, nil
 }
 
 // gmailLeftOut is true for spam and trash in a trigger that takes every new mail

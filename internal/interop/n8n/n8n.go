@@ -980,7 +980,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.2, toKilas: packToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1.2, toKilas: gmailTriggerToKilas, toN8N: gmailTriggerToN8N,
 	},
 	// Google Sheets and its trigger. The action node imports at the version it
 	// was authored at and goes back out at it; 4.7 is the pin because it is the

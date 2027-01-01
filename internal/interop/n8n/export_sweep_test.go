@@ -223,6 +223,8 @@ func with(parameters map[string]any, key string, value any) map[string]any {
 // changesNothing are the settings that make no difference to an export because
 // they make none to the node, or are n8n's own way already.
 var changesNothing = map[string][]string{
+	// An import is set to n8n's names for the parts of a mail, which n8n has no setting for.
+	"kilasflow.gmail": {"messageFields"}, "kilasflow.gmailTool": {"messageFields"}, "kilasflow.gmailTrigger": {"messageFields"},
 	// Another field says the same and wins, or says which of two is read.
 	"kilasflow.agent": {"systemPrompt"}, "kilasflow.memoryBuffer": {"sessionId"}, "kilasflow.stopAndError": {"errorObject"},
 	"kilasflow.mcpClientTool": {"excludeTools"}, "kilasflow.outputParser": {"exampleJson"}, "kilasflow.webhook": {"multipleMethods", "options.receiveFiles"},

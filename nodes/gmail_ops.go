@@ -228,12 +228,7 @@ func (executor *GmailExecutor) fetchRawMessage(ctx context.Context, ir workflow.
 // messageItem is one message as an output item: simplified or Gmail's own
 // shape, with its attachments as binary properties when the options ask.
 func (executor *GmailExecutor) messageItem(ctx context.Context, ir workflow.IRNode, request engine.Request, raw map[string]any, item workflow.Item) (workflow.Item, error) {
-	out := workflow.Item{Paired: item.Paired}
-	if gmailSimple(ir.Parameters) {
-		out.JSON = simplifyGmailMessage(raw)
-	} else {
-		out.JSON = wholeGmailMessage(raw)
-	}
+	out := workflow.Item{JSON: shapeGmailMessage(raw, ir.Parameters), Paired: item.Paired}
 	options := gmailOptions(ir)
 	if !boolValue(options["downloadAttachments"]) {
 		return out, nil

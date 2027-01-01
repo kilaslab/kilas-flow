@@ -133,7 +133,6 @@ func TestGmailVersionOneAdditionalFieldsLandInOptions(t *testing.T) {
 	}
 }
 
-// Filters the node applies carry silently; one it does not is named.
 // Version 1 keeps what a list is filtered by among its additional fields. Left
 // out, the node would hand all mail to the steps after it.
 func TestGmailVersionOneListKeepsItsFilters(t *testing.T) {
@@ -167,6 +166,34 @@ func TestGmailWithAServiceAccountAsksForAnOAuthCredential(t *testing.T) {
 	t.Errorf("unsupported = %#v, want the sign-in named", result.Unsupported)
 }
 
+// What reads mail after an import reads it by n8n's names, and n8n's file has
+// no setting for them. A model that reads mail needs no part of it twice.
+func TestGmailImportAsksForN8NsNamesOfAMailsParts(t *testing.T) {
+	t.Parallel()
+
+	for kind, parameters := range map[string]string{
+		"gmail": `{"operation":"getAll"}`, "gmailTrigger": `{}`,
+	} {
+		node, result := importNode(t, "n8n-nodes-base."+kind, map[string]float64{"gmail": 2.1, "gmailTrigger": 1.2}[kind], parameters)
+		if node.Parameters["messageFields"] != "detailed" {
+			t.Errorf("%s: messageFields = %v, want detailed", kind, node.Parameters["messageFields"])
+		}
+		exported, err := n8n.Export(result.Document, registry(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, written := exported.Document.Nodes[0].Parameters["messageFields"]; written || len(exported.Lossy) > 0 {
+			t.Errorf("%s: exported %v with %v, want the setting left out without a word", kind, exported.Document.Nodes[0].Parameters, exported.Lossy)
+		}
+	}
+	for kind, parameters := range map[string]string{"gmail": `{"operation":"send","sendTo":"a@example.com"}`, "gmailTool": `{"operation":"getAll"}`} {
+		if node, _ := importNode(t, "n8n-nodes-base."+kind, 2.1, parameters); node.Parameters["messageFields"] != nil {
+			t.Errorf("%s: messageFields = %v, want none", kind, node.Parameters["messageFields"])
+		}
+	}
+}
+
+// Filters the node applies carry silently; one it does not is named.
 func TestGmailImportNamesAFilterTheNodeDoesNotApply(t *testing.T) {
 	t.Parallel()
 

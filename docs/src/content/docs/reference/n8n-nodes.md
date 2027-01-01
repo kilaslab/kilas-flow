@@ -105,6 +105,8 @@ Not in the report, and the same in the Gmail node:
   their names.
 - With **Simplify** off, the item is Gmail's own message. The parsed parts are beside
   it, such as `from.value` and `textAsHtml`. n8n's `headers` are not.
+- n8n's names, such as `From` and `from.value`, come with **Message fields** on **With
+  details**. An import is set to it. A node from before keeps what it gave.
 
 ### Email Trigger (IMAP)
 
