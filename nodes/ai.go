@@ -1599,7 +1599,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the whole
 		// node finished.
-		runCtx, cancel := awaiting.Limit(pictures.KeepOnceSent(ctx, waitingPictures), executor.runTimeout())
+		runCtx, cancel := awaiting.Limit(ctx, executor.runTimeout())
 		stream := newDeltaCoalescer(ir.ID, request, func(event ai.Event) {
 			events = append(events, event)
 			request.Events.Emit(engine.NodeEvent{
@@ -1820,12 +1820,8 @@ func inputImages(request engine.Request, item workflow.Item) ([]string, error) {
 }
 
 // pictureCopies is how often a picture is in memory at once: as text, which is a third
-// longer, and as that text in the request and in the parts it is put together from.
-const pictureCopies = 4.5
-
-// waitingPictures is how often it is while the model answers: as text. The
-// request lets go of its copy once it is sent.
-const waitingPictures = 1.4
+// longer. The requests read it from there.
+const pictureCopies = 1.4
 
 // itemPictures are the pictures that a step sends to a model with an item: those that
 // its messages name, and with others the first few of the rest, as inputImages has them.
@@ -2035,7 +2031,7 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(pictures.KeepOnceSent(ctx, waitingPictures), ir, request, calls, answering, modelRequest, shape.schema, shape.retries, shape.present)
+		output, err := executor.completeChainItem(ctx, ir, request, calls, answering, modelRequest, shape.schema, shape.retries, shape.present)
 		if err != nil {
 			return nil, err
 		}
@@ -4351,7 +4347,7 @@ func (executor *AgentExecutor) datastoreToolFrom(ir workflow.IRNode, descriptor 
 		datastoreID:   datastoreID,
 		datastoreName: textValue(descriptor["datastoreName"], ""),
 		columns:       columns,
-		store:         executor.datastore,
+		store:         stagedDatastoreStore(executor.datastore, request.Execution.Staging),
 		operation:     operation,
 		parameters:    parameters,
 		request:       request,
@@ -4505,7 +4501,7 @@ func (executor *MCPClientToolExecutor) describe(ctx context.Context, ir workflow
 	timeout := mcpTimeout(resolved, executor.policy)
 	if timeout > 0 {
 		var cancel context.CancelFunc
-		callCtx, cancel = context.WithTimeout(ctx, timeout)
+		callCtx, cancel = awaiting.Limit(ctx, timeout)
 		defer cancel()
 	}
 	listed, err := sessions.to(ir, request, endpoint).tools(callCtx)
@@ -4865,7 +4861,7 @@ func (executor *MCPClientToolExecutor) looksLikeSSE(ctx context.Context, ir work
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return false
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return false
 	}
@@ -4914,7 +4910,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return nil, "", err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		// An MCP server's credential may sit in the URL's query; the
 		// transport error prints the URL, so only its scheme and host go on.
@@ -4960,7 +4956,7 @@ func (executor *MCPClientToolExecutor) mcpNotify(ctx context.Context, ir workflo
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return err
 	}
-	response, err := executor.client.Do(httpRequest)
+	response, err := awaiting.Do(executor.client, httpRequest)
 	if err != nil {
 		return fmt.Errorf("MCP notifications/initialized: %w", safehttp.RedactError(err))
 	}
@@ -5160,7 +5156,7 @@ func (tool *mcpTool) Invoke(ctx context.Context, arguments json.RawMessage) (str
 	callCtx := ctx
 	if tool.timeout > 0 {
 		var cancel context.CancelFunc
-		callCtx, cancel = context.WithTimeout(ctx, tool.timeout)
+		callCtx, cancel = awaiting.Limit(ctx, tool.timeout)
 		defer cancel()
 	}
 	target, err := url.Parse(tool.serverURL)

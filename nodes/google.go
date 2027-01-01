@@ -280,6 +280,9 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 	case []byte:
 		payload = bytes.NewReader(typed)
 		contentType = "application/octet-stream"
+	case googleJSON:
+		payload = bytes.NewReader(typed)
+		contentType = "application/json"
 	case googleMedia:
 		payload = bytes.NewReader(typed.contents)
 		contentType = typed.mediaType

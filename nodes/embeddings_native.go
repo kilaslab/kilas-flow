@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -696,7 +697,7 @@ func (executor *EmbeddingsExecutor) sendProviderAttempt(ctx context.Context, pro
 		outbound.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 	outbound.Header.Set("Accept", "application/json")
-	response, err := executor.client.Do(outbound)
+	response, err := awaiting.Do(executor.client, outbound)
 	if err != nil {
 		return nil, ctx.Err() == nil && !errors.Is(err, safehttp.ErrBlocked), embeddingsRetryDelay(attempt, ""), safehttp.RedactError(err)
 	}

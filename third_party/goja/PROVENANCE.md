@@ -37,6 +37,9 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: `Math.sign`** of something that is no number, such as `false` or `"x"`, gave it back as it was (`math_sign` in `builtin_math.go`).
 - **Fixed: `**`, `Math.pow` and `Math.log10`** were off in the last digit for many fractions: `8 ** (1 / 3)` gave 1.9999999999999998 (`floatPow` and `log10` in `builtin_math.go`). `fdlibm_pow.go` is written after `e_pow.c` of FreeBSD's msun and keeps its notice: Copyright (C) 2004 by Sun Microsystems, Inc., free to use, copy, modify and distribute with that notice.
 - **Fixed: a proxy among the prototypes of its own target** let a read, a write or a walk along the prototypes go on without an end. After 10,000 proxies it now ends like a recursion that is too deep (`enter` and `prototypes` in `proxy.go`).
+- **Fixed: a built-in function that comes back to itself** with no function of the script in between, such as `o.toString = String.bind(null, o)`, went on until the memory was gone. It ends the same way, and the two are counted together (`enterNative` in `vm.go`, `callFromNative` in `func.go`).
+- **Fixed: `Date.parse` and `new Date(text)`** took phone numbers, amounts and codes for dates, and read "Agustus 7, 1999" as the 1st of July. `date_parser_node.go` reads them as Node.js does. `Runtime.SetLooseDates` keeps the old way.
+- **Fixed: regular expressions.** `\p{…}` with the flag `u` matched nothing: `regexp_properties.go` writes out the characters of each property, with Go's Unicode tables and the emoji of Unicode 17. With `g`, `match` and `replace` left out an empty match right behind another one, `split` gave an empty text between two such matches, and `replace` with `u` but without `g` could replace every match (`regexp.go`, `builtin_regexp.go`).
 - **`go.mod` and `go.sum`** name a newer `golang.org/x/text`, the one that the server ships.
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 

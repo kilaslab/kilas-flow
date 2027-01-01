@@ -40,6 +40,11 @@ var verbOperationMethods = map[string]string{
 	"list-workflow-versions":       http.MethodGet,
 	"get-workflow-version":         http.MethodGet,
 	"list-workflow-publish-events": http.MethodGet,
+	"get-workflow-staging":         http.MethodGet,
+	"stage-workflow":               http.MethodPut,
+	"unstage-workflow":             http.MethodDelete,
+	"promote-workflow-staging":     http.MethodPost,
+	"rollback-workflow":            http.MethodPost,
 	"export-workflow":              http.MethodGet,
 	"workflow-diagnostics":         http.MethodGet,
 	"activate-workflow":            http.MethodPost,
@@ -135,7 +140,10 @@ var verbOperationMethods = map[string]string{
 	"revoke-api-key":                  http.MethodDelete,
 	"list-endpoints":                  http.MethodGet,
 	"get-endpoints-openapi":           http.MethodGet,
+	"get-endpoint-host":               http.MethodGet,
 	"set-endpoint-host":               http.MethodPut,
+	"list-endpoint-hosts":             http.MethodGet,
+	"remove-endpoint-host":            http.MethodDelete,
 	"delete-endpoint-host":            http.MethodDelete,
 	"list-endpoint-requests":          http.MethodGet,
 	"get-endpoint-stats":              http.MethodGet,
@@ -165,7 +173,7 @@ var readingPosts = map[string]bool{
 // idempotentPosts are writes served as POST whose second call, with the same
 // arguments, changes nothing the first did not: activating an active workflow,
 // deactivating an inactive one, publishing the published revision, disabling a
-// disabled account, cancelling a cancelled execution and clearing an empty table
+// disabled account, promoting what is promoted, cancelling a cancelled execution and clearing an empty table
 // all answer the same state.
 var idempotentPosts = map[string]bool{
 	"activate-workflow":        true,
@@ -173,6 +181,7 @@ var idempotentPosts = map[string]bool{
 	"cancel-execution":         true,
 	"clear-datastore":          true,
 	"publish-workflow-version": true,
+	"promote-workflow-staging": true,
 	"disable-tenant-user":      true,
 	"enable-tenant-user":       true,
 	// A PATCH rather than a POST, and an idempotent one: the body is a JSON

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -260,6 +261,39 @@ func TestEachItemSearchesTheCollectionItNames(t *testing.T) {
 		if model := provider.recorded()[index].body["model"]; model != "embed-"+tenant {
 			t.Errorf("item %d was embedded by %v", index, model)
 		}
+	}
+}
+
+// On staging, each of them is looked up like one that is written out.
+func TestOnStagingEachItemSearchesTheStandInOfItsCollection(t *testing.T) {
+	t.Parallel()
+	provider := newEmbeddingsServer(t, openAIShapedAnswer)
+	search := func(tenants ...string) (agentRun, []string) {
+		items := make([]any, len(tenants))
+		for index, tenant := range tenants {
+			items[index] = map[string]any{"tenant": tenant}
+		}
+		store := &searchLog{}
+		graph := newAgentGraph(nodes.AgentNodeType, map[string]any{"prompt": "Go"}).items(items...).
+			model("model", "gpt-test", callsFirstTool(t)).attach(workflow.Node{
+			ID: "store", Name: "Documents", Type: nodes.VectorStoreNodeType, Parameters: map[string]any{
+				"mode": "retrieve-as-tool", "toolName": "documents", "toolDescription": "The documents",
+				"collection": asExpression("docs-{{ $json.tenant }}"), "topK": 1,
+			},
+		}, workflow.ConnectionTool, "tool", "tools").embeddings("store", provider.server.URL)
+		graph.options = []nodes.ExecutorOption{nodes.WithVectorStore(store)}
+		graph.staging = &workflow.StagingScope{
+			Credentials: map[string]string{"cred_openai": "cred_openai"},
+			Collections: map[string]string{"docs-acme": "test-acme", "docs-globex": "test-globex"},
+		}
+		return graph.run(t), store.asked
+	}
+	if run, asked := search("acme", "globex"); run.err != nil || len(asked) != 2 ||
+		!strings.HasPrefix(asked[0], "tenant-a/test-acme ") || !strings.HasPrefix(asked[1], "tenant-a/test-globex ") {
+		t.Errorf("searched %q, %v", asked, run.err)
+	}
+	if run, asked := search("initech"); !errors.Is(run.err, workflow.ErrStagingRefused) || len(asked) != 0 {
+		t.Errorf("a collection nobody chose for: searched %q, %v", asked, run.err)
 	}
 }
 

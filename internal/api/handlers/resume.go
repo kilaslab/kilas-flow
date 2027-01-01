@@ -163,8 +163,9 @@ func (handler *Resume) info(writer http.ResponseWriter, request *http.Request, w
 		writeResumeProblem(writer, request, http.StatusGone, "wait.expired", engine.ErrWaitExpired.Error())
 		return
 	}
+	workflowID, _ := sideOf(wait.WorkflowID)
 	writeResumeJSON(writer, http.StatusOK, resumeInfoResource{
-		ExecutionID: wait.ExecutionID, WorkflowID: wait.WorkflowID,
+		ExecutionID: wait.ExecutionID, WorkflowID: workflowID,
 		NodeID: wait.NodeID, Mode: wait.Mode, ResumeMethod: asked, ExpiresAt: wait.ExpiresAt,
 	})
 }

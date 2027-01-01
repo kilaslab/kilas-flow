@@ -12,7 +12,7 @@ export interface EndpointHostBody {
   /**
      * A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.
      * @minLength 1
-     * @maxLength 253
+     * @maxLength 242
      */
   host: string;
 }

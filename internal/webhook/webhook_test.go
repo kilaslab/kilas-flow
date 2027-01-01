@@ -365,6 +365,31 @@ func TestWebhookAnswersImmediatelyAndQueuesANormalExecution(t *testing.T) {
 	}
 }
 
+// With a disk that has no room a delivery is turned away before anything is stored, and
+// whoever sends it is told when to come back. One without the right to call learns
+// nothing of it.
+func TestAWebhookIsTurnedAwayWhileTheDiskIsFull(t *testing.T) {
+	h := newHarness(t)
+	full := true
+	h.handler.(*webhook.Handler).WithRoom(func() bool { return full })
+	active := h.activate(t, webhookDocument("Full", map[string]any{"path": "orders", "httpMethod": http.MethodPost}))
+	call := func() *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		h.handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, h.url(t, active), strings.NewReader(`{}`)))
+		return recorder
+	}
+	if got := call(); got.Code != http.StatusServiceUnavailable || got.Header().Get("Retry-After") == "" || !strings.Contains(got.Body.String(), "almost full") {
+		t.Errorf("with a full disk = %d %s", got.Code, got.Body)
+	}
+	if len(h.runner.queued) != 0 {
+		t.Error("the refused delivery was queued")
+	}
+	full = false
+	if got := call(); got.Code != http.StatusOK {
+		t.Errorf("with room again = %d %s", got.Code, got.Body)
+	}
+}
+
 func TestWebhookRespondsFromARespondToWebhookNode(t *testing.T) {
 	h := newHarness(t)
 	active := h.activate(t, webhookDocument("Responder", map[string]any{

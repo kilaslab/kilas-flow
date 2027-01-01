@@ -488,6 +488,8 @@ refused when you activate the workflow.
 - **A Gmail Trigger** starts for mail that arrives, and for mail you send to yourself.
   Drafts and other sent mail do not start it. To include them, put `in:sent`,
   `from:me` or `in:drafts` in Search. A workflow that sends mail can then start itself.
+- **A Google Sheets Trigger** takes the rows below the last one it knew as new. When one row is
+  deleted and another added between two looks, the new one is missed.
 
 A run by hand does not look. It starts with the input you give it.
 

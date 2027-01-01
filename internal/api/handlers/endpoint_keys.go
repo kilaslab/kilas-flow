@@ -20,6 +20,7 @@ type EndpointKeyResource struct {
 	Prefix             string    `json:"prefix" doc:"The public part of the key, shown so two keys can be told apart. Not a secret."`
 	Endpoints          []string  `json:"endpoints" doc:"Endpoints the key may call, as METHOD /v1/path. Empty means every endpoint that uses API key authentication."`
 	RateLimitPerMinute int       `json:"rateLimitPerMinute" doc:"Requests a minute this key may make across every endpoint it calls; 0 is no limit of its own."`
+	Environment        string    `json:"environment" enum:"production,staging" doc:"The side of the API the key opens. No key opens both."`
 	CreatedAt          time.Time `json:"createdAt"`
 }
 
@@ -47,6 +48,7 @@ type endpointKeyBody struct {
 	Name               string   `json:"name" minLength:"1" maxLength:"64" doc:"A label telling keys apart, at most 64 characters."`
 	Endpoints          []string `json:"endpoints,omitempty" maxItems:"100" doc:"Endpoints the key may call, as METHOD /v1/path (parameter names do not matter). Omit for every endpoint."`
 	RateLimitPerMinute int      `json:"rateLimitPerMinute,omitempty" minimum:"0" maximum:"100000" doc:"Requests a minute across every endpoint the key calls; 0 or omitted is no limit of its own."`
+	Environment        string   `json:"environment,omitempty" enum:"production,staging" doc:"The side of the API the key opens, production when omitted. A staging key is refused by production endpoints, and the other way round."`
 }
 
 type createEndpointKeyInput struct{ Body endpointKeyBody }
@@ -112,6 +114,7 @@ func (handler *EndpointKeys) Create(ctx context.Context, input *createEndpointKe
 	}
 	key, token, err := handler.store.CreateEndpointKey(ctx, handler.tenants.Resolve(ctx), repository.EndpointKeySpec{
 		Name: input.Body.Name, Endpoints: input.Body.Endpoints, RateLimitPerMinute: input.Body.RateLimitPerMinute,
+		Staging: input.Body.Environment == repository.EnvironmentStaging,
 	})
 	if err != nil {
 		return nil, handler.problem(ctx, err)
@@ -151,8 +154,12 @@ func endpointKeyResource(key repository.EndpointKey) EndpointKeyResource {
 	if endpoints == nil {
 		endpoints = []string{}
 	}
+	environment := repository.EnvironmentProduction
+	if key.Staging {
+		environment = repository.EnvironmentStaging
+	}
 	return EndpointKeyResource{
 		ID: key.ID, Name: key.Name, Prefix: key.Prefix, Endpoints: endpoints,
-		RateLimitPerMinute: key.RateLimitPerMinute, CreatedAt: key.CreatedAt,
+		RateLimitPerMinute: key.RateLimitPerMinute, Environment: environment, CreatedAt: key.CreatedAt,
 	}
 }

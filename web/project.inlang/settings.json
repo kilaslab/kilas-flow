@@ -21,6 +21,7 @@
 			"./messages/{locale}/canvas.json",
 			"./messages/{locale}/properties.json",
 			"./messages/{locale}/versions.json",
+			"./messages/{locale}/staging.json",
 			"./messages/{locale}/embed.json",
 			"./messages/{locale}/ndv.json"
 		]

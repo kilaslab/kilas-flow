@@ -2084,8 +2084,10 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		}
 		seenName[name] = true
 
+		// n8n keeps an id of any length. Here one that no node may have gives way
+		// like a missing one: nothing in an export refers to a node by its id.
 		id := strings.TrimSpace(node.ID)
-		if _, taken := sourceByID[id]; id == "" || taken {
+		if _, taken := sourceByID[id]; id == "" || taken || !workflow.StorableNodeID(id) {
 			// n8n connects nodes by name, so a file with two nodes of one ID, as
 			// scripts and models write them, runs there.
 			for id = fmt.Sprintf("n8n-%d", index+1); ; id += "-n8n" {

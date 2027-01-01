@@ -136,7 +136,7 @@ func (store *GORMExecutionStore) purgeAhead(ctx context.Context, tenant TenantSc
 	pace.rests = purgeRest
 	removed, err := store.sweepExecutions(ctx, pace, func(query *gorm.DB) *gorm.DB {
 		return query.Where("tenant_id = ? AND status IN ?", tenant.ID, finishedExecutionStatuses)
-	}, "started_at ASC, id ASC", nil)
+	}, "started_at ASC, id ASC", nil, nil)
 	if err != nil {
 		return removed, fmt.Errorf("purge tenant executions: %w", err)
 	}

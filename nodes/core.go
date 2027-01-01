@@ -604,6 +604,9 @@ func settingsSince020(before string) []node.PropertyDefinition {
 	return append(sharedSettings(), node.OldResults(before))
 }
 
+// looseDates is what the steps that run JavaScript did before.
+const looseDates = `Date reads a text that is no date, such as "0812-3456-7890", as some day.`
+
 // nothingFound is what a search puts out without a result: nothing, which ends
 // the branch, or an empty item on a node that keeps its old results.
 func nothingFound(ir workflow.IRNode, item workflow.Item) []workflow.Item {

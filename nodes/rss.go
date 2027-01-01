@@ -28,6 +28,7 @@ import (
 
 	"golang.org/x/net/html/charset"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -326,7 +327,7 @@ func fetchFeed(ctx context.Context, policy safehttp.Policy, client *http.Client,
 	// the same client here.
 	request.Header.Set("User-Agent", "rss-parser")
 	request.Header.Set("Accept", "application/rss+xml, application/rdf+xml;q=0.8, application/atom+xml;q=0.6, application/xml;q=0.4, text/xml;q=0.4")
-	response, err := client.Do(request)
+	response, err := awaiting.Do(client, request)
 	if err != nil {
 		return nil, safehttp.RedactError(err)
 	}

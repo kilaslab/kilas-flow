@@ -3349,9 +3349,9 @@ func TestEveryRefusedScriptRefusesInTheSameWords(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Code","type":"n8n-nodes-base.code","typeVersion":2,"position":[220,0],
-	     "parameters":{"jsCode":"return [{ json: { letter: /\\p{L}/u.test('é') } }];"}},
+	     "parameters":{"jsCode":"return [{ json: { letter: /[a]/v.test('é') } }];"}},
 	    {"id":"c","name":"Sort","type":"n8n-nodes-base.sort","typeVersion":1,"position":[440,0],
-	     "parameters":{"type":"code","code":"return /\\p{L}/u.test(a.json.s) ? -1 : 1;"}},
+	     "parameters":{"type":"code","code":"return /[a]/v.test(a.json.s) ? -1 : 1;"}},
 	    {"id":"d","name":"Python","type":"n8n-nodes-base.code","typeVersion":2,"position":[660,0],
 	     "parameters":{"language":"python","pythonCode":"return _input.all()"}},
 	    {"id":"e","name":"Runnable sort","type":"n8n-nodes-base.sort","typeVersion":1,"position":[880,0],

@@ -33,6 +33,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -938,7 +939,7 @@ func NewEmbeddingsExecutor(policy safehttp.Policy, store VectorAvailability) *Em
 	return &EmbeddingsExecutor{
 		client: safehttp.NewClient(modelPolicy), policy: policy, store: store,
 		googleTokens: credentials.NewServiceAccountTokens(safehttp.NewClient(policy), googleServiceAccountTokenURL),
-		now:          time.Now, sleep: sleepWithContext,
+		now:          time.Now, sleep: awaiting.Pause,
 	}
 }
 
@@ -1217,7 +1218,7 @@ func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL,
 	if apiKey != "" {
 		call.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	response, err := executor.client.Do(call)
+	response, err := awaiting.Do(executor.client, call)
 	if err != nil {
 		return nil, 0, safehttp.RedactError(err)
 	}
@@ -1423,6 +1424,11 @@ func (executor *VectorStoreExecutor) run(ctx context.Context, ir workflow.IRNode
 	collection := strings.TrimSpace(textValue(ir.Parameters["collection"], ""))
 	if collection == "" {
 		return nil, fmt.Errorf("node %q: collection is required", ir.Name)
+	}
+	// Here, before a descriptor carries the name to an agent.
+	collection, err := request.Execution.Staging.Collection(collection)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	switch vectorStoreModeOf(ir.Parameters) {
 	case VectorModeInsert:

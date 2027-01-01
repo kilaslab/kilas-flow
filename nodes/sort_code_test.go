@@ -125,7 +125,7 @@ func TestTheSortNodeValidatesItsComparator(t *testing.T) {
 	if err := validate("return a.json.score - b.json.score;"); err != nil {
 		t.Fatalf("Validate() = %v, want a comparator accepted", err)
 	}
-	const refused = "return /\\p{L}/u.test(a.json.name) ? -1 : 1;"
+	const refused = "return /a/v.test(a.json.name) ? -1 : 1;"
 	_, analysed := jsrun.Analyze(refused, jsrun.ModeComparator)
 	if err := validate(refused); err == nil || analysed == nil || err.Error() != analysed.Error() || !strings.Contains(err.Error(), "which this server does not run") {
 		t.Fatalf("Validate() = %v, want the refusal sentence %v", err, analysed)

@@ -106,6 +106,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -146,6 +157,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -799,6 +821,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -839,6 +872,17 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
       "pinData": {},
       "schemaVersion": 0,
       "settings": {},
+      "staging": {
+        "allow": [
+          "string"
+        ],
+        "collections": {},
+        "credentials": {},
+        "dataTables": {},
+        "revision": 0,
+        "versionId": "string",
+        "workflows": {}
+      },
       "tags": [
         "string"
       ]
@@ -999,6 +1043,17 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}" \
     "pinData": {},
     "schemaVersion": 0,
     "settings": {},
+    "staging": {
+      "allow": [
+        "string"
+      ],
+      "collections": {},
+      "credentials": {},
+      "dataTables": {},
+      "revision": 0,
+      "versionId": "string",
+      "workflows": {}
+    },
     "tags": [
       "string"
     ]
@@ -1105,7 +1160,7 @@ Can be missing: `actor`, `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `ac
 
 | Field | Description |
 | --- | --- |
-| `action` | One of `published`, `unpublished` or `restored`. |
+| `action` | staged and unstaged are changes to the workflow's staging side, which leave production as it is. One of `published`, `unpublished`, `restored`, `staged` or `unstaged`. |
 | `actor` | Who acted, where the actor is known. |
 | `actorId` | The host's identifier for the user an embed session acted for, as the host asserted it when minting the session. Not verified by KilasFlow. Absent for every other kind. |
 | `actorKeyId` | Identifier of the API key that acted. Absent for a session. |
@@ -1163,3 +1218,197 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/diagnostics" \
 Can be missing: `importedAt`, `source`.
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
+
+## Get a workflow's staging side
+
+`GET /api/v1/workflows/{id}/staging` (`get-workflow-staging`)
+
+Returns what is on staging and where it answers, the revision in production, the one a rollback goes back to, and what staging needs a counterpart for before the latest revision can go on it.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/workflows/{id}/staging" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+
+**Answers** `200`:
+
+```json
+{
+  "active": false,
+  "baseUrl": "https://flows.example",
+  "endpoints": [
+    {
+      "authentication": "string",
+      "method": "string",
+      "nodeId": "string",
+      "parameters": [
+        "string"
+      ],
+      "pattern": "string",
+      "summary": "string",
+      "url": "https://flows.example",
+      "version": "string",
+      "workflowId": "string"
+    }
+  ],
+  "latest": {
+    "id": "string",
+    "revision": 0
+  },
+  "needs": [
+    {
+      "credentialType": "string",
+      "id": "string",
+      "kind": "credential",
+      "name": "string",
+      "nodes": [
+        {
+          "id": "string",
+          "name": "string"
+        }
+      ],
+      "using": "string",
+      "usingName": "string"
+    }
+  ],
+  "notices": [
+    {
+      "message": "string",
+      "nodeId": "string",
+      "nodeType": "string"
+    }
+  ],
+  "previous": {
+    "id": "string",
+    "revision": 0
+  },
+  "production": {
+    "id": "string",
+    "revision": 0
+  },
+  "stageable": false,
+  "staged": {
+    "id": "string",
+    "revision": 0
+  },
+  "stagedAt": "2026-01-02T15:04:05Z",
+  "workflowId": "string"
+}
+```
+
+Can be missing: `baseUrl`, `previous`, `production`, `staged`, `stagedAt`.
+
+| Field | Description |
+| --- | --- |
+| `active` | Whether staging answers requests. |
+| `baseUrl` | Where staging answers. It is the workspace's own, unlike production's and hard to guess. |
+| `endpoints` | The endpoints that answer on staging. |
+| `latest` | The newest saved revision. |
+| `needs` | What the latest revision uses and staging needs a counterpart for. Only what its API endpoints lead to counts: other triggers never run on staging. |
+| `notices` | What to look at after staging a revision. Empty otherwise. |
+| `previous` | The revision a rollback goes back to. Absent when there is none. |
+| `production` | The revision production runs. Absent when the workflow is not active. |
+| `stageable` | Whether the latest revision can go on staging: it needs an API Endpoint node that is switched on. |
+| `staged` | The revision on staging, or the last one that was. Promoting publishes this one. |
+
+## Put a revision on staging
+
+`PUT /api/v1/workflows/{id}/staging` (`stage-workflow`)
+
+Serves one revision of the workflow's API endpoints at the staging address, beside the published one.
+
+Staging has its own history of runs, static data and idempotency records, and reaches a credential, data table, workflow or vector collection only through the counterpart chosen for it: 422 names each that has none. Saving the workflow does not change staging; call this again to update it. Production is not touched, and no other trigger runs on staging.
+
+```sh
+curl -X PUT "$KILASFLOW_HOST/api/v1/workflows/{id}/staging" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{}'
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded in the publish history. |
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `allow` | array of string | What staging may use although there is only one, shared with production: workspace (the KilasFlow node), files (Read/Write Files), commands (Execute Command and the coding agent). It replaces the list chosen last. One of `workspace`, `files` or `commands`. |
+| `collections` | object | The same for the collections of the built-in vector store, by name. |
+| `credentials` | object | What staging uses for each credential: the id the workflow names, and the id of the credential to use in its place. The same id twice shares production's. What is left out stays as it was chosen last; an empty value takes the choice away. |
+| `dataTables` | object | The same for data tables, by id. |
+| `reason` | string | Why, recorded in the publish history. |
+| `versionId` | string | The revision to put on staging. The latest one when omitted. |
+| `workflows` | object | The same for the workflows it calls. The one that is called runs its published revision with its own credentials and data. |
+
+**Answers** `200` with the same body as [Get a workflow's staging side](#get-a-workflows-staging-side).
+
+## Take a workflow off staging
+
+`DELETE /api/v1/workflows/{id}/staging` (`unstage-workflow`)
+
+Its staging address answers 404 from the next request on. The choices are kept for the next time, and production is not touched.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/workflows/{id}/staging" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends. |
+
+**Answers** `200` with the same body as [Get a workflow's staging side](#get-a-workflows-staging-side).
+
+## Publish the revision on staging
+
+`POST /api/v1/workflows/{id}/staging/promote` (`promote-workflow-staging`)
+
+Publishes exactly the revision that is on staging, which runs in production with the credentials and data the workflow names.
+
+A workflow that is not active is switched on by it, other triggers included. 409 when nothing is on staging, or when versionId is no longer the one there. Staging goes on as it is. Otherwise it is a publish like any other. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/staging/promote" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded in the publish history. |
+
+| Body field (the body is optional) | Type | Description |
+| --- | --- | --- |
+| `reason` | string | Why, recorded in the publish history. |
+| `versionId` | string | The revision you expect to publish, as staged.id or previous.id gave it. When it is another one by now the call is refused with 409 and nothing changes. |
+
+**Answers** `200` with the same body as [Activate latest workflow revision](#activate-latest-workflow-revision).
+
+## Go back to the revision published before
+
+`POST /api/v1/workflows/{id}/rollback` (`rollback-workflow`)
+
+Publishes the revision production ran before the one it runs now. Going back again goes back one further. 409 when there is none, or when versionId is not it. The draft and staging are not touched.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/rollback" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded in the publish history. |
+
+| Body field (the body is optional) | Type | Description |
+| --- | --- | --- |
+| `reason` | string | Why, recorded in the publish history. |
+| `versionId` | string | The revision you expect to publish, as staged.id or previous.id gave it. When it is another one by now the call is refused with 409 and nothing changes. |
+
+**Answers** `200` with the same body as [Activate latest workflow revision](#activate-latest-workflow-revision).

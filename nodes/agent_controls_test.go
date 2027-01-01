@@ -36,6 +36,7 @@ type agentGraph struct {
 	options     []nodes.ExecutorOption
 	policy      *safehttp.Policy
 	credentials engine.CredentialResolver
+	staging     *workflow.StagingScope
 }
 
 func newAgentGraph(rootType string, parameters map[string]any) *agentGraph {
@@ -116,7 +117,7 @@ func (graph *agentGraph) run(t *testing.T) agentRun {
 	var run agentRun
 	run.result, run.err = engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
 		Input: workflow.Item{JSON: map[string]any{"chatInput": "Do it"}}, Credentials: resolver, Workflows: graph.workflows,
-		Execution: engine.ExecutionContext{ID: "exec_1", TenantID: "tenant-a", WorkflowID: graph.document.ID},
+		Execution: engine.ExecutionContext{ID: "exec_1", TenantID: "tenant-a", WorkflowID: graph.document.ID, Staging: graph.staging},
 		Events:    func(event engine.NodeEvent) { run.events = append(run.events, event) },
 	})
 	return run

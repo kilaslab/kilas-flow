@@ -84,6 +84,9 @@ type AuthOptions struct {
 	SessionRevalidationTTL time.Duration
 	// Cookies says which session cookies a request may present.
 	Cookies auth.SessionCookies
+	// Names are what a server without a sign-in may be called by a browser. Nil
+	// lets every name through.
+	Names *Names
 	// APIPrefix is the only prefix this gate covers.
 	APIPrefix string
 }
@@ -165,6 +168,11 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 
 			required, err := opts.signInRequired(r.Context())
 			if err == nil && !required {
+				if opts.Names.refuse(r) {
+					deny(w, http.StatusForbidden, "This server asks nobody to sign in, and it does not know itself by the name "+
+						strconv.Quote(hostName(r.Host))+". Set server.public_url to the address you open it at, or open it by its IP address.")
+					return
+				}
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -209,8 +217,8 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 //
 // A key in the Authorization header is the sender's own, so it is no such
 // request. Nor is one without a cookie from an origin that CORS lets through.
-// A browser names the site only to HTTPS and localhost. Elsewhere the missing
-// Content-Type gives the request away, which the dashboard always sends.
+// A browser names the site only to HTTPS and localhost. Elsewhere the request
+// itself gives it away; see plainFromAnotherSite.
 func sentByAnotherSite(w http.ResponseWriter, r *http.Request) bool {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -223,9 +231,41 @@ func sentByAnotherSite(w http.ResponseWriter, r *http.Request) bool {
 	case "same-origin", "none":
 		return false
 	case "":
-		return r.Header.Get("Origin") != "" && r.ContentLength != 0 && r.Header.Get("Content-Type") == ""
+		if !plainFromAnotherSite(r) {
+			return false
+		}
 	}
 	return r.Header.Get("Cookie") != "" || w.Header().Get("Access-Control-Allow-Origin") == ""
+}
+
+// DashboardHeader comes with every change the dashboard asks for. Another
+// site's page cannot add it without a preflight, which this server refuses it.
+const DashboardHeader = "X-KilasFlow-Dashboard"
+
+// plainFromAnotherSite is sentByAnotherSite where the browser does not name the
+// site: over plain HTTP, except on localhost.
+//
+// Only what a page may send elsewhere without asking first is suspect: a body of
+// a form's types, one without a type, or none at all. A page of this server has
+// this server's own name as its origin. Behind a proxy that puts another name in
+// Host it does not look that way, and there the dashboard's header speaks for it.
+func plainFromAnotherSite(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" || r.Header.Get(DashboardHeader) != "" {
+		return false
+	}
+	contentType := r.Header.Get("Content-Type")
+	if contentType == "" && r.ContentLength != 0 {
+		return true
+	}
+	kind, _, _ := strings.Cut(contentType, ";")
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "", "text/plain", "multipart/form-data", "application/x-www-form-urlencoded":
+	default:
+		return false
+	}
+	_, host, found := strings.Cut(origin, "://")
+	return !found || !strings.EqualFold(host, r.Host)
 }
 
 func (opts AuthOptions) signInRequired(ctx context.Context) (bool, error) {
