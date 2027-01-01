@@ -73,6 +73,9 @@ func (output *outputSize) add(value any, depth int, asJSON bool) error {
 				return err
 			}
 		}
+	case *duration, *interval:
+		output.special = true
+		own += 4 * numberOutput
 	case *pattern:
 		output.special = true
 		own += 2 * len(typed.source)
@@ -263,7 +266,12 @@ func (e *evaluator) text(value any) (string, error) {
 	switch typed := value.(type) {
 	case string:
 		return typed, nil
-	case float64, nil, undefinedValue, bool, int, int64, dateValue, time.Time, namespaceValue, closure:
+	case dateValue:
+		if typed.invalid != nil {
+			return "", typed.invalid
+		}
+		return typed.String(), nil
+	case float64, nil, undefinedValue, bool, int, int64, time.Time, namespaceValue, closure:
 		return jsString(value), nil
 	case *jsDate:
 		if err := typed.writable(); err != nil {

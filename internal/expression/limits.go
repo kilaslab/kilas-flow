@@ -216,7 +216,7 @@ func (walk *heldWalk) add(value any, depth int) {
 	case string:
 		walk.size += textHeader + len(typed)
 		return
-	case dateValue, inputSource, envSource, *jsDate:
+	case dateValue, inputSource, envSource, *jsDate, *duration, *interval:
 		walk.size += collectionSize
 		return
 	case *pattern:

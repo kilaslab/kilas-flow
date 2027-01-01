@@ -516,7 +516,7 @@ type lineageError struct{ reason string }
 func Roots() []string {
 	roots := []string{
 		"$json", "$input", "$binary", "$node", "$env", "$execution", "$workflow",
-		"$itemIndex", "$runIndex", "$vars", "$now", "$today",
+		"$itemIndex", "$runIndex", "$vars", "$now", "$today", "$prevNode",
 	}
 	roots = append(roots, fromAISpellings...)
 	return append(roots, "$tool", "$items", "$(")
@@ -568,6 +568,14 @@ func resolveRoot(name string, ctx *Context) (any, error) {
 		return float64(ctx.ItemIndex), nil
 	case "$runIndex":
 		return float64(ctx.RunIndex), nil
+	case "$prevNode":
+		if ctx.Previous == nil {
+			// The names are there, and read as nothing, as in n8n.
+			return map[string]any{}, nil
+		}
+		return map[string]any{
+			"name": ctx.Previous.Name, "outputIndex": float64(ctx.Previous.OutputIndex), "runIndex": float64(ctx.Previous.RunIndex),
+		}, nil
 	case "$vars":
 		vars := make(map[string]any, len(ctx.Vars))
 		for key, value := range ctx.Vars {
@@ -704,6 +712,45 @@ func legacyItems(ctx *Context, args []any) (any, error) {
 		return nil, fmt.Errorf("$items() %s", noOutputMessage(name, strconv.Itoa(output)))
 	}
 	return ctx.lister().of(item.list().slice(start, count)), nil
+}
+
+// itemAt is `$item(index)`: what some of the roots read for another item of this
+// node. Asked for a node there, it is the item that the other one came from.
+func (e *evaluator) itemAt(index int) (any, error) {
+	input := e.ctx.input()
+	items := input.items()
+	if index < 0 || index >= len(items.data) {
+		return nil, fmt.Errorf("$item(%d): this node has %d items, counted from 0", index, len(items.data))
+	}
+	other := *e.ctx
+	if index != e.ctx.ItemIndex {
+		if e.ctx.At != nil {
+			other = e.ctx.At(index)
+		} else {
+			other.ItemIndex, other.JSON, other.Binary = index, items.data[index], nil
+			if items.files != nil {
+				other.Binary = items.files[index]
+			}
+			// What the current item descends from says nothing of another one.
+			other.NodeItems = make(map[string]NodeItem, len(e.ctx.NodeItems))
+			for name, item := range e.ctx.NodeItems {
+				item.Paired, item.PairedFiles, item.LineageReason = nil, nil, "$item() knows it by its position alone"
+				other.NodeItems[name] = item
+			}
+		}
+		other.Lists, other.all = e.ctx.Lists, e.ctx.all
+	}
+	nodes := nodeRootMap(&other)
+	if err := e.charge(len(other.NodeItems)); err != nil {
+		return nil, err
+	}
+	for _, node := range nodes {
+		if err := e.holdView(node); err != nil {
+			return nil, err
+		}
+	}
+	view := map[string]any{"$json": anyMap(other.JSON), "$binary": anyMap(other.Binary), "$node": nodes, "$itemIndex": float64(index)}
+	return view, e.holdFields(len(nodes) + len(view))
 }
 
 // wrapItems is items as the grammar sees them, each with its `json` wrapper.

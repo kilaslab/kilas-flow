@@ -191,8 +191,8 @@ func TestADateIsJavaScriptsOwn(t *testing.T) {
 		"new Date('x' - 1).toISOString()":        "invalid date",
 		"new Date().plus({ days: 1 })":           "needs a date such as $now",
 		"$now.getTime()":                         "needs a Date",
-		"new Date().toLocaleDateString('de-DE')": "'en-US' only",
-		"(12).toLocaleString('id-ID')":           "'en-US' only",
+		"new Date().toLocaleDateString('de_DE')": "in the language \"de_DE\"",
+		"(12).toLocaleString('tlh')":             "in the language \"tlh\"",
 		"Date()":                                 "not an allowed function",
 	})
 }
@@ -321,11 +321,11 @@ func TestTheFunctionsN8nAdds(t *testing.T) {
 	})
 	refuses(t, ctx, map[string]string{
 		"$max('a')":                  "needs numbers",
-		"$jmespath($json, 'a')":      "$jmespath is not available",
+		"$evaluateExpression('1')":   "$evaluateExpression is not available",
 		"'{a'.parseJson()":           "could not read the text",
 		"'a'.hash('sha3')":           "hash() knows",
 		"'%'.base64Decode()":         "no text in Base64",
-		"[{ a: '' }].compact()":      "use filter()",
+		"[{ a: 'nil' }].compact()":   "use filter()",
 		"$json.missing.isNotEmpty()": "cannot read isNotEmpty() of undefined",
 		"'a'.keys()":                 "keys() needs an object",
 	})

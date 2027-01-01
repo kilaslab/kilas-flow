@@ -31,6 +31,14 @@ type ExecutionContext struct {
 	ResumeFormURL string
 }
 
+// PreviousNode is the `$prevNode` root: which output of which run of which node
+// handed the item over.
+type PreviousNode struct {
+	Name        string
+	OutputIndex int
+	RunIndex    int
+}
+
 // Memory is how a run counts what its expressions make. Either may be nil.
 type Memory struct {
 	// Keep is told of each result Resolve puts into the parameters, and may
@@ -84,6 +92,12 @@ type Context struct {
 	// `.last()` read that output, as n8n's do; a node missing from it is read
 	// at its first output.
 	NodeBranches map[string]int
+	// Previous is the node the current item came from, `$prevNode`. Nil for a node
+	// that nothing leads to.
+	Previous *PreviousNode
+	// At is the context of another item of this node, which `$item(index)` reads.
+	// Nil leaves the index in Input to answer, with other nodes read by position.
+	At func(index int) Context
 	// Workflow is the `$workflow` root, including the timezone the clock reads.
 	Workflow WorkflowContext
 	// ItemIndex is the current item's position, `$itemIndex`.
@@ -371,6 +385,9 @@ func (all *evaluation) whole(segments []segment) (any, error) {
 			// marshalled it to "{}" and the DateTime and IF nodes refused it.
 			// time.Time is what those nodes already accept, and it marshals as
 			// an ISO timestamp with an offset.
+			if typed.invalid != nil {
+				return nil, typed.invalid
+			}
 			return typed.at, nil
 		case *jsDate:
 			return typed.json(), nil
@@ -469,7 +486,14 @@ func (copying *copying) plainValue(value any) (any, error) {
 		return typed.json(), nil
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
-	case dateValue, time.Time, FromAIRequest:
+	case *duration, *interval:
+		return jsString(typed), nil
+	case dateValue:
+		if typed.invalid != nil {
+			return nil, nil
+		}
+		return value, nil
+	case time.Time, FromAIRequest:
 		// A date keeps its own type inside a container because it knows how to
 		// marshal as an ISO timestamp, and the agent's marker is a plain struct.
 		return value, nil
