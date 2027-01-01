@@ -111,7 +111,7 @@ and a filter can answer before any of them.
 | A [trigger filter](#trigger-filters) that refuses the request | `200 {"filtered": true, "reason": "…"}`, and no run |
 
 **Immediately** suits work that takes longer than the sender will wait. Under
-*Options*, *Response code* sets the status (100 to 599). *Response data* sends your own text as `text/html`, and *No response body*
+*Options*, *Response code* sets the status (200 to 599). *Response data* sends your own text as `text/html`, and *No response body*
 sends only the status.
 
 The other two run the workflow at once. If it only computes or reads, its run is [saved just after the
@@ -123,6 +123,11 @@ after the trigger put out an item, the first choice answers
 `500 {"message":"No item to return was found"}`. A field with a name such as `token`
 or `password` arrives as `[redacted]`, so hand out a token with a Respond to Webhook
 node.
+
+The trigger's own settings are read before a run exists, so none of them can be an
+expression. To work out a status or a header from the request, use a Respond to Webhook
+node. If its *Status code* is an expression that finds nothing, the node fails, and the caller
+gets a `500`.
 
 **Using a Respond to Webhook node** sends that node's status, headers and body as
 written. The rest of the workflow goes on after it, which suits Slack and WhatsApp:

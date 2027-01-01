@@ -349,6 +349,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A trigger refuses access settings it cannot read.** *Authentication*, *IP allow-list* or
   *Allowed origins* as an expression used to count as not set. Such a workflow cannot be activated
   now, and one that is active answers `500`. Choose a fixed value.
+- [ ] **A Respond to Webhook node fails when its *Status code* or *Redirect to* is an expression that
+  finds nothing.** It answered `200`, or sent the caller nowhere. The caller gets a `500` now.
 - [ ] **Some headers of a workflow's answer are left out**, such as `Strict-Transport-Security`. [Which
   ones](/concepts/webhooks/#one-header-several-times). Set them on your proxy.
 - [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
