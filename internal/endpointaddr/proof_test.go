@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,4 +79,47 @@ func TestOnlyAProvenHostIsServed(t *testing.T) {
 	store.err = errors.New("the database is away")
 	time.Sleep(2100 * time.Millisecond)
 	check("with the database away")
+}
+
+// silentHosts answers once, and then not until the caller gives up.
+type silentHosts struct {
+	held  []repository.EndpointHost
+	asked atomic.Int32
+}
+
+func (store *silentHosts) EndpointHosts(ctx context.Context) ([]repository.EndpointHost, error) {
+	if store.asked.Add(1) == 1 && store.held != nil {
+		return store.held, nil
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A database that takes the question and never answers holds up neither a probe,
+// which asks by an address, nor for long a name that was known before.
+func TestASilentDatabaseHoldsUpNoProbe(t *testing.T) {
+	now := time.Now()
+	ask := func(address endpointaddr.Address, host string, within time.Duration) string {
+		t.Helper()
+		request := httptest.NewRequest("GET", "/api/v1/health", nil)
+		request.Host = host
+		began := time.Now()
+		tenant, _, err := address.Tenant(request)
+		if took := time.Since(began); err != nil || took > within {
+			t.Errorf("%s took %v (%v), want less than %v", host, took, err, within)
+		}
+		return tenant
+	}
+	never := endpointaddr.New("", "home").WithHosts(endpointaddr.NewHosts(&silentHosts{}, "home", nil), "")
+	for _, host := range []string{"10.0.0.7:8080", "[fd00::7]:8080", "[fd00::7]", "localhost:8080", "kilasflow"} {
+		ask(never, host, 100*time.Millisecond)
+	}
+	once := endpointaddr.New("", "home").WithHosts(endpointaddr.NewHosts(&silentHosts{
+		held: []repository.EndpointHost{{Host: "proven.test", TenantID: "acme", ProvenAt: &now}},
+	}, "home", nil), "")
+	ask(once, "proven.test", 100*time.Millisecond)
+	time.Sleep(2100 * time.Millisecond)
+	if got := ask(once, "proven.test", 2*time.Second); got != "acme" {
+		t.Errorf("proven.test is served for %q while the database is silent, want acme", got)
+	}
 }

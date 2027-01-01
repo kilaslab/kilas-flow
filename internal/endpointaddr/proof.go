@@ -19,16 +19,20 @@ type Proof struct {
 	Value string
 }
 
+// proofLabel begins the name of every record.
+const proofLabel = "_kilasflow."
+
 // ProofOf is the record for a workspace, which its handle names.
 func ProofOf(host, handle string) Proof {
-	return Proof{Name: "_kilasflow." + host, Value: "kilasflow=" + strings.ToLower(handle)}
+	return Proof{Name: proofLabel + host, Value: "kilasflow=" + strings.ToLower(handle)}
 }
 
-// NeedsProof reports whether a workspace has to prove a host. The server's own
-// does not, because it is the operator's, and neither does a name under
-// .localhost, which reaches nobody's machine but the caller's.
-func NeedsProof(host, tenantID, home string) bool {
-	return tenantID != home && !strings.HasSuffix(host, ".localhost")
+// NeedsProof reports whether a workspace has to prove a host. exempt is the
+// workspace that does not: the server's own where that is the operator's alone to
+// speak for, or empty. Nor does a name under .localhost, which reaches nobody's
+// machine but the caller's.
+func NeedsProof(host, tenantID, exempt string) bool {
+	return tenantID != exempt && !strings.HasSuffix(host, ".localhost")
 }
 
 // Resolver looks up TXT records. net.Resolver is one.

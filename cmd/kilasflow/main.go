@@ -922,7 +922,7 @@ func run(args []string) error {
 	// is seen by its next request.
 	var workspaceHosts *endpointaddr.Hosts
 	if cfg.Endpoints.WorkspaceHosts {
-		workspaceHosts = endpointaddr.NewHosts(workflows, homeTenant(cfg.Auth), &configurationChanges)
+		workspaceHosts = endpointaddr.NewHosts(workflows, hostExempt(cfg), &configurationChanges)
 	}
 	endpointAddress := endpointaddr.New(cfg.Endpoints.PublicURL, homeTenant(cfg.Auth)).WithHosts(workspaceHosts, cfg.Server.PublicURL)
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
@@ -1388,6 +1388,7 @@ func run(args []string) error {
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}).WithAddress(endpointAddress),
 		EndpointAddress: endpointAddress,
 		HomeTenant:      homeTenant(cfg.Auth),
+		HostExempt:      hostExempt(cfg),
 		Credentials:     credentialsRepo,
 		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {

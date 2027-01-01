@@ -64,15 +64,22 @@ func TestTheAPIHostReachesOnlyTheEndpoints(t *testing.T) {
 	if response.Code != http.StatusServiceUnavailable {
 		t.Errorf("unreadable hosts = %d, want 503", response.Code)
 	}
-	// A probe asks by a pod's address, and a database that is away is no
-	// reason to restart one.
-	for _, target := range []string{"/api/v1/health", "/api/v1/ready"} {
-		request = httptest.NewRequest(http.MethodGet, target, nil)
-		request.Host = "10.0.0.7:8080"
-		response = httptest.NewRecorder()
-		apiHost(failing, endpoints)(instance).ServeHTTP(response, request)
-		if response.Code != http.StatusOK {
-			t.Errorf("%s with unreadable hosts = %d, want the instance's own answer", target, response.Code)
+	// A probe asks by a pod's address or by a name, and a database that is
+	// away is no reason to restart a server.
+	probe := func(address endpointaddr.Address, host, target string, want int) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, target, nil)
+		request.Host = host
+		response := httptest.NewRecorder()
+		apiHost(address, endpoints)(instance).ServeHTTP(response, request)
+		if response.Code != want {
+			t.Errorf("%s%s = %d, want %d", host, target, response.Code, want)
 		}
+	}
+	for _, target := range []string{"/api/v1/health", "/api/v1/ready"} {
+		probe(failing, "10.0.0.7:8080", target, http.StatusOK)
+		probe(failing, "flows.example.test", target, http.StatusOK)
+		// A workspace's own host still answers its API only.
+		probe(endpointaddr.New("http://api.localhost:8080", "default").WithHosts(hosts, ""), "api.acme.localhost:8080", target, http.StatusTeapot)
 	}
 }

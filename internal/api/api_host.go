@@ -13,17 +13,17 @@ import (
 // workspace named for itself — to the endpoint router, whatever its path, and
 // lets every other request through. A request whose host cannot be looked up
 // is answered 503 rather than let through: on a workspace's host that would
-// reach the dashboard and /api. Health and readiness go through: who asks is a
-// probe, by the address of a pod, and a database that is away is no reason to
-// restart one.
+// reach the dashboard and /api. Health and readiness do not wait for that:
+// who asks is a probe, and a database that is away or silent is no reason to
+// restart a server.
 func apiHost(address endpointaddr.Address, endpoints http.Handler) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, onHost, err := address.Tenant(r)
-			if err != nil && (r.URL.Path == APIPrefix+"/health" || r.URL.Path == APIPrefix+"/ready") {
+			if (r.URL.Path == APIPrefix+"/health" || r.URL.Path == APIPrefix+"/ready") && !address.Known(r) {
 				next.ServeHTTP(w, r)
 				return
 			}
+			_, onHost, err := address.Tenant(r)
 			if err != nil {
 				w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
 				http.Error(w, "The request could not be routed. Try again.", http.StatusServiceUnavailable)

@@ -56,8 +56,9 @@ type Endpoints struct {
 type HostPolicy struct {
 	// Off is the operator's endpoints.workspace_hosts: false.
 	Off bool
-	// Home is the server's own workspace, which proves nothing.
-	Home string
+	// Home is the server's own workspace. Exempt is the one that needs no DNS
+	// record: Home, or empty when that has to prove a host too.
+	Home, Exempt string
 	// DNS looks the records up.
 	DNS endpointaddr.Resolver
 }

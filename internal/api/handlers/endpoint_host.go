@@ -17,7 +17,7 @@ import (
 type EndpointHostResource struct {
 	Host    string                     `json:"host" doc:"The workspace's own host, such as api.acme.com; empty when it has none"`
 	BaseURL string                     `json:"baseUrl" doc:"Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it"`
-	Proof   *EndpointHostProofResource `json:"proof,omitempty" doc:"The DNS record that proves the host is the workspace's own. Left out when it needs none: the server's own workspace, and a name under .localhost"`
+	Proof   *EndpointHostProofResource `json:"proof,omitempty" doc:"The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off"`
 }
 
 // EndpointHostProofResource is the DNS record a workspace proves a host with.
@@ -25,7 +25,7 @@ type EndpointHostProofResource struct {
 	Type  string `json:"type" doc:"The record's type: TXT"`
 	Name  string `json:"name" doc:"The record's full name, such as _kilasflow.api.acme.com"`
 	Value string `json:"value" doc:"The record's value"`
-	Found bool   `json:"found" doc:"Whether the DNS gives the record now. A new one can take some minutes to show"`
+	Found bool   `json:"found" doc:"Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer"`
 }
 
 // HeldEndpointHostResource is one workspace's host as the operator sees it.
@@ -37,7 +37,7 @@ type HeldEndpointHostResource struct {
 }
 
 type endpointHostBody struct {
-	Host string `json:"host" minLength:"1" maxLength:"253" doc:"A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it."`
+	Host string `json:"host" minLength:"1" maxLength:"242" doc:"A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it."`
 }
 
 type setEndpointHostInput struct {
@@ -53,7 +53,7 @@ func (input *setEndpointHostInput) Resolve(ctx huma.Context) []error {
 }
 
 type getEndpointHostInput struct {
-	Host string `query:"host" maxLength:"253" doc:"A host the workspace may set, to read its DNS record first. Left out, the one it has"`
+	Host string `query:"host" maxLength:"242" doc:"A host the workspace may set, to read its DNS record first. Left out, the one it has"`
 }
 
 type endpointHostOutput struct{ Body EndpointHostResource }
@@ -89,7 +89,7 @@ func (handler *Endpoints) registerHost(api huma.API) {
 			"/endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass " +
 			"the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.\n\n" +
 			"The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. " +
-			"Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none. " +
+			"Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. " +
 			"A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host " +
 			"this request was sent to. A host another workspace proved is 409 while that workspace's record is there. " +
 			"403 when the operator turned workspace hosts off. The change applies at once on the process " +
@@ -141,10 +141,13 @@ func (handler *Endpoints) checkedHost(raw, requestHost string) (string, error) {
 	return host, nil
 }
 
+// errNoDNS is a DNS that gives no answer about a record.
+var errNoDNS = errors.New("the DNS gave no answer")
+
 // proofOf is the record the workspace proves a host with, looked up now. Nil is
-// a host that needs none.
+// a host that needs none. The record comes with errNoDNS too, as not found.
 func (handler *Endpoints) proofOf(ctx context.Context, tenant repository.TenantScope, host string) (*EndpointHostProofResource, error) {
-	if !endpointaddr.NeedsProof(host, tenant.ID, handler.hostPolicy.Home) {
+	if !endpointaddr.NeedsProof(host, tenant.ID, handler.hostPolicy.Exempt) {
 		return nil, nil
 	}
 	handle, err := handler.store.EndpointHandle(ctx, tenant)
@@ -152,11 +155,11 @@ func (handler *Endpoints) proofOf(ctx context.Context, tenant repository.TenantS
 		return nil, serverProblem(ctx, "could not read the workspace's endpoint handle", err)
 	}
 	record := endpointaddr.ProofOf(host, handle)
-	found, err := record.Found(ctx, handler.hostPolicy.DNS)
-	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("the DNS gave no answer about " + record.Name + ": try again")
+	proof := &EndpointHostProofResource{Type: "TXT", Name: record.Name, Value: record.Value}
+	if proof.Found, err = record.Found(ctx, handler.hostPolicy.DNS); err != nil {
+		return proof, errNoDNS
 	}
-	return &EndpointHostProofResource{Type: "TXT", Name: record.Name, Value: record.Value, Found: found}, nil
+	return proof, nil
 }
 
 // GetHost answers get-endpoint-host.
@@ -184,7 +187,8 @@ func (handler *Endpoints) GetHost(ctx context.Context, input *getEndpointHostInp
 		}
 	}
 	if asked != "" {
-		if answer.Proof, err = handler.proofOf(ctx, tenant, asked); err != nil {
+		// What record to make is known whatever the DNS says.
+		if answer.Proof, err = handler.proofOf(ctx, tenant, asked); err != nil && !errors.Is(err, errNoDNS) {
 			return nil, err
 		}
 	}
@@ -205,12 +209,19 @@ func (handler *Endpoints) SetHost(ctx context.Context, input *setEndpointHostInp
 	}
 	tenant := handler.tenants.Resolve(ctx)
 	proof, err := handler.proofOf(ctx, tenant, host)
+	if errors.Is(err, errNoDNS) {
+		return nil, huma.Error503ServiceUnavailable("the DNS gave no answer about " + proof.Name + ": try again")
+	}
 	if err != nil {
 		return nil, err
 	}
 	if proof != nil && !proof.Found {
-		return nil, huma.Error422UnprocessableEntity(
-			"prove that "+host+" is this workspace's: make a TXT record named "+proof.Name+" with the value "+proof.Value+", then set the host again; a new record can take some minutes to show",
+		detail := "prove that " + host + " is this workspace's: make a TXT record named " + proof.Name + " with the value " + proof.Value +
+			", then set the host again; a new record can take some minutes to show"
+		if tenant.ID == handler.hostPolicy.Home {
+			detail += ". The server's own workspace needs no record once server.public_url is set"
+		}
+		return nil, huma.Error422UnprocessableEntity(detail,
 			&huma.ErrorDetail{Location: "body.host", Value: proof, Message: "the DNS has no such record"},
 		)
 	}

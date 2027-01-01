@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,7 +132,7 @@ func TestCheckHostTakesOnlyAHostName(t *testing.T) {
 	}
 	for _, raw := range []string{
 		"", "localhost", "acme", "https://api.acme.com", "api.acme.com:8080", "api.acme.com/v1",
-		"127.0.0.1", "127.1", "0x7f.1", "10.0.0.0x1", "::1", "-api.acme.com", "api..acme.com", "api_acme.com", "*.acme.com",
+		strings.Repeat("a.", 120) + "test", "127.0.0.1", "127.1", "0x7f.1", "10.0.0.0x1", "::1", "-api.acme.com", "api..acme.com", "api_acme.com", "*.acme.com",
 	} {
 		if got, err := endpointaddr.CheckHost(raw); err == nil {
 			t.Errorf("CheckHost(%q) = %q, want it refused", raw, got)

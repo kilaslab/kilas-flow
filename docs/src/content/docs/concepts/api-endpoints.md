@@ -56,8 +56,9 @@ such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
 - Show that the domain is yours with a second DNS record, a TXT named
   `_kilasflow.api.acme.com`. The page gives you its value, and so does
   `kilasflow endpoint host get --host api.acme.com`. Keep the record: once it is gone, another
-  workspace that has one may take the domain. The server's own workspace needs none, and
-  neither does a name under `.localhost`.
+  workspace that has one may take the domain. A name under
+  `.localhost` needs none. Nor does the server's own workspace, once
+  [`server.public_url`](/operate/configuration-reference/#serverpublic_url) is set.
 - The domain answers the API only: the dashboard and `/api` stay on the server's own address,
   and no path reaches another workspace.
 - The API page, the editor and the OpenAPI documents give the domain. The

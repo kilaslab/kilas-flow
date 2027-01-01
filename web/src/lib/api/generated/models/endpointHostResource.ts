@@ -14,6 +14,6 @@ export interface EndpointHostResource {
   baseUrl: string;
   /** The workspace's own host, such as api.acme.com; empty when it has none */
   host: string;
-  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: the server's own workspace, and a name under .localhost */
+  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off */
   proof?: EndpointHostProofResource;
 }

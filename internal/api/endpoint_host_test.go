@@ -55,14 +55,14 @@ type hostAnswer struct {
 }
 
 // hostServer is a server with three workspaces, of which home is its own.
-func hostServer(t *testing.T, off bool) (call func(key, method, path, body string, want int) *httptest.ResponseRecorder, keys map[string]string, dns *hostDNS) {
+func hostServer(t *testing.T, off bool, change ...func(*api.Deps)) (call func(key, method, path, body string, want int) *httptest.ResponseRecorder, keys map[string]string, dns *hostDNS) {
 	t.Helper()
 	dns = &hostDNS{records: map[string]string{}}
 	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
 		store := deps.Workflows.(*repository.GORMWorkflowStore)
 		var changes freshcache.Changes
 		changes.Changed()
-		deps.HomeTenant, deps.HostDNS = "home", dns
+		deps.HomeTenant, deps.HostExempt, deps.HostDNS = "home", "home", dns
 		deps.Config.Endpoints.WorkspaceHosts = !off
 		var hosts *endpointaddr.Hosts
 		if !off {
@@ -70,6 +70,9 @@ func hostServer(t *testing.T, off bool) (call func(key, method, path, body strin
 		}
 		deps.EndpointAddress = endpointaddr.New("", "home").WithHosts(hosts, "")
 		deps.Endpoints = endpoints.NewRouter(store, nil, nil).WithAddress(deps.EndpointAddress)
+		for _, apply := range change {
+			apply(deps)
+		}
 	}, "home", "acme", "globex", repository.OperatorTenantID)
 	keys["agent"] = mintScopedKey(t, server, keys["acme"], "agent", map[string]any{"scopes": []string{"workflow:write"}})
 
@@ -147,6 +150,10 @@ func TestAWorkspaceProvesItsHost(t *testing.T) {
 	call("home", http.MethodPut, "/endpoints/host", shop, http.StatusConflict)
 	dns.down = true
 	call("globex", http.MethodPut, "/endpoints/host", shop, http.StatusServiceUnavailable)
+	// What record to make, and what host it has, is known without the DNS.
+	if got := answerOf(t, call("acme", http.MethodGet, "/endpoints/host", "", http.StatusOK)); got.Host != "flows.shop.test" || got.Proof == nil || got.Proof.Value != record.Value || got.Proof.Found {
+		t.Errorf("with a DNS that gives no answer the host is %+v", got)
+	}
 	dns.down = false
 
 	// The domain has a new owner.
@@ -155,6 +162,22 @@ func TestAWorkspaceProvesItsHost(t *testing.T) {
 	if got := answerOf(t, call("acme", http.MethodGet, "/endpoints/host", "", http.StatusOK)); got.Host != "" {
 		t.Errorf("the workspace that had it still does: %+v", got)
 	}
+}
+
+// A server that was not told its own address can't tell its own workspace's
+// accounts that a name is the server's, so they prove one too.
+func TestTheServersWorkspaceProvesItsHostToo(t *testing.T) {
+	call, _, dns := hostServer(t, false, func(deps *api.Deps) { deps.HostExempt = "" })
+	refused := call("home", http.MethodPut, "/endpoints/host", `{"host":"api.shop.test"}`, http.StatusUnprocessableEntity).Body.String()
+	if !strings.Contains(refused, "_kilasflow.api.shop.test") || !strings.Contains(refused, "server.public_url") {
+		t.Errorf("the refusal names no way out: %s", refused)
+	}
+	if other := call("acme", http.MethodPut, "/endpoints/host", `{"host":"api.shop.test"}`, http.StatusUnprocessableEntity).Body.String(); strings.Contains(other, "public_url") {
+		t.Errorf("another workspace is told of a setting it can't change: %s", other)
+	}
+	proof := answerOf(t, call("home", http.MethodGet, "/endpoints/host?host=api.shop.test", "", http.StatusOK)).Proof
+	dns.set(proof.Name+".", proof.Value)
+	call("home", http.MethodPut, "/endpoints/host", `{"host":"api.shop.test"}`, http.StatusOK)
 }
 
 func TestAHostNobodyProvedGoesToItsOwner(t *testing.T) {

@@ -99,8 +99,8 @@ Can be missing: `proof`.
 | --- | --- |
 | `baseUrl` | Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it. |
 | `host` | The workspace's own host, such as api.acme.com; empty when it has none. |
-| `proof` | The DNS record that proves the host is the workspace's own. Left out when it needs none: the server's own workspace, and a name under .localhost. |
-| `proof.found` | Whether the DNS gives the record now. A new one can take some minutes to show. |
+| `proof` | The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off. |
+| `proof.found` | Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer. |
 | `proof.name` | The record's full name, such as _kilasflow.api.acme.com. |
 | `proof.type` | The record's type: TXT. |
 | `proof.value` | The record's value. |
@@ -111,7 +111,7 @@ Can be missing: `proof`.
 
 Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had.
 
-The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/\<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
+The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/\<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
 
 ```sh
 curl -X PUT "$KILASFLOW_HOST/api/v1/endpoints/host" \

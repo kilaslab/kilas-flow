@@ -1690,13 +1690,13 @@ export interface EndpointHostBody {
   /**
      * A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.
      * @minLength 1
-     * @maxLength 253
+     * @maxLength 242
      */
   host: string;
 }
 
 export interface EndpointHostProofResource {
-  /** Whether the DNS gives the record now. A new one can take some minutes to show */
+  /** Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer */
   found: boolean;
   /** The record's full name, such as _kilasflow.api.acme.com */
   name: string;
@@ -1713,7 +1713,7 @@ export interface EndpointHostResource {
   baseUrl: string;
   /** The workspace's own host, such as api.acme.com; empty when it has none */
   host: string;
-  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: the server's own workspace, and a name under .localhost */
+  /** The DNS record that proves the host is the workspace's own. Left out when it needs none: a name under .localhost, and the server's own workspace when server.public_url is set or sign-in is off */
   proof?: EndpointHostProofResource;
 }
 
@@ -3940,7 +3940,7 @@ export type UploadDatastoreFile200 = {[key: string]: unknown};
 export type GetEndpointHostParams = {
   /**
    * A host the workspace may set, to read its DNS record first. Left out, the one it has
-   * @maxLength 253
+   * @maxLength 242
    */
   host?: string;
 };
@@ -7611,7 +7611,7 @@ export const getSetEndpointHostUrl = () => {
 /**
  * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.
  *
- * The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
+ * The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
  * @summary Serve the workspace's API at a host of its own
  */
 export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: RequestInit): Promise<setEndpointHostResponse> => {

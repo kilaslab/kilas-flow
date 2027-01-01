@@ -9,7 +9,7 @@
 export type GetEndpointHostParams = {
   /**
    * A host the workspace may set, to read its DNS record first. Left out, the one it has
-   * @maxLength 253
+   * @maxLength 242
    */
   host?: string;
 };

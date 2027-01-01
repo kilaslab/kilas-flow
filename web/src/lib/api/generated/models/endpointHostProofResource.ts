@@ -7,7 +7,7 @@
  */
 
 export interface EndpointHostProofResource {
-  /** Whether the DNS gives the record now. A new one can take some minutes to show */
+  /** Whether the DNS gives the record now. A new one can take some minutes to show. False, too, when the DNS gives no answer */
   found: boolean;
   /** The record's full name, such as _kilasflow.api.acme.com */
   name: string;

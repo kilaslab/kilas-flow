@@ -64,7 +64,7 @@ func (store *GORMWorkflowStore) EndpointHandle(ctx context.Context, tenant Tenan
 			return existing.Handle, nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return "", fmt.Errorf("read endpoint handle: %w", err)
+			return "", fmt.Errorf("read endpoint handle: %w: %w", ErrUnavailable, err)
 		}
 		handle, err := mintEndpointHandle()
 		if err != nil {
@@ -175,13 +175,11 @@ func (store *GORMWorkflowStore) SetEndpointHost(ctx context.Context, tenant Tena
 		row.ProvenAt = &now
 	}
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("tenant_id = ?", tenant.ID).Delete(&endpointHostModel{}).Error; err != nil {
+		// One statement for both rows: two workspaces that take each other's
+		// host at once would wait for one another over two.
+		if err := tx.Where("tenant_id = ? OR (tenant_id = ? AND host = ?)", tenant.ID, claim.From, claim.Host).
+			Delete(&endpointHostModel{}).Error; err != nil {
 			return err
-		}
-		if claim.From != "" {
-			if err := tx.Where("tenant_id = ? AND host = ?", claim.From, claim.Host).Delete(&endpointHostModel{}).Error; err != nil {
-				return err
-			}
 		}
 		return tx.Create(&row).Error
 	})
