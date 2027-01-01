@@ -641,6 +641,8 @@ Not in the report:
   were read from. In n8n each deletion moves the rows below it.
 - Not in the report: deleting a spreadsheet needs the `drive.file` permission. Connect
   an older credential again. Only the file's owner can delete it.
+- Not in the report: on a sheet without a header row, the columns come out in alphabetical order.
+  Write the header row first to choose the order.
 
 ### Google Drive
 
