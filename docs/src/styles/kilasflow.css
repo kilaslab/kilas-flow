@@ -280,6 +280,10 @@ body {
 	.sl-markdown-content p:has(> img.shot) {
 		overflow-x: auto;
 	}
+	.sl-markdown-content .shot-key {
+		position: sticky;
+		inset-inline-start: 0;
+	}
 	.sl-markdown-content img.shot {
 		max-width: none;
 		width: min(var(--natural), max(100%, 34rem));

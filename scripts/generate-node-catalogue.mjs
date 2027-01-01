@@ -414,6 +414,13 @@ function renderIndex(byType, names, counts) {
 	return lines.join('\n');
 }
 
+// What the numbers on a node's picture point at.
+const numbersOn = {
+	'api-endpoint': ': 1, copy the address. 2, Method. 3, Path',
+	'data-table': ': 1, Operation. 2, the table. 3, a value for each column',
+	'when-chat-message-received': ': 1, Make chat public. 2, copy the address'
+};
+
 function renderNode(definitions, credentialTypes, mappings, page) {
 	const newest = definitions.at(-1);
 	const isImported = newest.category === 'Imported';
@@ -455,7 +462,7 @@ function renderNode(definitions, credentialTypes, mappings, page) {
 	// e2e/docs-pictures/nodes.spec.ts takes these, for the nodes people use most.
 	const picture = `node-${page}-light.webp`;
 	if (existsSync(new URL(`../docs/src/assets/guides/${picture}`, import.meta.url))) {
-		lines.push(`![The settings of a ${markdown(newest.displayName)} node in the editor](../../../../assets/guides/${picture})`, '');
+		lines.push(`![The settings of the ${markdown(newest.displayName)} node in the editor${numbersOn[page] ?? ''}](../../../../assets/guides/${picture})`, '');
 	}
 	const fields = parameters.filter((field) => !isText(field));
 	if (fields.length === 0) return lines.join('\n');

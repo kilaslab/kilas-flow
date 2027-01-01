@@ -10,6 +10,8 @@ description: "Passes on only the items whose conditions match."
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.filter` |
 
+![The settings of the Filter node in the editor](../../../../assets/guides/node-filter-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

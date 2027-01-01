@@ -50,17 +50,17 @@ test('agent workflow', async ({ app, page, shop }) => {
 	await fit(page);
 	await shoot(page, 'agent-canvas', { of: ['chat', 'agent', 'model', 'stock'].map((id) => tile(page, id)), pad: { top: 40, bottom: 30, left: 40, right: 60 } });
 	await tile(page, 'agent').click();
-	await shoot(page, 'node-ai-agent', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'prompt'), field(page, 'systemMessage')] });
+	await shoot(page, 'node-ai-agent', { of: await snug(panel(page), { most: 660 }), pad: 0 });
 	const options = field(page, 'options');
 	await options.scrollIntoViewIfNeeded();
 	await options.getByRole('button', { name: /Add option/ }).or(options.getByRole('combobox')).first().click();
 	await shoot(page, 'agent-options', { of: [page.getByRole('listbox'), options], pad: { top: 12, bottom: 16, left: 20, right: 12 } });
 	await page.keyboard.press('Escape');
 	await tile(page, 'stock').click();
-	await shoot(page, 'node-http-request-tool', { of: await snug(panel(page)), pad: 0, marks: [field(page, 'toolName'), field(page, 'toolDescription')] });
+	await shoot(page, 'node-http-request-tool', { of: await snug(panel(page), { most: 660 }), pad: 0 });
 	await page.route('**/load-options', (route) => route.fulfill({ json: { options: [{ label: 'gpt-5-mini', value: 'gpt-5-mini' }] } }));
 	await tile(page, 'model').click();
-	await shoot(page, 'node-openai-chat-model', { of: await snug(panel(page)), pad: 0, marks: [page.getByTestId('credential-select').first(), field(page, 'model')] });
+	await shoot(page, 'node-openai-chat-model', { of: await snug(panel(page), { most: 660 }), pad: 0 });
 });
 
 test('agent chat', async ({ app, page, shop }) => {

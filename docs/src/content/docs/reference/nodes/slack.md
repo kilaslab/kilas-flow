@@ -13,6 +13,8 @@ Other Slack resources are not in this slice.
 | Credentials | [Slack](/reference/credential-types/#slack) (required), [Slack OAuth2 API](/reference/credential-types/#slack-oauth2-api) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.slack` |
 
+![The settings of the Slack node in the editor](../../../../assets/guides/node-slack-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

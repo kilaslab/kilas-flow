@@ -11,6 +11,8 @@ description: "Selects, inserts, updates and deletes rows, or runs SQL you write.
 | Credential | [PostgreSQL](/reference/credential-types/#postgresql) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.postgres` |
 
+![The settings of the PostgreSQL node in the editor](../../../../assets/guides/node-postgresql-light.webp)
+
 ## Parameters
 
 These are the parameters of version 2. The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
