@@ -3690,6 +3690,10 @@
 						{#if header && lastExecutionId}
 							<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`} target="_blank" rel="noopener" title={m.editor_view_execution_new_tab()}>{m.editor_view_execution()}<SquareArrowOutUpRight aria-hidden="true" class="ml-1 inline size-3.5 align-[-2px]" /><span class="sr-only"> ({m.editor_view_execution_new_tab()})</span></a>
 						{/if}
+						{#if runLog.asking?.url}
+							<!-- The run waits for somebody: here is where they answer. -->
+							<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={runLog.asking.url} target="_blank" rel="noopener" data-testid="run-note-answer">{runLog.asking.question === undefined ? m.executions_open_form() : m.executions_open_review_page()}</a>
+						{/if}
 					</p>
 					{@render dismissNote(() => (dismissedRunNote = runNote))}
 				</div>

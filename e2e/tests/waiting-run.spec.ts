@@ -40,6 +40,14 @@ test('a run that waits for a form links the form, and goes on when it is submitt
 	}
 });
 
+test('a form wait started in the editor is answered from there', async ({ page, server }) => {
+	const { id } = await createWorkflow(server.baseURL, waiting(FORM));
+	await page.goto(`${server.baseURL}/app/workflows/${id}`);
+	await page.getByTestId('canvas-execute').click();
+	await expect(page.getByTestId('run-note-answer')).toHaveText('Open form');
+	await expect(page.getByTestId('run-note-answer')).toHaveAttribute('href', /\/form-waiting\//);
+});
+
 test('a run that waits for a call shows the address to call', async ({ page, server }) => {
 	const run = await startWaiting(server.baseURL, { resume: 'webhook' });
 	await page.goto(`${server.baseURL}/executions/${run}`);
