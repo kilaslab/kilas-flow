@@ -60,7 +60,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/attachments/kilasflow-server-log-cdf9228bc719f440209552c4c3b6b5eb87db494d.log
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium/attachments/kilasflow-server-log-7ac56885bc0a1f8db719dea28067fcf579064c32.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/attachments/kilasflow-server-log-94f5294130e42d76712efcc3e58595e71a30ac4a.log
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry1/attachments/kilasflow-server-log-6ad028167f847f1e57eb708b0754135a4670f4e5.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -150,7 +150,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/attachments/kilasflow-server-log-e3c4abd82401035ca533d7f961e6dbdc11017863.log
+    test-results/canvas-chat-dock-a-disable-442ea-n-the-canvas-or-on-the-node-chromium-retry2/attachments/kilasflow-server-log-88b894fffe5b66865fdceb3db1bbc7f4e8757149.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -197,7 +197,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/attachments/kilasflow-server-log-ee2098b429a25f3005cad3c78177529e6c91aa71.log
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium/attachments/kilasflow-server-log-9bc96482b5d6e0f7edc7e702eb3aee704eeba431.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -242,7 +242,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/attachments/kilasflow-server-log-842481f56ddac8fd8ac873e2d53e406b9fca514f.log
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry1/attachments/kilasflow-server-log-446e62d3470a722b4447eb0094227806eb23a7b2.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -287,7 +287,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/attachments/kilasflow-server-log-46950d57651a8d757530fe966ffe574dd1dba2b2.log
+    test-results/canvas-chat-dock-Open-chat-dfe4b-ith-the-cursor-in-the-input-chromium-retry2/attachments/kilasflow-server-log-5c20b876c5f8763570bfda3afe22beb0d50ae009.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -305,8 +305,8 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-[33/573] [chromium] › tests/canvas-chat-dock.spec.ts:182:1 › a reload brings the conversation back in the same session, each workflow its own, until Reset session
-[34/573] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[33/573] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[34/573] [chromium] › tests/canvas-chat-dock.spec.ts:182:1 › a reload brings the conversation back in the same session, each workflow its own, until Reset session
 [35/573] [chromium] › tests/canvas-chat-dock.spec.ts:223:1 › the next person to sign in on the tab gets a chat of their own, and the first one theirs back
 [36/573] [chromium] › tests/canvas-chat-dock.spec.ts:266:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
 [37/573] [chromium] › tests/canvas-chat-dock.spec.ts:328:1 › a refused message offers Try again, which sends it once more
@@ -328,8 +328,8 @@ Running 573 tests using 2 workers
 [53/573] [chromium] › tests/canvas-every-node.spec.ts:125:1 › a pan that the wheel cuts short does not bring the focus back later
 [54/573] [chromium] › tests/canvas-every-node.spec.ts:149:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
 [55/573] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 360 px wide the toolbar of a step is whole
-[56/573] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 390 px wide the toolbar of a step is whole
-[57/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after (retry #2)
+[56/573] (retries) [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after (retry #2)
+[57/573] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 390 px wide the toolbar of a step is whole
 [58/573] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
 [59/573] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
 [60/573] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
@@ -338,7 +338,6 @@ Running 573 tests using 2 workers
 [63/573] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
 [64/573] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
 [65/573] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
-[66/573] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
   3) [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after 
 
     Error: expect(locator).toBeInViewport() failed
@@ -367,7 +366,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/attachments/kilasflow-server-log-1caa5934c37ffb08d488ec56e60a83e28d3e2bfc.log
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium/attachments/kilasflow-server-log-1151bffb86ca8355c1f0ddeaea8fa60665dd7833.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -412,7 +411,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/attachments/kilasflow-server-log-50837b4597bc02b726b3bebf0c651cbeb174ee29.log
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry1/attachments/kilasflow-server-log-ec7a3c0b239a5ab7aba9646c655a4c83d915ad4f.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -457,7 +456,7 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/attachments/kilasflow-server-log-98a650c2385c761ffcfe50e4e01c344919b88f84.log
+    test-results/canvas-chat-dock-a-workflo-a4862-is-open-and-goes-back-after-chromium-retry2/attachments/kilasflow-server-log-a4ba80e7592e19cd8c5127905d32c7bbacf7b013.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -475,7 +474,8 @@ Running 573 tests using 2 workers
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-[67/573] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[66/573] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[67/573] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
 [68/573] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
 [69/573] [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas
 [70/573] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
@@ -483,3 +483,1188 @@ Running 573 tests using 2 workers
 [72/573] [chromium] › tests/canvas-reads-whole.spec.ts:94:1 › a sticky note is typed on the note, as one undoable edit
 [73/573] [chromium] › tests/code-editor.spec.ts:35:1 › a Go body pasted into the Code node keeps its lines, takes Enter, compiles and runs
 [74/573] [chromium] › tests/code-editor.spec.ts:84:1 › workflow JSON pasted into a code editor is code, not nodes for the canvas
+[75/573] [chromium] › tests/code-editor.spec.ts:110:1 › moving between two nodes whose code fields share a key never carries one node's code or undo into the other
+[76/573] [chromium] › tests/code-placeholder-suggestion.spec.ts:10:1 › an imported Python Code node shows the importer's suggestion in its panel
+[77/573] [chromium] › tests/coding-agent.spec.ts:28:2 › switched on › the fields follow the permission and the agent
+[78/573] [chromium] › tests/coding-agent.spec.ts:49:2 › switched on › a run shows the answer, the files and what the agent did
+[79/573] [chromium] › tests/coding-agent.spec.ts:65:2 › switched on › a chat talks to it, one conversation per session
+[80/573] [chromium] › tests/coding-agent.spec.ts:104:2 › switched on › what is connected to it reaches the agent, and its tool calls are logged
+[81/573] [chromium] › tests/coding-agent.spec.ts:139:1 › a server that never switched it on does not offer it and refuses a run
+[82/573] [chromium] › tests/condition-operators.spec.ts:20:1 › the operator list follows the row’s type, and a length check survives a save
+[83/573] [chromium] › tests/condition-operators.spec.ts:71:1 › typing {{ into a condition’s left value saves an expression, and a reload shows its template
+[84/573] [chromium] › tests/connected-apps.spec.ts:117:1 › an app connects with a sign-in, and Settings disconnects it
+[85/573] [chromium] › tests/connected-apps.spec.ts:129:1 › a page that was shown to another account sends no answer
+[86/573] [chromium] › tests/connected-apps.spec.ts:163:1 › an app of before can be disconnected after signing in was turned off
+[87/573] [chromium] › tests/control-shortcuts.spec.ts:19:1 › toolbar and canvas controls show their shortcut and carry it for assistive tech
+[88/573] [chromium] › tests/credential-form.spec.ts:41:1 › the credential form renders selects, number inputs and switches
+[89/573] [chromium] › tests/credential-form.spec.ts:104:1 › HTTP Custom Auth JSON is a readable editor that refuses invalid JSON
+[90/573] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
+[91/573] [chromium] › tests/credential-form.spec.ts:210:1 › the JWT form shows the key fields of the chosen key type only
+[92/573] [chromium] › tests/credential-form.spec.ts:233:1 › a whole Google key file is all a service account needs, and is not readable while it is pasted
+[93/573] [chromium] › tests/credential-form.spec.ts:259:1 › a stored value outside the options survives an edit
+[94/573] [chromium] › tests/credential-form.spec.ts:277:1 › a failed test stays with the credential it was made for
+[95/573] [chromium] › tests/credential-picker-names.spec.ts:8:1 › the credential picker tells same-name credentials apart and keeps long names inside the panel
+[96/573] [chromium] › tests/dashboard-lists.spec.ts:29:1 › the executions list pages by cursor and says what it holds
+[97/573] [chromium] › tests/dashboard-lists.spec.ts:45:1 › a run is opened from its row, retried, filtered by start date and deleted
+[98/573] [chromium] › tests/dashboard-lists.spec.ts:124:1 › the execution page retries on either revision, links the run it retries and deletes
+[99/573] [chromium] › tests/dashboard-lists.spec.ts:147:1 › the editor links to its own workflow's executions
+[100/573] [chromium] › tests/dashboard-lists.spec.ts:162:1 › auto-refresh keeps working while more pages exist
+[101/573] [chromium] › tests/dashboard-lists.spec.ts:185:1 › auto-refresh does not cut a list that was loaded to its end
+[102/573] [chromium] › tests/dashboard-lists.spec.ts:229:1 › auto-refresh pauses while the tab is hidden and resumes when it is shown
+[103/573] [chromium] › tests/dashboard-lists.spec.ts:261:1 › auto-refresh keeps running after a poll that finds nothing new
+[104/573] [chromium] › tests/dashboard-lists.spec.ts:286:1 › the workflows heading counts the workspace and the list header counts the search
+[105/573] [chromium] › tests/dashboard-lists.spec.ts:310:1 › an empty workspace offers the bundled samples and opens the one that is used
+[106/573] [chromium] › tests/dashboard-lists.spec.ts:333:1 › the import dialog fetches an n8n export from a URL
+[107/573] [chromium] › tests/dashboard-lists.spec.ts:364:1 › the Help menu links the documentation, shows what is new and names the running version
+[108/573] [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit
+[109/573] [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone
+[110/573] [chromium] › tests/dashboard-lists.spec.ts:518:1 › the Overview leads an empty workspace to its first workflow and counts a used one
+[111/573] [chromium] › tests/dashboard-lists.spec.ts:552:1 › the theme choice applies at once and is already there on the next load
+[112/573] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist offers the way back instead of a retry
+[113/573] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist/executions offers the way back instead of a retry
+[114/573] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /executions/exec_doesnotexist offers the way back instead of a retry
+[115/573] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /datastores/ds_doesnotexist offers the way back instead of a retry
+[116/573] [chromium] › tests/dashboard-lists.spec.ts:619:1 › a workflow renamed and switched on in the list opens as it is now
+[117/573] [chromium] › tests/dashboard-smooth.spec.ts:15:1 › a one-time key is copied from a dialog that keeps its buttons, and a long value keeps the page in the window
+[118/573] [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away
+[119/573] (retries) [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone (retry #1)
+[120/573] [chromium] › tests/dashboard-smooth.spec.ts:73:1 › back from a run lands on the same rows, at the same place
+[121/573] [chromium] › tests/dashboard-smooth.spec.ts:95:1 › a run opens with its workflow as the title and its whole canvas in the window
+[122/573] [chromium] › tests/dashboard-smooth.spec.ts:110:1 › a workflow is switched on in place, with a word and with focus kept
+[123/573] [chromium] › tests/dashboard-smooth.spec.ts:129:2 › in Jakarta, in Indonesian › dates and the list summary are Indonesian, and a new schedule starts in the reader’s zone
+[124/573] [chromium] › tests/dashboard-styled-controls.spec.ts:66:1 › the workflow list filters are styled selects a keyboard drives, and the URL follows
+[125/573] [chromium] › tests/dashboard-styled-controls.spec.ts:139:1 › the executions filters are styled selects a keyboard drives, and the URL follows
+[126/573] [chromium] › tests/dashboard-styled-controls.spec.ts:189:1 › a workflow's Executions status filter is a styled select a keyboard drives
+[127/573] [chromium] › tests/dashboard-styled-controls.spec.ts:209:1 › the n8n import dialog opens its file picker from the keyboard and maps a called workflow by keyboard
+[128/573] (retries) [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone (retry #2)
+[129/573] [chromium] › tests/dashboard-styled-controls.spec.ts:258:1 › the CSV import opens its file picker from the keyboard
+[130/573] [chromium] › tests/dashboard-styled-controls.spec.ts:281:1 › the datastore list right-aligns its column counts in tabular figures
+[131/573] [chromium] › tests/dashboard-styled-controls.spec.ts:293:1 › the data table grid's row form, filter and column dialog are styled selects
+[132/573] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[133/573] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[134/573] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[135/573] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[136/573] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+  4) [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' })
+    Expected pattern: /0 9 \* \* 1-5\s+Asia\/Jakarta/
+    Received string:  "E2E Nightly Sync At 09:00, Monday to Friday · Asia/Jakarta  · Next Mon, Jan 4, 02:00 AM UTC · Last —   Active   "
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' }) with timeout 15000ms
+      - waiting for getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' })
+        34 × locator resolved to <li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">…</li>
+           - unexpected value "E2E Nightly Sync At 09:00, Monday to Friday · Asia/Jakarta  · Next Mon, Jan 4, 02:00 AM UTC · Last —   Active   "
+
+
+      501 | 	await expect(dialog).toBeHidden();
+      502 | 	const row = page.getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' });
+    > 503 | 	await expect(row).toContainText(/0 9 \* \* 1-5\s+Asia\/Jakarta/);
+          | 	                  ^
+      504 | 	// The list says whose clock its times are on.
+      505 | 	await expect(row).toContainText(/Next \w{3}, .*(GMT|UTC|[A-Z]{2,5})/);
+      506 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-lists.spec.ts:503:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium/attachments/kilasflow-server-log-8def6cd319a15544f42f2717119e0f3b039b1845.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' })
+    Expected pattern: /0 9 \* \* 1-5\s+Asia\/Jakarta/
+    Received string:  "E2E Nightly Sync At 09:00, Monday to Friday · Asia/Jakarta  · Next Mon, Jan 4, 02:00 AM UTC · Last —   Active   "
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' }) with timeout 15000ms
+      - waiting for getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' })
+        34 × locator resolved to <li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">…</li>
+           - unexpected value "E2E Nightly Sync At 09:00, Monday to Friday · Asia/Jakarta  · Next Mon, Jan 4, 02:00 AM UTC · Last —   Active   "
+
+
+      501 | 	await expect(dialog).toBeHidden();
+      502 | 	const row = page.getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' });
+    > 503 | 	await expect(row).toContainText(/0 9 \* \* 1-5\s+Asia\/Jakarta/);
+          | 	                  ^
+      504 | 	// The list says whose clock its times are on.
+      505 | 	await expect(row).toContainText(/Next \w{3}, .*(GMT|UTC|[A-Z]{2,5})/);
+      506 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-lists.spec.ts:503:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry1/attachments/kilasflow-server-log-4aea630e1335c1a13462915311961f3e781f626c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' })
+    Expected pattern: /0 9 \* \* 1-5\s+Asia\/Jakarta/
+    Received string:  "E2E Nightly Sync At 09:00, Monday to Friday · Asia/Jakarta  · Next Mon, Jan 4, 02:00 AM UTC · Last —   Active   "
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' }) with timeout 15000ms
+      - waiting for getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' })
+        34 × locator resolved to <li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">…</li>
+           - unexpected value "E2E Nightly Sync At 09:00, Monday to Friday · Asia/Jakarta  · Next Mon, Jan 4, 02:00 AM UTC · Last —   Active   "
+
+
+      501 | 	await expect(dialog).toBeHidden();
+      502 | 	const row = page.getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' });
+    > 503 | 	await expect(row).toContainText(/0 9 \* \* 1-5\s+Asia\/Jakarta/);
+          | 	                  ^
+      504 | 	// The list says whose clock its times are on.
+      505 | 	await expect(row).toContainText(/Next \w{3}, .*(GMT|UTC|[A-Z]{2,5})/);
+      506 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-lists.spec.ts:503:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry2/attachments/kilasflow-server-log-e1ef02c19e8aaa34900d2907943d9f7bc9b6ed60.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/dashboard-lists-the-schedu-cfdae-eviews-the-cron-in-its-zone-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[137/573] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+[138/573] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+[139/573] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
+[140/573] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
+[141/573] [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog
+[142/573] [chromium] › tests/datastore-pg.spec.ts:37:1 › the datastore path holds on postgres: create, verbatim columns, node writes, CSV round trip
+[143/573] [chromium] › tests/datastore-pg.spec.ts:133:1 › a second tenant reads nothing on postgres (404, indistinguishable)
+[144/573] [chromium] › tests/datastore-pg.spec.ts:203:1 › rename-table holds on postgres via API and node
+[145/573] [chromium] › tests/datastore.spec.ts:46:1 › a datastore is created through the name-only dialog
+[146/573] [chromium] › tests/datastore.spec.ts:74:1 › columns are added with the verbatim n8n types
+[147/573] [chromium] › tests/datastore.spec.ts:114:1 › a column is made unique in the editor and toggled from its header
+[148/573] [chromium] › tests/datastore.spec.ts:151:1 › the Add column dialog shows the name rule and refuses a bad name under the field
+[149/573] [chromium] › tests/datastore.spec.ts:185:1 › a workflow node writes rows and reads them with a filter
+[150/573] [chromium] › tests/datastore.spec.ts:221:1 › the editor grid shows the rows a workflow wrote
+[151/573] [chromium] › tests/datastore.spec.ts:250:1 › a column header sorts the whole table on the server, not only the loaded page
+[152/573] [chromium] › tests/datastore.spec.ts:277:1 › rows import from an n8n-style CSV export and re-export byte-identical
+[153/573] [chromium] › tests/datastore.spec.ts:332:1 › an n8n Data Table workflow binds to a datastore and runs
+[154/573] [chromium] › tests/datastore.spec.ts:373:1 › a second tenant cannot read, write or enumerate the first tenant datastore
+[155/573] [chromium] › tests/datastore.spec.ts:445:1 › a datastore is renamed through the editor and by the node
+[156/573] [chromium] › tests/datastore.spec.ts:498:1 › typing into row search is debounced and never loops (BUG-rytwy7)
+[157/573] [chromium] › tests/datastore.spec.ts:540:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[158/573] [chromium] › tests/edge-curves.spec.ts:17:1 › forward wires are curves and a backward wire goes under the nodes
+[159/573] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[160/573] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[161/573] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[162/573] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[163/573] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[164/573] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[165/573] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[166/573] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[167/573] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[168/573] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[169/573] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[170/573] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[171/573] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[172/573] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[173/573] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+[174/573] [chromium] › tests/editor-first-hour.spec.ts:293:1 › the leave dialog keeps autosave waiting, so Leave without saving saves nothing
+[175/573] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[176/573] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[177/573] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[178/573] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[179/573] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[180/573] [chromium] › tests/editor-placement-picker.spec.ts:143:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[181/573] [chromium] › tests/editor-placement-picker.spec.ts:162:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[182/573] [chromium] › tests/editor-placement-picker.spec.ts:182:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[183/573] [chromium] › tests/editor-placement-picker.spec.ts:233:1 › the API and the CLI serve the same aliases the picker searches
+[184/573] [chromium] › tests/editor-placement-picker.spec.ts:246:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[185/573] [chromium] › tests/editor-placement-picker.spec.ts:279:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[186/573] [chromium] › tests/editor-real-request.spec.ts:7:1 › one real request becomes the data the next step is built on, over a reload
+[187/573] [chromium] › tests/editor-save-and-line.spec.ts:29:1 › "Save mine anyway" saves what is on the canvas now, not what was refused
+[188/573] [chromium] › tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
+[189/573] [chromium] › tests/editor-styled-controls.spec.ts:57:1 › a node property select in the inspector is a styled select the keyboard and pointer drive, and a save keeps the pick
+[190/573] [chromium] › tests/editor-styled-controls.spec.ts:122:1 › the workflow settings dialog's selects are styled selects, and Apply then Save keeps what they hold
+[191/573] [chromium] › tests/editor-styled-controls.spec.ts:188:1 › the embedded run list's filters are styled selects inside the frame
+[192/573] [chromium] › tests/embed-branding.spec.ts:54:1 › one host accent recolours every accent use inside the embed shell
+[193/573] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
+[194/573] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
+[195/573] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
+[196/573] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
+[197/573] [chromium] › tests/embed-executions.spec.ts:55:1 › the embedded run list opens a read-only trace and tells the host which run
+[198/573] [chromium] › tests/embed-executions.spec.ts:123:1 › ?execution= opens one run directly, and another workflow's run is refused by name
+[199/573] [chromium] › tests/embed-executions.spec.ts:149:1 › the run list follows the session locale
+[200/573] [chromium] › tests/embed-executions.spec.ts:171:1 › on a phone, a run's start time stays clear of its duration
+[201/573] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
+[202/573] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
+[203/573] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
+[204/573] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
+[205/573] [chromium] › tests/embed-session-renewal.spec.ts:96:1 › a host that hands over one ended session after the other is not asked without end
+[206/573] [chromium] › tests/embed-session-renewal.spec.ts:115:1 › the run list asks for a session again after one of its runs was open
+[207/573] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
+[208/573] [chromium] › tests/embed-theme.spec.ts:46:1 › a light theme, serif font and square corners reach the shell, the canvas and portalled dialogs
+[209/573] [chromium] › tests/embed-theme.spec.ts:81:1 › system follows the viewer, and an omitted theme keeps the dark default
+[210/573] [chromium] › tests/embed-theme.spec.ts:97:1 › a stored theme choice reaches an embed with no theme and never overrides a host that named one
+[211/573] [chromium] › tests/embed-theme.spec.ts:120:1 › a frame that waits for its session shows the colours its host named last
+[212/573] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
+[213/573] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
+[214/573] [chromium] › tests/epic-acceptance.spec.ts:77:2 › epic acceptance › proof 1 — a Telegram bot answers through an AI agent
+[215/573] [chromium] › tests/epic-acceptance.spec.ts:85:2 › epic acceptance › proof 2 — the WAHA chatting template serves two tenants, HMAC-verified
+[216/573] [chromium] › tests/epic-acceptance.spec.ts:98:2 › epic acceptance › proof 3 — a datastore is created, edited, workflow-written and n8n-imported
+[217/573] [chromium] › tests/epic-acceptance.spec.ts:103:2 › epic acceptance › proof 3 — a second tenant reads nothing
+[218/573] [chromium] › tests/epic-acceptance.spec.ts:108:2 › epic acceptance › proof 3 — the datastore path holds on postgres
+[219/573] [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK
+[220/573] [chromium] › tests/epic-machinery.spec.ts:52:1 › no-Node predicate: names are compared as whole basenames, not substrings
+[221/573] [chromium] › tests/epic-machinery.spec.ts:66:1 › no-Node predicate: a container whose comm is a thread name is still flagged from its args
+[222/573] [chromium] › tests/epic-machinery.spec.ts:98:1 › no-Node predicate: a node process whose comm is a full path is flagged (robustness: comm is not always a basename)
+[223/573] [chromium] › tests/epic-machinery.spec.ts:112:1 › no-Node predicate: a node process reached through a shell child is flagged
+[224/573] [chromium] › tests/epic-machinery.spec.ts:130:1 › no-Node predicate: an unrelated node process outside the server subtree is ignored
+[225/573] [chromium] › tests/epic-machinery.spec.ts:146:1 › no-Node predicate: no resolved server pid is reported, never silently clean
+[226/573] [chromium] › tests/epic-machinery.spec.ts:155:1 › no-Node predicate: the process table parser reads pid, ppid and comm rows only
+[227/573] [chromium] › tests/epic-machinery.spec.ts:168:1 › docker top parsing: Docker Desktop and Linux table shapes
+[228/573] [chromium] › tests/epic-machinery.spec.ts:196:1 › container verdict: a stack containing a node process fails naming the container
+[229/573] [chromium] › tests/epic-machinery.spec.ts:238:1 › classification: an activation 502 with an unhealthy re-probe is unavailable and with a healthy re-probe is failed
+[230/573] [chromium] › tests/epic-machinery.spec.ts:271:1 › classification: image pull errors
+[231/573] [chromium] › tests/epic-machinery.spec.ts:290:1 › classification: npm errors
+[232/573] [chromium] › tests/epic-machinery.spec.ts:302:1 › redaction: bot token, api keys, webhook routes and bearer values never reach a report
+[233/573] [chromium] › tests/epic-machinery.spec.ts:315:1 › report: exit code is 0 all passed, 1 any failed or a missing record, 2 only unavailable
+[234/573] [chromium] › tests/epic-machinery.spec.ts:348:1 › report: a skipped proof carries its reason and recovery command in the markdown
+[235/573] [chromium] › tests/epic-machinery.spec.ts:378:1 › corpus: names match the Go loader and join baseline.json rows
+[236/573] [chromium] › tests/epic-machinery.spec.ts:417:1 › capstone config: the image default is a published coordinate and the credential gates name what is missing
+[237/573] [chromium] › tests/epic-machinery.spec.ts:479:1 › docs coverage: the operator page names exactly the capstone knobs the suite reads
+[238/573] [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths
+[239/573] [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity
+[240/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:77:2 › epic acceptance › proof 1 — a Telegram bot answers through an AI agent (retry #1)
+[241/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:85:2 › epic acceptance › proof 2 — the WAHA chatting template serves two tenants, HMAC-verified (retry #1)
+[242/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:98:2 › epic acceptance › proof 3 — a datastore is created, edited, workflow-written and n8n-imported (retry #1)
+[243/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:103:2 › epic acceptance › proof 3 — a second tenant reads nothing (retry #1)
+[244/573] (retries) [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths (retry #1)
+[245/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:108:2 › epic acceptance › proof 3 — the datastore path holds on postgres (retry #1)
+[246/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK (retry #1)
+[247/573] (retries) [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths (retry #2)
+[248/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity (retry #1)
+[249/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:77:2 › epic acceptance › proof 1 — a Telegram bot answers through an AI agent (retry #2)
+[250/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:85:2 › epic acceptance › proof 2 — the WAHA chatting template serves two tenants, HMAC-verified (retry #2)
+[251/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:98:2 › epic acceptance › proof 3 — a datastore is created, edited, workflow-written and n8n-imported (retry #2)
+  5) [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths 
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-registry-2YymQ9
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2027-01-01T18_33_11_971Z-debug-0.log
+
+
+    Error Context: test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-registry-xSlZdx
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2027-01-01T18_33_13_103Z-debug-0.log
+
+
+    Error Context: test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-registry-1k4L4A
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2027-01-01T18_33_14_657Z-debug-0.log
+
+
+    Error Context: test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry2/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[252/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:103:2 › epic acceptance › proof 3 — a second tenant reads nothing (retry #2)
+[253/573] [chromium] › tests/epic-machinery.spec.ts:578:1 › capstone config: sides, tunnel, model base and Telegram inbound default and parse
+[254/573] [chromium] › tests/epic-machinery.spec.ts:603:1 › tunnel: the quick-tunnel address is read out of cloudflared output, nothing else is
+[255/573] [chromium] › tests/epic-machinery.spec.ts:617:1 › outbound: literal private addresses need a private-endpoint admission, public names do not
+[256/573] [chromium] › tests/epic-machinery.spec.ts:626:1 › outbound: a service on the operator machine is reached from the container as host.docker.internal
+[257/573] [chromium] › tests/epic-machinery.spec.ts:634:1 › proof 2 matches only the inbound ping, not the status and ack events a real session also delivers
+[258/573] [chromium] › tests/epic-machinery.spec.ts:644:1 › redaction: WhatsApp addresses and the operator chat never reach a report
+[259/573] [chromium] › tests/epic-machinery.spec.ts:657:1 › template: the pinned WAHA chatting template is refused when its bytes differ from the manifest
+[260/573] [chromium] › tests/epic-machinery.spec.ts:665:1 › emulators: Telegram refuses a non-HTTPS webhook and delivers a user message with the registered secret
+[261/573] [chromium] › tests/epic-machinery.spec.ts:712:1 › emulators: a WAHA message between the two sessions reaches the registered webhook signed over the raw body
+[262/573] [chromium] › tests/execute-command.spec.ts:15:1 › a command runs on the server and its files go on to the next node
+[263/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:108:2 › epic acceptance › proof 3 — the datastore path holds on postgres (retry #2)
+[264/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK (retry #2)
+  6) [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK 
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-external-Bq9El3
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2027-01-01T18_33_11_237Z-debug-0.log
+
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-external-StHPWp
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2027-01-01T18_33_13_934Z-debug-0.log
+
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-external-Qk91xB
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2027-01-01T18_33_16_606Z-debug-0.log
+
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry2/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[265/573] (retries) [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity (retry #2)
+[266/573] [chromium] › tests/execute-command.spec.ts:44:1 › a server that asks nobody to sign in says why no command runs
+[267/573] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
+[268/573] [chromium] › tests/expression-preview.spec.ts:92:1 › a suggestion reads the field it names, whatever its name is
+[269/573] [chromium] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
+[270/573] [chromium] › tests/expression-typing.spec.ts:69:1 › = in an empty Set value opens an empty expression, and the row names its type in full
+[271/573] [chromium] › tests/expression-unknown-node.spec.ts:52:1 › a field naming a missing node says so, and stops once a node takes that name
+[272/573] [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked
+[273/573] [chromium] › tests/fields-not-json.spec.ts:56:3 › English, 1440 px › a Google Docs update is a list of actions
+[274/573] [chromium] › tests/fields-not-json.spec.ts:88:3 › English, 1440 px › Discord embeds are cards with fields, or JSON
+[275/573] [chromium] › tests/fields-not-json.spec.ts:108:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it
+[276/573] [chromium] › tests/fields-not-json.spec.ts:123:3 › English, 1440 px › a whole list can be an expression, and its text survives the switch
+[277/573] [chromium] › tests/fields-not-json.spec.ts:149:3 › English, 1440 px › a row that is removed leaves the others and the keyboard where they are
+[278/573] [chromium] › tests/fields-not-json.spec.ts:166:3 › English, 1440 px › emptying the only name keeps its field, and removing one keeps the keyboard
+[279/573] [chromium] › tests/fields-not-json.spec.ts:194:3 › English, 1440 px › Escape closes an open list, not the panel it is in
+[280/573] [chromium] › tests/fields-not-json.spec.ts:210:3 › English, 1440 px › an output parser is a list of fields
+[281/573] [chromium] › tests/fields-not-json.spec.ts:252:3 › English, 1440 px › a saved schema that is an object, or no list of fields, is kept
+[282/573] [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions
+[283/573] [chromium] › tests/fields-not-json.spec.ts:88:3 › Indonesian, 390 px › Discord embeds are cards with fields, or JSON
+[284/573] [chromium] › tests/fields-not-json.spec.ts:108:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it
+[285/573] [chromium] › tests/fields-not-json.spec.ts:123:3 › Indonesian, 390 px › a whole list can be an expression, and its text survives the switch
+[286/573] [chromium] › tests/fields-not-json.spec.ts:149:3 › Indonesian, 390 px › a row that is removed leaves the others and the keyboard where they are
+[287/573] [chromium] › tests/fields-not-json.spec.ts:166:3 › Indonesian, 390 px › emptying the only name keeps its field, and removing one keeps the keyboard
+[288/573] [chromium] › tests/fields-not-json.spec.ts:194:3 › Indonesian, 390 px › Escape closes an open list, not the panel it is in
+[289/573] [chromium] › tests/fields-not-json.spec.ts:210:3 › Indonesian, 390 px › an output parser is a list of fields
+[290/573] [chromium] › tests/fields-not-json.spec.ts:252:3 › Indonesian, 390 px › a saved schema that is an object, or no list of fields, is kept
+[291/573] [chromium] › tests/first-hour.spec.ts:14:1 › a form, a table made halfway, and the answers in its columns
+[292/573] [chromium] › tests/first-hour.spec.ts:70:1 › closing braces the editor already wrote are stepped over
+[293/573] [chromium] › tests/first-hour.spec.ts:100:1 › a chat made public shows its address as it is saved
+[294/573] [chromium] › tests/first-hour.spec.ts:118:1 › the picker is searched in the words people have, and offers the memory that needs no account first
+[295/573] [chromium] › tests/first-workflow.spec.ts:45:1 › the first-workflow page works as written: its commands build, activate and call the workflow
+[296/573] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[297/573] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[298/573] [chromium] › tests/fonts.spec.ts:10:1 › the fonts and their licences are served by the binary, and no request leaves it
+[299/573] [chromium] › tests/fonts.spec.ts:52:1 › tabular digits are one width at every weight
+[300/573] [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending
+[301/573] [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere
+[302/573] [chromium] › tests/google-oauth.spec.ts:4:1 › Connect with Google opens a popup, not an iframe
+[303/573] [chromium] › tests/google-oauth.spec.ts:137:1 › the node picker offers Drive, Gmail, and PGVector
+[304/573] [chromium] › tests/harness-ports.spec.ts:26:1 › freePort hands out ports below the ephemeral range, free to bind
+[305/573] [chromium] › tests/harness-ports.spec.ts:36:1 › a port taken before the binary binds it is retried on a fresh port
+[306/573] [chromium] › tests/harness-ports.spec.ts:62:1 › a port that stays taken fails after five attempts, with the boot log
+[307/573] [chromium] › tests/harness-ports.spec.ts:85:1 › an early exit for any other reason is not retried
+[308/573] [chromium] › tests/hosted-chat.spec.ts:71:1 › a public chat’s hosted page loads its widget under a strict policy, in the trigger’s own words
+[309/573] [chromium] › tests/hosted-chat.spec.ts:115:1 › n8n’s shape of the address, the chat’s with /chat after it, serves the same chat
+[310/573] [chromium] › tests/hosted-chat.spec.ts:132:1 › a message is answered by the agent, its markdown rendered as formatting
+[311/573] [chromium] › tests/hosted-chat.spec.ts:153:1 › a streaming chat shows the agent’s reply as it is written
+[312/573] [chromium] › tests/hosted-chat.spec.ts:197:1 › a chat that starts with a welcome screen shows its button first
+[313/573] [chromium] › tests/hosted-chat.spec.ts:226:1 › a returning visitor sees the conversation the trigger’s memory kept
+[314/573] [chromium] › tests/hosted-chat.spec.ts:274:1 › a private chat has no address, and an embedded chat has no page but takes messages
+[315/573] [chromium] › tests/hosted-chat.spec.ts:298:1 › a chat behind basic auth asks for credentials and works with them
+[316/573] [chromium] › tests/hosted-chat.spec.ts:334:1 › the widget embedded on an allowed origin chats across origins
+[317/573] [chromium] › tests/hosted-chat.spec.ts:365:1 › the widget embedded on an origin the chat does not allow is refused, by the browser and by the chat
+[318/573] [chromium] › tests/hosted-chat.spec.ts:448:1 › the hosted page always takes its own messages, whichever sites its allowed origins name
+[319/573] [chromium] › tests/human-review.spec.ts:10:1 › a person allows or refuses an agent’s tool from the run
+[320/573] [chromium] › tests/human-review.spec.ts:58:1 › the editor shows the question of a run it started
+[321/573] [chromium] › tests/i18n.spec.ts:10:1 › the dashboard editor renders a second locale
+[322/573] [chromium] › tests/i18n.spec.ts:31:1 › the embedded editor follows the locale its host sends
+[323/573] [chromium] › tests/import-attach-credential.spec.ts:44:1 › an existing credential is attached from the import report and saved on the nodes
+[324/573] [chromium] › tests/import-attach-credential.spec.ts:98:1 › a new credential made from the import report is attached with the editor's own form
+[325/573] [chromium] › tests/import-dense-switch.spec.ts:6:1 › a Switch with eight outputs from a dense n8n workflow touches nothing around it
+[326/573] [chromium] › tests/import-report-groups.spec.ts:47:1 › the import report reads a cause once, wraps inside its drawer, and shows a node from its name
+[327/573] [chromium] › tests/import-report-groups.spec.ts:96:1 › a pasted node is shown from the paste report, and a deleted one is left as text
+[328/573] [chromium] › tests/import-report-groups.spec.ts:132:1 › the post-import dialog opens on its report without scrolling sideways
+[329/573] [chromium] › tests/import-template-envelope.spec.ts:26:1 › a template download pasted into Import n8n imports its workflow under the template title
+[330/573] [chromium] › tests/import-template-envelope.spec.ts:43:1 › a name typed in the dialog wins over the template title
+[331/573] [chromium] › tests/import-whole-export.spec.ts:11:1 › a file with every workflow of an n8n is shown first and then imported connected
+[332/573] [chromium] › tests/inline-credential.spec.ts:8:1 › a missing credential is made from the node and attached on save
+[333/573] [chromium] › tests/inline-credential.spec.ts:72:1 › the embedded editor offers no new credential
+[334/573] [chromium] › tests/inspector-controls.spec.ts:35:1 › an on/off property is a switch that shows what it reveals and is saved
+[335/573] [chromium] › tests/inspector-controls.spec.ts:60:1 › Fixed | Expression is one 24 px switch whose filled segment follows the mode
+[336/573] [chromium] › tests/inspector-nesting.spec.ts:117:2 › the if inspector nests at most two bordered containers
+[337/573] [chromium] › tests/inspector-nesting.spec.ts:117:2 › the switch inspector nests at most two bordered containers
+[338/573] [chromium] › tests/inspector-nesting.spec.ts:117:2 › the set inspector nests at most two bordered containers
+[339/573] [chromium] › tests/js-code.spec.ts:231:1 › the runtime ships its modules and globals to a live run
+[340/573] [chromium] › tests/js-code.spec.ts:241:1 › an imported n8n webhook API scores an order in JavaScript, branches on it, and answers from its result
+[341/573] [chromium] › tests/js-code.spec.ts:326:1 › JavaScript between an HTTP call and an expression keeps every item paired with the request it came from
+[342/573] [chromium] › tests/js-code.spec.ts:376:1 › lineage survives a Code node that filters, reorders and rebuilds items
+[343/573] [chromium] › tests/js-code.spec.ts:431:1 › a throwing item goes to the error output alone, naming its line, and keeps what it printed
+[344/573] [chromium] › tests/js-code.spec.ts:504:1 › a script past its time limit fails its run, and the next run is served
+[345/573] [chromium] › tests/js-code.spec.ts:521:1 › constructs the server does not run are refused before the run, in one sentence
+[346/573] [chromium] › tests/js-code.spec.ts:534:1 › an n8n Code node imports runnable, runs in both modes, and exports its source byte for byte
+[347/573] [chromium] › tests/js-code.spec.ts:577:1 › a workflow saved with the old JavaScript placeholder runs without being imported again
+[348/573] [chromium] › tests/js-code.spec.ts:594:1 › code runs in worker processes of the server, never in Node.js, and the workers end with it
+[349/573] [chromium] › tests/js-code.spec.ts:624:2 › no Node.js process › an imported n8n workflow runs its Code nodes in both modes with no Node.js process anywhere during the run
+[350/573] [chromium] › tests/js-code.spec.ts:662:1 › Code (JavaScript) is picked from the palette, written, saved and run from the editor
+[351/573] [chromium] › tests/js-code.spec.ts:633:2 › no Node.js process › the process-table sampler reports a Node.js process that appears outside the harness
+[352/573] [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back
+[353/573] [chromium] › tests/large-canvas.spec.ts:155:1 › undo of a Tidy up brings the steps back a few at a time, and all of them
+[354/573] [chromium] › tests/library-import.spec.ts:94:1 › the library sample report counts every gap class per workflow
+[355/573] [chromium] › tests/library-import.spec.ts:147:1 › webhook-triggered sample activates and answers a real delivery
+[356/573] [chromium] › tests/library-import.spec.ts:171:1 › scheduled sample activates and runs to a green execution
+[357/573] [chromium] › tests/library-import.spec.ts:184:1 › data-shaping and flow-control samples run headless to green
+[358/573] [chromium] › tests/library-import.spec.ts:204:1 › http-integration sample re-points at the stub and runs green
+[359/573] [chromium] › tests/library-import.spec.ts:231:1 › data-table sample binds to a datastore and runs; the unbound twin diagnoses
+[360/573] [chromium] › tests/library-import.spec.ts:259:1 › ai-agent sample stays blocked until a local credential is bound
+[361/573] [chromium] › tests/library-import.spec.ts:275:1 › unsupported-node sample arrives as a capsule and refuses activation
+[362/573] [chromium] › tests/library-import.spec.ts:291:1 › a sampled workflow opens in the editor with icons and no capsule
+[363/573] [chromium] › tests/library-import.spec.ts:313:1 › the WAHA chatting template imports with its webhook re-pointed
+[364/573] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › webhook-echo matches its live-n8n export
+[365/573] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › scheduled-tick matches its live-n8n export
+[366/573] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › data-shaping matches its live-n8n export
+[367/573] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › flow-control matches its live-n8n export
+[368/573] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › http-stub matches its live-n8n export
+[369/573] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › ai-agent matches its live-n8n export
+[370/573] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › unsupported-node matches its live-n8n export
+[371/573] [chromium] › tests/live-backend-api.spec.ts:114:1 › a workflow authored over REST answers as a JSON API
+[372/573] [chromium] › tests/live-backend-api.spec.ts:168:1 › four REST-shaped CRUD endpoints over one datastore share their rows
+[373/573] [chromium] › tests/live-backend-api.spec.ts:318:1 › the builder lifecycle: conflict, versions, restore, publish, delete, paging
+[374/573] [chromium] › tests/live-backend-api.spec.ts:408:1 › a workflow is published, called and withdrawn as a tool
+[375/573] [chromium] › tests/live-backend-api.spec.ts:470:1 › the event subscriptions follow the active workflows
+[376/573] [chromium] › tests/live-backend-datastore.spec.ts:57:1 › the datastore REST surface serves tables, columns, rows, filters, paging and CSV
+[377/573] [chromium] › tests/live-backend-datastore.spec.ts:185:1 › a workflow node writes and reads the same rows the REST surface serves
+[378/573] [chromium] › tests/live-backend-datastore.spec.ts:245:1 › a workflow reaches an external postgres through its credential
+[379/573] [chromium] › tests/live-backend-http-auth.spec.ts:48:1 › query auth reaches the API key in the query string
+[380/573] [chromium] › tests/live-backend-http-auth.spec.ts:72:1 › custom auth sends every header and query parameter in its template
+[381/573] [chromium] › tests/live-backend-queue.spec.ts:52:1 › a manual run queues, executes, feeds events, and pages
+[382/573] [chromium] › tests/live-backend-queue.spec.ts:103:1 › a parked execution accepts a cancellation and reports it on the feed
+[383/573] [chromium] › tests/live-backend-queue.spec.ts:136:1 › an activated schedule fires on the scheduler tick, and the schedule rows are manageable over REST
+[384/573] [chromium] › tests/live-backend-queue.spec.ts:191:1 › a timed wait resumes by itself once its interval elapses
+[385/573] [chromium] › tests/live-backend-webhook.spec.ts:68:1 › an endpoint that cannot route is refused at activation, and deactivation unbinds it
+[386/573] [chromium] › tests/live-backend-webhook.spec.ts:109:1 › jwtAuth verifies deliveries from its credential and refuses every other caller
+[387/573] [chromium] › tests/live-backend-webhook.spec.ts:202:1 › basic auth refuses a nameless caller and admits the credential holder
+[388/573] [chromium] › tests/live-backend-webhook.spec.ts:228:1 › header auth refuses a wrong key and admits the configured one
+[389/573] [chromium] › tests/live-backend-webhook.spec.ts:247:1 › response modes answer the caller immediately, from the last node, or from Respond
+[390/573] [chromium] › tests/live-backend-webhook.spec.ts:323:1 › a repeated delivery with the same identifier runs the workflow once
+[391/573] [chromium] › tests/live-backend-webhook.spec.ts:373:1 › routing answers the bound method, the CORS preflight, and the body ceiling
+[392/573] [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step
+[393/573] [chromium] › tests/live-version.spec.ts:77:1 › an embedded editor offers the step to a session that may publish, and only says it to one that may not
+[394/573] [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page
+[395/573] [chromium] › tests/model-selector.spec.ts:9:1 › each item is answered by the model its rule names
+[396/573] [chromium] › tests/motion.spec.ts:323:2 › with motion › the node picker slides in over --kf-dur-panel on --kf-ease-out and out over --kf-dur-exit on --kf-ease-in
+[397/573] [chromium] › tests/motion.spec.ts:352:2 › with motion › the node picker opened again starts at the top and draws no more rows than fill it, wherever it was left
+[398/573] [chromium] › tests/motion.spec.ts:393:2 › with motion › the inspector slides in over --kf-dur-panel and out over --kf-dur-exit; the canvas resizes once and pans to the node
+[399/573] [chromium] › tests/motion.spec.ts:449:2 › with motion › the inspector opens its column first and builds the fields after that frame is drawn
+[400/573] [chromium] › tests/motion.spec.ts:476:2 › with motion › the arrow keys reach a row the picker has not drawn yet
+[401/573] [chromium] › tests/motion.spec.ts:494:2 › with motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport over --kf-dur-canvas
+[402/573] [chromium] › tests/motion.spec.ts:509:2 › with motion › going to a node pans to it over --kf-dur-canvas
+[403/573] [chromium] › tests/motion.spec.ts:523:2 › with motion › on a live run the running step spins and its wire marches
+[404/573] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
+[405/573] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
+[406/573] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
+[407/573] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
+[408/573] [chromium] › tests/n8n-compare.spec.ts:193:1 › the executable-node matrix names every live catalogue entry in exactly one tier
+[chromium] › tests/n8n-compare.spec.ts:193:1 › the executable-node matrix names every live catalogue entry in exactly one tier
+n8n-compare matrix: 174 catalogue entries (60 stub-executed, 69 editor-validated, 0 live-service, 42 excluded) across 4 live comparison cases
+
+[409/573] [chromium] › tests/n8n-compare.spec.ts:215:1 › core data-flow nodes run to success and record their outputs
+[410/573] [chromium] › tests/n8n-compare.spec.ts:261:1 › branching and merging nodes route items onto named ports
+[411/573] [chromium] › tests/n8n-compare.spec.ts:334:1 › data-shaping nodes transform a stream end to end
+[412/573] [chromium] › tests/n8n-compare.spec.ts:364:1 › rename keys and compare datasets run end to end
+[413/573] [chromium] › tests/n8n-compare.spec.ts:407:1 › the file and format nodes convert data end to end
+[414/573] [chromium] › tests/n8n-compare.spec.ts:493:1 › http, sqlite, code, calculator, date-time and wait run against the stub
+[415/573] [chromium] › tests/n8n-compare.spec.ts:579:1 › trigger nodes fire on a manual run
+[416/573] [chromium] › tests/n8n-compare.spec.ts:642:1 › the error workflow pair and the hosted form run against the binary
+[417/573] [chromium] › tests/n8n-compare.spec.ts:648:1 › a loop iterates, notes stay inert, sub-workflows call out, datastores round-trip, and packs reach the stub
+[418/573] [chromium] › tests/n8n-compare.spec.ts:765:1 › a set node is configured in the editor, saved, and run to its execution record
+[419/573] [chromium] › tests/n8n-compare.spec.ts:797:1 › a postgres node asks for its credential in the picker instead of crashing
+[420/573] [chromium] › tests/n8n-compare.spec.ts:819:1 › the editor-validated tier refuses with user-facing diagnostics
+[421/573] [chromium] › tests/n8n-compare.spec.ts:1055:1 › an imported n8n webhook binds, delivers, and records
+[422/573] [chromium] › tests/n8n-compare.spec.ts:1094:1 › a telegram trigger activates and deactivates through its lifecycle
+[423/573] [chromium] › tests/n8n-compare.spec.ts:1132:1 › the live-n8n gate reports its state and the comparison catalogue
+[chromium] › tests/n8n-compare.spec.ts:1132:1 › the live-n8n gate reports its state and the comparison catalogue
+live n8n comparison at http://localhost:5678: SKIPPED 4 cases (kilasflow.set@1 — set assigns literal fields; kilasflow.if@1 — if routes on a field predicate; kilasflow.httpRequest@1 — http posts to the stub; kilasflow.webhook@1 — webhook delivers an inbound POST) — live n8n unavailable: N8N_EMAIL/N8N_PASSWORD are not set (N8N_URL is http://localhost:5678); provision with `export N8N_URL="http://localhost:5678" N8N_EMAIL="operator@example.com" N8N_PASSWORD="the-operator-password"` and rerun to execute this case against the reference instance
+
+[424/573] [chromium] › tests/n8n-compare.spec.ts:1150:1 › the output comparison agrees modulo the documented divergences
+[425/573] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.set@1 matches n8n-nodes-base.set: set assigns literal fields
+[426/573] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.if@1 matches n8n-nodes-base.if: if routes on a field predicate
+[427/573] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.httpRequest@1 matches n8n-nodes-base.httpRequest: http posts to the stub
+[428/573] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.webhook@1 matches n8n-nodes-base.webhook: webhook delivers an inbound POST
+[429/573] [chromium] › tests/n8n-compare.spec.ts:1252:2 › live n8n counterpart comparison › credential-gated nodes refuse on both engines without a credential
+[430/573] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
+[431/573] [chromium] › tests/n8n-paste.spec.ts:105:1 › a paste the importer refuses names the reason and changes nothing
+[432/573] [chromium] › tests/new-step-rows.spec.ts:19:1 › the common triggers come first, and IF and Set open with a row to fill in
+[433/573] [chromium] › tests/new-step-rows.spec.ts:53:1 › a new Schedule already has a time, and says so once its last rule is gone
+[434/573] [chromium] › tests/new-step-rows.spec.ts:70:2 › in Jakarta › a new Schedule runs on the clock of whoever adds it, and an older one offers to
+[435/573] (retries) [chromium] › tests/new-step-rows.spec.ts:53:1 › a new Schedule already has a time, and says so once its last rule is gone (retry #1)
+[436/573] [chromium] › tests/node-coverage.spec.ts:435:1 › the coverage report names every catalogue entry this suite touches
+[437/573] (retries) [chromium] › tests/new-step-rows.spec.ts:53:1 › a new Schedule already has a time, and says so once its last rule is gone (retry #2)
+[chromium] › tests/node-coverage.spec.ts:435:1 › the coverage report names every catalogue entry this suite touches
+node coverage: 174 catalogue entries
+kilasflow.agent@1 [builtin]
+kilasflow.agentSkill@1 [builtin] unavailable: the Coding Agent node is switched off on this server; its operator switches it on with codingagent.mode
+kilasflow.agentTool@1 [builtin]
+kilasflow.aggregate@1 [builtin]
+kilasflow.airtable@1 [builtin]
+kilasflow.airtableTool@1 [builtin]
+kilasflow.apiEndpoint@1 [builtin]
+kilasflow.apiTemplateIo@1 [builtin]
+kilasflow.calculator@1 [builtin]
+kilasflow.calculatorTool@1 [builtin]
+kilasflow.chainLlm@1 [builtin]
+kilasflow.chainRetrievalQa@1 [builtin]
+kilasflow.chainSummarization@1 [builtin]
+kilasflow.chainSummarization@2 [builtin]
+kilasflow.characterTextSplitter@1 [builtin]
+kilasflow.chatModel@1 [builtin]
+kilasflow.chatTrigger@1 [builtin]
+kilasflow.code@1 [builtin]
+kilasflow.codeTool@1 [builtin]
+kilasflow.codingAgent@1 [builtin] unavailable: the Coding Agent node is switched off on this server; its operator switches it on with codingagent.mode
+kilasflow.compareDatasets@1 [builtin]
+kilasflow.compression@1 [builtin]
+kilasflow.convertToFile@1 [builtin]
+kilasflow.crypto@1 [builtin]
+kilasflow.databaseTransaction@1 [builtin]
+kilasflow.datastore@1 [builtin]
+kilasflow.datastoreTool@1 [builtin]
+kilasflow.dateTime@1 [builtin]
+kilasflow.dateTimeTool@1 [builtin]
+kilasflow.discord@2 [builtin]
+kilasflow.documentLoader@1 [builtin]
+kilasflow.editImage@1 [builtin]
+kilasflow.emailReadImap@1 [builtin]
+kilasflow.emailSend@1 [builtin]
+kilasflow.embeddings@1 [builtin]
+kilasflow.embeddingsAwsBedrock@1 [builtin]
+kilasflow.embeddingsAzureOpenAi@1 [builtin]
+kilasflow.embeddingsCohere@1 [builtin]
+kilasflow.embeddingsGoogleVertex@1 [builtin]
+kilasflow.embeddingsHuggingFaceInference@1 [builtin]
+kilasflow.embeddingsMistralCloud@1 [builtin]
+kilasflow.errorTrigger@1 [builtin]
+kilasflow.executeCommand@1 [builtin] unavailable: commands run here once everybody has to sign in, because whoever reaches a server without that could run programs on it. Create the server's owner account, or set KILASFLOW_AUTH_ENABLED=true; or, where nobody else can reach the server, set KILASFLOW_COMMANDS_MODE=on
+kilasflow.executeWorkflow@1 [builtin]
+kilasflow.executeWorkflowTrigger@1 [builtin]
+kilasflow.executionData@1 [builtin]
+kilasflow.extractFromFile@1 [builtin]
+kilasflow.facebookGraphApi@1 [builtin]
+kilasflow.filter@1 [builtin]
+kilasflow.foreignCode@1 [builtin]
+kilasflow.form@1 [builtin]
+kilasflow.formTrigger@1 [builtin]
+kilasflow.github@1 [builtin]
+kilasflow.gmail@1 [builtin]
+kilasflow.gmailTool@1 [builtin]
+kilasflow.gmailTrigger@1 [builtin]
+kilasflow.googleAnalytics@1 [builtin]
+kilasflow.googleCalendar@1 [builtin]
+kilasflow.googleCalendarTool@1 [builtin]
+kilasflow.googleCalendarTrigger@1 [builtin]
+kilasflow.googleDocs@1 [builtin]
+kilasflow.googleDocsTool@1 [builtin]
+kilasflow.googleDrive@1 [builtin]
+kilasflow.googleDriveTrigger@1 [builtin]
+kilasflow.googleGemini@1 [builtin]
+kilasflow.googleSheets@1 [builtin]
+kilasflow.googleSheetsTool@1 [builtin]
+kilasflow.googleSheetsTrigger@1 [builtin]
+kilasflow.googleTasks@1 [builtin]
+kilasflow.googleTasksTool@1 [builtin]
+kilasflow.hackerNews@1 [builtin]
+kilasflow.hostEvent@1 [builtin]
+kilasflow.html@1 [builtin]
+kilasflow.httpRequest@1 [builtin]
+kilasflow.httpTool@1 [builtin]
+kilasflow.humanReview@1 [builtin]
+kilasflow.if@1 [builtin]
+kilasflow.informationExtractor@1 [builtin]
+kilasflow.jsCode@1 [builtin]
+kilasflow.jwt@1 [builtin]
+kilasflow.kafkaTrigger@1 [builtin]
+kilasflow.kilasflow@1 [builtin]
+kilasflow.limit@1 [builtin]
+kilasflow.linkedIn@1 [builtin]
+kilasflow.lmChatAnthropic@1 [builtin]
+kilasflow.lmChatAzureOpenAi@1 [builtin]
+kilasflow.lmChatOpenAi@1 [builtin]
+kilasflow.lmChatOpenRouter@1 [builtin]
+kilasflow.lmOpenHuggingFaceInference@1 [builtin]
+kilasflow.loop@1 [builtin]
+kilasflow.manual@1 [builtin]
+kilasflow.markdown@1 [builtin]
+kilasflow.mcpClientTool@1 [builtin]
+kilasflow.mcpTrigger@1 [builtin]
+kilasflow.memoryBuffer@1 [builtin]
+kilasflow.memoryManager@1 [builtin]
+kilasflow.memoryPostgresChat@1 [builtin]
+kilasflow.memoryRedisChat@1 [builtin]
+kilasflow.merge@1 [builtin]
+kilasflow.microsoftExcel@1 [builtin]
+kilasflow.microsoftOutlook@1 [builtin]
+kilasflow.modelSelector@1 [builtin]
+kilasflow.mysql@1 [builtin]
+kilasflow.mysql@2 [builtin]
+kilasflow.noOp@1 [builtin]
+kilasflow.notion@1 [builtin]
+kilasflow.openAi@1 [builtin]
+kilasflow.openWeatherMap@1 [builtin]
+kilasflow.outputParser@1 [builtin]
+kilasflow.postgres@1 [builtin]
+kilasflow.postgres@2 [builtin]
+kilasflow.postgresTool@2 [builtin]
+kilasflow.rabbitmqTrigger@1 [builtin]
+kilasflow.readWriteFile@1 [builtin]
+kilasflow.reddit@1 [builtin]
+kilasflow.redis@1 [builtin]
+kilasflow.removeDuplicates@1 [builtin]
+kilasflow.renameKeys@1 [builtin]
+kilasflow.rerankerCohere@1 [builtin]
+kilasflow.respondToChat@1 [builtin]
+kilasflow.respondToWebhook@1 [builtin]
+kilasflow.retrieverVectorStore@1 [builtin]
+kilasflow.rssFeedRead@1 [builtin]
+kilasflow.rssFeedReadTool@1 [builtin]
+kilasflow.rssFeedReadTrigger@1 [builtin]
+kilasflow.schedule@1 [builtin]
+kilasflow.sendEvent@1 [builtin]
+kilasflow.sentimentAnalysis@1 [builtin]
+kilasflow.sentimentAnalysis@2 [builtin]
+kilasflow.serpApiTool@1 [builtin]
+kilasflow.set@1 [builtin]
+kilasflow.slack@2 [builtin]
+kilasflow.slackTool@2 [builtin]
+kilasflow.slackTrigger@1 [builtin]
+kilasflow.sort@1 [builtin]
+kilasflow.splitOut@1 [builtin]
+kilasflow.sqlite@1 [builtin]
+kilasflow.stickyNote@1 [builtin]
+kilasflow.stopAndError@1 [builtin]
+kilasflow.summarize@1 [builtin]
+kilasflow.supabase@1 [builtin]
+kilasflow.supabaseTool@1 [builtin]
+kilasflow.switch@1 [builtin]
+kilasflow.telegramTrigger@1 [builtin]
+kilasflow.textClassifier@1 [builtin]
+kilasflow.textSplitter@1 [builtin]
+kilasflow.thinkTool@1 [builtin]
+kilasflow.tokenTextSplitter@1 [builtin]
+kilasflow.toolTrigger@1 [builtin]
+kilasflow.unsupported@1 [builtin]
+kilasflow.unsupported@2 [builtin]
+kilasflow.unsupported@4 [builtin]
+kilasflow.unsupported@8 [builtin]
+kilasflow.vectorStore@1 [builtin]
+kilasflow.vectorStorePGVector@1 [builtin]
+kilasflow.vectorStorePinecone@1 [builtin]
+kilasflow.vectorStoreQdrant@1 [builtin]
+kilasflow.vectorStoreSupabase@1 [builtin]
+kilasflow.vectorStoreTool@1 [builtin]
+kilasflow.wait@1 [builtin]
+kilasflow.webhook@1 [builtin]
+kilasflow.whatsApp@1 [builtin]
+kilasflow.whatsAppTrigger@1 [builtin]
+kilasflow.wikipediaTool@1 [builtin]
+kilasflow.wordpress@1 [builtin]
+kilasflow.workflowTool@1 [builtin]
+kilasflow.xml@1 [builtin]
+kilasflow.youTube@1 [builtin]
+pack.telegram@1 [pack]
+pack.telegramTool@1 [pack]
+pack.waha@202409 [pack]
+pack.waha@202502 [pack]
+pack.wahaTrigger@202409 [pack]
+pack.wahaTrigger@202502 [pack]
+
+[438/573] [chromium] › tests/node-coverage.spec.ts:458:1 › manual, set, filter, limit and no-op run headless
+[439/573] [chromium] › tests/node-coverage.spec.ts:511:1 › branching and merging nodes route items onto named ports
+[440/573] [chromium] › tests/node-coverage.spec.ts:591:1 › data-shaping nodes transform a stream end to end
+[441/573] [chromium] › tests/node-coverage.spec.ts:624:1 › rename keys renames a field and compare datasets sorts two inputs onto four outputs
+  7) [chromium] › tests/new-step-rows.spec.ts:53:1 › a new Schedule already has a time, and says so once its last rule is gone 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour')
+    Expected: "9"
+    Error: strict mode violation: getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour') resolved to 2 elements:
+        1) <button type="button" role="switch" data-mode-toggle="" aria-checked="false" aria-label="Trigger at hour: expression mode" class="inline-flex h-6 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-muted text-2xs leading-none font-medium transition-colors hover:border-(--kf-border-hover)">…</button> aka getByRole('switch', { name: 'Trigger at hour: expression' })
+        2) <input type="text" id="property-c33" inputmode="decimal" class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"/> aka getByRole('textbox', { name: 'Trigger at hour' })
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour') with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour')
+
+
+      57 | 	await add(page, 'Schedule');
+      58 | 	const panel = page.getByRole('region', { name: 'Schedule properties' });
+    > 59 | 	await expect(panel.getByLabel('Trigger at hour')).toHaveValue('9');
+         | 	                                                  ^
+      60 | 	await expect(page.getByText('Add a schedule: without one it never starts')).toHaveCount(0);
+      61 | 	await panel.getByRole('button', { name: 'Remove Trigger interval 1', exact: true }).click();
+      62 | 	await page.getByTestId('toolbar-run').click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/new-step-rows.spec.ts:59:52
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium/attachments/kilasflow-server-log-922dcc5a858ae9f32f45cbadc1da183c6cfd7165.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour')
+    Expected: "9"
+    Error: strict mode violation: getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour') resolved to 2 elements:
+        1) <button type="button" role="switch" data-mode-toggle="" aria-checked="false" aria-label="Trigger at hour: expression mode" class="inline-flex h-6 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-muted text-2xs leading-none font-medium transition-colors hover:border-(--kf-border-hover)">…</button> aka getByRole('switch', { name: 'Trigger at hour: expression' })
+        2) <input type="text" id="property-c33" inputmode="decimal" class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"/> aka getByRole('textbox', { name: 'Trigger at hour' })
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour') with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour')
+
+
+      57 | 	await add(page, 'Schedule');
+      58 | 	const panel = page.getByRole('region', { name: 'Schedule properties' });
+    > 59 | 	await expect(panel.getByLabel('Trigger at hour')).toHaveValue('9');
+         | 	                                                  ^
+      60 | 	await expect(page.getByText('Add a schedule: without one it never starts')).toHaveCount(0);
+      61 | 	await panel.getByRole('button', { name: 'Remove Trigger interval 1', exact: true }).click();
+      62 | 	await page.getByTestId('toolbar-run').click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/new-step-rows.spec.ts:59:52
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry1/attachments/kilasflow-server-log-c0d2a37c9f0819064f8e75daada25814d5272503.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour')
+    Expected: "9"
+    Error: strict mode violation: getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour') resolved to 2 elements:
+        1) <button type="button" role="switch" data-mode-toggle="" aria-checked="false" aria-label="Trigger at hour: expression mode" class="inline-flex h-6 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-muted text-2xs leading-none font-medium transition-colors hover:border-(--kf-border-hover)">…</button> aka getByRole('switch', { name: 'Trigger at hour: expression' })
+        2) <input type="text" id="property-c33" inputmode="decimal" class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"/> aka getByRole('textbox', { name: 'Trigger at hour' })
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour') with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Schedule properties' }).getByLabel('Trigger at hour')
+
+
+      57 | 	await add(page, 'Schedule');
+      58 | 	const panel = page.getByRole('region', { name: 'Schedule properties' });
+    > 59 | 	await expect(panel.getByLabel('Trigger at hour')).toHaveValue('9');
+         | 	                                                  ^
+      60 | 	await expect(page.getByText('Add a schedule: without one it never starts')).toHaveCount(0);
+      61 | 	await panel.getByRole('button', { name: 'Remove Trigger interval 1', exact: true }).click();
+      62 | 	await page.getByTestId('toolbar-run').click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/new-step-rows.spec.ts:59:52
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry2/attachments/kilasflow-server-log-a8e5572076f4b73dadbe3f20dce09ca67fe80c5a.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/new-step-rows-a-new-Schedu-8fe9e--once-its-last-rule-is-gone-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[442/573] [chromium] › tests/node-coverage.spec.ts:786:1 › http, sqlite, code, calculator, date-time and wait run against the stub
+[443/573] [chromium] › tests/node-coverage.spec.ts:667:1 › the file and format nodes convert data end to end
+[444/573] [chromium] › tests/node-coverage.spec.ts:919:1 › trigger nodes fire on a manual run
+[445/573] [chromium] › tests/node-coverage.spec.ts:1024:1 › the error workflow pair and the hosted form run against the binary
+[446/573] [chromium] › tests/node-coverage.spec.ts:1030:1 › rss read parses the stub feed and the feed trigger fires on a manual run
+[447/573] [chromium] › tests/node-coverage.spec.ts:1066:1 › a loop iterates its body and collects on done
+[448/573] [chromium] › tests/node-coverage.spec.ts:1092:1 › a sticky note saves and runs without affecting the result
+[449/573] [chromium] › tests/node-coverage.spec.ts:1106:1 › execution data tags the run, and the executions API filters by it
+[450/573] [chromium] › tests/node-coverage.spec.ts:1136:1 › the KilasFlow node lists and reads the workspace's own workflows
+[451/573] [chromium] › tests/node-coverage.spec.ts:1162:1 › a sub-workflow call runs the published callee
+[452/573] [chromium] › tests/node-coverage.spec.ts:1182:1 › pack action nodes reach the stub through the outbound policy
+[453/573] [chromium] › tests/node-coverage.spec.ts:1241:1 › import capsules save but refuse to run
+[454/573] [chromium] › tests/node-coverage.spec.ts:1268:1 › the agent cluster fails closed without wiring or credentials
+[455/573] [chromium] › tests/node-coverage.spec.ts:1520:1 › datastore rows insert and read back headless
+[456/573] [chromium] › tests/node-coverage.spec.ts:1544:1 › embeddings refuse without text; the internal vector store runs on SQLite
+[457/573] [chromium] › tests/node-coverage.spec.ts:1586:1 › document loader and text splitter run as a cluster
+[458/573] [chromium] › tests/node-coverage.spec.ts:1630:1 › extract from file, customer pgvector, qdrant and google nodes fail closed without their inputs
+[459/573] [chromium] › tests/node-coverage.spec.ts:1705:1 › remote database nodes fail closed without their credential
+[460/573] [chromium] › tests/node-coverage.spec.ts:1729:1 › an API endpoint answers at its /endpoints address from its Respond node
+[461/573] [chromium] › tests/node-coverage.spec.ts:1759:1 › a Send Event node reaches a caller connected to an event stream
+[462/573] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
+[463/573] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
+[464/573] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[465/573] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[466/573] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[467/573] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[468/573] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[469/573] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[470/573] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[471/573] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[472/573] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[473/573] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[474/573] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[475/573] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and autosave keeps the edited pin the step runs with
+[476/573] [chromium] › tests/node-states.spec.ts:563:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[477/573] [chromium] › tests/node-states.spec.ts:596:1 › a loop body counts its runs and its wires sum the iterations
+[478/573] [chromium] › tests/node-states.spec.ts:654:1 › a run refused by validation names each blocking node once, badges it, and opens it
+[479/573] [chromium] › tests/node-states.spec.ts:693:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[480/573] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[481/573] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[482/573] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[483/573] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[484/573] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[485/573] [chromium] › tests/node-view.spec.ts:248:1 › the node view fits a narrow window: nothing wider than its column, nothing pushed out on the left
+[486/573] [chromium] › tests/node-view.spec.ts:265:1 › a step added after one that ran opens with the fields that step put out
+[487/573] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+[488/573] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
+[489/573] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
+[490/573] [chromium] › tests/overlays.spec.ts:129:1 › a double click on a button that opens a dialog leaves it open
+[491/573] [chromium] › tests/owner-setup.spec.ts:44:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
+[492/573] [chromium] › tests/owner-setup.spec.ts:78:1 › a session that ends while a workflow is being edited keeps the edits
+[493/573] [chromium] › tests/owner-setup.spec.ts:117:1 › a server that was used without a sign-in keeps working and invites its owner
+[494/573] [chromium] › tests/owner-setup.spec.ts:163:1 › a server with sign-in switched off invites nobody
+[495/573] [chromium] › tests/pack-converted.spec.ts:46:1 › a converter-produced pack loads and runs with the source resource and operation values
+[496/573] [chromium] › tests/pack-converted.spec.ts:170:1 › an n8n workflow referencing the converted node imports and binds to it
+[497/573] [chromium] › tests/pack-editor.spec.ts:47:1 › a pack node is picked from the node picker and saved
+[498/573] [chromium] › tests/pack-editor.spec.ts:79:1 › a pack node is configured through its fields and the credential picker, saved, and run
+[499/573] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
+[500/573] [chromium] › tests/pack-editor.spec.ts:202:1 › a credential created for the pack type authenticates the outbound call
+[501/573] [chromium] › tests/pack-editor.spec.ts:250:1 › each row of a pack node picks from the service's own list
+[502/573] [chromium] › tests/pack-install.spec.ts:45:1 › an authored pack installs from a directory and runs a workflow through it
+[503/573] [chromium] › tests/pack-install.spec.ts:122:1 › a pack whose manifest no longer matches its checksum refuses startup naming the pack
+[504/573] [chromium] › tests/pack-install.spec.ts:135:1 › a malformed pack refuses startup naming the pack and its manifest
+[505/573] [chromium] › tests/pack-install.spec.ts:160:1 › a pack claiming the reserved namespace refuses startup naming the pack
+[506/573] [chromium] › tests/pack-safety.spec.ts:48:1 › a pack node calling a disallowed host fails without reaching it
+[507/573] [chromium] › tests/pack-safety.spec.ts:71:1 › a pack node with a credential scoped to another domain fails without sending
+[508/573] [chromium] › tests/pack-trigger.spec.ts:59:1 › a trigger pack activates its lifecycle, fans out by event, and unbinds on deactivation
+[509/573] [chromium] › tests/page-errors.spec.ts:9:1 › an unknown address names the problem and leads back
+[510/573] [chromium] › tests/page-errors.spec.ts:22:1 › a click while the server restarts keeps the navigation and opens the page once it is back
+[511/573] [chromium] › tests/page-errors.spec.ts:45:1 › a file that keeps failing on a healthy server is tried once more, not for ever
+[512/573] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[513/573] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[514/573] [chromium] › tests/panel-fields.spec.ts:115:1 › the panel says that a change is still unsaved, and saves it
+[515/573] [chromium] › tests/panel-fields.spec.ts:136:1 › a condition fits the panel, and a new row is ready to type in
+[516/573] [chromium] › tests/panel-fields.spec.ts:177:1 › HTTP Request asks once how it signs in
+[517/573] [chromium] › tests/panel-fields.spec.ts:208:1 › an operation follows its resource
+[518/573] [chromium] › tests/panel-tabs.spec.ts:69:1 › the inspector, the run panel and the version history share one tab style
+[519/573] [chromium] › tests/parameter-help.spec.ts:17:1 › a parameter says what it is for, and Fast says what it gives up
+[520/573] [chromium] › tests/picker-keeps-viewport.spec.ts:43:1 › opening the node picker by Tab, N or the + after a node leaves the canvas where it is
+[521/573] [chromium] › tests/picker-keyboard.spec.ts:54:1 › the arrow keys, End and Home keep the highlighted node in sight
+[522/573] [chromium] › tests/picker-keyboard.spec.ts:83:1 › End works while the list is still being drawn, and going back up takes no row down again
+[523/573] [chromium] › tests/picker-keyboard.spec.ts:122:1 › pointing at a row highlights it without scrolling the list
+[524/573] [chromium] › tests/picker-keyboard.spec.ts:149:1 › the list opens with the steps most workflows need, and finds the step before the tool
+[525/573] [chromium] › tests/replace-unsupported-node.spec.ts:35:1 › Replace puts a real node in the placeholder’s place, keeps its name and wires, and Undo brings it back
+[526/573] [chromium] › tests/replace-unsupported-node.spec.ts:93:1 › the panel says why the placeholder cannot run and what replaces it, and Replace offers that node first
+[527/573] [chromium] › tests/required-fields.spec.ts:21:1 › an empty required field marks its node and itself until it is filled in
+[528/573] [chromium] › tests/required-fields.spec.ts:72:1 › a run refused for an empty required field lists it once, by its label, and drops it once filled
+[529/573] [chromium] › tests/row-actions.spec.ts:58:1 › a credential is deleted through its row menu with the keyboard
+[530/573] [chromium] › tests/row-actions.spec.ts:69:1 › a data table is deleted through its row menu with the keyboard
+[531/573] [chromium] › tests/row-actions.spec.ts:77:1 › an API key is revoked through its row menu with the keyboard, and its row then has no menu
+[532/573] [chromium] › tests/row-actions.spec.ts:89:1 › a variable is edited inline and deleted through its row menu with the keyboard
+[533/573] [chromium] › tests/row-actions.spec.ts:101:1 › a schedule is deleted through its row menu, and focus moves to the next one
+[534/573] [chromium] › tests/row-actions.spec.ts:114:1 › a schedule that cannot be deleted keeps its row and says why in the dialog
+[535/573] [chromium] › tests/row-actions.spec.ts:137:1 › ticked workflows are deleted together after the app’s own dialog, and focus moves to the next row
+[536/573] [chromium] › tests/row-actions.spec.ts:182:1 › a waiting run is stopped from its row, which then offers the menu of a finished one
+[537/573] [chromium] › tests/row-actions.spec.ts:218:1 › every list draws its row actions as 24 px icon buttons with a tooltip, and at most one filled or outlined button a row
+[538/573] [chromium] › tests/row-actions.spec.ts:264:1 › a destructive item is neutral until it has focus, then takes the danger colour
+[539/573] [chromium] › tests/row-actions.spec.ts:284:1 › the duration column is right-aligned under a right-aligned header
+[540/573] [chromium] › tests/run-files.spec.ts:38:1 › a run’s files open with View and save with Download; HTML only downloads
+[541/573] [chromium] › tests/run-files.spec.ts:102:1 › Execute step runs a node that made files again, and the files open from the step’s own run
+[542/573] [chromium] › tests/saas-playbook.spec.ts:50:1 › the SaaS playbook works as written: every command on the page runs against a server with authentication on
+[543/573] [chromium] › tests/several-kinds-of-entry.spec.ts:8:1 › a setting with several kinds of entry is filled in as a form
+[544/573] [chromium] › tests/skeletons.spec.ts:122:2 › with motion › the editor loads behind a skeleton of itself, and the editor lands without shifting the layout
+[545/573] [chromium] › tests/skeletons.spec.ts:155:2 › with motion › an execution loads behind a skeleton of its detail, and the detail lands without shifting the layout
+[546/573] [chromium] › tests/skeletons.spec.ts:183:2 › with motion › an execution’s graph loads behind a canvas skeleton
+[547/573] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[548/573] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[skeletons] webhook address (saved, its default width): card 140 to 140 px, cls 0.0000 []
+
+[549/573] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[skeletons] webhook address (live, its default width): card 124 to 124 px, cls 0.0000 []
+
+[550/573] [chromium] › tests/skeletons.spec.ts:264:2 › with reduced motion › the skeletons stand still
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
+[skeletons] webhook address (saved, its widest): card 108 to 108 px, cls 0.0000 []
+
+[551/573] [chromium] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
+[552/573] [chromium] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
+[553/573] [chromium] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
+[554/573] [chromium] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
+[555/573] [chromium] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
+[556/573] [chromium] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
+[557/573] [chromium] › tests/step-after-reload.spec.ts:6:1 › Execute step after a reload still has the request the workflow was run with
+[558/573] [chromium] › tests/step-after-reload.spec.ts:40:1 › Execute step runs a step the last trigger does not lead to
+[559/573] [chromium] › tests/theme-color.spec.ts:6:1 › theme-color and color-scheme follow the theme the reader picks
+[560/573] [chromium] › tests/toasts.spec.ts:23:1 › saving a workflow confirms in a toast, and only once per save
+[561/573] [chromium] › tests/toasts.spec.ts:38:1 › deleting a workflow names it in a toast
+[562/573] [chromium] › tests/toasts.spec.ts:50:1 › creating and deleting a data table each confirm in a toast
+[563/573] [chromium] › tests/toasts.spec.ts:68:1 › a name that fails validation does not toast
+[564/573] [chromium] › tests/toolbar-primary.spec.ts:28:1 › Save is the toolbar’s one filled button, only while there is something to save
+[565/573] [chromium] › tests/toolbar-primary.spec.ts:93:1 › on a narrow screen Save keeps its name with the label hidden
+[566/573] [chromium] › tests/trigger-status.spec.ts:37:1 › a trigger that cannot do its work says why, until it can
+[567/573] [chromium] › tests/trigger-status.spec.ts:100:1 › an embedded editor that may only look shows it, in the language and on the screen it has
+[568/573] [chromium] › tests/trigger-status.spec.ts:120:1 › a revision published from the history is looked at at once
+[569/573] [chromium] › tests/typing-in-fields.spec.ts:39:1 › Backspace held down empties a field and stops there
+[570/573] [chromium] › tests/typing-in-fields.spec.ts:70:1 › Delete on a button of the panel or of a window over the canvas leaves the step
+[571/573] [chromium] › tests/typing-in-fields.spec.ts:99:1 › a number typed into a row or a number field is stored as it was typed
+[572/573] [chromium] › tests/vector-store-ports.spec.ts:50:1 › a vector store and an embeddings node draw the ports their mode resolves, and choosing another mode redraws them
+[573/573] [chromium] › tests/waha-migration.spec.ts:82:1 › the official WAHA chatting template imports, activates, and replies to a real webhook delivery
+[574/573] [chromium] › tests/waha-migration.spec.ts:131:1 › the migrated workflow opens in the editor with icons, parameter panels, and copyable webhook URLs
+[575/573] [chromium] › tests/waha-migration.spec.ts:181:1 › the same template imported twice serves two tenants in isolation
+[576/573] [chromium] › tests/waha-migration.spec.ts:241:1 › an unmapped node arrives as a capsule that names itself and refuses activation
+[577/573] [chromium] › tests/waiting-run.spec.ts:27:1 › a run that waits for a form links the form, and goes on when it is submitted
+[578/573] [chromium] › tests/waiting-run.spec.ts:43:1 › a form wait started in the editor is answered from there
+[579/573] [chromium] › tests/waiting-run.spec.ts:51:1 › a run that waits for a call shows the address to call
+[580/573] [chromium] › tests/webhook-path.spec.ts:16:1 › a Webhook from the picker has a path of its own and an address on the first save
+[581/573] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
+[582/573] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
+[583/573] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
+[584/573] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
+[585/573] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
+[586/573] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
+[587/573] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
+[588/573] [chromium] › tests/workflow-tool-inputs.spec.ts:99:1 › a Workflow Tool lists the workflow’s fields, each the model’s or fixed, and a run honours both
+[589/573] [chromium] › tests/workflow-tool-inputs.spec.ts:319:1 › a tool whose inputs are one expression keeps it until the author confirms the per-field form
+[590/573] [chromium] › tests/workflow-tool-inputs.spec.ts:359:1 › the static inputs a plain-JSON tool kept stay visible and removable when the workflow declares no fields
+[591/573] [chromium] › tests/workflow-tool-inputs.spec.ts:381:1 › braces typed into a fixed column make an expression, and a cleared number column is empty, not zero
+[592/573] [chromium] › tests/expression-colours.spec.ts:93:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text
+[593/573] [chromium] › tests/expression-colours.spec.ts:121:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit
+[594/573] [chromium] › tests/expression-colours.spec.ts:150:1 › a one-line expression keeps its colours on its letters while the caret moves through it
+[595/573] [chromium] › tests/expression-colours.spec.ts:173:1 › typing, undo, selecting and composing work as in a plain box
+[596/573] [chromium] › tests/expression-colours.spec.ts:216:1 › the parts of a template have their own colours, and forced colours keep the box itself
+[597/573] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[598/573] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 32 (worst 133 ms), 1 of 34 (worst 117 ms), 2 of 32 (worst 133 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[599/573] [webkit] › tests/canvas-beside-panel.spec.ts:7:1 › the steps stay on the canvas while one after the other is added
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 1 of 34 (worst 50 ms), 0 of 36 (worst 33 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+  7 failed
+    [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input 
+    [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node 
+    [chromium] › tests/canvas-chat-dock.spec.ts:609:1 › a workflow that was all in view stays so while the chat is open, and goes back after 
+    [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone 
+    [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK 
+    [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths 
+    [chromium] › tests/new-step-rows.spec.ts:53:1 › a new Schedule already has a time, and says so once its last rule is gone 
+  27 skipped
+  1 did not run
+  538 passed (16.8m)
