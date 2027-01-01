@@ -145,6 +145,9 @@ func TestGoogleSheetsDocumentsListSpreadsheetsWithTheCredential(t *testing.T) {
 	if !strings.Contains(query, "spreadsheet") || !strings.Contains(query, "trashed") {
 		t.Errorf("query = %q, want spreadsheets that are not trashed", query)
 	}
+	if !strings.Contains(query, "includeItemsFromAllDrives=true") || !strings.Contains(query, "supportsAllDrives=true") {
+		t.Errorf("query = %q, want the spreadsheets in shared drives too", query)
+	}
 }
 
 func TestGoogleSheetsDocumentsExplainAMissingScope(t *testing.T) {

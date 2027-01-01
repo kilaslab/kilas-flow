@@ -6,14 +6,14 @@ How many of n8n.io's most-viewed templates import into KilasFlow with nothing to
 The templates are third-party and never committed: only ids, counts and n8n node type names are.
 Fetch them with `scripts/template-corpus-sync.sh`, rescore with `make templates-baseline`.
 
-Ranked by views on 2026-12-15.
+Ranked by views on 2027-01-01.
 
 | Tier | Templates | Share |
 | --- | ---: | ---: |
-| measured | 498 | 100% |
-| imported | 497 | 99.8% |
-| **ready** (only credentials to attach) | **318** | **63.9%** |
-| clean (no blocking issue, no credential) | 64 | 12.9% |
+| measured | 500 | 100% |
+| imported | 499 | 99.8% |
+| **ready** (only credentials to attach) | **318** | **63.6%** |
+| clean (no blocking issue, no credential) | 64 | 12.8% |
 
 A template never carries its author's credentials, so attaching your own is the step every template import ends with, in n8n too. Ready counts a credential as attachable only when KilasFlow has that credential type and the imported node accepts it.
 
@@ -25,36 +25,36 @@ Each row is the node type that turns the most remaining templates ready once the
 
 | # | n8n node type | Unlocks | Ready after |
 | ---: | --- | ---: | ---: |
-| 1 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | 12 | 330 (66.3%) |
-| 2 | `@n8n/n8n-nodes-langchain.openAi` | 10 | 340 (68.3%) |
-| 3 | `@n8n/n8n-nodes-langchain.toolWorkflow` | 8 | 348 (69.9%) |
-| 4 | `@n8n/n8n-nodes-langchain.informationExtractor` | 7 | 355 (71.3%) |
-| 5 | `n8n-nodes-base.set` | 6 | 361 (72.5%) |
-| 6 | `n8n-nodes-base.twitter` | 5 | 366 (73.5%) |
-| 7 | `n8n-nodes-base.localFileTrigger` | 5 | 371 (74.5%) |
-| 8 | `n8n-nodes-base.executeWorkflow` | 4 | 375 (75.3%) |
-| 9 | `n8n-nodes-base.httpRequest` | 3 | 378 (75.9%) |
-| 10 | `n8n-nodes-base.code (Python)` | 3 | 381 (76.5%) |
-| 11 | `@n8n/n8n-nodes-langchain.chainLlm` | 3 | 384 (77.1%) |
-| 12 | `n8n-nodes-base.googleSheets` | 3 | 387 (77.7%) |
-| 13 | `n8n-nodes-base.n8nTrainingCustomerDatastore` | 3 | 390 (78.3%) |
-| 14 | `n8n-nodes-base.if` | 2 | 392 (78.7%) |
-| 15 | `@n8n/n8n-nodes-langchain.agent` | 2 | 394 (79.1%) |
-| 16 | `n8n-nodes-mcp.mcpClientTool` | 2 | 396 (79.5%) |
-| 17 | `n8n-nodes-base.googleDrive` | 2 | 398 (79.9%) |
-| 18 | `n8n-nodes-base.mongoDb` | 2 | 400 (80.3%) |
-| 19 | `@blotato/n8n-nodes-blotato.blotato` | 2 | 402 (80.7%) |
-| 20 | `n8n-nodes-base.code` | 2 | 404 (81.1%) |
-| 21 | `n8n-nodes-base.postgres` | 2 | 406 (81.5%) |
-| 22 | `n8n-nodes-base.spreadsheetFile` | 2 | 408 (81.9%) |
-| 23 | `n8n-nodes-base.extractFromFile` | 1 | 409 (82.1%) |
-| 24 | `@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas` | 2 | 411 (82.5%) |
-| 25 | `n8n-nodes-base.html` | 1 | 412 (82.7%) |
-| 26 | `n8n-nodes-base.telegram` | 1 | 413 (82.9%) |
-| 27 | `n8n-nodes-base.hubspot` | 2 | 415 (83.3%) |
-| 28 | `@n8n/n8n-nodes-langchain.mcpClientTool` | 1 | 416 (83.5%) |
-| 29 | `n8n-nodes-base.airtop` | 1 | 417 (83.7%) |
-| 30 | `n8n-nodes-base.baserow` | 1 | 418 (83.9%) |
+| 1 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | 12 | 330 (66.0%) |
+| 2 | `@n8n/n8n-nodes-langchain.openAi` | 10 | 340 (68.0%) |
+| 3 | `@n8n/n8n-nodes-langchain.toolWorkflow` | 8 | 348 (69.6%) |
+| 4 | `@n8n/n8n-nodes-langchain.informationExtractor` | 7 | 355 (71.0%) |
+| 5 | `n8n-nodes-base.set` | 6 | 361 (72.2%) |
+| 6 | `n8n-nodes-base.twitter` | 5 | 366 (73.2%) |
+| 7 | `n8n-nodes-base.localFileTrigger` | 5 | 371 (74.2%) |
+| 8 | `n8n-nodes-base.executeWorkflow` | 4 | 375 (75.0%) |
+| 9 | `n8n-nodes-base.httpRequest` | 3 | 378 (75.6%) |
+| 10 | `n8n-nodes-base.code (Python)` | 3 | 381 (76.2%) |
+| 11 | `@n8n/n8n-nodes-langchain.chainLlm` | 3 | 384 (76.8%) |
+| 12 | `n8n-nodes-base.googleSheets` | 3 | 387 (77.4%) |
+| 13 | `n8n-nodes-base.n8nTrainingCustomerDatastore` | 3 | 390 (78.0%) |
+| 14 | `n8n-nodes-base.if` | 2 | 392 (78.4%) |
+| 15 | `@n8n/n8n-nodes-langchain.agent` | 2 | 394 (78.8%) |
+| 16 | `n8n-nodes-mcp.mcpClientTool` | 2 | 396 (79.2%) |
+| 17 | `n8n-nodes-base.googleDrive` | 2 | 398 (79.6%) |
+| 18 | `n8n-nodes-base.mongoDb` | 2 | 400 (80.0%) |
+| 19 | `@blotato/n8n-nodes-blotato.blotato` | 2 | 402 (80.4%) |
+| 20 | `n8n-nodes-base.code` | 2 | 404 (80.8%) |
+| 21 | `n8n-nodes-base.postgres` | 2 | 406 (81.2%) |
+| 22 | `n8n-nodes-base.spreadsheetFile` | 2 | 408 (81.6%) |
+| 23 | `n8n-nodes-base.extractFromFile` | 1 | 409 (81.8%) |
+| 24 | `@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas` | 2 | 411 (82.2%) |
+| 25 | `n8n-nodes-base.html` | 1 | 412 (82.4%) |
+| 26 | `n8n-nodes-base.telegram` | 1 | 413 (82.6%) |
+| 27 | `n8n-nodes-base.hubspot` | 2 | 415 (83.0%) |
+| 28 | `@n8n/n8n-nodes-langchain.mcpClientTool` | 1 | 416 (83.2%) |
+| 29 | `n8n-nodes-base.airtop` | 1 | 417 (83.4%) |
+| 30 | `n8n-nodes-base.baserow` | 1 | 418 (83.6%) |
 
 ## Blocking node types
 
@@ -99,6 +99,7 @@ Templates touched, templates it alone blocks, node instances, what blocked them,
 | `n8n-nodes-base.jira` | 2 | 1 | 9 | `node type` 9 | `resource=issueComment` 4, `operation=update` 2, `(default)` 1, +2 more |
 | `n8n-nodes-base.merge` | 2 | 1 | 2 | `mode` 2 | `mode=combineBySql` 1, `mode=passThrough` 1 |
 | `n8n-nodes-base.microsoftOutlookTool` | 2 | 0 | 2 | `node type` 2 | `operation=reply` 1, `resource=event operation=create` 1 |
+| `n8n-nodes-base.mySql` | 2 | 1 | 6 | `dataMode` 5, `query` 1 | `(default)` 5, `operation=executeQuery` 1 |
 | `n8n-nodes-base.nocoDb` | 2 | 0 | 5 | `node type` 5 | `operation=getAll` 2, `operation=update` 2, `operation=create` 1 |
 | `n8n-nodes-base.perplexity` | 2 | 0 | 2 | `node type` 2 | `(default)` 1, `operation=message` 1 |
 | `n8n-nodes-base.perplexityTool` | 2 | 0 | 2 | `node type` 2 | `(default)` 2 |
@@ -118,12 +119,11 @@ Templates touched, templates it alone blocks, node instances, what blocked them,
 | `@n8n/n8n-nodes-langchain.vectorStoreWeaviate` | 1 | 1 | 2 | `node type` 2 | `mode=insert` 1, `mode=retrieve-as-tool` 1 |
 | `@searchapi/n8n-nodes-searchapi.searchApiTool` | 1 | 1 | 1 | `node type` 1 | `resource=google operation=search` 1 |
 | `CUSTOM.scrapeNinja` | 1 | 1 | 3 | `node type` 3 | `(default)` 1, `operation=cleanup-html` 1, `operation=extract-custom` 1 |
+| `n8n-nodes-base.airtableTool` | 1 | 1 | 2 | `columns` 2 | `operation=create` 1, `operation=update` 1 |
 | `n8n-nodes-base.airtableTrigger` | 1 | 0 | 1 | `node type` 1 | `(default)` 1 |
 | `n8n-nodes-base.airtopTool` | 1 | 0 | 5 | `node type` 5 | `operation=terminate` 1, `resource=extraction operation=query` 1, `resource=interaction` 1, +2 more |
-| `n8n-nodes-base.awsS3` | 1 | 0 | 2 | `node type` 2 | `operation=getAll` 1, `operation=upload` 1 |
-| `n8n-nodes-base.awsTranscribe` | 1 | 0 | 2 | `node type` 2 | `(default)` 1, `operation=get` 1 |
 
-74 more types block fewer templates; coverage.json lists them all.
+75 more types block fewer templates; coverage.json lists them all.
 
 ## Refused by the importer
 
