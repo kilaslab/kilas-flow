@@ -466,6 +466,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   were two entries.
 - [ ] **`extractDomain()` of an address gives the domain**: `x.id` of `budi.santoso@x.id`, where it gave
   `budi.santoso`.
+- [ ] **The text of Google's errors changed.** Look at workflows that continue on error and compare
+  `$json.error` with `google api status 404` or the like. It is a sentence now, with the status in brackets:
+  `Google Drive refused "download" on a file (404): …`.
 - [ ] **A limit from an expression that gives 0 or no number stops the step** in Gmail, Slack, Google Drive and
   Google Calendar. It was left out, and the step read the usual number.
 - [ ] **`JSON.stringify()` and an object in a text keep `&`, `<` and `>`** as they are. They came out as

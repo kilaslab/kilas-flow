@@ -534,7 +534,7 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
 		},
-		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source."),
+		SharedSettings: settingsSince020("Where two items have an object of the same name, the later one replaces it. An item without a match keeps its place among the matches, and has no _source. Output data from counts for nothing."),
 		ExecutorID:     "core.merge",
 		Validate:       validateMergeConfiguration,
 		ValidateNew: func(n workflow.Node) error {

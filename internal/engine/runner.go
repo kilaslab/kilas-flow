@@ -849,8 +849,8 @@ type preparedGraph struct {
 	nodes    map[string]workflow.IRNode
 	incoming map[string][]workflow.IREdge
 	outgoing map[string][]workflow.IREdge
-	// fedBy is the nodes that feed each node's items on the canvas, in a partial run
-	// alone: there nothing feeds a replayed node in incoming.
+	// fedBy is the nodes that feed each node's items on the canvas, where incoming does
+	// not say: in a partial run nothing feeds a replayed node, and a preview has no more.
 	fedBy map[string][]string
 	// listed is each edge's position in the compiled graph, which keeps the
 	// order the workflow lists its connections in. Delivery does not follow

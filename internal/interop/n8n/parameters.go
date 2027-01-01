@@ -1307,7 +1307,7 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		options["multipleMatches"] = toN8NValue(matches)
 	}
 	if written["combineBy"] == nodes.MergeByFields {
-		lossy = append(lossy, mergeOrderToN8N(node.Parameters)...)
+		lossy = append(lossy, mergeOrderToN8N(node)...)
 	}
 	written["options"] = options
 	if fields := stringParameter(node.Parameters, "fieldsToMatch"); fields != "" {
@@ -1329,9 +1329,10 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // mergeOrderToN8N names what this Merge can leave out and n8n's always does.
-func mergeOrderToN8N(parameters map[string]any) (lossy []Lossy) {
+func mergeOrderToN8N(node workflow.Node) (lossy []Lossy) {
+	parameters := node.Parameters
 	said := func(field, reason string) {
-		if value := parameters[field]; value != nil && value != true {
+		if value := parameters[field]; value != true && (value != nil || workflow.KeepsOldResults(node.Settings)) {
 			lossy = append(lossy, Lossy{Severity: SeverityLossy, Field: field, Reason: reason})
 		}
 	}
