@@ -14,8 +14,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -342,6 +344,8 @@ func TestNotionWritesEveryPropertyType(t *testing.T) {
 		{"date only", "date", map[string]any{"date": "2026-05-01T10:00:00+07:00", "includeTime": false},
 			map[string]any{"date": map[string]any{"start": "2026-05-01"}}},
 		{"date in a zone", "date", map[string]any{"date": "2026-05-01T10:00:00Z", "timezone": "Asia/Jakarta"},
+			map[string]any{"date": map[string]any{"start": "2026-05-01T17:00:00", "time_zone": "Asia/Jakarta"}}},
+		{"wall clock in a zone", "date", map[string]any{"date": "2026-05-01T10:00", "timezone": "Asia/Jakarta"},
 			map[string]any{"date": map[string]any{"start": "2026-05-01T10:00:00", "time_zone": "Asia/Jakarta"}}},
 		{"date range", "date", map[string]any{"range": true, "dateStart": "2026-05-01", "dateEnd": "2026-05-03", "includeTime": false},
 			map[string]any{"date": map[string]any{"start": "2026-05-01", "end": "2026-05-03"}}},
@@ -1426,5 +1430,116 @@ func TestNotionSimplifiesListedBlocks(t *testing.T) {
 	}
 	if first := notionJSON(output)[0]; first["created_time"] == nil || first["content"] != nil || first["root_id"] != nil {
 		t.Errorf("unsimplified block = %v, want Notion's own fields", first)
+	}
+}
+
+// Notion reads a date and time without an offset as UTC. It was written on the
+// workflow's clocks: nine in the morning in Jakarta is not four in the afternoon.
+func TestNotionReadsDatesOnTheWorkflowsClocks(t *testing.T) {
+	t.Parallel()
+	var bodies []map[string]any
+	fake := newFakeNotion(t, func(call notionCall) (int, any, http.Header) {
+		if status, answer, headers, ok := notionDatabase(call); ok {
+			return status, answer, headers
+		}
+		bodies = append(bodies, call.Body)
+		if strings.HasSuffix(call.Path, "/query") {
+			return http.StatusOK, map[string]any{"object": "list", "results": []any{}, "has_more": false}, nil
+		}
+		return http.StatusOK, notionTitled("p1", "Task", nil), nil
+	})
+	executor, _ := nodes.NewNotionExecutorAt(sheetsPolicy(t, strings.TrimPrefix(fake.server.URL, "http://")), fake.server.URL+"/v1")
+	request := engine.Request{
+		Workflow: expression.WorkflowContext{Timezone: "Asia/Jakarta"},
+		Credentials: chatCredentials{"cred": engine.Credential{
+			Name: "Notion", Type: nodes.NotionCredentialType, Fields: map[string]string{"apiKey": notionSecret},
+			AllowedDomains: []string{httptestHost(fake.server.URL)},
+		}},
+	}
+	run := func(parameters map[string]any) map[string]any {
+		t.Helper()
+		if _, err := executor.Execute(context.Background(), chatIR(nodes.NotionNodeType, nodes.NotionCredentialType, parameters), oneItem(), request); err != nil {
+			t.Fatal(err)
+		}
+		return bodies[len(bodies)-1]
+	}
+
+	body := run(map[string]any{
+		"resource": "databasePage", "operation": "update", "pageId": notionRL("id", notionDB),
+		"propertiesUi": map[string]any{"propertyValues": []any{
+			map[string]any{"key": "Picked|date", "date": "2026-05-01T09:00:00"},
+			map[string]any{"key": "Now|date", "date": "2026-05-01T02:00:00.000Z"},
+			map[string]any{"key": "Day|date", "date": "2026-05-01"},
+			map[string]any{"key": "Early|date", "date": "2026-04-30T23:30:00.000Z", "includeTime": false},
+			map[string]any{"key": "Tokyo|date", "date": "2026-05-01T02:00:00Z", "timezone": "Asia/Tokyo"},
+		}},
+	})
+	properties := body["properties"].(map[string]any)
+	for name, want := range map[string]map[string]any{
+		"Picked": {"start": "2026-05-01T09:00:00+07:00"}, "Now": {"start": "2026-05-01T02:00:00.000Z"}, "Day": {"start": "2026-05-01"},
+		"Early": {"start": "2026-05-01"}, "Tokyo": {"start": "2026-05-01T11:00:00", "time_zone": "Asia/Tokyo"},
+	} {
+		if got := properties[name].(map[string]any)["date"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+
+	body = run(map[string]any{
+		"resource": "databasePage", "operation": "getAll", "databaseId": notionRL("id", notionDB), "filterType": "manual",
+		"filters": map[string]any{"conditions": []any{map[string]any{"key": "Due|date", "condition": "after", "date": "2026-05-01T00:00:00"}}},
+	})
+	if got := notionShow(body["filter"]); !strings.Contains(got, `"2026-05-01T00:00:00+07:00"`) {
+		t.Errorf("filter = %s, want midnight in Jakarta", got)
+	}
+}
+
+// Notion counts the characters of a text as JavaScript does, an emoji as two.
+func TestNotionCutsLongTextAsNotionCountsIt(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("ok 🎉 ", 700)
+	value, err := nodes.NotionPropertyValue("rich_text", map[string]any{"textContent": long})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := ""
+	for _, entry := range value.(map[string]any)["rich_text"].([]any) {
+		content := entry.(map[string]any)["text"].(map[string]any)["content"].(string)
+		if size := len(utf16.Encode([]rune(content))); size > 2000 {
+			t.Errorf("a run counts %d, and Notion takes 2000", size)
+		}
+		joined += content
+	}
+	if joined != long {
+		t.Error("the runs are not the text")
+	}
+}
+
+// Workflows from n8n read {{ $json.property_due.start }} and a person's email.
+func TestNotionGivesPropertyValuesWithDetails(t *testing.T) {
+	t.Parallel()
+	person := map[string]any{"id": "u1", "name": "Ayu", "person": map[string]any{"email": "ayu@x.test"}}
+	date := map[string]any{"start": "2026-05-01", "end": nil, "time_zone": nil}
+	fake := newFakeNotion(t, func(notionCall) (int, any, http.Header) {
+		return http.StatusOK, notionTitled("p1", "Task", map[string]any{
+			"Due": map[string]any{"type": "date", "date": date}, "Empty": map[string]any{"type": "date", "date": nil},
+			"Owner": map[string]any{"type": "people", "people": []any{person}}, "Made": map[string]any{"type": "created_by", "created_by": person},
+			"Left": map[string]any{"type": "number", "number": 3.0},
+		}), nil
+	})
+	parameters := map[string]any{"resource": "databasePage", "operation": "get", "pageId": notionRL("id", notionDB)}
+	for layout, want := range map[string]map[string]any{
+		"plain":    {"property_due": "2026-05-01", "property_empty": nil, "property_owner": []any{"u1"}, "property_made": "u1", "property_left": 3.0},
+		"detailed": {"property_due": date, "property_empty": nil, "property_owner": []any{"ayu@x.test"}, "property_made": "Ayu", "property_left": 3.0},
+	} {
+		parameters["propertyValues"] = layout
+		output, _, err := runNotion(t, fake, parameters, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key, value := range want {
+			if got := notionJSON(output)[0][key]; !reflect.DeepEqual(got, value) {
+				t.Errorf("%s: %s = %v, want %v", layout, key, got, value)
+			}
+		}
 	}
 }

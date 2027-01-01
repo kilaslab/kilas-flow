@@ -123,7 +123,9 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.lmOpenHuggingFaceInference": {"stream"},
 	"kilasflow.memoryBuffer":               {"maxAgeMinutes"},
 	"kilasflow.mysql":                      {"maxRows", "statementTimeoutSeconds"},
-	"kilasflow.openAi":                     {"options.maxRetries"},
+	// n8n always gives them with details, as an import does.
+	"kilasflow.notion": {"propertyValues"},
+	"kilasflow.openAi": {"options.maxRetries"},
 	// How often, where n8n has whether.
 	"kilasflow.outputParser": {"maxRetries"},
 	"kilasflow.postgres":     {"maxRows", "statementTimeoutSeconds"},
