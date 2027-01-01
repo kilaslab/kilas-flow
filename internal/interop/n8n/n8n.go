@@ -1549,24 +1549,24 @@ func byN8NType(nodeType string, catalog workflow.Catalog) (mapping, bool) {
 	if entry, ok := toolVariantMapping(nodeType); ok {
 		return entry, true
 	}
-	if entry, ok := ownMapping(nodeType, catalog); ok {
-		return entry, true
-	}
-	// Last, and only for a type the table does not know: a community package
+	// Only for a type the table does not know: a community package
 	// this installation runs through the sidecar or a covering pack. The
 	// static table stays the authority for everything with a native
 	// equivalent, so a package can never override a mapping written here.
-	return communityMapping(nodeType, catalog)
+	if entry, ok := communityMapping(nodeType, catalog); ok {
+		return entry, true
+	}
+	return ownMapping(nodeType, catalog)
 }
 
-// ownTypePrefix starts the type of every node of this server.
+// ownTypePrefix starts the type of every built-in node. A pack picks its own.
 const ownTypePrefix = "kilasflow."
 
 // ownMapping reads back a node that Export wrote under its own type, because
 // n8n has no equivalent of it. Its parameters are this server's already, so
 // they are carried as they stand; the compiler checks them like any others.
 func ownMapping(nodeType string, catalog workflow.Catalog) (mapping, bool) {
-	if !strings.HasPrefix(nodeType, ownTypePrefix) || nodeType == UnsupportedNodeType {
+	if nodeType == UnsupportedNodeType {
 		return mapping{}, false
 	}
 	typed, ok := catalog.(workflow.TypeCatalog)
@@ -3541,6 +3541,15 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			continue
 		}
 
+		if len(node.Credentials) > 0 {
+			// Credential *references* are KilasFlow IDs and mean nothing in an
+			// n8n instance, so they are named as lost rather than emitted as
+			// broken references.
+			result.Lossy = append(result.Lossy, Lossy{
+				NodeName: node.Name, Field: "credentials",
+				Reason: "credential references are KilasFlow identifiers and were not exported; reattach credentials in n8n",
+			})
+		}
 		entry, supported := exportMappingFor(node, catalog)
 		if entry.refuseKilas != nil {
 			node = withoutHiddenFields(node, catalog)
@@ -3622,15 +3631,6 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 				issue.NodeName = node.Name
 				result.Lossy = append(result.Lossy, issue)
 			}
-		}
-		if len(node.Credentials) > 0 {
-			// Credential *references* are KilasFlow IDs and mean nothing in an
-			// n8n instance, so they are named as lost rather than emitted as
-			// broken references.
-			result.Lossy = append(result.Lossy, Lossy{
-				NodeName: node.Name, Field: "credentials",
-				Reason: "credential references are KilasFlow identifiers and were not exported; reattach credentials in n8n",
-			})
 		}
 		result.Document.Nodes = append(result.Document.Nodes, exported)
 		portIndex[node.ID] = outputIndexesFor(catalog, node.Type, node.TypeVersion, node.Parameters)

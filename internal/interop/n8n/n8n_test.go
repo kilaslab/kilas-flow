@@ -709,6 +709,9 @@ func TestExportNamesWhatItCannotCarry(t *testing.T) {
 	if !hasLossyReason(exported.Lossy, "kilasflow.sqlite") {
 		t.Errorf("lossy = %#v, want the SQLite node named", exported.Lossy)
 	}
+	if !slices.ContainsFunc(exported.Lossy, func(lossy n8n.Lossy) bool { return lossy.NodeName == "Query" && lossy.Field == "credentials" }) {
+		t.Errorf("lossy = %#v, want the credential that SQLite had named", exported.Lossy)
+	}
 	// Named and kept, not named and dropped. This test used to assert the
 	// omission, and the omission was the defect: every edge touching an
 	// omitted node went with it, so this three-node workflow came out as one

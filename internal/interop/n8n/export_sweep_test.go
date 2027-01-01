@@ -83,6 +83,12 @@ func TestNoExportLosesAFieldInSilence(t *testing.T) {
 func TestEveryNodeComesBackFromItsExport(t *testing.T) {
 	t.Parallel()
 	catalogue := registry(t)
+	// A node of an installed pack, which n8n does not have.
+	pack, _ := catalogue.Get("kilasflow.noOp", workflow.V(1))
+	pack.Type = "pack.acme.crm"
+	if err := catalogue.RegisterFrom(node.SourcePack, pack); err != nil {
+		t.Fatal(err)
+	}
 	for _, definition := range catalogue.List() {
 		stored := map[string]any{}
 		for _, parameter := range definition.Parameters {
