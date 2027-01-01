@@ -12,7 +12,7 @@ const REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /** The Go sources a person's save, activation and run take their sentences from. */
 function serverSource(): string {
-	const files = ['internal/workflow', 'internal/api/handlers', 'internal/loadoptions', 'nodes'].flatMap((directory) =>
+	const files = ['internal/workflow', 'internal/api/handlers', 'internal/loadoptions', 'internal/safehttp', 'nodes'].flatMap((directory) =>
 		readdirSync(join(REPOSITORY, directory))
 			.filter((name) => name.endsWith('.go') && !name.endsWith('_test.go'))
 			.map((name) => join(REPOSITORY, directory, name))
@@ -60,6 +60,12 @@ describe('localizeServerMessage', () => {
 		const failed =
 			'node "Simpan": item 2: none of the incoming fields can be saved in this data table, because it has no column with this name: nama, telepon. Rename the fields to match the columns, or map each column instead';
 		expect(localizeServerMessage(failed)).toMatch(/^"Simpan": Item 2: .*nama, telepon/);
+	});
+
+	it('says how an address of the server itself can be allowed, without the call in front of it', () => {
+		const refused =
+			'Get "http://localhost:3000/orders": request target is not allowed: loopback address 127.0.0.1: this server keeps workflows away from its own machine and network; whoever runs it can allow this one by adding "localhost:3000" to outbound.allowed_private_endpoints';
+		expect(localizeServerMessage(refused)).toMatch(/^127\.0\.0\.1 is on the server itself.*"localhost:3000"/);
 	});
 
 	it('says what to write where a step takes the names of fields', () => {

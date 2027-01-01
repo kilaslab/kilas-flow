@@ -6519,6 +6519,10 @@
       "OverviewFailure": {
         "additionalProperties": false,
         "properties": {
+          "error": {
+            "description": "Why it failed, in one sentence, as get-execution gives it in error.message; cut off after 500 characters",
+            "type": "string"
+          },
           "finishedAt": {
             "format": "date-time",
             "type": "string"
