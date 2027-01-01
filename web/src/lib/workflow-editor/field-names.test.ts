@@ -6,7 +6,7 @@ import { fieldExpression, schemaOf, type SchemaField } from './run-data.js';
 /** Every field of an item, as the Input pane offers them to drag. */
 function dragged(json: Record<string, unknown>): string[] {
 	const all = (fields: SchemaField[]): SchemaField[] => fields.flatMap((field) => [field, ...all(field.children)]);
-	return all(schemaOf([{ json, binary: {} }])).map((field) => fieldExpression(field.path));
+	return all(schemaOf([{ json, binary: [] }])).map((field) => fieldExpression(field.path));
 }
 
 describe('the name of a dragged field', () => {
