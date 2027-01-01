@@ -4718,6 +4718,14 @@ export const ListEndpointsEnvironment = {
   staging: 'staging',
 } as const;
 
+export type GetEndpointHostParams = {
+  /**
+   * A host the workspace may set, to read its DNS record first. Left out, the one it has
+   * @maxLength 242
+   */
+  host?: string;
+};
+
 export type GetEndpointsOpenapiParams = {
   /** Which side of the workspace's API: the published revisions, or the ones on staging */
   environment?: GetEndpointsOpenapiEnvironment;
@@ -4730,14 +4738,6 @@ export const GetEndpointsOpenapiEnvironment = {
   production: 'production',
   staging: 'staging',
 } as const;
-
-export type GetEndpointHostParams = {
-  /**
-   * A host the workspace may set, to read its DNS record first. Left out, the one it has
-   * @maxLength 242
-   */
-  host?: string;
-};
 
 export type GetEndpointsOpenapi200 = {[key: string]: unknown};
 

@@ -145,7 +145,7 @@ func TestStagingAddresses(t *testing.T) {
 	if got := hosted.StagingBase(t.Context(), "default", "staging-abcdefgh22223333"); got != "https://api.example.com/endpoints/staging-abcdefgh22223333" {
 		t.Errorf("on the API host: %q", got)
 	}
-	named := hosted.WithHosts(endpointaddr.NewHosts(hostStore{hosts: map[string]string{"api.acme.com": "acme"}}, nil), "https://flows.example.com")
+	named := hosted.WithHosts(endpointaddr.NewHosts(hostStore{hosts: map[string]string{"api.acme.com": "acme"}}, "default", nil), "https://flows.example.com")
 	if got := named.StagingBase(t.Context(), "acme", "staging-abcdefgh22223333"); got != "https://api.acme.com/endpoints/staging-abcdefgh22223333" {
 		t.Errorf("on the workspace's own host: %q", got)
 	}
