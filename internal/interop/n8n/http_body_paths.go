@@ -223,29 +223,22 @@ func jsonLiteral(value any, inTemplate bool) string {
 // jsonOfTemplate is a template whose result is a JSON value: a lone expression
 // keeps its type, and one inside text is a part of that text.
 func jsonOfTemplate(template string) string {
-	const edge = "\x00"
-	marked, err := expression.RewriteLiterals(template, func(literal string) string { return edge + literal + edge })
+	runs, err := expression.Runs(template)
 	if err != nil {
 		return jsonLiteral(template, true)
 	}
-	runs := strings.Split(marked, edge)
-	if len(runs) == 1 {
-		if bodies, err := expression.Bodies(template); err == nil && len(bodies) == 1 {
-			return "{{ JSON.stringify((" + strings.TrimSpace(bodies[0]) + ") ?? null) }}"
-		}
+	if len(runs) == 1 && runs[0].IsExpression {
+		return "{{ JSON.stringify((" + strings.TrimSpace(runs[0].Text) + ") ?? null) }}"
 	}
 	text := &strings.Builder{}
 	text.WriteString(`"`)
-	for index, run := range runs {
-		if index%2 == 1 {
-			quoted := jsonLiteral(run, true)
-			text.WriteString(quoted[1 : len(quoted)-1])
+	for _, run := range runs {
+		if run.IsExpression {
+			text.WriteString("{{ JSON.stringify(String((" + strings.TrimSpace(run.Text) + ") ?? '')).slice(1, -1) }}")
 			continue
 		}
-		bodies, _ := expression.Bodies(run)
-		for _, body := range bodies {
-			text.WriteString("{{ JSON.stringify(String((" + strings.TrimSpace(body) + ") ?? '')).slice(1, -1) }}")
-		}
+		quoted := jsonLiteral(run.Text, true)
+		text.WriteString(quoted[1 : len(quoted)-1])
 	}
 	text.WriteString(`"`)
 	return text.String()
