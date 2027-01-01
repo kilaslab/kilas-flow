@@ -305,8 +305,9 @@ func (mark dedupeMark) String() string {
 	return mark.text
 }
 
-// digitsAlone is a number written with its digits alone.
-var digitsAlone = regexp.MustCompile(`^[+-]?[0-9]{1,100}(\.[0-9]{1,100})?$`)
+// digitsAlone is a number written with its digits alone, no longer than the store
+// keeps a mark (64 characters).
+var digitsAlone = regexp.MustCompile(`^[+-]?[0-9]{1,40}(\.[0-9]{1,20})?$`)
 
 func parseDedupeNumber(value any) (dedupeMark, error) {
 	text, isNumber := strings.TrimSpace(textValue(value, "")), false
@@ -317,7 +318,7 @@ func parseDedupeNumber(value any) (dedupeMark, error) {
 	if isNumber && !digitsAlone.MatchString(text) {
 		number, err := strconv.ParseFloat(text, 64)
 		isNumber = err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
-		text = strconv.FormatFloat(number, 'f', -1, 64)
+		text = strconv.FormatFloat(number, 'g', -1, 64)
 	}
 	if isNumber {
 		if number, ok := new(big.Rat).SetString(text); ok {

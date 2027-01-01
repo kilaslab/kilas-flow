@@ -20,12 +20,15 @@ import (
 // meeting runs workflows whose branches meet again. Next to the real nodes it
 // has some of its own: mark writes its ID on every item, odd puts out the items
 // whose n is odd on yes and the others on no, fail refuses the odd ones, fixed
-// puts out one item whose n is 9, and pause suspends the run, which goes on from
+// puts out one item whose n is 9, down takes one from n, above sends what is over 0 to
+// yes and the others to no, and pause suspends the run, which goes on from
 // its stored checkpoint.
 type meeting struct {
 	t         *testing.T
 	catalog   *node.Registry
 	executors *engine.Registry
+	// before has a run go on from a checkpoint as it was written before Ways.
+	before bool
 }
 
 func newMeeting(t *testing.T) *meeting {
@@ -61,6 +64,25 @@ func newMeeting(t *testing.T) *meeting {
 			}
 			return output, nil
 		},
+		"test.down": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			output := make([]workflow.Item, 0, len(input["main"]))
+			for _, item := range input["main"] {
+				n, _ := item.JSON["n"].(float64)
+				output = append(output, workflow.Item{JSON: map[string]any{"n": n - 1}, Paired: item.Paired})
+			}
+			return workflow.NodeOutput{output}, nil
+		},
+		"test.above": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			output := workflow.NodeOutput{{}, {}}
+			for _, item := range input["main"] {
+				port := 1
+				if n, _ := item.JSON["n"].(float64); n > 0 {
+					port = 0
+				}
+				output[port] = append(output[port], item)
+			}
+			return output, nil
+		},
 		"test.fail": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 			for _, item := range input["main"] {
 				if n, _ := item.JSON["n"].(float64); int(n)%2 == 1 {
@@ -78,7 +100,7 @@ func newMeeting(t *testing.T) *meeting {
 	}
 	for id, executor := range own {
 		outputs := main
-		if id == "test.odd" {
+		if id == "test.odd" || id == "test.above" {
 			outputs = []workflow.Port{{Name: "yes", Kind: workflow.ConnectionMain}, {Name: "no", Kind: workflow.ConnectionMain}}
 		}
 		if err := bench.catalog.Register(node.Definition{Type: id, Version: workflow.V(1), DisplayName: id, Category: "Test",
@@ -109,6 +131,8 @@ func (bench *meeting) graph(wires ...string) workflow.Document {
 		{"compare", nodes.CompareDatasetsNodeType, map[string]any{"mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "n", "field2": "n"}}},
 			"options": map[string]any{"skipFields": "by"}}},
 		{"odd", "test.odd", nil},
+		{"down", "test.down", nil},
+		{"above", "test.above", nil},
 		{"pause", "test.pause", nil},
 		{"fixed", "test.fixed", nil},
 		{"fail", "test.fail", nil},
@@ -202,6 +226,12 @@ func (bench *meeting) run(document workflow.Document, numbers ...any) []engine.N
 		var checkpoint engine.Checkpoint
 		if err := json.Unmarshal(suspended.Checkpoint, &checkpoint); err != nil {
 			bench.t.Fatalf("decode the checkpoint: %v", err)
+		}
+		if bench.before {
+			checkpoint.Ways = nil
+			for index := range checkpoint.Pending {
+				checkpoint.Pending[index].From = 0
+			}
 		}
 		request := request()
 		request.TriggerNodeID = checkpoint.TriggerNodeID
@@ -323,6 +353,18 @@ func TestAMergeGetsEveryBranchThatANodeBeforeItRanFor(t *testing.T) {
 				t.Errorf("the node after put out %s, want %s", got, test.want)
 			}
 		})
+	}
+}
+
+// A run that waited while the server was updated has no ways in its checkpoint. It ends as
+// it would have before, and does not give a Merge anything twice: here, what is gone
+// back to until it is done.
+func TestARunParkedBeforeTheUpdateEndsAsItWouldHave(t *testing.T) {
+	bench := newMeeting(t)
+	bench.before = true
+	document := bench.graph("start>numbers", "numbers>down", "down>above", "above.yes>pause", "pause>down", "above.no>ready", "ready>merge.input1", "numbers>merge.input2", "merge>end")
+	if got, want := outputs(bench.run(document, 1.0, 2.0, 3.0), "merge", 0), "[0:ready 1 2 3]"; got != want {
+		t.Errorf("the Merge put out %s, want %s", got, want)
 	}
 }
 

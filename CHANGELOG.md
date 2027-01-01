@@ -143,10 +143,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   item or a step dropped the items, or when it stopped at its *Maximum iterations* and
   continued on error, the next list left by `done` without having been through the
   loop's steps. The run succeeded.
-- **Changed:** a retry of a failed run works on the items that Remove Duplicates had let
-  through. With *Remove items processed in previous executions*, those items were in the
-  history although a later step had failed, so the retry dropped them all and succeeded,
-  and no later run had them. A retry of a run that succeeded still drops them.
 - **Changed:** a Merge gets the items of every branch. When two branches led into one
   step and that step into a Merge, a Compare Datasets or a store with two loaders, only
   the items of the last branch arrived, and the run succeeded. Steps after such a Merge

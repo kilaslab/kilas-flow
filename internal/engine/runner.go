@@ -1783,6 +1783,12 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	for id, output := range checkpoint.Output {
 		state.result.Output[id] = output
 	}
+	if checkpoint.Ways == nil {
+		// Written before they were kept. A way that begins here can't be told from a
+		// branch: a node that is gone back to would count once more for what it had
+		// waiting. So the run ends as it would have, with the last run of each alone.
+		graph.parted = false
+	}
 	// The work the suspended run had not reached, restored below the branch the
 	// suspended node is about to continue.
 	//
