@@ -122,6 +122,7 @@ func (service *Service) EnableInline(options InlineOptions) error {
 	inline.recorder.refused = service.failRefused
 	service.inline, service.places = inline, newFastSlots(options.Concurrency)
 	service.places.maxOut = service.waitingRuns
+	service.places.longerLine(longestWait, service.lifecycle.drainBegun())
 	return nil
 }
 
@@ -186,11 +187,13 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !ok {
 		return nil, ErrStopping
 	}
-	wait := inline.options.Wait
+	// Where its turn is near, a request may wait for longer than it may take to be
+	// accepted: that is how long the database has.
+	line, wait := context.WithoutCancel(ctx), inline.options.Wait
 	if accepted {
-		wait = 0
+		line, wait = ctx, 0
 	}
-	if err := service.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	if err := service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
@@ -340,6 +343,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 // work executes the run and hands its outcome over to be written.
 func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, place *runPlace, release func()) {
 	defer release()
+	growStack(0)
 	ctx = place.with(ctx)
 	service := run.service
 	defer service.unwritten.handedOver(run.FastRun)
@@ -385,6 +389,15 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 	}()
 	result, runErr = run.execute(runCtx, version, resume)
 	returned = true
+}
+
+// growStack gives a new goroutine the stack that a run takes, while there is hardly
+// anything on the one it has. Otherwise it grows step by step, and is copied each time.
+//
+//go:noinline
+func growStack(at int) byte {
+	var room [16 << 10]byte
+	return room[at]
 }
 
 // fail settles the run's row when its outcome cannot be written there. Left
@@ -472,7 +485,11 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	if service.binaries != nil {
 		request.Binaries = &askingBinaries{BinaryStore: binary.For(service.binaries, record.TenantID, record.ID), ask: func() error { return run.beforeEffects(ctx) }}
 	}
-	return service.runner.Run(ctx, version.ir, request)
+	prepared, err := version.prepared(record.TriggerNodeID)
+	if err != nil {
+		return Result{}, err
+	}
+	return service.runner.RunPrepared(ctx, prepared, request)
 }
 
 // settle hands over the outcome of a run nobody was shown.
@@ -492,7 +509,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		return
 	}
 	if errors.Is(runErr, ErrNotStored) && !run.hasAnswered() {
-		run.refused = true
+		run.refused, run.replaced = true, errors.Is(runErr, ErrReplaced)
 		close(run.done)
 		run.refuse(ctx, runErr)
 		return
@@ -517,7 +534,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 // taken back: left there it would run for nobody.
 func (run *inlineRun) refuse(ctx context.Context, cause error) {
 	service, record := run.service, run.record
-	if errors.Is(cause, errOutdated) {
+	if errors.Is(cause, ErrReplaced) {
 		return
 	}
 	service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", record.WorkflowID, "error", cause)
@@ -534,10 +551,12 @@ func (run *inlineRun) refuse(ctx context.Context, cause error) {
 func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome, finished repository.FinishedRun, place *runPlace) {
 	var status execution.Status
 	finished.Settled = &status
+	finished.Record.StaticData = run.service.leftStaticData(outcome.record, result.StaticData)
 	var taken func()
-	if !outcome.reports {
+	if !outcome.reports && finished.Record.StaticData == nil {
 		// Nothing of the workflow runs any more, so the next run need not wait
-		// for the write, only for this one to have room in the backlog.
+		// for the write, only for this one to have room in the backlog. Unless
+		// that run is to find what this one leaves.
 		taken = place.free
 	}
 	if !run.service.inline.recorder.addThen(ctx, finished, true, taken, run.letGo) || status == "" {
@@ -551,8 +570,6 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 		run.parked = true
 		outcome.record.Status, outcome.reports = status, false
 	}
-	// Before the caller hears of it, whose next request may count on it.
-	run.service.saveStaticData(context.WithoutCancel(ctx), outcome.record, result.StaticData)
 	close(run.done)
 	run.follow(ctx, version, result, runErr, outcome)
 }
@@ -693,10 +710,10 @@ func (leases *inlineLeases) store(ctx context.Context, record execution.Record) 
 	return ctx.Err()
 }
 
-// errOutdated is a run of a version that is not the active one any more, or of
+// ErrReplaced is a run of a version that is not the active one any more, or of
 // a workflow that was switched off or deleted: a deployment came in between.
 // The queue does not take it either.
-var errOutdated = errors.New("the workflow is no longer active in this version")
+var ErrReplaced = errors.New("the workflow is no longer active in this version")
 
 // errUnconfirmed is a run of which nobody knows whether it was stored.
 var errUnconfirmed = errors.New("whether it was stored is not known")
@@ -746,7 +763,7 @@ func (leases *inlineLeases) insert(records []execution.Record) []error {
 		_, stored := held[record.ID]
 		switch {
 		case outdated[record.ID]:
-			answers[index] = errOutdated
+			answers[index] = ErrReplaced
 		case !stored:
 			answers[index] = err
 		}

@@ -104,6 +104,8 @@ func (plan *executionPlanModel) draftDocument() (*workflow.Document, error) {
 	if err := json.Unmarshal(plan.DraftDefinition, &draft); err != nil {
 		return nil, fmt.Errorf("decode the draft execution %q runs: %w", plan.ExecutionID, err)
 	}
+	// One stored before 0.2.0 says nothing of its results.
+	workflow.KeepOldResults(&draft)
 	return &draft, nil
 }
 
@@ -136,6 +138,7 @@ func newExecutionPlan(tx *gorm.DB, tenant TenantScope, executionID string, ir wo
 	}
 	plan := &executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: run.Test}
 	if run.Draft != nil {
+		workflow.SayNewResults(&document)
 		definition, err := json.Marshal(document)
 		if err != nil {
 			return nil, fmt.Errorf("marshal draft workflow document: %w", err)

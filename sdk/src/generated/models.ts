@@ -869,6 +869,8 @@ export interface WorkflowReferenceNode {
 }
 
 export interface WorkflowReference {
+  /** Whether the workflow's settings name it as the error workflow */
+  errorWorkflow?: boolean;
   /** The n8n workflow ID, as a workflowIds key takes it */
   n8nWorkflowId: string;
   /**
@@ -1413,6 +1415,8 @@ export interface Visibility {
   hide?: Condition[] | null;
   /** @nullable */
   show?: Condition[] | null;
+  /** @nullable */
+  showAny?: (Condition[] | null)[] | null;
 }
 
 export interface PropertyGroup {
@@ -1920,6 +1924,11 @@ export interface EvalExpressionInputBody {
   /** The node whose parameters the expression stands in for: $json is an item the node received, $input its run's input, and every earlier node is read as it stood when that run started. Omit it to read the run through $node alone. */
   nodeId?: string;
   /**
+     * Evaluate as a step connected to this output of the node, counted from 0, instead of as the node itself: $json is an item that run put out there. The step needs no run of its own and need not be in the workflow yet. Needs nodeId.
+     * @minimum 0
+     */
+  output?: number;
+  /**
      * Which run of the node, counted from 0 as $runIndex counts them: a delivery the runner pruned is not a run. Defaults to the last run that received items. Needs nodeId.
      * @minimum 0
      */
@@ -2335,6 +2344,182 @@ export interface HealthOutputBody {
   version: string;
 }
 
+export interface ImportAllCredentialMatch {
+  id: string;
+  type: string;
+}
+
+export interface ImportAllCredential {
+  /** How many of them have a credential of this workspace now */
+  attached: number;
+  /**
+     * The credential types here that can take its place, the likeliest first. Empty if KilasFlow has none
+     * @nullable
+     */
+  localTypes: string[] | null;
+  /** The name in n8n */
+  name: string;
+  /** How many nodes use it */
+  nodes: number;
+  /**
+     * The credentials of this workspace with the same name and a type that fits
+     * @nullable
+     */
+  sameName: ImportAllCredentialMatch[] | null;
+  /** The type in n8n */
+  type: string;
+  /**
+     * The names of the workflows that use it
+     * @nullable
+     */
+  workflows: string[] | null;
+}
+
+export interface ImportAllMissing {
+  /**
+     * The names of the workflows that call it or name it as their error workflow
+     * @nullable
+     */
+  calledBy: string[] | null;
+  n8nWorkflowId: string;
+  /** Its name, if the files hold it */
+  name?: string;
+}
+
+export interface ImportAllPlaceholder {
+  nodes: number;
+  /** What to use instead */
+  replacement?: string;
+  replacementType?: string;
+  type: string;
+  /** @nullable */
+  workflows: string[] | null;
+}
+
+/**
+ * Each n8n workflow ID with the KilasFlow workflow it became or stood for
+ */
+export type ImportAllResourceWorkflowIds = {[key: string]: string};
+
+export interface ImportAllTable {
+  /** How many of them use the data table of this workspace with that name now */
+  connected: number;
+  /** The name in n8n, or its ID there if the file doesn't say */
+  name: string;
+  /** How many nodes use it */
+  nodes: number;
+  /**
+     * The names of the workflows that use it
+     * @nullable
+     */
+  workflows: string[] | null;
+}
+
+/**
+ * imported is saved as a draft; ready would be, in a preview
+ */
+export type ImportAllWorkflowStatus = typeof ImportAllWorkflowStatus[keyof typeof ImportAllWorkflowStatus];
+
+
+export const ImportAllWorkflowStatus = {
+  imported: 'imported',
+  ready: 'ready',
+  failed: 'failed',
+  skipped: 'skipped',
+} as const;
+
+export interface WebhookRouteResource {
+  method: string;
+  nodeId: string;
+  /** The trigger's name, in the answer to an import */
+  nodeName?: string;
+  path: string;
+  url: string;
+}
+
+export interface ImportAllWorkflow {
+  /** Whether it was active in n8n. An import activates nothing */
+  activeInN8n: boolean;
+  /** Whether it is archived in n8n */
+  archived: boolean;
+  blocking: number;
+  dropped: number;
+  file?: string;
+  /** @nullable */
+  issues: ImportIssue[] | null;
+  lossy: number;
+  n8nWorkflowId?: string;
+  name: string;
+  /** Whether the workspace had a workflow of this name already */
+  nameTaken: boolean;
+  /** Why it failed or was skipped, or what is wrong beside its issues */
+  reason?: string;
+  /** imported is saved as a draft; ready would be, in a preview */
+  status: ImportAllWorkflowStatus;
+  /** @nullable */
+  webhooks: WebhookRouteResource[] | null;
+  /** The KilasFlow workflow it became */
+  workflowId?: string;
+}
+
+export interface ImportAllResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** How many of those can't run before something is settled */
+  blocked: number;
+  /**
+     * The n8n credentials that the workflows use. Their secrets are not in an export
+     * @nullable
+     */
+  credentials: ImportAllCredential[] | null;
+  /**
+     * The n8n data tables that the workflows use. An export doesn't hold them
+     * @nullable
+     */
+  dataTables: ImportAllTable[] | null;
+  failed: number;
+  /** The workflows that the files hold */
+  found: number;
+  /** How many were saved as drafts, or would be */
+  imported: number;
+  /**
+     * The workflows that are called but were not imported
+     * @nullable
+     */
+  missingWorkflows: ImportAllMissing[] | null;
+  /** Whether nothing was saved */
+  preview: boolean;
+  skipped: number;
+  /**
+     * The n8n node types that have no node here, each with how many nodes wait for a replacement
+     * @nullable
+     */
+  unsupportedNodes: ImportAllPlaceholder[] | null;
+  /** Each n8n workflow ID with the KilasFlow workflow it became or stood for */
+  workflowIds: ImportAllResourceWorkflowIds;
+  /**
+     * Every workflow, in the order they need attention: first those that failed, then those with the most blocking issues
+     * @nullable
+     */
+  workflows: ImportAllWorkflow[] | null;
+}
+
+export interface ImportCredentialChoice {
+  /** The credential of this workspace to attach instead */
+  credentialId: string;
+  /** The credential's name in n8n, as the report gives it */
+  name: string;
+  /** The credential's type in n8n, as the report gives it */
+  type: string;
+}
+
+export interface ImportFile {
+  /** The file as n8n wrote it: one workflow, a list of workflows, the answer of n8n's API or a template. Its text in a string works too */
+  content: unknown;
+  /** The file's name, for the report */
+  name?: string;
+}
+
 /**
  * Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant
  */
@@ -2353,11 +2538,35 @@ export interface ImportWorkflowInputBody {
   workflowIds?: ImportWorkflowInputBodyWorkflowIds;
 }
 
-export interface WebhookRouteResource {
-  method: string;
-  nodeId: string;
-  path: string;
-  url: string;
+/**
+ * Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended
+ */
+export type ImportWorkflowsInputBodyWorkflowIds = {[key: string]: string};
+
+export interface ImportWorkflowsInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Also attach the credentials and use the data tables of this workspace that have the same name as in n8n. A credential needs a type that fits too, and there must be only one */
+  connectByName?: boolean;
+  /**
+     * Which credential of this workspace takes the place of an n8n credential
+     * @maxItems 1000
+     * @nullable
+     */
+  credentials?: ImportCredentialChoice[] | null;
+  /**
+     * What n8n exported
+     * @minItems 1
+     * @maxItems 1000
+     * @nullable
+     */
+  files: ImportFile[] | null;
+  /** Import the workflows that are archived in n8n too */
+  includeArchived?: boolean;
+  /** Answer with the report only, and save nothing */
+  preview?: boolean;
+  /** Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended */
+  workflowIds?: ImportWorkflowsInputBodyWorkflowIds;
 }
 
 /**
@@ -3056,6 +3265,8 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */
+  everyWeeks?: number;
   id: string;
   lastRunAt?: string;
   nextRunAt?: string;
@@ -3072,6 +3283,15 @@ export interface ScheduleTimezonesResource {
      * @nullable
      */
   timezones: string[] | null;
+}
+
+export interface SecurityFaultResource {
+  /** The first version without it */
+  fixedIn?: string;
+  id: string;
+  severity: string;
+  summary: string;
+  url: string;
 }
 
 export interface SetDatastoreColumnUniqueInputBody {
@@ -3281,6 +3501,29 @@ export interface UpdateTenantInputBody {
   readonly $schema?: string;
   /** A merge patch over the tenant's settings: one object per section, null to remove a section or a field */
   settings?: UpdateTenantInputBodySettings;
+}
+
+export interface UpdatesOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether the server looks once a day (updates.check). Off, it asks only when somebody calls check-updates */
+  automatic: boolean;
+  changelog: string;
+  /** When GitHub answered last. Absent if it was not asked since the server started */
+  checkedAt?: string;
+  /**
+     * Published security faults of the version that runs
+     * @nullable
+     */
+  faults: SecurityFaultResource[] | null;
+  /** Whether newest is newer than version */
+  newer: boolean;
+  /** The newest release */
+  newest?: string;
+  /** Whether that is a release. Nothing is known about the faults of any other build, and newer is false */
+  release: boolean;
+  /** The version that runs */
+  version: string;
 }
 
 /**
@@ -10132,6 +10375,108 @@ export const callTool = async (name: string,
 
 
 
+export type getUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type getUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUpdatesResponseSuccess = (getUpdatesResponse200) & {
+  headers: Headers;
+};
+export type getUpdatesResponseError = (getUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUpdatesResponse = (getUpdatesResponseSuccess | getUpdatesResponseError)
+
+export const getGetUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates`
+}
+
+/**
+ * What the last look at GitHub found: the newest release, and the published security faults of the version that runs. Contacts nobody. Only for the server's own workspace and the operator.
+ * @summary Whether there is a newer version, as far as known
+ */
+export const getUpdates = async ( options?: RequestInit): Promise<getUpdatesResponse> => {
+
+  const res = await fetch(getGetUpdatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUpdatesResponse
+}
+
+
+
+export type checkUpdatesResponse200 = {
+  data: UpdatesOutputBody
+  status: 200
+}
+
+export type checkUpdatesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type checkUpdatesResponseSuccess = (checkUpdatesResponse200) & {
+  headers: Headers;
+};
+export type checkUpdatesResponseError = (checkUpdatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type checkUpdatesResponse = (checkUpdatesResponseSuccess | checkUpdatesResponseError)
+
+export const getCheckUpdatesUrl = () => {
+
+
+
+
+  return `/api/v1/updates/check`
+}
+
+/**
+ * Asks api.github.com for the newest release and for published security faults, and answers with what it finds. The question names neither this server nor its version. It installs nothing. Only for the server's own workspace and the operator.
+ * @summary Look for a newer version now
+ */
+export const checkUpdates = async ( options?: RequestInit): Promise<checkUpdatesResponse> => {
+
+  const res = await fetch(getCheckUpdatesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: checkUpdatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as checkUpdatesResponse
+}
+
+
+
 export type getUsageResponse200 = {
   data: UsageResource
   status: 200
@@ -10592,6 +10937,55 @@ export const importWorkflow = async (importWorkflowInputBody: NonReadonly<Import
 
   const data: importWorkflowResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as importWorkflowResponse
+}
+
+
+
+export type importWorkflowsResponse200 = {
+  data: ImportAllResource
+  status: 200
+}
+
+export type importWorkflowsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type importWorkflowsResponseSuccess = (importWorkflowsResponse200) & {
+  headers: Headers;
+};
+export type importWorkflowsResponseError = (importWorkflowsResponseDefault) & {
+  headers: Headers;
+};
+
+export type importWorkflowsResponse = (importWorkflowsResponseSuccess | importWorkflowsResponseError)
+
+export const getImportWorkflowsUrl = () => {
+
+
+
+
+  return `/api/v1/workflows/import-all`
+}
+
+/**
+ * Imports all workflows of one or more n8n export files in one go, as drafts. Calls between them, and the error workflows they name, are connected to the imported workflows. A workflow that can't be imported is listed with its reason and the others are imported all the same, so the answer is 200 either way. Nothing is activated, and credentials are listed by name, for an export holds no secrets. With preview the answer is the same report and nothing is saved. The body may be 16 MiB and hold 1,000 workflows.
+ * @summary Import every workflow of an n8n export
+ */
+export const importWorkflows = async (importWorkflowsInputBody: NonReadonly<ImportWorkflowsInputBody>, options?: RequestInit): Promise<importWorkflowsResponse> => {
+
+  const res = await fetch(getImportWorkflowsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', importWorkflowsInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: importWorkflowsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as importWorkflowsResponse
 }
 
 

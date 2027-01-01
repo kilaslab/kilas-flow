@@ -189,8 +189,11 @@ type scheduleModel struct {
 	// Timezone is the IANA zone the cron expression is read in. Empty means
 	// UTC. It is stored beside the expression rather than folded into it as a
 	// TZ= prefix so the user's own cron reads back as they wrote it.
-	Timezone  string `gorm:"not null;size:64;default:''"`
-	Active    bool   `gorm:"not null;default:false"`
+	Timezone string `gorm:"not null;size:64;default:''"`
+	// Weeks is how many weeks lie between the weeks the expression counts in,
+	// and 0 in a row from before the column: see weeksOf.
+	Weeks     int  `gorm:"not null;default:0"`
+	Active    bool `gorm:"not null;default:false"`
 	LastRunAt *time.Time
 	// NextRunAt is indexed because the scheduler's only hot query is "what is
 	// due now".
@@ -297,6 +300,14 @@ func (workflowModel) TableName(namer schema.Namer) string {
 	return namer.TableName("workflows")
 }
 
+// Values of workflowVersionModel.DefaultsVersion. A row from before the column
+// has 0.
+const (
+	// defaults020: a step that finds nothing puts out no item.
+	defaults020     = 1
+	currentDefaults = defaults020
+)
+
 type workflowVersionModel struct {
 	ID            string `gorm:"primaryKey;size:64"`
 	TenantID      string `gorm:"not null;size:64;index:idx_workflow_versions_tenant_workflow,priority:1;uniqueIndex:uidx_workflow_versions_revision,priority:1"`
@@ -304,6 +315,11 @@ type workflowVersionModel struct {
 	Revision      int    `gorm:"not null;uniqueIndex:uidx_workflow_versions_revision,priority:3"`
 	SchemaVersion int    `gorm:"not null"`
 	Definition    []byte `gorm:"not null"`
+	// DefaultsVersion says which of this server's defaults the document was
+	// written against. When a default changes, a document from before goes on
+	// with the one it had: versionFromModel writes it into what it hands out,
+	// and the stored bytes stay as they were saved.
+	DefaultsVersion int `gorm:"not null;default:0"`
 	// Diagnostics is the import report this revision was created with: what the
 	// n8n adapter refused to carry faithfully, per node and per field. It is
 	// nullable because most revisions are not imports, and an empty report is a

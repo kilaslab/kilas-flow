@@ -424,8 +424,21 @@ describe('waitingNotice', () => {
 		expect(waitingNotice({ resumeUrl: '/resume/tok', resumeAt: '2026-09-23T10:05:00Z' })).toEqual({ kind: 'timer', resumeAt: '2026-09-23T10:05:00Z' });
 	});
 
+	it("gives a run that waits for a form the form's address, with or without a limit", () => {
+		expect(waitingNotice({ resumeUrl: 'https://flows.example/form-waiting/tok' })).toEqual({ kind: 'form', url: 'https://flows.example/form-waiting/tok' });
+		expect(waitingNotice({ resumeUrl: '/form-waiting/tok', resumeAt: '2026-09-23T10:05:00Z' })).toEqual({ kind: 'form', url: '/form-waiting/tok', resumeAt: '2026-09-23T10:05:00Z' });
+		// Only the page itself: a base path that happens to say so is none.
+		expect(waitingNotice({ resumeUrl: 'https://form-waiting/resume/tok' }).kind).toBe('call');
+	});
+
+	it('shows what the chat was asked, which has no link', () => {
+		expect(waitingNotice({ waitingChatMessage: 'Which size?' })).toEqual({ kind: 'chat', question: 'Which size?' });
+		expect(waitingNotice({ waitingChatMessage: '', resumeAt: '2026-09-23T10:05:00Z' })).toEqual({ kind: 'chat', question: '', resumeAt: '2026-09-23T10:05:00Z' });
+	});
+
 	it('falls back to a wait that resumes on a call when there is neither', () => {
-		expect(waitingNotice({ resumeUrl: '/resume/tok' })).toEqual({ kind: 'call' });
+		expect(waitingNotice({ resumeUrl: '/resume/tok' })).toEqual({ kind: 'call', url: '/resume/tok' });
+		expect(waitingNotice({})).toEqual({ kind: 'call' });
 	});
 });
 

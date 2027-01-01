@@ -108,6 +108,7 @@ const OPERATION_COVERAGE = {
 	'load-node-property-schema': 'loadNodePropertySchema',
 	'get-expression-grammar': 'getExpressionGrammar',
 	'import-workflow': 'importWorkflow',
+	'import-workflows': 'importWorkflows',
 	'convert-workflow-fragment': 'convertWorkflowFragment',
 	'export-workflow': 'exportWorkflow',
 	'create-embed-session': 'createEmbedSession',
@@ -143,6 +144,8 @@ const OPERATION_COVERAGE = {
 	'clear-datastore-file': 'clearDatastoreFile',
 	'get-health': 'getHealth',
 	'get-ready': 'getReady',
+	'get-updates': 'getUpdates',
+	'check-updates': 'checkUpdates',
 	// The operator surface: tenants, their accounts, and keys minted for
 	// another tenant. The server refuses anything but an operator credential,
 	// but every operation is still reachable through a client method.

@@ -66,15 +66,12 @@ func extractorAttributeRows(node Node, mode string) ([]any, []Unsupported) {
 		return refuse(problem)
 	}
 
-	// An attribute is optional here unless it says required, as in n8n: a
-	// schema's required list, and every field of an example from 1.2 on.
 	var issues []Unsupported
 	if mode == "manual" {
 		required, _ := document["required"].([]any)
 		for _, row := range rows {
-			if slices.Contains(required, row.(map[string]any)["name"]) {
-				row.(map[string]any)["required"] = true
-			}
+			attribute := row.(map[string]any)
+			attribute["required"] = slices.Contains(required, attribute["name"])
 		}
 		if description, _ := document["description"].(string); strings.TrimSpace(description) != "" {
 			issues = append(issues, Unsupported{
@@ -83,9 +80,10 @@ func extractorAttributeRows(node Node, mode string) ([]any, []Unsupported) {
 					"not, so put it in the system prompt if the model needs it",
 			})
 		}
-	} else if node.TypeVersion >= 1.2 {
+	} else {
 		for _, row := range rows {
-			row.(map[string]any)["required"] = true
+			// Every field of an example is required from this version on.
+			row.(map[string]any)["required"] = node.TypeVersion >= 1.2
 		}
 	}
 	return rows, issues

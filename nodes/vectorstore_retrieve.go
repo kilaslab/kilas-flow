@@ -7,6 +7,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -102,6 +103,16 @@ func retrieveDescriptor(ir workflow.IRNode, input workflow.NodeInput, fields map
 // run is given values, and must not look for expressions in them again: a value
 // may be data that looks like one.
 func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request engine.Request, run func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error)) (workflow.NodeOutput, error) {
+	if vectorStoreModeOf(ir.Parameters) == VectorModeGetMany && textValue(ir.Parameters[VectorResultsKey], "") == VectorResultsDocuments {
+		search := run
+		run = func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			found, err := search(ir, input)
+			if err != nil {
+				return nil, err
+			}
+			return workflow.NodeOutput{matchDocuments(ir, found[0])}, nil
+		}
+	}
 	if !holdsExpressionMarker(ir.Parameters) {
 		return run(ir, input)
 	}
@@ -145,6 +156,9 @@ func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request e
 		if err != nil {
 			return nil, err
 		}
+		for position := range found[0] {
+			found[0][position].Paired = clonePaired(item.Paired)
+		}
 		output = append(output, found[0]...)
 	}
 	return workflow.NodeOutput{output}, nil
@@ -169,4 +183,55 @@ func oneStore(ir, first workflow.IRNode, items int, read func(index int) (workfl
 		}
 	}
 	return nil
+}
+
+// What Get many gives: one item with the list of matches, or an item for each
+// document it found, which is what the steps after an n8n store read.
+const (
+	VectorResultsKey       = "resultsAs"
+	VectorResultsMatches   = "matches"
+	VectorResultsDocuments = "documents"
+)
+
+func vectorResultsProperty() node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: VectorResultsKey, Label: "Results", Kind: node.PropertyOptions, Default: VectorResultsMatches,
+		Options: []node.PropertyOption{
+			{Label: "One item with all matches", Value: VectorResultsMatches},
+			{Label: "One item per document", Value: VectorResultsDocuments},
+		},
+		Description: "One item per document gives each as document.pageContent and document.metadata, with its score.",
+		VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: VectorModeGetMany}},
+	}
+}
+
+// matchDocuments is an item for each match of a search.
+func matchDocuments(ir workflow.IRNode, found []workflow.Item) []workflow.Item {
+	documents := []workflow.Item{}
+	for _, item := range found {
+		matches, _ := item.JSON["matches"].([]any)
+		for _, raw := range matches {
+			match, _ := raw.(map[string]any)
+			document := map[string]any{"pageContent": match["text"]}
+			if include, set := ir.Parameters["includeDocumentMetadata"].(bool); include || !set {
+				document["metadata"] = match["metadata"]
+			}
+			fields := map[string]any{"document": document, "id": match["id"]}
+			switch {
+			case match["score"] != nil:
+				fields["score"] = match["score"]
+			case match["similarity"] != nil:
+				fields["score"] = match["similarity"]
+			case ir.Type == VectorStoreNodeType && textValue(ir.Parameters["distance"], VectorDistanceCosine) == VectorDistanceCosine:
+				fields["score"] = 1 - numberValue(match["distance"])
+			default:
+				fields["score"] = match["distance"]
+			}
+			if score, reranked := match[RerankScoreKey]; reranked {
+				fields[RerankScoreKey] = score
+			}
+			documents = append(documents, workflow.Item{JSON: fields, Paired: clonePaired(item.Paired)})
+		}
+	}
+	return documents
 }

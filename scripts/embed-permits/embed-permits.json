@@ -288,6 +288,59 @@
         }
       }
     },
+    "check-updates": {
+      "method": "POST",
+      "path": "/api/v1/updates/check",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "clear-datastore": {
       "method": "POST",
       "path": "/api/v1/datastores/{id}/clear",
@@ -3222,6 +3275,59 @@
         }
       }
     },
+    "get-updates": {
+      "method": "GET",
+      "path": "/api/v1/updates",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "get-usage": {
       "method": "GET",
       "path": "/api/v1/usage",
@@ -3461,6 +3567,59 @@
     "import-workflow": {
       "method": "POST",
       "path": "/api/v1/workflows/import",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        }
+      }
+    },
+    "import-workflows": {
+      "method": "POST",
+      "path": "/api/v1/workflows/import-all",
       "verdicts": {
         "datastore:read": {
           "allow": false,

@@ -76,11 +76,23 @@ type Config struct {
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
 	Commands      Commands      `koanf:"commands"`
 	MCP           MCP           `koanf:"mcp"`
+	Updates       Updates       `koanf:"updates"`
 
 	// runsSet and poolSet are what an operator set of execution.max_concurrent and
 	// the connections to the database, for LowerRuns.
 	runsSet bool
 	poolSet Database
+}
+
+// Updates configures how the server learns of newer versions.
+type Updates struct {
+	// Check has the server ask api.github.com once a day for the newest release
+	// and for published security faults. What it finds is in its log and in the
+	// dashboard. GitHub sees the address the question comes from, and nothing
+	// about the server. Nothing is installed. Off, it asks only when somebody
+	// presses the button in Settings or runs `kilasflow updates check`.
+	// Env: KILASFLOW_UPDATES_CHECK. Default: false.
+	Check bool `koanf:"check"`
 }
 
 // MCP configures the address AI agents connect to, /mcp on this server.
@@ -241,6 +253,13 @@ type Database struct {
 	// prefixed table.
 	// Env: KILASFLOW_DATABASE_TABLE_PREFIX. Default: "".
 	TablePrefix string `koanf:"table_prefix"`
+
+	// CopyBeforeUpgrade keeps a copy of a SQLite database before a new version
+	// changes it, beside it and with `.before-upgrade-` and the schema version
+	// at the end of its name. Only the newest copy is kept. None is made on a
+	// disk with too little room, or on PostgreSQL.
+	// Env: KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE. Default: true.
+	CopyBeforeUpgrade bool `koanf:"copy_before_upgrade"`
 
 	// MaxOpenConns and MaxIdleConns size the connection pool. Zero on either
 	// means "work one out", which PoolSize does from the driver and the
@@ -851,7 +870,9 @@ type AI struct {
 type Execution struct {
 	// MaxConcurrent bounds how many workflow runs work at once. Runs with
 	// little data that wait for an HTTP Request step or an AI model do not
-	// count, unless this is set: then it bounds all runs under way. The
+	// count, unless this is set: then it bounds all runs under way. Nor does
+	// one run of a tenant with no other at work, once long runs of others have
+	// had all places for a second. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
 	// raises the pool with it; SQLite always writes on one connection. In a
 	// container with less than 128 MiB of memory it is 4 unless it is set.
@@ -874,6 +895,13 @@ type Execution struct {
 	// until this key existed it had no way to do at all.
 	// Env: KILASFLOW_EXECUTION_RETENTION. Default: 0 (keep everything).
 	Retention time.Duration `koanf:"retention"`
+	// RetentionRuns is how many runs each workspace keeps. Once a minute the
+	// oldest finished ones beyond that are deleted, with their node runs and
+	// their stored binary payloads. Set it beside retention, which goes by age
+	// alone, so that many calls in a short time can't fill the disk. The runs of
+	// one workspace never push out those of another, and a run that waits stays.
+	// Env: KILASFLOW_EXECUTION_RETENTION_RUNS. Default: 0 (keep everything).
+	RetentionRuns int `koanf:"retention_runs"`
 	// WaitSweepInterval is how often the server looks for waits that are over and
 	// whose own timer is lost: a wait goes on at its exact time, unless the server that
 	// held the timer has gone. The server looks once when it starts, too.
@@ -1432,8 +1460,10 @@ type Code struct {
 
 	// JavaScriptMaxConcurrent bounds how many JavaScript Code nodes run at
 	// once across the server, and so how many worker processes run them;
-	// more wait their turn. Zero means one per CPU, and in a container with a
-	// memory limit no more than one per 64 MiB of it.
+	// more wait their turn. Tenants take turns, and one with no script at work
+	// gets a place beside these once the others' have all run for a second. Zero
+	// means one per CPU, and in a container with a memory limit no more than one
+	// per 64 MiB of it.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_MAX_CONCURRENT. Default: 0.
 	JavaScriptMaxConcurrent int `koanf:"javascript_max_concurrent"`
 
@@ -1728,8 +1758,9 @@ func Default() Config {
 			ShutdownTimeout:   15 * time.Second,
 		},
 		Database: Database{
-			Driver: "sqlite",
-			DSN:    "./data/kilasflow.db",
+			Driver:            "sqlite",
+			DSN:               "./data/kilasflow.db",
+			CopyBeforeUpgrade: true,
 			// Left at zero so PoolSize works them out after every layer has
 			// merged. A number here could not follow execution.max_concurrent,
 			// because koanf cannot tell a default of 1 apart from a file that
@@ -2495,6 +2526,9 @@ func (c Config) Validate() error {
 	// execution ever recorded is older than the future.
 	if c.Execution.Retention < 0 {
 		return fmt.Errorf("execution.retention %s must not be negative", c.Execution.Retention)
+	}
+	if c.Execution.RetentionRuns < 0 {
+		return fmt.Errorf("execution.retention_runs %d must not be negative", c.Execution.RetentionRuns)
 	}
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)

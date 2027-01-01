@@ -222,7 +222,7 @@ func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBi
 	if jsonDepth(payload) > maxBodyDepth {
 		return mcpRun{}, errMCPTooDeep
 	}
-	record, err := handler.runner.QueueWebhook(ctx, binding, payload)
+	record, err := handler.queueRun(ctx, binding, payload, nil)
 	if err != nil {
 		handler.logger.Error("an MCP request could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
@@ -254,6 +254,7 @@ func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.W
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
 	tenant := repository.TenantScope{ID: binding.TenantID}
+	defer Awaits(handler.runner, tenant, record.ID, record.Status)()
 	for {
 		var stream <-chan events.Event
 		if subscription != nil {

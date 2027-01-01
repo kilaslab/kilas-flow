@@ -335,6 +335,7 @@
 							<p class="truncate text-sm font-medium" title={workflowName(schedule)}>{workflowName(schedule)}</p>
 							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}`}>
 								<code class="font-mono">{expression.fields}</code> {expression.zone}
+								{#if schedule.everyWeeks}{m.schedules_row_weeks({ count: schedule.everyWeeks })}{/if}
 								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
 							</p>
 							{#if triggerOwned(schedule)}

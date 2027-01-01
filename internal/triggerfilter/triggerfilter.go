@@ -35,6 +35,7 @@
 package triggerfilter
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -83,6 +84,8 @@ type Clock struct {
 	Timezone func() (string, error)
 	// Now is the present. Zero means the time of the check.
 	Now time.Time
+	// Context stops a condition that takes long once it is over. Nil never does.
+	Context context.Context
 }
 
 // Check evaluates a trigger's filter against the item the trigger would emit.
@@ -118,7 +121,7 @@ func CheckFilter(declared any, item workflow.Item, clock Clock) (Result, error) 
 		}
 		timezone = zone
 	}
-	return check(declared, expression.Context{
+	return check(clock.Context, declared, expression.Context{
 		JSON: item.JSON, Binary: item.FileMetadata(), Now: clock.Now, Timezone: timezone, Workflow: expression.WorkflowContext{Timezone: timezone},
 	}), nil
 }
@@ -140,10 +143,10 @@ func hasExpression(value any) bool {
 	return false
 }
 
-func check(declared any, context expression.Context) Result {
+func check(ctx context.Context, declared any, scope expression.Context) Result {
 	// A field the event does not have compares differently from a null one.
-	context.KeepUndefined = true
-	resolved, err := expression.Resolve(map[string]any{ParameterKey: declared}, context)
+	scope.KeepUndefined = true
+	resolved, err := expression.Resolve(map[string]any{ParameterKey: declared}, scope)
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter could not be evaluated: %v", err)}
 	}
@@ -155,7 +158,7 @@ func check(declared any, context expression.Context) Result {
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter is malformed: %v", err)}
 	}
-	filter.Options.Zone = context.Location()
+	filter.Options.Zone, filter.Options.Context = scope.Location(), ctx
 	matched, err := conditions.Evaluate(filter)
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter could not be evaluated: %v", err)}

@@ -13,12 +13,14 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
@@ -27,6 +29,8 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/plainjson"
@@ -91,6 +95,9 @@ type Runner interface {
 // Handler serves the inbound webhook surface.
 type Handler struct {
 	bindings repository.WebhookRepository
+	// changes is told of a route that another process has replaced. Nil means
+	// that no route is remembered.
+	changes *freshcache.Changes
 	// triggers says how each trigger node type shapes and verifies a delivery.
 	// Nil means every trigger gets the envelope shape, which is what they all
 	// got before this existed.
@@ -173,7 +180,7 @@ var _ TimezoneReader = (*engine.Service)(nil)
 // filterClock is the clock of a trigger's own filter: the one the run would
 // read. A runner that cannot tell the zone leaves it UTC.
 func (handler *Handler) filterClock(ctx context.Context, binding repository.WebhookBinding) triggerfilter.Clock {
-	clock := triggerfilter.Clock{}
+	clock := triggerfilter.Clock{Context: ctx}
 	if handler.now != nil {
 		clock.Now = handler.now()
 	}
@@ -736,6 +743,7 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 			}
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
+			defer Awaits(handler.runner, repository.TenantScope{ID: binding.TenantID}, record.ID, record.Status)()
 			var step formStep
 			if continuesIntoFormPages(binding) {
 				since := handler.formFollow.submittedAt(record)
@@ -804,8 +812,12 @@ func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.R
 func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
 	var resume resumeFunc
 	if runner := handler.claimedRunner(files); runner != nil {
-		resume = func(ctx context.Context, executionID string, claim repository.QueuedClaim) (execution.Record, error) {
-			return runner.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
+		resume = func(ctx context.Context, executionID string, claim repository.QueuedClaim) (record execution.Record, err error) {
+			err = handler.queuePublished(ctx, binding, func(binding repository.WebhookBinding) error {
+				record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
+				return err
+			})
+			return record, err
 		}
 	}
 	return handler.acceptRun(w, r, binding, acceptance{resume: resume, start: func(ctx context.Context) (execution.Record, error) {
@@ -1141,9 +1153,13 @@ func (handler *Handler) claimedRunner(files []chatfiles.File) claimedRunner {
 }
 
 // queueRun queues a delivery's run, with the files a chat message brought.
-func (handler *Handler) queueRun(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, error) {
+func (handler *Handler) queueRun(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (record execution.Record, err error) {
 	if len(files) == 0 {
-		return handler.runner.QueueWebhook(ctx, binding, payload)
+		err = handler.queuePublished(ctx, binding, func(binding repository.WebhookBinding) error {
+			record, err = handler.runner.QueueWebhook(ctx, binding, payload)
+			return err
+		})
+		return record, err
 	}
 	runner, ok := handler.runner.(ChatFileRunner)
 	if !ok {
@@ -1246,6 +1262,12 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 // basic auth served its title, labels and options to any caller who found the
 // URL.
 func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	// Activation refuses such a setting. A workflow that was active before it
+	// did is closed here: read as no setting at all, it would be open.
+	if !readableAccess(binding) {
+		problem(w, http.StatusInternalServerError, "This webhook's access settings cannot be read, so it takes no requests.")
+		return false
+	}
 	if !addressAllowed(r, binding) {
 		problem(w, http.StatusForbidden, "This webhook does not accept requests from your address.")
 		return false
@@ -1549,6 +1571,21 @@ func addressAllowed(r *http.Request, binding repository.WebhookBinding) bool {
 		}
 	}
 	return false
+}
+
+// readableAccess says whether the settings that decide who may call are ones
+// this server reads: text, or not set.
+func readableAccess(binding repository.WebhookBinding) bool {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	if expression.IsExpression(binding.Parameters["options"]) {
+		return false
+	}
+	for _, value := range []any{binding.Parameters["authentication"], options["ipWhitelist"]} {
+		if _, isText := value.(string); !isText && value != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // peerAddress is the address the connection came from, without its port.
@@ -1986,6 +2023,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	}
 	defer waited()
 	tenant := repository.TenantScope{ID: binding.TenantID}
+	defer Awaits(handler.runner, tenant, record.ID, record.Status)()
 	polls := pollBackoff{}
 	// due is whether the stored status is to be read. It stays set until a
 	// read succeeds: the event that announced the end of the run comes once.
@@ -3116,11 +3154,23 @@ func (handler *Handler) admitNewRun(w http.ResponseWriter, r *http.Request, bind
 // because that is what n8n's item carries and what an imported workflow's own
 // `$json.headers['x-api-key']` check is written against — Go's canonical case
 // made every such check miss.
+//
+// KilasFlow's own cookies are left out. A browser that is signed in to the
+// dashboard sends its session to every address of the server, webhooks
+// included, and whoever wrote the workflow could use it as their own.
 func RequestHeaders(r *http.Request) map[string]any {
 	headers := make(map[string]any, len(r.Header)+1)
 	for key, values := range r.Header {
 		if len(values) > 0 {
 			headers[strings.ToLower(key)] = values[0]
+		}
+	}
+	if sent, ok := headers["cookie"].(string); ok {
+		cookies := slices.DeleteFunc(strings.Split(sent, ";"), auth.OwnsCookie)
+		if kept := strings.TrimSpace(strings.Join(cookies, ";")); kept != "" {
+			headers["cookie"] = kept
+		} else {
+			delete(headers, "cookie")
 		}
 	}
 	if r.Host != "" {

@@ -158,7 +158,8 @@ JavaScript code runs in worker processes beside the server, so leave room for th
 are up to
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
 (by default one per CPU, and no more than one per 64 MiB of the limit). While memory is short, the
-next script waits until there is room for it. Each takes a few tens of MiB when idle, and up to
+next script waits until there is room for it. Tenants take turns, and one with no script at
+work gets a place beside the others once theirs have all run for a second. Each takes a few tens of MiB when idle, and up to
 [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
 while it runs: 1 GiB, or half the container's limit where that is less.
 
@@ -184,6 +185,9 @@ in the kubelet's configuration (1.32 and later) only the script ends.
 | 128 MiB | Small workflows, Code steps included. Many large runs at once can end a script or the server. |
 | 96 MiB | Small workflows without Code steps. The server logs a warning. |
 | 64 MiB | The same, without Hash password and Verify password. Larger runs can end the server. |
+
+Every step of a run counts, also one without data: a loop with two steps in it makes about 4,000
+rounds in 128 MiB. Put longer ones in a sub-workflow, which lets go of its data when it ends.
 
 On Kubernetes with cgroup v2, a script that ends this way restarts the whole pod, unless
 `singleProcessOOMKill` is on. See [Memory](#memory).
@@ -248,9 +252,10 @@ volumeMounts:
   [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) to 2 MB at
   the most, and use 256 MiB for larger ones.
 - **Files that a step sends** are in memory while it does. Gmail needs five times their size, AI
-  models four and a half times for a picture, Summarization three times, Send Email two and a half
-  times, GitHub one and a half times, uploads and audio once. At 128 MiB a run has 32 MB for that,
-  so Gmail takes attachments up to 6 MB. A step that needs more fails and says so.
+  models four and a half times for a picture, Outlook three and a half times, Summarization three
+  times, Send Email two and a half times, GitHub one and a half times, uploads and audio once. At
+  128 MiB a run has 32 MB for that, so Gmail takes attachments up to 6 MB. A step that needs more
+  fails and says so.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.
@@ -274,6 +279,12 @@ Runs and old workflow versions are kept forever until you set a limit:
   that.
   Set it if you have loops that wait for an approval, a form, a webhook or a chat answer in
   every round. They keep a copy of the run for each round until the run is deleted.
+- [`execution.retention_runs`](/operate/configuration-reference/#executionretention_runs), such
+  as `10000`, keeps that many runs in each workspace and deletes older ones once a minute. Set
+  it when strangers can call your webhooks: an age limit alone doesn't stop many calls in one day
+  from filling the disk. A run stores what came in and what each step gave, so a call with 1 MB
+  and one step behind it takes 4 to 5 MB. With SQLite on a slow disk (a few hundred reads and
+  writes a second) leave it off: deleting that often slows the webhooks down.
 - [`history.retention`](/operate/configuration-reference/#historyretention) and
   [`history.max_versions`](/operate/configuration-reference/#historymax_versions) limit
   the versions of each workflow. The active one, the newest one and those a stored run

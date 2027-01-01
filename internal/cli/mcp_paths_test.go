@@ -213,6 +213,8 @@ func pathCases() []pathCase {
 		{"workflow_export", "out_dir", writesDir, with(map[string]any{"all": true}, "out_dir"), ""},
 		{"workflow_import", "dir", readsDir, with(map[string]any{"confirm": true}, "dir"), ""},
 		{"workflow_import", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
+		{"workflow_import_all", "dir", readsDir, with(map[string]any{"confirm": true}, "dir"), ""},
+		{"workflow_import_all", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
 		{"workflow_update", "file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "file"), ""},
 		{"workflow_run_draft", "file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "file"), ""},
 		{"workflow_run_draft", "input", readsFile, with(draftRun, "input"), "@"},

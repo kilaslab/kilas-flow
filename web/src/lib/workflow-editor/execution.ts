@@ -417,16 +417,31 @@ function errorMessage(error: unknown, fallback: string = m.executions_run_failed
  * message sent for approval) shows the question and the page that answers it.
  *
  * Only an approval wait has a decision to record, so only it gets the approval
- * page; the API links one for no other mode. A timer wait says when it
- * resumes. Anything else waits on a call to its resume URL.
+ * page; the API links one for no other mode. A wait for a form (a Wait node
+ * with fields, a Form Page) gets the form's page, and one for the chat its
+ * question: both may have a limit too, and it is not what they wait for. A
+ * timer wait says when it resumes. Anything else waits on a call to its resume
+ * URL. An embed session is given no links, so what it reads names none.
  */
-export type WaitingNotice = { kind: 'question'; question: string; url?: string } | { kind: 'approval'; approvalUrl: string; resumeAt?: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
+export type WaitingNotice =
+	| { kind: 'question'; question: string; url?: string }
+	| { kind: 'approval'; approvalUrl: string; resumeAt?: string }
+	| { kind: 'chat'; question: string; resumeAt?: string }
+	| { kind: 'form'; url: string; resumeAt?: string }
+	| { kind: 'timer'; resumeAt: string }
+	| { kind: 'call'; url?: string };
 
-export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string; waitingQuestion?: string }): WaitingNotice {
+/** internal/engine FormWaitingPrefix: the address of a waiting run's hosted page. */
+const FORM_PAGE = /^(https?:\/\/[^/]+)?\/(.*\/)?form-waiting\/[^/]+$/;
+
+export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string; waitingQuestion?: string; waitingChatMessage?: string }): WaitingNotice {
+	const limit = execution.resumeAt ? { resumeAt: execution.resumeAt } : {};
 	if (execution.waitingQuestion) return { kind: 'question', question: execution.waitingQuestion, url: execution.resumeUrl };
-	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl, ...(execution.resumeAt ? { resumeAt: execution.resumeAt } : {}) };
+	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl, ...limit };
+	if (execution.waitingChatMessage !== undefined) return { kind: 'chat', question: execution.waitingChatMessage, ...limit };
+	if (execution.resumeUrl && FORM_PAGE.test(execution.resumeUrl)) return { kind: 'form', url: execution.resumeUrl, ...limit };
 	if (execution.resumeAt) return { kind: 'timer', resumeAt: execution.resumeAt };
-	return { kind: 'call' };
+	return { kind: 'call', ...(execution.resumeUrl ? { url: execution.resumeUrl } : {}) };
 }
 
 

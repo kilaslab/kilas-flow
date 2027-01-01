@@ -189,7 +189,7 @@ A new server has these **165 nodes**. [Node packs](/guides/build-nodes-for-your-
 | --- | --- |
 | <a id="kilasflowagentskill"></a>[Agent Skill](/reference/nodes/agent-skill/) | Gives a Coding Agent one skill: instructions it loads when a task calls for them, with any scripts and files they use. |
 | <a id="kilasflowcharactertextsplitter"></a>[Character Text Splitter](/reference/nodes/character-text-splitter/) | Splits documents on one separator, then joins the pieces into chunks of at most Chunk size characters. |
-| <a id="kilasflowdocumentloader"></a>[Default Data Loader](/reference/nodes/default-data-loader/) | Turns incoming JSON or extracted text into documents for a Vector Store. |
+| <a id="kilasflowdocumentloader"></a>[Default Data Loader](/reference/nodes/default-data-loader/) | Turns the text or the files of incoming items into documents for a Vector Store. |
 | <a id="kilasflowembeddingsawsbedrock"></a>[Embeddings AWS Bedrock](/reference/nodes/embeddings-aws-bedrock/) | Turns text into vectors with an Amazon Titan or Cohere embedding model on Amazon Bedrock. |
 | <a id="kilasflowembeddingsazureopenai"></a>[Embeddings Azure OpenAI](/reference/nodes/embeddings-azure-openai/) | Turns text into vectors with an embeddings model deployed in Azure OpenAI. |
 | <a id="kilasflowembeddingscohere"></a>[Embeddings Cohere](/reference/nodes/embeddings-cohere/) | Turns text into vectors with a Cohere embed model. |

@@ -19,3 +19,8 @@ func lockFile(file *os.File) error {
 		}
 	}
 }
+
+// openNonBlocking has the open of a named pipe nobody is at the other end of return. It
+// would wait for that without an end, and neither the run's time limit nor a cancel
+// reaches it there.
+const openNonBlocking = syscall.O_NONBLOCK

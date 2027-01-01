@@ -1,6 +1,6 @@
 ---
 title: Backups and upgrades
-description: Back up, upgrade and go back, on SQLite and on PostgreSQL.
+description: Back up, hear of new versions, upgrade and go back, on SQLite and on PostgreSQL.
 sidebar:
   order: 5
 ---
@@ -8,16 +8,11 @@ sidebar:
 ## Upgrading
 
 1. Read what changed. [0.1.0 to 0.2.0](#upgrading-from-010-to-020) is below.
-2. Back up [SQLite](#backup-and-restore-sqlite) or
-   [PostgreSQL](#backup-and-restore-postgresql).
+2. [Back up](#back-up).
 3. Stop every KilasFlow process. Two versions must not share one database.
 4. Start the new version. [Installation](/start/install/#upgrading) has the commands. The
    server changes the database itself before it accepts requests.
 5. Check `/api/v1/ready`. It answers `200` when the server can take traffic.
-
-**The backup is the only way back.** An older version cannot use a database that a newer one
-has changed, nor continue a run with much data that paused under the newer one. No command
-undoes either. To go back, stop the server, restore the backup and start the old version.
 
 If the new version does not start, read its log. A change to the database that fails is undone
 and stops the server, so it never runs on a half-changed database. If the log names a data
@@ -25,70 +20,112 @@ table with a newer version than this build knows, start the newer build, or rest
 
 An upgrade does not move data between SQLite and PostgreSQL. The new database starts empty.
 
-## Backup and restore: SQLite
+### Going back
 
-Everything is in the data directory: `/app/data` in the image, `./data` for the binary. Copy
-the whole directory while the server is stopped, because a copy of a running database can be
-incomplete. With the repository's `compose.yaml`:
+An older version cannot use a database that a newer one has changed, nor continue a run with
+much data that paused under the newer one. So go back with a copy from before: stop the server,
+[restore the backup](#restore) with the new version, and then start the old one.
+
+On SQLite the server also makes that copy itself, before it changes the database. It is beside the
+database, as `kilasflow.db.before-upgrade-38` with the number of the old schema, and the next
+upgrade replaces it. Restore it like a backup:
+
+```sh
+docker compose stop
+docker compose run --rm kilasflow -restore /app/data/kilasflow.db.before-upgrade-38 -replace
+```
+
+No copy is made when the disk has too little room, and the log says so. To save the room, set
+`KILASFLOW_DATABASE_COPY_BEFORE_UPGRADE=false`.
+
+## Knowing about a new version
+
+The server looks for a newer version only when you ask. In the dashboard, open **Settings** and
+press **Check for updates**, or run `kilasflow updates check`. It names the newest release, and
+says whether the version you run has a published security fault and which version fixes it. It
+installs nothing.
+
+To have it look once a day, set `KILASFLOW_UPDATES_CHECK=true`. What it finds is in the log and on
+the overview page, for the people of the server's own workspace and not for your customers.
+
+It asks `api.github.com`, which sees the server's address and nothing else about it, not even the
+version. With [`outbound.allowed_hosts`](/operate/configuration-reference/#outboundallowed_hosts)
+set, add that host. A build of `main` is no release, so nothing can be said about its faults.
+
+You can also watch the repository on GitHub: choose **Custom**, then **Releases** and **Security
+alerts**.
+
+## Back up
+
+One command writes everything into one file, on SQLite and on PostgreSQL. The server can go on
+running:
+
+```sh
+(umask 077 && docker compose run --rm -T kilasflow -backup - > kilasflow.tar.gz)
+```
+
+`umask 077` keeps the file from other users of the machine.
+
+Without Docker, run `kilasflow -backup kilasflow.tar.gz` with the server's own settings. It asks
+for the encryption key too, since a backup notes which key its credentials need. Given a folder, it makes a new file there with the date in its name. On Kubernetes, use `kubectl exec` and
+`/app/kilasflow -backup -`.
+
+- **In the file:** the database, the files of runs and data tables, the SQLite files of workflows,
+  and the folders of the file, command and coding agent nodes.
+- **Not in it:** the [encryption key](#keep-the-keys-with-the-backup), your `.env` and
+  `config.yaml`, node packs, and the sign-ins of coding agents.
+
+It holds the data of everybody on the server. So no API key gets it, only whoever may run commands
+there. For a copy each night, put the command in `cron` and send the file to another machine.
+
+On PostgreSQL, whoever changes the columns of a [data table](/guides/data-tables/) or deletes it
+waits until the backup is done.
+
+Check a backup now and then. This reads all of it, and says whether the key you have opens it:
+
+```sh
+docker compose run --rm -T kilasflow -check-backup - < kilasflow.tar.gz
+```
+
+0.1.0 has no such command. Set the new version in `KILASFLOW_IMAGE` and run it then: a backup
+changes nothing in the database.
+
+If KilasFlow runs on several machines without a shared `binary.root`, copy that folder on each of
+them too.
+
+## Restore
+
+Restore only a backup you made yourself. Stop the server, and give it the keys that it had then:
 
 ```sh
 docker compose stop kilasflow
-# back up
-docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
-  tar czf /backup/kilasflow-data.tgz -C /data .
-# restore
-docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
-  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/kilasflow-data.tgz -C /data'
+docker compose run --rm -T kilasflow -restore - -replace < kilasflow.tar.gz
 docker compose start kilasflow
 ```
 
-If you use a directory on the host instead of a volume, the files must stay readable and
-writable for the container's user, which isn't root.
+`-replace` allows it to take the place of data that is there. Leave it out on a new server: then a
+restore refuses one that holds data after all.
 
-Keep the [keys](#keep-the-keys-with-the-backup) too.
+A backup also goes onto a new machine, and into a newer version than the one that made it. The
+database must be of the same kind, and PostgreSQL needs
+[pgvector](/start/install/#postgresql-requirements) if it was there.
 
-## Backup and restore: PostgreSQL
+Nothing is replaced before the whole file was read and found good. What the server had before is
+kept: files with `before-restore` in their name, and on PostgreSQL a schema called
+`before_restore_` and the date. Delete them when you no longer need them.
 
-Back up two things: the database, and the data directory with the files of runs and data
-tables (`binary.root`) and the SQLite files of workflows (`sql.sqlite_root`). Stop the server
-first, so that the two match:
+If a restore is ended in the middle of the exchange, the server doesn't start and says so. Run the
+restore again.
 
-```sh
-stack() { docker compose -f compose.yaml -f compose.postgres.yaml "$@"; }
-stack stop kilasflow
-stack exec -T postgres pg_dump -U kilasflow kilasflow > kilasflow.sql
-docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
-  tar czf /backup/kilasflow-data.tgz -C /data .
-stack start kilasflow
-```
-
-You can also run `pg_dump` while the server runs. A file that was written or deleted between
-the dump and the copy of the directory can then be missing.
-
-To restore, give the dump an empty database and put the files back:
-
-```sh
-stack stop kilasflow
-stack exec -T postgres dropdb -U kilasflow --force kilasflow
-stack exec -T postgres createdb -U kilasflow kilasflow
-stack exec -T postgres psql -U kilasflow -d kilasflow -q -v ON_ERROR_STOP=1 < kilasflow.sql
-docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
-  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/kilasflow-data.tgz -C /data'
-stack start kilasflow
-```
-
-On a new machine, start only the database first (`stack up -d postgres`), and the server with
-`stack up -d` at the end.
-
-Restore into the same major version of PostgreSQL, with the `vector` extension available. The
-Compose file uses `pgvector/pgvector:pg17`. Plain `postgres:17-alpine` does not have the
-extension, so the restore fails there on its first statement. See [PostgreSQL
-requirements](/start/install/#postgresql-requirements).
+With PostgreSQL in Compose, name both files in each command: `docker compose -f compose.yaml -f
+compose.postgres.yaml`.
 
 ## Keep the keys with the backup
 
 A backup does not hold the keys from the server's environment. Store them where you keep
-secrets, and not beside the backup: together they give away every credential.
+secrets, and not beside the backup: together they give away every credential. If the first one is
+lost, add `-lost-key` to the restore. Everything but the credentials comes back. Delete each of
+those, make it again, and choose it in the steps that used it.
 
 | Key | Without the same one after a restore |
 | --- | --- |
@@ -195,7 +232,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   wait, and with *Limit wait time* it went on without the call or the approval. It fails when the amount
   is no number.
 - [ ] **A row limit of 0 from an expression reads nothing**, in PostgreSQL, MySQL and Get of a data table.
-  It read every row, or 50. After a Select without a row the next step still runs once: put an IF before
+  It read every row, or 50. In a saved workflow the step after a Select without a row still runs once: put an IF before
   a step that sends or pays. A limit that comes to nothing fails, so write `{{ $json.limit ?? 50 }}` if yours
   may be missing.
 - [ ] **Remove Duplicates and Summarize fail on an expression where a field's name belongs.** With
@@ -291,6 +328,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Polling triggers follow their Poll times.** Daily, weekly, monthly and custom ones polled
   every minute. Choose *Every minute* to keep that. *Every X* without a unit now means hours. A
   time that cannot run is refused at the next activation.
+- [ ] **A Schedule trigger set to every 2 weeks or more leaves the weeks between out.** It started
+  every week. It counts from the last week it ran in. If an IF step after it skips every other week,
+  take that step out.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
   Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
@@ -306,6 +346,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
 - [ ] **A webhook's *Response headers* go with every answer**, also that of the last step or of a Respond
   to Webhook node, whose own headers win. They used to go only with an immediate answer.
+- [ ] **A trigger refuses access settings it cannot read.** *Authentication*, *IP allow-list* or
+  *Allowed origins* as an expression used to count as not set. Such a workflow cannot be activated
+  now, and one that is active answers `500`. Choose a fixed value.
+- [ ] **Some headers of a workflow's answer are left out**, such as `Strict-Transport-Security`. [Which
+  ones](/concepts/webhooks/#one-header-several-times). Set them on your proxy.
 - [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
   whose steps only read can be [missing from the history](/concepts/execution-model/#when-a-run-is-saved). A signed delivery, or one with an ID of its own,
   is queued first as before.
@@ -314,6 +359,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Steps**
 
+- [ ] **A new step that finds nothing ends its branch**: HTTP Request with an empty list as its answer,
+  a search in Gmail or Google Drive, and the *Select* of PostgreSQL and MySQL. They put out one item.
+  Steps in saved workflows still do, until you switch *Results as before 0.2.0* off in their
+  **Settings**. Saving from an open tab, the API or the CLI keeps that too: only
+  `"resultsBefore020": false` switches it off. A workflow that your backend creates anew, or that you
+  import, has new steps: turn on *Always output data* (`alwaysOutputData`) where the next step has to
+  run.
 - [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
   if nothing after it should run.
 - [ ] **Merge's *Enrich Input 2* keeps every item of input 2**, and adds the fields of the items that
@@ -488,6 +540,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
+- [ ] **A browser page on another site or port gets `403`** when it changes something with the
+  dashboard's session, or on a server without a sign-in. Use an API key there.
 - [ ] **A run's input must be a JSON object.** Text, a number or a list answers `422`.
 - [ ] **A schedule's `cron` can begin with its time zone**: `TZ=Asia/Jakarta 0 9 * * *`. You can send it back
   as it is. Take the zone off before you split it.
@@ -545,6 +599,8 @@ Kubernetes [startup probe](/operate/deployment/), give it more time for the firs
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 | `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
+| `000072_schedule_weeks` | Adds a column to `schedules`: how many weeks lie between the weeks it runs in. |
+| `000073_defaults_version` | Adds a column to `workflow_versions`: which of the server's defaults a revision was saved with. |
 | `000070_waits_to_settle` | Adds an index over the waits in `execution_waits` that are still open. |
 | `000071_endpoint_hosts` | Adds `endpoint_hosts`, the [domain each workspace's API is served at](/concepts/api-endpoints/#a-host-for-your-api). |
 

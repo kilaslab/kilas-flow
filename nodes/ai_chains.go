@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -165,6 +166,7 @@ func chainModelRequest(model resolvedModel, messages []ai.Message) ai.ModelReque
 		MaxRetries:       model.maxRetries,
 		Timeout:          model.timeout,
 		ReasoningEffort:  model.reasoningEffort,
+		ResponseFormat:   model.responseFormat,
 	}
 }
 
@@ -283,8 +285,8 @@ func informationExtractorNode() node.Definition {
 							},
 						},
 						{
-							Key: "required", Label: "Required", Kind: node.PropertyBoolean, Default: false,
-							Description: "On, the model must find a value. Off, it answers null when the text does not state one.",
+							Key: "required", Label: "Required", Kind: node.PropertyBoolean, Default: true,
+							Description: "Off, the text may say nothing of it: the attribute is then null or left out. On, an answer without it is asked for again, and the step fails when the model cannot give it.",
 						},
 					},
 				}},
@@ -297,12 +299,14 @@ func informationExtractorNode() node.Definition {
 	}
 }
 
-// extractorAttribute is one attribute the extractor demands.
+// extractorAttribute is one attribute the extractor asks for.
 type extractorAttribute struct {
 	name        string
 	description string
 	kind        string
-	required    bool
+	// optional is an attribute that the text may say nothing of. A row that
+	// does not say, as none did before the choice existed, is required.
+	optional bool
 }
 
 // extractorAttributes reads the attribute rows. Static, like the classifier's
@@ -330,16 +334,14 @@ func extractorAttributes(parameters map[string]any) ([]extractorAttribute, error
 		default:
 			return nil, fmt.Errorf("attribute %d has type %q, want string, number, or boolean", index+1, kind)
 		}
-		required := false
 		switch value := row["required"].(type) {
-		case nil:
-		case bool:
-			required = value
+		case nil, bool:
 		default:
 			return nil, fmt.Errorf("attribute %d has required set to %v; turn it on or off", index+1, value)
 		}
 		attributes = append(attributes, extractorAttribute{
-			name: name, description: strings.TrimSpace(rowLiteral(row["description"])), kind: kind, required: required,
+			name: name, description: strings.TrimSpace(rowLiteral(row["description"])), kind: kind,
+			optional: row["required"] == false,
 		})
 	}
 	if len(attributes) == 0 {
@@ -353,11 +355,10 @@ func validateInformationExtractor(n workflow.Node) error {
 	return err
 }
 
-// extractorSchema builds the JSON Schema the model's answer is held to. Every
-// attribute is a property the answer must carry, so every answer has the same
-// keys; an attribute that is not required may be null, which is how the model
-// says the text does not state it. Held to a number or a boolean, it had to
-// answer 0 or false instead, and a flow could not tell that from the text.
+// extractorSchema builds the JSON Schema the model's answer is held to: every
+// attribute a property, and every property required unless its row says that the
+// text may lack it. Such a one may be null as well, which is what a model writes
+// for what it did not find.
 func extractorSchema(attributes []extractorAttribute) map[string]any {
 	properties := make(map[string]any, len(attributes))
 	required := make([]string, 0, len(attributes))
@@ -367,14 +368,16 @@ func extractorSchema(attributes []extractorAttribute) map[string]any {
 			kind = "string"
 		}
 		property := map[string]any{"type": kind}
-		if !attribute.required {
+		if attribute.optional {
 			property["type"] = []any{kind, "null"}
 		}
 		if attribute.description != "" {
 			property["description"] = attribute.description
 		}
 		properties[attribute.name] = property
-		required = append(required, attribute.name)
+		if !attribute.optional {
+			required = append(required, attribute.name)
+		}
 	}
 	return map[string]any{
 		"type":       "object",
@@ -397,6 +400,10 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 		return nil, err
 	}
 	schema := extractorSchema(attributes)
+	ask := "Extract the requested attributes from the text below."
+	if slices.ContainsFunc(attributes, func(attribute extractorAttribute) bool { return attribute.optional }) {
+		ask += " Write null for an attribute that may be null when the text does not give it; never make one up."
+	}
 
 	items := input["main"]
 	if len(items) == 0 {
@@ -420,7 +427,8 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 			return nil, fmt.Errorf("node %q: the text to extract from is empty; set text or give the item a %s field", ir.Name, defaultChainInputField)
 		}
 		var prompt strings.Builder
-		prompt.WriteString("Extract the requested attributes from the text below.\n\nText:\n")
+		prompt.WriteString(ask)
+		prompt.WriteString("\n\nText:\n")
 		prompt.WriteString(text)
 		messages := withFormatInstructions(
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, extractorSystemPrompt)}, {Role: ai.RoleUser, Content: prompt.String()}},

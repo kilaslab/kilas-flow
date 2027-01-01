@@ -36,7 +36,7 @@ func debugVerbs() []Verb {
 			Path:      "debug eval",
 			Example:   `kilasflow debug eval '$("HTTP Request").first().json.status' --execution "$EXECUTION_ID"`,
 			Operation: "eval-expression",
-			Summary:   "evaluate an expression against an execution's stored trace, as a node's parameters saw it (`--execution <id>`, `--node <nodeId>`, `--run <n>`, `--item <n>`)",
+			Summary:   "evaluate an expression against an execution's stored trace, as a node's parameters saw it (`--execution <id>`, `--node <nodeId>`, `--run <n>`, `--item <n>`), or as a step after it would (`--output <n>`)",
 			Args:      []Arg{arg("expression")},
 			Flags:     registerEvalFlags,
 			Run:       runDebugEval,
@@ -52,9 +52,10 @@ type evalFlags struct {
 	node      string
 	run       position
 	item      position
+	output    position
 }
 
-// registerEvalFlags attaches --execution, --node, --run and --item.
+// registerEvalFlags attaches --execution, --node, --run, --item and --output.
 func registerEvalFlags(fs *flag.FlagSet) any {
 	flags := &evalFlags{}
 	fs.StringVar(&flags.execution, "execution", "",
@@ -64,11 +65,13 @@ func registerEvalFlags(fs *flag.FlagSet) any {
 	fs.Var(&flags.run, "run",
 		"which run of --node, from 0 as $runIndex counts them (default: the last run that received items)")
 	fs.Var(&flags.item, "item", "which item of that run's input is $json, from 0 as $itemIndex counts them (default 0)")
+	fs.Var(&flags.output, "output",
+		"evaluate as a step connected to this output of --node, from 0: $json is an item that run put out there, and the step need not exist yet")
 
 	return flags
 }
 
-// position is a --run or --item flag: a whole number from 0, remembered as
+// position is a --run, --item or --output flag: a whole number from 0, remembered as
 // given or not, because 0 is a run and an item of its own and leaving the flag
 // out leaves the server's default in charge.
 type position struct {
@@ -129,8 +132,8 @@ func runDebugEval(ctx *Context, args []string) error {
 	}
 
 	node := strings.TrimSpace(flags.node)
-	if node == "" && (flags.run.value != nil || flags.item.value != nil) {
-		return usageError("--run and --item pick a run and an item of one node: pass --node <nodeId> as well")
+	if node == "" && (flags.run.value != nil || flags.item.value != nil || flags.output.value != nil) {
+		return usageError("--run, --item and --output pick a run, an item and an output of one node: pass --node <nodeId> as well")
 	}
 
 	body := struct {
@@ -138,7 +141,8 @@ func runDebugEval(ctx *Context, args []string) error {
 		NodeID     string `json:"nodeId,omitempty"`
 		Run        *int   `json:"run,omitempty"`
 		Item       *int   `json:"item,omitempty"`
-	}{Expression: expression, NodeID: node, Run: flags.run.value, Item: flags.item.value}
+		Output     *int   `json:"output,omitempty"`
+	}{Expression: expression, NodeID: node, Run: flags.run.value, Item: flags.item.value, Output: flags.output.value}
 
 	encoded, err := json.Marshal(body)
 	if err != nil {

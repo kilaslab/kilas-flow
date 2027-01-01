@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"sort"
 
 	"github.com/kilaslab/kilas-flow/internal/datastore"
@@ -168,6 +169,12 @@ func documentShape(document workflow.Document) shape {
 			described.pins[node.ID] = string(encoded)
 		}
 		node.Position = workflow.Position{}
+		// A stored draft says that a step gives the new results, and a saved
+		// workflow leaves it out.
+		if _, said := node.Settings[workflow.OldResultsSetting]; said && !workflow.KeepsOldResults(node.Settings) {
+			node.Settings = maps.Clone(node.Settings)
+			delete(node.Settings, workflow.OldResultsSetting)
+		}
 		encoded, _ := json.Marshal(node)
 		described.nodes[node.ID] = string(encoded)
 	}

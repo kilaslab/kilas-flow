@@ -19,7 +19,7 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 
 | Field | What it takes |
 | --- | --- |
-| Calendar<br />`calendarId` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Mode: `id`. |
+| Calendar<br />`calendarId` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `list` and `id`. |
 | Trigger on<br />`triggerOn` | options, required, default `eventCreated`<br />One of `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted` or `eventUpdated`. |
 | Options<br />`options` | collection |
 | Match term<br />`options.matchTerm` | string<br />Only events whose text contains this. |

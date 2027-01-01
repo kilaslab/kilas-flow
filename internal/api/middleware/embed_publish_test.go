@@ -60,6 +60,7 @@ func TestAnEmbedSessionPublishesAndActivatesOnlyWithItsOwnScope(t *testing.T) {
 		{"every scope publishes", http.MethodPost, "/api/v1/workflows/wf_1/versions/ver_1/publish", everything, 0, ""},
 		{"every scope activates", http.MethodPost, "/api/v1/workflows/wf_1/activate", everything, 0, ""},
 		{"every scope still cannot delete", http.MethodDelete, "/api/v1/workflows/wf_1", everything, http.StatusForbidden, "This embed session cannot delete a workflow."},
+		{"every scope still cannot import an export", http.MethodPost, "/api/v1/workflows/import-all", everything, http.StatusForbidden, "This embed session cannot import workflows."},
 		{"every scope still cannot import", http.MethodPost, "/api/v1/workflows/import", everything, http.StatusForbidden, "This embed session cannot import workflows."},
 	} {
 		t.Run(route.name, func(t *testing.T) {

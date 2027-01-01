@@ -755,6 +755,14 @@ importWorkflow(document: ImportWorkflowInputBody): Promise<ImportedWorkflowResou
 
 Imports an n8n workflow as a KilasFlow draft.
 
+#### `importWorkflows`
+
+```ts
+importWorkflows(input: ImportWorkflowsInputBody): Promise<ImportAllResource>
+```
+
+Imports every workflow of one or more n8n export files in one go, as drafts, with the calls between them connected.
+
 #### `convertWorkflowFragment`
 
 ```ts
@@ -788,6 +796,22 @@ getReady(): Promise<ReadyOutputBody>
 ```
 
 Readiness: the instance can serve requests, including database reachability.
+
+#### `getUpdates`
+
+```ts
+getUpdates(): Promise<UpdatesOutputBody>
+```
+
+The newest version the server knows of, and the published security faults of the one that runs.
+
+#### `checkUpdates`
+
+```ts
+checkUpdates(): Promise<UpdatesOutputBody>
+```
+
+Has the server ask GitHub for a newer version and for security faults now.
 
 ### Datastores
 

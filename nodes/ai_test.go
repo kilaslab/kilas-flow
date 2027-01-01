@@ -698,6 +698,25 @@ func TestAModelCallMayOutlastTheDeploymentsOutboundTimeout(t *testing.T) {
 	}
 }
 
+// A model that names no timeout waits as long as the option starts at, and not
+// as long as the deployment lets an ordinary request wait.
+func TestAModelWithNoTimeoutOutlastsTheDeploymentsOutboundTimeout(t *testing.T) {
+	t.Parallel()
+
+	var received map[string]any
+	provider := answerOnce(&received, 300*time.Millisecond)
+	defer provider.Close()
+	policy := localPolicy()
+	policy.Timeout = 100 * time.Millisecond
+
+	resolver := openAICredential("127.0.0.1")
+	descriptor := runProviderModel(t, nodes.OpenAIChatModelNodeType, nodes.OpenAIChatModelExecutorID,
+		nodes.OpenAICredentialType, map[string]any{"model": modelLocator("gpt-test"), "baseUrl": provider.URL, "stream": false}, resolver)
+	if _, err := runAgentWith(t, nodes.NewAgentExecutor(ai.NewLoopRuntime(), policy, nil), descriptor, resolver); err != nil {
+		t.Errorf("Execute() error = %v, want the answer of a model that thinks first", err)
+	}
+}
+
 // TestAModelTimeoutAboveTheCeilingIsRefusedRatherThanClamped is why the ceiling
 // is a refusal. Quietly granting less than was asked for turns a configuration
 // mistake into an intermittent one that surfaces only on the slowest prompts,

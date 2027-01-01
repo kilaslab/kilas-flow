@@ -209,12 +209,12 @@ func TestTheRootChainsImportOntoTheirNodes(t *testing.T) {
 					t.Fatalf("attributes = %#v, want the rows renamed from n8n's attributes list", attributes)
 				}
 				first, _ := rows[0].(map[string]any)
-				if _, has := first["required"]; has {
-					t.Errorf("required false was carried; an attribute is optional unless it says required")
-				}
 				second, _ := rows[1].(map[string]any)
 				if second["type"] != "string" {
 					t.Errorf("date attribute = %#v, want it read as a string", second)
+				}
+				if first["required"] != false || second["required"] != false {
+					t.Errorf("attributes = %#v, want both optional: off is n8n's default and not in its file", rows)
 				}
 			},
 		},

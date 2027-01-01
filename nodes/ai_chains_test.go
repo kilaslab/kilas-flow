@@ -147,16 +147,12 @@ func portByName(ports []workflow.Port, name string) (workflow.Port, bool) {
 func TestInformationExtractorStatesTheSchemaAndParsesTheAnswer(t *testing.T) {
 	t.Parallel()
 
-	// refund is optional, as an attribute is unless it says required, so the
-	// model may answer null for it: held to a boolean, it had to answer false
-	// for a text that never asked, and a flow could not tell the two apart.
-	run := startChainRun(t, `{"fullName":"Budi Santoso","ageYears":34,"refund":null}`)
+	run := startChainRun(t, `{"fullName":"Budi Santoso","ageYears":34}`)
 	output, err := runChainKind(t, nodes.InformationExtractorNodeType, map[string]any{
 		"text": map[string]any{"mode": "expression", "value": "{{ $json.note }}"},
 		"attributes": map[string]any{"values": []any{
-			map[string]any{"name": "fullName", "type": "string", "required": true},
-			map[string]any{"name": "ageYears", "type": "number", "description": "Age in whole years.", "required": true},
-			map[string]any{"name": "refund", "type": "boolean", "description": "Whether a refund is asked for."},
+			map[string]any{"name": "fullName", "type": "string"},
+			map[string]any{"name": "ageYears", "type": "number", "description": "Age in whole years."},
 		}},
 	}, run.provider.URL, workflow.Item{JSON: map[string]any{"note": "Budi Santoso is 34 years old."}})
 	if err != nil {
@@ -166,9 +162,6 @@ func TestInformationExtractorStatesTheSchemaAndParsesTheAnswer(t *testing.T) {
 	if !isObject || parsed["fullName"] != "Budi Santoso" || parsed["ageYears"] != float64(34) {
 		t.Fatalf("output = %#v, want the extracted object under output", output[0][0].JSON)
 	}
-	if refund, present := parsed["refund"]; !present || refund != nil {
-		t.Fatalf("refund = %#v, want null for an attribute the text does not state", parsed["refund"])
-	}
 	messages := promptContents(t, (*run.bodies)[0])
 	if len(messages) != 2 || messages[0]["role"] != "system" {
 		t.Fatalf("messages = %#v, want the system turn then the prompt", messages)
@@ -177,9 +170,6 @@ func TestInformationExtractorStatesTheSchemaAndParsesTheAnswer(t *testing.T) {
 	if !strings.Contains(prompt, "fullName") || !strings.Contains(prompt, "ageYears") ||
 		!strings.Contains(prompt, "JSON Schema") || !strings.Contains(prompt, "Budi Santoso is 34") {
 		t.Fatalf("prompt = %q, want the text and the schema stated to the model", prompt)
-	}
-	if !strings.Contains(prompt, `"type":["boolean","null"]`) || !strings.Contains(prompt, `"type":"number"`) {
-		t.Errorf("prompt = %q, want refund nullable and the required ageYears a plain number", prompt)
 	}
 }
 

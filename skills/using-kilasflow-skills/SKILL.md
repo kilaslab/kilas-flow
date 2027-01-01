@@ -140,6 +140,8 @@ kilasflow serve                         local                                  r
 kilasflow version                       local                                  print this binary's version and, when a server is reachable, its version
 kilasflow health                        get-health                             report that the process is up (does not check dependencies)
 kilasflow ready                         get-ready                              report whether the instance can serve; exits 6 when it cannot
+kilasflow updates                       get-updates                            show the newest version the server knows of and the published security faults of its own, without asking anybody
+kilasflow updates check                 check-updates                          have the server ask GitHub for a newer version and for published security faults now; installs nothing
 kilasflow help                          local                                  list the verbs this binary implements
 kilasflow context                       local                                  read-only briefing for a first turn: server, identity, workflows, datastores, credentials, node types, skills
 kilasflow api                           local                                  call any operation the running server serves, by operation id (--list to enumerate)
@@ -150,6 +152,7 @@ kilasflow workflow list                 list-workflows                         l
 kilasflow workflow get                  get-workflow                           read one workflow by id
 kilasflow workflow create               create-workflow                        create a workflow from a canonical document (--file <path>|-)
 kilasflow workflow import               import-workflow [guarded]              import n8n workflow JSON as a draft (--file <path>|-, or --dir <directory>) (guarded)
+kilasflow workflow import-all           import-workflows [guarded]             import every workflow of an n8n export as drafts and connect their calls with each other (--file <path>|- or --dir <directory>; --preview saves nothing) (guarded)
 kilasflow workflow validate             validate-workflow-document             check a draft document the way the API would, saving nothing (--file <path>|-)
 kilasflow workflow duplicate            duplicate-workflow                     copy a workflow (--name <name> to rename the copy)
 kilasflow workflow versions             list-workflow-versions                 list a workflow's revisions (--limit, --cursor)
@@ -184,7 +187,7 @@ kilasflow event publish                 publish-event                          p
 kilasflow event subscriptions           list-event-subscriptions               list the event types at least one active workflow listens for
 kilasflow tool list                     list-tools                             list the tools active workflows publish: their names, descriptions and input schemas
 kilasflow tool call                     call-tool                              run the workflow that publishes a tool and print its answer (--input, --context)
-kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
+kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>), or as a step after it would (--output <n>)
 kilasflow node list                     list-node-types                        list the node catalogue the server will run
 kilasflow node search                   list-node-types                        find node types by what they do (--category, --limit), best match first
 kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue

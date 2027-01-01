@@ -32,3 +32,4 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Frequency penalty<br />`options.frequencyPenalty` | number |
 | Presence penalty<br />`options.presencePenalty` | number |
 | Reasoning effort<br />`options.reasoningEffort` | options, default `medium`<br />How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |
+| Response format<br />`options.responseFormat` | options, default `text`<br />JSON makes the model answer with one JSON object. The prompt has to ask for JSON as well, or OpenAI refuses the request. One of `text` or `json_object`. |
