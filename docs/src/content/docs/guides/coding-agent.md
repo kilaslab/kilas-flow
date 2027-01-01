@@ -71,7 +71,7 @@ able to reach a Docker socket, and must not have any other way to root's rights.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `codingagent.max_permission` | `edit` | The most a node may allow its agent. Raise it to `commands` or `full` for agents that run tests. |
+| `codingagent.max_permission` | `edit` | The most a node may allow its agent. Raise it to `commands` or `full` for agents that run tests. A node that asks for more is refused when it is saved, and one that is active already fails its runs. |
 | `codingagent.tenants` | the default tenant | Which tenants may use the node. `["*"]` is all of them. |
 | `codingagent.max_turns`, `max_budget_usd`, `timeout` | 50, $5, 15 minutes | Limits for one run. A node can ask for less. |
 | `codingagent.max_concurrent` | 2 | Agents at once. The others wait, on their workflow's time. |

@@ -326,7 +326,7 @@ func run(args []string) error {
 		return err
 	}
 	nodeRegistry := node.NewRegistry()
-	if err := nodes.RegisterAll(nodeRegistry); err != nil {
+	if err := nodes.RegisterAll(nodeRegistry, codingAgentCatalogue(cfg.CodingAgent)...); err != nil {
 		return fmt.Errorf("register built-in nodes: %w", err)
 	}
 

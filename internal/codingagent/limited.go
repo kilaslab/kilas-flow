@@ -51,8 +51,32 @@ func allow(request Request, tenants []string, ceiling Permission) error {
 	if !allowed(request.Tenant, tenants) {
 		return failf(CodeRefused, "this workspace may not run coding agents; the operator lists the ones that may in codingagent.tenants")
 	}
-	if !request.Permission.Within(ceiling) {
-		return failf(CodeRefused, "the permission %q is more than this server allows, which is %q (codingagent.max_permission)", request.Permission, ceiling)
+	return Ceilings{Permission: ceiling}.checkAll(request.Permission)
+}
+
+// Ceilings are the most a server lets its agents do: every one, and one that
+// uses a subscription. The node is held to them when it is saved, and the run
+// again, since an operator may have lowered them since.
+type Ceilings struct{ Permission, Subscription Permission }
+
+// Check says why a permission is over its ceiling, or nil.
+func (ceilings Ceilings) Check(permission Permission, subscription bool) error {
+	if err := ceilings.checkAll(permission); err != nil || !subscription {
+		return err
+	}
+	return ceilings.checkSubscription(permission)
+}
+
+func (ceilings Ceilings) checkAll(permission Permission) error {
+	if !permission.Within(ceilings.Permission) {
+		return failf(CodeRefused, "the permission %q is more than this server allows, which is %q (codingagent.max_permission)", permission, ceilings.Permission)
+	}
+	return nil
+}
+
+func (ceilings Ceilings) checkSubscription(permission Permission) error {
+	if !permission.Within(ceilings.Subscription) {
+		return failf(CodeRefused, "the permission %q is more than a run with a subscription may have here, which is %q: a command could read the sign-in (codingagent.subscription_max_permission)", permission, ceilings.Subscription)
 	}
 	return nil
 }

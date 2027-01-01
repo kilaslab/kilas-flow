@@ -2,9 +2,25 @@
 package nodes
 
 import (
+	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
+
+// CatalogueOption tells the built-in nodes what this server's operator decided,
+// where a node is to be held to it when it is saved.
+type CatalogueOption func(*catalogueSettings)
+
+type catalogueSettings struct {
+	// codingAgents is nil while no agent runs here, or its ceilings are not
+	// known.
+	codingAgents *codingagent.Ceilings
+}
+
+// WithCodingAgentCeilings holds the Coding Agent node to the operator's.
+func WithCodingAgentCeilings(ceilings codingagent.Ceilings) CatalogueOption {
+	return func(settings *catalogueSettings) { settings.codingAgents = &ceilings }
+}
 
 // RegisterAll installs the built-ins supported by the first graph slice.
 // RegisterAll registers every node compiled into this binary.
@@ -14,7 +30,11 @@ import (
 // function the order is the literal order below, so two runs of the same binary
 // produce the same catalogue — a catalogue that depended on map iteration or a
 // directory listing would change between runs for no reason anyone could see.
-func RegisterAll(registry *node.Registry) error {
+func RegisterAll(registry *node.Registry, options ...CatalogueOption) error {
+	var settings catalogueSettings
+	for _, option := range options {
+		option(&settings)
+	}
 	for _, definition := range []node.Definition{
 		manualTrigger(),
 		chatTrigger(),
@@ -221,7 +241,7 @@ func RegisterAll(registry *node.Registry) error {
 		jsCodeNode(),
 		// Claude Code or OpenCode on a folder, off unless the operator says
 		// where they run.
-		codingAgentNode(),
+		codingAgentNode(settings.codingAgents),
 		executeCommandNode(),
 		agentSkillNode(),
 	} {
