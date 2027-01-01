@@ -1,0 +1,75 @@
+name: Editor lab
+on:
+  push:
+    branches: ['lab/editor-forms']
+permissions:
+  contents: read
+concurrency:
+  group: lab-editor
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Web checks
+    if: ${{ !contains(github.event.head_commit.message, '[pictures only]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: cd web && pnpm install --frozen-lockfile
+      - run: cd web && pnpm check
+      - if: always()
+        run: cd web && pnpm test
+      - if: always()
+        run: make generate-node-catalogue-check
+  pictures:
+    name: Pictures (${{ matrix.side }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        side: ${{ fromJSON(contains(github.event.head_commit.message, '[after only]') && '["after"]' || '["before","after"]') }}
+    env:
+      LAB_OUT: ${{ github.workspace }}/lab-out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.side == 'after'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.side == 'before'
+        with:
+          ref: main
+      - if: matrix.side == 'before'
+        run: |
+          git fetch --depth 1 origin lab/editor-forms
+          git checkout FETCH_HEAD -- e2e/lab e2e/playwright.lab.config.ts
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: cd web && pnpm install --frozen-lockfile
+      - run: |
+          cd e2e && pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: The faults
+        run: cd e2e && pnpm exec playwright test -c playwright.lab.config.ts faults
+      - name: The forms
+        if: ${{ !cancelled() && matrix.side == 'after' }}
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: cd e2e && pnpm exec playwright test -c playwright.lab.config.ts forms --project light
+      - name: The repository's own tests of these places
+        if: ${{ !cancelled() && matrix.side == 'after' }}
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: cd e2e && pnpm exec playwright test node-view canvas-reads-whole credential-form waiting-run canvas-every-node canvas-hands-on accessibility attachment-slot run-data
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: lab-${{ matrix.side }}
+          path: |
+            lab-out
+            e2e/test-results
