@@ -1922,7 +1922,7 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		if len(created) == 0 {
 			return nil
 		}
-		if err := tx.CreateInBatches(&created, nodeRunInsertRows).Error; err != nil {
+		if err := tx.CreateInBatches(&created, insertRows(tx)).Error; err != nil {
 			return fmt.Errorf("create execution node runs: %w", err)
 		}
 		return nil
@@ -1948,6 +1948,18 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 // long loop's whole trace does not fit in one.
 const nodeRunInsertRows = 500
 
+// sqliteInsertRows is the same for SQLite. Its driver looks for each parameter
+// among all of the statement's, so 500 rows in one statement took a hundred
+// times as long to bind as they do in short ones, and most of the time to store.
+const sqliteInsertRows = 16
+
+func insertRows(db *gorm.DB) int {
+	if db.Name() == "postgres" {
+		return nodeRunInsertRows
+	}
+	return sqliteInsertRows
+}
+
 // largeNodeRun is how much text of a row goes to PostgreSQL in two parts.
 const largeNodeRun = 8 << 20
 
@@ -1963,6 +1975,19 @@ func storeNodeRuns(db *gorm.DB, tenantID, executionID, leaseOwner string, models
 				later[index] = models[index].Output
 			}
 		}
+	}
+	if rows := insertRows(db); len(models) > rows {
+		// All of them or none, as with one statement.
+		held := true
+		err := db.Transaction(func(tx *gorm.DB) (err error) {
+			for part := range slices.Chunk(models, rows) {
+				if held, err = appendNodeRuns(tx, tenantID, executionID, leaseOwner, part); err != nil || !held {
+					return err
+				}
+			}
+			return nil
+		})
+		return held && err == nil, err
 	}
 	if len(later) == 0 {
 		return appendNodeRuns(db, tenantID, executionID, leaseOwner, models)

@@ -300,9 +300,7 @@ func insertEndpointRequests(db *gorm.DB, rows []endpointRequestModel, again bool
 		_, err = db.Statement.ConnPool.ExecContext(db.Statement.Context, statement, arguments...)
 		return translated(db, err)
 	}
-	// On SQLite the inserting is the work, not the statement: one for all of
-	// them, or one each, stored no more a second.
-	return db.Transaction(func(tx *gorm.DB) error { return tx.CreateInBatches(rows, 200).Error })
+	return db.Transaction(func(tx *gorm.DB) error { return tx.CreateInBatches(rows, sqliteInsertRows).Error })
 }
 
 // RecordEndpointRequestGaps adds to the count of requests that are not in the
@@ -332,7 +330,7 @@ func (store *GORMEndpointRequestStore) RecordEndpointRequestGaps(ctx context.Con
 		return tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "tenant_id"}, {Name: "minute"}},
 			DoUpdates: clause.Assignments(map[string]any{"requests": gorm.Expr(table + ".requests + excluded.requests")}),
-		}).CreateInBatches(rows, 200).Error
+		}).CreateInBatches(rows, insertRows(tx)).Error
 	})
 	if err != nil {
 		return fmt.Errorf("record endpoint request gaps: %w", err)

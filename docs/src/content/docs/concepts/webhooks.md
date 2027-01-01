@@ -316,9 +316,9 @@ The item has each value under its field's label:
 }
 ```
 
-- **Every value is text**, a number field's too: `{{ Number($json.Age) + 1 }}`.
-- **Several choices** give a list, one choice gives plain text.
-  `{{ [$json.Tags ?? []].flat() }}` is a list either way.
+- **Every value is text**, a number field's too, and one choice of several is text, where
+  two are a list. Turn on **Read answers by field type** to get a number from a number field
+  and always a list from checkboxes and a multiple-choice dropdown. A form from n8n has it on.
 - **A file** is in the item's [binary field](/guides/files/) named by `binaryKey`: the
   label, with `_` for anything but a letter from a to z, a digit or `_`. With **Several
   files** on, the value is always a list, and two or more files are `CV_0`, `CV_1`.
@@ -430,7 +430,7 @@ KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
 **Polling** needs no public address, because the server asks Telegram for updates. Use
-it for testing only: it works in one server process. Activating it removes the bot's
+it where one server process runs, as on a laptop: with several, each asks. Activating it removes the bot's
 webhook, and activating a Webhook trigger again puts it back.
 
 ## Triggers that look for something new

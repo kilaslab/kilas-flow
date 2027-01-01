@@ -86,3 +86,38 @@ func TestExtractFromFileReadsWorkbookTextWhole(t *testing.T) {
 		t.Errorf("rows = %#v, want %#v", got, want)
 	}
 }
+
+// Excel separates the columns with semicolons where the comma is the decimal
+// separator. A comma in the first row, or a delimiter that is set, decides.
+func TestExtractFromFileFindsTheDelimiterInTheFirstRow(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		contents, delimiter string
+		want                map[string]any
+	}{
+		"semicolons":                 {"nama;harga\r\nBudi;1.500,50\r\n", "", map[string]any{"nama": "Budi", "harga": "1.500,50"}},
+		"a comma in a quoted name":   {"\"nama, lengkap\";harga\nBudi;2\n", "", map[string]any{"nama, lengkap": "Budi", "harga": "2"}},
+		"a line break in one":        {"\"nama\nlengkap\";harga\nBudi;2\n", "", map[string]any{"nama\nlengkap": "Budi", "harga": "2"}},
+		"tabs":                       {"nama\tharga\nBudi\t1,5\n", "", map[string]any{"nama": "Budi", "harga": "1,5"}},
+		"commas":                     {"nama,a;b\nBudi,1;2\n", "", map[string]any{"nama": "Budi", "a;b": "1;2"}},
+		"one column":                 {"nama\nBudi; Ani\n", "", map[string]any{"nama": "Budi; Ani"}},
+		"a delimiter that was given": {"a;b\n1;2\n", ",", map[string]any{"a;b": "1;2"}},
+	} {
+		parameters := map[string]any{"operation": "csv"}
+		if test.delimiter != "" {
+			parameters["delimiter"] = test.delimiter
+		}
+		file := spreadsheetFile{name: "a.csv", mediaType: "text/csv", contents: []byte(test.contents)}
+		if got := extractedRows(t, parameters, file); !reflect.DeepEqual(got, []map[string]any{test.want}) {
+			t.Errorf("%s: rows = %#v, want %#v", name, got, test.want)
+		}
+	}
+}
+
+func TestExtractFromFileReadsATextFileInACodePage(t *testing.T) {
+	t.Parallel()
+	file := spreadsheetFile{name: "a.txt", mediaType: "text/plain", contents: []byte("Caf\xe9 Zo\xeb")}
+	if got := extractedRows(t, map[string]any{"operation": "text", "destinationKey": "data"}, file); got[0]["data"] != "Café Zoë" {
+		t.Errorf("text = %#v, want its letters", got)
+	}
+}
