@@ -244,3 +244,29 @@ test('hovering an item marks the same item on the other side of the node', async
 	expect(await paired('in')).toEqual([]);
 	expect(await paired('out')).toEqual([]);
 });
+
+test('a step added after one that ran opens with the fields that step put out', async ({ page, server }) => {
+	const { connections, nodes, ...rest } = DOCUMENT;
+	const workflow = await createWorkflow(server.baseURL, { ...rest, nodes: nodes.slice(0, 2), connections: connections.slice(0, 1) });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(node(page, 'prepare')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(canvas(page).locator('.svelte-flow__node[data-id="prepare"] [data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+
+	// What starts the workflow received nothing, so its run shows no empty Input.
+	await node(page, 'manual').click();
+	const lastRun = page.getByTestId('node-last-run');
+	await expect(lastRun.locator('[data-run-pane="out"]')).toBeVisible();
+	await expect(lastRun.locator('[data-run-pane="in"]')).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Add a step after Prepare' }).click();
+	await page.keyboard.type('http request');
+	await page.keyboard.press('Enter');
+	const added = canvas(page).locator('.svelte-flow__node', { hasText: 'HTTP Request' });
+	await expect(added).toBeVisible();
+	await added.dblclick();
+	const input = page.getByTestId('node-view').locator('[data-node-view-column="in"]');
+	await expect(input.getByTestId('node-view-expected-input')).toHaveText('What Prepare put out. This step has not run yet.');
+	await expect(input.getByTestId('run-pane-count')).toHaveText('3 items');
+	await expect(input.locator('[data-schema-field="label"]')).toContainText('row 1');
+});

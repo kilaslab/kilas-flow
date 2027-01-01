@@ -39,6 +39,8 @@ on the right.
 
 - **Schema** lists the fields, **Table** shows one row per item, **JSON** shows
   everything. Drag a field from Input into a parameter to use its value.
+- A node you just added shows what the nodes before it put out, so you can use those
+  fields without running the workflow again.
 - Hover over a row, and the item it [came from or became](/concepts/items-and-lineage/)
   is marked on the other side.
 - Under a field in **Expression** mode, **Result** shows what the expression gives for

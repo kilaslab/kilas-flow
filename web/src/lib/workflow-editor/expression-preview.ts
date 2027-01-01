@@ -44,21 +44,13 @@ export function previewItemCount(input: unknown): number {
 
 /**
  * `$json` field paths to complete, from the first items a node received, or,
- * for a node the run did not reach, from what its direct parents put out.
- * Merged across a few items so a field missing from the first still shows.
+ * before it ran, from those it would receive (expectedInput). Merged across a
+ * few items so a field missing from the first still shows.
  */
-export function previewFieldPaths(input: unknown, parentOutputs: readonly unknown[] = []): string[] {
+export function previewFieldPaths(input: unknown): string[] {
 	const paths = new Set<string>();
-	const take = (items: { json: unknown }[]) => {
-		for (const item of items.slice(0, 5)) for (const path of fieldPathsFromValue(item.json)) paths.add(path);
-	};
-	for (const branch of runBranches(input, 'in') ?? []) take(branch.items);
-	if (paths.size === 0) {
-		for (const output of parentOutputs) {
-			const branches = runBranches(output, 'out') ?? [];
-			// Only the first stream: for an IF that is "true", the usual way on.
-			if (branches[0]) take(branches[0].items);
-		}
+	for (const branch of runBranches(input, 'in') ?? []) {
+		for (const item of branch.items.slice(0, 5)) for (const path of fieldPathsFromValue(item.json)) paths.add(path);
 	}
 	return [...paths].slice(0, 40);
 }
