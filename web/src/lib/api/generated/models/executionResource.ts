@@ -9,6 +9,7 @@ import type { ExecutionNodeRunResource } from './executionNodeRunResource';
 import type { ExecutionResourceActorKind } from './executionResourceActorKind';
 import type { ExecutionResourceCustomData } from './executionResourceCustomData';
 import type { ExecutionResourceDestinationMode } from './executionResourceDestinationMode';
+import type { ExecutionResourceEnvironment } from './executionResourceEnvironment';
 import type { ExecutionResourceResumeMethod } from './executionResourceResumeMethod';
 import type { OmittedExecutionData } from './omittedExecutionData';
 
@@ -34,6 +35,8 @@ export interface ExecutionResource {
   destinationNodeId?: string;
   /** True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. */
   draft?: boolean;
+  /** staging for a run on the workflow's staging side. Absent for production */
+  environment?: ExecutionResourceEnvironment;
   error?: unknown;
   finishedAt?: string;
   id: string;

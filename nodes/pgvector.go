@@ -1379,6 +1379,11 @@ func (executor *VectorStoreExecutor) run(ctx context.Context, ir workflow.IRNode
 	if collection == "" {
 		return nil, fmt.Errorf("node %q: collection is required", ir.Name)
 	}
+	// Here, before a descriptor carries the name to an agent.
+	collection, err := request.Execution.Staging.Collection(collection)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	switch vectorStoreModeOf(ir.Parameters) {
 	case VectorModeInsert:
 		return executor.executeInsert(ctx, ir, tenant, collection, input, request)

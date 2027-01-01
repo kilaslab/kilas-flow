@@ -53,7 +53,7 @@ func (store *GORMCredentialStore) CredentialUsers(ctx context.Context, tenant Te
 	versions := store.db.NamingStrategy.TableName("workflow_versions")
 	workflows := store.db.NamingStrategy.TableName("workflows")
 	statement := fmt.Sprintf(
-		"SELECT w.id AS workflow_id, w.name AS name, w.active AS active, v.definition AS definition"+
+		"SELECT COALESCE(w.staging_of, w.id) AS workflow_id, w.name AS name, w.active AS active, v.definition AS definition"+
 			" FROM %s v JOIN %s w ON w.id = v.workflow_id AND w.tenant_id = v.tenant_id"+
 			" WHERE v.tenant_id = ? AND w.deleted_at IS NULL"+
 			" AND (v.revision = w.latest_revision OR v.id = w.active_version_id)",

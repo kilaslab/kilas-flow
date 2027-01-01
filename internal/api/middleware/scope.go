@@ -329,6 +329,20 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// refuses the same write in depth, and also refuses metadata in a
 			// create body, which this gate cannot read.
 			return http.StatusForbidden, subject.Denial("cannot set host metadata")
+		case action == "staging" || action == "staging/promote" || action == "rollback":
+			// Staging is what publishing is, at an address of its own, and what
+			// it may reach is chosen from every credential and data table of
+			// the workspace. Promoting and going back change what production
+			// runs. All of it stays with whoever may publish: no embed session,
+			// whose holder is the host's customer, and no scoped key. A key
+			// that reads the whole workspace may look at it.
+			if r.Method == http.MethodGet && subject.Kind() == kindKey && bound == "" {
+				return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+			}
+			if subject.Kind() == kindKey {
+				return http.StatusForbidden, subject.Denial("cannot use staging: a person does it in the editor, or a key for the whole workspace")
+			}
+			return http.StatusForbidden, subject.Denial("cannot use staging")
 		case strings.HasSuffix(action, "publish"):
 			// Publishing a revision is activation by another name: it pins the
 			// revision production traffic runs. A scoped key is refused it the
@@ -561,7 +575,11 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// The workspace's own host is where every caller of its API is sent:
 		// a tenant-level setting that outlives whoever set it, like an
 		// endpoint key. Setting and clearing it stay with a human or the
-		// tenant-wide key; a scoped key reads it in the endpoint list.
+		// tenant-wide key; a scoped key reads it, and the DNS record it needs,
+		// so an agent can tell its user what to do.
+		if r.Method == http.MethodGet && subject.Kind() == kindKey && bound == "" {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
 		return http.StatusForbidden, subject.Denial("cannot change the workspace's host")
 
 	case path == "/tools" || strings.HasPrefix(path, "/tools/"):

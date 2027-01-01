@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
@@ -20,14 +21,26 @@ import (
 type fakeStore struct {
 	handles  map[string]string // handle -> tenant
 	bindings map[string][]repository.WebhookBinding
+	staging  map[string][]repository.WebhookBinding
 	// leak, when set, is returned for every tenant's listing: it is how a
 	// store bug that crossed tenants would look to the router.
 	leak []repository.WebhookBinding
 }
 
+// EndpointHandle skips staging handles, which the real store keeps in a column
+// of their own.
 func (f *fakeStore) EndpointHandle(_ context.Context, tenant repository.TenantScope) (string, error) {
 	for handle, owner := range f.handles {
-		if owner == tenant.ID {
+		if owner == tenant.ID && !repository.IsStagingHandle(handle) {
+			return handle, nil
+		}
+	}
+	return "", repository.ErrNotFound
+}
+
+func (f *fakeStore) StagingHandle(_ context.Context, tenant repository.TenantScope) (string, error) {
+	for handle, owner := range f.handles {
+		if owner == tenant.ID && repository.IsStagingHandle(handle) {
 			return handle, nil
 		}
 	}
@@ -44,6 +57,10 @@ func (f *fakeStore) TenantForEndpointHandle(_ context.Context, handle string) (s
 
 func (f *fakeStore) Endpoints(_ context.Context, tenant repository.TenantScope) ([]repository.WebhookBinding, error) {
 	return append(append([]repository.WebhookBinding{}, f.bindings[tenant.ID]...), f.leak...), nil
+}
+
+func (f *fakeStore) StagingEndpoints(_ context.Context, tenant repository.TenantScope) ([]repository.WebhookBinding, error) {
+	return append(append([]repository.WebhookBinding{}, f.staging[tenant.ID]...), f.leak...), nil
 }
 
 func endpoint(tenant, workflowID, method, version, path string) repository.WebhookBinding {
@@ -258,7 +275,13 @@ func TestRouterKeepsTenantsApart(t *testing.T) {
 // hostStore is the workspace hosts as the store gives them.
 type hostStore map[string]string
 
-func (store hostStore) EndpointHosts(context.Context) (map[string]string, error) { return store, nil }
+func (store hostStore) EndpointHosts(context.Context) ([]repository.EndpointHost, error) {
+	now, held := time.Now(), []repository.EndpointHost{}
+	for host, tenant := range store {
+		held = append(held, repository.EndpointHost{Host: host, TenantID: tenant, ProvenAt: &now})
+	}
+	return held, nil
+}
 
 // The API host serves its workspace at the root, with no handle, and only that
 // workspace; a workspace's own host does the same for it; /endpoints/<handle>
@@ -268,7 +291,7 @@ func (store hostStore) EndpointHosts(context.Context) (map[string]string, error)
 func TestRouterServesTheAPIHostsWorkspaceAtTheRoot(t *testing.T) {
 	store := usersStore()
 	pipeline := &recorder{}
-	hosts := endpointaddr.NewHosts(hostStore{"api.beta.test": "tenant-b"}, nil)
+	hosts := endpointaddr.NewHosts(hostStore{"api.beta.test": "tenant-b"}, "tenant-a", nil)
 	router := newRouter(store, pipeline).WithAddress(endpointaddr.New("https://api.example.com", "tenant-a").
 		WithHosts(hosts, "https://flows.example.com"))
 

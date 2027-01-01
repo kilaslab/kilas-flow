@@ -552,7 +552,7 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 		return Result{}, err
 	}
 	request.Input, request.inputCounted, request.TriggerNodeID = item, counted, record.TriggerNodeID
-	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.inline.credentials, tenant: record.TenantID}
+	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.inline.credentials, tenant: record.TenantID, staging: request.Execution.Staging}
 	request.BeforeEffects, request.ReportsFailure = run.beforeEffects, errorWorkflowID(version.document) != ""
 	watch := request.Events
 	request.Events = func(event NodeEvent) {

@@ -1567,7 +1567,8 @@ func TestEndpointAddressesAreReportedUnderTheTenantHandle(t *testing.T) {
 		}
 		store := deps.Workflows.(*repository.GORMWorkflowStore)
 		deps.EndpointAddress = endpointaddr.New("https://api.example.com", repository.DefaultTenantID).
-			WithHosts(endpointaddr.NewHosts(store, &changes), "https://flows.example.com")
+			WithHosts(endpointaddr.NewHosts(store, repository.DefaultTenantID, &changes), "https://flows.example.com")
+		deps.HomeTenant, deps.HostExempt = repository.DefaultTenantID, repository.DefaultTenantID
 		deps.Endpoints = endpoints.NewRouter(store, pipelineFunc(func(w http.ResponseWriter, _ *http.Request, binding repository.WebhookBinding, _ map[string]any) {
 			served = append(served, binding.WorkflowID)
 			w.WriteHeader(http.StatusOK)

@@ -31,9 +31,12 @@ import type {
   EndpointRequestListResource,
   EndpointStatsListResource,
   ErrorModel,
+  GetEndpointHostParams,
   GetEndpointStatsParams,
   GetEndpointsOpenapi200,
-  ListEndpointRequestsParams
+  GetEndpointsOpenapiParams,
+  ListEndpointRequestsParams,
+  ListEndpointsParams
 } from '../models';
 
 import { apiFetch } from '../../http';
@@ -418,21 +421,28 @@ export type listEndpointsResponseError = (listEndpointsResponseDefault) & {
 
 export type listEndpointsResponse = (listEndpointsResponseSuccess | listEndpointsResponseError)
 
-export const getListEndpointsUrl = () => {
+export const getListEndpointsUrl = (params?: ListEndpointsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/endpoints`
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints?${stringifiedParams}` : `/api/v1/endpoints`
 }
 
 /**
- * Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.
+ * Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller. environment=staging returns the address and the endpoints of the staging side.
  * @summary List the workspace's API endpoints
  */
-export const listEndpoints = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listEndpointsResponse> => {
+export const listEndpoints = async (params?: ListEndpointsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listEndpointsResponse> => {
 
-  return apiFetch<listEndpointsResponse>(getListEndpointsUrl(),
+  return apiFetch<listEndpointsResponse>(getListEndpointsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -445,24 +455,24 @@ export const listEndpoints = async ( options?: Parameters<typeof apiFetch>[1]): 
 
 
 
-export const getListEndpointsQueryKey = () => {
+export const getListEndpointsQueryKey = (params?: ListEndpointsParams,) => {
     const queryKey = [
-    `/api/v1/endpoints`
+    `/api/v1/endpoints`, ...(params ? [params] : [])
     ] as const;
     return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listEndpoints>>, ErrorType<ErrorModel>>;
     }
 
 
-export const getListEndpointsQueryOptions = <TData = Awaited<ReturnType<typeof listEndpoints>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpoints>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListEndpointsQueryOptions = <TData = Awaited<ReturnType<typeof listEndpoints>>, TError = ErrorType<ErrorModel>>(params?: ListEndpointsParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpoints>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListEndpointsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListEndpointsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEndpoints>>> = ({ signal }) => listEndpoints({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEndpoints>>> = ({ signal }) => listEndpoints(params, { signal, ...requestOptions });
 
 
 
@@ -476,17 +486,17 @@ export type ListEndpointsQueryError = ErrorType<ErrorModel>
 
 
 /**
- * Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.
+ * Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller. environment=staging returns the address and the endpoints of the staging side.
  * @summary List the workspace's API endpoints
  */
 export function createListEndpoints<TData = Awaited<ReturnType<typeof listEndpoints>>, TError = ErrorType<ErrorModel>>(
-  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpoints>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params?: () =>  ListEndpointsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpoints>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
  ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpoints>>, TError> } {
 
 
 
-  const query = createQuery(() => getListEndpointsQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpoints>>, TError> };
+  const query = createQuery(() => getListEndpointsQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpoints>>, TError> };
 
   return query
 }
@@ -524,7 +534,7 @@ export const getDeleteEndpointHostUrl = () => {
 }
 
 /**
- * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * The host answers this API no more, and another workspace may take it. While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
  * @summary Stop serving the workspace's API at its own host
  */
 export const deleteEndpointHost = async ( options?: Parameters<typeof apiFetch>[1]): Promise<deleteEndpointHostResponse> => {
@@ -577,7 +587,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
     /**
- * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * The host answers this API no more, and another workspace may take it. While the name still points at the server it opens the server itself, like any other name that does, so take its DNS records away too. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
  * @summary Stop serving the workspace's API at its own host
  */
 export const createDeleteEndpointHost = <TError = ErrorType<ErrorModel>,
@@ -590,7 +600,111 @@ export const createDeleteEndpointHost = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getDeleteEndpointHostMutationOptions(options?.()) }), queryClient);
     }
-    export type setEndpointHostResponse200 = {
+    export type getEndpointHostResponse200 = {
+  data: EndpointHostResource
+  status: 200
+}
+
+export type getEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointHostResponseSuccess = (getEndpointHostResponse200) & {
+  headers: Headers;
+};
+export type getEndpointHostResponseError = (getEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointHostResponse = (getEndpointHostResponseSuccess | getEndpointHostResponseError)
+
+export const getGetEndpointHostUrl = (params?: GetEndpointHostParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/host?${stringifiedParams}` : `/api/v1/endpoints/host`
+}
+
+/**
+ * Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.
+ * @summary Read the workspace's API host and its DNS record
+ */
+export const getEndpointHost = async (params?: GetEndpointHostParams, options?: Parameters<typeof apiFetch>[1]): Promise<getEndpointHostResponse> => {
+
+  return apiFetch<getEndpointHostResponse>(getGetEndpointHostUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEndpointHostQueryKey = (params?: GetEndpointHostParams,) => {
+    const queryKey = [
+    `/api/v1/endpoints/host`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getEndpointHost>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetEndpointHostQueryOptions = <TData = Awaited<ReturnType<typeof getEndpointHost>>, TError = ErrorType<ErrorModel>>(params?: GetEndpointHostParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointHost>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEndpointHostQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEndpointHost>>> = ({ signal }) => getEndpointHost(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getEndpointHost>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointHost>>, TError> }
+}
+
+export type GetEndpointHostQueryResult = NonNullable<Awaited<ReturnType<typeof getEndpointHost>>>
+export type GetEndpointHostQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Gives the host this workspace's API is served at, and the DNS record that proves it. With `host`, gives the record for a host the workspace may set, and whether the DNS has it. Changes nothing.
+ * @summary Read the workspace's API host and its DNS record
+ */
+export function createGetEndpointHost<TData = Awaited<ReturnType<typeof getEndpointHost>>, TError = ErrorType<ErrorModel>>(
+ params?: () =>  GetEndpointHostParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointHost>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointHost>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetEndpointHostQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointHost>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type setEndpointHostResponse200 = {
   data: EndpointHostResource
   status: 200
 }
@@ -618,7 +732,9 @@ export const getSetEndpointHostUrl = () => {
 }
 
 /**
- * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.
+ *
+ * The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
  * @summary Serve the workspace's API at a host of its own
  */
 export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: Parameters<typeof apiFetch>[1]): Promise<setEndpointHostResponse> => {
@@ -671,7 +787,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetEndpointHostMutationVariables = {data: NonReadonly<EndpointHostBody>}
 
     /**
- * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance.
+ *
+ * The workspace proves the host with a DNS record that get-endpoint-host names, looked up here and not on every request. Without it the answer is 422, with the record in `errors[0].value`. The server's own workspace needs none when server.public_url is set or sign-in is off. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to. A host another workspace proved is 409 while that workspace's record is there. 403 when the operator turned workspace hosts off. The change applies at once on the process that served it and within 2 s on every other.
  * @summary Serve the workspace's API at a host of its own
  */
 export const createSetEndpointHost = <TError = ErrorType<ErrorModel>,
@@ -703,21 +821,28 @@ export type getEndpointsOpenapiResponseError = (getEndpointsOpenapiResponseDefau
 
 export type getEndpointsOpenapiResponse = (getEndpointsOpenapiResponseSuccess | getEndpointsOpenapiResponseError)
 
-export const getGetEndpointsOpenapiUrl = () => {
+export const getGetEndpointsOpenapiUrl = (params?: GetEndpointsOpenapiParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/endpoints/openapi.json`
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/openapi.json?${stringifiedParams}` : `/api/v1/endpoints/openapi.json`
 }
 
 /**
  * Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.
  * @summary Get the workspace's API as an OpenAPI document
  */
-export const getEndpointsOpenapi = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getEndpointsOpenapiResponse> => {
+export const getEndpointsOpenapi = async (params?: GetEndpointsOpenapiParams, options?: Parameters<typeof apiFetch>[1]): Promise<getEndpointsOpenapiResponse> => {
 
-  return apiFetch<getEndpointsOpenapiResponse>(getGetEndpointsOpenapiUrl(),
+  return apiFetch<getEndpointsOpenapiResponse>(getGetEndpointsOpenapiUrl(params),
   {
     ...options,
     method: 'GET'
@@ -730,24 +855,24 @@ export const getEndpointsOpenapi = async ( options?: Parameters<typeof apiFetch>
 
 
 
-export const getGetEndpointsOpenapiQueryKey = () => {
+export const getGetEndpointsOpenapiQueryKey = (params?: GetEndpointsOpenapiParams,) => {
     const queryKey = [
-    `/api/v1/endpoints/openapi.json`
+    `/api/v1/endpoints/openapi.json`, ...(params ? [params] : [])
     ] as const;
     return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, ErrorType<ErrorModel>>;
     }
 
 
-export const getGetEndpointsOpenapiQueryOptions = <TData = Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getGetEndpointsOpenapiQueryOptions = <TData = Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError = ErrorType<ErrorModel>>(params?: GetEndpointsOpenapiParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetEndpointsOpenapiQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetEndpointsOpenapiQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEndpointsOpenapi>>> = ({ signal }) => getEndpointsOpenapi({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEndpointsOpenapi>>> = ({ signal }) => getEndpointsOpenapi(params, { signal, ...requestOptions });
 
 
 
@@ -765,13 +890,13 @@ export type GetEndpointsOpenapiQueryError = ErrorType<ErrorModel>
  * @summary Get the workspace's API as an OpenAPI document
  */
 export function createGetEndpointsOpenapi<TData = Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError = ErrorType<ErrorModel>>(
-  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params?: () =>  GetEndpointsOpenapiParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
  ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetEndpointsOpenapiQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError> };
+  const query = createQuery(() => getGetEndpointsOpenapiQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError> };
 
   return query
 }

@@ -55,12 +55,17 @@ var pinnedCatalogFunctions = map[string]bool{
 	// QueueManualRun is the general manual run (a destination node, an unsaved
 	// draft), through queueManual like the two above.
 	"QueueManualRun": true,
+	// StageRevision puts a revision on staging, and EndpointPart is what of a document
+	// runs there; staged is what StageRevision forwards its catalogue to.
+	"StageRevision": true,
+	"EndpointPart":  true,
+	"staged":        true,
 }
 
 // callersObligatedToScope are the pinned names whose call sites must pass
 // workflow.CatalogFor. `publish` is not one of them: it is unexported and its
 // callers forward the catalogue they were given.
-var callersObligatedToScope = []string{"Activate", "ActivateRevision", "PublishVersion", "QueueManualLatest", "QueueManualVersion", "QueueManualRun", "QueueRetry"}
+var callersObligatedToScope = []string{"Activate", "ActivateRevision", "PublishVersion", "QueueManualLatest", "QueueManualVersion", "QueueManualRun", "QueueRetry", "StageRevision", "EndpointPart"}
 
 // skippedDirectories are trees that hold no first-party Go source this rule is
 // about: generated clients, the reference checkout, build output and scratch
