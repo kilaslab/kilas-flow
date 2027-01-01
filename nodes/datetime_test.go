@@ -58,6 +58,25 @@ func TestTheDateNodeDoesEachOperationInAnExplicitZone(t *testing.T) {
 		parameters map[string]any
 		want       any
 	}{
+		"add milliseconds": {
+			parameters: map[string]any{"operation": "addToDate", "date": "2026-01-31T00:00:00Z",
+				"duration": float64(1500), "unit": "milliseconds"},
+			want: "2026-01-31T00:00:01.500Z",
+		},
+		"add a whole second in milliseconds": {
+			parameters: map[string]any{"operation": "addToDate", "date": "2026-01-31T00:00:00Z",
+				"duration": float64(1000), "unit": "milliseconds"},
+			want: "2026-01-31T00:00:01Z",
+		},
+		"subtract half a second": {
+			parameters: map[string]any{"operation": "subtractFromDate", "date": "2026-01-31T00:00:00Z",
+				"duration": 0.5, "unit": "seconds"},
+			want: "2026-01-30T23:59:59.500Z",
+		},
+		"round to the millisecond": {
+			parameters: map[string]any{"operation": "roundDate", "date": "2026-01-31T00:00:00.1239Z", "roundTo": "milliseconds"},
+			want:       "2026-01-31T00:00:00.123Z",
+		},
 		"add two months lands on the calendar day": {
 			parameters: map[string]any{"operation": "addToDate", "date": "2026-01-31T00:00:00Z",
 				"duration": float64(2), "unit": "months"},

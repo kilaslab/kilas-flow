@@ -294,6 +294,15 @@ func knownDateSettings(operation string, parameters map[string]any) error {
 	return nil
 }
 
+// dateText is a result as text, with its milliseconds where the operation was about them.
+// Without, adding 500 of them gave the same date.
+func dateText(at time.Time, aboutMilliseconds bool) string {
+	if aboutMilliseconds && at.Nanosecond() >= int(time.Millisecond) {
+		return at.Format("2006-01-02T15:04:05.000Z07:00")
+	}
+	return at.Format(time.RFC3339)
+}
+
 // applyDateOperation is the whole of the node's behaviour, over already
 // resolved parameters.
 func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, error) {
@@ -341,11 +350,13 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		if operation == dateOperationSubtract {
 			duration = -duration
 		}
-		return shift(instant, textValue(parameters["unit"], "days"), duration).In(location).Format(time.RFC3339), nil
+		unit := textValue(parameters["unit"], "days")
+		return dateText(shift(instant, unit, duration).In(location), unit == "milliseconds" || duration != math.Trunc(duration)), nil
 	case dateOperationFormat:
 		return datetime.Format(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ")), nil
 	case dateOperationRound:
-		return round(instant.In(location), textValue(parameters["roundTo"], "days"), textValue(parameters["roundMode"], "roundDown")).Format(time.RFC3339), nil
+		unit := textValue(parameters["roundTo"], "days")
+		return dateText(round(instant.In(location), unit, textValue(parameters["roundMode"], "roundDown")), unit == "milliseconds"), nil
 	case dateOperationExtract:
 		return extract(instant, textValue(parameters["part"], "year")), nil
 	case dateOperationCompare:
