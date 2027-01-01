@@ -20,9 +20,10 @@ A delivery to a workflow that was switched off while it arrived was answered wit
 # Acceptance Criteria
 - [x] The run is stored before the sender is answered, as before, and then waits for a place in the line
 - [x] A tenant's runs that wait like that and its callers who wait for an answer take turns
-- [x] They hold little memory, and a full line sends them to the queue first
+- [x] They hold little memory by the size of their input, one with much input waits in the database, and a full line sends them to the queue first
+- [x] One that is cancelled while it waits is over at once
 - [x] A stop puts those that wait back in the queue, and after a crash they are taken up once their lease is over
-- [x] A crash repeats no more runs that had an effect than there are places, as before
+- [x] A run that had an effect keeps its place until its outcome is written, so a crash repeats no more finished ones than before
 - [x] A delivery to a workflow switched off meanwhile gets a 503
 
 # Related Files

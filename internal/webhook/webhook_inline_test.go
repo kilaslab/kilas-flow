@@ -158,19 +158,27 @@ func TestAWebhookThatWaitsForAPlaceOutlivesAStop(t *testing.T) {
 	})
 }
 
-// One that is cancelled while it waits for a place does nothing.
+// takesThePlace has a request take the only place, until free is called.
+func (h harness) takesThePlace(t *testing.T) (free func()) {
+	t.Helper()
+	inside, hold, over := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	h.reading(t).do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+		close(inside)
+		<-hold
+		return workflow.NodeOutput{input["main"]}, nil
+	}
+	h.activate(t, endpointDocument("Busy", automaticEndpoint("/busy", nil), readingNode("look"), respondNode(`{"ok":true}`, 200)))
+	router, base := h.endpointServer(t)
+	go func() { defer close(over); call(router, base+"/v1/busy") }()
+	<-inside
+	return func() { close(hold); <-over }
+}
+
+// One that is cancelled while it waits for a place does nothing, and is over at once.
 func TestAWebhookIsCancelledWhileItWaitsForAPlace(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, h harness) {
 		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
-		h.reading(t).do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
-			time.Sleep(600 * time.Millisecond)
-			return workflow.NodeOutput{input["main"]}, nil
-		}
-		h.activate(t, endpointDocument("Busy", automaticEndpoint("/busy", nil), readingNode("look"), respondNode(`{"ok":true}`, 200)))
-		router, base := h.endpointServer(t)
-		busy := make(chan struct{})
-		go func() { defer close(busy); call(router, base+"/v1/busy") }()
-		time.Sleep(200 * time.Millisecond)
+		free := h.takesThePlace(t)
 		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
 		if response := h.deliver(t, active); response.Code != http.StatusOK {
 			t.Fatalf("answered %d %s", response.Code, response.Body)
@@ -178,9 +186,35 @@ func TestAWebhookIsCancelledWhileItWaitsForAPlace(t *testing.T) {
 		if _, err := h.runtime.Cancel(context.Background(), h.tenant, h.rows(t, active.ID)[0].ID); err != nil {
 			t.Fatal(err)
 		}
-		<-busy
-		if record := h.stored(t, active.ID, 1)[0]; record.Status != execution.StatusCancelled || acts.calls.Load() != 0 {
+		record := h.stored(t, active.ID, 1)[0]
+		free()
+		if record.Status != execution.StatusCancelled || acts.calls.Load() != 0 {
 			t.Errorf("it ended as %s and the node ran %d times", record.Status, acts.calls.Load())
+		}
+	})
+}
+
+// A webhook with much input does not wait in memory: the queue has it in the database.
+func TestAWebhookWithMuchInputWaitsInTheQueue(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+		h = h.roomy(t)
+		free := h.takesThePlace(t)
+		defer free()
+		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
+		for body, queued := range map[string]int{
+			`{"text":"` + strings.Repeat("x", 1000) + `"}`:   0,
+			`{"text":"` + strings.Repeat("x", 40_000) + `"}`: 1,
+			`{"list":[` + strings.Repeat("1,", 5000) + `1]}`: 1,
+		} {
+			request := httptest.NewRequest(http.MethodPost, h.url(t, active), strings.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			before, began := h.queuedCount(), time.Now()
+			h.handler.ServeHTTP(response, request)
+			if response.Code != http.StatusOK || h.queuedCount()-before != queued || time.Since(began) > 500*time.Millisecond {
+				t.Errorf("%.20s... of %d bytes: answered %d after %s, and %d were queued, want %d", body, len(body), response.Code, time.Since(began), h.queuedCount()-before, queued)
+			}
 		}
 	})
 }

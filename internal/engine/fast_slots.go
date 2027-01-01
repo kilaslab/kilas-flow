@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // ErrFastBusy is returned when every place for a fast run stayed taken for as
@@ -58,9 +60,13 @@ type fastSlots struct {
 	// an overload costs the server a refusal and not a queue. It is for the largeOnes,
 	// the requests that wait and whose workflow had large runs lately.
 	maxWaiting, largeOnes int
-	// maxAnswered is how many runs may wait whose callers have their answer, and
-	// answeredOnes how many do or are about to. No caller holds back the next ones.
-	maxAnswered, answeredOnes int
+	// maxAnswered is how many bytes the runs may hold that wait and whose callers have
+	// their answer, and answeredBytes what they hold, with those that are about to wait.
+	// No caller holds back the next ones.
+	maxAnswered, answeredBytes int
+	// roomy is runmemory.Roomy. Where it is false none of these waits, nor a request that
+	// could be stored in the queue.
+	roomy func() bool
 	// maxLine is how many may wait in all, if that is more, and longest how many times
 	// as long as they asked for.
 	maxLine, longest int
@@ -147,7 +153,7 @@ type fastWaiter struct {
 }
 
 func newFastSlots(places int) *fastSlots {
-	return &fastSlots{places: places, free: places, maxWaiting: places * 8, maxAway: places * 2, share: places - places/4,
+	return &fastSlots{places: places, free: places, maxWaiting: places * 8, maxAway: places * 2, share: places - places/4, roomy: runmemory.Roomy,
 		tenants: map[string]*fastTenant{}, claimed: map[string]int{}, ran: map[string]time.Time{}}
 }
 
@@ -155,16 +161,21 @@ func newFastSlots(places int) *fastSlots {
 // its body, which are there wherever it waits.
 const lineMemory = 4 << 10
 
-// answeredMemory is how many times as much a run holds whose caller has its answer: all
-// that it needs to begin.
-const answeredMemory = 8
+// answeredMemory is what a run holds whose caller has its answer, which is all that it
+// needs to begin, beside answeredCopies of its input. One waits with up to answeredInput
+// of that: its text, the strings in it and its values.
+const (
+	answeredMemory = 8 * lineMemory
+	answeredCopies = 3
+	answeredInput  = 64 << 10
+)
 
 // longerLine lets as many requests wait as a sixteenth of the server's memory holds, and
 // for up to longest times as long as they asked for, until ending is closed.
 func (slots *fastSlots) longerLine(longest int, ending <-chan struct{}) {
 	slots.longest, slots.ending = longest, ending
 	slots.maxLine = int(min(debug.SetMemoryLimit(-1)/16/lineMemory, 10_000))
-	slots.maxAnswered = slots.maxLine / answeredMemory
+	slots.maxAnswered = max(slots.maxLine*lineMemory, slots.maxWaiting*answeredMemory)
 }
 
 // acquire takes a place for a run of one of tenant's workflows, waiting at most
@@ -178,9 +189,9 @@ func (slots *fastSlots) acquire(ctx context.Context, tenant, workflow string, li
 }
 
 // acquireAnswered is acquire for a run whose caller has its answer already, and which
-// reserve made room for.
-func (slots *fastSlots) acquireAnswered(ctx context.Context, tenant, workflow string, wait time.Duration) error {
-	defer slots.unreserve()
+// reserve made so much room for.
+func (slots *fastSlots) acquireAnswered(ctx context.Context, tenant, workflow string, room int, wait time.Duration) error {
+	defer slots.unreserve(room)
 	return slots.takeFor(ctx, tenant, &fastWaiter{workflow: workflow, answered: true}, slots.share, wait)
 }
 
@@ -189,28 +200,30 @@ func (slots *fastSlots) acquireBriefly(ctx context.Context, tenant, workflow str
 	return slots.takeFor(ctx, tenant, &fastWaiter{workflow: workflow, brief: true}, slots.share, wait)
 }
 
-// reserve makes room in the line for a run of the workflow that is to be stored and
-// answered first, if there is any. acquireAnswered or unreserve follows.
-func (slots *fastSlots) reserve(workflow string) bool {
+// reserve makes room in the line for a run of the workflow with so much input, which is to
+// be stored and answered first. It answers how much room that is, or 0 if there is none.
+// acquireAnswered or unreserve follows.
+func (slots *fastSlots) reserve(workflow string, input int) (room int) {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
 	select {
 	case <-slots.ending:
-		return false
+		return 0
 	default:
 	}
-	if slots.answeredOnes >= max(slots.maxWaiting, slots.maxAnswered) || !slots.hasRoom(&fastWaiter{large: slots.hadLarge(workflow)}) {
-		return false
+	room = answeredMemory + answeredCopies*input
+	if slots.answeredBytes+room > slots.maxAnswered || !slots.hasRoom(&fastWaiter{large: slots.hadLarge(workflow)}) {
+		return 0
 	}
-	slots.answeredOnes++
-	return true
+	slots.answeredBytes += room
+	return room
 }
 
 // unreserve gives the room back.
-func (slots *fastSlots) unreserve() {
+func (slots *fastSlots) unreserve(room int) {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
-	slots.answeredOnes--
+	slots.answeredBytes -= room
 }
 
 // longestWait is how many times as long as it asked for a request stays in the line. A
@@ -362,6 +375,9 @@ func (slots *fastSlots) stays(tenant *fastTenant, waiter *fastWaiter, left time.
 	before := slices.Index(*tenant.line(waiter), waiter)
 	if len(tenant.queue) > 0 && len(tenant.answered) > 0 {
 		before *= 2
+	}
+	if (waiter.answered || waiter.brief) && !slots.roomy() {
+		return false // it is as well off in the queue, which is not in memory
 	}
 	waiter.late = !slots.hadLarge(waiter.workflow) && before < tenant.turns.within(left, time.Now())
 	return waiter.late
