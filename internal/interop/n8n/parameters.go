@@ -963,11 +963,7 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	if mode == "chooseBranch" && stringParameter(node.Parameters, "output") == "empty" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "output",
-			Reason: "this Merge waited for its inputs and passed on a single empty item; here it passes on the items of input 1. " +
-				"Put a Limit node after it if the next steps have to run once",
-		})
+		issues = append(issues, mergeOnlyWaits("output"))
 	}
 	if joinMode := stringParameter(node.Parameters, "joinMode"); joinMode != "" {
 		converted["joinMode"] = joinMode
@@ -1034,14 +1030,15 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 					textOf(options[strings.TrimPrefix(unmapped, "options.")])),
 			})
 		}
-		for _, key := range []string{"clashHandling", "multipleMatches"} {
-			if _, present := options[key]; present {
-				issues = append(issues, Unsupported{
-					Field: "options." + key,
-					Reason: fmt.Sprintf("the Merge option %q decides which of several matches is kept; this server "+
-						"combines every matching pair and keeps each field of each item, so the option was not carried", key),
-				})
-			}
+		if options["multipleMatches"] != nil && options["multipleMatches"] != "all" {
+			issues = append(issues, Unsupported{
+				Field: "options.multipleMatches",
+				Reason: "this Merge kept the first of several matches, and here every matching pair gives an item; " +
+					"put a Remove Duplicates node before or after it to keep one",
+			})
+		}
+		if issue, differs := mergeClashIssue(options["clashHandling"]); differs {
+			issues = append(issues, issue)
 		}
 		for key := range options {
 			switch key {
@@ -1054,8 +1051,7 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
-	if mode == "combineBySql" || stringParameter(node.Parameters, "combineBy") == "combineBySql" ||
-		mode == "passThrough" || mode == "wait" {
+	if mode == "combineBySql" || stringParameter(node.Parameters, "combineBy") == "combineBySql" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "mode",
 			Reason: fmt.Sprintf("the n8n Merge mode %q has no KilasFlow equivalent; replace it before running the workflow", stringParameter(node.Parameters, "mode")),
@@ -1081,6 +1077,11 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 		return converted, nil
 	}
 	switch stringParameter(node.Parameters, "mode") {
+	case "passThrough":
+		branch := max(1, mergeOutputBranch(stringParameter(node.Parameters, "output")))
+		return map[string]any{"mode": "chooseBranch", "chooseBranch": float64(branch)}, nil, true
+	case "wait":
+		return map[string]any{"mode": "chooseBranch", "chooseBranch": 1.0}, []Unsupported{mergeOnlyWaits("mode")}, true
 	case "mergeByIndex":
 		converted := map[string]any{"mode": "combine", "combineBy": "combineByPosition"}
 		switch defaultString(stringParameter(node.Parameters, "join"), "left") {
@@ -1107,6 +1108,37 @@ func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
 		return converted, issues, true
 	}
 	return nil, nil, false
+}
+
+// mergeOnlyWaits is about a Merge that hands on nothing of what it waited for.
+func mergeOnlyWaits(field string) Unsupported {
+	return Unsupported{
+		Severity: SeverityLossy, Field: field,
+		Reason: "this Merge waited for its inputs and passed on a single empty item; here it passes on the items of input 1. " +
+			"Put a Limit node after it if the next steps have to run once",
+	}
+}
+
+// mergeClashIssue is about two inputs with a field of the same name. The last
+// input's value stays here, which is n8n's default too.
+func mergeClashIssue(option any) (Unsupported, bool) {
+	wrapper, _ := option.(map[string]any)
+	values, _ := wrapper["values"].(map[string]any)
+	reason := ""
+	switch choice := stringParameter(values, "resolveClash"); choice {
+	case "", "preferLast":
+	case "addSuffix":
+		reason = "where two inputs have a field of the same name, this Merge kept both, as name_1 and name_2"
+	default:
+		reason = fmt.Sprintf("where two inputs have a field of the same name, this Merge settled it by %q", choice)
+	}
+	if values["overrideEmpty"] == true && reason == "" {
+		reason = "where two inputs have a field of the same name and the last one's was empty, this Merge kept the other"
+	}
+	return Unsupported{
+		Field:  "options.clashHandling",
+		Reason: reason + "; here the value of the last input stays. Rename the field with an Edit Fields node before the Merge to keep both",
+	}, reason != ""
 }
 
 // mergeFieldNames says that two fields with different names are matched by the

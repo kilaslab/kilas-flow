@@ -514,3 +514,51 @@ func TestSplitInBatchesKeepsTheDefaultsOfItsVersion(t *testing.T) {
 		}
 	}
 }
+
+// Two modes of the first Merge have no name here, and both are a Choose Branch:
+// one hands on a chosen input, the other only waits.
+func TestMergeVersionOneModesThatChooseAnInput(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		parameters string
+		branch     float64
+		issues     int
+	}{
+		"pass-through":         {`{"mode":"passThrough"}`, 1, 0},
+		"pass-through input 2": {`{"mode":"passThrough","output":"input2"}`, 2, 0},
+		"wait":                 {`{"mode":"wait"}`, 1, 1},
+	} {
+		imported, own := importOne(t, "n8n-nodes-base.merge", 1, test.parameters)
+		if imported.Parameters["mode"] != "chooseBranch" || imported.Parameters["chooseBranch"] != test.branch {
+			t.Errorf("%s: parameters = %v, want the items of input %v", name, imported.Parameters, test.branch)
+		}
+		if len(own.Unsupported) != test.issues {
+			t.Errorf("%s: issues = %+v, want %d", name, own.Unsupported, test.issues)
+		}
+	}
+}
+
+// The value of the last input stays when two inputs share a field name, as in
+// n8n by default. Only another choice is worth a word, and that word has to say
+// what the choice was about.
+func TestMergeClashOptionIsReportedOnlyWhenItDiffers(t *testing.T) {
+	t.Parallel()
+	for options, want := range map[string]string{
+		`{"clashHandling":{"values":{"resolveClash":"preferLast"}}}`:   "",
+		`{"clashHandling":{"values":{"mergeMode":"deepMerge"}}}`:       "",
+		`{"multipleMatches":"all"}`:                                    "",
+		`{"clashHandling":{"values":{"resolveClash":"addSuffix"}}}`:    "name_1 and name_2",
+		`{"clashHandling":{"values":{"resolveClash":"preferInput1"}}}`: "preferInput1",
+		`{"clashHandling":{"values":{"overrideEmpty":true}}}`:          "was empty",
+		`{"multipleMatches":"first"}`:                                  "first of several matches",
+	} {
+		_, own := importOne(t, "n8n-nodes-base.merge", 3, `{"mode":"combine","fieldsToMatchString":"id","options":`+options+`}`)
+		said := ""
+		for _, issue := range own.Unsupported {
+			said += issue.Reason
+		}
+		if (want == "") != (said == "") || !strings.Contains(said, want) {
+			t.Errorf("%s: said %q, want %q", options, said, want)
+		}
+	}
+}
