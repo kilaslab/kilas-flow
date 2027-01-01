@@ -322,7 +322,7 @@
       }
     }
   ],
-  "workflows_several_done_description": "Each one is a draft, connected to the others it calls. None is active yet. Start at the top.",
+  "workflows_several_done_description": "Each one is a draft, connected to the others it calls. None is active yet.",
   "workflows_several_reading": "Reading the export…",
   "workflows_several_working": "Working…",
   "workflows_several_count_importable": "Can be imported",
@@ -388,12 +388,11 @@
       }
     }
   ],
-  "workflows_several_failed": "Can't be read",
   "workflows_several_skipped": "Left out",
   "workflows_several_to_fix": "{count} to fix",
   "workflows_several_ready": "Nothing to fix",
   "workflows_several_active_in_n8n": "Active in n8n",
-  "workflows_several_name_taken": "You already have a workflow with this name",
+  "workflows_several_name_taken": "Name already used here",
   "workflows_several_details": "Report",
   "workflows_several_back": "Back",
   "workflows_several_submit": [
@@ -410,5 +409,11 @@
         "countPlural=other": "Import {count} workflows"
       }
     }
-  ]
+  ],
+  "workflows_several_tables": "Data tables · {count}",
+  "workflows_several_tables_hint": "An export leaves these out. Create a data table here with the same name, and the nodes use it.",
+  "workflows_several_open_tables": "Open Data tables",
+  "workflows_several_connected": "Connected",
+  "workflows_several_no_table": "No table with this name",
+  "workflows_several_failed_heading": "Can't be read · {count}"
 }

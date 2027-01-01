@@ -8,7 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 type importAllResponse struct {
@@ -27,6 +31,11 @@ type importAllResponse struct {
 		Nodes, Attached int
 		Workflows       []string
 		SameName        []struct{ ID, Type string }
+	}
+	DataTables []struct {
+		Name             string
+		Nodes, Connected int
+		Workflows        []string
 	}
 	UnsupportedNodes []struct {
 		Type      string
@@ -268,7 +277,7 @@ func TestImportAllAttachesTheWorkspacesCredentials(t *testing.T) {
 		t.Fatalf("credentials = %+v, want the Telegram one offered and not attached", answer.Credentials)
 	}
 	for name, extra := range map[string]map[string]any{
-		"by name": {"credentialsByName": true},
+		"by name": {"connectByName": true},
 		"chosen":  {"credentials": []any{map[string]any{"type": "telegramApi", "name": "Shop bot", "credentialId": bot}}},
 	} {
 		answer := importAll(t, handler, wholeExport(extra))
@@ -292,4 +301,38 @@ func TestImportAllAttachesTheWorkspacesCredentials(t *testing.T) {
 	}
 	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/workflows/import-all",
 		wholeExport(map[string]any{"credentials": []any{map[string]any{"type": "telegramApi", "name": "Shop bot", "credentialId": "cred_x"}}}), http.StatusUnprocessableEntity)
+}
+
+// n8n's data tables are not in an export either, so a node finds the one here that
+// has the same name, whatever its case.
+func TestImportAllConnectsDataTablesByName(t *testing.T) {
+	t.Parallel()
+	db, engine := sharedDatastoreDB(t)
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestServer(t, api.Deps{
+		DB: db, Datastores: engine, NodeRegistry: registry, Workflows: repository.NewWorkflowStore(db.DB), Tenants: fixedTenant{id: "tenant-a"},
+	})
+	const export = `{"id":"log1","name":"Log","nodes":[
+	  {"id":"a","name":"Go","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+	  {"id":"b","name":"Row","type":"n8n-nodes-base.dataTable","typeVersion":1,"position":[200,0],"parameters":{"operation":"insert","dataTableId":{"__rl":true,"mode":"list","value":"dt1","cachedResultName":"audit"},"columns":{"mappingMode":"autoMapInputData","value":{}},"options":{}}},
+	  {"id":"c","name":"Other","type":"n8n-nodes-base.dataTable","typeVersion":1,"position":[400,0],"parameters":{"operation":"insert","dataTableId":{"__rl":true,"mode":"id","value":"dt2"},"columns":{"mappingMode":"autoMapInputData","value":{}},"options":{}}}],
+	  "connections":{"Go":{"main":[[{"node":"Row","type":"main","index":0}]]},"Row":{"main":[[{"node":"Other","type":"main","index":0}]]}}}`
+	table := requestJSON[struct{ ID string }](t, handler, http.MethodPost, "/api/v1/datastores", map[string]any{"name": "Audit"}, http.StatusCreated).ID
+	body := map[string]any{"files": []any{map[string]any{"content": json.RawMessage(export)}}}
+	if answer := importAll(t, handler, body); len(answer.DataTables) != 2 || answer.DataTables[0].Connected+answer.DataTables[1].Connected != 0 || answer.Workflows[0].Blocking != 2 {
+		t.Fatalf("without connectByName = %+v", answer)
+	}
+	body["connectByName"] = true
+	answer := importAll(t, handler, body)
+	if len(answer.DataTables) != 2 || answer.DataTables[0].Name != "dt2" || answer.DataTables[1].Name != "audit" || answer.DataTables[1].Connected != 1 || answer.Workflows[0].Blocking != 1 {
+		t.Fatalf("answer = %+v, want audit connected and dt2 listed", answer)
+	}
+	stored := requestJSON[storedImport](t, handler, http.MethodGet, "/api/v1/workflows/"+answer.Workflows[0].WorkflowID, nil, http.StatusOK)
+	locator, _ := stored.LatestVersion.Document.Nodes[1].Parameters["dataTableId"].(map[string]any)
+	if locator["value"] != table || locator["mode"] != "list" || locator["cachedResultName"] != "Audit" {
+		t.Errorf("the node has %v, want the table here", locator)
+	}
 }

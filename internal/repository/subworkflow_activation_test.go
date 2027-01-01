@@ -348,3 +348,46 @@ func subworkflowCalls(document workflow.Document) []repository.SubworkflowCall {
 	}
 	return calls
 }
+
+// Two workflows that call each other, or three in a ring, can't each be activated
+// after the one they call. The first that is asked for starts.
+func TestActivateStartsACircleOfCalls(t *testing.T) {
+	ctx := context.Background()
+	tenant := repository.TenantScope{ID: "tenant-a"}
+	main := workflow.Port{Name: "main", Kind: workflow.ConnectionMain}
+	catalog := activationCatalog{
+		"kilasflow.manual": {Type: "kilasflow.manual", Version: workflow.V(1), Outputs: []workflow.Port{main}},
+		"kilasflow.calls": {Type: "kilasflow.calls", Version: workflow.V(1),
+			Inputs: []workflow.Port{main}, Outputs: []workflow.Port{main}},
+	}
+	workflows := repository.NewWorkflowStore(openClaimDB(t, "kilasflow.db").DB).WithSubworkflows(subworkflowCalls)
+	save := func(id, calls string) {
+		t.Helper()
+		if _, err := workflows.SaveDraft(ctx, tenant, workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: id, Name: id,
+			Nodes: []workflow.Node{
+				{ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+				{ID: "call", Name: "Call", Type: "kilasflow.calls", TypeVersion: workflow.V(1),
+					Parameters: map[string]any{"workflowId": map[string]any{"value": calls, "mode": "list"}}},
+			},
+			Connections: []workflow.Connection{{ID: "c1", Kind: workflow.ConnectionMain,
+				Source: workflow.Endpoint{NodeID: "manual", Port: "main"}, Target: workflow.Endpoint{NodeID: "call", Port: "main"}}},
+			Settings: map[string]any{},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("wf_a", "wf_b")
+	save("wf_b", "wf_c")
+	save("wf_c", "wf_a")
+	// One outside the ring waits for it like any caller.
+	save("wf_outside", "wf_a")
+	if _, err := workflows.Activate(ctx, tenant, "wf_outside", catalog); err == nil {
+		t.Error("a caller outside the ring was activated before it")
+	}
+	for _, id := range []string{"wf_a", "wf_b", "wf_c", "wf_outside"} {
+		if _, err := workflows.Activate(ctx, tenant, id, catalog); err != nil {
+			t.Errorf("Activate(%s) = %v", id, err)
+		}
+	}
+}

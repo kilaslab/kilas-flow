@@ -391,7 +391,8 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 - `publish` also activates a workflow that was off. Use it to roll back.
 - A webhook's address stays the same, so you can hand it out early. It answers `404` until
   the workflow is active.
-- `--all` stops at the first workflow the server refuses and names it. `data.changed` lists
+- `activate --all` works out the order: a workflow that calls another is activated after it.
+  If the server still refuses some at the end, it names the first. `data.changed` lists
   the ids that changed.
 
 ### Import and export n8n workflows
@@ -402,7 +403,7 @@ kilasflow workflow import --dir exports/ --yes
 
 # A whole n8n export: first the report, then the import, with the calls connected
 kilasflow workflow import-all --file export.json --preview
-kilasflow workflow import-all --file export.json --credentials-by-name --yes
+kilasflow workflow import-all --file export.json --connect-by-name --yes
 
 # Translate and save nothing. --workflow n8nId=workflowId swaps ids in Execute Workflow nodes
 kilasflow workflow convert --file n8n.json

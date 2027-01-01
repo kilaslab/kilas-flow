@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -212,9 +213,56 @@ func AttachCredentials(result *ImportResult, uses []CredentialUse, pick func(Cre
 		}
 	}
 	result.Unsupported = slices.DeleteFunc(result.Unsupported, func(issue ImportIssue) bool {
-		return issue.Field == "credentials" && issue.Severity == SeverityBlocking && attached[issue.NodeID] && !waiting[issue.NodeID]
+		// An HTTP Request says it a second time, where it names the type.
+		about := issue.Field == "credentials" && issue.Severity == SeverityBlocking || issue.Field == "genericAuthType"
+		return about && attached[issue.NodeID] && !waiting[issue.NodeID]
 	})
 	return left
+}
+
+// TableUse is one node that works with a data table of n8n.
+type TableUse struct {
+	// Name is the table's, or its ID in n8n where the node has no name for it.
+	Name      string
+	Connected bool
+}
+
+// dataTableField is the parameter that names a data table.
+const dataTableField = "dataTableId"
+
+// ConnectTables points each node that works with a data table of n8n at the one
+// that pick gives for its name, as a pick from the list would, and answers every
+// such node. An expression names none, and neither does an empty field.
+func ConnectTables(result *ImportResult, pick func(name string) (id, localName string, ok bool)) []TableUse {
+	waiting := map[string]bool{}
+	for _, issue := range result.Unsupported {
+		if issue.Field == dataTableField && issue.Severity == SeverityBlocking {
+			waiting[issue.NodeID] = true
+		}
+	}
+	uses, connected := []TableUse{}, map[string]bool{}
+	for index := range result.Document.Nodes {
+		node := &result.Document.Nodes[index]
+		locator, ok := property.ReadLocator(node.Parameters[dataTableField])
+		value, _ := locator.Value.(string)
+		if !waiting[node.ID] || !ok || strings.TrimSpace(value) == "" {
+			continue
+		}
+		name := locator.CachedResultName
+		if name == "" || locator.Mode == "name" {
+			name = value
+		}
+		id, localName, found := pick(name)
+		if found {
+			node.Parameters[dataTableField] = property.WriteLocator(property.Locator{Mode: "list", Value: id, CachedResultName: localName})
+			connected[node.ID] = true
+		}
+		uses = append(uses, TableUse{Name: name, Connected: found})
+	}
+	result.Unsupported = slices.DeleteFunc(result.Unsupported, func(issue ImportIssue) bool {
+		return issue.Field == dataTableField && connected[issue.NodeID]
+	})
+	return uses
 }
 
 func isPlaceholder(node workflow.Node) bool {
@@ -224,19 +272,24 @@ func isPlaceholder(node workflow.Node) bool {
 // Placeholders lists the n8n node types of an imported workflow that no node here
 // stands in for, each with its nodes, by type.
 func Placeholders(result ImportResult) []Placeholder {
-	placeholder := map[string]bool{}
+	placeholders := map[string]string{}
 	for _, node := range result.Document.Nodes {
-		placeholder[node.ID] = isPlaceholder(node)
+		if isPlaceholder(node) {
+			placeholders[node.ID] = node.Type
+		}
 	}
 	byType := map[string]*Placeholder{}
 	counted := map[string]bool{}
 	for _, issue := range result.Unsupported {
-		if issue.Type == "" || !placeholder[issue.NodeID] || issue.Severity != SeverityBlocking {
+		if issue.Type == "" || placeholders[issue.NodeID] == "" || issue.Severity != SeverityBlocking {
 			continue
 		}
 		entry := byType[issue.Type]
 		if entry == nil {
 			entry = &Placeholder{Type: issue.Type}
+			if placeholders[issue.NodeID] == ForeignCodeNodeType {
+				entry.Replacement, entry.ReplacementType = "Write its code again in JavaScript, in a Code (JavaScript) node.", "kilasflow.jsCode"
+			}
 			byType[issue.Type] = entry
 		}
 		if entry.Replacement == "" {

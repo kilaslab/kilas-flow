@@ -166,6 +166,7 @@ export * from './importAllMissing';
 export * from './importAllPlaceholder';
 export * from './importAllResource';
 export * from './importAllResourceWorkflowIds';
+export * from './importAllTable';
 export * from './importAllWorkflow';
 export * from './importAllWorkflowStatus';
 export * from './importCredentialChoice';

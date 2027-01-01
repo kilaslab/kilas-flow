@@ -12,14 +12,14 @@ import type { ImportWorkflowsInputBodyWorkflowIds } from './importWorkflowsInput
 export interface ImportWorkflowsInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Also attach the credentials and use the data tables of this workspace that have the same name as in n8n. A credential needs a type that fits too, and there must be only one */
+  connectByName?: boolean;
   /**
      * Which credential of this workspace takes the place of an n8n credential
      * @maxItems 1000
      * @nullable
      */
   credentials?: ImportCredentialChoice[] | null;
-  /** Also attach a credential that has the same name as the one in n8n and a type that fits, if there is exactly one */
-  credentialsByName?: boolean;
   /**
      * What n8n exported
      * @minItems 1

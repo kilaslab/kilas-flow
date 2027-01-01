@@ -104,7 +104,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewEmbedSessions(deps.EmbedIssuer, deps.Workflows, deps.Tenants).
 		WithDatastores(deps.Datastores).WithCredentials(deps.Credentials).Register(v1)
 	handlers.NewInterop(deps.Workflows, deps.NodeRegistry, deps.Tenants).
-		WithCredentials(deps.Credentials).WithImportMemory(deps.ImportMemory).Register(v1)
+		WithCredentials(deps.Credentials).WithDatastores(deps.Datastores).WithImportMemory(deps.ImportMemory).Register(v1)
 	var endpointStore repository.EndpointRepository
 	if store, ok := deps.Workflows.(repository.EndpointRepository); ok {
 		endpointStore = store

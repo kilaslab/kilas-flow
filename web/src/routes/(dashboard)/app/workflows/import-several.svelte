@@ -3,7 +3,6 @@
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import CircleSlash from '@lucide/svelte/icons/circle-slash';
-	import CircleX from '@lucide/svelte/icons/circle-x';
 
 	import { message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
@@ -52,6 +51,8 @@
 	const done = $derived(report !== null && !report.preview);
 	const waiting = $derived(report?.credentials ?? []);
 	const workflows = $derived(report?.workflows ?? []);
+	const failed = $derived(workflows.filter((workflow) => workflow.status === 'failed'));
+	const listed = $derived(workflows.filter((workflow) => workflow.status !== 'failed'));
 	const importable = $derived(report?.imported ?? 0);
 
 	async function ask(preview: boolean) {
@@ -63,7 +64,7 @@
 				files,
 				preview,
 				includeArchived,
-				credentialsByName: true,
+				connectByName: true,
 				credentials: credentialChoices(waiting, picked)
 			});
 			if (!guard.holds(token)) return;
@@ -109,17 +110,16 @@
 	}
 
 	function stateOf(workflow: ImportAllWorkflow) {
-		if (workflow.status === 'failed') return { Icon: CircleX, tone: 'text-destructive', label: m.workflows_several_failed() };
 		if (workflow.status === 'skipped') return { Icon: CircleSlash, tone: 'text-muted-foreground', label: m.workflows_several_skipped() };
 		if (workflow.blocking > 0) return { Icon: CircleAlert, tone: 'text-warning', label: m.workflows_several_to_fix({ count: workflow.blocking }) };
 		return { Icon: CircleCheck, tone: 'text-success', label: m.workflows_several_ready() };
 	}
 
-	function notes(workflow: ImportAllWorkflow): string {
+	function notes(workflow: ImportAllWorkflow): string[] {
 		const list: string[] = [];
 		if (workflow.activeInN8n) list.push(m.workflows_several_active_in_n8n());
 		if (workflow.nameTaken) list.push(m.workflows_several_name_taken());
-		return list.join(' · ');
+		return list;
 	}
 </script>
 
@@ -140,6 +140,54 @@
 	</Dialog.Description>
 </Dialog.Header>
 
+{#snippet workflowList()}
+		<section aria-labelledby="several-workflows">
+			<h3 id="several-workflows" class="text-xs font-semibold">{m.workflows_several_workflows({ count: listed.length })}</h3>
+			{#if archived > 0 && !done}
+				<label class="mt-2 flex items-center gap-2 text-xs">
+					<Checkbox
+						checked={includeArchived}
+						disabled={working}
+						onCheckedChange={(on) => {
+							includeArchived = on === true;
+							void ask(true);
+						}}
+					/>
+					{m.workflows_several_include_archived({ count: archived })}
+				</label>
+			{/if}
+			<ul class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
+				{#each listed as workflow, index (index)}
+					{@const { Icon, tone, label } = stateOf(workflow)}
+					<li class="px-3 py-2">
+						<div class="flex items-center gap-2">
+							<Icon aria-hidden="true" class="size-4 shrink-0 {tone}" />
+							<div class="min-w-0 flex-1">
+								{#if workflow.workflowId}
+									<a class="block truncate text-xs font-medium underline-offset-2 hover:underline" href="/app/workflows/{workflow.workflowId}" onclick={onClose}>{workflow.name}</a>
+								{:else}
+									<p class="truncate text-xs font-medium">{workflow.name}</p>
+								{/if}
+								{#if workflow.reason}
+									<p class="text-2xs leading-4 text-muted-foreground">{workflow.reason}</p>
+								{/if}
+							</div>
+							<span class="shrink-0 text-xs text-muted-foreground">{[...notes(workflow), label].join(' · ')}</span>
+						</div>
+						{#if (workflow.issues ?? []).length > 0 || (workflow.webhooks ?? []).length > 0}
+							<details class="group mt-1 ml-6">
+								<summary class="cursor-pointer text-2xs text-muted-foreground hover:text-foreground">{m.workflows_several_details()}</summary>
+								<div class="mt-2">
+									<ImportReport issues={workflow.issues ?? []} workflowName={workflow.name} webhooks={done ? (workflow.webhooks ?? []) : null} />
+								</div>
+							</details>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+{/snippet}
+
 {#if problem}
 	<p role="alert" class="text-sm text-destructive">{problem}</p>
 {/if}
@@ -158,6 +206,23 @@
 				</div>
 			{/each}
 		</dl>
+
+		{#if failed.length > 0}
+			<section aria-labelledby="several-failed">
+				<h3 id="several-failed" class="text-xs font-semibold">{m.workflows_several_failed_heading({ count: failed.length })}</h3>
+				<ul class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-destructive/25 bg-destructive/5">
+					{#each failed as workflow, index (index)}
+						<li class="px-3 py-2 text-xs leading-5">
+							<p class="font-medium">{workflow.name}</p>
+							<p class="text-muted-foreground">{workflow.reason}</p>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<!-- Before the import, what can be settled first. After it, the workflows to open. -->
+		{#if done}{@render workflowList()}{/if}
 
 		{#if waiting.length > 0}
 			<section aria-labelledby="several-credentials">
@@ -205,6 +270,31 @@
 			</section>
 		{/if}
 
+		{#if (report.dataTables ?? []).length > 0}
+			<section aria-labelledby="several-tables">
+				<h3 id="several-tables" class="text-xs font-semibold">{m.workflows_several_tables({ count: report.dataTables?.length ?? 0 })}</h3>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">
+					{m.workflows_several_tables_hint()}
+					<a class="underline underline-offset-2 hover:text-foreground" href="/datastores" target="_blank" rel="noopener">{m.workflows_several_open_tables()}</a>
+				</p>
+				<ul class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
+					{#each report.dataTables ?? [] as table (table.name)}
+						<li class="flex items-center gap-3 px-3 py-2">
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-xs font-medium">{table.name}</p>
+								<p class="truncate text-2xs text-muted-foreground" title={(table.workflows ?? []).join(', ')}>{m.workflows_several_used_by({ count: table.nodes })}</p>
+							</div>
+							{#if table.connected === table.nodes}
+								<span class="inline-flex items-center gap-1 text-xs text-success"><CircleCheck aria-hidden="true" class="size-3.5" />{m.workflows_several_connected()}</span>
+							{:else}
+								<span class="text-xs text-muted-foreground">{m.workflows_several_no_table()}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
 		{#if (report.unsupportedNodes ?? []).length > 0}
 			<section aria-labelledby="several-nodes">
 				<h3 id="several-nodes" class="text-xs font-semibold">{m.workflows_several_nodes({ count: report.unsupportedNodes?.length ?? 0 })}</h3>
@@ -238,54 +328,7 @@
 			</section>
 		{/if}
 
-		<section aria-labelledby="several-workflows">
-			<h3 id="several-workflows" class="text-xs font-semibold">{m.workflows_several_workflows({ count: report.found })}</h3>
-			{#if archived > 0 && !done}
-				<label class="mt-2 flex items-center gap-2 text-xs">
-					<Checkbox
-						checked={includeArchived}
-						disabled={working}
-						onCheckedChange={(on) => {
-							includeArchived = on === true;
-							void ask(true);
-						}}
-					/>
-					{m.workflows_several_include_archived({ count: archived })}
-				</label>
-			{/if}
-			<ul class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
-				{#each workflows as workflow, index (index)}
-					{@const { Icon, tone, label } = stateOf(workflow)}
-					{@const note = notes(workflow)}
-					<li class="px-3 py-2">
-						<div class="flex items-center gap-2">
-							<Icon aria-hidden="true" class="size-4 shrink-0 {tone}" />
-							<div class="min-w-0 flex-1">
-								{#if workflow.workflowId}
-									<a class="block truncate text-xs font-medium underline-offset-2 hover:underline" href="/app/workflows/{workflow.workflowId}" onclick={onClose}>{workflow.name}</a>
-								{:else}
-									<p class="truncate text-xs font-medium">{workflow.name}</p>
-								{/if}
-								{#if workflow.reason}
-									<p class="text-2xs leading-4 text-muted-foreground">{workflow.reason}</p>
-								{:else if note}
-									<p class="truncate text-2xs leading-4 text-muted-foreground">{note}</p>
-								{/if}
-							</div>
-							<span class="shrink-0 text-xs text-muted-foreground">{label}</span>
-						</div>
-						{#if (workflow.issues ?? []).length > 0 || (workflow.webhooks ?? []).length > 0}
-							<details class="group mt-1 ml-6">
-								<summary class="cursor-pointer text-2xs text-muted-foreground hover:text-foreground">{m.workflows_several_details()}</summary>
-								<div class="mt-2">
-									<ImportReport issues={workflow.issues ?? []} workflowName={workflow.name} webhooks={done ? (workflow.webhooks ?? []) : null} />
-								</div>
-							</details>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
+		{#if !done}{@render workflowList()}{/if}
 	</div>
 {/if}
 

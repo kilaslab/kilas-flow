@@ -30,13 +30,16 @@ Import everything at once, and the calls between your workflows stay connected.
 2. **Look first.** Press **Import n8n** in the dashboard and choose the file, or several.
    The dialog lists every workflow with what stands in its way. Nothing is saved yet.
 3. **Create the credentials.** The list names each credential your workflows use, with its
-   type here. A credential that you create with the same name as in n8n is attached for you.
-   The secrets themselves are not in an export.
+   type here. One that you create with the same name as in n8n is attached for you. The
+   secrets themselves are not in an export. The same goes for data tables: create one with
+   the same name, and add its rows from n8n's CSV.
 4. **Import.** Every workflow becomes a draft. One that can't be read is listed with the
    reason, and the others are imported all the same.
 5. **Switch over one by one.** An import activates nothing. Fix what the report calls
    `blocking`, give out the [new webhook address](#6-change-the-webhook-addresses), switch
-   the workflow off in n8n and activate it here. Activate the workflows it calls first.
+   the workflow off in n8n and activate it here. A workflow that calls another can only be
+   activated after it. Select several in the list and press **Activate**, and KilasFlow works
+   out the order.
 
 What the import connects by itself:
 
@@ -98,6 +101,9 @@ activates, and so does a Data table node that still names n8n's table.
 The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks them as
 *not in the report*, so look up the nodes you use there. These can touch any workflow:
 
+- **Your own network is closed.** A step can't reach a database or a service on the same
+  Docker network or LAN until whoever runs the server
+  [allows that host and port](/concepts/safety-boundaries/#outbound-http).
 - **A run ends after two minutes** if its workflow has no **Execution timeout** of its own.
   Waiting does not count. n8n sets no limit by default.
 - **A wait ends.** A Form page, and a Wait for a webhook or a form, fail the run after 24

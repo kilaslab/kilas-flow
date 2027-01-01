@@ -52,7 +52,7 @@ func TestWorkflowImportAllSendsADirectoryInOneRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sent, stdout := importsAll(t, "--dir", dir, "--yes", "--quiet", "--credentials-by-name", "--include-archived",
+	sent, stdout := importsAll(t, "--dir", dir, "--yes", "--quiet", "--connect-by-name", "--include-archived",
 		"--workflow", "n8n1=wf_9", "--credential", "telegramApi:A:b=c=cred_1")
 	if stdout != "wf_1\nwf_2\n" {
 		t.Errorf("stdout = %q, want the imported ids", stdout)
@@ -65,7 +65,7 @@ func TestWorkflowImportAllSendsADirectoryInOneRequest(t *testing.T) {
 		t.Errorf("files = %s, want them in name order, and what isn't JSON as its text", sent["files"])
 	}
 	for key, want := range map[string]string{
-		"credentialsByName": "true", "includeArchived": "true", "workflowIds": `{"n8n1":"wf_9"}`, "preview": "",
+		"connectByName": "true", "includeArchived": "true", "workflowIds": `{"n8n1":"wf_9"}`, "preview": "",
 		"credentials": `[{"type":"telegramApi","name":"A:b=c","credentialId":"cred_1"}]`,
 	} {
 		if got := string(sent[key]); got != want {

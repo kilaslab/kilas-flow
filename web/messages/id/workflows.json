@@ -320,7 +320,7 @@
       }
     }
   ],
-  "workflows_several_done_description": "Semuanya draf dan sudah tersambung ke otomasi yang dipanggilnya. Belum ada yang aktif. Mulai dari yang paling atas.",
+  "workflows_several_done_description": "Semuanya draf dan sudah tersambung ke otomasi yang dipanggilnya. Belum ada yang aktif.",
   "workflows_several_reading": "Membaca file ekspor…",
   "workflows_several_working": "Memproses…",
   "workflows_several_count_importable": "Bisa diimpor",
@@ -383,12 +383,11 @@
       }
     }
   ],
-  "workflows_several_failed": "Tidak terbaca",
   "workflows_several_skipped": "Dilewati",
   "workflows_several_to_fix": "{count} perlu dibenahi",
   "workflows_several_ready": "Siap",
   "workflows_several_active_in_n8n": "Aktif di n8n",
-  "workflows_several_name_taken": "Sudah ada otomasi dengan nama ini",
+  "workflows_several_name_taken": "Nama sudah dipakai",
   "workflows_several_details": "Laporan",
   "workflows_several_back": "Kembali",
   "workflows_several_submit": [
@@ -404,5 +403,11 @@
         "countPlural=other": "Impor {count} workflow"
       }
     }
-  ]
+  ],
+  "workflows_several_tables": "Tabel data · {count}",
+  "workflows_several_tables_hint": "Tabel tidak ikut dalam ekspor. Buat tabel dengan nama yang sama di sini, lalu node langsung memakainya.",
+  "workflows_several_open_tables": "Buka Tabel data",
+  "workflows_several_connected": "Tersambung",
+  "workflows_several_no_table": "Belum ada tabel dengan nama ini",
+  "workflows_several_failed_heading": "Tidak terbaca · {count}"
 }

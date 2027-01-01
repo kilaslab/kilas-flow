@@ -37,10 +37,10 @@ func workflowImportAllVerb() Verb {
 const importAllMaxBytes = 16 << 20
 
 type importAllFlags struct {
-	file, dir                                   string
-	preview, credentialsByName, includeArchived bool
-	workflows                                   *pairFlags
-	credentials                                 stringListFlag
+	file, dir                               string
+	preview, connectByName, includeArchived bool
+	workflows                               *pairFlags
+	credentials                             stringListFlag
 }
 
 func registerImportAllFlags(fs *flag.FlagSet) any {
@@ -48,7 +48,7 @@ func registerImportAllFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.file, "file", "", "n8n export to import, with one or more workflows: a path, or - for stdin")
 	fs.StringVar(&flags.dir, "dir", "", "import every .json file in this directory")
 	fs.BoolVar(&flags.preview, "preview", false, "show the report and save nothing")
-	fs.BoolVar(&flags.credentialsByName, "credentials-by-name", false, "attach the credentials here that have the same name as in n8n and a type that fits")
+	fs.BoolVar(&flags.connectByName, "connect-by-name", false, "attach the credentials and use the data tables here that have the same name as in n8n")
 	fs.Var(&flags.credentials, "credential", "attach a credential in place of one of n8n's, as n8nType:n8nName=credentialId (repeatable)")
 	fs.Var(flags.workflows, "workflow", "a workflow that is here already, as n8nId=workflowId: calls go to it, and it is not imported again (repeatable)")
 	fs.BoolVar(&flags.includeArchived, "include-archived", false, "import the workflows that are archived in n8n too")
@@ -116,13 +116,13 @@ func runWorkflowImportAll(ctx *Context, _ []string) error {
 		return err
 	}
 	body, err := json.Marshal(struct {
-		Files             []importAllFile             `json:"files"`
-		Preview           bool                        `json:"preview,omitempty"`
-		WorkflowIDs       map[string]string           `json:"workflowIds,omitempty"`
-		Credentials       []importAllCredentialChoice `json:"credentials,omitempty"`
-		CredentialsByName bool                        `json:"credentialsByName,omitempty"`
-		IncludeArchived   bool                        `json:"includeArchived,omitempty"`
-	}{files, flags.preview, flags.workflows.first(), choices, flags.credentialsByName, flags.includeArchived})
+		Files           []importAllFile             `json:"files"`
+		Preview         bool                        `json:"preview,omitempty"`
+		WorkflowIDs     map[string]string           `json:"workflowIds,omitempty"`
+		Credentials     []importAllCredentialChoice `json:"credentials,omitempty"`
+		ConnectByName   bool                        `json:"connectByName,omitempty"`
+		IncludeArchived bool                        `json:"includeArchived,omitempty"`
+	}{files, flags.preview, flags.workflows.first(), choices, flags.connectByName, flags.includeArchived})
 	if err != nil {
 		return usageError("could not render the import request: %v", err)
 	}
@@ -218,6 +218,11 @@ type importAllReport struct {
 		Nodes      int      `json:"nodes"`
 		Attached   int      `json:"attached"`
 	} `json:"credentials"`
+	DataTables []struct {
+		Name      string `json:"name"`
+		Nodes     int    `json:"nodes"`
+		Connected int    `json:"connected"`
+	} `json:"dataTables"`
 	UnsupportedNodes []struct {
 		Type        string `json:"type"`
 		Nodes       int    `json:"nodes"`
@@ -265,10 +270,18 @@ func humanWorkflowImportAll(w io.Writer, data any) {
 		}
 		printTable(w, []string{"credential", "type in n8n", "type here", "attached"}, rows)
 	}
+	if len(report.DataTables) > 0 {
+		fmt.Fprintln(w)
+		rows = rows[:0]
+		for _, one := range report.DataTables {
+			rows = append(rows, []string{one.Name, fmt.Sprintf("%d of %d", one.Connected, one.Nodes)})
+		}
+		printTable(w, []string{"data table", "connected"}, rows)
+	}
 	if len(report.UnsupportedNodes) > 0 {
 		fmt.Fprintln(w)
 		for _, one := range report.UnsupportedNodes {
-			fmt.Fprintf(w, "no node for %s (%d)\n", one.Type, one.Nodes)
+			fmt.Fprintf(w, "to replace: %s (%d)\n", one.Type, one.Nodes)
 			printReplacement(w, one.Replacement)
 		}
 	}

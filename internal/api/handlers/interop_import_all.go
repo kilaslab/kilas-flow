@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -36,12 +37,12 @@ const (
 type importWorkflowsInput struct {
 	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the revisions it creates"`
 	Body       struct {
-		Files             []ImportFile             `json:"files" minItems:"1" maxItems:"1000" doc:"What n8n exported"`
-		Preview           bool                     `json:"preview,omitempty" doc:"Answer with the report only, and save nothing"`
-		WorkflowIDs       map[string]string        `json:"workflowIds,omitempty" maxProperties:"1000" doc:"Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended"`
-		Credentials       []ImportCredentialChoice `json:"credentials,omitempty" maxItems:"1000" doc:"Which credential of this workspace takes the place of an n8n credential"`
-		CredentialsByName bool                     `json:"credentialsByName,omitempty" doc:"Also attach a credential that has the same name as the one in n8n and a type that fits, if there is exactly one"`
-		IncludeArchived   bool                     `json:"includeArchived,omitempty" doc:"Import the workflows that are archived in n8n too"`
+		Files           []ImportFile             `json:"files" minItems:"1" maxItems:"1000" doc:"What n8n exported"`
+		Preview         bool                     `json:"preview,omitempty" doc:"Answer with the report only, and save nothing"`
+		WorkflowIDs     map[string]string        `json:"workflowIds,omitempty" maxProperties:"1000" doc:"Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended"`
+		Credentials     []ImportCredentialChoice `json:"credentials,omitempty" maxItems:"1000" doc:"Which credential of this workspace takes the place of an n8n credential"`
+		ConnectByName   bool                     `json:"connectByName,omitempty" doc:"Also attach the credentials and use the data tables of this workspace that have the same name as in n8n. A credential needs a type that fits too, and there must be only one"`
+		IncludeArchived bool                     `json:"includeArchived,omitempty" doc:"Import the workflows that are archived in n8n too"`
 	}
 }
 
@@ -73,6 +74,7 @@ type ImportAllResource struct {
 	// Workflows is in the order they need attention.
 	Workflows        []ImportAllWorkflow    `json:"workflows" doc:"Every workflow, in the order they need attention: first those that failed, then those with the most blocking issues"`
 	Credentials      []ImportAllCredential  `json:"credentials" doc:"The n8n credentials that the workflows use. Their secrets are not in an export"`
+	DataTables       []ImportAllTable       `json:"dataTables" doc:"The n8n data tables that the workflows use. An export doesn't hold them"`
 	UnsupportedNodes []ImportAllPlaceholder `json:"unsupportedNodes" doc:"The n8n node types that have no node here, each with how many nodes wait for a replacement"`
 	MissingWorkflows []ImportAllMissing     `json:"missingWorkflows" doc:"The workflows that are called but were not imported"`
 	WorkflowIDs      map[string]string      `json:"workflowIds" doc:"Each n8n workflow ID with the KilasFlow workflow it became or stood for"`
@@ -113,6 +115,14 @@ type ImportAllCredential struct {
 type ImportAllCredentialMatch struct {
 	ID   string `json:"id"`
 	Type string `json:"type"`
+}
+
+// ImportAllTable is a data table of n8n and the nodes that work with it.
+type ImportAllTable struct {
+	Name      string   `json:"name" doc:"The name in n8n, or its ID there if the file doesn't say"`
+	Nodes     int      `json:"nodes" doc:"How many nodes use it"`
+	Connected int      `json:"connected" doc:"How many of them use the data table of this workspace with that name now"`
+	Workflows []string `json:"workflows" doc:"The names of the workflows that use it"`
 }
 
 // ImportAllPlaceholder is an n8n node type without a node here.
@@ -182,7 +192,7 @@ func (handler *Interop) ImportAll(ctx context.Context, input *importWorkflowsInp
 	if err != nil {
 		return nil, err
 	}
-	wallet, err := handler.importWallet(ctx, tenant, body.Credentials, body.CredentialsByName)
+	wallet, err := handler.importWallet(ctx, tenant, body.Credentials, body.ConnectByName)
 	if err != nil {
 		return nil, err
 	}
@@ -272,6 +282,7 @@ func (handler *Interop) ImportAll(ctx context.Context, input *importWorkflowsInp
 		}
 		uses := n8n.CredentialUses(item.source.Payload, result)
 		left := n8n.AttachCredentials(&result, uses, wallet.pick)
+		tables := n8n.ConnectTables(&result, wallet.pickTable)
 		result.Document.ID = item.id
 		report := &item.report
 		report.Name = result.Document.Name
@@ -304,7 +315,7 @@ func (handler *Interop) ImportAll(ctx context.Context, input *importWorkflowsInp
 				report.Dropped++
 			}
 		}
-		sum.add(report.Name, result, uses, left)
+		sum.add(report.Name, result, uses, left, tables)
 		item.source.Payload = nil
 	}
 	return &importWorkflowsOutput{Body: sum.resource(items, connected)}, nil
@@ -388,18 +399,35 @@ func (handler *Interop) workflowNames(ctx context.Context, tenant repository.Ten
 // importCredential names an n8n credential, as the report and the choices do.
 type importCredential struct{ kind, name string }
 
+// importTables lists a workspace's data tables.
+type importTables interface {
+	ListDatastores(ctx context.Context, tenantID string) ([]datastore.Datastore, error)
+}
+
 // importWallet is what the workspace has to attach.
 type importWallet struct {
 	chosen map[importCredential]credentials.Record
 	byName map[string][]credentials.Record
-	// attach is whether one of the same name is attached without being chosen.
+	// tables are its data tables by their name in lower case, which no two share.
+	tables map[string]datastore.Datastore
+	// attach is whether what has the same name is used without being chosen.
 	attach bool
 }
 
 func (handler *Interop) importWallet(ctx context.Context, tenant repository.TenantScope, choices []ImportCredentialChoice, attach bool) (importWallet, error) {
 	wallet := importWallet{chosen: map[importCredential]credentials.Record{}, byName: map[string][]credentials.Record{}, attach: attach}
+	if attach && handler.tables != nil {
+		tables, err := handler.tables.ListDatastores(ctx, tenant.ID)
+		if err != nil {
+			return wallet, serverProblem(ctx, "could not list the data tables of this workspace", err)
+		}
+		wallet.tables = make(map[string]datastore.Datastore, len(tables))
+		for _, table := range tables {
+			wallet.tables[strings.ToLower(table.Name)] = table
+		}
+	}
 	if handler.credentials == nil {
-		if len(choices) > 0 || attach {
+		if len(choices) > 0 {
 			return wallet, huma.Error503ServiceUnavailable("credential storage unavailable: no credential can be attached")
 		}
 		return wallet, nil
@@ -437,6 +465,12 @@ func (wallet importWallet) pick(use n8n.CredentialUse) (localType, id string, ok
 	return "", "", false
 }
 
+// pickTable is the data table to use for one of n8n's.
+func (wallet importWallet) pickTable(name string) (id, localName string, ok bool) {
+	table, ok := wallet.tables[strings.ToLower(strings.TrimSpace(name))]
+	return table.ID, table.Name, ok
+}
+
 func (wallet importWallet) sameName(use n8n.CredentialUse) []credentials.Record {
 	if use.Name == "" {
 		return nil
@@ -456,6 +490,7 @@ type importSum struct {
 	wallet       importWallet
 	sourceNames  map[string]string
 	credentials  map[importCredential]*ImportAllCredential
+	tables       map[string]*ImportAllTable
 	placeholders map[string]*ImportAllPlaceholder
 	// calls are the workflows that name an n8n workflow, by its ID.
 	calls map[string][]string
@@ -465,13 +500,14 @@ func newImportSum(preview bool, wallet importWallet, sourceNames map[string]stri
 	return &importSum{
 		preview: preview, wallet: wallet, sourceNames: sourceNames,
 		credentials:  map[importCredential]*ImportAllCredential{},
+		tables:       map[string]*ImportAllTable{},
 		placeholders: map[string]*ImportAllPlaceholder{},
 		calls:        map[string][]string{},
 	}
 }
 
 // add counts one workflow that is imported, or would be.
-func (sum *importSum) add(name string, result n8n.ImportResult, uses, left []n8n.CredentialUse) {
+func (sum *importSum) add(name string, result n8n.ImportResult, uses, left []n8n.CredentialUse, tables []n8n.TableUse) {
 	waiting := map[string]bool{}
 	for _, use := range left {
 		waiting[use.NodeID+" "+use.Type] = true
@@ -494,6 +530,18 @@ func (sum *importSum) add(name string, result n8n.ImportResult, uses, left []n8n
 		for _, record := range sum.wallet.sameName(use) {
 			entry.SameName = appendOnce(entry.SameName, ImportAllCredentialMatch{ID: record.ID, Type: record.Type})
 		}
+	}
+	for _, use := range tables {
+		entry := sum.tables[use.Name]
+		if entry == nil {
+			entry = &ImportAllTable{Name: use.Name}
+			sum.tables[use.Name] = entry
+		}
+		entry.Nodes++
+		if use.Connected {
+			entry.Connected++
+		}
+		entry.Workflows = appendOnce(entry.Workflows, name)
 	}
 	for _, found := range n8n.Placeholders(result) {
 		entry := sum.placeholders[found.Type]
@@ -520,7 +568,7 @@ func appendOnce[T comparable](list []T, value T) []T {
 func (sum *importSum) resource(items []importItem, connected map[string]string) ImportAllResource {
 	answer := ImportAllResource{
 		Preview: sum.preview, Found: len(items), Workflows: make([]ImportAllWorkflow, 0, len(items)),
-		Credentials: []ImportAllCredential{}, UnsupportedNodes: []ImportAllPlaceholder{}, MissingWorkflows: []ImportAllMissing{},
+		Credentials: []ImportAllCredential{}, DataTables: []ImportAllTable{}, UnsupportedNodes: []ImportAllPlaceholder{}, MissingWorkflows: []ImportAllMissing{},
 		WorkflowIDs: connected,
 	}
 	if sum.preview {
@@ -564,6 +612,12 @@ func (sum *importSum) resource(items []importItem, connected map[string]string) 
 	slices.SortFunc(answer.Credentials, func(a, b ImportAllCredential) int {
 		return cmp.Or(cmp.Compare(b.Nodes-b.Attached, a.Nodes-a.Attached), cmp.Compare(b.Nodes, a.Nodes),
 			cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type))
+	})
+	for _, entry := range sum.tables {
+		answer.DataTables = append(answer.DataTables, *entry)
+	}
+	slices.SortFunc(answer.DataTables, func(a, b ImportAllTable) int {
+		return cmp.Or(cmp.Compare(b.Nodes-b.Connected, a.Nodes-a.Connected), cmp.Compare(a.Name, b.Name))
 	})
 	for _, entry := range sum.placeholders {
 		answer.UnsupportedNodes = append(answer.UnsupportedNodes, *entry)

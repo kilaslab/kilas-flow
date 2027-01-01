@@ -2377,6 +2377,20 @@ export interface ImportAllPlaceholder {
  */
 export type ImportAllResourceWorkflowIds = {[key: string]: string};
 
+export interface ImportAllTable {
+  /** How many of them use the data table of this workspace with that name now */
+  connected: number;
+  /** The name in n8n, or its ID there if the file doesn't say */
+  name: string;
+  /** How many nodes use it */
+  nodes: number;
+  /**
+     * The names of the workflows that use it
+     * @nullable
+     */
+  workflows: string[] | null;
+}
+
 /**
  * imported is saved as a draft; ready would be, in a preview
  */
@@ -2434,6 +2448,11 @@ export interface ImportAllResource {
      * @nullable
      */
   credentials: ImportAllCredential[] | null;
+  /**
+     * The n8n data tables that the workflows use. An export doesn't hold them
+     * @nullable
+     */
+  dataTables: ImportAllTable[] | null;
   failed: number;
   /** The workflows that the files hold */
   found: number;
@@ -2503,14 +2522,14 @@ export type ImportWorkflowsInputBodyWorkflowIds = {[key: string]: string};
 export interface ImportWorkflowsInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Also attach the credentials and use the data tables of this workspace that have the same name as in n8n. A credential needs a type that fits too, and there must be only one */
+  connectByName?: boolean;
   /**
      * Which credential of this workspace takes the place of an n8n credential
      * @maxItems 1000
      * @nullable
      */
   credentials?: ImportCredentialChoice[] | null;
-  /** Also attach a credential that has the same name as the one in n8n and a type that fits, if there is exactly one */
-  credentialsByName?: boolean;
   /**
      * What n8n exported
      * @minItems 1

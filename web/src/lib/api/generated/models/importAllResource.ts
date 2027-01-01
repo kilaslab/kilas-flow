@@ -9,6 +9,7 @@ import type { ImportAllCredential } from './importAllCredential';
 import type { ImportAllMissing } from './importAllMissing';
 import type { ImportAllPlaceholder } from './importAllPlaceholder';
 import type { ImportAllResourceWorkflowIds } from './importAllResourceWorkflowIds';
+import type { ImportAllTable } from './importAllTable';
 import type { ImportAllWorkflow } from './importAllWorkflow';
 
 export interface ImportAllResource {
@@ -21,6 +22,11 @@ export interface ImportAllResource {
      * @nullable
      */
   credentials: ImportAllCredential[] | null;
+  /**
+     * The n8n data tables that the workflows use. An export doesn't hold them
+     * @nullable
+     */
+  dataTables: ImportAllTable[] | null;
   failed: number;
   /** The workflows that the files hold */
   found: number;

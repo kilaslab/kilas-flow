@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -114,6 +115,7 @@ type Interop struct {
 	// credentials names what this workspace has, for an export that is moved as
 	// a whole. importMemory is Datastores.importMemory.
 	credentials  repository.CredentialRepository
+	tables       importTables
 	importMemory int64
 	api          huma.API
 }
@@ -122,6 +124,15 @@ type Interop struct {
 // credentials.
 func (handler *Interop) WithCredentials(store repository.CredentialRepository) *Interop {
 	handler.credentials = store
+	return handler
+}
+
+// WithDatastores lets an import of several workflows use the workspace's data
+// tables.
+func (handler *Interop) WithDatastores(engine *datastore.Engine) *Interop {
+	if engine != nil {
+		handler.tables = engine
+	}
 	return handler
 }
 
