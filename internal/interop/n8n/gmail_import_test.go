@@ -166,6 +166,20 @@ func TestGmailWithAServiceAccountAsksForAnOAuthCredential(t *testing.T) {
 	t.Errorf("unsupported = %#v, want the sign-in named", result.Unsupported)
 }
 
+// A node switched from a service account to OAuth2 can keep the name of the old
+// credential in its file.
+func TestGmailSignedInWithOAuth2BesideAServiceAccountImports(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{"name":"w","nodes":[{"id":"a","name":"Gmail","type":"n8n-nodes-base.gmail","typeVersion":2.1,"position":[0,0],
+	  "parameters":{"operation":"getAll"},"credentials":{"gmailOAuth2":{"id":"1","name":"mail"},"googleApi":{"id":"2","name":"service"}}}],"connections":{}}`)
+	for _, issue := range result.Unsupported {
+		if issue.Field == "authentication" {
+			t.Errorf("reported %+v for a node that signs in with OAuth2", issue)
+		}
+	}
+}
+
 // What reads mail after an import reads it by n8n's names, and n8n's file has
 // no setting for them. A model that reads mail needs no part of it twice.
 func TestGmailImportAsksForN8NsNamesOfAMailsParts(t *testing.T) {

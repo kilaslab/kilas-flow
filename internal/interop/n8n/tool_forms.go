@@ -459,7 +459,11 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 
 	// An export leaves the selector out at its default, so the service-account
 	// credential it names says the same.
+	// A node that was switched from one to the other can name both.
 	_, serviceAccount := node.Credentials["googleApi"]
+	if _, signedIn := node.Credentials["gmailOAuth2"]; signedIn || stringParameter(node.Parameters, "authentication") == "oAuth2" {
+		serviceAccount = false
+	}
 	if serviceAccount || stringParameter(node.Parameters, "authentication") == "serviceAccount" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "authentication",
