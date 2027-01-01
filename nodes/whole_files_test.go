@@ -188,7 +188,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			}}, workflow.NodeInput{"main": items}, engine.Request{Binaries: store, Credentials: smtpCredential(map[string]string{"host": host, "port": port, "secure": "false"})})
 			return err
 		}},
-		"Gmail": {5, []float64{5}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Gmail": {1.9, []float64{1.9}, "application/pdf", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			request := secretRequest(google, nodes.GmailCredentialType)
 			request.Binaries = store
 			_, err := nodes.NewGmailExecutor(allowing(google)).Execute(ctx, workflow.IRNode{Name: "Gmail", Type: nodes.GmailNodeType, Credentials: map[string]string{nodes.GmailCredentialType: "cred"},
@@ -210,7 +210,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				Parameters: map[string]any{"operation": "update", "fileId": "1", "changeFileContent": true}}, workflow.NodeInput{"main": items}, request)
 			return err
 		}},
-		"AI Agent": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"AI Agent": {1.4, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			definition, _ := kinds.Lookup(nodes.AgentNodeType, workflow.V(1))
 			input := agentModelInput(model.URL)
 			input["main"] = items
@@ -218,7 +218,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 				Parameters: map[string]any{"prompt": "hi"}, Definition: definition}, input, engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
 		}},
-		"Basic LLM Chain": {4.5, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
+		"Basic LLM Chain": {1.4, []float64{1.4}, "image/jpeg", func(ctx context.Context, items []workflow.Item, store engine.BinaryStore) error {
 			definition, _ := kinds.Lookup(nodes.ChainNodeType, workflow.V(1))
 			_, err := nodes.NewChainExecutor(localPolicy(), 0).Execute(ctx, workflow.IRNode{ID: "chain", Name: "Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
 				Parameters: map[string]any{"promptType": "define", "text": "hi"}, Definition: definition}, chainModelInput(model.URL, items...), engine.Request{Credentials: bearerResolver(), Binaries: store})
@@ -259,7 +259,7 @@ func TestStepsAskForTheFilesTheySend(t *testing.T) {
 			return err
 		}},
 		"Transcribe audio":  {1, []float64{1}, "audio/mpeg", openAIApp(t, model.URL, map[string]any{"resource": "audio", "operation": "transcribe"})},
-		"Analyze a picture": {4.5, []float64{1.4}, "image/png", openAIApp(t, model.URL, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"})},
+		"Analyze a picture": {1.4, []float64{1.4}, "image/png", openAIApp(t, model.URL, map[string]any{"resource": "image", "operation": "analyze", "text": "what is it"})},
 	} {
 		t.Run(name, func(t *testing.T) {
 			size := float64(size)
@@ -488,11 +488,11 @@ func TestAModelStepAsksForThePicturesThatItSends(t *testing.T) {
 				Parameters: test.parameters, Definition: definition}, chainModelInput(server.URL, item), engine.Request{Credentials: bearerResolver(), Binaries: store})
 			return err
 		}
-		if err := run(int64(test.times*4.5*size) + 2<<20); err != nil {
+		if err := run(int64(test.times*1.4*size) + 2<<20); err != nil {
 			t.Errorf("%s: %v", test.name, err)
 		}
 		if test.times > 0 {
-			if err := run(int64(test.times*4.5*size) - 1); !runmemory.Refused(err) {
+			if err := run(int64(test.times*1.4*size) - 1); !runmemory.Refused(err) {
 				t.Errorf("%s: %v, want a refusal with less", test.name, err)
 			}
 		}

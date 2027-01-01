@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -133,6 +134,7 @@ func (host *Host) Invoke(ctx context.Context, inv Invocation) (runcode.Outcome, 
 	run := newRunState(inv)
 	binding := &binding{host: host, caps: inv.Caps, limits: limits, inv: inv, run: run}
 
+	defer run.clear()
 	outcome, err := host.runner.Sandbox(ctx, inv.Module, runcode.Call{
 		Stdin: inv.Stdin,
 		Limits: runcode.Limits{
@@ -216,11 +218,23 @@ func paramsOf(function sdk.Function) []api.ValueType {
 	return params
 }
 
+// slot is what the guest may read next: bytes, or a stored file, which is read into
+// the guest's memory from where it is.
+type slot struct {
+	io.ReaderAt
+	size int64
+	file io.Closer
+}
+
+func bytesSlot(contents []byte) slot {
+	return slot{ReaderAt: bytes.NewReader(contents), size: int64(len(contents))}
+}
+
 // runState is everything one run owns.
 type runState struct {
 	mu sync.Mutex
 	// slots are the two result slots, cleared before every capability call.
-	slots [2][]byte
+	slots [2]slot
 	// writes are the payloads this run stored, in order.
 	writes []workflow.BinaryRef
 	// readable is the set of payload ids the run may read: the input items'
@@ -252,22 +266,29 @@ func newRunState(inv Invocation) *runState {
 func (state *runState) clear() {
 	state.mu.Lock()
 	defer state.mu.Unlock()
-	state.slots[0], state.slots[1] = nil, nil
+	state.fill(slot{}, slot{})
 }
 
 // setSlots fills both slots.
-func (state *runState) setSlots(result, body []byte) {
+func (state *runState) setSlots(result []byte, body slot) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
-	state.slots[0], state.slots[1] = result, body
+	state.fill(bytesSlot(result), body)
+}
+
+func (state *runState) fill(result, body slot) {
+	if last := state.slots[1].file; last != nil {
+		_ = last.Close()
+	}
+	state.slots = [2]slot{result, body}
 }
 
 // slot reads one slot for result_len and result_read.
-func (state *runState) slot(index int32) ([]byte, bool) {
+func (state *runState) slot(index int32) (slot, bool) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	if index < 0 || int(index) >= len(state.slots) {
-		return nil, false
+		return slot{}, false
 	}
 	return state.slots[index], true
 }
@@ -363,22 +384,17 @@ func readGuest(module api.Module, pointer, length, limit uint32) ([]byte, int32)
 	return append([]byte(nil), contents...), 0
 }
 
-// writeGuest copies bytes into the guest's linear memory.
-func writeGuest(module api.Module, pointer uint32, contents []byte) int32 {
-	if len(contents) == 0 {
-		return 0
-	}
+// guestBuffer is so much of the guest's linear memory, to write a result into.
+func guestBuffer(module api.Module, pointer, length uint32) ([]byte, int32) {
 	memory := module.Memory()
 	if memory == nil {
-		return sdk.ErrInvalid
+		return nil, sdk.ErrInvalid
 	}
-	if uint64(pointer)+uint64(len(contents)) > uint64(memory.Size()) {
-		return sdk.ErrInvalid
+	buffer, inside := memory.Read(pointer, length)
+	if !inside {
+		return nil, sdk.ErrInvalid
 	}
-	if !memory.Write(pointer, contents) {
-		return sdk.ErrInvalid
-	}
-	return 0
+	return buffer, 0
 }
 
 // readGuestText copies a string argument out of the guest.
@@ -393,7 +409,7 @@ func readGuestText(module api.Module, pointer, length, limit uint32) (string, in
 // succeed fills the slots and answers with the length of the metadata, which is
 // what a successful capability call returns.
 func (b *binding) succeed(result, body []byte) int32 {
-	b.run.setSlots(result, body)
+	b.run.setSlots(result, bytesSlot(body))
 	return int32(len(result))
 }
 
@@ -404,7 +420,7 @@ func (b *binding) fail(code int32, message string) int32 {
 	if err != nil {
 		encoded = nil
 	}
-	b.run.setSlots(encoded, nil)
+	b.run.setSlots(encoded, slot{})
 	return code
 }
 
@@ -436,7 +452,7 @@ func (b *binding) resultLen(ctx context.Context, module api.Module, stack []uint
 	if !ok {
 		return b.fail(sdk.ErrInvalid, "there is no such result slot")
 	}
-	return int32(len(contents))
+	return int32(contents.size)
 }
 
 // resultRead is the host side of sdk's result_read: copy bytes out of a slot
@@ -454,15 +470,19 @@ func (b *binding) resultRead(ctx context.Context, module api.Module, stack []uin
 		return b.fail(sdk.ErrInvalid, "there is no such result slot")
 	}
 	offset, capacity := api.DecodeI32(stack[1]), api.DecodeU32(stack[3])
-	if offset < 0 || int64(offset) > int64(len(contents)) {
+	if offset < 0 || int64(offset) > contents.size {
 		return b.fail(sdk.ErrInvalid, "the offset is outside the result slot")
 	}
-	remaining := contents[offset:]
-	if uint32(len(remaining)) < capacity {
-		capacity = uint32(len(remaining))
+	capacity = uint32(min(int64(capacity), contents.size-int64(offset)))
+	if capacity == 0 {
+		return 0
 	}
-	if code := writeGuest(module, api.DecodeU32(stack[2]), remaining[:capacity]); code != 0 {
+	destination, code := guestBuffer(module, api.DecodeU32(stack[2]), capacity)
+	if code != 0 {
 		return b.fail(code, "the destination is outside the module's memory")
+	}
+	if read, _ := contents.ReadAt(destination, int64(offset)); read < len(destination) {
+		return b.fail(sdk.ErrFailed, "the payload could not be read")
 	}
 	return int32(capacity)
 }
