@@ -41,7 +41,7 @@ func credentialTypes(t *testing.T) []n8n.CredentialType {
 // imported to it.
 func TestTheCredentialsOfAnN8NExportArrive(t *testing.T) {
 	t.Parallel()
-	export, err := os.ReadFile("testdata/n8n_credentials_export.json")
+	export, err := os.ReadFile("testdata/credentials/export.json")
 	if err != nil {
 		t.Fatal(err)
 	}
