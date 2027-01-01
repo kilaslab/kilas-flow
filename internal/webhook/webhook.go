@@ -804,8 +804,12 @@ func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.R
 func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
 	var resume resumeFunc
 	if runner := handler.claimedRunner(files); runner != nil {
-		resume = func(ctx context.Context, executionID string, claim repository.QueuedClaim) (execution.Record, error) {
-			return runner.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
+		resume = func(ctx context.Context, executionID string, claim repository.QueuedClaim) (record execution.Record, err error) {
+			err = handler.queuePublished(ctx, binding, func(binding repository.WebhookBinding) error {
+				record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
+				return err
+			})
+			return record, err
 		}
 	}
 	return handler.acceptRun(w, r, binding, acceptance{resume: resume, start: func(ctx context.Context) (execution.Record, error) {
@@ -1141,9 +1145,13 @@ func (handler *Handler) claimedRunner(files []chatfiles.File) claimedRunner {
 }
 
 // queueRun queues a delivery's run, with the files a chat message brought.
-func (handler *Handler) queueRun(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, error) {
+func (handler *Handler) queueRun(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (record execution.Record, err error) {
 	if len(files) == 0 {
-		return handler.runner.QueueWebhook(ctx, binding, payload)
+		err = handler.queuePublished(ctx, binding, func(binding repository.WebhookBinding) error {
+			record, err = handler.runner.QueueWebhook(ctx, binding, payload)
+			return err
+		})
+		return record, err
 	}
 	runner, ok := handler.runner.(ChatFileRunner)
 	if !ok {
