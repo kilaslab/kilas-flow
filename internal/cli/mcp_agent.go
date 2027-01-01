@@ -358,7 +358,7 @@ func mcpWorkflowDocumentSchema() map[string]any {
 					},
 					"parameters":  object,
 					"credentials": map[string]any{"type": "object", "description": "credential type to credential id"},
-					"settings":    map[string]any{"type": "object", "description": `for example {"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000}`},
+					"settings":    map[string]any{"type": "object", "description": `for example {"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000}. Also timeoutSeconds, alwaysOutputData, and onError: stopWorkflow, continueRegularOutput, or continueErrorOutput, which adds an output named error`},
 				},
 			}},
 			"connections": map[string]any{"type": "array", "items": map[string]any{

@@ -2633,6 +2633,9 @@
               "null"
             ]
           },
+          "portsFromParameters": {
+            "type": "boolean"
+          },
           "sharedSettings": {
             "items": {
               "$ref": "#/components/schemas/PropertyDefinition"
@@ -7961,7 +7964,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
+            "description": "What may still fail, or not do what was meant: a credential that is gone or not connected, an expression stored as plain text, a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },

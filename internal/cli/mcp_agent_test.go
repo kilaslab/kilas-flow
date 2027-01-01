@@ -571,3 +571,70 @@ type roundTripper func(*http.Request) (*http.Response, error)
 func (call roundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
 	return call(request)
 }
+
+// What the editor works out for a person, the description tells an agent: which
+// ports are not fixed, which operations belong to which resource, the ways a
+// resource is named, and the credential types beyond the listed ones.
+func TestTheNodeDescriptionSaysWhatTheEditorWorksOut(t *testing.T) {
+	described := func(t *testing.T, nodeType string) (map[string]any, map[string]map[string]any) {
+		t.Helper()
+		srv := bootCatalogueServer(t)
+		code, _, stdout, stderr := runCLI(t, Env{Args: []string{"node", "describe", nodeType, "--json", "--url", srv.URL}, Getenv: homeEnv(t.TempDir(), nil)})
+		if code != ExitOK {
+			t.Fatalf("describe %s: exit %d (%s)", nodeType, code, stderr)
+		}
+		var answer struct {
+			Data map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(agentAnswer("node describe", stdout)), &answer); err != nil {
+			t.Fatal(err)
+		}
+		parameters := map[string]map[string]any{}
+		list, _ := answer.Data["parameters"].([]any)
+		for _, entry := range list {
+			parameter, _ := entry.(map[string]any)
+			parameters[text(parameter["key"])] = parameter
+		}
+
+		return answer.Data, parameters
+	}
+
+	table, parameters := described(t, "kilasflow.datastore")
+	if !strings.Contains(text(table["ports"]), "workflow_validate") {
+		t.Errorf("a Data table's ports depend on its operation, and its description says %q", table["ports"])
+	}
+	options, _ := parameters["operation"]["options"].([]any)
+	if len(options) != 2 {
+		t.Fatalf("the operations = %v, want those of a row and those of a table", options)
+	}
+	for index, want := range []struct{ resource, operation string }{{"row", "upsert"}, {"table", "rename"}} {
+		group, _ := options[index].(map[string]any)
+		rule, _ := encodeAnswer(group["visibleWhen"])
+		values, _ := group["values"].([]any)
+		if !strings.Contains(rule, `"`+want.resource+`"`) || !slices.Contains(values, any(want.operation)) {
+			t.Errorf("group %d = %v, want %s under resource %s", index, group, want.operation, want.resource)
+		}
+	}
+	if modes, _ := parameters["dataTableId"]["modes"].([]any); !slices.Contains(modes, any("name")) {
+		t.Errorf("the modes of a table = %v, want them named", modes)
+	}
+
+	request, _ := described(t, "kilasflow.httpRequest")
+	if other, _ := request["otherCredentials"].(map[string]any); other["parameter"] != "nodeCredentialType" {
+		t.Errorf("otherCredentials = %v, want the parameter that names any type", request["otherCredentials"])
+	}
+	if _, computed := request["ports"]; computed {
+		t.Error("an HTTP Request's ports are fixed, and its description says they are not")
+	}
+
+	query, parameters := described(t, "kilasflow.mysql")
+	if operations, _ := parameters["where"]["operations"].([]any); !slices.Contains(operations, any("like")) || slices.Contains(operations, any("startsWith")) {
+		t.Errorf("the comparisons of a WHERE = %v, want its own", operations)
+	}
+	if _, all := query["conditionOperations"]; all {
+		t.Error("a SQL node lists comparisons it refuses")
+	}
+	if filter, _ := described(t, "kilasflow.filter"); filter["conditionOperations"] == nil {
+		t.Error("a Filter does not list its comparisons")
+	}
+}

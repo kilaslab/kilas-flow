@@ -171,7 +171,7 @@ the first 20 problems the server listed, each with its place:
 
 ```text
 kilasflow: workflow validation failed; fix what the message names and run it again; …
-  connection c1 (body/connections/0): connection must reference declared source and target ports
+  connection c1 (body/connections/0): connection must reference declared source and target ports; node "Call API" has no input "nope", only "main"
   node call (body/nodes/1/parameters/url): node "call": url is required
 ```
 
