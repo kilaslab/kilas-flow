@@ -63,6 +63,12 @@ type ExpressionTarget struct {
 	Run *int
 	// Item picks one item of that run's input, `$itemIndex`. Nil is the first.
 	Item *int
+	// Output moves the evaluation behind the node, to a step connected to this
+	// output of it, counted from zero: `$json` is an item the run put out there
+	// rather than one it received. That step needs no run of its own, nor to be
+	// in the revision that ran, so an expression can be tried while it is being
+	// built. Nil evaluates at the node itself.
+	Output *int
 	// Done is called once the evaluation has let go of the record, which can be
 	// after the caller got its answer. Nil is nothing to call.
 	Done func()
@@ -80,7 +86,8 @@ type ExpressionTarget struct {
 // see" is the question a debugger is asked. Every root answers from the one
 // run and item picked — `$input`, `$runIndex`, `$itemIndex`, and each earlier
 // node as it stood when that run started, paired with that item for
-// `$('X').item`. A named node must have a trace row — a name nothing ran under
+// `$('X').item`. With an output picked the same holds for a step behind the
+// node, which reads the node itself as one of the earlier ones. A named node must have a trace row — a name nothing ran under
 // is refused rather than answered with an empty item, which would look exactly
 // like a node that received nothing.
 func (service *Service) EvaluateExpression(ctx context.Context, record execution.Record, document workflow.Document, template string, target ExpressionTarget) (ExpressionEvaluation, error) {
@@ -94,8 +101,8 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 	if template == "" {
 		return ExpressionEvaluation{}, errors.New("expression is required")
 	}
-	if target.NodeID == "" && (target.Run != nil || target.Item != nil) {
-		return ExpressionEvaluation{}, errors.New("a run and an item are picked within a node: name a node as well")
+	if target.NodeID == "" && (target.Run != nil || target.Item != nil || target.Output != nil) {
+		return ExpressionEvaluation{}, errors.New("a run, an item and an output are picked within a node: name a node as well")
 	}
 	if !strings.Contains(template, "{{") {
 		// The grammar is the document grammar. A caller who typed the
@@ -229,10 +236,13 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	var revision revisionGraph
 	if target.NodeID != "" {
 		var err error
-		if picked, err = pickRun(record.NodeRuns, target.NodeID, target.Run); err != nil {
+		if picked, err = pickRun(record.NodeRuns, target); err != nil {
 			return expression.Context{}, err
 		}
 		trace = record.NodeRuns[:picked.position]
+		if target.Output != nil {
+			trace = record.NodeRuns[:picked.position+1]
+		}
 		revision = service.revisionGraph(record, document)
 	}
 
@@ -274,8 +284,16 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 		return roots, nil
 	}
 
-	input := expressionInput(record.NodeRuns[picked.position].Input)
-	current, itemIndex, err := pickItem(input, key(target.NodeID), picked.run, target.Item)
+	input, did := evaluationInput(record.NodeRuns[picked.position], target.Output), "received"
+	if target.Output != nil {
+		did = "put out"
+		if len(input["main"]) == 0 {
+			// A step behind an output nothing left by would not have run: there
+			// is no item to be the empty one a node without input is read with.
+			return expression.Context{}, fmt.Errorf("run %d of node %q put out no items on output %d", picked.run, key(target.NodeID), *target.Output)
+		}
+	}
+	current, itemIndex, err := pickItem(input, key(target.NodeID), picked.run, did, target.Item)
 	if err != nil {
 		return expression.Context{}, err
 	}
@@ -286,7 +304,24 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	// the origin the item carries; the stored input carries the same one.
 	roots.NodeItems = PairNodeItems(items, current, itemIndex)
 	roots.NodeBranches = revision.branches(target.NodeID)
+	if target.Output != nil && roots.NodeBranches != nil {
+		roots.NodeBranches[key(target.NodeID)] = *target.Output
+	}
 	return roots, nil
+}
+
+// evaluationInput is what the parameters evaluated at a run received: the
+// run's own input, or, behind one of its outputs, the items it put out there,
+// which is what the runner would deliver to a step connected to it.
+func evaluationInput(run execution.NodeRun, output *int) workflow.NodeInput {
+	if output == nil {
+		return expressionInput(run.Input)
+	}
+	streams, ok := expressionOutput(run.Output)
+	if !ok || *output < 0 || *output >= len(streams) {
+		return nil
+	}
+	return workflow.NodeInput{"main": streams[*output]}
 }
 
 // tracedRun is one run of a node in a stored trace: the row that decided it,
@@ -305,11 +340,12 @@ type tracedRun struct {
 // own runIndex is not the number, because it counts those pruned deliveries
 // too.
 //
-// With no run asked for, the last run that received items is picked, so a
-// pruned row after a loop's iterations decides nothing; a node that never
-// received an item is read at its last run, or its last row, as the empty
-// item its parameters saw.
-func pickRun(trace []execution.NodeRun, nodeID string, asked *int) (tracedRun, error) {
+// With no run asked for, the last run that received items is picked, or, behind
+// an output, the last that put items out there, so a pruned row after a loop's
+// iterations decides nothing; a node that never received an item is read at its
+// last run, or its last row, as the empty item its parameters saw.
+func pickRun(trace []execution.NodeRun, target ExpressionTarget) (tracedRun, error) {
+	nodeID, asked := target.NodeID, target.Run
 	var rows, runs []int
 	for position, row := range trace {
 		if row.NodeID != nodeID {
@@ -335,7 +371,7 @@ func pickRun(trace []execution.NodeRun, nodeID string, asked *int) (tracedRun, e
 		return tracedRun{position: runs[*asked], run: *asked}, nil
 	}
 	for run := len(runs) - 1; run >= 0; run-- {
-		if len(inputItems(expressionInput(trace[runs[run]].Input))) > 0 {
+		if len(inputItems(evaluationInput(trace[runs[run]], target.Output))) > 0 {
 			return tracedRun{position: runs[run], run: run}, nil
 		}
 	}
@@ -345,10 +381,11 @@ func pickRun(trace []execution.NodeRun, nodeID string, asked *int) (tracedRun, e
 	return tracedRun{position: rows[len(rows)-1]}, nil
 }
 
-// pickItem finds the input item an evaluation stands in. A run that received
+// pickItem finds the input item an evaluation stands in; did is what the run
+// did with them, for the refusal. A run that received
 // nothing is read as the empty item an executor resolves its parameters with
 // then, at index 0.
-func pickItem(input workflow.NodeInput, name string, run int, asked *int) (workflow.Item, int, error) {
+func pickItem(input workflow.NodeInput, name string, run int, did string, asked *int) (workflow.Item, int, error) {
 	received := inputItems(input)
 	index := 0
 	if asked != nil {
@@ -358,7 +395,7 @@ func pickItem(input workflow.NodeInput, name string, run int, asked *int) (workf
 		return workflow.Item{JSON: map[string]any{}}, 0, nil
 	}
 	if index < 0 || index >= len(received) {
-		return workflow.Item{}, 0, fmt.Errorf("run %d of node %q received %s, so there is no item %d", run, name, counted(len(received), "item"), index)
+		return workflow.Item{}, 0, fmt.Errorf("run %d of node %q %s %s, so there is no item %d", run, name, did, counted(len(received), "item"), index)
 	}
 	item := received[index]
 	if item.JSON == nil {

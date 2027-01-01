@@ -101,6 +101,28 @@ func TestDebugEvalWithoutANodeSendsOnlyTheExpression(t *testing.T) {
 	}
 }
 
+// TestDebugEvalSendsTheOutput pins that --output reaches the body, 0 included.
+func TestDebugEvalSendsTheOutput(t *testing.T) {
+	api := newRecordingAPI(map[string]http.HandlerFunc{
+		apiPrefix + "/executions/exec_1/eval": jsonBody(http.StatusOK, evalAnswer),
+	})
+	srv := stubAPI(t, api.routesFor(t))
+	code, _, stdout, stderr := runCLI(t, Env{
+		Args:   []string{"debug", "eval", "$json.n", "--execution", "exec_1", "--node", "tag", "--output", "0", "--url", srv.URL, "--json"},
+		Getenv: homeEnv(t.TempDir(), nil),
+	})
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want %d (stdout=%q stderr=%q)", code, ExitOK, stdout, stderr)
+	}
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(api.last(t).Body), &sent); err != nil {
+		t.Fatalf("the body is not the eval request: %v", err)
+	}
+	if sent["nodeId"] != "tag" || sent["output"] != float64(0) {
+		t.Fatalf("body = %v, want nodeId tag and output 0", sent)
+	}
+}
+
 // TestDebugEvalSendsTheRunAndTheItem pins the picking half: --run and --item
 // reach the body as numbers, an explicit 0 included, because 0 is a run and an
 // item of its own rather than "not given", and leaving either out leaves the
@@ -158,6 +180,7 @@ func TestDebugEvalPicksARunOrItemOnlyWithinANode(t *testing.T) {
 	}{
 		{"a run without a node", []string{"--run", "1"}, "--node"},
 		{"an item without a node", []string{"--item", "1"}, "--node"},
+		{"an output without a node", []string{"--output", "0"}, "--node"},
 		{"a negative run", []string{"--node", "tag", "--run", "-1"}, "--run"},
 		{"an item that is not a number", []string{"--node", "tag", "--item", "first"}, "--item"},
 	} {

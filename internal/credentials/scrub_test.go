@@ -1,6 +1,7 @@
 package credentials_test
 
 import (
+	"encoding/base64"
 	"slices"
 	"strings"
 	"testing"
@@ -57,5 +58,50 @@ func TestScrubTextReplacesEachKnownValue(t *testing.T) {
 	got := credentials.ScrubText(`Get "https://api.test/x?key=tok-live-123": refused`, []string{"", "tok-live-123"})
 	if strings.Contains(got, "tok-live-123") || !strings.Contains(got, "[redacted]") || !strings.Contains(got, "refused") {
 		t.Errorf("ScrubText() = %q, want the value replaced and the rest kept", got)
+	}
+}
+
+// What a service repeats in an error is the request it got, and there a password
+// is not always written as the credential has it.
+func TestSecretValuesCoverTheFormASecretWasSentIn(t *testing.T) {
+	for name, sent := range map[string]struct {
+		typeID string
+		fields map[string]string
+		shown  []string
+	}{
+		"basic authentication": {"httpBasicAuth", map[string]string{"user": "alya", "password": "open-sesame"}, []string{
+			"Authorization: Basic YWx5YTpvcGVuLXNlc2FtZQ==",
+		}},
+		"a user name that is built": {"zendeskApi", map[string]string{"email": "a@b.co", "apiToken": "open-sesame"}, []string{
+			"Basic " + base64.StdEncoding.EncodeToString([]byte("a@b.co/token:open-sesame")),
+		}},
+		"a secret address": {"discordWebhookApi", map[string]string{"webhookUri": "https://discord.com/api/webhooks/123/s3cr3tS3cr3tS3cr3tS3cr3t"}, []string{
+			"POST /api/webhooks/123/s3cr3tS3cr3tS3cr3tS3cr3t?wait=true failed",
+			`Unknown webhook "s3cr3tS3cr3tS3cr3tS3cr3t"`,
+		}},
+	} {
+		secrets := credentials.SecretValues(sent.typeID, sent.fields)
+		for _, text := range sent.shown {
+			if scrubbed := credentials.ScrubText(text, secrets); scrubbed == text || strings.Contains(scrubbed, "s3cr3t") || strings.Contains(scrubbed, "YWx5YTpv") {
+				t.Errorf("%s: %q became %q, want the secret withheld", name, text, scrubbed)
+			}
+		}
+	}
+}
+
+// A long answer is cut before its error is scrubbed, so the cut can fall inside
+// the secret it repeats, and all but the last characters would be shown.
+func TestScrubTextWithholdsASecretThatWasCut(t *testing.T) {
+	const secret = "sk-live-0123456789abcdef"
+	for text, want := range map[string]string{
+		"sent Bearer sk-live-0123456789abc…":             "sent Bearer [redacted]…",
+		`{"detail":"Bearer sk-live-0123…"} and the rest`: `{"detail":"Bearer [redacted]…"} and the rest`,
+		"sent Bearer sk-live-01234":                      "sent Bearer [redacted]",
+		"sk-live-0123456789abcdef and sk-live-0123…":     "[redacted] and [redacted]…",
+		"a key starts with sk-live, or sk-live-0 here":   "a key starts with sk-live, or sk-live-0 here",
+	} {
+		if got := credentials.ScrubText(text, []string{secret}); got != want {
+			t.Errorf("ScrubText(%q) = %q, want %q", text, got, want)
+		}
 	}
 }

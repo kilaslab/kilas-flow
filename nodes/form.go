@@ -238,6 +238,7 @@ func formNode() node.Definition {
 					{Key: "formDescription", Label: "Form description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, Description: "Shown under the title on a page."},
 					{Key: "buttonLabel", Label: "Button label", Kind: node.PropertyString, Default: "Submit"},
 					{Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true},
+					typedAnswersProperty(nil),
 				},
 			},
 		},
@@ -375,6 +376,7 @@ func formPageFromParameters(parameters map[string]any) (webhook.FormPage, error)
 		Description: textParameter(options, "formDescription"),
 		ButtonLabel: textParameter(options, "buttonLabel"),
 		Attribution: attribution,
+		Typed:       options["typedAnswers"] == true,
 	}
 	if form.Title == "" {
 		form.Title = "Form"
@@ -392,4 +394,15 @@ func formPageFromParameters(parameters map[string]any) (webhook.FormPage, error)
 		return webhook.FormPage{}, fmt.Errorf("the form page has no fields to show")
 	}
 	return webhook.FormPage{Form: form}, nil
+}
+
+// typedAnswersProperty is the switch of the three nodes that take answers from
+// a page. Off is how they have always given them; an import turns it on.
+func typedAnswersProperty(visible []node.VisibilityCondition) node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: "typedAnswers", Label: "Read answers by field type", Kind: node.PropertyBoolean, Default: false,
+		Description: "A number field gives a number, and checkboxes or a multiple-choice dropdown give a list even with one choice. " +
+			"Off, a number is text and one choice is text.",
+		VisibleWhen: visible,
+	}
 }

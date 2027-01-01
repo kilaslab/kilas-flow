@@ -489,6 +489,28 @@ func (store *GORMWorkflowStore) WebhookRoutes(ctx context.Context, tenant Tenant
 	return bindings, nil
 }
 
+// WebhookRoutesOfType lists the active bindings of one trigger type, of every
+// tenant. It is for the server's own start: a trigger that works from within
+// the process has to be started again, and there is no tenant to ask as. Each
+// binding carries the tenant that everything after is scoped by.
+func (store *GORMWorkflowStore) WebhookRoutesOfType(ctx context.Context, nodeType string) ([]WebhookBinding, error) {
+	var models []webhookBindingModel
+	if err := store.db.WithContext(ctx).
+		Where("node_type = ?", nodeType).
+		Order("tenant_id ASC, workflow_id ASC, node_id ASC").Find(&models).Error; err != nil {
+		return nil, fmt.Errorf("list webhook routes of %s: %w", nodeType, err)
+	}
+	bindings := make([]WebhookBinding, 0, len(models))
+	for _, model := range models {
+		binding, err := bindingFromModel(model)
+		if err != nil {
+			return nil, err
+		}
+		bindings = append(bindings, binding)
+	}
+	return bindings, nil
+}
+
 // DefaultDeliveryWindow is how long a delivery identifier is remembered.
 //
 // It has to outlast the sender's whole retry sequence or the last retry misses

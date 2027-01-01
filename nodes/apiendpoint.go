@@ -237,6 +237,9 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 	if _, err := APIEndpointPattern(n.Parameters); err != nil {
 		return err
 	}
+	if err := validateAccessSettings(n.Parameters); err != nil {
+		return err
+	}
 	switch authentication := textParameter(n.Parameters, "authentication"); authentication {
 	case "", WebhookAuthNone, EndpointAuthAPIKey:
 	case WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT, WebhookAuthHMAC:
