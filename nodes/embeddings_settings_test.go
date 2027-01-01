@@ -66,6 +66,39 @@ func TestEmbeddingsGoToTheAddressOfTheirCredential(t *testing.T) {
 	}
 }
 
+// An expression in an embeddings node is read, not sent as it is stored.
+func TestEmbeddingsReadTheirExpressions(t *testing.T) {
+	t.Parallel()
+	path, body := "", map[string]any{}
+	address, policy := embeddingsRecorder(t, &path, &body)
+	executor := nodes.NewEmbeddingsExecutor(policy, availableVectorStub{})
+	said := func(text string) map[string]any { return map[string]any{"mode": "expression", "value": text} }
+	run := func(nodeMode string, model any) error {
+		output, err := executor.Execute(t.Context(), vectorRequest(nodes.EmbeddingsNodeType,
+			map[string]any{"mode": nodeMode, "model": model, "baseUrl": address + "/v1", "dimensions": said("{{ 128 * 2 }}")}, nil),
+			workflow.NodeInput{"main": {{JSON: map[string]any{"text": "a", "model": "from-item"}}}}, vectorTenantRequest(nil))
+		if err == nil && nodeMode != "" {
+			_, err = executor.EmbedFromDescriptor(t.Context(), "Store", output[0][0].JSON["$ai"].(map[string]any), vectorTenantRequest(nil), []string{"a"})
+		}
+		return err
+	}
+	for nodeMode, model := range map[string]string{"": "{{ $json.model }}", nodes.EmbeddingsModeCluster: "{{ 'from-' + 'item' }}"} {
+		body = nil
+		if err := run(nodeMode, said(model)); err != nil || body["model"] != "from-item" || body["dimensions"] != float64(256) {
+			t.Errorf("mode %q: asked for %v with %v dimensions, %v", nodeMode, body["model"], body["dimensions"], err)
+		}
+		if err := run(nodeMode, said("{{ $json.missing }}")); err == nil || !strings.Contains(err.Error(), "the expression in model gave nothing") {
+			t.Errorf("mode %q: an empty model: %v", nodeMode, err)
+		}
+	}
+	descriptor := providerDescriptor(t, nodes.MistralCloudEmbeddingsNodeType, map[string]any{
+		"model": said("{{ 'mistral-' + 'embed' }}"), "options": map[string]any{"batchSize": said("{{ 7 }}")},
+	}, map[string]string{nodes.MistralCloudCredentialType: "c"})
+	if descriptor["model"] != "mistral-embed" || descriptor["batchSize"] != float64(7) {
+		t.Errorf("descriptor = %v", descriptor)
+	}
+}
+
 func TestEmbeddingsAskForTheSizeTheNodeNames(t *testing.T) {
 	t.Parallel()
 	path, body := "", map[string]any{}

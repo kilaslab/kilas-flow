@@ -939,6 +939,10 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	ir, err := resolvedEmbeddings(ir, input, request)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := embeddingsDescriptorItem(ir)
 	if strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["mode"], "")), EmbeddingsModeCluster) {
 		return workflow.NodeOutput{[]workflow.Item{descriptor}}, nil
