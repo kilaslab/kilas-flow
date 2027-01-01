@@ -111,7 +111,7 @@
 				</span>
 			</header>
 
-			<div class="grid min-h-0 flex-1 {trigger ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,min(26rem,42%))_minmax(0,1fr)]'}">
+			<div class="grid min-h-0 flex-1 {trigger ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,26rem)_minmax(0,1fr)]'}">
 				{#if !trigger}
 					<section aria-label={m.executions_input()} class="flex min-h-0 flex-col bg-muted/40 p-3" data-node-view-column="in">
 						{#if run}
