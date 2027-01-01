@@ -72,6 +72,28 @@ func TestSendEmailImportsItsV1AndV2Spellings(t *testing.T) {
 	}
 }
 
+// What a node sends when it does not say depends on the version it was made at.
+func TestSendEmailImportsTheFormatOfItsVersion(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		version    float64
+		parameters string
+		want       any
+	}{
+		{1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi"}`, "text"},
+		{1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi","html":"<b>hi</b>"}`, "both"},
+		{1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","html":"<b>hi</b>"}`, nil},
+		{2, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi","html":"old"}`, "text"},
+		{2.1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"old","html":"<b>hi</b>"}`, nil},
+	} {
+		result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", test.version, test.parameters))
+		if got := nodeByName(result.Document, "Legacy").Parameters["emailFormat"]; got != test.want {
+			t.Errorf("version %v %s: emailFormat = %#v, want %#v", test.version, test.parameters, got, test.want)
+		}
+	}
+}
+
 // n8n's send and wait imports as this node's own, ready but for its credential,
 // and goes back out as it came. Imported as a plain send, which it once was, it
 // failed for want of a body, or mailed the one left over in the node.
@@ -338,5 +360,19 @@ func TestTheImapTriggerRoundTripsItsKeys(t *testing.T) {
 		if node.Parameters["mailbox"] != "Support" || node.Parameters["format"] != "raw" {
 			t.Fatalf("parameters = %#v, want them carried back", node.Parameters)
 		}
+	}
+}
+
+// The node always waits for the message a webhook posted, so an import that asks
+// for it is no placeholder.
+func TestADiscordWebhookThatWaitsImports(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.discord", 2,
+		`{"authentication":"webhook","content":"hi","options":{"wait":true,"username":"Bot"}}`))
+	node := nodeByName(result.Document, "Legacy")
+	options, _ := node.Parameters["options"].(map[string]any)
+	if node.Type != "kilasflow.discord" || options["username"] != "Bot" || options["wait"] != nil {
+		t.Errorf("imported as %s with %#v", node.Type, node.Parameters)
 	}
 }

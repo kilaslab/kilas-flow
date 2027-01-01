@@ -99,9 +99,14 @@ KilasFlow does not register them. The credential holds that token and the App Se
 
 ### Gmail Trigger
 
-Not in the report: with **Simplify** off, the item is Gmail's own message, with its
-`payload`. n8n gives a parsed mail there, with fields such as `from.value` and
-`textAsHtml`.
+Not in the report, and the same in the Gmail node:
+
+- With **Simplify** on, `labelIds` holds the IDs of the labels. n8n gives `labels`, with
+  their names.
+- With **Simplify** off, the item is Gmail's own message. The parsed parts are beside
+  it, such as `from.value` and `textAsHtml`. n8n's `headers` are not.
+- n8n's names, such as `From` and `from.value`, come with **Message fields** on **With
+  details**. An import is set to it. A node from before keeps what it gave.
 
 ### Email Trigger (IMAP)
 
@@ -149,13 +154,22 @@ trigger.
 
 ### Merge
 
-- The SQL Query mode, and version 1's Pass-through and Wait modes, are `blocking`.
+- The SQL Query mode is `blocking`.
+- Where two inputs have a field of the same name, the last input's value stays, as n8n does it
+  by default. Another choice is `lossy`.
 - A join on two fields with different names uses the first name for both inputs. Rename
   one of the fields before the Merge.
 
 ### Switch
 
-Expression mode is `blocking`. Rebuild the node with rules.
+Expression mode becomes one rule for each output: output 0 takes the items for which the
+expression gives 0. It is `blocking` when the number of outputs is an expression too.
+
+### Wait
+
+A Wait for a webhook call goes on with a POST only. n8n's default is a GET, such as a link in
+an email, and the report says so. For a person's answer, use a form or [a message that waits
+for a response](/guides/ask-a-person/). Its authentication and its response are `lossy`.
 
 ### Loop Over Items
 
@@ -170,6 +184,7 @@ passed on the last one only, so check the nodes after it.
 - What the item says of a file is `fileName`, `mimeType`, `fileSize` and `binaryKey`,
   where n8n has `filename`, `mimetype` and `size`. The binary fields have n8n's names.
 - An ending that returns a file is `blocking`. Show a completion screen.
+- The time limit of a Form page is `lossy`. Use a Wait with a form and a limit.
 
 Not in the report:
 
@@ -480,6 +495,8 @@ Not in the report:
 
 - Query Replacement becomes **Query parameters**, split at every comma as n8n does it. A
   value with a comma in it was two values in n8n too. Write the values as a JSON array.
+- A query with `{{ }}` in it is `blocking`, and so is one with several statements. Put the
+  values in **Query parameters**, and give each statement a step of its own.
 - A write that maps its columns automatically is `blocking` when the file doesn't list
   them. Attach the credential, open **Columns** and load them.
 
@@ -570,12 +587,27 @@ Not in the report:
   Telegram can't read as Markdown goes out as plain text. If Telegram's answer gets
   lost, a retry asks the question twice.
 
+### Telegram
+
+- A message without **Parse Mode** is sent as Markdown, as in n8n. If Telegram can't
+  read the text that way (a single `_` or `*`), the step fails: choose another mode.
+- The line that n8n adds to messages is not sent.
+
 ### Google Sheets
 
 - Versions 1 and 2 are rewritten for the row operations. Compare the first result with
   n8n's, because empty cells and rows can come out differently.
+- Not in the report: items that name different documents or sheets each go to their own. n8n sends
+  all of them to the first item's.
+- Not in the report: several items that delete rows with `{{ $json.row_number }}` delete the rows they
+  were read from. In n8n each deletion moves the rows below it.
 - Not in the report: deleting a spreadsheet needs the `drive.file` permission. Connect
   an older credential again. Only the file's owner can delete it.
+
+### Google Drive
+
+Not in the report: a workflow imported with an older version lists files where n8n uploads one or
+makes a folder. Import it again, or set **Operation** by hand.
 
 ### Google Docs
 
@@ -589,8 +621,8 @@ Not in the report: **After task** on an update moves the task. In n8n it has no 
 ### YouTube
 
 - An update of a video needs its category. Without one the node is `blocking`.
-- Not in the report: an update sends only what you set, and the other settings of the
-  video stay. n8n's update can reset them.
+- Not in the report: an update of a video or a playlist changes only what you set. n8n's
+  update can clear the description and the tags and reset other settings.
 - Not in the report: an HTTP Request that reads captions or comments with this credential
   needs `youtube.force-ssl` added to the scope.
 
@@ -622,6 +654,9 @@ workflow, so rebuild that node at version 2.
 - **Download** gives a link that works for a few minutes, as in n8n. **Download media**
   gives the file itself.
 - Not in the report: an upload is at most 25 MiB.
+- Someone with a WhatsApp username may write without a phone number. Then
+  `messages[0].from` and `contacts[0].wa_id` are missing, in n8n too. Answer with
+  `{{ $json.messages[0].from ?? $json.messages[0].from_user_id }}`.
 
 ### WAHA and GOWA
 
@@ -796,6 +831,9 @@ the n8n credential is not used.
   Agent. Their answers can read differently.
 - The SQL, ReAct, and Plan and Execute agents become placeholders.
 - Items run one after another, without n8n's batches.
+- In an HTTP Request or Workflow tool, `{{ $json… }}` is the item the agent answers, as in
+  n8n. The setting **$json in this tool is** says so. In a tool you add here, it is what
+  the model filled in.
 
 ### Human review
 
@@ -834,6 +872,7 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 - **Ollama** needs no credential. The node points at `http://localhost:11434/v1`. Change
   it to your Ollama, and have the operator [allow the
   address](#servers-on-a-private-network).
+- **OpenAI**'s own tools, such as web search, are dropped. Give the agent a tool for it.
 - **Azure OpenAI** signs in with an API key only. Microsoft Entra ID is `blocking`.
 - **Hugging Face** needs a chat model, an instruct one. n8n's default,
   `mistralai/Mistral-Nemo-Base-2407`, is not. For an endpoint of your own, add its host
@@ -895,6 +934,12 @@ Not in the report:
   them.
 
 [Vector search](/guides/vector-search/) shows what a search gives.
+
+### Default Data Loader
+
+It reads the files that items carry, or their text. A file is stored as one text, which
+the splitter cuts. n8n starts a new document at each page of a PDF, each row of a CSV and
+each value of a JSON file. Word and EPUB files can't be read.
 
 ### Question and Answer Chain
 

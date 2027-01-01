@@ -13,6 +13,12 @@ In the dashboard, open **Data tables**, press **New data table**, then **Add col
 for each column. **Add row** and a click on a cell edit the rows. **Import** and
 **Export** take and give CSV.
 
+![The Data tables page: 1, Data tables in the menu. 2, New data table](../../../assets/guides/data-tables-light.webp)
+
+![An orders table with three rows: 1, Add column. 2, Add row. 3, Create REST API](../../../assets/guides/data-table-light.webp)
+
+![The Add column dialog, with the list of column types open](../../../assets/guides/data-column-light.webp)
+
 A column's name starts with a letter and holds letters, digits and underscores, at most
 63. KilasFlow fills in `id`, `createdAt` and `updatedAt` itself.
 
@@ -68,6 +74,8 @@ may do, and the model fills in the rest.
 
 ### Which field fills which column
 
+![The settings of a Data table node: 1, Operation. 2, the table. 3, a value for each column](../../../assets/guides/node-data-table-light.webp)
+
 **Columns** fills the row for Insert, Update and Upsert. Set to manual, you give each
 column a value or an expression: type `{{` in a column, or use its **Fixed/Expression**
 switch. A column you never fill in is not written, and neither is one you clear, except
@@ -90,7 +98,7 @@ table will refuse:
 
 - a value that doesn't fit the column, such as `tomorrow` in a `dateOnly` column
 - a column or a table that is no longer there, or a required column that gets no value
-- a condition that doesn't fit the column's type
+- a condition that doesn't fit the column's type, such as `many` for a number (`10` as text is read as the number)
 - an expression saved as plain text
 
 The workflow is active all the same, so you can correct the step or the table. A value from

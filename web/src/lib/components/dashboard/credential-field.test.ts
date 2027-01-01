@@ -111,6 +111,15 @@ describe('a credential field renders the control its kind names (FEAT-wcr6en)', 
 		expect(markup).toMatch(/<textarea[^>]*id="credential-field-publicKey"/);
 	});
 
+	it('draws a secret multi-line field as dots, in a box that keeps its line breaks', () => {
+		const key: Field = { key: 'privateKey', label: 'Private key', kind: 'multiline', required: true, secret: true, masked: true };
+		const box = (markup: string) => /<textarea[^>]*>/.exec(markup)?.[0] ?? '';
+		expect(box(html(key, 'a\nb'))).toContain('-webkit-text-security:disc');
+		expect(box(html(key, '', { stored: true }))).toContain('Stored — type to replace');
+		// What is no secret stays readable: a certificate is checked by eye.
+		expect(box(html({ ...base, key: 'ca', label: 'CA', kind: 'multiline' }, 'a\nb'))).not.toContain('text-security');
+	});
+
 	it('keeps a secret single-line field masked, with the stored placeholder', () => {
 		const markup = html({ key: 'password', label: 'Password', kind: 'string', required: true, secret: true, masked: true }, '', {
 			stored: true

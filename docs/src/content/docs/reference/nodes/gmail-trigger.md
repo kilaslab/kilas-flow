@@ -15,6 +15,8 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 | Credential | [Gmail OAuth2](/reference/credential-types/#gmail-oauth2) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.gmailTrigger` |
 
+![The settings of the Gmail Trigger node in the editor](../../../../assets/guides/node-gmail-trigger-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
@@ -22,6 +24,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Field | What it takes |
 | --- | --- |
 | Simplify<br />`simple` | boolean, default `true`<br />On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
+| Message fields<br />`messageFields` | options, default `plain`<br />With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc and Subject. Simplify off: from, to, cc, date, subject, text and html, read out of the message. One of `plain` or `detailed`. |
 | Search<br />`q` | string<br />Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too. |
 | Filters<br />`filters` | collection |
 | Search<br />`filters.q` | string<br />More search terms, as in Gmail's own search box. |

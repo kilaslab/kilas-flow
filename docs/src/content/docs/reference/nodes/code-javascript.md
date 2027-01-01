@@ -14,6 +14,8 @@ Guide: [JavaScript code](/guides/code-javascript/).
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.code` |
 
+![The settings of the Code (JavaScript) node in the editor](../../../../assets/guides/node-code-javascript-light.webp)
+
 ## Parameters
 
 | Field | What it takes |

@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +19,9 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -222,6 +226,34 @@ func TestGoogleCalendarCreatesAnAllDayRepeatingEvent(t *testing.T) {
 	}
 }
 
+// An end date is the last day that a repeating event is on: its rule ends on a
+// day when the event has days, and at the end of that day when it has times.
+func TestGoogleCalendarRepeatsUntilTheEndOfADay(t *testing.T) {
+	for name, test := range map[string]struct {
+		fields map[string]any
+		want   string
+	}{
+		"all day":        {map[string]any{"allday": "yes", "repeatUntil": "2027-01-26"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126"},
+		"all day, time":  {map[string]any{"allday": "yes", "repeatUntil": "2027-01-26T00:00:00"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126"},
+		"a day":          {map[string]any{"repeatUntil": "2027-01-26"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126T165959Z"},
+		"a day and time": {map[string]any{"repeatUntil": "2027-01-26T12:00:00"}, "RRULE:FREQ=WEEKLY;UNTIL=20270126T050000Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeCalendar(t)
+			fake.on("POST /calendar/v3/calendars/primary/events", echoEvent("evt"))
+			test.fields["repeatFrecuency"] = "weekly"
+			if _, err := runCalendar(t, fake, "Asia/Jakarta", map[string]any{
+				"operation": "create", "calendar": "primary", "start": "2027-01-05T10:00:00", "end": "2027-01-05T11:00:00", "additionalFields": test.fields,
+			}); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if got := fake.recorded()[0].Body["recurrence"].([]any)[0]; got != test.want {
+				t.Errorf("recurrence = %v, want %s", got, test.want)
+			}
+		})
+	}
+}
+
 func TestGoogleCalendarRefusesAnUnreadableTimeAndAnUnknownZone(t *testing.T) {
 	fake := newFakeCalendar(t)
 	_, err := runCalendar(t, fake, "", map[string]any{"operation": "create", "calendar": "primary", "start": "next tuesday", "end": "2026-12-24"})
@@ -299,6 +331,65 @@ func TestGoogleCalendarGetManyStopsAtTheLimit(t *testing.T) {
 	}
 }
 
+// Next occurrence lists each series once. A series that repeats daily filled the
+// whole limit with itself, and every other event was missing.
+func TestGoogleCalendarNextOccurrenceKeepsEveryEventBesideADailySeries(t *testing.T) {
+	first := time.Date(2027, 1, 5, 2, 0, 0, 0, time.UTC)
+	all := make([]any, 0, 1000)
+	for day := range 1000 {
+		at := first.AddDate(0, 0, day)
+		add := func(id, series string) {
+			event := map[string]any{"id": id, "start": map[string]any{"dateTime": at.Format(time.RFC3339)}}
+			if series != "" {
+				event["recurringEventId"] = series
+			}
+			all = append(all, event)
+		}
+		add(fmt.Sprintf("daily_%d", day), "daily")
+		if day == 200 {
+			add("single", "")
+		}
+		if day%365 == 300 {
+			add(fmt.Sprintf("yearly_%d", day), "yearly")
+		}
+	}
+	list := func(limit float64) ([]string, []fakeGoogleCall) {
+		fake := newFakeCalendar(t)
+		fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
+			from, _ := strconv.Atoi(call.Query.Get("pageToken"))
+			size, _ := strconv.Atoi(call.Query.Get("maxResults"))
+			end := min(from+size, len(all))
+			answer := map[string]any{"items": all[from:end]}
+			if end < len(all) {
+				answer["nextPageToken"] = strconv.Itoa(end)
+			}
+			return http.StatusOK, answer
+		})
+		items, err := runCalendar(t, fake, "", map[string]any{
+			"operation": "getAll", "calendar": "primary", "limit": limit, "options": map[string]any{"recurringEventHandling": "next"},
+		})
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		return idsOf(items), fake.recorded()
+	}
+	got, calls := list(50)
+	if want := []string{"daily_0", "single", "yearly_300"}; !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+	// A year and a day of nothing new ends the search, short of the last page.
+	if len(calls) != 3 {
+		t.Errorf("%d pages were read, want 3", len(calls))
+	}
+	query := calls[0].Query
+	if from, err := time.Parse(time.RFC3339, query.Get("timeMin")); err != nil || time.Since(from) > time.Minute || query.Get("orderBy") != "startTime" {
+		t.Errorf("query = %v, want the events from now on in their order", query)
+	}
+	if got, calls := list(1); !slices.Equal(got, []string{"daily_0"}) || len(calls) != 1 {
+		t.Errorf("limit 1 gave %v in %d pages", got, len(calls))
+	}
+}
+
 func TestGoogleCalendarUpdatesTheWholeSeriesAndAddsAttendees(t *testing.T) {
 	fake := newFakeCalendar(t)
 	fake.on("GET /calendar/v3/calendars/primary/events/occ_1", func(fakeGoogleCall) (int, any) {
@@ -342,6 +433,35 @@ func TestGoogleCalendarUpdatesTheWholeSeriesAndAddsAttendees(t *testing.T) {
 	}
 	if _, sent := patch.Body["reminders"]; sent {
 		t.Errorf("body = %#v, want reminders left alone when the node does not set them", patch.Body)
+	}
+}
+
+// Google keeps the parts of start and end that a patch does not name, and refuses
+// one that holds a day and a time: the part that no longer applies goes out as null.
+func TestGoogleCalendarUpdateTurnsATimedEventIntoAnAllDayOneAndBack(t *testing.T) {
+	for name, test := range map[string]struct {
+		fields      map[string]any
+		start       map[string]any
+		wantEndDate any
+	}{
+		"to all day": {map[string]any{"allday": "yes", "start": "2027-01-08", "end": "2027-01-10"},
+			map[string]any{"date": "2027-01-08", "dateTime": nil, "timeZone": nil}, "2027-01-10"},
+		"to a time": {map[string]any{"start": "2027-01-08T10:00:00", "end": "2027-01-08T11:00:00"},
+			map[string]any{"date": nil, "dateTime": "2027-01-08T10:00:00+07:00", "timeZone": "Asia/Jakarta"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeCalendar(t)
+			fake.on("PATCH /calendar/v3/calendars/primary/events/evt", echoEvent("evt"))
+			if _, err := runCalendar(t, fake, "Asia/Jakarta", map[string]any{
+				"operation": "update", "calendar": "primary", "eventId": "evt", "updateFields": test.fields,
+			}); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			body := fake.recorded()[0].Body
+			if !reflect.DeepEqual(body["start"], test.start) || body["end"].(map[string]any)["date"] != test.wantEndDate {
+				t.Errorf("start, end = %v, %v; want %v to %v", body["start"], body["end"], test.start, test.wantEndDate)
+			}
+		})
 	}
 }
 
@@ -499,8 +619,8 @@ func TestGoogleCalendarTriggerReportsEachCreatedEventOnce(t *testing.T) {
 	}
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	items, cursor := pollCalendar(t, fake, parameters, "", start)
-	if len(items) != 0 || len(fake.recorded()) != 0 {
-		t.Fatalf("the first tick emitted %v and called %d times, want a baseline only", idsOf(items), len(fake.recorded()))
+	if len(items) != 0 {
+		t.Fatalf("the first tick emitted %v, want a baseline only", idsOf(items))
 	}
 	items, cursor = pollCalendar(t, fake, parameters, cursor, start.Add(time.Minute))
 	if got := idsOf(items); len(got) != 1 || got[0] != "new" {
@@ -516,6 +636,54 @@ func TestGoogleCalendarTriggerReportsEachCreatedEventOnce(t *testing.T) {
 	parameters["triggerOn"] = "eventUpdated"
 	if items, _ := pollCalendar(t, fake, parameters, cursor, start.Add(2*time.Minute)); len(items) != 0 {
 		t.Fatalf("a changed trigger emitted %v, want a new baseline", idsOf(items))
+	}
+}
+
+// Each tick reads a minute again, for a change that Google stamps a moment late.
+// At the first tick that minute lies before the trigger was switched on.
+func TestGoogleCalendarTriggerLeavesOutWhatHappenedBeforeItWasOn(t *testing.T) {
+	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	for triggerOn, query := range map[string]string{"eventCreated": "updatedMin", "eventCancelled": "updatedMin", "eventStarted": "timeMin"} {
+		t.Run(triggerOn, func(t *testing.T) {
+			fake := newFakeCalendar(t)
+			broken := false
+			fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
+				if broken {
+					return http.StatusServiceUnavailable, nil
+				}
+				events := []any{}
+				from, err := time.Parse(time.RFC3339, call.Query.Get(query))
+				if err != nil {
+					t.Errorf("query = %v", call.Query)
+				}
+				for id, at := range map[string]time.Time{"before": start.Add(-20 * time.Second), "after": start.Add(20 * time.Second)} {
+					stamp := at.Format(time.RFC3339)
+					event := map[string]any{"id": id, "created": stamp, "updated": stamp, "start": map[string]any{"dateTime": stamp}, "end": map[string]any{"dateTime": stamp}}
+					if triggerOn == "eventCancelled" {
+						event["status"] = "cancelled"
+					}
+					if at.After(from) {
+						events = append(events, event)
+					}
+				}
+				return http.StatusOK, map[string]any{"items": events}
+			})
+			parameters := map[string]any{"calendarId": "primary", "triggerOn": triggerOn}
+			items, cursor := pollCalendar(t, fake, parameters, "", start)
+			if len(items) != 0 {
+				t.Fatalf("the first tick emitted %v, want a baseline only", idsOf(items))
+			}
+			if items, _ = pollCalendar(t, fake, parameters, cursor, start.Add(30*time.Second)); !slices.Equal(idsOf(items), []string{"after"}) {
+				t.Errorf("the second tick emitted %v, want what happened since", idsOf(items))
+			}
+			// Google being down for the first tick does not lose what follows.
+			broken = true
+			_, cursor = pollCalendar(t, fake, parameters, "", start)
+			broken = false
+			if items, _ = pollCalendar(t, fake, parameters, cursor, start.Add(30*time.Second)); !slices.Contains(idsOf(items), "after") {
+				t.Errorf("after a first tick that failed the second emitted %v, want what happened since", idsOf(items))
+			}
+		})
 	}
 }
 
@@ -755,6 +923,27 @@ func TestGoogleCalendarTriggerReportsEventsThatStartedOrEndedInTheWindow(t *test
 		items, _ := pollCalendar(t, fake, map[string]any{"calendarId": "primary", "triggerOn": event}, string(baseline), start.Add(time.Minute))
 		if got := idsOf(items); len(got) != 1 || got[0] != want {
 			t.Errorf("%s = %v, want %s", event, got, want)
+		}
+	}
+}
+
+// A shared calendar's ID is long and hidden in Google's settings, and a workflow
+// from n8n names its calendar in the list's mode.
+func TestACalendarIsChosenFromAList(t *testing.T) {
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	for nodeType, key := range map[string]string{
+		nodes.GoogleCalendarNodeType: "calendar", nodes.GoogleCalendarTriggerNodeType: "calendarId", nodes.GoogleCalendarToolNodeType: "calendar",
+	} {
+		definition, found := registry.Get(nodeType, workflow.V(1))
+		if !found {
+			t.Fatalf("%s is not registered", nodeType)
+		}
+		calendar := property.Find(definition.Parameters, key)
+		if calendar == nil || len(calendar.Modes) != 2 || calendar.Modes[0].Name != "list" || calendar.Modes[0].LoadOptions == nil || calendar.Modes[1].Name != "id" {
+			t.Errorf("%s: %s = %+v, want a list and an ID", nodeType, key, calendar)
 		}
 	}
 }

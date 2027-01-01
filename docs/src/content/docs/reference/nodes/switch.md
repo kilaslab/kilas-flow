@@ -10,10 +10,13 @@ description: "Routes each item to the first rule it matches, or to a fallback."
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.switch` |
 
+![The settings of the Switch node in the editor](../../../../assets/guides/node-switch-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
 | --- | --- |
 | Routing rules<br />`rules` | fixedCollection, required<br />Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to all matching outputs on. |
-| Fallback output<br />`fallbackOutput` | options, default `none`<br />Where an item that matched no rule goes. Without one it is dropped. One of `none` or `extra`. |
+| Fallback output<br />`fallbackOutput` | options, default `none`<br />Where an item that matched no rule goes. Without one it is dropped. One of `none`, `extra` or `rule`. |
+| Rule number<br />`fallbackRule` | number, default `1`<br />Unmatched items leave by the output of this rule, counted from 1. |
 | Send to all matching outputs<br />`allMatchingOutputs` | boolean, default `false`<br />Send an item to every rule it matches rather than only the first. |

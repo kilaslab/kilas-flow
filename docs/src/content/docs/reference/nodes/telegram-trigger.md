@@ -17,6 +17,8 @@ Guide: [Triggers a service calls](/concepts/webhooks/#triggers-a-service-calls).
 
 **Attachments arrive separately.** Every uploaded attachment triggers its own update, even when several were sent together. Group them by `media_group_id`.
 
+![The settings of the Telegram Trigger node in the editor](../../../../assets/guides/node-telegram-trigger-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

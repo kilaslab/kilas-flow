@@ -545,3 +545,45 @@ func TestIFEvaluatesSeveralConditionsWithACombinator(t *testing.T) {
 		t.Fatalf("or = %#v, want both items on the true branch", either)
 	}
 }
+
+// The fallback can be the output of one of the rules, which then takes the items
+// that matched none as well, in the order they came.
+func TestSwitchSendsUnmatchedItemsToTheOutputOfARule(t *testing.T) {
+	t.Parallel()
+
+	parameters := map[string]any{
+		"fallbackOutput": "rule", "fallbackRule": 2.0,
+		"rules": []any{stringRule("tier", "equals", "gold", ""), stringRule("tier", "equals", "silver", "")},
+	}
+	run := func() (workflow.NodeOutput, error) {
+		return flowExecutor(t, nodes.SwitchExecutorID).Execute(context.Background(),
+			flowNode(t, nodes.SwitchNodeType, parameters),
+			workflow.NodeInput{"main": {
+				{JSON: map[string]any{"tier": "bronze"}}, {JSON: map[string]any{"tier": "gold"}}, {JSON: map[string]any{"tier": "silver"}},
+			}}, engine.Request{})
+	}
+	output, err := run()
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if len(output) != 2 || len(output[0]) != 1 || len(output[1]) != 2 || output[1][0].JSON["tier"] != "bronze" {
+		t.Fatalf("output = %#v, want gold alone, and bronze before silver", output)
+	}
+
+	// The node's own check refuses a rule that is not there.
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	definition, _ := registry.Get(nodes.SwitchNodeType, workflow.V(1))
+	for _, number := range []any{0.0, 3.0, 1.5, "two"} {
+		parameters["fallbackRule"] = number
+		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
+			t.Errorf("rule %v was not refused", number)
+		}
+	}
+	delete(parameters, "fallbackRule")
+	if err := definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
+		t.Errorf("without a number: %v, want the first rule", err)
+	}
+}

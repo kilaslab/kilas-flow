@@ -423,6 +423,11 @@ func notionToKilas(node Node) (map[string]any, []Unsupported) {
 	if !expression {
 		parameters["operation"] = operation
 	}
+	// n8n simplifies dates and people its own way, which the expressions after
+	// the node read.
+	if pages := resource == nodes.NotionResourcePage || resource == nodes.NotionResourceDatabasePage; (pages || expression) && parameters["simple"] != false {
+		parameters["propertyValues"] = "detailed"
+	}
 	// Simplify Output came with version 2.1, on by default, and version 2
 	// lists blocks as Notion answers them whatever the parameter says. The
 	// native node's default is off, so the setting is written down either way.
@@ -480,6 +485,7 @@ func notionToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	case parameters["simplifyOutput"] == nil:
 		parameters["simplifyOutput"] = false
 	}
+	delete(parameters, "propertyValues")
 	var lossy []Lossy
 	if options, _ := parameters["options"].(map[string]any); options["archive"] != nil {
 		// Moving a page to the trash on update is this node's own option;

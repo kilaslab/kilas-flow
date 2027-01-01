@@ -459,6 +459,7 @@ func formTrigger() node.Definition {
 				Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true,
 				Description: "Add a line naming KilasFlow under the form.",
 			},
+			typedAnswersProperty(nil),
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				// The thank-you text is there to be filled in from the start.
@@ -531,6 +532,7 @@ func FormTriggerKind() webhook.TriggerKind {
 				if missing := webhook.MissingRequiredFields(form, fields); len(missing) > 0 {
 					return nil, fmt.Errorf("these fields are required: %s", strings.Join(missing, ", "))
 				}
+				webhook.TypedAnswers(form, fields)
 				return fields, nil
 			},
 			Message: func(delivery webhook.Delivery) (string, string) {
@@ -602,6 +604,9 @@ func scheduleTrigger() node.Definition {
 			{
 				Key: "rule", Label: "Trigger rules", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add interval"},
+				// A schedule without a rule can't be switched on, so a new one has the
+				// most common, every day, to change.
+				Initial: map[string]any{"interval": []any{map[string]any{"field": scheduler.FieldDays}}},
 				Description: "When this workflow runs. Several intervals may be added: \"every weekday at 09:00\" " +
 					"and \"the 1st of the month at 06:00\" are two rules on one trigger, not two triggers. " +
 					"Times are read in the workflow's timezone, or the server's default when it has none.",

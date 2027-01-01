@@ -73,6 +73,10 @@ After the question, the item is the answer. Read the order from the trigger, as
 Send an order of 1800. The manager gets a mail with a **Respond** button. Without a
 mailbox at hand, open the run and press **Review**: it is the same page.
 
+![The settings of the Send Email node: 1, Operation. 2, Response type](../../../assets/guides/ask-settings-light.webp)
+
+![The page the manager sees: the question, Approve and Reject, and a field for the reason](../../../assets/guides/ask-page-light.webp)
+
 ### One press instead of a form
 
 *Response type* **Approval** puts an Approve button in the message and gives
@@ -123,8 +127,8 @@ Switching the workflow off does not end a wait.
 ## See what is waiting
 
 Under **Executions**, set the status filter to **Waiting**. Open a run to read the
-question. Answer it with **Review** (**Open approval page** for a Wait node with no
-fields), or end it with **Stop waiting run**.
+question. Answer it with **Review**. For a Wait node that is **Open form**, or **Open approval
+page** when its form has no fields. End the run with **Stop waiting run**.
 
 Over the API, `GET /api/v1/executions?status=waiting` lists the runs.
 `GET /api/v1/executions/{id}` gives `waitingQuestion`, `resumeAt` when the wait has a

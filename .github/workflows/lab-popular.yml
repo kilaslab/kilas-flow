@@ -5,10 +5,34 @@ on:
 permissions:
   contents: read
 jobs:
-  profile:
+  prepare:
+    name: Generated files, lint, web tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: cd web && pnpm install --frozen-lockfile && cd ../sdk && pnpm install --frozen-lockfile
+      - if: always()
+        run: make generate-api generate-types; git status --short; echo DIFF-BEGIN; git diff -- web/src sdk/src | gzip -9 | base64 -w 160; echo DIFF-END
+      - if: always()
+        run: make generate-node-catalogue-check generate-api-reference-check generate-docs-facts-check generate-embed-permits-check generate-skills-index-check generate-sdk-reference-check
+      - if: always()
+        run: make lint
+      - if: always()
+        run: scripts/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 && make lint-go
+  coverage:
+    name: Template coverage
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: scripts/template-corpus-sync.sh --update --top 500
-      - run: python3 -I lab/profile.py internal/interop/n8n/templates/fixtures
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/template-corpus-sync.sh --lenient
+      - run: make templates-baseline || true
+      - run: git diff --stat; echo DIFF-BEGIN; git diff -- internal/interop/n8n/templates/COVERAGE.md internal/interop/n8n/templates/coverage.json | gzip -9 | base64 -w 160; echo DIFF-END

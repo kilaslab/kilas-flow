@@ -84,7 +84,8 @@ Leave `outbound.allow_private_networks` off. To reach one internal service, name
 | Request time | 30 s | `outbound.timeout` |
 
 `0` means the default, not unlimited. A larger response fails the node with an error that
-names the limit.
+names the limit. AI models may take longer than `outbound.timeout`: a model step waits for
+at least 60 seconds, or for the **Timeout** it sets.
 
 `HTTP_PROXY` and `HTTPS_PROXY` are ignored for what workflows send. If traffic has to leave
 through a proxy, redirect it outside KilasFlow and give that proxy its own rules.
@@ -166,6 +167,7 @@ Scripts run in **workers**, processes of their own, and never in the server:
 
 - A worker serves one tenant. There are at most `code.javascript_max_concurrent`: by default one for
   each CPU, and no more than one per 64 MiB of the container's memory.
+  One more may run for a tenant that would wait for the scripts of others.
 - It has none of the server's settings or secrets in its environment.
 - It ends after five idle minutes or a thousand runs.
 - A worker that runs over twice its time limit plus five seconds is killed.

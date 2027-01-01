@@ -13,6 +13,8 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 | Credential | [Google Drive OAuth2](/reference/credential-types/#google-drive-oauth2) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleDriveTrigger` |
 
+![The settings of the Google Drive Trigger node in the editor](../../../../assets/guides/node-google-drive-trigger-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.

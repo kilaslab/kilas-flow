@@ -11,6 +11,8 @@ description: "Reads, appends, updates, deletes and clears rows of a Google Sheet
 | Credentials | [Google Sheets OAuth2](/reference/credential-types/#google-sheets-oauth2) (required), [Google Service Account](/reference/credential-types/#google-service-account) (required) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.googleSheets` |
 
+![The settings of the Google Sheets node in the editor](../../../../assets/guides/node-google-sheets-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
@@ -30,7 +32,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Delete<br />`toDelete` | options, default `rows`<br />One of `rows` or `columns`. |
 | Clear<br />`clear` | options, default `wholeSheet`<br />One of `wholeSheet`, `specificRows`, `specificColumns` or `specificRange`. |
 | Keep first row<br />`keepFirstRow` | boolean, default `false`<br />Leave the header row in place when clearing the whole sheet. |
-| Start<br />`startIndex` | string<br />For rows, the 1-based row number to start from (2 for Delete, 1 for Clear when empty). For columns, the column letter (A when empty). Several items delete one after another and the rest moves up, so send the last row first. |
+| Start<br />`startIndex` | string<br />For rows, the 1-based row number to start from (2 for Delete, 1 for Clear when empty). For columns, the column letter (A when empty). With `{{ $json.row_number }}` each item deletes the row it was read from. Any other numbers delete one after another and the rest moves up, so send the last row first. |
 | Number to delete<br />`numberToDelete` | number, default `1` |
 | Number of rows to clear<br />`rowsToDelete` | number, default `1` |
 | Number of columns to clear<br />`columnsToDelete` | number, default `1` |

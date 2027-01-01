@@ -38,10 +38,17 @@ Open **http://localhost:8080** and create the owner account. That also signs you
 Open **http://localhost:8080/app/workflows** and click **New workflow**. Name it
 `Order triage` and click **Create workflow**.
 
+![The Workflows page, with New workflow marked at the top right](../../../assets/guides/new-workflow-light.webp)
+
 ### Receive the order
 
-Click the **+** above **Start with a trigger**, search for **Webhook** and pick it. In
-its settings, set:
+Click the **+** above **Start with a trigger**, search for **Webhook** and pick it.
+
+![An empty canvas, with the plus above Start with a trigger marked](../../../assets/guides/first-trigger-light.webp)
+
+![The list of nodes: 1, the search field with webhook typed in it. 2, the Webhook node in the results](../../../assets/guides/node-search-light.webp)
+
+Its settings open on the right. Set:
 
 | Field | Value |
 | --- | --- |
@@ -49,11 +56,16 @@ its settings, set:
 | HTTP method | `POST` |
 | Respond | Using a Respond to Webhook node |
 
+![The editor with the Webhook node on the canvas and its settings on the right: 1, Path. 2, HTTP method. 3, Respond](../../../assets/guides/webhook-settings-light.webp)
+
 The path is only a label. The real address is random, and you see it in step 4.
 
 ### Work out the price
 
 Hover over the Webhook node, click the **+** beside it, and add a **Set** node.
+
+![The Webhook node on the canvas, with the plus to its right marked](../../../assets/guides/add-step-light.webp)
+
 Right-click it, choose **Rename**, and call it `Price order`. Set **Input fields to
 include** to **No input fields**, so the output holds only what you set. Then click **Add
 field** three times:
@@ -63,6 +75,8 @@ field** three times:
 | `customer` | String | `{{ $json.body.customer }}` |
 | `total` | Number | `{{ $json.body.quantity * $json.body.unitPrice }}` |
 | `status` | String | `{{ $json.body.quantity * $json.body.unitPrice > 100 ? 'review' : 'accepted' }}` |
+
+![The settings of Price order: 1, Input fields to include. 2, the three fields with their types and values](../../../assets/guides/set-fields-light.webp)
 
 `{{` starts an [expression](/concepts/expressions/), which is JavaScript. `$json` is what
 comes into the node, here the request, so `$json.body.customer` is the `customer` in its
@@ -77,12 +91,18 @@ Add a **Respond to Webhook** node after **Price order** and set:
 | Respond with | First incoming item |
 | Status code | point at the field, switch it to **Expression**, then `{{ $json.status === 'review' ? 202 : 200 }}` |
 
-Click **Save**.
+![The settings of Respond to Webhook, with the Expression switch beside Status code marked](../../../assets/guides/expression-switch-light.webp)
+
+Click **Save** at the top.
 
 ## 3. Run it with test data
 
-Click **Execute**. The editor asks you for a request. Replace its sample with this, and
-click **Run with this request**:
+Click **Execute workflow** under the canvas.
+
+![The finished workflow, Webhook to Price order to Respond to Webhook, with Execute workflow marked below it](../../../assets/guides/order-triage-light.webp)
+
+The editor asks you for a request. Replace its sample with this, and click **Run with this
+request**:
 
 ```text
 {
@@ -92,6 +112,8 @@ click **Run with this request**:
 }
 ```
 
+![The sample request: 1, the field for the JSON. 2, Run with this request](../../../assets/guides/sample-request-light.webp)
+
 Each node gets a tick as it finishes. Double-click **Price order** to see what came in
 beside what went out:
 
@@ -99,13 +121,22 @@ beside what went out:
 { "customer": "Ada", "total": 135, "status": "review" }
 ```
 
+![Price order, opened: 1, what came in. 2, its settings. 3, what went out](../../../assets/guides/node-view-light.webp)
+
 The **Executions** tab in the toolbar lists every run. Open one to look inside each step
 again.
 
 ## 4. Switch it on and call it
 
 Save, then turn on the switch marked **Inactive** in the toolbar. It now says **Active**.
-Click the **Webhook** node and copy the address under **Webhook URL** into a variable in
+
+![The right end of the toolbar, with the switch beside Inactive marked](../../../assets/guides/active-switch-light.webp)
+
+Click the **Webhook** node and press **Copy URL** under **Webhook URL**.
+
+![The top of the settings of the Webhook node, with Copy URL beside the address marked](../../../assets/guides/webhook-url-light.webp)
+
+Put the address into a variable in
 a terminal, `WEBHOOK_URL=http://localhost:8080/webhook/…`. Then send two orders:
 
 <!-- snippet: e2e call -->
@@ -130,8 +161,12 @@ You can stop here and [put the editor in an app](/guides/embed-quickstart/).
 
 ## 5. The same workflow over the API
 
-The API takes a key. In the editor, open **Settings**, **API keys**, and create one with
-the label `first workflow`. The key starts with `kfa1_` and is shown only once.
+The API takes a key. Open **Settings** in the menu, press **New API key** and give it the
+label `first workflow`. The key starts with `kfa1_` and is shown only once.
+
+![The Settings page: 1, Settings in the menu. 2, New API key beside API keys](../../../assets/guides/api-keys-light.webp)
+
+![The new key, with its label filled in and Create key marked](../../../assets/guides/api-key-new-light.webp)
 
 <!-- snippet: e2e api-key -->
 ```sh

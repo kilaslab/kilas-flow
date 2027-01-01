@@ -1413,6 +1413,8 @@ export interface Visibility {
   hide?: Condition[] | null;
   /** @nullable */
   show?: Condition[] | null;
+  /** @nullable */
+  showAny?: (Condition[] | null)[] | null;
 }
 
 export interface PropertyGroup {
@@ -1897,6 +1899,11 @@ export interface EvalExpressionInputBody {
   item?: number;
   /** The node whose parameters the expression stands in for: $json is an item the node received, $input its run's input, and every earlier node is read as it stood when that run started. Omit it to read the run through $node alone. */
   nodeId?: string;
+  /**
+     * Evaluate as a step connected to this output of the node, counted from 0, instead of as the node itself: $json is an item that run put out there. The step needs no run of its own and need not be in the workflow yet. Needs nodeId.
+     * @minimum 0
+     */
+  output?: number;
   /**
      * Which run of the node, counted from 0 as $runIndex counts them: a delivery the runner pruned is not a run. Defaults to the last run that received items. Needs nodeId.
      * @minimum 0

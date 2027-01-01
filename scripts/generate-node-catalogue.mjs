@@ -21,6 +21,7 @@
  */
 
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -413,7 +414,14 @@ function renderIndex(byType, names, counts) {
 	return lines.join('\n');
 }
 
-function renderNode(definitions, credentialTypes, mappings) {
+// What the numbers on a node's picture point at.
+const numbersOn = {
+	'api-endpoint': ': 1, copy the address. 2, Method. 3, Path',
+	'data-table': ': 1, Operation. 2, the table. 3, a value for each column',
+	'when-chat-message-received': ': 1, Make chat public. 2, copy the address'
+};
+
+function renderNode(definitions, credentialTypes, mappings, page) {
 	const newest = definitions.at(-1);
 	const isImported = newest.category === 'Imported';
 	const description = oneLine(newest.description) || newest.displayName;
@@ -450,6 +458,11 @@ function renderNode(definitions, credentialTypes, mappings) {
 	const parameters = newest.parameters ?? [];
 	for (const notice of parameters.filter(isText)) {
 		lines.push(`**${markdown(notice.label).replace(/\.$/, '')}.** ${sentence(markdown(notice.description))}`, '');
+	}
+	// e2e/docs-pictures/nodes.spec.ts takes these, for the nodes people use most.
+	const picture = `node-${page}-light.webp`;
+	if (existsSync(new URL(`../docs/src/assets/guides/${picture}`, import.meta.url))) {
+		lines.push(`![The settings of the ${markdown(newest.displayName)} node in the editor${numbersOn[page] ?? ''}](../../../../assets/guides/${picture})`, '');
 	}
 	const fields = parameters.filter((field) => !isText(field));
 	if (fields.length === 0) return lines.join('\n');
@@ -539,7 +552,7 @@ async function main() {
 	outputs.set(cataloguePath, renderIndex(byType, names, counts));
 	outputs.set(credentialTypesPath, renderCredentialTypes(credentialTypes));
 	for (const [type, definitions] of byType) {
-		outputs.set(join(nodesDir, `${names.get(type)}.md`), renderNode(definitions, credentialTypes, mappings));
+		outputs.set(join(nodesDir, `${names.get(type)}.md`), renderNode(definitions, credentialTypes, mappings, names.get(type)));
 	}
 	await mkdir(nodesDir, { recursive: true });
 	const extra = (await readdir(nodesDir)).map((name) => join(nodesDir, name)).filter((path) => !outputs.has(path));

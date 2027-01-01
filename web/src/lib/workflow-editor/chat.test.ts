@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 
-import { CHAT_MESSAGE_EVENT, CHAT_TRIGGER_TYPE, chatHasMemory, chatMessageOfRun, chatReplyFromExecution, chatResponderReplies, chatRespondsWithNodes, chatTriggerIn, liveChatMessage, sentChatMessages, waitingChatQuestion } from './chat';
+import { CHAT_MESSAGE_EVENT, CHAT_TRIGGER_TYPE, chatHasMemory, chatMemoryMinutes, chatMessageOfRun, chatReplyFromExecution, chatResponderReplies, chatRespondsWithNodes, chatTriggerIn, liveChatMessage, sentChatMessages, waitingChatQuestion } from './chat';
 
 function execution(partial: Partial<ExecutionResource>): ExecutionResource {
 	return {
@@ -192,6 +192,23 @@ describe('chatHasMemory', () => {
 			const wired = [{ id: 'c1', kind: 'ai_memory', source: { nodeId: 'mem', port: 'memory' }, target: { nodeId: 'agent', port: 'memory' } }];
 			expect(chatHasMemory(nodes, wired)).toBe(true);
 		}
+	});
+});
+
+describe('chatMemoryMinutes', () => {
+	const wire = (nodeId: string) => ({ kind: 'ai_memory', source: { nodeId } });
+	const simple = (id: string, maxAgeMinutes?: unknown) => ({ id, type: 'kilasflow.memoryBuffer', parameters: { maxAgeMinutes } });
+
+	it('reads the age as the server does: unset, 0 or under a minute is a day', () => {
+		expect(chatMemoryMinutes([simple('a', 30)], [wire('a')])).toBe(30);
+		for (const age of [undefined, 0, 0.5]) expect(chatMemoryMinutes([simple('a', age)], [wire('a')])).toBe(1440);
+		expect(chatMemoryMinutes([simple('a', 30), simple('b', 60)], [wire('a'), wire('b')])).toBe(60);
+	});
+
+	it('is null where the age is not known: no memory, an expression, a memory kept elsewhere', () => {
+		expect(chatMemoryMinutes([simple('a', 30)], [])).toBeNull();
+		expect(chatMemoryMinutes([simple('a', { mode: 'expression', value: '{{ 5 }}' })], [wire('a')])).toBeNull();
+		expect(chatMemoryMinutes([simple('a', 30), { id: 'b', type: 'kilasflow.memoryRedisChat' }], [wire('a'), wire('b')])).toBeNull();
 	});
 });
 

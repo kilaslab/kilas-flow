@@ -14,12 +14,15 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `tool` (`ai_tool`) |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.toolHttpRequest`, `n8n-nodes-base.httpRequestTool` |
 
+![The settings of the HTTP Request Tool node in the editor](../../../../assets/guides/node-http-request-tool-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| $json in this tool is<br />`jsonSource` | options, default `model`<br />What `{{ $json… }}` reads in this tool's fields. A tool imported from n8n reads the agent's item, as it did there. `{{ $fromAI('name', 'what it is') }}` is a value from the model either way. One of `model` or `agentItem`. |
 | Method<br />`method` | options, required, default `GET`<br />One of `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. |
 | URL<br />`url` | string, required<br />Absolute http or https URL. Supports expressions. |
 | Authentication<br />`authentication` | options, default `genericCredentialType`<br />Generic signs with a basic, header, bearer, query, custom or OAuth2 credential. Predefined signs with a credential of any type that can sign a request, such as OpenAI or Google Sheets, held to that credential's allowed hosts. None sends no credential. One of `none`, `genericCredentialType` or `predefinedCredentialType`. |

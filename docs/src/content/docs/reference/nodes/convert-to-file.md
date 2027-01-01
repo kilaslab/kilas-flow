@@ -12,6 +12,8 @@ Guide: [Work with files](/guides/files/).
 | Version | 1 |
 | [n8n nodes](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.convertToFile`, `n8n-nodes-base.spreadsheetFile` |
 
+![The settings of the Convert to File node in the editor](../../../../assets/guides/node-convert-to-file-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
@@ -20,7 +22,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | --- | --- |
 | Operation<br />`operation` | options, required, default `csv`<br />CSV and XLSX write one file with a row per item. JSON writes the items' data. Text file and Base64 write one file per item from one field. One of `csv`, `xlsx`, `toJson`, `toText` or `toBinary`. |
 | Mode<br />`mode` | options, default `once`<br />One of `once` or `each`. |
-| Source property<br />`sourceProperty` | string<br />The field that holds the text, or the base64 string. Dot notation reaches a nested field. |
+| Source property<br />`sourceProperty` | string<br />The field that holds the text, or the base64 string. Dot notation reaches a nested field, and data\[0\].b64_json one in a list. A text file takes a number or an object as its JSON. |
 | Put output file in field<br />`binaryPropertyName` | string, default `data`<br />The binary field the file is written to. |
 | Options<br />`options` | collection |
 | File name<br />`options.fileName` | string<br />The file's name. Empty names it file.csv, file.xlsx, file.json, file.txt or file. |

@@ -19,6 +19,8 @@ curl -X POST "https://flows.example.com/webhook/<route>" \
 # {"message":"Workflow was started"}
 ```
 
+![The top of a Webhook node’s settings, with Copy URL beside the address marked](../../../assets/guides/webhook-url-light.webp)
+
 The next node reads the email as `{{ $json.body.email }}`.
 
 :::caution[The address is public]
@@ -297,6 +299,10 @@ and starts the workflow when somebody submits it. Add a row under *Form fields* 
 each field: text, email, number, date, dropdown, checkboxes, radio buttons, textarea,
 password, file, a hidden field, or Custom HTML, which is shown as text.
 
+![The settings of a Form trigger with three form fields](../../../assets/guides/node-form-light.webp)
+
+![The page that form makes, with a name, an email address and a request](../../../assets/guides/form-page-light.webp)
+
 The item has each value under its field's label:
 
 ```json
@@ -310,9 +316,9 @@ The item has each value under its field's label:
 }
 ```
 
-- **Every value is text**, a number field's too: `{{ Number($json.Age) + 1 }}`.
-- **Several choices** give a list, one choice gives plain text.
-  `{{ [$json.Tags ?? []].flat() }}` is a list either way.
+- **Every value is text**, a number field's too, and one choice of several is text, where
+  two are a list. Turn on **Read answers by field type** to get a number from a number field
+  and always a list from checkboxes and a multiple-choice dropdown. A form from n8n has it on.
 - **A file** is in the item's [binary field](/guides/files/) named by `binaryKey`: the
   label, with `_` for anything but a letter from a to z, a digit or `_`. With **Several
   files** on, the value is always a list, and two or more files are `CV_0`, `CV_1`.
@@ -424,8 +430,9 @@ KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
 **Polling** needs no public address, because the server asks Telegram for updates. Use
-it for testing only: it works in one server process. Activating it removes the bot's
-webhook, and activating a Webhook trigger again puts it back.
+it where one server process runs, as on a laptop: with several, each asks. Every message starts one
+run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
+trigger again puts it back.
 
 ## Triggers that look for something new
 
@@ -464,6 +471,8 @@ A **Schedule** trigger holds one or more rules: every so many seconds, minutes, 
 days, weeks or months, or a cron expression. Cron takes five fields, or six with
 seconds first. Your backend can also schedule a workflow through
 [`/api/v1/schedules`](/reference/api/schedules/).
+
+![The settings of a Schedule trigger](../../../assets/guides/node-schedule-light.webp)
 
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)

@@ -16,6 +16,8 @@ Guide: [AI agents](/guides/ai-agents/).
 
 **Connect this to an AI agent.** A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input.
 
+![The settings of the OpenAI Chat Model node in the editor](../../../../assets/guides/node-openai-chat-model-light.webp)
+
 ## Parameters
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
@@ -31,6 +33,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Max retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed request is sent again. At least 0. |
 | Presence penalty<br />`options.presencePenalty` | number, default `0`<br />Positive values push the model towards topics it has not raised yet. -2 to 2. |
 | Reasoning effort<br />`options.reasoningEffort` | options, default `medium`<br />How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |
+| Response format<br />`options.responseFormat` | options, default `text`<br />JSON makes the model answer with one JSON object. The prompt has to ask for JSON as well, or OpenAI refuses the request. One of `text` or `json_object`. |
 | Sampling temperature<br />`options.temperature` | number, default `0.7`<br />Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. 0 to 2. |
 | Timeout<br />`options.timeout` | number, default `60000`<br />How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
 | Top P<br />`options.topP` | number, default `1`<br />Nucleus sampling. Alter this or the temperature, not both. 0 to 1. |

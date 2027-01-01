@@ -129,7 +129,6 @@ If you have to prove a deletion, handle these yourself:
 | Embed sessions already handed out, valid for 15 minutes by default and 30 at most. They can still write rows. | Repeat the request after that time |
 | A run that a worker is still finishing. It can write rows and files again. | Repeat until the counts are zero |
 | Webhooks at a service that did not answer | Read the log, and remove them at the service |
-| A Telegram trigger that another process is polling for | Restart that process |
 | Conversations in another process, with `ai.memory_store: memory` | Restart that process |
 | Conversations in the customer's own PostgreSQL or Redis | Belongs to the customer |
 | Files on another machine's disk, if `binary.root`, `files.root` or a coding agent's folder is not shared | Delete them on that machine |

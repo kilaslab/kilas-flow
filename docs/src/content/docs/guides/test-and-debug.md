@@ -11,6 +11,8 @@ the first node whose output is not what you meant, and look at its input.
 **Execute** runs the workflow as it is on the canvas, unsaved changes included. It does
 not have to be active.
 
+![The right end of the toolbar: 1, Execute. 2, the Editor and Executions tabs. 3, Workflow settings. 4, History. 5, the switch that activates the workflow](../../../assets/guides/editor-toolbar-light.webp)
+
 | Trigger | What the editor asks for |
 | --- | --- |
 | Webhook | A request as JSON, usually with `headers`, `query` and `body`. Press **Run with this request**. |
@@ -22,6 +24,8 @@ previous nodes**, in the right-click menu, stops just before it. Both start with
 of your last run and use its outputs where nothing changed, so press **Execute** once
 first. **Stop run** ends a run.
 
+![The right-click menu of a node: 1, Pin data. 2, Execute step. 3, Execute previous nodes](../../../assets/guides/node-menu-light.webp)
+
 These are real runs: a node that sends a message sends it. The **Test run** button with
 the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your
 API or an IF node acts on the mark.
@@ -31,15 +35,21 @@ API or an IF node acts on the mark.
 Double-click a node. **Input** is on the left, its parameters in the middle, **Output**
 on the right.
 
+![A node, opened after a run: 1, Schema, Table and JSON for what came in. 2, the same for what went out](../../../assets/guides/node-data-light.webp)
+
 - **Schema** lists the fields, **Table** shows one row per item, **JSON** shows
   everything. Drag a field from Input into a parameter to use its value.
+- A node you just added shows what the nodes before it put out, so you can use those
+  fields without running the workflow again.
 - Hover over a row, and the item it [came from or became](/concepts/items-and-lineage/)
   is marked on the other side.
 - Under a field in **Expression** mode, **Result** shows what the expression gives for
-  an item of the last run.
+  an item of the last run. This too works before the node has run itself.
 - A node that ran more than once, as in a loop, has a selector for each run.
 - With a Chat Trigger or an AI Agent, the **Logs** panel below the canvas shows each
   call to a model or a tool.
+
+![A field in Expression mode: 1, the switch. 2, the result for an item of the last run, with arrows to the other items](../../../assets/guides/expression-result-light.webp)
 
 ### Pin an output
 
@@ -54,6 +64,8 @@ Only manual runs use pinned data. Save to keep the pins. Files cannot be pinned.
 The **Executions** tab beside **Editor** lists this workflow's runs. The **Executions**
 page in the menu lists every workflow's, and filters by status, workflow, start time and
 custom data.
+
+![A failed run in the Executions tab, with the error, the failed node in red and what that node received: 1, the Executions tab. 2, a run in the list. 3, Debug in editor. 4, Retry](../../../assets/guides/executions-tab-light.webp)
 
 To find a run by an order number, add an **Execution Data** node and save a key such as
 `orderId`. Then type `orderId=A-7` in the **Custom data** filter, or `orderId` alone for
@@ -77,8 +89,12 @@ error, the node and the run's id each time a run fails. It does not have to be a
 [Get the results](/guides/get-notified/#an-error-workflow-that-calls-your-backend)
 builds one.
 
+![Workflow settings: 1, Error workflow. 2, Execution timeout](../../../assets/guides/workflow-settings-light.webp)
+
 A node's **Settings** tab lets it [try again or go on after a
 failure](/concepts/execution-model/#failure-retries-and-tolerance).
+
+![The Settings tab of a node, with On error, Retry on fail, Timeout and Always output data](../../../assets/guides/node-settings-light.webp)
 
 ### A trigger that starts nothing
 

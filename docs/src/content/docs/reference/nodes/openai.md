@@ -12,6 +12,8 @@ description: "Calls OpenAI directly: message a model, read or draw an image, tra
 | Inputs | `main`, Tools (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.openAi` |
 
+![The settings of the OpenAI node in the editor](../../../../assets/guides/node-openai-light.webp)
+
 ## Parameters
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
@@ -24,7 +26,9 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Base URL<br />`baseUrl` | string, default `https://api.openai.com/v1`<br />Change this only to reach the provider through a gateway or a proxy. |
 | Messages<br />`messages` | fixedCollection, required<br />The conversation sent to the model, in order. Each row's content supports expressions. |
 | Output content as JSON<br />`jsonOutput` | boolean, default `false`<br />Ask the model for a JSON object. The parsed object is also written to the item's output field. |
+| Also write the answer as<br />`answerAs` | options, default `content`<br />The answer is always in content. Steps made in n8n read it as message.content, or under choices when Simplify Output was off, and with JSON output they read the parsed object there. One of `content`, `message` or `choices`. |
 | Prompt<br />`text` | string, required<br />What to ask about the image, or the picture to draw. Supports expressions. |
+| Image URLs<br />`imageUrls` | string<br />Addresses of pictures that the provider can open by itself, separated by commas. Left empty, the picture is read from the binary field below. Supports expressions. |
 | Input binary field<br />`binaryInput` | string, default `data`<br />The binary field of the incoming item holding the image, or the audio file. |
 | Language<br />`language` | string<br />The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect. |
 | Text input<br />`input` | string, required<br />The text to speak. Supports expressions. |

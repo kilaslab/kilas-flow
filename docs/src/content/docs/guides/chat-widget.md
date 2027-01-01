@@ -25,6 +25,8 @@ Put this in your page, with the [chat's address](#give-the-chat-an-address) as `
 You get a round button in the bottom right corner that opens the chat. On a screen narrower
 than 480 pixels the chat fills it. There is no package to install.
 
+![A shop’s website with the chat open in the bottom right corner](../../../assets/guides/chat-widget-light.webp)
+
 ## Give the chat an address
 
 1. In the Chat Trigger, switch on **Make chat public**.

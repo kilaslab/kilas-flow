@@ -14,6 +14,8 @@ Guide: [Ask a person and wait](/guides/ask-a-person/).
 | Version | 1 |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.wait` |
 
+![The settings of the Wait node in the editor](../../../../assets/guides/node-wait-light.webp)
+
 ## Parameters
 
 | Field | What it takes |
@@ -24,6 +26,7 @@ Guide: [Ask a person and wait](/guides/ask-a-person/).
 | Form fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
 | Button label<br />`buttonLabel` | string, default `Submit` |
 | Append attribution<br />`appendAttribution` | boolean, default `true` |
+| Read answers by field type<br />`typedAnswers` | boolean, default `false`<br />A number field gives a number, and checkboxes or a multiple-choice dropdown give a list even with one choice. Off, a number is text and one choice is text. |
 | Wait amount<br />`amount` | number, default `1` |
 | Wait unit<br />`unit` | options, default `hours`<br />One of `seconds`, `minutes`, `hours` or `days`. |
 | Date and time<br />`dateTime` | string<br />When to resume. A time already past resumes immediately. Supports expressions. |

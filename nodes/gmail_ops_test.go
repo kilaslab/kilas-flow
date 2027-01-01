@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -145,6 +146,39 @@ func TestGmailSendAttachesBinaryPropertiesWithCopies(t *testing.T) {
 	}
 }
 
+// A mail may not hold a line of more than 998 bytes (RFC 5322, 2.1.1): a longer
+// body goes out as base64, and a longer header is folded.
+func TestGmailSendsNoLineThatIsTooLong(t *testing.T) {
+	addresses := make([]string, 60)
+	for index := range addresses {
+		addresses[index] = fmt.Sprintf("person%d.of.the.team@example.com", index)
+	}
+	body := "<p>" + strings.Repeat("Halo dunia ", 300) + "</p>"
+	for _, separator := range []string{",", ", "} {
+		fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"s1"}`})
+		fake.run(t, map[string]any{
+			"operation": "send", "to": strings.Join(addresses, separator), "subject": "Hi", "message": body, "emailType": "html",
+		}, workflow.Item{}, nil)
+		raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+		for line := range strings.SplitSeq(raw, "\r\n") {
+			if len(line) > 998 {
+				t.Errorf("a line has %d bytes: %.80s", len(line), line)
+			}
+		}
+		message, err := mail.ReadMessage(strings.NewReader(raw))
+		if err != nil {
+			t.Fatalf("the mail cannot be read: %v", err)
+		}
+		if list, err := message.Header.AddressList("To"); err != nil || len(list) != len(addresses) || list[59].Address != addresses[59] {
+			t.Errorf("To = %v, %v; want all %d addresses", list, err, len(addresses))
+		}
+		if got, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, message.Body)); err != nil || string(got) != body ||
+			message.Header.Get("Content-Transfer-Encoding") != "base64" {
+			t.Errorf("the body came out as %.60q (%v)", got, err)
+		}
+	}
+}
+
 func TestGmailSendRefusesALineBreakInACopyHeader(t *testing.T) {
 	fake := newFakeGmail(t, map[string]string{})
 	_, err := fake.try(map[string]any{
@@ -153,6 +187,19 @@ func TestGmailSendRefusesALineBreakInACopyHeader(t *testing.T) {
 	}, workflow.Item{JSON: map[string]any{}}, nil)
 	if err == nil || !strings.Contains(err.Error(), "cc") {
 		t.Fatalf("error = %v, want a refusal naming cc", err)
+	}
+}
+
+// An expression or a model may give several addresses as a list.
+func TestGmailSendsToAListOfAddresses(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"s1"}`})
+	fake.run(t, map[string]any{
+		"operation": "send", "to": []any{"ada@example.com", "bob@example.com"}, "subject": "Hi", "message": "x",
+		"options": map[string]any{"ccList": []any{"cleo@example.com"}},
+	}, workflow.Item{}, nil)
+	raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+	if !strings.Contains(raw, "To: ada@example.com, bob@example.com\r\nCc: cleo@example.com\r\n") {
+		t.Errorf("the mail does not go to each address:\n%s", raw)
 	}
 }
 
@@ -230,6 +277,20 @@ func TestGmailReplyAnswersInTheThreadToEveryoneButThisMailbox(t *testing.T) {
 	}
 }
 
+// Somebody who tries a workflow with one mailbox answers mail from themselves.
+func TestGmailRepliesToMailTheMailboxSentItself(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{
+		"GET /users/me/messages/m1": `{"id":"m1","threadId":"t1","payload":{"headers":[
+		  {"name":"From","value":"Me <me@example.com>"},{"name":"To","value":"me@example.com"},{"name":"Subject","value":"Test"}]}}`,
+		"GET /users/me/profile":        `{"emailAddress":"me@example.com"}`,
+		"POST /users/me/messages/send": `{"id":"r1","threadId":"t1"}`,
+	})
+	fake.run(t, map[string]any{"operation": "reply", "messageId": "m1", "message": "Works"}, workflow.Item{}, nil)
+	if raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body); !strings.Contains(raw, "To: \"Me\" <me@example.com>\r\n") {
+		t.Errorf("the reply does not go to the sender:\n%s", raw)
+	}
+}
+
 func TestGmailMessageLabelReadAndDeleteOperations(t *testing.T) {
 	fake := newFakeGmail(t, map[string]string{
 		"POST /users/me/messages/m1/modify": `{"id":"m1","labelIds":["INBOX"]}`,
@@ -243,6 +304,7 @@ func TestGmailMessageLabelReadAndDeleteOperations(t *testing.T) {
 		want      []any
 	}{
 		{"addLabels", []any{"Label_1", "Label_2"}, "addLabelIds", []any{"Label_1", "Label_2"}},
+		{"addLabels", `["Label_1", "Label_2"]`, "addLabelIds", []any{"Label_1", "Label_2"}},
 		{"removeLabels", "Label_3, Label_4", "removeLabelIds", []any{"Label_3", "Label_4"}},
 		{"markAsRead", nil, "removeLabelIds", []any{"UNREAD"}},
 		{"markAsUnread", nil, "addLabelIds", []any{"UNREAD"}},
@@ -265,6 +327,24 @@ func TestGmailMessageLabelReadAndDeleteOperations(t *testing.T) {
 		t.Fatalf("delete = %#v", output[0][0].JSON)
 	}
 	fake.last(t, http.MethodDelete, "/users/me/messages/m1")
+}
+
+// Deleting for good needs a scope that Connect does not ask for.
+func TestGmailSaysWhatDeletingNeeds(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED"}}`)
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(nodes.SetGoogleAPIRootsForTest("", server.URL+"/gmail/v1"))
+	fake := &fakeGmail{t: t, server: server}
+	for resource, needs := range map[string]bool{"message": true, "thread": true, "draft": false} {
+		_, err := fake.try(map[string]any{"resource": resource, "operation": "delete", "messageId": "x", "threadId": "x"}, workflow.Item{}, nil)
+		if err == nil || !strings.Contains(err.Error(), "403: Request had insufficient authentication scopes. ") ||
+			strings.Contains(err.Error(), "https://mail.google.com/") != needs {
+			t.Errorf("deleting a %s: %v", resource, err)
+		}
+	}
 }
 
 func TestGmailGetManyFollowsPagesUpToTheLimit(t *testing.T) {
@@ -312,6 +392,33 @@ func TestGmailSearchesByWhatTheFormWrites(t *testing.T) {
 	}
 }
 
+// A date that cannot be read left the filter out, and the steps that follow got
+// all mail. A day may be written as Gmail's own search box writes it.
+func TestGmailRefusesAFilterDateItCannotRead(t *testing.T) {
+	for _, resource := range []string{"message", "thread"} {
+		fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{}`, "GET /users/me/threads": `{}`})
+		for _, test := range []struct {
+			after any
+			want  string
+		}{
+			{"2026/01/02", "after:1767312000"}, {"2026-01-02", "after:1767312000"}, {1767312000.0, "after:1767312000"}, {"", ""}, {nil, ""},
+		} {
+			fake.run(t, map[string]any{"resource": resource, "operation": "getAll", "filters": map[string]any{"receivedAfter": test.after}}, workflow.Item{}, nil)
+			query, _ := url.ParseQuery(fake.requests[len(fake.requests)-1].query)
+			if got := query.Get("q"); got != test.want {
+				t.Errorf("%s, received after %v: searched for %q, want %q", resource, test.after, got, test.want)
+			}
+		}
+		asked := len(fake.requests)
+		for _, key := range []string{"receivedAfter", "receivedBefore"} {
+			_, err := fake.try(map[string]any{"resource": resource, "operation": "getAll", "filters": map[string]any{key: "yesterday"}}, workflow.Item{}, nil)
+			if err == nil || !strings.Contains(err.Error(), `"yesterday" is not a date`) || len(fake.requests) != asked {
+				t.Errorf("%s, %s: error %v after %d calls, want it refused before any", resource, key, err, len(fake.requests)-asked)
+			}
+		}
+	}
+}
+
 // The form shows an imported list of label IDs as text and stores text once it
 // is edited. An ID in it stays one: Gmail's search knows labels by name only.
 func TestGmailLabelIDsStayIDsInText(t *testing.T) {
@@ -340,6 +447,20 @@ func TestGmailLabelIDsStayIDsInText(t *testing.T) {
 			if !reflect.DeepEqual(query["labelIds"], test.ids) || query.Get("q") != test.q {
 				t.Errorf("%s with %v asked for labels %q and searched %q, want %q and %q", name, test.filters, query["labelIds"], query.Get("q"), test.ids, test.q)
 			}
+		}
+	}
+}
+
+func TestGmailSearchesForASenderOfSeveralWords(t *testing.T) {
+	for sender, want := range map[string]string{
+		"ada@example.com": "from:ada@example.com", "Ada Lovelace": "from:(Ada Lovelace)", "{ada bob}": "from:{ada bob}",
+		"ada has:attachment": "from:ada has:attachment",
+	} {
+		fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{}`})
+		fake.run(t, map[string]any{"operation": "getAll", "filters": map[string]any{"sender": sender}}, workflow.Item{}, nil)
+		query, _ := url.ParseQuery(fake.requests[0].query)
+		if got := query.Get("q"); got != want {
+			t.Errorf("sender %q: searched for %q, want %q", sender, got, want)
 		}
 	}
 }
@@ -393,7 +514,11 @@ func TestGmailThreadOperations(t *testing.T) {
 
 func TestGmailDraftOperations(t *testing.T) {
 	fake := newFakeGmail(t, map[string]string{
-		"POST /users/me/drafts":      `{"id":"d1","message":{"id":"m9","threadId":"t9"}}`,
+		"POST /users/me/drafts": `{"id":"d1","message":{"id":"m9","threadId":"t9"}}`,
+		"GET /users/me/threads/t9": `{"id":"t9","messages":[
+		  {"id":"m1","payload":{"headers":[{"name":"Message-ID","value":"<one@example.com>"}]}},
+		  {"id":"m2","payload":{"headers":[{"name":"Message-Id","value":"<two@example.com>"},{"name":"References","value":"<zero@example.com>\r\n <one@example.com>"}]}},
+		  {"id":"m3","labelIds":["DRAFT"],"payload":{"headers":[{"name":"Message-ID","value":"<draft@example.com>"}]}}]}`,
 		"GET /users/me/drafts/d1":    `{"id":"d1","message":{"id":"m9","threadId":"t9","payload":{"headers":[{"name":"Subject","value":"Draft"}]}}}`,
 		"GET /users/me/drafts":       `{"drafts":[{"id":"d1","message":{"id":"m9"}}]}`,
 		"DELETE /users/me/drafts/d1": ``,
@@ -410,6 +535,16 @@ func TestGmailDraftOperations(t *testing.T) {
 	if message["threadId"] != "t9" || !strings.Contains(decodedRaw(t, message), "To: ops@example.com\r\n") {
 		t.Fatalf("draft message = %#v", message)
 	}
+	// Gmail files a draft in a thread when it also names the mail it answers.
+	if raw := decodedRaw(t, message); !strings.Contains(raw, "\r\nIn-Reply-To: <two@example.com>\r\n") ||
+		!strings.Contains(raw, "\r\nReferences: <zero@example.com> <one@example.com> <two@example.com>\r\n") {
+		t.Errorf("the draft does not answer the last mail of its thread:\n%s", raw)
+	}
+	fake.run(t, map[string]any{"resource": "draft", "operation": "create", "subject": "Draft", "message": "to nobody yet"}, item, nil)
+	message, _ = fake.last(t, http.MethodPost, "/users/me/drafts").body["message"].(map[string]any)
+	if raw := decodedRaw(t, message); strings.Contains(raw, "To:") {
+		t.Errorf("a draft without a recipient has an empty To:\n%s", raw)
+	}
 	got := fake.run(t, map[string]any{"resource": "draft", "operation": "get", "messageId": "d1"}, item, nil)
 	if got[0][0].JSON["id"] != "d1" || got[0][0].JSON["messageId"] != "m9" || got[0][0].JSON["subject"] != "Draft" {
 		t.Fatalf("draft get = %#v", got[0][0].JSON)
@@ -420,6 +555,18 @@ func TestGmailDraftOperations(t *testing.T) {
 	}
 	if deleted := fake.run(t, map[string]any{"resource": "draft", "operation": "delete", "messageId": "d1"}, item, nil); deleted[0][0].JSON["success"] != true {
 		t.Fatalf("draft delete = %#v", deleted[0][0].JSON)
+	}
+}
+
+// The text of a mail that has only HTML is what its reader sees.
+func TestGmailTextOfAnHTMLMailHasNoStyleSheet(t *testing.T) {
+	page := `<html><head><title>News</title><style>p{color:red}</style></head><body><!-- [if mso]><p>old</p><![endif]-->` +
+		`<STYLE type="text/css">.a > .b{x:y}</STYLE ><header>Hi&nbsp;Ada</header><script>track("x")</script><p>Three &amp; four</p></body></html>`
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/messages/m1": `{"id":"m1","payload":{"mimeType":"text/html","body":{"data":"` +
+		base64.RawURLEncoding.EncodeToString([]byte(page)) + `"}}}`})
+	got := fake.run(t, map[string]any{"operation": "get", "messageId": "m1"}, workflow.Item{}, nil)[0][0].JSON
+	if got["text"] != "Hi Ada Three & four" || got["html"] != page {
+		t.Errorf("text = %q, want what the mail shows", got["text"])
 	}
 }
 

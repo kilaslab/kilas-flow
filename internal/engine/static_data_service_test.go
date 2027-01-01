@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -25,8 +26,45 @@ import (
 type staticSetup struct {
 	composition
 	static     *repository.GORMStaticDataStore
+	watched    *watchedStore
 	workflowID string
 	versionID  string
+}
+
+// watchedStore calls suspended and ended, when they are set, as soon as a wait or
+// the end of a run is stored, before whoever stored it goes on. ending comes before
+// the end of a run that the server answered itself is stored.
+type watchedStore struct {
+	*repository.GORMExecutionStore
+	suspended     func(repository.Wait)
+	ending, ended func()
+}
+
+func (store *watchedStore) UpdateRuntime(ctx context.Context, tenant repository.TenantScope, record execution.Record) (execution.Record, error) {
+	record, err := store.GORMExecutionStore.UpdateRuntime(ctx, tenant, record)
+	if err == nil && store.ended != nil {
+		store.ended()
+	}
+	return record, err
+}
+
+func (store *watchedStore) RecordFinished(ctx context.Context, runs []repository.FinishedRun) error {
+	if store.ending != nil {
+		store.ending()
+	}
+	err := store.GORMExecutionStore.RecordFinished(ctx, runs)
+	if err == nil && store.ended != nil {
+		store.ended()
+	}
+	return err
+}
+
+func (store *watchedStore) SuspendExecution(ctx context.Context, tenant repository.TenantScope, params repository.SuspendWaitParams) (repository.Wait, execution.Record, error) {
+	wait, record, err := store.GORMExecutionStore.SuspendExecution(ctx, tenant, params)
+	if err == nil && store.suspended != nil {
+		store.suspended(wait)
+	}
+	return wait, record, err
 }
 
 // holdType is a node that parks its run until an approval resumes it, and
@@ -63,9 +101,10 @@ func newStaticSetup(t *testing.T, steps ...workflow.Node) staticSetup {
 		},
 	})
 	executionStore := repository.NewExecutionStore(db.DB)
+	watched := &watchedStore{GORMExecutionStore: executionStore}
 	static := repository.NewStaticDataStore(db.DB)
 	service, err := engine.NewService(engine.ServiceDeps{
-		Executions: executionStore, Catalog: catalog, StaticData: static,
+		Executions: watched, Catalog: catalog, StaticData: static,
 		Runner: engine.NewRunner(executors), WorkerID: "test-worker",
 		DefaultTimeout: 30 * time.Second, Logger: logger,
 	})
@@ -77,7 +116,7 @@ func newStaticSetup(t *testing.T, steps ...workflow.Node) staticSetup {
 			executions: executionStore, workflows: repository.NewWorkflowStore(db.DB),
 			catalog: catalog, service: service, tenant: repository.TenantScope{ID: "tenant-a"},
 		},
-		static: static,
+		static: static, watched: watched,
 	}
 	document := workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion, Name: "Keeps static data",
@@ -283,6 +322,160 @@ func TestStaticDataChangedBeforeAWaitIsSavedAndSeenAfterIt(t *testing.T) {
 	}
 	if got := setup.stored(t); got != `{"global":{"before":true,"after":true}}` {
 		t.Fatalf("stored after the resumed run = %s", got)
+	}
+}
+
+// A wait can be answered the moment it is stored, and another worker then goes
+// on with the run before the first has come back from storing it. The second
+// half still finds what the first one changed, and keeps what it changes itself.
+func TestStaticDataIsThereForARunThatGoesOnAtOnce(t *testing.T) {
+	setup := newStaticSetup(t,
+		codeStep("before", "Before", "$getWorkflowStaticData('global').before = true", "return $input.all()"),
+		workflow.Node{ID: "hold", Name: "Hold", Type: holdType, TypeVersion: workflow.V(1)},
+		codeStep("after", "After",
+			"const global = $getWorkflowStaticData('global')",
+			"const sawBefore = global.before === true",
+			"global.after = true",
+			"return [{ json: { sawBefore } }]"),
+	)
+	ctx := context.Background()
+	queued := setup.queue(t, execution.TriggerWebhook, `{}`)
+	setup.watched.suspended = func(wait repository.Wait) {
+		if _, _, err := setup.service.ResumePassthrough(ctx, setup.tenant.ID, wait.ResumeToken, false); err != nil {
+			t.Errorf("ResumePassthrough() error = %v", err)
+		}
+		if worked, err := setup.service.RunOnce(ctx); err != nil || !worked {
+			t.Errorf("the second worker found a run: %v, error = %v", worked, err)
+		}
+	}
+	record := setup.work(t, queued)
+	if record.Status != execution.StatusSucceeded || !strings.Contains(string(record.Output), `"sawBefore":true`) {
+		t.Errorf("the resumed run ended %s with %s, want it to see the first half's data", record.Status, record.Output)
+	}
+	if got := setup.stored(t); got != `{"global":{"before":true,"after":true}}` {
+		t.Errorf("stored = %s, want what both halves changed", got)
+	}
+}
+
+// Whoever sees that a run is over, in the history or by a notification, can start
+// the next one, which has to find what the run left.
+func TestStaticDataIsThereOnceTheRunIsOver(t *testing.T) {
+	ctx := context.Background()
+	inline := func(t *testing.T, setup staticSetup) {
+		if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if err := setup.service.Start(t.Context(), 1); err != nil {
+			t.Fatal(err)
+		}
+		<-setup.inline(t).Done()
+		if err := setup.service.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, test := range map[string]struct {
+		child bool
+		run   func(*testing.T, staticSetup)
+	}{
+		"succeeded":    {run: func(t *testing.T, setup staticSetup) { setup.run(t, execution.TriggerWebhook, `{}`) }},
+		"failed":       {run: func(t *testing.T, setup staticSetup) { setup.run(t, execution.TriggerWebhook, `{"fail":true}`) }},
+		"inline":       {run: inline},
+		"sub-workflow": {child: true, run: func(t *testing.T, setup staticSetup) { setup.run(t, execution.TriggerWebhook, `{}`) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup, counts := counting(t), ""
+			if counts = setup.workflowID; test.child {
+				setup, counts = calling(t)
+			}
+			seen := ""
+			setup.watched.ended = func() {
+				setup.watched.ended = nil
+				document, err := setup.static.LoadStaticData(ctx, setup.tenant, counts)
+				if err != nil {
+					t.Errorf("LoadStaticData() error = %v", err)
+				}
+				seen = string(document)
+			}
+			test.run(t, setup)
+			if !strings.Contains(seen, `"runs":1`) {
+				t.Errorf("stored once the run was over = %q, want its count", seen)
+			}
+		})
+	}
+}
+
+// calling is a workflow that calls another one, which counts its runs.
+func calling(t *testing.T) (setup staticSetup, counts string) {
+	setup = newStaticSetup(t, codeStep("same", "Same", "return $input.all()"))
+	counts = setup.activate(t, setup.tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, Name: "Counts", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "start", Name: "Called", Type: nodes.ExecuteWorkflowTriggerType, TypeVersion: workflow.V(1)},
+			codeStep("count", "Count", "const global = $getWorkflowStaticData('global')", "global.runs = (global.runs || 0) + 1", "return [{ json: { runs: global.runs } }]"),
+		},
+		Connections: []workflow.Connection{{ID: "c", Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: "start", Port: "main"}, Target: workflow.Endpoint{NodeID: "count", Port: "main"}}},
+	})
+	setup.workflowID = setup.activate(t, setup.tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, Name: "Calls", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "start", Name: "Start", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+			{ID: "call", Name: "Call", Type: nodes.ExecuteWorkflowNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"workflowId": counts}},
+		},
+		Connections: []workflow.Connection{{ID: "c", Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: "start", Port: "main"}, Target: workflow.Endpoint{NodeID: "call", Port: "main"}}},
+	})
+	stored, err := setup.workflows.Get(t.Context(), setup.tenant, setup.workflowID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup.versionID = stored.ActiveVersion.ID
+	return setup, counts
+}
+
+// inline starts a run that the server answers itself.
+func (setup staticSetup) inline(t *testing.T) *engine.FastRun {
+	t.Helper()
+	run, err := setup.service.StartInline(t.Context(), setup.binding(), engine.Payload{Text: []byte(`{}`)}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func (setup staticSetup) binding() repository.WebhookBinding {
+	return repository.WebhookBinding{TenantID: setup.tenant.ID, WorkflowID: setup.workflowID, WorkflowVersionID: setup.versionID, NodeID: "start"}
+}
+
+// On a server that runs one workflow at a time, the next run begins when the
+// one before has left what it changed, not while that is still being stored.
+func TestTheNextRunWaitsForTheStaticDataOfTheOneBefore(t *testing.T) {
+	setup := counting(t)
+	storing, store := make(chan struct{}), make(chan struct{})
+	setup.watched.ending = func() {
+		setup.watched.ending = nil
+		close(storing)
+		<-store
+	}
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.service.Start(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	first := setup.inline(t)
+	<-storing
+	if run, err := setup.service.StartInline(t.Context(), setup.binding(), engine.Payload{Text: []byte(`{}`)}, false); !errors.Is(err, engine.ErrNotInline) {
+		t.Errorf("a run began before the one before it was stored: %v, error = %v", run, err)
+	}
+	close(store)
+	<-first.Done()
+	<-setup.inline(t).Done()
+	if got := setup.stored(t); !strings.Contains(got, `"runs":2`) {
+		t.Errorf("stored after two runs = %s, want both counted", got)
+	}
+	if err := setup.service.Drain(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }
 
