@@ -3039,6 +3039,8 @@ export interface ScheduleResource {
   active: boolean;
   createdAt: string;
   cron: string;
+  /** How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches. */
+  everyWeeks?: number;
   id: string;
   lastRunAt?: string;
   nextRunAt?: string;

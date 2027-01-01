@@ -6,6 +6,7 @@
 	"schedules_edit_title": "Edit schedule",
 	"schedules_empty_title": "No schedules yet",
 	"schedules_empty_body": "Add one to run an activated workflow on a recurring cadence.",
+	"schedules_row_weeks": "· every {count} weeks",
 	"schedules_row_timing": "· Next {next} · Last {last}",
 	"schedules_trigger_managed": "Managed by a Schedule Trigger node —",
 	"schedules_open_in_editor": "open in editor",

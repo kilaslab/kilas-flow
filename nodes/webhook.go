@@ -846,11 +846,8 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 			VisibleWhen: shownFor(scheduler.FieldDays),
 		},
 		{
-			// Stated here because the schedule is a cron, which cannot leave weeks
-			// out: only the report of an import said so (see Interval.Anchoring).
 			Key: "weeksInterval", Label: "Weeks between triggers", Kind: node.PropertyNumber, Default: 1,
-			Description: "With 2 or more it still starts every week on these days. To leave out every other week, add an IF after it " +
-				"that checks {{ Number($now.toFormat('W')) % 2 }}, which is 0 in even weeks.",
+			Description: "Counted from the week of the first run, which is on the next of these days after you publish. Weeks begin on Sunday.",
 			VisibleWhen: shownFor(scheduler.FieldWeeks),
 		},
 		{
