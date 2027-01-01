@@ -262,6 +262,10 @@ start which subscriptions it found.
 - **The agent can reach its own sign-in**, and a command it runs could read it. So a run
   stops at *Edit files* unless you raise `codingagent.subscription_max_permission`. It
   also needs `codingagent.confine`, and reaches only its maker's addresses.
+- **On a Mac or on Windows**, whose kernels cannot confine an agent, a laptop that is
+  yours alone can still use it: set `codingagent.confine: false` and
+  `codingagent.subscription_unconfined: true`. The agent is then not kept to its folder,
+  and the server warns at every start.
 - **OpenCode refuses a folder with a link that leads out of it**, and cannot use a
   Claude subscription, which Anthropic does not allow.
 - **Limits are your plan's.** `costUsd` is then only an estimate.

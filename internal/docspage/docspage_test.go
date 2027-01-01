@@ -57,6 +57,26 @@ func TestATenantsReferenceIsSandboxedAndStillHasStorage(t *testing.T) {
 	}
 }
 
+// A document only the signed-in owner may read is put in the page itself, so
+// the sandboxed page needs no credential to fetch it, and tenant text in it
+// cannot close the script element it sits in.
+func TestAnInlineReferenceIsSandboxedAndCarriesItsDocument(t *testing.T) {
+	document := map[string]any{"openapi": "3.1.0", "info": map[string]any{"title": "</script><script>alert(1)</script>"}}
+	rec, body := render(t, docspage.SandboxedInlineHandler("API reference", document))
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.HasSuffix(csp, "; "+docspage.SandboxPolicy) {
+		t.Fatalf("CSP = %q, want it sandboxed", csp)
+	}
+	if strings.Contains(body, "data-url=") {
+		t.Fatal("an inline reference points at a document to fetch")
+	}
+	if !strings.Contains(body, `type="application/json"`) || !strings.Contains(body, `"openapi":"3.1.0"`) {
+		t.Fatal("the document is not in the page")
+	}
+	if strings.Contains(body, "<script>alert(1)") {
+		t.Fatal("tenant text closed the script element")
+	}
+}
+
 // The reference opened dark for everyone, on a white page until the bundle
 // arrived. It takes the app's theme where it shares its origin and the device's
 // where it cannot, and it has to decide before the bundle reads the

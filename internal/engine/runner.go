@@ -2310,10 +2310,16 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if errors.Is(err, panics.ErrStopped) || runmemory.Refused(err) {
 			return output, cause, code, attempt, nil, nil
 		}
-		if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
-			code = "node.timeout"
-		} else if timeout == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		// A limit that ended the step is named, with where to raise it: the
+		// client's own "context deadline exceeded" said neither.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			code = "execution.timeout"
+			err = runTimedOut(ctx, err)
+			cause = err
+		} else if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
+			code = "node.timeout"
+			err = stepTimedOut(timeout, err)
+			cause = err
 		}
 		// A batch that failed as a whole while the node continues on failure
 		// is its answer too: n8n's Code node catches that failure itself. It
@@ -2452,9 +2458,12 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 					Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: progress.started}, request)
 				return nil, nodeFailure(node, kept)
 			}
-			if errorPort >= 0 && policy.onError == errorBranch {
+			switch {
+			case errorPort >= 0 && policy.onError == errorBranch:
 				assembled[errorPort] = append(assembled[errorPort], failedItem[0]...)
-			} else {
+			case policy.onError == errorRegular && len(failedItem[0]) == 1:
+				layRegularFailure(node, assembled, item, failedItem[0][0])
+			default:
 				assembled[0] = append(assembled[0], failedItem[0]...)
 			}
 		} else {
@@ -2847,6 +2856,29 @@ func nodeFailure(node workflow.IRNode, cause error) error {
 }
 
 // itemMessageOf is the message-alone text of a tolerated failure: what the
+// layRegularFailure lays an item the node failed on where continueRegularOutput
+// sends it. A node with a FailedItemOutput hands the item on as it came in, or
+// lets it go; every other node lays the error item on its first output.
+func layRegularFailure(node workflow.IRNode, assembled workflow.NodeOutput, item workflow.Item, failed workflow.Item) {
+	switch port := node.Definition.FailedItemOutput; port {
+	case "":
+		if len(assembled) > 0 {
+			assembled[0] = append(assembled[0], failed)
+		}
+	case workflow.FailedItemDropped:
+	default:
+		for index, output := range node.Definition.Outputs {
+			if output.Name == port && index < len(assembled) {
+				assembled[index] = append(assembled[index], cloneItems([]workflow.Item{item})...)
+				return
+			}
+		}
+		if len(assembled) > 0 {
+			assembled[0] = append(assembled[0], failed)
+		}
+	}
+}
+
 // error says its item carries, or else its text without the node's name the
 // run's error starts with.
 func itemMessageOf(node workflow.IRNode, cause error) string {
@@ -2873,6 +2905,12 @@ func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error
 		for _, item := range input[mainPortName] {
 			items = append(items, errorItem(node, item, cause, withInput))
 		}
+	}
+	if mode == errorRegular && node.Definition.FailedItemOutput != "" && len(items) > 0 {
+		for index, item := range input[mainPortName] {
+			layRegularFailure(node, output, item, items[index])
+		}
+		return output
 	}
 	if len(items) == 0 {
 		items = []workflow.Item{errorItem(node, workflow.Item{JSON: map[string]any{}}, cause, withInput)}

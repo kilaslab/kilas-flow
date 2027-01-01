@@ -1689,6 +1689,26 @@ export interface EmbedSessionResource {
   workspace?: EmbedWorkspace;
 }
 
+export interface EndpointHostBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * A host name of the workspace's own, without a scheme, port or path, such as api.acme.com. Point it at this server, or at the proxy in front of it.
+     * @minLength 1
+     * @maxLength 253
+     */
+  host: string;
+}
+
+export interface EndpointHostResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Where the workspace's endpoints are served now: the host when it has one, else as list-endpoints gives it */
+  baseUrl: string;
+  /** The workspace's own host, such as api.acme.com; empty when it has none */
+  host: string;
+}
+
 export interface EndpointKeyBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1743,7 +1763,7 @@ export interface EndpointResource {
   pattern: string;
   /** The author's one-line description, empty when none */
   summary: string;
-  /** The endpoint's address, relative to this instance, with parameters left as :name */
+  /** The endpoint's address, with parameters left as :name: absolute on the workspace's own host or the API host (endpoints.public_url), else relative to this instance */
   url: string;
   /** The version segment, empty for none */
   version: string;
@@ -1753,8 +1773,10 @@ export interface EndpointResource {
 export interface EndpointListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle> */
+  /** Where this workspace's endpoints are served: its own host when it has one, the API host (endpoints.public_url) when that serves this workspace, else /endpoints/<handle> relative to this instance */
   baseUrl: string;
+  /** The host this workspace named for itself with set-endpoint-host, such as api.acme.com; empty when it has none */
+  host: string;
   /**
      * Every endpoint an active workflow serves, ordered by pattern then method
      * @nullable
@@ -7554,6 +7576,106 @@ export const listEndpoints = async ( options?: RequestInit): Promise<listEndpoin
 
   const data: listEndpointsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listEndpointsResponse
+}
+
+
+
+export type deleteEndpointHostResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteEndpointHostResponseSuccess = (deleteEndpointHostResponse204) & {
+  headers: Headers;
+};
+export type deleteEndpointHostResponseError = (deleteEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteEndpointHostResponse = (deleteEndpointHostResponseSuccess | deleteEndpointHostResponseError)
+
+export const getDeleteEndpointHostUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/host`
+}
+
+/**
+ * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * @summary Stop serving the workspace's API at its own host
+ */
+export const deleteEndpointHost = async ( options?: RequestInit): Promise<deleteEndpointHostResponse> => {
+
+  const res = await fetch(getDeleteEndpointHostUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteEndpointHostResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteEndpointHostResponse
+}
+
+
+
+export type setEndpointHostResponse200 = {
+  data: EndpointHostResource
+  status: 200
+}
+
+export type setEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setEndpointHostResponseSuccess = (setEndpointHostResponse200) & {
+  headers: Headers;
+};
+export type setEndpointHostResponseError = (setEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type setEndpointHostResponse = (setEndpointHostResponseSuccess | setEndpointHostResponseError)
+
+export const getSetEndpointHostUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/host`
+}
+
+/**
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * @summary Serve the workspace's API at a host of its own
+ */
+export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: RequestInit): Promise<setEndpointHostResponse> => {
+
+  const res = await fetch(getSetEndpointHostUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', endpointHostBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setEndpointHostResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setEndpointHostResponse
 }
 
 

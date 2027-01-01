@@ -506,6 +506,28 @@ process's limit of open files with this. One more is answered 503.
 How many of them one workspace may have in one
 server process. One more is answered 429.
 
+## endpoints
+
+This section says where the API that workflows serve is reached.
+
+### endpoints.public_url
+
+`KILASFLOW_ENDPOINTS_PUBLIC_URL` (string). Default: empty.
+
+A host of its own for the API, such as
+https://api.example.com, without a path. The default workspace
+(auth.bootstrap_tenant) is then served at its root, as
+https://api.example.com/v1/products, and the API page, the editor and
+the OpenAPI documents give that address. The host answers the API and
+nothing else: no dashboard and no /api.
+
+Point the name at this server, or at the proxy in front of it, which has
+to pass the Host on. Every workspace also stays at
+/endpoints/<handle> on the instance, so addresses given out before keep
+working. Empty serves the API at the handle only. A value that is no
+http or https origin, or that is the instance's own host, stops the
+server from starting.
+
 ## metrics
 
 This section configures the opt-in Prometheus endpoint.
@@ -1652,6 +1674,17 @@ KilasFlow never signs in and never stores a sign-in: its owner does it
 with the agent's own program, in login_root, or puts what
 `claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
 environment of the process that runs agents.
+
+### codingagent.subscription_unconfined
+
+`KILASFLOW_CODINGAGENT_SUBSCRIPTION_UNCONFINED` (bool). Default: `false`.
+
+Lets subscription_tenant work with confine off,
+which is the only way on a Mac or on Windows: their kernels have no
+landlock. An agent is then not kept to its folder, so a program it runs
+could read the sign-in and any file this server's user can. It is for a
+laptop that is one person's own, whose workflows only that person writes.
+The server warns at every start while it is on.
 
 ### codingagent.subscription_max_permission
 

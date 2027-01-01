@@ -266,6 +266,33 @@ func TestTheNativeChatModelsRequireTheirOwnCredential(t *testing.T) {
 			t.Errorf("%s Validate(%v) = %v, want an error naming %q", test.nodeType, test.parameters, err, test.want)
 		}
 	}
+
+	// With their credential, a number nothing could honour is what is left to
+	// refuse.
+	for _, test := range []struct {
+		nodeType, credential, key string
+		model                     any
+		value                     any
+		accepted                  bool
+	}{
+		{nodes.AnthropicChatModelNodeType, "anthropicApi", "maxTokensToSample", modelLocator("claude-test"), float64(4096), true},
+		{nodes.AnthropicChatModelNodeType, "anthropicApi", "maxTokensToSample", modelLocator("claude-test"), float64(-1), false},
+		{nodes.AnthropicChatModelNodeType, "anthropicApi", "maxRetries", modelLocator("claude-test"), float64(1e9), false},
+		{nodes.AnthropicChatModelNodeType, "anthropicApi", "timeout", modelLocator("claude-test"), "abc", false},
+		{nodes.AzureOpenAIChatModelNodeType, "azureOpenAiApi", "maxTokens", "prod", float64(-1), true},
+		{nodes.AzureOpenAIChatModelNodeType, "azureOpenAiApi", "maxTokens", "prod", 1.5, false},
+		{nodes.AzureOpenAIChatModelNodeType, "azureOpenAiApi", "maxRetries", "prod", float64(-1), false},
+		{nodes.AzureOpenAIChatModelNodeType, "azureOpenAiApi", "timeout", "prod", float64(0), true},
+	} {
+		definition, _ := registry.Get(test.nodeType, workflow.V(1))
+		err := definition.Validate(workflow.Node{
+			Parameters:  map[string]any{"model": test.model, "options": map[string]any{test.key: test.value}},
+			Credentials: map[string]string{test.credential: "cred"},
+		})
+		if test.accepted != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.key+" must be")) {
+			t.Errorf("%s %s %v: Validate() = %v, want accepted %v", test.nodeType, test.key, test.value, err, test.accepted)
+		}
+	}
 }
 
 // TestTheOpenAICompatibleModelListNeedsNoCredential: the node runs without a
