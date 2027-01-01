@@ -313,7 +313,18 @@ func Validate(typeID string, fields map[string]string) error {
 			return fielderr.New(FieldPath(field.Key), "%s is required.", field.Label)
 		}
 	}
+	if typeID == GoogleServiceAccountType {
+		return checkServiceAccount(fields)
+	}
 	return nil
+}
+
+// Complete fills in, in fields, what a type reads out of another field, before
+// the payload is validated, tested or stored. It never replaces a value.
+func Complete(typeID string, fields map[string]string) {
+	if typeID == GoogleServiceAccountType {
+		completeServiceAccount(fields)
+	}
 }
 
 // FieldPath is where a credential field sits in a request body, the location

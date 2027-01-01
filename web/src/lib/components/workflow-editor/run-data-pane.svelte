@@ -242,9 +242,11 @@
 		{#if structured && !leftOut}
 			<span class="text-xs text-muted-foreground" data-testid="run-pane-count">{query.trim() && branch ? m.ndv_search_matches({ shown: matches.length.toLocaleString(dateLocale()), total: itemsLabel(branch.items.length) }) : itemsLabel(total)}</span>
 		{/if}
-		<span class="ml-auto flex items-center gap-2">
+		<!-- In a narrow column of the node view the search field gives way: a row
+		     wider than the column used to push the whole dialog sideways. -->
+		<span class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
 			{#if structured && total > 0}
-				<label class="focus-within-ring flex h-6 w-32 items-center gap-1 rounded-md border border-border px-2">
+				<label class="focus-within-ring flex h-6 max-w-32 min-w-16 flex-[1_1_4rem] items-center gap-1 rounded-md border border-border px-2">
 					<Search aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
 					<span class="sr-only">{m.ndv_search_aria({ pane: title ?? (slot === 'in' ? m.executions_input() : m.executions_output()) })}</span>
 					<input bind:value={query} class="focus-delegate min-w-0 flex-1 bg-transparent text-xs placeholder:text-muted-foreground" placeholder={m.ndv_search_placeholder()} />

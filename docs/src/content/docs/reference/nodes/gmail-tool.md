@@ -39,6 +39,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Form fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
 | Approval options<br />`approvalOptions` | fixedCollection<br />The buttons in the mail. Without this there is one, Approve. |
 | Simplify<br />`simple` | boolean, default `true`<br />On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
+| Message fields<br />`messageFields` | options, default `plain`<br />With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc and Subject. Simplify off: from, to, cc, date, subject, text and html, read out of the message. One of `plain` or `detailed`. |
 | Return all<br />`returnAll` | boolean, default `false`<br />Follow every page, up to 500 results. |
 | Limit<br />`limit` | number, default `50` |
 | Search<br />`q` | string<br />A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |

@@ -836,6 +836,7 @@ func (handler *Credentials) TestPayload(ctx context.Context, input *testPayloadI
 	if err != nil {
 		return nil, err
 	}
+	credentials.Complete(input.Type, fields)
 	if err := credentials.Validate(input.Type, fields); err != nil {
 		return nil, invalidProblem(err, err.Error())
 	}

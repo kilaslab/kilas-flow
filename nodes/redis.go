@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -380,12 +381,19 @@ func (run *redisRun) one(operation string, parameters map[string]any, item workf
 
 	case redisOperationIncr:
 		key := redisText(parameters, "key")
+		// Read first: a count that a retry would add to again is not written.
+		seconds, expires, err := redisTTL(parameters)
+		if err != nil {
+			return nil, err
+		}
 		count, err := run.client.Do(run.ctx, "INCR", key)
 		if err != nil {
 			return nil, err
 		}
-		if err := run.expire(key, parameters); err != nil {
-			return nil, err
+		if expires {
+			if _, err := run.client.Do(run.ctx, "EXPIRE", key, seconds); err != nil {
+				return nil, err
+			}
 		}
 		return produce(map[string]any{key: redisNumber(count)}), nil
 
@@ -532,15 +540,13 @@ func (run *redisRun) write(parameters map[string]any) (bool, error) {
 			return false, fmt.Errorf("the value is neither text, an array nor an object, so its key type cannot be chosen automatically: set Key type")
 		}
 	}
-	seconds, expires := redisTTL(parameters)
+	seconds, expires, err := redisTTL(parameters)
+	if err != nil {
+		return false, err
+	}
 	condition := redisCondition(parameters)
 	if condition != redisStoreAlways && keyType != redisTypeString {
 		return false, fmt.Errorf("a %s cannot be stored on a condition: only a text value can", keyType)
-	}
-
-	if condition != redisStoreAlways && !expires && redisBool(parameters, "expire", false) {
-		// Stored without its end, a lock would be held for ever.
-		return false, fmt.Errorf("the TTL must be a whole number of seconds from 1")
 	}
 
 	switch keyType {
@@ -607,15 +613,6 @@ func (run *redisRun) write(parameters map[string]any) (bool, error) {
 		return true, err
 	}
 	return true, nil
-}
-
-func (run *redisRun) expire(key string, parameters map[string]any) error {
-	seconds, expires := redisTTL(parameters)
-	if !expires {
-		return nil
-	}
-	_, err := run.client.Do(run.ctx, "EXPIRE", key, seconds)
-	return err
 }
 
 // keys lists the keys a pattern matches, with their values unless the node
@@ -769,27 +766,21 @@ func redisArray(value any) ([]string, bool) {
 	return out, true
 }
 
-// redisTTL reads the expiry: whether one was asked for, and its seconds.
-func redisTTL(parameters map[string]any) (string, bool) {
+// redisTTL reads the expiry: whether one was asked for, and its seconds. A TTL
+// that says no time is refused: a key that should end would stay for ever.
+func redisTTL(parameters map[string]any) (string, bool, error) {
 	if !redisBool(parameters, "expire", false) {
-		return "", false
+		return "", false, nil
 	}
-	seconds := int64(60)
-	switch typed := parameters["ttl"].(type) {
-	case nil:
-	case string:
-		parsed, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
-		if err != nil {
-			return "", false
-		}
-		seconds = parsed
-	default:
-		seconds = int64(numberValue(typed))
+	value := parameters["ttl"]
+	if value == nil || value == "" {
+		return "60", true, nil
 	}
-	if seconds < 1 {
-		return "", false
+	seconds, ok := numberIn(value)
+	if !ok || math.IsNaN(seconds) || seconds < 1 {
+		return "", false, fmt.Errorf("Expire is on, so the TTL must be a number of seconds from 1, not %s", shownValue(value))
 	}
-	return strconv.FormatInt(seconds, 10), true
+	return strconv.FormatInt(int64(min(seconds, math.MaxInt32)), 10), true, nil
 }
 
 // redisText reads a text parameter, trimmed.

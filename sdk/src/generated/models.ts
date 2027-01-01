@@ -1413,6 +1413,8 @@ export interface Visibility {
   hide?: Condition[] | null;
   /** @nullable */
   show?: Condition[] | null;
+  /** @nullable */
+  showAny?: (Condition[] | null)[] | null;
 }
 
 export interface PropertyGroup {

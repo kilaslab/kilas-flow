@@ -1106,7 +1106,7 @@ func run(args []string) error {
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
 	// request finished would stop the moment it started.
-	telegramPollers := nodes.NewTelegramPollers(ctx, outboundPolicy(cfg.Outbound), webhookHandler.QueueRunner())
+	telegramPollers := nodes.NewTelegramPollers(ctx, outboundPolicy(cfg.Outbound), webhookHandler.QueueRunner()).WithStore(workflows)
 	if err := nodes.RegisterLifecycles(webhookLifecycles, telegramPollers); err != nil {
 		return fmt.Errorf("register webhook lifecycles: %w", err)
 	}
