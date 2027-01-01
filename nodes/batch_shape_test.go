@@ -104,6 +104,16 @@ func TestEveryBatchShapedNodeIsWholeBatch(t *testing.T) {
 			}
 			continue
 		}
+		// Version 1 is batch-shaped in its together mode only: its each-item
+		// mode answers per item, and split it lets one failed item fail alone.
+		if definition.Type == nodes.ChainSummarizationNodeType {
+			together := definition.WholeBatchFor != nil && definition.WholeBatchFor(map[string]any{}) &&
+				definition.WholeBatchFor(map[string]any{"operationMode": nodes.SummaryModeNode})
+			if definition.WholeBatch || !together || definition.WholeBatchFor(map[string]any{"operationMode": nodes.SummaryModePerItem}) {
+				t.Errorf("%s v%s must be whole-batch in its together mode (the default) and not in its each-item mode", definition.Type, definition.Version)
+			}
+			continue
+		}
 		if reason, batch := batchShapedNodes[definition.Type]; batch {
 			if !definition.WholeBatch {
 				t.Errorf("%s v%s is not WholeBatch, but it %s: under continue-on-fail it would run one item at a time",

@@ -10,7 +10,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
 	import { Button } from '#lib/components/ui/button/index.js';
-	import type { Definition, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+	import type { Connection, Definition, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { rootKey, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { resolveDefinition } from '#lib/workflow-editor/document.js';
@@ -18,7 +18,7 @@
 	import { logsColumnLayout } from '#lib/workflow-editor/logs-dock.svelte.js';
 	import { nodeVisual } from '#lib/workflow-editor/node-visual.js';
 	import type { RunAsking } from '#lib/workflow-editor/run-log.svelte.js';
-	import type { RunRow } from '#lib/workflow-editor/run-overview.js';
+	import { stepRows, type RunRow, type StepRow } from '#lib/workflow-editor/run-overview.js';
 
 	import AiCallBrowser from './ai-call-browser.svelte';
 	import NodeGlyph from './node-glyph.svelte';
@@ -39,6 +39,7 @@
 		live = false,
 		overview = false,
 		nodes,
+		connections = [],
 		definitions,
 		nodeName,
 		selectedNodeId = null,
@@ -57,6 +58,8 @@
 		overview?: boolean;
 		/** The canvas, for names and icons, and for whether a row's node can still be selected. */
 		nodes: WorkflowNode[];
+		/** The canvas's wiring: an agent's sub-nodes are listed under it, as it used them. */
+		connections?: Connection[];
 		definitions: Definition[];
 		/** A node's name in the graph that ran, for a step the canvas no longer has. */
 		nodeName: (id: string) => string;
@@ -69,6 +72,8 @@
 	} = $props();
 
 	const byId = $derived(new Map(nodes.map((node) => [node.id, node])));
+	// The steps as they ran, each agent followed by what it used (BUG-q3jhz8).
+	const lines = $derived<StepRow[]>(stepRows(rows, connections, nodes, log.calls.values()));
 	const groups = $derived<CallGroup[]>(
 		log.nodeIds.map((id) => ({ key: id, name: nodeName(id), roots: log.children.get(rootKey(id)) ?? [], dropped: log.dropped.get(id) }))
 	);
@@ -139,12 +144,12 @@
 					</p>
 				{:else}
 					<ul class="py-1" aria-label={m.editor_logs_steps_aria()} data-testid="chat-logs-overview" data-execution-id={executionId ?? undefined}>
-						{#each rows as row (row.nodeId)}
-							<li data-node-id={row.nodeId} data-status={row.status}>
+						{#each lines as row (row.key)}
+							<li data-node-id={row.nodeId} data-status={row.status} data-depth={row.depth}>
 								{#if byId.has(row.nodeId)}
 									<button
 										type="button"
-										class="focus-inset flex h-7 w-full items-center gap-2 px-3 text-left text-xs transition-colors hover:bg-(--kf-hover) aria-[current=true]:bg-(--kf-selection-row) aria-[current=true]:shadow-[inset_2px_0_0_var(--kf-selection)]"
+										class="focus-inset flex h-7 w-full items-center gap-2 {row.depth ? 'pr-3 pl-8' : 'px-3'} text-left text-xs transition-colors hover:bg-(--kf-hover) aria-[current=true]:bg-(--kf-selection-row) aria-[current=true]:shadow-[inset_2px_0_0_var(--kf-selection)]"
 										aria-current={selectedNodeId === row.nodeId ? 'true' : undefined}
 										title={m.editor_logs_select_node({ name: byId.get(row.nodeId)?.name ?? '' })}
 										onclick={() => onSelectNode(row.nodeId)}
@@ -154,7 +159,7 @@
 								{:else}
 									<!-- Deleted since the run: listed, so the run reads whole, but
 									     there is nothing on the canvas to select. -->
-									<div class="flex h-7 items-center gap-2 px-3 text-xs text-muted-foreground" title={m.editor_logs_not_on_canvas({ name: nodeName(row.nodeId) })}>
+									<div class="flex h-7 items-center gap-2 {row.depth ? 'pr-3 pl-8' : 'px-3'} text-xs text-muted-foreground" title={m.editor_logs_not_on_canvas({ name: nodeName(row.nodeId) })}>
 										{@render stepRow(row)}
 									</div>
 								{/if}

@@ -189,12 +189,12 @@ func (run *sheetsRun) sheetsOf(resolved []workflow.IRNode, docID string, ref she
 		var err error
 		if document, set := named(index, "documentId"); set && document != firstDocument {
 			if target.docID, err = sheetsDocumentID(resolved[index].Parameters["documentId"]); err != nil {
-				return nil, run.errorf("item %d: %v", index, err)
+				return nil, run.errorf("item %d: %v", run.request.ItemOffset+index, err)
 			}
 		}
 		if sheet, set := named(index, "sheetName"); set && sheet != firstSheet {
 			if target.ref, err = sheetsSheetRef(resolved[index].Parameters["sheetName"]); err != nil {
-				return nil, run.errorf("item %d: %v", index, err)
+				return nil, run.errorf("item %d: %v", run.request.ItemOffset+index, err)
 			}
 		}
 		at := slices.IndexFunc(targets, func(known sheetsTarget) bool { return known.docID == target.docID && known.ref == target.ref })
@@ -283,9 +283,9 @@ func (run *sheetsRun) errorf(format string, args ...any) error {
 // itemNumber is the place in the input of an item in hand, for an error about it.
 func (run *sheetsRun) itemNumber(index int) int {
 	if index < len(run.origin) {
-		return run.origin[index]
+		return run.request.ItemOffset + run.origin[index]
 	}
-	return index
+	return run.request.ItemOffset + index
 }
 
 // --- Locators ------------------------------------------------------------------

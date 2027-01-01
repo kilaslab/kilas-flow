@@ -23,6 +23,8 @@ import type {
 
 import type {
   CreatedEndpointKeyResource,
+  EndpointHostBody,
+  EndpointHostResource,
   EndpointKeyBody,
   EndpointKeyResource,
   EndpointListResource,
@@ -494,7 +496,195 @@ export function createListEndpoints<TData = Awaited<ReturnType<typeof listEndpoi
 
 
 
-export type getEndpointsOpenapiResponse200 = {
+export type deleteEndpointHostResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteEndpointHostResponseSuccess = (deleteEndpointHostResponse204) & {
+  headers: Headers;
+};
+export type deleteEndpointHostResponseError = (deleteEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteEndpointHostResponse = (deleteEndpointHostResponseSuccess | deleteEndpointHostResponseError)
+
+export const getDeleteEndpointHostUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/host`
+}
+
+/**
+ * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * @summary Stop serving the workspace's API at its own host
+ */
+export const deleteEndpointHost = async ( options?: Parameters<typeof apiFetch>[1]): Promise<deleteEndpointHostResponse> => {
+
+  return apiFetch<deleteEndpointHostResponse>(getDeleteEndpointHostUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteEndpointHostMutationKey = () => ['deleteEndpointHost'] as const;
+
+export const getDeleteEndpointHostMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof deleteEndpointHost>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof deleteEndpointHost>>, TError,void, TContext> => {
+
+const mutationKey = getDeleteEndpointHostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteEndpointHost>>, void> = () => {
+
+
+          return  deleteEndpointHost(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteEndpointHostMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEndpointHost>>>
+
+    export type DeleteEndpointHostMutationError = ErrorType<ErrorModel>
+
+
+    /**
+ * The host answers nothing from then on, and another workspace may take it. The endpoints stay at /endpoints/<handle>, and at the instance's API host for the workspace it serves. A workspace with no host answers 204 too.
+ * @summary Stop serving the workspace's API at its own host
+ */
+export const createDeleteEndpointHost = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof deleteEndpointHost>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof deleteEndpointHost>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getDeleteEndpointHostMutationOptions(options?.()) }), queryClient);
+    }
+    export type setEndpointHostResponse200 = {
+  data: EndpointHostResource
+  status: 200
+}
+
+export type setEndpointHostResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setEndpointHostResponseSuccess = (setEndpointHostResponse200) & {
+  headers: Headers;
+};
+export type setEndpointHostResponseError = (setEndpointHostResponseDefault) & {
+  headers: Headers;
+};
+
+export type setEndpointHostResponse = (setEndpointHostResponseSuccess | setEndpointHostResponseError)
+
+export const getSetEndpointHostUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/host`
+}
+
+/**
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * @summary Serve the workspace's API at a host of its own
+ */
+export const setEndpointHost = async (endpointHostBody: NonReadonly<EndpointHostBody>, options?: Parameters<typeof apiFetch>[1]): Promise<setEndpointHostResponse> => {
+
+  return apiFetch<setEndpointHostResponse>(getSetEndpointHostUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(endpointHostBody)
+  }
+);}
+
+
+
+
+
+export const getSetEndpointHostMutationKey = () => ['setEndpointHost'] as const;
+
+export const getSetEndpointHostMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof setEndpointHost>>, TError,SetEndpointHostMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof setEndpointHost>>, TError,SetEndpointHostMutationVariables, TContext> => {
+
+const mutationKey = getSetEndpointHostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setEndpointHost>>, SetEndpointHostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setEndpointHost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetEndpointHostMutationResult = NonNullable<Awaited<ReturnType<typeof setEndpointHost>>>
+    export type SetEndpointHostMutationBody = NonReadonly<EndpointHostBody>
+    export type SetEndpointHostMutationError = ErrorType<ErrorModel>
+    export type SetEndpointHostMutationVariables = {data: NonReadonly<EndpointHostBody>}
+
+    /**
+ * Serves this workspace's endpoints at the root of a host, such as https://api.acme.com/v1/products, in place of the host it had. The host answers the API only: no dashboard and no /api. Every endpoint also stays at /endpoints/<handle> on the instance. Point the name at this server, or at the proxy in front of it, which has to pass the Host on; the address is given with the scheme and port of the instance's API host, or of the instance. A value that is no host name is 422, as are this instance's own host, its API host (endpoints.public_url) and the host this request was sent to; a host another workspace is served at is 409. The change applies at once on the process that served it and within 2 s on every other.
+ * @summary Serve the workspace's API at a host of its own
+ */
+export const createSetEndpointHost = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof setEndpointHost>>, TError,SetEndpointHostMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof setEndpointHost>>,
+        TError,
+        SetEndpointHostMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getSetEndpointHostMutationOptions(options?.()) }), queryClient);
+    }
+    export type getEndpointsOpenapiResponse200 = {
   data: GetEndpointsOpenapi200
   status: 200
 }

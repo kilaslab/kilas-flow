@@ -48,6 +48,14 @@ type Definition struct {
 	// carry the {message, node} object; n8n's own shape differs from node to
 	// node, and the HTTP Request node, for one, writes an object.
 	ErrorAsMessage bool `json:"-"`
+	// FailedItemOutput says where continueRegularOutput sends an item this node
+	// failed on when an error item on the first output would be wrong: the
+	// name of an output that takes the item as it came in, or
+	// workflow.FailedItemDropped for none. n8n's If hands such an item to its
+	// false branch and its Filter discards it; an error item on the first output
+	// would pass a Filter, or take an If's true branch, with none of its data.
+	// Empty is the error item on the first output, which other nodes write.
+	FailedItemOutput string `json:"-"`
 	// FormPage marks a node that serves a page of a hosted multi-page form
 	// (n8n's Form node). A form trigger in a workflow holding one answers its
 	// submission with the next page rather than an acknowledgement; marking
@@ -716,19 +724,20 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 // Its callbacks read the definition they are given and never change it.
 func compileDefinition(definition Definition) workflow.NodeDefinition {
 	return workflow.NodeDefinition{
-		Type:           definition.Type,
-		Version:        definition.Version,
-		LoopEntry:      definition.LoopEntry,
-		Transaction:    definition.Transaction,
-		ReentryPoint:   definition.ReentryPoint,
-		WholeBatch:     definition.WholeBatch,
-		WholeBatchFor:  definition.WholeBatchFor,
-		ErrorAsMessage: definition.ErrorAsMessage,
-		Pauses:         definition.Pauses,
-		Harmless:       definition.Harmless,
-		AsksFirst:      definition.AsksFirst,
-		Answers:        definition.Answers,
-		AttachmentRoot: attachmentRoot(definition),
+		Type:             definition.Type,
+		Version:          definition.Version,
+		LoopEntry:        definition.LoopEntry,
+		Transaction:      definition.Transaction,
+		ReentryPoint:     definition.ReentryPoint,
+		WholeBatch:       definition.WholeBatch,
+		WholeBatchFor:    definition.WholeBatchFor,
+		ErrorAsMessage:   definition.ErrorAsMessage,
+		FailedItemOutput: definition.FailedItemOutput,
+		Pauses:           definition.Pauses,
+		Harmless:         definition.Harmless,
+		AsksFirst:        definition.AsksFirst,
+		Answers:          definition.Answers,
+		AttachmentRoot:   attachmentRoot(definition),
 		// Clipped, so appending to a shared list copies it.
 		Inputs:             slices.Clip(slices.Clone(definition.Inputs)),
 		Outputs:            slices.Clip(slices.Clone(definition.Outputs)),

@@ -93,7 +93,8 @@ Add a **Respond to Webhook** node after **Price order** and set:
 
 ![The settings of Respond to Webhook, with the Expression switch beside Status code marked](../../../assets/guides/expression-switch-light.webp)
 
-Click **Save** at the top.
+The editor saves on its own a moment after you stop editing; the toolbar then says
+**All changes saved**. **Save** (Ctrl+S) at the top saves at once.
 
 ## 3. Run it with test data
 
@@ -128,7 +129,9 @@ again.
 
 ## 4. Switch it on and call it
 
-Save, then turn on the switch marked **Inactive** in the toolbar. It now says **Active**.
+Turn on the switch marked **Inactive** in the toolbar. It now says **Active**. Edits you
+make from now on are saved as a draft: the live version keeps running until you press
+**Publish changes**.
 
 ![The right end of the toolbar, with the switch beside Inactive marked](../../../assets/guides/active-switch-light.webp)
 

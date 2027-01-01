@@ -296,6 +296,15 @@ func TestASignInRootThatCannotBeKeptApartIsRefused(t *testing.T) {
 			}
 		})
 	}
+	// Its owner may allow it unconfined, on a machine that is theirs alone.
+	options := testOptions(t)
+	options.Confine = false
+	options.SignIn = SignIn{Tenant: "default", MaxPermission: PermissionEdit, Root: filepath.Join(t.TempDir(), "in", "login"), Unconfined: true}
+	local, err := NewLocal(options)
+	if err != nil {
+		t.Fatalf("an unconfined sign-in its owner allowed was refused: %v", err)
+	}
+	local.Close()
 }
 
 func TestLeadsOut(t *testing.T) {
