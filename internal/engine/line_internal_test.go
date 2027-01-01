@@ -121,6 +121,69 @@ func TestLargeRunsDoNotGetALongerLine(t *testing.T) {
 	})
 }
 
+// Too many requests with large runs make room among themselves: nobody else in the line
+// leaves for them.
+func TestLargeRunsSendNobodyElseAway(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(4, nil)
+		slots.note("large", true)
+		var group sync.WaitGroup
+		flood := func(tenant string, requests int) {
+			group.Go(func() { ask(slots, tenant, "large", requests, 20*time.Millisecond) })
+			synctest.Wait()
+		}
+		flood("a", 40)
+		// Nothing is known of these yet, and they are the newest of their tenant.
+		var refused int
+		group.Go(func() { refused, _ = ask(slots, "a", "new", 20, 20*time.Millisecond) })
+		synctest.Wait()
+		flood("b", 40)
+		slots.mu.Lock()
+		large := slots.largeOnes
+		slots.mu.Unlock()
+		if large != slots.maxWaiting {
+			t.Errorf("%d with large runs wait, want %d", large, slots.maxWaiting)
+		}
+		group.Wait()
+		if refused != 0 {
+			t.Errorf("%d of a workflow nothing is known of were turned away", refused)
+		}
+	})
+}
+
+// A workflow that has not run yet begins after the usual wait, also where its tenant has
+// many callers of one whose runs are small.
+func TestANewWorkflowHasItsTurnBesideManySmallRuns(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(10, nil)
+		slots.note("small", false)
+		ctx, stop := context.WithCancel(context.Background())
+		var group sync.WaitGroup
+		for range 300 {
+			group.Go(func() {
+				for ctx.Err() == nil && slots.acquire(ctx, "a", "small", 0, time.Second) == nil {
+					time.Sleep(10 * time.Millisecond)
+					slots.release("a")
+				}
+			})
+		}
+		time.Sleep(5 * time.Second)
+		began := time.Now()
+		if err := slots.acquire(ctx, "a", "new", 0, time.Second); err != nil {
+			t.Errorf("it got %v", err)
+		} else {
+			slots.release("a")
+		}
+		if waited := time.Since(began); waited > 1100*time.Millisecond {
+			t.Errorf("it waited for %s, want about 1s", waited)
+		}
+		stop()
+		group.Wait()
+	})
+}
+
 // A line that is full of one tenant's requests makes room for another's, whose turn comes
 // next.
 func TestALongLineKeepsNoOtherTenantOut(t *testing.T) {

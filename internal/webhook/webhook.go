@@ -13,12 +13,14 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
@@ -27,6 +29,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/plainjson"
@@ -736,6 +739,7 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 			}
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
+			defer Awaits(handler.runner, repository.TenantScope{ID: binding.TenantID}, record.ID, record.Status)()
 			var step formStep
 			if continuesIntoFormPages(binding) {
 				since := handler.formFollow.submittedAt(record)
@@ -813,11 +817,7 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 	return handler.acceptRun(w, r, binding, acceptance{resume: resume, start: func(ctx context.Context) (execution.Record, error) {
-		record, err := handler.queueRun(ctx, binding, payload, files)
-		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errRouteChanged, err)
-		}
-		return record, err
+		return handler.queueRun(ctx, binding, payload, files)
 	}})
 }
 
@@ -1077,6 +1077,10 @@ func (handler *Handler) stillPending(w http.ResponseWriter, r *http.Request, bin
 
 // refuseUnqueued answers a request whose run could not be queued.
 func (handler *Handler) refuseUnqueued(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	if errors.Is(err, repository.ErrNotFound) {
+		// The workflow was switched off or replaced since its route was found.
+		err = fmt.Errorf("%w: %w", errRouteChanged, err)
+	}
 	// Logged rather than only answered: the caller gets a generic 500 on
 	// purpose, and without this the cause — a workflow that fails to compile, a
 	// version that was archived — is invisible to the operator.
@@ -1254,6 +1258,12 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 // basic auth served its title, labels and options to any caller who found the
 // URL.
 func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	// Activation refuses such a setting. A workflow that was active before it
+	// did is closed here: read as no setting at all, it would be open.
+	if !readableAccess(binding) {
+		problem(w, http.StatusInternalServerError, "This webhook's access settings cannot be read, so it takes no requests.")
+		return false
+	}
 	if !addressAllowed(r, binding) {
 		problem(w, http.StatusForbidden, "This webhook does not accept requests from your address.")
 		return false
@@ -1557,6 +1567,21 @@ func addressAllowed(r *http.Request, binding repository.WebhookBinding) bool {
 		}
 	}
 	return false
+}
+
+// readableAccess says whether the settings that decide who may call are ones
+// this server reads: text, or not set.
+func readableAccess(binding repository.WebhookBinding) bool {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	if expression.IsExpression(binding.Parameters["options"]) {
+		return false
+	}
+	for _, value := range []any{binding.Parameters["authentication"], options["ipWhitelist"]} {
+		if _, isText := value.(string); !isText && value != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // peerAddress is the address the connection came from, without its port.
@@ -1994,6 +2019,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	}
 	defer waited()
 	tenant := repository.TenantScope{ID: binding.TenantID}
+	defer Awaits(handler.runner, tenant, record.ID, record.Status)()
 	polls := pollBackoff{}
 	// due is whether the stored status is to be read. It stays set until a
 	// read succeeds: the event that announced the end of the run comes once.
@@ -3124,11 +3150,23 @@ func (handler *Handler) admitNewRun(w http.ResponseWriter, r *http.Request, bind
 // because that is what n8n's item carries and what an imported workflow's own
 // `$json.headers['x-api-key']` check is written against — Go's canonical case
 // made every such check miss.
+//
+// KilasFlow's own cookies are left out. A browser that is signed in to the
+// dashboard sends its session to every address of the server, webhooks
+// included, and whoever wrote the workflow could use it as their own.
 func RequestHeaders(r *http.Request) map[string]any {
 	headers := make(map[string]any, len(r.Header)+1)
 	for key, values := range r.Header {
 		if len(values) > 0 {
 			headers[strings.ToLower(key)] = values[0]
+		}
+	}
+	if sent, ok := headers["cookie"].(string); ok {
+		cookies := slices.DeleteFunc(strings.Split(sent, ";"), auth.OwnsCookie)
+		if kept := strings.TrimSpace(strings.Join(cookies, ";")); kept != "" {
+			headers["cookie"] = kept
+		} else {
+			delete(headers, "cookie")
 		}
 	}
 	if r.Host != "" {

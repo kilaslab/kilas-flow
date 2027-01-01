@@ -136,6 +136,9 @@ type fastWaiter struct {
 	// answered is set for a run whose caller does not wait for it, and brief for a
 	// request that has to be stored in time.
 	answered, brief bool
+	// late is set for one that has waited for as long as it asked and goes on to. Its
+	// turn comes before that of the small ones behind it.
+	late bool
 	// settled is closed when the request got a place or lost its turn.
 	settled chan struct{}
 	// given and lost say which. They are set under the lock, so a request that
@@ -360,7 +363,8 @@ func (slots *fastSlots) stays(tenant *fastTenant, waiter *fastWaiter, left time.
 	if len(tenant.queue) > 0 && len(tenant.answered) > 0 {
 		before *= 2
 	}
-	return !slots.hadLarge(waiter.workflow) && before < tenant.turns.within(left, time.Now())
+	waiter.late = !slots.hadLarge(waiter.workflow) && before < tenant.turns.within(left, time.Now())
+	return waiter.late
 }
 
 // line is where the waiter stands among those of its tenant.
@@ -584,8 +588,11 @@ func (slots *fastSlots) found(tenant string) {
 // lookLater has the places handed out again once one may begin beside the others: nobody
 // gives one back then. The caller holds the lock.
 func (slots *fastSlots) lookLater() {
+	if slots.strict() {
+		return
+	}
 	wait := besideAfter - time.Since(slots.gave)
-	if slots.looks || wait <= 0 || slots.strict() || slots.beside != "" || slots.free != 0 || len(slots.turns) == 0 && len(slots.returning) == 0 {
+	if slots.looks || wait <= 0 || slots.beside != "" || slots.free != 0 || len(slots.turns) == 0 && len(slots.returning) == 0 {
 		return
 	}
 	slots.looks = true
@@ -902,7 +909,7 @@ func (slots *fastSlots) nextOf(tenant *fastTenant) *fastWaiter {
 	}
 	for _, line := range lines {
 		place := slices.IndexFunc(*line, func(waiter *fastWaiter) bool {
-			return slots.small(waiter.workflow) && slots.mayBegin(tenant, waiter.workflow)
+			return (waiter.late || slots.small(waiter.workflow)) && slots.mayBegin(tenant, waiter.workflow)
 		})
 		if place < 0 {
 			place = slices.IndexFunc(*line, func(waiter *fastWaiter) bool { return slots.mayBegin(tenant, waiter.workflow) })

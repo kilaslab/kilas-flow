@@ -174,8 +174,11 @@ that wait count as well. Set it if a service of yours cannot take many calls at 
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. Once long runs have had all places for a second, a tenant with none at work gets one
-place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a busy server, small runs go [before older ones with much
-data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
+place beside them, unless there are fewer than four or you set `execution.max_concurrent`. On a
+busy server, small runs go [before older ones with much data](/operate/limits/#runs-with-much-data).
+A run whose caller waits for the answer goes before older ones of its tenant that nobody waits for,
+every other time. This works in a process that takes the requests and runs workflows too, which is the
+default. An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming
 
@@ -271,6 +274,10 @@ that answers **Immediately**. A webhook that waits for its workflow's answer, an
 
 If the server is killed before a run is saved, the history does not show it. A normal stop saves
 everything first.
+
+A webhook that answers at once is always saved first. On a busy server its run then waits in the
+server's memory for its turn. If the server is killed meanwhile, the run is not lost: it starts
+about a minute later.
 
 To save every run before it is answered, use an [API
 Endpoint](/concepts/api-endpoints/#durable-or-fast) and set *Execution* to **Durable**. The

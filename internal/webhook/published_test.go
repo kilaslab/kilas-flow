@@ -3,6 +3,7 @@ package webhook_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,6 +90,41 @@ func TestARequestGoesToTheVersionPublishedMeanwhile(t *testing.T) {
 		}
 	})
 }
+
+// A delivery whose workflow is switched off while it arrives is told to come back,
+// whether its run was to begin here or to be queued.
+func TestADeliveryToAWorkflowSwitchedOffMeanwhileComesBack(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+		for name, header := range map[string]string{"begins": "", "queued": "X-Webhook-Id"} {
+			active := h.activate(t, webhookDocument(name, map[string]any{"httpMethod": http.MethodPost, "path": name, "deliveryIdHeader": header}, acts.node("act")))
+			body := io.MultiReader(strings.NewReader(`{"n":`), readerFunc(func([]byte) (int, error) {
+				if _, err := h.workflows.Deactivate(context.Background(), h.tenant, active.ID); err != nil {
+					t.Error(err)
+				}
+				return 0, io.EOF
+			}), strings.NewReader(`1}`))
+			request := httptest.NewRequest(http.MethodPost, h.url(t, active), body)
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("X-Webhook-Id", "one")
+			response := httptest.NewRecorder()
+			h.handler.ServeHTTP(response, request)
+			if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" {
+				t.Errorf("%s: answered %d %s, want the sender told to come back", name, response.Code, response.Body)
+			}
+			if rows := h.rows(t, active.ID); len(rows) != 0 {
+				t.Errorf("%s: %d runs are stored", name, len(rows))
+			}
+		}
+		if calls := acts.calls.Load(); calls != 0 {
+			t.Errorf("the node ran %d times", calls)
+		}
+	})
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (read readerFunc) Read(into []byte) (int, error) { return read(into) }
 
 // Publishing again and again under load turns no request away and runs none
 // twice, whichever way its run is started.

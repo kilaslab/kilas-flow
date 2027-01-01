@@ -712,6 +712,38 @@ func TestOperationLevelSendsPlaceNamedParametersAndEscapePathSegments(t *testing
 	}
 }
 
+// An escaped value is still no name when it is empty or a dot segment: a server,
+// or a proxy in front of it, reads DELETE /messages/ and DELETE /messages/x/..
+// as a request on all the messages.
+func TestAPathParameterThatNamesNothingSendsNothing(t *testing.T) {
+	t.Parallel()
+
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+	description := packRouting(server.URL)
+	description.Properties = map[string]routing.Routing{}
+	description.Options["operation"]["send"] = routing.Routing{
+		Request: &routing.Request{Method: "DELETE", URL: "/api/messages/{chatId}"},
+		Sends:   []routing.Send{{From: "chatId", Type: "path", Property: "chatId"}},
+	}
+	test := newHarness(t, localPolicy(), description)
+	for _, value := range []string{"", " ", ".", ".."} {
+		_, err := test.executor.Execute(context.Background(), packNode(t, test.registry, map[string]any{
+			"resource": "message", "operation": "send", "chatId": value,
+		}, nil), workflow.NodeInput{}, engine.Request{})
+		if err == nil || !strings.Contains(err.Error(), "chatId") {
+			t.Errorf("chatId %q: error = %v, want a refusal that names it", value, err)
+		}
+	}
+	if calls != 0 {
+		t.Errorf("the service was called %d times, want none", calls)
+	}
+}
+
 // A node keeps the parameters of every resource it has ever been set to. An
 // operation that names one of those by accident must not post it to an endpoint
 // that never asked for it.

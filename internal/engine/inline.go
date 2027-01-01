@@ -147,6 +147,8 @@ type inlineRun struct {
 	notStored error
 	// placeless is set while it is stored and has no place: it has not started yet.
 	placeless bool
+	// acted is set once it may have had an effect.
+	acted bool
 	// counted has the metrics told once that it started.
 	counted sync.Once
 }
@@ -318,6 +320,7 @@ func (run *inlineRun) beforeEffects(ctx context.Context) error {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	err := run.storeLocked(ctx)
+	run.acted = run.acted || err == nil
 	if err != nil && ctx.Err() == nil && run.notStored == nil {
 		run.notStored = err
 		run.cancel()
@@ -601,10 +604,12 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 	finished.Settled = &status
 	finished.Record.StaticData = run.service.leftStaticData(outcome.record, result.StaticData)
 	var taken func()
-	if !outcome.reports && finished.Record.StaticData == nil {
+	if !outcome.reports && finished.Record.StaticData == nil && (!run.accepted || !run.acted) {
 		// Nothing of the workflow runs any more, so the next run need not wait
 		// for the write, only for this one to have room in the backlog. Unless
-		// that run is to find what this one leaves.
+		// that run is to find what this one leaves, or this one sent or changed
+		// something: it does so again if the server dies before the write, and
+		// with their callers answered many more would wait for theirs.
 		taken = place.free
 	}
 	if !run.service.inline.recorder.addThen(ctx, finished, true, taken, run.letGo) || status == "" {

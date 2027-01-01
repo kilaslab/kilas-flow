@@ -65,6 +65,7 @@ func (answers *Answers) Await(ctx context.Context, tenant repository.TenantScope
 	}
 	// The first read is not waited for: the run may have ended long ago.
 	answer, err := answers.read(waiting, tenant, executionID)
+	defer Awaits(answers.runs, tenant, executionID, answer.Status)()
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	polls := pollBackoff{}
