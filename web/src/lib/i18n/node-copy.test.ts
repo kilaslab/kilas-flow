@@ -73,6 +73,11 @@ describe('localizeDefinitions', () => {
 describe('portWords', () => {
 	const port = (name: string, displayName?: string) => ({ name, displayName, kind: 'main' }) as Port;
 
+	it('writes the name of a slot the server gave no label as words', () => {
+		const slot = (name: string, displayName?: string) => ({ name, kind: 'ai_any', ...(displayName ? { displayName } : {}) });
+		expect([slot('embedding'), slot('vectorStore'), slot('model', 'Chat Model')].map((entry) => portWords(entry, 'en'))).toEqual(['Embedding', 'Vector store', 'Chat Model']);
+	});
+
 	it('names the branches the canvas and the engine name', () => {
 		expect([port('true'), port('false'), port('0', 'Rule 2'), port('1', 'Fallback')].map((entry) => portWords(entry, 'id'))).toEqual(['ya', 'tidak', 'Aturan 2', 'Cadangan']);
 		expect([port('true'), port('0', 'Rule 2')].map((entry) => portWords(entry, 'en'))).toEqual(['true', 'Rule 2']);
