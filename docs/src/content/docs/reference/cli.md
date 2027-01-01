@@ -396,6 +396,10 @@ kilasflow workflow get "$WORKFLOW_ID"   # exit 4: it is gone
 
 ### Import and export n8n workflows
 
+With `--dir`, a file that can't be imported doesn't stop the others. The command then fails,
+`data.imported` lists what was saved, and `data.failed` each other file and why. Import only
+those again.
+
 ```bash
 kilasflow workflow import --file n8n.json --yes --quiet
 kilasflow workflow import --dir exports/ --yes

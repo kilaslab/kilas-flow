@@ -256,9 +256,76 @@ func TestWorkflowImportFromADirectoryImportsEveryJSONFile(t *testing.T) {
 	}
 }
 
-// TestWorkflowImportNamesTheFileTheServerRefused: a directory run stops at
-// the first refusal with the file's name in the message, keeping the server's
-// own exit code for the status.
+// TestWorkflowImportGoesOnAfterABrokenFile: the other files of a directory are
+// imported, and the answer says which were not and why. What is no file's fault, such
+// as a server that breaks down, stops the run.
+func TestWorkflowImportGoesOnAfterABrokenFile(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"a.json": `{not json`, "b.json": `{"name":"Good"}`, "c.json": `{"name":"Refused"}`, "d.json": `{"name":"Good too"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	down := false
+	srv := stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/auth/me": jsonBody(http.StatusOK, identityWithoutScopes),
+		apiPrefix + "/workflows/import": func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			switch {
+			case strings.Contains(string(body), "Refused"):
+				problemBody(http.StatusUnprocessableEntity, `{"title":"Unprocessable Entity","status":422,"detail":"the workflow contains no nodes"}`)(w, r)
+			case down:
+				problemBody(http.StatusInternalServerError, `{"title":"Internal Server Error","status":500}`)(w, r)
+			default:
+				jsonBody(http.StatusCreated, importResponse)(w, r)
+			}
+		},
+	})
+	run := func(mode ...string) (int, string, string) {
+		code, _, stdout, stderr := runCLI(t, Env{
+			Args: append([]string{"workflow", "import", "--dir", dir, "--yes", "--url", srv.URL}, mode...), TTY: true,
+			Getenv: homeEnv(t.TempDir(), nil),
+		})
+		return code, stdout, stderr
+	}
+
+	code, stdout, stderr := run("--json")
+	var answer struct {
+		OK    bool
+		Data  importBatch
+		Error struct{ Message string }
+	}
+	if err := json.Unmarshal([]byte(stdout), &answer); err != nil || code != ExitUsage || answer.OK {
+		t.Fatalf("exit = %d, %v (stdout=%q stderr=%q)", code, err, stdout, stderr)
+	}
+	if !strings.HasPrefix(answer.Error.Message, "2 of 4 files were not imported; the first: "+filepath.Join(dir, "a.json")) {
+		t.Errorf("message = %q", answer.Error.Message)
+	}
+	if len(answer.Data.Imported) != 2 || answer.Data.Imported[0].File != filepath.Join(dir, "b.json") || answer.Data.Imported[1].File != filepath.Join(dir, "d.json") {
+		t.Errorf("imported = %+v, want b.json and d.json", answer.Data.Imported)
+	}
+	if failed := answer.Data.Failed; len(failed) != 2 || failed[1].File != filepath.Join(dir, "c.json") || !strings.Contains(failed[1].Error, "contains no nodes") {
+		t.Errorf("failed = %+v, want a.json and c.json with the server's reason", failed)
+	}
+
+	if code, stdout, stderr = run(); code != ExitUsage || !strings.Contains(stdout, "not imported: "+filepath.Join(dir, "c.json")) ||
+		!strings.Contains(stdout, "wf_9") || !strings.Contains(stderr, "2 of 4 files were not imported") {
+		t.Errorf("a person reads %q and %q (exit %d), want the imported files and the others", stdout, stderr, code)
+	}
+	if code, stdout, _ = run("--quiet"); code != ExitUsage || stdout != "wf_9\nwf_9\n" {
+		t.Errorf("--quiet printed %q (exit %d), want the two ids", stdout, code)
+	}
+
+	down = true
+	if code, stdout, _ = run("--json"); code != ExitFailure && code != ExitUsage || strings.Count(stdout, `"not tried"`) != 2 {
+		t.Errorf("a server that is down: exit %d, %q, want c.json and d.json not tried", code, stdout)
+	}
+}
+
+// TestWorkflowImportNamesTheFileTheServerRefused: the message names the first
+// file, keeping the server's own exit code for the status.
 func TestWorkflowImportNamesTheFileTheServerRefused(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "good.json"), []byte(`{"name":"Good","nodes":[],"connections":{}}`), 0o600); err != nil {
