@@ -53,6 +53,12 @@ such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
 
 - Point the name at the server first, with a CNAME or A record, or at the proxy in front,
   which has to pass the `Host` on and answer with a certificate for it.
+- Show that the domain is yours with a second DNS record, a TXT named
+  `_kilasflow.api.acme.com`. The page gives you its value, and so does
+  `kilasflow endpoint host get --host api.acme.com`. Keep the record: once it is gone, another
+  workspace that has one may take the domain. A name under
+  `.localhost` needs none. Nor does the server's own workspace, once
+  [`server.public_url`](/operate/configuration-reference/#serverpublic_url) is set.
 - The domain answers the API only: the dashboard and `/api` stay on the server's own address,
   and no path reaches another workspace.
 - The API page, the editor and the OpenAPI documents give the domain. The
@@ -60,9 +66,12 @@ such as `api.acme.com`. Or run `kilasflow endpoint host set api.acme.com --yes`.
 - The address has the scheme and port of the server's API host below, or of
   `server.public_url`.
 - A domain is one workspace's. Another workspace's, the server's own and its API host are
-  refused. **Remove domain** frees it, and its callers get no answer from then on.
+  refused. **Remove domain** frees it. Take its DNS records away too: a name that still points
+  here opens the server itself.
+- The operator lists and removes domains with `kilasflow tenant hosts`, and turns them off
+  with [`endpoints.workspace_hosts`](/operate/configuration-reference/#endpointsworkspace_hosts).
 - Anyone signed in to the workspace can set it, as can a key without scopes. A scoped key
-  cannot.
+  can only read it.
 
 The server can also give the API a host of its own, which serves the server's own
 workspace, the one made when the server was set up:

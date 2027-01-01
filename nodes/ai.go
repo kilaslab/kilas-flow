@@ -27,6 +27,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/jsmath"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -3080,7 +3081,7 @@ func (parser *calcParser) parsePower() (float64, error) {
 		if err != nil {
 			return 0, err
 		}
-		return math.Pow(base, exponent), nil
+		return jsmath.Pow(base, exponent), nil
 	}
 	return base, nil
 }

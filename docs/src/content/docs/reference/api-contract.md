@@ -118,7 +118,7 @@ folder session's folder. [Embed sessions](/guides/embed-sessions/) has the rest.
 ## Operations
 
 <!-- generated:api-operations -->
-The document a server serves holds 133 operations, all under `/api/v1`.
+The document a server serves holds 136 operations, all under `/api/v1`.
 <!-- /generated:api-operations -->
 
 These are the operations around workflows. The [reference](/reference/api/) has all of them, with [data
@@ -236,6 +236,7 @@ total. Deleting runs does not change it, so you can bill from it. The operator r
 | --- | --- | --- |
 | GET | `/endpoints` | `list-endpoints` |
 | GET | `/endpoints/openapi.json` | `get-endpoints-openapi` |
+| GET | `/endpoints/host` | `get-endpoint-host` |
 | PUT | `/endpoints/host` | `set-endpoint-host` |
 | DELETE | `/endpoints/host` | `delete-endpoint-host` |
 | GET | `/endpoint-keys` | `list-endpoint-keys` |

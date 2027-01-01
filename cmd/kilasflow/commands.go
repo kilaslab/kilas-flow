@@ -27,6 +27,17 @@ func homeTenant(cfg config.Auth) string {
 	return cfg.BootstrapTenant
 }
 
+// hostExempt is the workspace whose API host needs no DNS record: the server's
+// own, or none. With sign-in on, that workspace may have more accounts than the
+// operator's, and a server that was not told its own address can't refuse them
+// that name.
+func hostExempt(cfg config.Config) string {
+	if cfg.Auth.Enabled != config.AuthOff && cfg.Server.PublicURL == "" {
+		return ""
+	}
+	return homeTenant(cfg.Auth)
+}
+
 // unowned says why this server may not run commands by itself, or nothing: only
 // one does that has asked everybody to sign in from its first day and has an
 // owner. gate.On says yes for a new server without an owner and for one whose

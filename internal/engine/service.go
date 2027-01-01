@@ -327,6 +327,8 @@ type Service struct {
 	settling chan struct{}
 	// largeWait is set while a wait takes its turn (see settleInTurn).
 	largeWait atomic.Bool
+	// endingWaits has room for the one that empties the wait of an ended run (see endLastWait).
+	endingWaits chan struct{}
 	// claimFailures says which failed looks for work are logged as errors.
 	claimFailures seldom
 	log           *slog.Logger
@@ -391,6 +393,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		unsavedGrace = DefaultUnsavedGrace
 	}
 	service := &Service{
+		endingWaits:       make(chan struct{}, 1),
 		metrics:           deps.Metrics,
 		log:               logger,
 		executionLogLevel: normalizeExecutionLogLevel(deps.ExecutionLogLevel),
@@ -630,6 +633,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		}
 		service.logTerminal(claimedCtx, recovered, document.Name)
 		service.applySaving(claimedCtx, recovered, &document)
+		service.endLastWait(claimedCtx, recovered)
 		return true, nil
 	}
 	if record.Status == execution.StatusCancelling {
@@ -742,6 +746,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		}
 		return service.run(runCtx, record, document, admitted, resume, trace)
 	})
+	if record.LastWait = (execution.EndedWait{ID: trace.over, Left: trace.overTo}); resumeState != nil && trace.over == 0 {
+		defer service.endLastWait(claimedCtx, record)
+	}
 	// Before the run's context ends, which the writer writes under, and before
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
@@ -2528,6 +2535,7 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 		// was already cancelled marks nothing twice.
 		if firstTime {
 			service.applySaving(ctx, record, nil)
+			service.endLastWait(ctx, record)
 		}
 	}
 	return record, nil
