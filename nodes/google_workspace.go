@@ -138,15 +138,21 @@ func (failure *GoogleAPIError) Error() string {
 }
 
 func (service googleService) refusal(ir workflow.IRNode, action string, status int, contents []byte) error {
+	message, hint := googleRefusal(status, contents)
+	return &GoogleAPIError{Node: ir.Name, Service: service.name, Action: action, Status: status, Message: message, Hint: hint}
+}
+
+// googleRefusal is what Google says of a call it refused, without the document
+// around it, and for the statuses an author can do something about, what to
+// look at.
+func googleRefusal(status int, contents []byte) (message, hint string) {
 	var document struct {
 		Error struct {
 			Message string `json:"message"`
-			Status  string `json:"status"`
 		} `json:"error"`
 	}
-	message := ""
 	if json.Unmarshal(contents, &document) == nil {
-		message = strings.TrimSpace(document.Error.Message)
+		message = strings.TrimRight(strings.TrimSpace(document.Error.Message), ".")
 	}
 	if message == "" {
 		message = strings.TrimSpace(string(contents))
@@ -154,7 +160,6 @@ func (service googleService) refusal(ir workflow.IRNode, action string, status i
 			message = message[:300] + "…"
 		}
 	}
-	hint := ""
 	switch status {
 	case 401:
 		hint = "The credential's sign-in has expired or was revoked: open the credential and Connect again"
@@ -169,7 +174,7 @@ func (service googleService) refusal(ir workflow.IRNode, action string, status i
 	case 429:
 		hint = "Google is rate-limiting this account; retry later or turn on Retry On Fail"
 	}
-	return &GoogleAPIError{Node: ir.Name, Service: service.name, Action: action, Status: status, Message: message, Hint: hint}
+	return message, hint
 }
 
 // checkGooglePathID refuses an ID that would not stay one path segment once

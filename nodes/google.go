@@ -98,11 +98,44 @@ func newGooglePollClient(policy safehttp.Policy) *GoogleClient {
 // NewGoogleClient builds the shared Drive/Gmail HTTP client.
 func NewGoogleClient(policy safehttp.Policy) *GoogleClient {
 	client := safehttp.NewClient(policy)
+	client.Transport = googleRateLimits{client.Transport}
 	return &GoogleClient{
 		policy: policy, client: client,
 		serviceAccounts: credentials.NewServiceAccountTokens(client, googleServiceAccountTokenURL),
 		rateLimitWaits:  googleRateLimitWaits,
 	}
+}
+
+// googleRateLimits answers 429 where Google refused a call for its rate with a
+// 403. Google's guides for Calendar, Drive and Gmail say that both mean the same
+// and are to be met the same way, by waiting; every other 403 stays one.
+type googleRateLimits struct{ next http.RoundTripper }
+
+func (limits googleRateLimits) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := limits.next.RoundTrip(request)
+	if err != nil || response.StatusCode != http.StatusForbidden {
+		return response, err
+	}
+	// Google's errors are short; what follows the first part is left unread.
+	start, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	if err != nil {
+		_ = response.Body.Close()
+		return nil, err
+	}
+	response.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(start), response.Body), response.Body}
+	if googleRateLimited(start) {
+		response.StatusCode, response.Status = http.StatusTooManyRequests, "429 "+http.StatusText(http.StatusTooManyRequests)
+	}
+	return response, nil
+}
+
+// googleRateLimited reads the reason of a refusal: rateLimitExceeded,
+// userRateLimitExceeded, or RATE_LIMIT_EXCEEDED in Google's newer errors.
+func googleRateLimited(contents []byte) bool {
+	return bytes.Contains(contents, []byte("ateLimitExceeded")) || bytes.Contains(contents, []byte("RATE_LIMIT_EXCEEDED"))
 }
 
 // googleAuth names how one Google call is signed: the credential type the
@@ -281,8 +314,12 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 		return nil, response, triggerproblem.As(triggerproblem.TooLarge, fmt.Errorf("node %q: %w", ir.Name, google.policy.TooLarge("Google's answer")))
 	}
 	if response.StatusCode >= 400 {
+		message, hint := googleRefusal(response.StatusCode, contents)
+		if hint != "" {
+			message = strings.TrimPrefix(message+". "+hint, ". ")
+		}
 		return contents, response, triggerproblem.As(googleProblem(response.StatusCode, contents),
-			fmt.Errorf("node %q: google api status %d: %s", ir.Name, response.StatusCode, strings.TrimSpace(string(contents))))
+			fmt.Errorf("node %q: google api status %d: %s", ir.Name, response.StatusCode, message))
 	}
 	return contents, response, nil
 }
@@ -290,7 +327,7 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 // googleProblem is what a trigger shows of a refusal. Google answers 403 both to
 // an account that may not see something and to one that asked too often.
 func googleProblem(status int, contents []byte) triggerproblem.Code {
-	if status == http.StatusForbidden && (bytes.Contains(contents, []byte("ateLimitExceeded")) || bytes.Contains(contents, []byte("RATE_LIMIT_EXCEEDED")) || bytes.Contains(contents, []byte("uotaExceeded"))) {
+	if status == http.StatusForbidden && (googleRateLimited(contents) || bytes.Contains(contents, []byte("uotaExceeded"))) {
 		return triggerproblem.RateLimited
 	}
 	return triggerproblem.OfStatus(status)

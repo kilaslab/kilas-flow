@@ -69,3 +69,31 @@ func TestARateLimitInTheMiddleOfABatchIsWaitedOut(t *testing.T) {
 		}
 	})
 }
+
+// Google refuses a call for its rate with a 403 as well as with a 429, and its
+// guides say to meet both the same way. A 403 for another reason is final.
+func TestAGoogleRateLimitAnsweredWith403IsWaitedOut(t *testing.T) {
+	refuse := func(reason, message string) map[string]any {
+		return map[string]any{"error": map[string]any{"code": 403, "message": message,
+			"errors": []any{map[string]any{"domain": "usageLimits", "reason": reason, "message": message}}}}
+	}
+	for reason, waited := range map[string]bool{"userRateLimitExceeded": true, "quotaExceeded": false, "forbidden": false} {
+		t.Run(reason, func(t *testing.T) {
+			fake := newFakeCalendar(t)
+			asked := 0
+			fake.on("DELETE /calendar/v3/calendars/primary/events/a", func(fakeGoogleCall) (int, any) {
+				if asked++; asked == 1 {
+					return http.StatusForbidden, refuse(reason, "Refused.")
+				}
+				return http.StatusNoContent, nil
+			})
+			items, err := runCalendar(t, fake, "", map[string]any{"operation": "delete", "calendar": "primary", "eventId": "a"})
+			if waited && (err != nil || len(items) != 1 || asked != 2) {
+				t.Fatalf("items = %v, error %v after %d calls, want the event deleted at the second", items, err, asked)
+			}
+			if !waited && (err == nil || asked != 1) {
+				t.Fatalf("error %v after %d calls, want the refusal at once", err, asked)
+			}
+		})
+	}
+}
