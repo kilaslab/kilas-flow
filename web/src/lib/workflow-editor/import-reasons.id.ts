@@ -84,7 +84,7 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	// What to use in place of one.
 	[
 		"A Workflow Tool (kilasflow.workflowTool) whose sub-workflow runs the {*} node gives the agent the same action, with the parameters it chooses passed in as the sub-workflow's inputs.",
-		'Pakai Workflow Tool (kilasflow.workflowTool) dengan sub-otomasi yang menjalankan node {1}. Parameter yang dipilih agent masuk sebagai input sub-otomasi itu.'
+		'Pakai Workflow Tool (kilasflow.workflowTool) dengan sub-workflow yang menjalankan node {1}. Parameter yang dipilih agent masuk sebagai input sub-workflow itu.'
 	],
 	[
 		'Store the file with the Google Drive node (kilasflow.googleDrive) or send it on with the HTTP Request node (kilasflow.httpRequest); rows that only need to persist belong in a Data table (kilasflow.datastore).',
@@ -172,7 +172,7 @@ export const IMPORT_REASONS: readonly [english: string, indonesian: string][] = 
 	],
 	["n8n's error workflow is carried as the workflow ID it named; unless that workflow was imported into this workspace as well, the reference resolves to nothing", 'Error otomasi masih memakai ID dari n8n. Kalau otomasi itu belum diimpor ke ruang kerja ini juga, tidak ada yang dijalankan.'],
 	["this workflow disabled n8n's execution timeout, and this server always applies one; the instance's limit applies instead", 'Di n8n batas waktu otomasi ini dimatikan. Server ini selalu memakai batas waktu, jadi batas dari server yang berlaku.'],
-	["the sub-workflow is identified by its n8n workflow ID, which does not exist on this server; set this node's Workflow to the KilasFlow workflow that should run", 'Sub-otomasi ini disebut dengan ID dari n8n, yang tidak ada di server ini. Pilih otomasi KilasFlow yang harus dijalankan di kolom Workflow.'],
+	["the sub-workflow is identified by its n8n workflow ID, which does not exist on this server; set this node's Workflow to the KilasFlow workflow that should run", 'Sub-workflow ini disebut dengan ID dari n8n, yang tidak ada di server ini. Pilih otomasi KilasFlow yang harus dijalankan di kolom Workflow.'],
 	['the tool calls its workflow by its n8n workflow ID, which does not exist on this server; point the tool at the KilasFlow workflow that should run, or import with the ID mapped', 'Tool ini memanggil otomasi dengan ID dari n8n, yang tidak ada di server ini. Arahkan ke otomasi KilasFlow yang harus dijalankan.'],
 	['this tool named no workflow to call, so it imports with nothing to execute. Point it at a workflow before activating.', 'Tool ini tidak menyebut otomasi yang dipanggil. Pilih satu otomasi sebelum diaktifkan.'],
 	["this tool carried its workflow as inline JSON, which this server's workflow tool does not implement. Save the JSON as a workflow and point the tool at it before activating.", 'Tool ini membawa otomasi-nya sebagai JSON di dalam node, yang belum didukung di sini. Simpan JSON itu sebagai otomasi, lalu arahkan tool ini ke sana sebelum diaktifkan.'],
