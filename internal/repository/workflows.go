@@ -704,6 +704,12 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 		if err := refuseInactiveSubworkflows(tx, tenant, model.ID, storedVersion.Document, store.subworkflows); err != nil {
 			return err
 		}
+		var before workflow.Document
+		if store.schedules != nil {
+			if before, err = store.activeDocument(tx, tenant, model.ID); err != nil {
+				return err
+			}
+		}
 		if err := tx.Model(&workflowModel{}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, model.ID).
 			Updates(map[string]any{"active": true, "active_version_id": version.ID}).Error; err != nil {
@@ -719,7 +725,8 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 			}
 		}
 		if store.schedules != nil {
-			if err := syncSchedules(tx, tenant.ID, model.ID, store.schedules(storedVersion.Document), store.next); err != nil {
+			if err := syncSchedules(tx, tenant.ID, model.ID, storedVersion.Document,
+				store.schedules(storedVersion.Document), append(store.schedules(before), store.schedules(switchedOn(storedVersion.Document))...), store.next); err != nil {
 				return err
 			}
 		}
@@ -788,6 +795,13 @@ func refuseInactiveSubworkflows(tx *gorm.DB, tenant TenantScope, workflowID stri
 			continue
 		}
 		if !model.Active {
+			circle, err := callsBack(tx, tenant, model, workflowID, extract)
+			if err != nil {
+				return err
+			}
+			if circle {
+				continue
+			}
 			refusal.WorkflowName = model.Name
 			refused = append(refused, refusal)
 		}
@@ -796,6 +810,50 @@ func refuseInactiveSubworkflows(tx *gorm.DB, tenant TenantScope, workflowID stri
 		return nil
 	}
 	return &SubworkflowRefusalError{Refusals: refused}
+}
+
+// callsBack reports whether a workflow that is not active calls the one with this
+// ID, itself or through others that are not active either. Of such a circle none
+// can be activated last, so the first that is asked for starts it. Until the
+// others follow, a call to one of them fails and says why.
+func callsBack(tx *gorm.DB, tenant TenantScope, from workflowModel, workflowID string, extract SubworkflowExtractor) (bool, error) {
+	seen, open := map[string]bool{from.ID: true}, []workflowModel{from}
+	for len(open) > 0 {
+		model := open[0]
+		open = open[1:]
+		var version workflowVersionModel
+		err := tx.Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, model.ID, model.LatestRevision).First(&version).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("read the workflow %q that is called: %w", model.Name, err)
+		}
+		stored, err := versionFromModel(version)
+		if err != nil {
+			return false, err
+		}
+		for _, call := range extract(stored.Document) {
+			target := strings.TrimSpace(call.WorkflowID)
+			if target == workflowID {
+				return true, nil
+			}
+			if target == "" || seen[target] {
+				continue
+			}
+			seen[target] = true
+			var next workflowModel
+			err := tx.Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, target, false).First(&next).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				continue
+			}
+			if err != nil {
+				return false, fmt.Errorf("look up a workflow that is called: %w", err)
+			}
+			open = append(open, next)
+		}
+	}
+	return false, nil
 }
 
 // SubworkflowRefusalError is the refusal of an activation whose document calls
@@ -940,7 +998,7 @@ func (store *GORMWorkflowStore) Deactivate(ctx context.Context, tenant TenantSco
 				if err != nil {
 					return err
 				}
-				if err := removeSchedules(tx, tenant.ID, workflowID, store.schedules(active)); err != nil {
+				if err := pauseSchedules(tx, tenant.ID, workflowID, store.schedules(active)); err != nil {
 					return err
 				}
 			}

@@ -99,9 +99,14 @@ KilasFlow does not register them. The credential holds that token and the App Se
 
 ### Gmail Trigger
 
-Not in the report: with **Simplify** off, the item is Gmail's own message, with its
-`payload`. n8n gives a parsed mail there, with fields such as `from.value` and
-`textAsHtml`.
+Not in the report, and the same in the Gmail node:
+
+- With **Simplify** on, `labelIds` holds the IDs of the labels. n8n gives `labels`, with
+  their names.
+- With **Simplify** off, the item is Gmail's own message. The parsed parts are beside
+  it, such as `from.value` and `textAsHtml`. n8n's `headers` are not.
+- n8n's names, such as `From` and `from.value`, come with **Message fields** on **With
+  details**. An import is set to it. A node from before keeps what it gave.
 
 ### Email Trigger (IMAP)
 
@@ -490,6 +495,8 @@ Not in the report:
 
 - Query Replacement becomes **Query parameters**, split at every comma as n8n does it. A
   value with a comma in it was two values in n8n too. Write the values as a JSON array.
+- A query with `{{ }}` in it is `blocking`, and so is one with several statements. Put the
+  values in **Query parameters**, and give each statement a step of its own.
 - A write that maps its columns automatically is `blocking` when the file doesn't list
   them. Attach the credential, open **Columns** and load them.
 
@@ -580,6 +587,12 @@ Not in the report:
   Telegram can't read as Markdown goes out as plain text. If Telegram's answer gets
   lost, a retry asks the question twice.
 
+### Telegram
+
+- A message without **Parse Mode** is sent as Markdown, as in n8n. If Telegram can't
+  read the text that way (a single `_` or `*`), the step fails: choose another mode.
+- The line that n8n adds to messages is not sent.
+
 ### Google Sheets
 
 - Versions 1 and 2 are rewritten for the row operations. Compare the first result with
@@ -608,8 +621,8 @@ Not in the report: **After task** on an update moves the task. In n8n it has no 
 ### YouTube
 
 - An update of a video needs its category. Without one the node is `blocking`.
-- Not in the report: an update sends only what you set, and the other settings of the
-  video stay. n8n's update can reset them.
+- Not in the report: an update of a video or a playlist changes only what you set. n8n's
+  update can clear the description and the tags and reset other settings.
 - Not in the report: an HTTP Request that reads captions or comments with this credential
   needs `youtube.force-ssl` added to the scope.
 
@@ -641,6 +654,9 @@ workflow, so rebuild that node at version 2.
 - **Download** gives a link that works for a few minutes, as in n8n. **Download media**
   gives the file itself.
 - Not in the report: an upload is at most 25 MiB.
+- Someone with a WhatsApp username may write without a phone number. Then
+  `messages[0].from` and `contacts[0].wa_id` are missing, in n8n too. Answer with
+  `{{ $json.messages[0].from ?? $json.messages[0].from_user_id }}`.
 
 ### WAHA and GOWA
 
@@ -815,6 +831,9 @@ the n8n credential is not used.
   Agent. Their answers can read differently.
 - The SQL, ReAct, and Plan and Execute agents become placeholders.
 - Items run one after another, without n8n's batches.
+- In an HTTP Request or Workflow tool, `{{ $json… }}` is the item the agent answers, as in
+  n8n. The setting **$json in this tool is** says so. In a tool you add here, it is what
+  the model filled in.
 
 ### Human review
 
@@ -853,6 +872,7 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 - **Ollama** needs no credential. The node points at `http://localhost:11434/v1`. Change
   it to your Ollama, and have the operator [allow the
   address](#servers-on-a-private-network).
+- **OpenAI**'s own tools, such as web search, are dropped. Give the agent a tool for it.
 - **Azure OpenAI** signs in with an API key only. Microsoft Entra ID is `blocking`.
 - **Hugging Face** needs a chat model, an instruct one. n8n's default,
   `mistralai/Mistral-Nemo-Base-2407`, is not. For an endpoint of your own, add its host
@@ -914,6 +934,12 @@ Not in the report:
   them.
 
 [Vector search](/guides/vector-search/) shows what a search gives.
+
+### Default Data Loader
+
+It reads the files that items carry, or their text. A file is stored as one text, which
+the splitter cuts. n8n starts a new document at each page of a PDF, each row of a CSV and
+each value of a JSON file. Word and EPUB files can't be read.
 
 ### Question and Answer Chain
 

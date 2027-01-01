@@ -341,6 +341,7 @@ func TestAWorkspaceSessionCannotEditRunOrReachAnythingElse(t *testing.T) {
 		{http.MethodPost, inFolder + "/activate", nil},
 		{http.MethodPut, inFolder + "/metadata", map[string]any{"metadata": map[string]string{"folder": "support"}}},
 		{http.MethodGet, inFolder + "/versions", nil},
+		{http.MethodPost, "/api/v1/workflows/import-all", map[string]any{}},
 		{http.MethodPost, "/api/v1/workflows/import", map[string]any{}},
 		{http.MethodGet, "/api/v1/executions", nil},
 		{http.MethodGet, "/api/v1/executions?workflowId=" + fixture.salesA, nil},

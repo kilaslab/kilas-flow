@@ -99,7 +99,8 @@ A parameter can be hidden until another field has a certain value:
 
 - `visibleWhen` shows it when every condition matches.
 - `displayOptions` can show and hide, take several values for a field, and look at the node's
-  version. It replaces `visibleWhen` when both are set.
+  version. `showAny` holds groups of conditions, of which one has to match in full. It replaces
+  `visibleWhen` when both are set.
 
 Conditions read the other field's default when nothing was typed. A hidden parameter is not
 required. An entry of `options` takes `visibleWhen` too. That limits what the form offers, and a

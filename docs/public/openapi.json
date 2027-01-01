@@ -4687,6 +4687,421 @@
         },
         "type": "object"
       },
+      "ImportAllCredential": {
+        "additionalProperties": false,
+        "properties": {
+          "attached": {
+            "description": "How many of them have a credential of this workspace now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "localTypes": {
+            "description": "The credential types here that can take its place, the likeliest first. Empty if KilasFlow has none",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name in n8n",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "How many nodes use it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sameName": {
+            "description": "The credentials of this workspace with the same name and a type that fits",
+            "items": {
+              "$ref": "#/components/schemas/ImportAllCredentialMatch"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "The type in n8n",
+            "type": "string"
+          },
+          "workflows": {
+            "description": "The names of the workflows that use it",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "localTypes",
+          "nodes",
+          "attached",
+          "workflows",
+          "sameName"
+        ],
+        "type": "object"
+      },
+      "ImportAllCredentialMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "type": "object"
+      },
+      "ImportAllMissing": {
+        "additionalProperties": false,
+        "properties": {
+          "calledBy": {
+            "description": "The names of the workflows that call it or name it as their error workflow",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "n8nWorkflowId": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name, if the files hold it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n8nWorkflowId",
+          "calledBy"
+        ],
+        "type": "object"
+      },
+      "ImportAllPlaceholder": {
+        "additionalProperties": false,
+        "properties": {
+          "nodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "replacement": {
+            "description": "What to use instead",
+            "type": "string"
+          },
+          "replacementType": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflows": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "nodes",
+          "workflows"
+        ],
+        "type": "object"
+      },
+      "ImportAllResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ImportAllResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "blocked": {
+            "description": "How many of those can't run before something is settled",
+            "format": "int64",
+            "type": "integer"
+          },
+          "credentials": {
+            "description": "The n8n credentials that the workflows use. Their secrets are not in an export",
+            "items": {
+              "$ref": "#/components/schemas/ImportAllCredential"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "dataTables": {
+            "description": "The n8n data tables that the workflows use. An export doesn't hold them",
+            "items": {
+              "$ref": "#/components/schemas/ImportAllTable"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "found": {
+            "description": "The workflows that the files hold",
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported": {
+            "description": "How many were saved as drafts, or would be",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missingWorkflows": {
+            "description": "The workflows that are called but were not imported",
+            "items": {
+              "$ref": "#/components/schemas/ImportAllMissing"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "preview": {
+            "description": "Whether nothing was saved",
+            "type": "boolean"
+          },
+          "skipped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unsupportedNodes": {
+            "description": "The n8n node types that have no node here, each with how many nodes wait for a replacement",
+            "items": {
+              "$ref": "#/components/schemas/ImportAllPlaceholder"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "workflowIds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each n8n workflow ID with the KilasFlow workflow it became or stood for",
+            "type": "object"
+          },
+          "workflows": {
+            "description": "Every workflow, in the order they need attention: first those that failed, then those with the most blocking issues",
+            "items": {
+              "$ref": "#/components/schemas/ImportAllWorkflow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "preview",
+          "found",
+          "imported",
+          "blocked",
+          "failed",
+          "skipped",
+          "workflows",
+          "credentials",
+          "dataTables",
+          "unsupportedNodes",
+          "missingWorkflows",
+          "workflowIds"
+        ],
+        "type": "object"
+      },
+      "ImportAllTable": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "description": "How many of them use the data table of this workspace with that name now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The name in n8n, or its ID there if the file doesn't say",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "How many nodes use it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "workflows": {
+            "description": "The names of the workflows that use it",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "nodes",
+          "connected",
+          "workflows"
+        ],
+        "type": "object"
+      },
+      "ImportAllWorkflow": {
+        "additionalProperties": false,
+        "properties": {
+          "activeInN8n": {
+            "description": "Whether it was active in n8n. An import activates nothing",
+            "type": "boolean"
+          },
+          "archived": {
+            "description": "Whether it is archived in n8n",
+            "type": "boolean"
+          },
+          "blocking": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dropped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ImportIssue"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "lossy": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "n8nWorkflowId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameTaken": {
+            "description": "Whether the workspace had a workflow of this name already",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why it failed or was skipped, or what is wrong beside its issues",
+            "type": "string"
+          },
+          "status": {
+            "description": "imported is saved as a draft; ready would be, in a preview",
+            "enum": [
+              "imported",
+              "ready",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "webhooks": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookRouteResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "workflowId": {
+            "description": "The KilasFlow workflow it became",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "activeInN8n",
+          "archived",
+          "nameTaken",
+          "blocking",
+          "lossy",
+          "dropped",
+          "issues",
+          "webhooks"
+        ],
+        "type": "object"
+      },
+      "ImportCredentialChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "credentialId": {
+            "description": "The credential of this workspace to attach instead",
+            "type": "string"
+          },
+          "name": {
+            "description": "The credential's name in n8n, as the report gives it",
+            "type": "string"
+          },
+          "type": {
+            "description": "The credential's type in n8n, as the report gives it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "credentialId"
+        ],
+        "type": "object"
+      },
+      "ImportFile": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "The file as n8n wrote it: one workflow, a list of workflows, the answer of n8n's API or a template. Its text in a string works too"
+          },
+          "name": {
+            "description": "The file's name, for the report",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "type": "object"
+      },
       "ImportIssue": {
         "additionalProperties": false,
         "properties": {
@@ -4783,6 +5198,67 @@
         },
         "required": [
           "workflow"
+        ],
+        "type": "object"
+      },
+      "ImportWorkflowsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ImportWorkflowsInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "connectByName": {
+            "description": "Also attach the credentials and use the data tables of this workspace that have the same name as in n8n. A credential needs a type that fits too, and there must be only one",
+            "type": "boolean"
+          },
+          "credentials": {
+            "description": "Which credential of this workspace takes the place of an n8n credential",
+            "items": {
+              "$ref": "#/components/schemas/ImportCredentialChoice"
+            },
+            "maxItems": 1000,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "files": {
+            "description": "What n8n exported",
+            "items": {
+              "$ref": "#/components/schemas/ImportFile"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "includeArchived": {
+            "description": "Import the workflows that are archived in n8n too",
+            "type": "boolean"
+          },
+          "preview": {
+            "description": "Answer with the report only, and save nothing",
+            "type": "boolean"
+          },
+          "workflowIds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Maps an n8n workflow ID to a KilasFlow workflow that is here already. Calls to it are connected to that workflow, and if the files hold it, it is skipped. The workflowIds of an earlier answer fit here, to go on where it ended",
+            "maxProperties": 1000,
+            "type": "object"
+          }
+        },
+        "required": [
+          "files"
         ],
         "type": "object"
       },
@@ -6966,6 +7442,11 @@
           "cron": {
             "type": "string"
           },
+          "everyWeeks": {
+            "description": "How many weeks lie between the weeks this schedule runs in, for a Schedule trigger set to every 2 weeks or more. Absent when it runs every week the expression matches.",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -8093,6 +8574,21 @@
               "array",
               "null"
             ]
+          },
+          "showAny": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Condition"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -8195,6 +8691,10 @@
             "type": "string"
           },
           "nodeId": {
+            "type": "string"
+          },
+          "nodeName": {
+            "description": "The trigger's name, in the answer to an import",
             "type": "string"
           },
           "path": {
@@ -8587,6 +9087,10 @@
       "WorkflowReference": {
         "additionalProperties": false,
         "properties": {
+          "errorWorkflow": {
+            "description": "Whether the workflow's settings name it as the error workflow",
+            "type": "boolean"
+          },
           "n8nWorkflowId": {
             "description": "The n8n workflow ID, as a workflowIds key takes it",
             "type": "string"
@@ -15734,6 +16238,59 @@
           }
         },
         "summary": "Import an n8n workflow",
+        "tags": [
+          "Interop"
+        ]
+      }
+    },
+    "/api/v1/workflows/import-all": {
+      "post": {
+        "description": "Imports all workflows of one or more n8n export files in one go, as drafts. Calls between them, and the error workflows they name, are connected to the imported workflows. A workflow that can't be imported is listed with its reason and the others are imported all the same, so the answer is 200 either way. Nothing is activated, and credentials are listed by name, for an export holds no secrets. With preview the answer is the same report and nothing is saved. The body may be 16 MiB and hold 1,000 workflows.",
+        "operationId": "import-workflows",
+        "parameters": [
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revisions it creates",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revisions it creates",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportWorkflowsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportAllResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Import every workflow of an n8n export",
         "tags": [
           "Interop"
         ]

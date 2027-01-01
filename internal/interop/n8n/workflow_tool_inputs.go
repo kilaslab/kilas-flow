@@ -97,6 +97,89 @@ func workflowToolInputsToKilas(value any) (map[string]any, bool, bool) {
 	return property.WriteMapping(property.Mapping{Mode: property.MappingManual, Values: columns, Schema: schema}), true, false
 }
 
+// workflowToolQueryToKilas is what a Workflow Tool before version 2 sent its
+// workflow. It had no column per input: the model's input arrived whole as
+// `query`, a text, or an object when the author gave the tool an input schema,
+// and the fields collection added values of the author's own beside it. The
+// workflow it calls reads `$json.query`, so that is the shape it has to keep.
+func workflowToolQueryToKilas(node Node) (map[string]any, *Unsupported) {
+	var issue *Unsupported
+	columns := map[string]any{"query": expressionValue("{{ $fromAI('query', 'The input to the tool', 'string') }}")}
+	schema := []property.MapperField{{ID: "query", DisplayName: "query", Type: "string"}}
+	if specified, _ := node.Parameters["specifyInputSchema"].(bool); specified {
+		if template := queryFromSchema(node); template != "" {
+			columns["query"] = expressionValue(template)
+			schema[0].Type = "object"
+		} else {
+			issue = &Unsupported{
+				Severity: SeverityLossy, Field: "specifyInputSchema",
+				Reason: "this tool asked the model for an input in a shape that could not be read from the file, so the model gives one " +
+					"text, which the workflow gets as query; write the inputs on the tool if the workflow reads more than that",
+			}
+		}
+	}
+	fields, _ := node.Parameters["fields"].(map[string]any)
+	rows, _ := fields["values"].([]any)
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		name := textOf(row["name"])
+		if name == "" || name == "query" {
+			continue
+		}
+		kind := textOf(row["type"])
+		if kind == "" {
+			kind = "stringValue"
+		}
+		columns[name] = fromN8NValue(row[kind])
+		schema = append(schema, property.MapperField{ID: name, DisplayName: name, Type: workflowInputTypeFromN8N(strings.TrimSuffix(kind, "Value"))})
+	}
+	return property.WriteMapping(property.Mapping{Mode: property.MappingManual, Values: columns, Schema: schema}), issue
+}
+
+// queryFromSchema is the object an early Workflow Tool asked the model for, as
+// an expression with one $fromAI call for each of its fields, or "" when its
+// example or schema does not name them.
+func queryFromSchema(node Node) string {
+	// The Code Tool has the same two fields, and reads n8n's defaults into the
+	// ones an export leaves out.
+	schema, err := nodes.CodeToolInputSchema(map[string]any{
+		"specifyInputSchema": true, "schemaType": node.Parameters["schemaType"],
+		"jsonSchemaExample": node.Parameters["jsonSchemaExample"], "inputSchema": node.Parameters["inputSchema"],
+	})
+	if err != nil {
+		return ""
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	members := make([]string, 0, len(properties))
+	for _, name := range sortedKeys(properties) {
+		described, _ := properties[name].(map[string]any)
+		kind := textOf(described["type"])
+		if kind == "integer" {
+			kind = "number"
+		}
+		call := "$fromAI(" + strings.Join([]string{scriptText(name), scriptText(textOf(described["description"])), scriptText(n8nFromAIType(kind))}, ", ") + ")"
+		if _, err := ai.ExtractFromAI(map[string]any{"query": expressionValue("{{ " + call + " }}")}); err != nil {
+			return ""
+		}
+		members = append(members, scriptText(name)+": "+call)
+	}
+	if len(members) == 0 {
+		return ""
+	}
+	return "{{ ({ " + strings.Join(members, ", ") + " }) }}"
+}
+
+// scriptText is text as a JavaScript string that cannot end the {{ }} it
+// stands in.
+func scriptText(text string) string {
+	quoted := strings.NewReplacer(`\`, `\\`, `'`, `\'`, "\n", " ", "\r", " ").Replace(text)
+	// Twice, since three in a row leave two together the first time.
+	for range 2 {
+		quoted = strings.NewReplacer("{{", "{ {", "}}", "} }").Replace(quoted)
+	}
+	return "'" + quoted + "'"
+}
+
 // n8nWorkflowInputSchema reads the schema copy n8n stores beside a mapper. The
 // copy is display data here too, so only the live columns' ids, names and
 // types cross. A column the author removed from the form is not one: its id is

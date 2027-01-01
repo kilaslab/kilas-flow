@@ -1,8 +1,10 @@
 package expression
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"regexp/syntax"
 	"strings"
@@ -110,21 +112,61 @@ func namedClasses(text string) int {
 // expression. One that is short to write can take hundreds of MB and seconds, so
 // it has the limits of match().
 func CompilePattern(text string) (*regexp.Regexp, error) {
+	pattern, err := ParsePattern(text)
+	return pattern.expression, err
+}
+
+// Pattern is what CompilePattern makes of a text, for who matches long texts.
+type Pattern struct{ matchPattern }
+
+// ParsePattern is CompilePattern for a Pattern.
+func ParsePattern(text string) (Pattern, error) {
 	if len(text)+classWeight*namedClasses(text) > maxPatternParts {
-		return nil, fmt.Errorf("the pattern is longer than %d characters, where each \\p counts as %d", maxPatternParts, classWeight)
+		return Pattern{}, fmt.Errorf("the pattern is longer than %d characters, where each \\p counts as %d", maxPatternParts, classWeight)
 	}
 	repeats := errors.New("the pattern repeats too much: use fewer or smaller counts such as {1000}")
 	if foldedCharacters(text) > maxFolded {
-		return nil, repeats
+		return Pattern{}, repeats
 	}
 	tree, err := syntax.Parse(text, syntax.Perl)
 	if err != nil {
-		return nil, err
+		return Pattern{}, err
 	}
-	if sizeOfPattern(tree) > maxPatternParts {
-		return nil, repeats
+	parts := sizeOfPattern(tree)
+	if parts > maxPatternParts {
+		return Pattern{}, repeats
 	}
-	return regexp.Compile(text)
+	compiled, err := regexp.Compile(text)
+	return Pattern{matchPattern{text: text, expression: compiled, parts: max(parts, 1)}}, err
+}
+
+// Text is what the pattern was made of.
+func (pattern Pattern) Text() string { return pattern.text }
+
+// longMatch is the number of parts times bytes from which a match can take a second.
+const longMatch = 100_000_000
+
+// Match reports whether text has a match. One that can take long stops once ctx is over.
+func (pattern Pattern) Match(ctx context.Context, text string) (bool, error) {
+	if ctx == nil || len(text) < longMatch/pattern.parts {
+		return pattern.expression.MatchString(text), nil
+	}
+	found := pattern.expression.MatchReader(&stoppedReader{ctx: ctx, text: strings.NewReader(text)})
+	return found, ctx.Err()
+}
+
+// stoppedReader ends its text early once ctx is over.
+type stoppedReader struct {
+	ctx  context.Context
+	text *strings.Reader
+	read int
+}
+
+func (reader *stoppedReader) ReadRune() (rune, int, error) {
+	if reader.read++; reader.read%256 == 0 && reader.ctx.Err() != nil {
+		return 0, 0, io.EOF
+	}
+	return reader.text.ReadRune()
 }
 
 // foldedCharacters is how many characters Go looks up the other case of while it

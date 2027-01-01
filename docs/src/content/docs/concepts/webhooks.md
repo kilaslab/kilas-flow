@@ -436,8 +436,9 @@ KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 ```
 
 **Polling** needs no public address, because the server asks Telegram for updates. Use
-it where one server process runs, as on a laptop: with several, each asks. Activating it removes the bot's
-webhook, and activating a Webhook trigger again puts it back.
+it where one server process runs, as on a laptop: with several, each asks. Every message starts one
+run, also when the server restarts. Activating it removes the bot's webhook, and activating a Webhook
+trigger again puts it back.
 
 ## Triggers that look for something new
 
@@ -482,6 +483,9 @@ seconds first. Your backend can also schedule a workflow through
 - **The time zone** is the workflow's `settings.timezone`, or the server's
   [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
   when the workflow has none.
+- **Every 2 weeks or more** is counted from the week of the first run, and publishing
+  again keeps the count. To start in another week, use a new trigger. Weeks begin on
+  Sunday.
 - **The server looks every 15 seconds.** A finer rule fires once a look.
 - **After an outage**, a schedule that came due fires once, and then goes on at its
   usual times.

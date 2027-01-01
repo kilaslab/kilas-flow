@@ -20,9 +20,9 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Resource<br />`resource` | options, default `channel`<br />One of `channel`, `playlist`, `playlistItem`, `video` or `videoCategory`. |
 | Operation<br />`operation` | options, default `getAll`<br />One of `add`, `create`, `delete`, `get`, `getAll`, `rate`, `update` or `upload`. |
 | Channel ID<br />`channelId` | string, required |
-| Playlist ID<br />`playlistId` | string, required<br />The playlist to read, change or delete, or to add an item to or list the items of. |
+| Playlist ID<br />`playlistId` | string<br />The playlist to read, change or delete, or to add an item to or list the items of. Not needed to get many playlists, or to get or delete a playlist item. |
 | Playlist item ID<br />`playlistItemId` | string, required |
-| Video ID<br />`videoId` | string, required |
+| Video ID<br />`videoId` | string<br />Not needed to get or delete a playlist item. |
 | Title<br />`title` | string, required |
 | Region code<br />`regionCode` | string<br />A two-letter country code such as US. Video category: the region whose categories are listed (required). Video Upload and Update: only which region's categories the editor offers; it is not sent. |
 | Category ID<br />`categoryId` | string<br />The video's category, such as 22 for People & Blogs. YouTube needs it to update a video's title and description. |

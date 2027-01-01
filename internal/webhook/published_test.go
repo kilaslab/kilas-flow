@@ -14,6 +14,8 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -118,6 +120,73 @@ func TestADeliveryToAWorkflowSwitchedOffMeanwhileComesBack(t *testing.T) {
 		}
 		if calls := acts.calls.Load(); calls != 0 {
 			t.Errorf("the node ran %d times", calls)
+		}
+	})
+}
+
+// A process remembers the routes that another one replaces. The first request
+// that meets such a route is told to come back or goes on, as the trigger has
+// it, and the next one is answered by the new version at once.
+func TestTheFirstRequestToMeetAnotherServersPublishIsTheLast(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+		version := func(name string, parameters map[string]any) workflow.Document {
+			return endpointDocument("Order", automaticEndpoint("/order", parameters), acts.node("act"), respondNode(name, 200))
+		}
+		active := h.activate(t, version("one", nil))
+		// Nothing tells these of what the test publishes.
+		var changes freshcache.Changes
+		router, base := h.followingEndpointServer(t, &changes)
+		h.handler.(*webhook.Handler).Following(&changes)
+		answers := func(key string) string {
+			request := httptest.NewRequest(http.MethodGet, base+"/v1/order", nil)
+			if key != "" {
+				request.Header.Set("Idempotency-Key", key)
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			return fmt.Sprint(response.Code, " ", strings.TrimSpace(response.Body.String()))
+		}
+		limited := func(name, address string) workflow.Document {
+			return version(name, map[string]any{"options": map[string]any{"ipWhitelist": address}})
+		}
+		for round, test := range []struct {
+			name, key   string
+			document    workflow.Document
+			first, next string
+		}{
+			{"the same trigger", "", version("two", nil), "200 two", "200 two"},
+			{"another trigger", "", limited("three", "192.0.2.1"), "503 ", "200 three"},
+			{"another trigger and a key", "k", limited("four", "192.0.2.0/24"), "503 ", "200 four"},
+			{"switched off", "", workflow.Document{}, "503 ", "404 "},
+		} {
+			// The route is remembered once a second has passed since a change.
+			time.Sleep(1100 * time.Millisecond)
+			if got := answers(""); !strings.HasPrefix(got, "200 ") {
+				t.Fatalf("%s: before the publish: %s", test.name, got)
+			}
+			if test.document.Nodes == nil {
+				if _, err := h.workflows.Deactivate(t.Context(), h.tenant, active.ID); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				h.publish(t, active.ID, test.document)
+			}
+			keyOf := func(request int) string {
+				if test.key == "" {
+					return ""
+				}
+				return fmt.Sprint(test.key, round, request)
+			}
+			// On a slow machine the route may have been read again by then.
+			if got := answers(keyOf(1)); !strings.HasPrefix(got, test.first) && !strings.HasPrefix(got, test.next) {
+				t.Errorf("%s: the first request: %s, want %s", test.name, got, test.first)
+			}
+			for request := 2; request < 5; request++ {
+				if got := answers(keyOf(request)); !strings.HasPrefix(got, test.next) {
+					t.Errorf("%s: request %d: %s, want %s", test.name, request, got, test.next)
+				}
+			}
 		}
 	})
 }

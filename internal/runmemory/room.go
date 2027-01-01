@@ -150,9 +150,14 @@ func (account *Account) makesRoom() bool {
 	return pool.madeFor != "" && pool.madeFor != account.run && !account.counted() && account.failed == nil
 }
 
+// roomAgain is how long the others wait for one that was told that there is room, and
+// that did not begin: another worker, here or in another process, had it by then.
+const roomAgain = 100 * time.Millisecond
+
 // tellRoom is the end of settle: it tells those that may start.
 func (pool *Pool) tellRoom() {
-	if len(pool.rooms) == 0 {
+	waiting := len(pool.rooms)
+	if waiting == 0 {
 		return
 	}
 	all := pool.beside(nil)
@@ -164,4 +169,14 @@ func (pool *Pool) tellRoom() {
 		go waits.call()
 		return true
 	})
+	// Nothing may change once it is told, and then nobody would look again.
+	if left := len(pool.rooms); left > 0 && left < waiting && !pool.looksAgain {
+		pool.looksAgain = true
+		time.AfterFunc(roomAgain, func() {
+			pool.mu.Lock()
+			defer pool.mu.Unlock()
+			pool.looksAgain = false
+			pool.settle()
+		})
+	}
 }
