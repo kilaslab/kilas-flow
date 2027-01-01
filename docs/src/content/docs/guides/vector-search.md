@@ -15,6 +15,10 @@ that turns text into vectors.
 2. Add a **Default Data Loader** after it. If the text is somewhere else on the item,
    write an expression such as `{{ $json.body.text }}` in its **Text** field. The values
    under **Metadata** take expressions too, and are stored beside the text.
+
+   For items that carry a file, such as a PDF from a download, set **Type of data** to
+   *Files*. The loader reads the text of PDF, plain text, CSV, Markdown, HTML, XML and
+   JSON files. A scanned PDF has none, and a Word file is refused.
 3. Add a **Vector Store**. Set **Mode** to *Insert documents* first, because the mode
    decides which inputs the node has, and give a name in **Collection**. Then connect the
    loader to its **Document** input.
@@ -66,6 +70,9 @@ Use the same store node with another **Mode**:
 }
 ```
 
+To get an item for each document instead, set **Results** to *One item per document*. The
+text is then in `{{ $json.document.pageContent }}`. Pinecone always answers this way.
+
 **Metadata filter** narrows a search to documents with the values you give, such as
 `{"source": "handbook"}`.
 
@@ -78,6 +85,9 @@ example, find 20 and keep 3 of them.
 **Embeddings** works with OpenAI, OpenRouter, Gemini and anything that speaks OpenAI's
 API, such as a local Ollama. Azure OpenAI, AWS Bedrock, Cohere, Google Vertex, Hugging
 Face and Mistral have a [node each](/reference/node-catalogue/).
+
+If your store was made for shorter vectors than the model gives, set **Dimensions** to its
+size. OpenAI's `text-embedding-3` models can shorten theirs.
 
 On PostgreSQL, the built-in store takes vectors of 384, 768, 1,024 or 1,536 values.
 SQLite takes any size.

@@ -94,7 +94,7 @@
         "sessionIdType": "customKey",
         "sessionKey": {
           "mode": "expression",
-          "value": "{{ $json.messages[0].from }}"
+          "value": "{{ $json.messages[0].from ?? $json.messages[0].from_user_id }}"
         }
       }
     },
@@ -137,7 +137,7 @@
         },
         "recipientPhoneNumber": {
           "mode": "expression",
-          "value": "{{ $('WhatsApp message').item.json.messages[0].from }}"
+          "value": "{{ $('WhatsApp message').item.json.messages[0].from ?? $('WhatsApp message').item.json.messages[0].from_user_id }}"
         },
         "messageType": "text",
         "textBody": {

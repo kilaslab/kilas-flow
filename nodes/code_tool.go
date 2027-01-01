@@ -340,6 +340,8 @@ type codeTool struct {
 	node       workflow.IRNode
 	javaScript *JSCodeExecutor
 	request    engine.Request
+	// item is the agent's input item this call answers (bindToolsToItem).
+	item workflow.Item
 }
 
 func (tool *codeTool) Definition() ai.ToolDefinition {
@@ -377,7 +379,7 @@ func (tool *codeTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 	if err != nil {
 		return "", err
 	}
-	item := workflow.Item{JSON: map[string]any{"query": query}}
+	item := workflow.Item{JSON: map[string]any{"query": query}, Paired: tool.item.Paired}
 	input := workflow.NodeInput{"main": []workflow.Item{item}}
 	roots := jsRootsOf(tool.node, input, tool.request)
 	roots.Helpers = &codeHelpers{ctx: ctx, http: tool.javaScript.http, request: tool.request, items: input["main"], node: tool.node.Name}

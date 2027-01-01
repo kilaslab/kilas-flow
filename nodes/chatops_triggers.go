@@ -89,7 +89,7 @@ func slackTrigger() node.Definition {
 				Key: "watchWorkspace", Label: "Watch whole workspace", Kind: node.PropertyBoolean, Default: false,
 				Description: "Act on events from every channel the app can see. Off, only the channel below is watched.",
 			},
-			slackChannelLocator([]node.VisibilityCondition{{Key: "watchWorkspace", Equals: false}}),
+			slackChannelLocator(node.Visibility{Show: []node.Condition{{Key: "watchWorkspace", Values: []any{false}}}}),
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{

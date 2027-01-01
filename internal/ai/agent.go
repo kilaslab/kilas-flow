@@ -102,7 +102,11 @@ func parseFormatArguments(schema map[string]any, arguments json.RawMessage) (any
 	if err := json.Unmarshal([]byte(raw), &value); err != nil {
 		return nil, fmt.Errorf("output is not valid JSON: %w; raw output: %s", err, string(arguments))
 	}
-	if err := ValidateValue(schema, value, "output"); err != nil {
+	if inner, wrapped := wrappedOutput(schema, value); wrapped {
+		return inner, nil
+	}
+	value, err := validOutput(schema, value)
+	if err != nil {
 		return nil, fmt.Errorf("%w; raw output: %s", err, string(arguments))
 	}
 	return value, nil

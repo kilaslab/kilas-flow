@@ -187,6 +187,21 @@ describe('tidy with attachments, annotations and real sizes', () => {
 		expect(byID.model.x).toBeLessThan(byID.memory.x);
 	});
 
+	it('leaves room for the names of tiles side by side under an agent', () => {
+		const tile = { width: 48, height: 48 };
+		const byID = Object.fromEntries(
+			layoutGraph(
+				[{ id: 'agent', width: 192, height: 56 }, { id: 'tool', ...tile }, { id: 'parser', ...tile }],
+				[
+					{ source: 'tool', target: 'agent', attachment: true },
+					{ source: 'parser', target: 'agent', attachment: true }
+				]
+			).map((entry) => [entry.id, entry.position])
+		);
+		// "HTTP Request Tool" ran into "Structured Output Parser": a name is up to 128px wide.
+		expect(byID.parser.x - byID.tool.x).toBeGreaterThan(128);
+	});
+
 	it('leaves no two tiles overlapping, whatever the shape', () => {
 		const positions = layoutGraph(
 			[

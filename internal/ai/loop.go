@@ -385,7 +385,7 @@ func (loop *agentLoop) offered(iteration int) ([]ToolDefinition, ToolChoice) {
 		return append(definitions, ToolDefinition{
 			Name:        FormatFinalJSONResponse,
 			Description: "Respond with the final answer in the requested format.",
-			Parameters:  loop.outputSchema,
+			Parameters:  formatToolParameters(loop.outputSchema),
 		})
 	}
 	// With its tool calls spent the model is left only the way to answer.

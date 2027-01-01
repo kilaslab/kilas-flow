@@ -139,7 +139,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: on("share"),
 		},
 		{
-			Key: "searchMethod", Label: "Search method", Kind: node.PropertyOptions, Default: "query",
+			Key: "searchMethod", Label: "Search method", Kind: node.PropertyOptions, Default: "query", Initial: "name",
 			Options:        []node.PropertyOption{{Label: "Name contains", Value: "name"}, {Label: "Drive search query", Value: "query"}},
 			DisplayOptions: on("search"),
 		},

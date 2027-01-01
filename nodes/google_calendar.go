@@ -14,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -34,6 +35,10 @@ const (
 	// calendarMaxPages bounds a Return All read.
 	calendarPageSize = 250
 	calendarMaxPages = 200
+	// calendarNextHorizon is how far a search for the next occurrence of each
+	// event goes on through pages of events it has all met. A series without an
+	// end fills pages for years, and one that repeats yearly shows within one.
+	calendarNextHorizon = 367 * 24 * time.Hour
 	// calendarDefaultLimit is n8n's default for Get Many without Return All.
 	calendarDefaultLimit = 50
 )
@@ -63,15 +68,23 @@ func calendarShownFor(operations ...string) []node.VisibilityCondition {
 	return conditions
 }
 
-// calendarLocator is n8n's "which calendar" locator. The list mode has no
-// loader here, so a calendar is named by ID; "primary" is the signed-in
-// account's own calendar.
+// calendarLocator is n8n's "which calendar" locator: one of the account's
+// calendars, or an ID; "primary" is the signed-in account's own calendar.
 func calendarLocator(key string) node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: key, Label: "Calendar", Kind: node.PropertyResourceLocator, Required: true,
 		Default:     map[string]any{"__rl": true, "mode": "id", "value": "primary"},
 		Description: "The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own.",
 		Modes: []node.PropertyMode{
+			{
+				Name: "list", Label: "From list", Kind: node.PropertyOptions, Placeholder: "Choose…",
+				LoadOptions: &node.OptionsLoader{
+					Source: property.LoaderHTTP, Method: http.MethodGet,
+					Endpoint:  googleCalendarAPIBase + "/users/me/calendarList?maxResults=250",
+					ItemsPath: "items", LabelTemplate: "{{ summary }}", ValueField: "id",
+					CredentialType: GoogleCalendarCredentialType,
+				},
+			},
 			{Name: "id", Label: "By ID", Kind: node.PropertyString, Placeholder: "primary or name@example.com"},
 		},
 	}
@@ -110,7 +123,8 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 				{Label: "Monthly", Value: "monthly"}, {Label: "Yearly", Value: "yearly"},
 			}},
 		{Key: "repeatHowManyTimes", Label: "Repeat how many times", Kind: node.PropertyNumber},
-		{Key: "repeatUntil", Label: "Repeat until", Kind: node.PropertyDateTime},
+		{Key: "repeatUntil", Label: "Repeat until", Kind: node.PropertyDateTime,
+			Description: "The last date of the series. A date without a time counts to the end of that day."},
 		{Key: "rrule", Label: "RRULE", Kind: node.PropertyString,
 			Description: "A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields."},
 		{Key: "sendUpdates", Label: "Send updates", Kind: node.PropertyOptions,
@@ -152,7 +166,7 @@ func googleCalendarNode() node.Definition {
 		Type:        GoogleCalendarNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Google Calendar",
-		Description: "Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability. Calendars are named by ID.",
+		Description: "Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability.",
 		Category:    "Productivity",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "builtin:calendar-days"},
@@ -221,6 +235,7 @@ func googleCalendarNode() node.Definition {
 			},
 			{
 				Key: "updateFields", Label: "Update fields", Kind: node.PropertyCollection,
+				Description: "Only what is filled in here changes. A field left empty stays as it is.",
 				VisibleWhen: calendarShownFor("update"),
 				Fields:      calendarEventFields(true),
 			},
@@ -254,7 +269,8 @@ func googleCalendarNode() node.Definition {
 							{Label: "All occurrences", Value: "expand"},
 							{Label: "First occurrence", Value: "first"},
 							{Label: "Next occurrence", Value: "next"},
-						}},
+						},
+						Description: "Next occurrence lists each series once, at its first date after After, or after now when After is empty."},
 					{Key: "orderBy", Label: "Order by", Kind: node.PropertyOptions,
 						Options: []node.PropertyOption{{Label: "Start time", Value: "startTime"}, {Label: "Updated", Value: "updated"}}},
 					{Key: "showDeleted", Label: "Show deleted", Kind: node.PropertyBoolean, Default: false},
@@ -362,7 +378,7 @@ func (executor *GoogleCalendarExecutor) Execute(ctx context.Context, ir workflow
 			return nil, err
 		}
 	}
-	return workspaceItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
+	return workspaceItems(ctx, withoutALimitOfNothing(ir), input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		run := &calendarRun{executor: executor, ctx: ctx, request: request, ir: resolved, item: item}
 		produced, err := run.execute()
 		if err != nil {
@@ -469,10 +485,17 @@ func eventTime(raw any, allDay bool, location *time.Location, zoneName string) (
 	return map[string]any{"dateTime": moment.Format(time.RFC3339), "timeZone": zoneName}, nil
 }
 
+// allDay reads All day. A model that books a whole day gives two days without a
+// time. Unless the author has set All day, that is an all-day event, where
+// midnight to midnight would be one of no length for a single day.
+func (run *calendarRun) allDay(fields map[string]any, start, end any) bool {
+	return boolParameter(fields["allday"], run.asTool() && isPlainDate(start) && isPlainDate(end))
+}
+
 // eventBody writes the event fields a collection holds into body, and returns
 // the query parameters they ask for: a conference needs conferenceDataVersion=1
 // on the call, and Send Updates and Max Attendees are query parameters.
-func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, location *time.Location, creating bool) (url.Values, error) {
+func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, location *time.Location, allDay, creating bool) (url.Values, error) {
 	query := url.Values{}
 	for _, key := range []string{"summary", "description", "location", "visibility"} {
 		if value := textValue(fields[key], ""); value != "" {
@@ -509,7 +532,7 @@ func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, lo
 	if attendees := calendarAttendees(fields["attendees"]); len(attendees) > 0 {
 		body["attendees"] = attendees
 	}
-	recurrence, err := calendarRecurrence(fields, location)
+	recurrence, err := calendarRecurrence(fields, location, allDay)
 	if err != nil {
 		return nil, run.errorf("%v", err)
 	}
@@ -572,7 +595,7 @@ func calendarAttendees(raw any) []any {
 
 // calendarRecurrence is the event's RRULE: the rule as written, or one built
 // from the repeat fields.
-func calendarRecurrence(fields map[string]any, location *time.Location) (string, error) {
+func calendarRecurrence(fields map[string]any, location *time.Location, allDay bool) (string, error) {
 	if rule := strings.TrimSpace(textValue(fields["rrule"], "")); rule != "" {
 		if !strings.HasPrefix(strings.ToUpper(rule), "RRULE:") {
 			rule = "RRULE:" + rule
@@ -603,7 +626,15 @@ func calendarRecurrence(fields map[string]any, location *time.Location) (string,
 	if count > 0 {
 		rule += ";COUNT=" + strconv.Itoa(count)
 	}
-	if hasUntil {
+	if hasUntil && allDay {
+		// The rule of an event that has days for its start ends on a day too.
+		rule += ";UNTIL=" + until.In(location).Format("20060102")
+	} else if hasUntil {
+		if isPlainDate(fields["repeatUntil"]) {
+			// A day without a time is the last one that the event is on, and not
+			// the moment that the day begins.
+			until = until.AddDate(0, 0, 1).Add(-time.Second)
+		}
 		rule += ";UNTIL=" + until.UTC().Format("20060102T150405Z")
 	}
 	return rule, nil
@@ -635,7 +666,7 @@ func (run *calendarRun) create(calendarID string) ([]workflow.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	allDay := boolParameter(fields["allday"], false)
+	allDay := run.allDay(fields, run.ir.Parameters["start"], run.ir.Parameters["end"])
 	body := map[string]any{}
 	for _, edge := range []string{"start", "end"} {
 		value, err := eventTime(run.ir.Parameters[edge], allDay, location, zoneName)
@@ -650,7 +681,7 @@ func (run *calendarRun) create(calendarID string) ([]workflow.Item, error) {
 	if allDay {
 		body["end"] = allDayEnd(body["start"], body["end"])
 	}
-	query, err := run.eventBody(fields, body, location, true)
+	query, err := run.eventBody(fields, body, location, allDay, true)
 	if err != nil {
 		return nil, err
 	}
@@ -671,6 +702,12 @@ func allDayEnd(start, end any) map[string]any {
 		endDate = nextDay(startDate)
 	}
 	return map[string]any{"date": endDate}
+}
+
+// isPlainDate is true for a day written without a time.
+func isPlainDate(raw any) bool {
+	_, err := time.Parse("2006-01-02", strings.TrimSpace(textValue(raw, "")))
+	return err == nil
 }
 
 func nextDay(date string) string {
@@ -764,17 +801,30 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 	if singleEvents {
 		query.Set("singleEvents", "true")
 	}
+	if handling == "next" {
+		// The next one is the first from now on, unless After says from when.
+		// Google lists a series by its own order otherwise.
+		if orderBy == "" {
+			orderBy = "startTime"
+		}
+		now := time.Now()
+		if before, err := time.Parse(time.RFC3339, query.Get("timeMax")); !query.Has("timeMin") && (err != nil || before.After(now)) {
+			query.Set("timeMin", now.In(location).Format(time.RFC3339))
+		}
+	}
 	if orderBy != "" {
 		query.Set("orderBy", orderBy)
 	}
 
 	returnAll := boolParameter(run.ir.Parameters["returnAll"], false)
-	limit := intOr(run.ir.Parameters["limit"], calendarDefaultLimit)
-	if limit <= 0 {
-		limit = calendarDefaultLimit
+	limit, err := googleLimit(run.ir, calendarDefaultLimit)
+	if err != nil && !returnAll {
+		return nil, err
 	}
 	events := make([]map[string]any, 0)
 	pageToken := ""
+	next := handling == "next"
+	var first time.Time
 	for page := 0; ; page++ {
 		if page >= calendarMaxPages {
 			return nil, run.errorf("the calendar answered more than %d pages of events; narrow After and Before", calendarMaxPages)
@@ -784,7 +834,9 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 			pageQuery[key] = values
 		}
 		size := calendarPageSize
-		if !returnAll && limit-len(events) < size {
+		// The limit counts the events that are kept, and the occurrences of one
+		// series that are not can fill many pages.
+		if !returnAll && !next && limit-len(events) < size {
 			size = limit - len(events)
 		}
 		pageQuery.Set("maxResults", strconv.Itoa(size))
@@ -798,14 +850,24 @@ func (run *calendarRun) list(calendarID string) ([]workflow.Item, error) {
 		if err := run.call("events.list", http.MethodGet, eventsURL(calendarID), pageQuery, nil, &answer); err != nil {
 			return nil, err
 		}
+		known := len(events)
 		events = append(events, answer.Items...)
+		if next {
+			events = nextOccurrences(events)
+			if page == 0 && len(answer.Items) > 0 {
+				first, _ = calendarEventMoment(answer.Items[0]["start"], location)
+			}
+			if len(events) == known && len(answer.Items) > 0 {
+				last, _ := calendarEventMoment(answer.Items[len(answer.Items)-1]["start"], location)
+				if last.Sub(first) > calendarNextHorizon {
+					break
+				}
+			}
+		}
 		if answer.NextPageToken == "" || (!returnAll && len(events) >= limit) {
 			break
 		}
 		pageToken = answer.NextPageToken
-	}
-	if handling == "next" {
-		events = nextOccurrences(events)
 	}
 	if !returnAll && len(events) > limit {
 		events = events[:limit]
@@ -882,7 +944,7 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 			return nil, err
 		}
 	}
-	allDay := boolParameter(fields["allday"], false)
+	allDay := run.allDay(fields, fields["start"], fields["end"])
 	body := map[string]any{}
 	for _, edge := range []string{"start", "end"} {
 		value, err := eventTime(fields[edge], allDay, location, zoneName)
@@ -896,7 +958,17 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 	if allDay && body["start"] != nil && body["end"] != nil {
 		body["end"] = allDayEnd(body["start"], body["end"])
 	}
-	query, err := run.eventBody(fields, body, location, false)
+	// A patch keeps what it does not name, and Google refuses a start or end
+	// that is a day and a time at once: the one that no longer applies is
+	// emptied, so an event can become an all-day one and back.
+	for _, edge := range []string{"start", "end"} {
+		if value := mapValue(body[edge]); value["date"] != nil {
+			value["dateTime"], value["timeZone"] = nil, nil
+		} else if value != nil {
+			value["date"] = nil
+		}
+	}
+	query, err := run.eventBody(fields, body, location, allDay, false)
 	if err != nil {
 		return nil, err
 	}

@@ -32,4 +32,4 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Thumbnail binary field<br />`additionalFields.thumbnailBinaryPropertyName` | string, default `data`<br />The item's binary field holding an image to upload as the article's thumbnail. Sent for an article only. |
 | Title<br />`additionalFields.title` | string<br />The article's or image's title. |
 | Visibility<br />`additionalFields.visibility` | options, default `PUBLIC`<br />Who sees a member's post. An organization's post is always public. One of `CONNECTIONS` or `PUBLIC`. |
-| LinkedIn API version<br />`apiVersion` | string<br />The LinkedIn-Version header, as YYYYMM. Empty sends 202604; set a newer one when LinkedIn answers that the version is not active. |
+| LinkedIn API version<br />`apiVersion` | string<br />The LinkedIn-Version header, as YYYYMM. Empty sends 202611; set a newer one when LinkedIn answers that the version is not active. |

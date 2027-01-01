@@ -5283,13 +5283,13 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 	// query needs a query" at activation, for a node that was written to insert
 	// rows. The MySQL translator already patches the same default.
 	operation := defaultString(stringParameter(node.Parameters, "operation"), "insert")
-	parameters := map[string]any{"operation": operation}
+	parameters := map[string]any{"operation": operation, "jsonColumns": nodes.SQLJSONColumnsValues}
 
 	switch operation {
 	case "executeQuery":
 		// Settled first: `=SELECT 1` is fixed text, and SQL under an
 		// expression marker is refused whatever it holds.
-		parameters["query"] = constantOrMarker(node.Parameters["query"])
+		parameters["query"] = sqlQueryText(node)
 		issues = append(issues, sqlQueryIssue(node, parameters["query"])...)
 	case "deleteTable", "insert", "upsert", "select", "update":
 		parameters["schema"] = locatorFromN8N(node.Parameters["schema"], "public")
@@ -5433,6 +5433,10 @@ func queryReplacementToKilas(value any, perSegment bool) (any, []Unsupported) {
 		if template, isExpression := strings.CutPrefix(typed, "="); isExpression {
 			template = strings.TrimLeft(template, "=")
 			if bodies, err := expression.Bodies(template); err == nil && len(bodies) > 0 {
+				if list := strings.TrimSpace(bodies[0]); len(bodies) == 1 && isListLiteral(list) {
+					// A list is the values themselves, at every version.
+					return expressionValue("{{ " + list + " }}"), nil
+				}
 				bound := make([]any, 0, len(bodies))
 				for _, body := range bodies {
 					bound = append(bound, expressionValue("{{ "+strings.TrimSpace(body)+" }}"))
@@ -5631,6 +5635,9 @@ func sqlOptionsToN8N(parameters map[string]any) (map[string]any, []Lossy) {
 // silently become two values on arrival, so the export names it as lossy.
 func queryReplacementToN8N(value any) (string, []Lossy) {
 	if expression.IsExpression(value) {
+		if bodies, err := expression.Bodies(textOf(value.(map[string]any)["value"])); err == nil && len(bodies) == 1 && strings.HasPrefix(strings.TrimSpace(bodies[0]), "[") {
+			return "={{ " + strings.TrimSpace(bodies[0]) + " }}", nil
+		}
 		return "", []Lossy{{
 			Severity: SeverityBlocking, Field: "queryParameters",
 			Reason: "the values of this query come from one expression, and n8n takes them one by one; enter them under " +
@@ -5874,6 +5881,10 @@ func embeddingsOpenAiToKilas(node Node) (map[string]any, []Unsupported) {
 				converted["baseUrl"] = base
 			}
 		}
+	}
+	if kept, ok := converted["options"].(map[string]any); ok && kept["dimensions"] != nil && kept["dimensions"] != "" {
+		converted[nodes.EmbeddingsDimensionsKey] = kept["dimensions"]
+		delete(kept, "dimensions")
 	}
 	return converted, issues
 }
@@ -6123,6 +6134,9 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	additional := map[string]any{}
 	for n8nKey, packKey := range telegramAdditionalFieldKeys {
+		if packKey == "text" && node.Parameters["resource"] != "callback" {
+			continue // a message's text is the node's own setting
+		}
 		if value, present := node.Parameters[packKey]; present && value != nil && value != "" {
 			additional[n8nKey] = toN8NValue(value)
 			delete(parameters, packKey)
@@ -6130,6 +6144,12 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if len(additional) > 0 {
 		parameters["additionalFields"] = additional
+	}
+	for key, value := range telegramKeyboardFields(node.Parameters["replyMarkup"]) {
+		parameters[key] = value
+	}
+	if name, _ := node.Parameters["binaryPropertyName"].(string); name != "" {
+		parameters["binaryData"] = true
 	}
 	// A send and wait's collections nest their expressions (a wait limit's
 	// time, a label): each goes back with its own `=`.
@@ -6165,10 +6185,23 @@ var telegramOperations = map[string][]string{
 // Copying the collection through verbatim meant HTML formatting was silently
 // dropped and messages arrived with raw tags.
 var telegramAdditionalFieldKeys = map[string]string{
-	"parse_mode":           "parseMode",
-	"caption":              "caption",
-	"disable_notification": "disableNotification",
-	"reply_to_message_id":  "replyToMessageId",
+	"parse_mode":               "parseMode",
+	"caption":                  "caption",
+	"disable_notification":     "disableNotification",
+	"reply_to_message_id":      "replyToMessageId",
+	"message_thread_id":        "messageThreadId",
+	"disable_web_page_preview": "disableLinkPreview",
+	"text":                     "text",
+	"show_alert":               "showAlert",
+	"url":                      "url",
+	"cache_time":               "cacheTime",
+}
+
+// telegramDefaultOperations are what n8n runs for a resource whose node names
+// no operation: an export leaves out every setting that is still at its
+// default, so "get file" comes without one.
+var telegramDefaultOperations = map[string]string{
+	"message": "sendMessage", "chat": "get", "callback": "answerQuery", "file": "get",
 }
 
 // telegramToKilas maps n8n's Telegram node onto the pack.
@@ -6189,6 +6222,12 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 	if resource == "" {
 		resource = "message"
 	}
+	if operation == "" {
+		operation = telegramDefaultOperations[resource]
+		if resource != "message" && operation != "" {
+			converted["operation"] = operation
+		}
+	}
 	if operation != "" && !telegramOperationKnown(resource, operation) {
 		// Blocking, and it blocks *before* the node can activate: n8n's
 		// rich-message operations have no pack request, so the node would
@@ -6201,49 +6240,63 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	if additional, ok := node.Parameters["additionalFields"].(map[string]any); ok {
-		for _, key := range sortedKeys(additional) {
-			if value := additional[key]; value != nil && value != "" {
-				if mapped, known := telegramAdditionalFieldKeys[key]; known {
-					converted[mapped] = fromN8NValue(value)
-					continue
-				}
-			}
-			if additional[key] == nil {
+	additional, _ := node.Parameters["additionalFields"].(map[string]any)
+	for _, key := range sortedKeys(additional) {
+		if value := additional[key]; value != nil && value != "" {
+			if mapped, known := telegramAdditionalFieldKeys[key]; known {
+				converted[mapped] = fromN8NValue(value)
 				continue
 			}
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "additionalFields." + key,
-				Reason: fmt.Sprintf("the n8n Telegram option %q has no equivalent in this server's Telegram "+
-					"node and was not carried", key),
-			})
+		}
+		// Off is what this server's node does anyway.
+		if additional[key] == nil || (key == "appendAttribution" && additional[key] == false) {
+			continue
+		}
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "additionalFields." + key,
+			Reason: fmt.Sprintf("the n8n Telegram option %q has no equivalent in this server's Telegram "+
+				"node and was not carried", key),
+		})
+	}
+	if resource == "message" && operation == "sendMessage" {
+		// Two things n8n does without saying so in the node: a text with no
+		// Parse Mode is read as Markdown, and from version 1.2 on a link gets
+		// no preview.
+		if converted["parseMode"] == nil {
+			converted["parseMode"] = "Markdown"
+		}
+		if converted["disableLinkPreview"] == nil && node.TypeVersion >= 1.2 {
+			converted["disableLinkPreview"] = true
 		}
 	}
-
-	// The binary attachment: n8n keeps the property name at the top level and
-	// the pack reads it under the same name, but only on the operations that
-	// upload, so an empty one is left absent.
-	if propertyName := stringParameter(node.Parameters, "binaryPropertyName"); propertyName != "" {
-		converted["binaryPropertyName"] = propertyName
+	if media := telegramMediaGroup(node.Parameters["media"]); media != nil {
+		converted["media"] = media
 	}
-	if _, present := node.Parameters["binaryData"]; present {
-		converted["binaryData"] = node.Parameters["binaryData"]
+
+	// The binary attachment: n8n uploads the field named here, `data` unless
+	// the node says otherwise, when Binary File is on, and sends the File
+	// setting when it is off. The pack uploads whenever a field is named.
+	delete(converted, "binaryData")
+	if upload, isFixed := node.Parameters["binaryData"].(bool); upload {
+		if converted["binaryPropertyName"] == nil || converted["binaryPropertyName"] == "" {
+			converted["binaryPropertyName"] = "data"
+		}
+		delete(converted, "file")
+	} else if isFixed || node.Parameters["binaryData"] == nil {
+		delete(converted, "binaryPropertyName")
 	}
 
 	// The reply markup: n8n selects a keyboard *type* and keeps each type's
 	// rows in its own collection, while the pack takes the Bot API's JSON.
-	if markup, _ := node.Parameters["replyMarkup"].(string); markup != "" {
-		switch markup {
-		case "inlineKeyboard":
-			if keyboard := inlineKeyboardJSON(node.Parameters["inlineKeyboard"]); keyboard != nil {
-				converted["replyMarkup"] = keyboard
+	if kind, chosen := node.Parameters["replyMarkup"].(string); chosen {
+		if markup, known := telegramReplyMarkup(kind, node.Parameters); known {
+			delete(converted, "replyMarkup")
+			for _, key := range []string{"inlineKeyboard", "replyKeyboard", "replyKeyboardOptions", "forceReply", "replyKeyboardRemove"} {
+				delete(converted, key)
 			}
-		case "keyboard":
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "replyMarkup",
-				Reason: "this node sent a custom reply keyboard, which this server's Telegram node does not " +
-					"build; send the keyboard as the Bot API's JSON in Reply Markup instead",
-			})
+			if markup != nil {
+				converted["replyMarkup"] = markup
+			}
 		}
 	}
 	if resource == "message" && operation == "sendAndWait" {
@@ -6327,18 +6380,54 @@ func telegramOperationKnown(resource, operation string) bool {
 	return false
 }
 
-// inlineKeyboardJSON turns n8n's inline keyboard collection into the Bot API's
-// JSON.
+// telegramReplyMarkup is the Bot API's reply_markup for the keyboard type a
+// node chose, nil when it chose none. A type this does not know stays as it is.
+func telegramReplyMarkup(kind string, parameters map[string]any) (markup map[string]any, known bool) {
+	settings := func(key string) map[string]any {
+		markup := map[string]any{}
+		stored, _ := parameters[key].(map[string]any)
+		for name, value := range stored {
+			if value != nil {
+				markup[name] = fromN8NValue(value)
+			}
+		}
+		return markup
+	}
+	switch kind {
+	case "", "none":
+		return nil, true
+	case "inlineKeyboard":
+		if rows := telegramKeyboardRows(parameters["inlineKeyboard"]); len(rows) > 0 {
+			return map[string]any{"inline_keyboard": rows}, true
+		}
+		return nil, true
+	case "replyKeyboard":
+		rows := telegramKeyboardRows(parameters["replyKeyboard"])
+		if len(rows) == 0 {
+			return nil, true
+		}
+		markup = settings("replyKeyboardOptions")
+		markup["keyboard"] = rows
+		return markup, true
+	case "forceReply":
+		markup = settings("forceReply")
+		markup["force_reply"] = true
+		return markup, true
+	case "replyKeyboardRemove":
+		markup = settings("replyKeyboardRemove")
+		markup["remove_keyboard"] = true
+		return markup, true
+	}
+	return nil, false
+}
+
+// telegramKeyboardRows turns n8n's keyboard collection into the Bot API's rows.
 //
 // n8n's shape is a list of rows, each holding a list of buttons, each with a
 // text and its own additional fields; the Bot API wants an array of arrays of
-// button objects. The two are the same information in different shapes, and
-// the pack's Reply Markup takes the Bot API's.
-func inlineKeyboardJSON(value any) map[string]any {
-	collection, ok := value.(map[string]any)
-	if !ok {
-		return nil
-	}
+// button objects, for an inline keyboard and a reply keyboard alike.
+func telegramKeyboardRows(value any) []any {
+	collection, _ := value.(map[string]any)
 	rows, _ := collection["rows"].([]any)
 	keyboard := make([]any, 0, len(rows))
 	for _, entry := range rows {
@@ -6355,7 +6444,7 @@ func inlineKeyboardJSON(value any) map[string]any {
 			if extra, ok := button["additionalFields"].(map[string]any); ok {
 				for key, extraValue := range extra {
 					if extraValue != nil {
-						built[key] = fromN8NValue(extraValue)
+						built[key] = deepFromN8NValue(extraValue)
 					}
 				}
 			}
@@ -6367,10 +6456,84 @@ func inlineKeyboardJSON(value any) map[string]any {
 			keyboard = append(keyboard, converted)
 		}
 	}
-	if len(keyboard) == 0 {
+	return keyboard
+}
+
+// telegramKeyboardFields turns the pack's reply markup back into n8n's keyboard
+// type and the collections that go with it, nil when it is none that n8n has.
+func telegramKeyboardFields(value any) map[string]any {
+	markup, ok := value.(map[string]any)
+	if !ok {
 		return nil
 	}
-	return map[string]any{"inline_keyboard": keyboard}
+	rest := func(leftOut ...string) map[string]any {
+		settings := map[string]any{}
+		for key, value := range markup {
+			if !slices.Contains(leftOut, key) {
+				settings[key] = deepToN8NValue(value)
+			}
+		}
+		return settings
+	}
+	rows := func(list any) map[string]any {
+		keyboard, _ := list.([]any)
+		collection := make([]any, 0, len(keyboard))
+		for _, entry := range keyboard {
+			row, _ := entry.([]any)
+			buttons := make([]any, 0, len(row))
+			for _, item := range row {
+				button, isObject := item.(map[string]any)
+				if !isObject {
+					button = map[string]any{"text": item}
+				}
+				extra := map[string]any{}
+				for key, value := range button {
+					if key != "text" {
+						extra[key] = deepToN8NValue(value)
+					}
+				}
+				buttons = append(buttons, map[string]any{"text": toN8NValue(button["text"]), "additionalFields": extra})
+			}
+			collection = append(collection, map[string]any{"row": map[string]any{"buttons": buttons}})
+		}
+		return map[string]any{"rows": collection}
+	}
+	switch {
+	case markup["inline_keyboard"] != nil:
+		return map[string]any{"replyMarkup": "inlineKeyboard", "inlineKeyboard": rows(markup["inline_keyboard"])}
+	case markup["keyboard"] != nil:
+		return map[string]any{"replyMarkup": "replyKeyboard", "replyKeyboard": rows(markup["keyboard"]), "replyKeyboardOptions": rest("keyboard")}
+	case markup["force_reply"] != nil:
+		return map[string]any{"replyMarkup": "forceReply", "forceReply": rest()}
+	case markup["remove_keyboard"] != nil:
+		return map[string]any{"replyMarkup": "replyKeyboardRemove", "replyKeyboardRemove": rest()}
+	}
+	return nil
+}
+
+// telegramMediaGroup is the Bot API's media list for an album: n8n keeps each
+// entry's caption and parse mode in a collection of their own.
+func telegramMediaGroup(value any) []any {
+	collection, _ := value.(map[string]any)
+	rows, isList := collection["media"].([]any)
+	if !isList {
+		return nil
+	}
+	media := make([]any, 0, len(rows))
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		built := map[string]any{"type": "photo"}
+		extra, _ := row["additionalFields"].(map[string]any)
+		for _, fields := range []map[string]any{row, extra} {
+			for key, value := range fields {
+				if key != "additionalFields" && value != nil {
+					built[key] = fromN8NValue(value)
+				}
+			}
+		}
+		media = append(media, built)
+	}
+	return media
 }
 
 // telegramTriggerToKilas carries the trigger's parameters and names the ones
@@ -7714,7 +7877,11 @@ func providerModelToKilas(n8nType string) func(Node) (map[string]any, []Unsuppor
 				}
 			}
 			// n8n's own default for the format: asking for text loses nothing.
-			if key == "responseFormat" && options[key] == "text" {
+			if key == nodes.ModelOptionResponseFormat && options[key] == "text" || key == "format" && options[key] == "default" {
+				continue
+			}
+			if key == nodes.ModelOptionResponseFormat && options[key] == nodes.ModelFormatJSON || key == "format" && options[key] == "json" {
+				carried[nodes.ModelOptionResponseFormat] = nodes.ModelFormatJSON
 				continue
 			}
 			issues = append(issues, Unsupported{
@@ -7791,8 +7958,22 @@ func providerModelToN8N(provider openAICompatibleProvider) func(workflow.Node) (
 			delete(options, "maxTokens")
 			options[provider.tokenOption] = budget
 		}
+		var lossy []Lossy
+		if stored[nodes.ModelOptionResponseFormat] == nodes.ModelFormatJSON {
+			switch {
+			case strings.HasSuffix(provider.n8nType, "Ollama"):
+				options["format"] = "json"
+			case strings.HasSuffix(provider.n8nType, "DeepSeek"):
+				options[nodes.ModelOptionResponseFormat] = nodes.ModelFormatJSON
+			default:
+				lossy = append(lossy, Lossy{
+					Severity: SeverityLossy, Field: "options." + nodes.ModelOptionResponseFormat,
+					Reason: "this model answers in JSON only; n8n's node for its provider has no such option, so ask for JSON in the prompt there",
+				})
+			}
+		}
 		parameters["options"] = options
-		return parameters, nil
+		return parameters, lossy
 	}
 }
 
@@ -8266,22 +8447,32 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 	if effort := constantOrMarker(stringParameter(options, n8nReasoningEffortOption)); effort != "" {
 		carried[n8nReasoningEffortOption] = effort
 	}
-	if len(carried) > 0 {
-		parameters["options"] = carried
-	}
 	// n8n carried the address inside the options collection on its OpenAI node
 	// below typeVersion 1.1. Here it is top level, because the model-list loader
 	// reads parameters and cannot see a collection member.
 	if base := stringParameter(options, "baseURL"); base != "" {
 		parameters["baseUrl"] = constantOrMarker(base)
 	}
-	if format := stringParameter(options, "responseFormat"); format != "" && format != "text" {
+	switch format := stringParameter(options, nodes.ModelOptionResponseFormat); format {
+	case "", "text":
+	case nodes.ModelFormatJSON:
+		carried[nodes.ModelOptionResponseFormat] = format
+	default:
 		issues = append(issues, Unsupported{
-			Severity: SeverityDropped, Field: "options.responseFormat",
-			Reason: fmt.Sprintf(
-				"this model was asked for %s output. This server has no JSON-mode plumbing through its model request yet, "+
-					"so the option was dropped and the model answers in text; ask for the format in the prompt instead.", format),
+			Severity: SeverityDropped, Field: "options." + nodes.ModelOptionResponseFormat,
+			Reason: fmt.Sprintf("this model was asked for %s output, and the model here answers in text or in JSON. The option was "+
+				"dropped; ask for the format in the prompt instead", shownText(format)),
 		})
+	}
+	if tools, _ := node.Parameters["builtInTools"].(map[string]any); len(tools) > 0 {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "builtInTools",
+			Reason: "the tools that OpenAI runs itself (" + strings.Join(sortedKeys(tools), ", ") + ") are not in the chat model here, " +
+				"which answers without them. Give the agent a tool of its own for that, such as an HTTP Request Tool on a search API",
+		})
+	}
+	if len(carried) > 0 {
+		parameters["options"] = carried
 	}
 	// Anything else in the collection is named, not lost quietly.
 	leftovers := make([]string, 0)
@@ -8394,6 +8585,9 @@ func chatModelToN8N(node workflow.Node, asLocator bool, defaultBaseURL string) (
 				})
 			}
 		}
+	}
+	if stored := mapValue(node.Parameters["options"]); stored[nodes.ModelOptionResponseFormat] == nodes.ModelFormatJSON {
+		options[nodes.ModelOptionResponseFormat] = nodes.ModelFormatJSON
 	}
 	parameters["options"] = options
 
@@ -8528,6 +8722,11 @@ func httpToolToKilas(node Node) (map[string]any, []Unsupported) {
 				"This server's tool reads the model's arguments through an expression such as {{ $json.city }}, " +
 				"so rewrite the URL that way before activating.",
 		})
+	} else {
+		// `$json` in an n8n tool is the item its agent is answering. Left at
+		// this server's default it would be the model's arguments, and a field
+		// such as {{ $json.chatId }} would be sent as nothing.
+		parameters[nodes.ToolItemSourceKey] = nodes.ToolItemSourceAgent
 	}
 	if issue, cut := toolResponseIssue(node); cut {
 		issues = append(issues, issue)
@@ -8613,6 +8812,10 @@ func workflowToolToKilas(node Node) (map[string]any, []Unsupported) {
 	// derived from the canvas name the way the HTTP tool always is.
 	if name := node.Parameters["name"]; name != nil && name != "" {
 		parameters["toolName"] = fromN8NValue(name)
+		if text, isText := parameters["toolName"].(string); isText {
+			// n8n takes a hyphen and, in its first version, any character.
+			parameters["toolName"] = nodes.NormalizeToolName(strings.TrimSpace(text))
+		}
 	} else {
 		parameters["toolName"] = nodes.NormalizeToolName(node.Name)
 	}
@@ -8664,7 +8867,13 @@ func workflowToolToKilas(node Node) (map[string]any, []Unsupported) {
 					"Point it at a workflow before activating.",
 			})
 		}
-		if carried, present, reported := workflowToolInputsToKilas(node.Parameters["workflowInputs"]); reported {
+		if node.TypeVersion < 2 {
+			carried, issue := workflowToolQueryToKilas(node)
+			if issue != nil {
+				issues = append(issues, *issue)
+			}
+			parameters["workflowInputs"] = carried
+		} else if carried, present, reported := workflowToolInputsToKilas(node.Parameters["workflowInputs"]); reported {
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: "workflowInputs",
 				Reason: "this tool declared its workflow inputs in a shape this importer does not read. " +
@@ -8689,16 +8898,8 @@ func workflowToolToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	// Version-1 declarations the resource mapper replaced. Reported rather
-	// than carried: silently running a tool whose inputs changed shape is
-	// the failure this whole importer exists to prevent.
-	if fields, present := node.Parameters["fields"]; present && fields != nil {
-		issues = append(issues, Unsupported{
-			Severity: SeverityDropped, Field: "fields",
-			Reason: "this tool declared its workflow inputs in the version-1 fields collection, which has no equivalent here. " +
-				"The declarations were dropped: declare the inputs on the tool again before activating.",
-		})
-	}
+	// `$json` in the inputs is the item the agent is answering, as it was there.
+	parameters[nodes.ToolItemSourceKey] = nodes.ToolItemSourceAgent
 	if propertyName := stringParameter(node.Parameters, "responsePropertyName"); propertyName != "" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityDropped, Field: "responsePropertyName",
@@ -9855,6 +10056,17 @@ func emailSendToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["options"] = carried
 		return converted, issues
 	}
+	// Version 1 sends whatever bodies it has, version 2.0 text when it does not
+	// say, and the later ones HTML, which is this node's own default.
+	if _, chosen := node.Parameters["emailFormat"]; !chosen && node.TypeVersion <= 2 {
+		html := node.TypeVersion < 2 && stringParameter(node.Parameters, "html") != ""
+		switch {
+		case html && stringParameter(node.Parameters, "text") != "":
+			converted["emailFormat"] = "both"
+		case !html:
+			converted["emailFormat"] = "text"
+		}
+	}
 	if len(options) > 0 {
 		converted["options"] = deepFromN8NValue(options)
 	}
@@ -9978,6 +10190,10 @@ func emailReadImapToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // policy never allows.
 func rssFeedReadToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
+	if converted == nil {
+		converted = map[string]any{}
+	}
+	converted["entryText"] = "feed"
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {
@@ -9991,9 +10207,20 @@ func rssFeedReadToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
-// rssFeedReadToN8N writes the read node back; the keys round-trip.
+// rssFeedReadToolToKilas is the tool form's import. A model reads the feed as it
+// is: every entry's texts twice, with tags and without, only cost tokens.
+func rssFeedReadToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: rssFeedReadToKilas})(node)
+	delete(parameters, "entryText")
+	return parameters, issues
+}
+
+// rssFeedReadToN8N writes the read node and its trigger back; the keys
+// round-trip, but for the one that says where an entry's texts go.
 func rssFeedReadToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return packToN8N(node)
+	parameters, issues := packToN8N(node)
+	delete(parameters, "entryText")
+	return parameters, issues
 }
 
 // rssFeedReadTriggerToKilas carries the trigger across; feedUrl and pollTimes
@@ -10009,6 +10236,7 @@ func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	if _, named := converted["feedUrl"]; !named {
 		converted["feedUrl"] = "https://blog.n8n.io/rss/"
 	}
+	converted["entryText"] = "feed"
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {
@@ -10108,7 +10336,7 @@ func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
 			}
 		}
 	}
-	if simplify, present := node.Parameters["simplify"]; present && simplify == false {
+	if resource := stringParameter(node.Parameters, "resource"); node.Parameters["simplify"] == false && (gemini || resource != "" && resource != "text") {
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "simplify",
 			Reason: "this node asked for the provider's raw response shape; the simplified completion is always emitted here",
@@ -10229,7 +10457,17 @@ func openAiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if parameters, lossy, handled := openAiMediaToN8N(node); handled {
 		return parameters, lossy
 	}
-	return appModelToN8N(node, false)
+	parameters, lossy := appModelToN8N(node, false)
+	if value := node.Parameters["imageUrls"]; strings.EqualFold(textOf(node.Parameters["resource"]), "image") {
+		// Written out: what n8n reads in a file that does not say is the address.
+		parameters["inputType"] = "base64"
+		if value != nil && value != "" {
+			parameters["inputType"], parameters["imageUrls"] = "url", toN8NValue(value)
+		}
+	} else if node.Parameters[nodes.AppAnswerKey] == nodes.AppAnswerChoices {
+		parameters["simplify"] = false
+	}
+	return parameters, lossy
 }
 
 func geminiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -10373,7 +10611,7 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
 		// An issue is about one attribute's own setting: one about the whole
 		// list would stand for an expression lost anywhere in it.
-		index, firstOptional, optional := -1, "", make([]string, 0)
+		index := -1
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
 			index++
 			field := fmt.Sprintf("attributes.attributes[%d]", index)
@@ -10395,22 +10633,9 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 			// n8n leaves a switch that is off out of the file, so an attribute
 			// that says nothing is an optional one.
-			if copied["required"] != true {
-				if len(optional) == 0 {
-					firstOptional = field + ".required"
-				}
-				optional = append(optional, name)
-			}
-			delete(copied, "required")
+			copied["required"] = copied["required"] == true
 			return copied
 		})
-		if len(optional) > 0 {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: firstOptional,
-				Reason: fmt.Sprintf("n8n let the model leave out %s; every attribute is required in this server's output schema, "+
-					"so the model is asked for each of them", quotedList(optional)),
-			})
-		}
 	}
 	if options, present := node.Parameters["options"]; present {
 		converted["options"] = fromN8NValue(options)
@@ -10436,9 +10661,9 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		held, _ := renamed.(map[string]any)
 		rows, _ := held["attributes"].([]any)
 		for index, entry := range rows {
-			// Every attribute is required here, and one n8n is not told about
-			// is optional there. The row is still the workflow's own.
-			if row, isRow := entry.(map[string]any); isRow {
+			// An attribute that does not say is required here and optional in
+			// n8n. The row is still the workflow's own.
+			if row, isRow := entry.(map[string]any); isRow && row["required"] != false {
 				rows[index] = withSetting(row, "required", true, true)
 			}
 		}

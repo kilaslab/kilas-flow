@@ -132,6 +132,7 @@ func gmailTrigger() node.Definition {
 				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
 					"Off: the whole message as Gmail returns it, with its payload and every part.",
 			},
+			gmailMessageFieldsProperty(nil),
 			{Key: "q", Label: "Search", Kind: node.PropertyString,
 				Description: "Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too."},
 			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection, Fields: gmailFilterFields()},
@@ -161,6 +162,7 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if gmailIsSendAndWait(ir.Parameters) {
 		return executor.sendAndWait(ctx, ir, input, request)
 	}
+	ir = withoutALimitOfNothing(ir)
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
@@ -283,6 +285,9 @@ func (executor *GmailExecutor) get(ctx context.Context, ir workflow.IRNode, item
 }
 
 func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+	if err := checkGmailFilterTimes(ir); err != nil {
+		return nil, err
+	}
 	params := gmailListParams(ir, request)
 	listed, err := executor.collect(ctx, ir, request, "/users/me/messages", params, "messages")
 	if err != nil {
@@ -308,7 +313,10 @@ func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, ite
 
 func (executor *GmailExecutor) send(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	fields := gmailItemFields(item, request)
-	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(fields["to"], "")))
+	to := gmailAddressText(ir.Parameters["to"])
+	if to == "" {
+		to = gmailAddressText(fields["to"])
+	}
 	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], textValue(fields["subject"], "")))
 	body := textValue(ir.Parameters["message"], textValue(fields["message"], textValue(fields["text"], "")))
 	if to == "" {
@@ -369,8 +377,14 @@ func simplifyGmailMessage(raw map[string]any) map[string]any {
 	payload, _ := raw["payload"].(map[string]any)
 	headers := gmailHeaderMap(payload)
 	simplified["headers"] = headers
+	addGmailBodies(simplified, raw, payload, headers)
+	return simplified
+}
+
+// addGmailBodies puts a message's subject and what it says into out.
+func addGmailBodies(out, raw, payload, headers map[string]any) {
 	if subject := strings.TrimSpace(textValue(headers["subject"], "")); subject != "" {
-		simplified["subject"] = subject
+		out["subject"] = subject
 	}
 	text, htmlBody := gmailBodies(payload)
 	if strings.TrimSpace(text) == "" {
@@ -379,11 +393,94 @@ func simplifyGmailMessage(raw map[string]any) map[string]any {
 	if strings.TrimSpace(text) == "" {
 		text = strings.TrimSpace(textValue(raw["snippet"], ""))
 	}
-	simplified["text"] = text
+	out["text"] = text
 	if htmlBody != "" {
-		simplified["html"] = htmlBody
+		out["html"] = htmlBody
+	}
+}
+
+// gmailFieldsDetailed is the choice of Message fields that an import from n8n
+// makes.
+const gmailFieldsDetailed = "detailed"
+
+// gmailMessageFieldsProperty adds n8n's names for the parts of a mail. They are
+// a choice, since a step after this one that takes every field of an item, such
+// as an append to a sheet, would write them too.
+func gmailMessageFieldsProperty(shown []node.VisibilityCondition) node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: "messageFields", Label: "Message fields", Kind: node.PropertyOptions, Default: "plain",
+		Options: []node.PropertyOption{{Label: "Plain", Value: "plain"}, {Label: "With details", Value: gmailFieldsDetailed}},
+		Description: "With details adds the parts of a mail under the names that n8n gives them. Simplify on: From, To, Cc, Bcc and Subject. " +
+			"Simplify off: from, to, cc, date, subject, text and html, read out of the message.",
+		VisibleWhen: shown,
+	}
+}
+
+// shapeGmailMessage is a message as the node's Simplify and Message fields ask
+// for it.
+func shapeGmailMessage(raw, parameters map[string]any) map[string]any {
+	detailed := parameters["messageFields"] == gmailFieldsDetailed
+	if !gmailSimple(parameters) {
+		if detailed {
+			return wholeGmailMessage(raw)
+		}
+		return raw
+	}
+	simplified := simplifyGmailMessage(raw)
+	if headers, _ := simplified["headers"].(map[string]any); detailed {
+		for _, name := range []string{"From", "To", "Cc", "Bcc", "Subject"} {
+			if value := textValue(headers[strings.ToLower(name)], ""); value != "" {
+				simplified[name] = value
+			}
+		}
 	}
 	return simplified
+}
+
+// wholeGmailMessage is Gmail's own message with what it says beside it, under
+// the names that n8n gives the parts of a mail: a payload is a tree of encoded
+// parts, and an imported workflow reads from.value[0].address and text.
+func wholeGmailMessage(raw map[string]any) map[string]any {
+	payload, _ := raw["payload"].(map[string]any)
+	if payload == nil {
+		return raw
+	}
+	out := make(map[string]any, len(raw)+10)
+	for key, value := range raw {
+		out[key] = value
+	}
+	headers := gmailHeaderMap(payload)
+	addGmailBodies(out, raw, payload, headers)
+	paragraphs := strings.Split(strings.TrimSpace(strings.ReplaceAll(textValue(out["text"], ""), "\r\n", "\n")), "\n\n")
+	for index, paragraph := range paragraphs {
+		paragraphs[index] = "<p>" + strings.ReplaceAll(html.EscapeString(paragraph), "\n", "<br/>") + "</p>"
+	}
+	out["textAsHtml"] = strings.Join(paragraphs, "")
+	for header, name := range map[string]string{"from": "from", "to": "to", "cc": "cc", "bcc": "bcc", "reply-to": "replyTo"} {
+		if text := gmailUnfold(textValue(headers[header], "")); text != "" {
+			out[name] = map[string]any{"value": gmailNamedAddresses(text), "text": text}
+		}
+	}
+	if id := gmailUnfold(textValue(headers["message-id"], "")); id != "" {
+		out["messageId"] = id
+	}
+	if at, err := netmail.ParseDate(gmailUnfold(textValue(headers["date"], ""))); err == nil {
+		out["date"] = at.UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	return out
+}
+
+// gmailNamedAddresses are the addresses of a header, each beside its name.
+func gmailNamedAddresses(header string) []any {
+	out := make([]any, 0, 1)
+	for _, entry := range gmailAddressList(header) {
+		name, address := "", entry
+		if parsed, err := netmail.ParseAddress(entry); err == nil {
+			name, address = parsed.Name, parsed.Address
+		}
+		out = append(out, map[string]any{"address": address, "name": name})
+	}
+	return out
 }
 
 func gmailHeaderMap(payload map[string]any) map[string]any {
@@ -445,13 +542,17 @@ func decodeGmailBody(data string) string {
 	return string(decoded)
 }
 
-var gmailHTMLTag = regexp.MustCompile(`(?s)<[^>]*>`)
+var (
+	gmailHTMLTag = regexp.MustCompile(`(?s)<[^>]*>`)
+	// gmailHTMLHidden is what a mail's HTML holds that nobody reads.
+	gmailHTMLHidden = regexp.MustCompile(`(?is)<!--.*?-->|<head\b.*?</head\s*>|<style\b.*?</style\s*>|<script\b.*?</script\s*>`)
+)
 
 func stripGmailHTML(raw string) string {
 	if strings.TrimSpace(raw) == "" {
 		return ""
 	}
-	stripped := gmailHTMLTag.ReplaceAllString(raw, " ")
+	stripped := gmailHTMLTag.ReplaceAllString(gmailHTMLHidden.ReplaceAllString(raw, " "), " ")
 	stripped = html.UnescapeString(stripped)
 	return strings.Join(strings.Fields(stripped), " ")
 }
@@ -504,10 +605,10 @@ func gmailQuery(ir workflow.IRNode, location *time.Location) string {
 	} else if read == "read" {
 		parts = append(parts, "is:read")
 	}
-	if after, ok := gmailFilterTime(filters["receivedAfter"], location); ok {
+	if after, set, _ := gmailFilterTime(filters["receivedAfter"], location); set {
 		parts = append(parts, fmt.Sprintf("after:%d", after))
 	}
-	if before, ok := gmailFilterTime(filters["receivedBefore"], location); ok {
+	if before, set, _ := gmailFilterTime(filters["receivedBefore"], location); set {
 		parts = append(parts, fmt.Sprintf("before:%d", before))
 	}
 	return strings.Join(parts, " ")
@@ -869,10 +970,7 @@ func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.
 	if gmailOwnMail(ir, raw) || gmailLeftOut(ir, raw) {
 		return workflow.Item{}, false, nil
 	}
-	if gmailSimple(ir.Parameters) {
-		return workflow.Item{JSON: simplifyGmailMessage(raw)}, true, nil
-	}
-	return workflow.Item{JSON: raw}, true, nil
+	return workflow.Item{JSON: shapeGmailMessage(raw, ir.Parameters)}, true, nil
 }
 
 // gmailLeftOut is true for spam and trash in a trigger that takes every new mail

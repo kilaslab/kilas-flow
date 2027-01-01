@@ -886,6 +886,15 @@ describe('a collection whose options follow a defaulted parameter', () => {
 		]
 	};
 
+	it('calls an option that does not apply by the name it had in the panel', () => {
+		const rendered = render(PropertyField, {
+			props: { property: OPTIONS, value: { title: 'Warung Sari' }, siblings: { public: false }, shownWith: { public: false, mode: 'hostedChat' }, onChange() {} }
+		});
+		const markup = rendered.body.replace(/<!--.*?-->/g, '');
+		expect(markup).toContain('Title is set but does not apply to this operation.');
+		expect(markup).toContain('aria-label="Remove Title"');
+	});
+
 	it('reads the option as in use when the panel shows the default', () => {
 		const rendered = render(PropertyField, {
 			props: {

@@ -75,7 +75,8 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "queryParameters", Label: "Query parameters", Kind: node.PropertyString,
-				Description: "JSON array bound to the query's placeholders, in order. Supports expressions.",
+				Description: "JSON array bound to the query's placeholders, in order. Supports expressions. A date is sent in UTC: " +
+					"for a DATE column write {{ $today.toISODate() }}, which is the workflow's own day.",
 				VisibleWhen: shownFor(PostgresOperationExecuteQuery),
 			},
 			{
@@ -151,6 +152,8 @@ func mysqlV2Node() node.Definition {
 				Kind: node.PropertyNumber, Default: 30,
 			},
 			{Key: "maxRows", Label: "Maximum rows", Kind: node.PropertyNumber, Default: 10000},
+			sqlJSONColumnsProperty("How JSON columns come. As text: as the database writes them. " +
+				"As values: objects and lists, so {{ $json.meta.city }} reads inside one."),
 			sqlSortCollection(),
 			mysqlOptionsCollection(),
 		},

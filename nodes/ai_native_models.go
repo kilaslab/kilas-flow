@@ -315,6 +315,7 @@ func executeAzureOpenAIChatModel(ctx context.Context, ir workflow.IRNode, _ work
 	options := mapValue(ir.Parameters[modelOptionsKey])
 	copyPresentOptions(descriptor, options, samplingOptionKeys)
 	copyPresentOptions(descriptor, options, []string{ModelOptionTimeout, ModelOptionMaxRetries})
+	copyWordOptions(descriptor, map[string]any{ModelOptionResponseFormat: options[ModelOptionResponseFormat]})
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
 }
 

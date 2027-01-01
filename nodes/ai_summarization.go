@@ -744,9 +744,6 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 // XML, JSON) as they are; any other kind is refused by name, rather than
 // summarized as bytes. asked is the memory that the text has besides what files hold.
 func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, resolved map[string]any, item workflow.Item) (text string, asked int64, err error) {
-	if request.Binaries == nil {
-		return "", 0, fmt.Errorf("binary storage is not configured on this install")
-	}
 	key := strings.TrimSpace(textValue(mapValue(resolved[modelOptionsKey])["binaryDataKey"], DefaultSummaryBinaryKey))
 	if key == "" {
 		key = DefaultSummaryBinaryKey
@@ -767,6 +764,15 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 			return "", 0, fmt.Errorf("it has no file in binary property %q to summarize", key)
 		}
 	}
+	return itemFileText(ctx, files, request, ref)
+}
+
+// itemFileText is the text of one file, and the memory it has besides what
+// files hold.
+func itemFileText(ctx context.Context, files *engine.HeldFiles, request engine.Request, ref workflow.BinaryRef) (text string, asked int64, err error) {
+	if request.Binaries == nil {
+		return "", 0, fmt.Errorf("binary storage is not configured on this install")
+	}
 	if err := files.Hold(ctx, request.Binaries, summaryFileCopies, maxSummaryFileBytes, ref); err != nil {
 		return "", 0, fmt.Errorf("read its file: %w", err)
 	}
@@ -780,7 +786,7 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 		return "", 0, fmt.Errorf("read its file: %w", err)
 	}
 	if len(payload) > maxSummaryFileBytes {
-		return "", 0, fmt.Errorf("its file is larger than the %d MB this chain reads", maxSummaryFileBytes>>20)
+		return "", 0, fmt.Errorf("its file is larger than the %d MB this step reads", maxSummaryFileBytes>>20)
 	}
 	mediaType := strings.ToLower(strings.TrimSpace(firstNonEmpty(meta.MediaType, ref.MediaType)))
 	if semicolon := strings.Index(mediaType, ";"); semicolon >= 0 {
@@ -797,7 +803,7 @@ func summaryFileText(ctx context.Context, files *engine.HeldFiles, request engin
 		}
 		return string(payload), 0, nil
 	}
-	return "", 0, fmt.Errorf("its file is %s, which this chain cannot read text from: it reads PDF, plain text, "+
+	return "", 0, fmt.Errorf("its file is %s, which this step cannot read text from: it reads PDF, plain text, "+
 		"CSV, Markdown, HTML, XML and JSON. Convert the file to text first (Extract From File)", firstNonEmpty(mediaType, name, "of no known type"))
 }
 
