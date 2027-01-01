@@ -621,7 +621,9 @@ kilasflow workflow rollback "$WORKFLOW_ID" --yes
 - A URL written in an HTTP Request node, a variable (`$vars`) and the time are the
   same on both sides.
 - **The address is hard to guess, not secret.** Keep the endpoint's *Authentication* on.
-- Embed sessions and scoped keys cannot put a workflow on staging, promote it or roll it back.
+- **An agent's key** with `workflow:activate` can stage, promote, roll back and stop the workflows
+  it made. Letting staging share something the workflow uses in production stays with you, and so does *allow*.
+- Embed sessions, and keys bound to one workflow, cannot use staging.
 
 ## Monitoring
 
