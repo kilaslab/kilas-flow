@@ -60,19 +60,7 @@ var toolPropertyName = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
 // request over a list, or over an object that is one of several. Such a schema
 // goes one level down, as the tool's only argument.
 func formatToolParameters(schema map[string]any) map[string]any {
-	plain := schema["type"] == "object"
-	for _, keyword := range []string{"anyOf", "oneOf", "allOf", "enum", "not"} {
-		if _, present := schema[keyword]; present {
-			plain = false
-		}
-	}
-	properties, _ := schema["properties"].(map[string]any)
-	for name := range properties {
-		if !toolPropertyName.MatchString(name) {
-			plain = false
-		}
-	}
-	if plain {
+	if isToolSchema(schema) {
 		return schema
 	}
 	parameters := map[string]any{
@@ -85,6 +73,38 @@ func formatToolParameters(schema map[string]any) map[string]any {
 		}
 	}
 	return parameters
+}
+
+// isToolSchema reports whether a schema can be a tool's parameters as it is.
+func isToolSchema(schema map[string]any) bool {
+	if schema["type"] != "object" {
+		return false
+	}
+	for _, keyword := range []string{"anyOf", "oneOf", "allOf", "enum", "not"} {
+		if _, present := schema[keyword]; present {
+			return false
+		}
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	for name := range properties {
+		if !toolPropertyName.MatchString(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// wrappedOutput is the answer in the format tool's one argument, when that is how
+// the tool asked for it. It comes before the check of the whole: a schema without
+// required properties takes the wrapper for an answer too, and the next step
+// would find the fields one level down.
+func wrappedOutput(schema map[string]any, value any) (any, bool) {
+	object, isObject := value.(map[string]any)
+	inner, present := object[wrappedOutputKey]
+	if !isObject || !present || len(object) != 1 || isToolSchema(schema) {
+		return nil, false
+	}
+	return inner, ValidateValue(schema, inner, "output") == nil
 }
 
 // validOutput checks an answer against its schema and returns it. An answer

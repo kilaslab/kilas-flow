@@ -36,6 +36,7 @@ func TestAStructuredAnswerNeedNotBeAnObject(t *testing.T) {
 	t.Parallel()
 	list := map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
 	named := map[string]any{"type": "object", "properties": map[string]any{"Full name": map[string]any{"type": "string"}}, "required": []any{"Full name"}}
+	loose := map[string]any{"type": "object", "properties": map[string]any{"Full name": map[string]any{"type": "string"}}}
 	plain := map[string]any{"type": "object", "properties": map[string]any{"name": map[string]any{"type": "string"}}, "required": []any{"name"}}
 	for _, try := range []struct {
 		name            string
@@ -46,6 +47,8 @@ func TestAStructuredAnswerNeedNotBeAnObject(t *testing.T) {
 		{"a list", list, `{"output":["a","b"]}`, `["a","b"]`, true},
 		{"a list, given bare", list, `["a","b"]`, `["a","b"]`, true},
 		{"a name Anthropic refuses", named, `{"output":{"Full name":"Budi"}}`, `{"Full name":"Budi"}`, true},
+		{"such a name that may be missing", loose, `{"output":{"Full name":"Budi"}}`, `{"Full name":"Budi"}`, true},
+		{"such a name, given bare", loose, `{"Full name":"Budi"}`, `{"Full name":"Budi"}`, true},
 		{"an object", plain, `{"name":"Budi"}`, `{"name":"Budi"}`, false},
 		{"an object, wrapped as n8n words it", plain, `{"output":{"name":"Budi"}}`, `{"name":"Budi"}`, false},
 	} {
