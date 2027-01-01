@@ -2,6 +2,7 @@ package runmemory
 
 import (
 	"math"
+	"runtime"
 	"runtime/debug"
 	"testing"
 	"time"
@@ -290,4 +291,19 @@ func TestWhatCanBeSparedGoesFirst(t *testing.T) {
 	if Short() || len(released) > 0 {
 		t.Errorf("after the run: short = %t, and released again %d times", Short(), len(released))
 	}
+}
+
+// What is held and what goroutines take leave room or not. Garbage does not count.
+func TestRoomyIsALookAtWhatIsHeld(t *testing.T) {
+	before := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() { debug.SetMemoryLimit(before) })
+	held := make([]byte, 60<<20)
+	runtime.GC()
+	for limit, want := range map[int64]bool{math.MaxInt64: true, 200 << 20: true, 64 << 20: false} {
+		debug.SetMemoryLimit(limit)
+		if Roomy() != want {
+			t.Errorf("with 60 MB of %d held Roomy() = %v, want %v", limit, !want, want)
+		}
+	}
+	runtime.KeepAlive(held)
 }

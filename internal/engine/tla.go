@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 )
 
 // tlaSettled panics if somebody waits who may begin, or if places are lost.
@@ -14,9 +15,9 @@ func tlaSettled(slots *fastSlots, places int) {
 	for _, tenant := range slots.tenants {
 		running, away, out = running+tenant.running, away+tenant.away, out+tenant.out
 		if !tenant.patient {
-			waiting += len(tenant.queue)
+			waiting += tenant.waiting()
 		}
-		for _, waiter := range tenant.queue {
+		for _, waiter := range slices.Concat(tenant.queue, tenant.answered) {
 			if slots.mayBegin(tenant, waiter.workflow) {
 				panic("a run waits that may begin")
 			}

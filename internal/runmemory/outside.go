@@ -409,6 +409,14 @@ func (outside *outside) tell() {
 	}
 }
 
+// Roomy reports whether Go holds so little of what it may have that requests may wait in
+// memory which could do so in the database: three quarters, with what goroutines take.
+func Roomy() bool {
+	samples := []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/heap/stacks:bytes"}, {Name: "/gc/gomemlimit:bytes"}}
+	metrics.Read(samples)
+	return samples[0].Value.Uint64()+samples[1].Value.Uint64() <= samples[2].Value.Uint64()/4*3
+}
+
 // liveHeap is what the last collection could not free.
 func liveHeap() int64 {
 	samples := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
