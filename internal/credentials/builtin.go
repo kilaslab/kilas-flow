@@ -194,7 +194,7 @@ func RegisterAll(registry *Registry) error {
 						{Label: "Encrypt without verifying (require)", Value: "require"},
 						{Label: "Off (disable)", Value: "disable"},
 					},
-					Description: "verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear.",
+					Description: "verify-full (the default) checks the server's certificate and host name, and so does verify-ca; require encrypts without checking either; disable sends everything in the clear.",
 				},
 			},
 			Secrets: []string{"password"},
