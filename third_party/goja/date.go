@@ -26,10 +26,7 @@ type dateObject struct {
 }
 
 func dateParse(date string) (t time.Time, ok bool) {
-	d, ok := parseDateISOString(date)
-	if !ok {
-		d, ok = parseDateOtherString(date)
-	}
+	d, ok := parseDate(date)
 	if !ok {
 		return
 	}

@@ -1,8 +1,18 @@
 package goja
 
 import (
-	"strings"
+	"unicode"
+	"unicode/utf8"
 )
+
+// How Node.js reads a date: as the ISO 8601 form of the specification, and what is
+// not that by a few loose rules. Text in front of the first number is ignored, and
+// so is everything in parentheses, but a word behind it that is no month, zone or
+// "pm" makes it no date. Up to three numbers are the month, day and year, or the
+// year first where the first can't be a day.
+//
+// A few forms more are read: a comma before the milliseconds, the names of Europe's
+// zones, and "GMT" right behind the time.
 
 type date struct {
 	year, month, day     int
@@ -11,416 +21,474 @@ type date struct {
 	isLocal              bool
 }
 
-func skip(s string, c byte) (string, bool) {
-	if len(s) > 0 && s[0] == c {
-		return s[1:], true
-	}
-	return s, false
+type dateTokenKind uint8
+
+const (
+	dateEnd    dateTokenKind = iota
+	dateNumber               // value and length
+	dateSymbol               // value is one of : - + . ) ,
+	dateMonth                // value is 1 to 12
+	dateHalf                 // am or pm, value is the hours to add
+	dateZone                 // value is its offset in minutes
+	dateT                    // the T before a time
+	dateWord                 // any other
+	dateSpace
+	dateOther
+)
+
+type dateToken struct {
+	kind          dateTokenKind
+	value, length int
 }
 
-func skipSpaces(s string) string {
-	for len(s) > 0 && s[0] == ' ' {
-		s = s[1:]
-	}
-	return s
+func (t dateToken) is(symbol byte) bool {
+	return t.kind == dateSymbol && t.value == int(symbol)
 }
 
-func skipUntil(s string, stopList string) string {
-	for len(s) > 0 && !strings.ContainsRune(stopList, rune(s[0])) {
-		s = s[1:]
-	}
-	return s
+func (t dateToken) isSign() bool { return t.is('-') || t.is('+') }
+
+func (t dateToken) digits(length int) bool { return t.kind == dateNumber && t.length == length }
+
+// two reports whether it is two digits with a value in the range.
+func (t dateToken) two(from, to int) bool {
+	return t.digits(2) && t.value >= from && t.value <= to
 }
 
-func match(s string, lower string) (string, bool) {
-	if len(s) < len(lower) {
-		return s, false
+var dateWords = map[string]dateToken{
+	"jan": {kind: dateMonth, value: 1}, "feb": {kind: dateMonth, value: 2}, "mar": {kind: dateMonth, value: 3},
+	"apr": {kind: dateMonth, value: 4}, "may": {kind: dateMonth, value: 5}, "jun": {kind: dateMonth, value: 6},
+	"jul": {kind: dateMonth, value: 7}, "aug": {kind: dateMonth, value: 8}, "sep": {kind: dateMonth, value: 9},
+	"oct": {kind: dateMonth, value: 10}, "nov": {kind: dateMonth, value: 11}, "dec": {kind: dateMonth, value: 12},
+	"am": {kind: dateHalf}, "pm": {kind: dateHalf, value: 12}, "t": {kind: dateT},
+	"z": {kind: dateZone}, "ut": {kind: dateZone}, "utc": {kind: dateZone}, "gmt": {kind: dateZone},
+	"edt": {kind: dateZone, value: -4 * 60}, "est": {kind: dateZone, value: -5 * 60},
+	"cdt": {kind: dateZone, value: -5 * 60}, "cst": {kind: dateZone, value: -6 * 60},
+	"mdt": {kind: dateZone, value: -6 * 60}, "mst": {kind: dateZone, value: -7 * 60},
+	"pdt": {kind: dateZone, value: -7 * 60}, "pst": {kind: dateZone, value: -8 * 60},
+	"wet": {kind: dateZone}, "west": {kind: dateZone, value: 60},
+	"cet": {kind: dateZone, value: 60}, "cest": {kind: dateZone, value: 2 * 60},
+	"eet": {kind: dateZone, value: 2 * 60}, "eest": {kind: dateZone, value: 3 * 60},
+}
+
+// dateScanner takes the text apart, one token ahead.
+type dateScanner struct {
+	text string
+	next dateToken
+}
+
+func (s *dateScanner) take() dateToken {
+	token := s.next
+	s.next = s.scan()
+	return token
+}
+
+func (s *dateScanner) skip(symbol byte) bool {
+	if s.next.is(symbol) {
+		s.take()
+		return true
 	}
-	for i := 0; i < len(lower); i++ {
-		c1 := s[i]
-		c2 := lower[i]
-		if c1 != c2 {
-			// switch to lower-case; 'a'-'A' is known to be a single bit
-			c1 |= 'a' - 'A'
-			if c1 != c2 || c1 < 'a' || c1 > 'z' {
-				return s, false
+	return false
+}
+
+// inWord reports whether the character belongs to a word: everything from A on that
+// is no space.
+func inWord(r rune) bool { return r >= 'A' && !dateIsSpace(r) }
+
+func dateIsSpace(r rune) bool { return r == 0xfeff || r != 0x85 && unicode.IsSpace(r) }
+
+func (s *dateScanner) scan() dateToken {
+	text := s.text
+	if text == "" {
+		return dateToken{}
+	}
+	c, size := utf8.DecodeRuneInString(text)
+	switch {
+	case c >= '0' && c <= '9':
+		end, value, significant := 0, 0, 0
+		for ; end < len(text) && text[end] >= '0' && text[end] <= '9'; end++ {
+			if significant > 0 || text[end] != '0' {
+				if significant < 9 {
+					value = value*10 + int(text[end]-'0')
+				}
+				significant++
 			}
 		}
-	}
-	return s[len(lower):], true
-}
-
-func getDigits(s string, minDigits, maxDigits int) (int, string, bool) {
-	var i, v int
-	for i < len(s) && i < maxDigits && s[i] >= '0' && s[i] <= '9' {
-		v = v*10 + int(s[i]-'0')
-		i++
-	}
-	if i < minDigits {
-		return 0, s, false
-	}
-	return v, s[i:], true
-}
-
-func getMilliseconds(s string) (int, string) {
-	mul, v := 100, 0
-	if len(s) > 0 && (s[0] == '.' || s[0] == ',') {
-		const I_START = 1
-		i := I_START
-		for i < len(s) && i-I_START < 9 && s[i] >= '0' && s[i] <= '9' {
-			v += int(s[i]-'0') * mul
-			mul /= 10
-			i++
+		s.text = text[end:]
+		return dateToken{kind: dateNumber, value: value, length: end}
+	case c == ':' || c == '-' || c == '+' || c == '.' || c == ')' || c == ',':
+		s.text = text[1:]
+		return dateToken{kind: dateSymbol, value: int(c)}
+	case inWord(c):
+		end, length := 0, 0
+		var lower [4]byte
+		for end < len(text) {
+			c, size := utf8.DecodeRuneInString(text[end:])
+			if !inWord(c) {
+				break
+			}
+			if length < len(lower) && c < utf8.RuneSelf {
+				lower[length] = byte(c) | 0x20
+			}
+			end += size
+			length++
 		}
-		if i > I_START {
-			// only consume the separator if digits are present
-			return v, s[i:]
-		}
-	}
-	return 0, s
-}
-
-// [+-]HH:mm or [+-]HHmm or Z
-func getTimeZoneOffset(s string, strict bool) (int, string, bool) {
-	if len(s) == 0 {
-		return 0, s, false
-	}
-	sign := s[0]
-	if sign == '+' || sign == '-' {
-		var hh, mm, v int
-		var ok bool
-		t := s[1:]
-		n := len(t)
-		if hh, t, ok = getDigits(t, 1, 9); !ok {
-			return 0, s, false
-		}
-		n -= len(t)
-		if strict && n != 2 && n != 4 {
-			return 0, s, false
-		}
-		for n > 4 {
-			n -= 2
-			hh /= 100
-		}
-		if n > 2 {
-			mm = hh % 100
-			hh = hh / 100
-		} else if t, ok = skip(t, ':'); ok {
-			if mm, t, ok = getDigits(t, 2, 2); !ok {
-				return 0, s, false
+		s.text = text[end:]
+		if length <= len(lower) {
+			if word, known := dateWords[string(lower[:length])]; known {
+				word.length = length
+				return word
 			}
 		}
-		if hh > 23 || mm > 59 {
-			return 0, s, false
+		if month := dateWords[string(lower[:3])]; length > 3 && month.kind == dateMonth {
+			return month
 		}
-		v = hh*60 + mm
-		if sign == '-' {
-			v = -v
+		return dateToken{kind: dateWord}
+	case dateIsSpace(c):
+		for size < len(text) {
+			c, more := utf8.DecodeRuneInString(text[size:])
+			if !dateIsSpace(c) {
+				break
+			}
+			size += more
 		}
-		return v, t, true
-	} else if sign == 'Z' {
-		return 0, s[1:], true
+		s.text = text[size:]
+		return dateToken{kind: dateSpace}
+	case c == '(':
+		open, end := 0, 0
+		for ; end < len(text); end++ {
+			if text[end] == '(' {
+				open++
+			} else if text[end] == ')' {
+				if open--; open == 0 {
+					end++
+					break
+				}
+			}
+		}
+		s.text = text[end:]
+		return dateToken{kind: dateOther}
 	}
-	return 0, s, false
+	s.text = text[size:]
+	return dateToken{kind: dateOther}
 }
 
-var tzAbbrs = []struct {
-	nameLower string
-	offset    int
-}{
-	{"gmt", 0},        // Greenwich Mean Time
-	{"utc", 0},        // Coordinated Universal Time
-	{"ut", 0},         // Universal Time
-	{"z", 0},          // Zulu Time
-	{"edt", -4 * 60},  // Eastern Daylight Time
-	{"est", -5 * 60},  // Eastern Standard Time
-	{"cdt", -5 * 60},  // Central Daylight Time
-	{"cst", -6 * 60},  // Central Standard Time
-	{"mdt", -6 * 60},  // Mountain Daylight Time
-	{"mst", -7 * 60},  // Mountain Standard Time
-	{"pdt", -7 * 60},  // Pacific Daylight Time
-	{"pst", -8 * 60},  // Pacific Standard Time
-	{"wet", +0 * 60},  // Western European Time
-	{"west", +1 * 60}, // Western European Summer Time
-	{"cet", +1 * 60},  // Central European Time
-	{"cest", +2 * 60}, // Central European Summer Time
-	{"eet", +2 * 60},  // Eastern European Time
-	{"eest", +3 * 60}, // Eastern European Summer Time
+// dateReader gathers what the text says.
+type dateReader struct {
+	dateScanner
+
+	// days are the numbers that are the date, in their order, and month one by name.
+	days  [3]int
+	day   int
+	month int
+	iso   bool
+
+	// times are the hour, minute, second and millisecond, and half what am or pm add.
+	times   [4]int
+	time    int
+	half    int
+	hasHalf bool
+
+	// The zone is local without a sign.
+	sign, hours, minutes int
+	hasHours, hasMinutes bool
 }
 
-func getTimeZoneAbbr(s string) (int, string, bool) {
-	for _, tzAbbr := range tzAbbrs {
-		if s, ok := match(s, tzAbbr.nameLower); ok {
-			return tzAbbr.offset, s, true
-		}
+func (r *dateReader) addDay(n int) bool {
+	if r.day == len(r.days) {
+		return false
 	}
-	return 0, s, false
+	r.days[r.day] = n
+	r.day++
+	return true
 }
 
-var monthNamesLower = []string{
-	"jan",
-	"feb",
-	"mar",
-	"apr",
-	"may",
-	"jun",
-	"jul",
-	"aug",
-	"sep",
-	"oct",
-	"nov",
-	"dec",
-}
-
-func getMonth(s string) (int, string, bool) {
-	for i, monthNameLower := range monthNamesLower {
-		if s, ok := match(s, monthNameLower); ok {
-			return i + 1, s, true
-		}
+func (r *dateReader) addTime(n int) bool {
+	if r.time == len(r.times) {
+		return false
 	}
-	return 0, s, false
+	r.times[r.time] = n
+	r.time++
+	return true
 }
 
-func parseDateISOString(s string) (date, bool) {
-	if len(s) == 0 {
+// endTime adds the last part that the time has.
+func (r *dateReader) endTime(n int) {
+	r.addTime(n)
+	r.time = len(r.times)
+}
+
+// expectsTime reports whether the number can be the next part of the time.
+func (r *dateReader) expectsTime(n int) bool {
+	return (r.time == 1 || r.time == 2) && n < 60 || r.time == 3 && n < 1000
+}
+
+func (r *dateReader) setZone(minutes int) {
+	r.sign = 1
+	if minutes < 0 {
+		r.sign, minutes = -1, -minutes
+	}
+	r.setOffset(minutes/60, minutes%60)
+}
+
+func (r *dateReader) setOffset(hours, minutes int) {
+	r.hours, r.minutes, r.hasHours, r.hasMinutes = hours, minutes, true, true
+}
+
+func parseDate(text string) (date, bool) {
+	r := dateReader{dateScanner: dateScanner{text: text}}
+	r.take()
+	rest, ok := r.readISO()
+	if !ok {
 		return date{}, false
 	}
-	var d = date{month: 1, day: 1}
-	var ok bool
-
-	// year is either yyyy digits or [+-]yyyyyy
-	sign := s[0]
-	if sign == '-' || sign == '+' {
-		s = s[1:]
-		if d.year, s, ok = getDigits(s, 6, 6); !ok {
-			return date{}, false
-		}
-		if sign == '-' {
-			if d.year == 0 {
-				// reject -000000
+	for hasNumber := r.day > 0; rest.kind != dateEnd; rest = r.take() {
+		switch {
+		case rest.kind == dateNumber:
+			hasNumber = true
+			if !r.readNumber(rest) {
 				return date{}, false
 			}
-			d.year = -d.year
-		}
-	} else if d.year, s, ok = getDigits(s, 4, 4); !ok {
-		return date{}, false
-	}
-	if s, ok = skip(s, '-'); ok {
-		if d.month, s, ok = getDigits(s, 2, 2); !ok || d.month < 1 {
-			return date{}, false
-		}
-		if s, ok = skip(s, '-'); ok {
-			if d.day, s, ok = getDigits(s, 2, 2); !ok || d.day < 1 {
+		case rest.kind == dateHalf && r.time > 0:
+			r.half, r.hasHalf = rest.value, true
+		case rest.kind == dateMonth:
+			r.month = rest.value
+			r.skip('-')
+		case rest.kind == dateZone && hasNumber:
+			r.setZone(rest.value)
+		case rest.kind == dateHalf || rest.kind == dateZone || rest.kind == dateT || rest.kind == dateWord:
+			// A word, which has to be in front, and apart from the number.
+			if hasNumber || r.next.kind == dateNumber {
 				return date{}, false
 			}
-		}
-	}
-	if s, ok = skip(s, 'T'); ok {
-		if d.hour, s, ok = getDigits(s, 2, 2); !ok {
-			return date{}, false
-		}
-		if s, ok = skip(s, ':'); !ok {
-			return date{}, false
-		}
-		if d.min, s, ok = getDigits(s, 2, 2); !ok {
-			return date{}, false
-		}
-		if s, ok = skip(s, ':'); ok {
-			if d.sec, s, ok = getDigits(s, 2, 2); !ok {
+		case rest.isSign() && (r.time > 0 || r.hasHours && r.hasMinutes && r.hours == 0 && r.minutes == 0):
+			hasNumber = true
+			if !r.readOffset(rest) {
 				return date{}, false
 			}
-			d.msec, s = getMilliseconds(s)
-		}
-		d.isLocal = true
-	}
-	// parse the time zone offset if present
-	if len(s) > 0 {
-		if d.timeZoneOffset, s, ok = getTimeZoneOffset(s, true); !ok {
+		case hasNumber && (rest.isSign() || rest.is(')')):
 			return date{}, false
 		}
-		d.isLocal = false
 	}
-	// error if extraneous characters
-	return d, len(s) == 0
+	return r.date()
 }
 
-func parseDateOtherString(s string) (date, bool) {
-	var d = date{
-		year:    2001,
-		month:   1,
-		day:     1,
-		isLocal: true,
-	}
-	var nums [3]int
-	var numIndex int
-	var hasYear, hasMon, hasTime, ok bool
-	for {
-		s = skipSpaces(s)
-		if len(s) == 0 {
-			break
+// readISO reads the form of the specification. What it could not go on with is the
+// next token for the loose rules, which keep the numbers that it had. After a T there
+// are no loose rules.
+func (r *dateReader) readISO() (rest dateToken, ok bool) {
+	if r.next.isSign() {
+		sign := r.take()
+		if !r.next.digits(6) {
+			return sign, true
 		}
-		c := s[0]
-		n, val := len(s), 0
-		if c == '+' || c == '-' {
-			if hasTime {
-				if val, s, ok = getTimeZoneOffset(s, false); ok {
-					d.timeZoneOffset = val
-					d.isLocal = false
-				}
+		year := r.take().value
+		if sign.is('-') {
+			if year == 0 {
+				return sign, true
 			}
-			if !hasTime || !ok {
-				s = s[1:]
-				if val, s, ok = getDigits(s, 1, 9); ok {
-					d.year = val
-					if c == '-' {
-						if d.year == 0 {
-							return date{}, false
-						}
-						d.year = -d.year
-					}
-					hasYear = true
-				}
+			year = -year
+		}
+		r.addDay(year)
+	} else if r.next.digits(4) {
+		r.addDay(r.take().value)
+	} else {
+		return r.take(), true
+	}
+	if r.skip('-') {
+		if !r.next.two(1, 12) {
+			return r.take(), true
+		}
+		r.addDay(r.take().value)
+		if r.skip('-') {
+			if !r.next.two(1, 31) {
+				return r.take(), true
 			}
-		} else if val, s, ok = getDigits(s, 1, 9); ok {
-			if s, ok = skip(s, ':'); ok {
-				// time part
-				d.hour = val
-				if d.min, s, ok = getDigits(s, 1, 2); !ok {
-					return date{}, false
-				}
-				if s, ok = skip(s, ':'); ok {
-					if d.sec, s, ok = getDigits(s, 1, 2); !ok {
-						return date{}, false
-					}
-					d.msec, s = getMilliseconds(s)
-				}
-				hasTime = true
-				if t := skipSpaces(s); len(t) > 0 {
-					if t, ok = match(t, "pm"); ok {
-						if d.hour < 12 {
-							d.hour += 12
-						}
-						s = t
-						continue
-					} else if t, ok = match(t, "am"); ok {
-						if d.hour == 12 {
-							d.hour = 0
-						}
-						s = t
-						continue
-					}
-				}
-			} else if n-len(s) > 2 {
-				d.year = val
-				hasYear = true
-			} else if val < 1 || val > 31 {
-				d.year = val
-				if val < 100 {
-					d.year += 1900
-				}
-				if val < 50 {
-					d.year += 100
-				}
-				hasYear = true
-			} else {
-				if numIndex == 3 {
-					return date{}, false
-				}
-				nums[numIndex] = val
-				numIndex++
+			r.addDay(r.take().value)
+		}
+	}
+	if r.next.kind != dateT {
+		if r.next.kind != dateEnd {
+			return r.take(), true
+		}
+		r.setZone(0)
+		r.iso = true
+		return dateToken{}, true
+	}
+	r.take()
+	if !r.next.two(0, 24) {
+		return dateToken{}, false
+	}
+	midnight := r.next.value == 24
+	r.addTime(r.take().value)
+	minute := func() bool {
+		if !r.next.two(0, 59) || midnight && r.next.value > 0 {
+			return false
+		}
+		r.addTime(r.take().value)
+		return true
+	}
+	if !r.skip(':') || !minute() {
+		return dateToken{}, false
+	}
+	if r.skip(':') {
+		if !minute() {
+			return dateToken{}, false
+		}
+		if r.skip('.') || r.skip(',') {
+			if r.next.kind != dateNumber || midnight && r.next.value > 0 {
+				return dateToken{}, false
 			}
-		} else if val, s, ok = getMonth(s); ok {
-			d.month = val
-			hasMon = true
-			s = skipUntil(s, "0123456789 -/(")
-		} else if val, s, ok = getTimeZoneAbbr(s); ok {
-			d.timeZoneOffset = val
-			if len(s) > 0 {
-				if c := s[0]; (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
-					return date{}, false
+			r.addTime(r.take().milliseconds())
+		}
+	}
+	if r.next.kind == dateZone && r.next.length == 1 {
+		r.take()
+		r.setZone(0)
+	} else if r.next.isSign() {
+		sign := r.take()
+		var hours, minutes int
+		if r.next.digits(4) {
+			offset := r.take().value
+			hours, minutes = offset/100, offset%100
+		} else if r.next.digits(2) {
+			hours = r.take().value
+			if r.skip(':') {
+				if !r.next.digits(2) {
+					return dateToken{}, false
 				}
+				minutes = r.take().value
 			}
-			d.isLocal = false
-			continue
-		} else if c == '(' {
-			// skip parenthesized phrase
-			level := 1
-			s = s[1:]
-			for len(s) > 0 && level != 0 {
-				if s[0] == '(' {
-					level++
-				} else if s[0] == ')' {
-					level--
-				}
-				s = s[1:]
-			}
-			if level > 0 {
-				return date{}, false
-			}
-		} else if c == ')' {
-			return date{}, false
 		} else {
-			if hasYear || hasMon || hasTime || numIndex > 0 {
-				return date{}, false
-			}
-			// skip a word
-			s = skipUntil(s, " -/(")
+			return dateToken{}, false
 		}
-		for len(s) > 0 && strings.ContainsRune("-/.,", rune(s[0])) {
-			s = s[1:]
+		if hours > 23 || minutes > 59 {
+			return dateToken{}, false
 		}
+		r.sign = 1
+		if sign.is('-') {
+			r.sign = -1
+		}
+		r.setOffset(hours, minutes)
 	}
-	n := numIndex
-	if hasYear {
-		n++
-	}
-	if hasMon {
-		n++
-	}
-	if n > 3 {
-		return date{}, false
-	}
+	r.iso = true
+	return dateToken{}, r.next.kind == dateEnd
+}
 
-	switch numIndex {
-	case 0:
-		if !hasYear {
-			return date{}, false
-		}
-	case 1:
-		if hasMon {
-			d.day = nums[0]
-		} else {
-			d.month = nums[0]
-		}
-	case 2:
-		if hasYear {
-			d.month = nums[0]
-			d.day = nums[1]
-		} else if hasMon {
-			d.year = nums[1]
-			if nums[1] < 100 {
-				d.year += 1900
+// milliseconds reads the digits behind the point of the seconds.
+func (t dateToken) milliseconds() int {
+	value := t.value
+	switch {
+	case t.length == 1:
+		return value * 100
+	case t.length == 2:
+		return value * 10
+	}
+	for length := min(t.length, 9); length > 3; length-- {
+		value /= 10
+	}
+	return value
+}
+
+func (r *dateReader) readNumber(token dateToken) bool {
+	n := token.value
+	switch {
+	case r.skip(':'):
+		if r.skip(':') {
+			if r.time > 0 {
+				return false
 			}
-			if nums[1] < 50 {
-				d.year += 100
-			}
-			d.day = nums[0]
-		} else {
-			d.month = nums[0]
-			d.day = nums[1]
+			r.addTime(n)
+			return r.addTime(0)
 		}
-	case 3:
-		d.year = nums[2]
-		if nums[2] < 100 {
+		if !r.addTime(n) {
+			return false
+		}
+		r.skip('.')
+		return true
+	case r.expectsTime(n) && (r.next.is('.') || r.time == 2 && r.next.is(',')):
+		r.take()
+		if r.next.kind != dateNumber {
+			return false
+		}
+		r.addTime(n)
+		r.endTime(r.take().milliseconds())
+		return true
+	case r.hasHours && !r.hasMinutes && n < 60:
+		r.minutes, r.hasMinutes = n, true
+		return true
+	case r.expectsTime(n):
+		r.endTime(n)
+		return r.next.kind == dateEnd || r.next.kind == dateSpace || r.next.isSign() || r.next.kind == dateZone && r.next.value == 0
+	}
+	// A point behind the number is skipped too.
+	r.skip('.')
+	if !r.addDay(n) {
+		return false
+	}
+	r.skip('-')
+	return true
+}
+
+// readOffset reads what follows a sign behind the time or "GMT".
+func (r *dateReader) readOffset(sign dateToken) bool {
+	r.sign = 1
+	if sign.is('-') {
+		r.sign = -1
+	}
+	var n, length int
+	if r.next.kind == dateNumber {
+		token := r.take()
+		n, length = token.value, token.length
+	}
+	switch {
+	case r.next.is(':'):
+		r.hours, r.hasHours, r.minutes, r.hasMinutes = n, true, 0, false
+		r.take()
+	case length == 1 || length == 2:
+		r.setOffset(n, 0)
+	case length == 3 || length == 4:
+		r.setOffset(n/100, n%100)
+	default:
+		return false
+	}
+	return true
+}
+
+func (r *dateReader) date() (date, bool) {
+	var d date
+	if r.day == 0 {
+		return d, false
+	}
+	for r.day < len(r.days) {
+		r.addDay(1)
+	}
+	isDay := func(n int) bool { return n >= 1 && n <= 31 }
+	first, second, third := r.days[0], r.days[1], r.days[2]
+	switch {
+	case r.month == 0 && (r.iso || !isDay(first)):
+		d.year, d.month, d.day = first, second, third
+	case r.month == 0:
+		d.month, d.day, d.year = first, second, third
+	case !isDay(first):
+		d.year, d.month, d.day = first, r.month, second
+	default:
+		d.day, d.month, d.year = first, r.month, second
+	}
+	if !r.iso {
+		if d.year >= 0 && d.year < 50 {
+			d.year += 2000
+		} else if d.year >= 50 && d.year < 100 {
 			d.year += 1900
 		}
-		if nums[2] < 50 {
-			d.year += 100
-		}
-		d.month = nums[0]
-		d.day = nums[1]
-	default:
-		return date{}, false
 	}
-	return d, d.month > 0 && d.day > 0
+	d.hour, d.min, d.sec, d.msec = r.times[0], r.times[1], r.times[2], r.times[3]
+	if r.hasHalf {
+		if d.hour > 12 {
+			return d, false
+		}
+		d.hour = d.hour%12 + r.half
+	}
+	d.isLocal = r.sign == 0
+	d.timeZoneOffset = r.sign * (r.hours*60 + r.minutes)
+	return d, d.month >= 1 && d.month <= 12 && isDay(d.day)
 }
