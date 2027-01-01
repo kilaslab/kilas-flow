@@ -1,7 +1,0 @@
-
-Running 3 tests using 1 worker, shard 4 of 4
-
-[1/3] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-drive-trigger
-[2/3] [light] › docs-pictures/nodes.spec.ts:82:2 › node google-tasks
-[3/3] [light] › docs-pictures/start.spec.ts:68:1 › webhook settings
-  3 passed (6.9s)
