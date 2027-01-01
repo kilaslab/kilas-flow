@@ -241,6 +241,7 @@ type evalExpressionInput struct {
 		NodeID     string `json:"nodeId,omitempty" doc:"The node whose parameters the expression stands in for: $json is an item the node received, $input its run's input, and every earlier node is read as it stood when that run started. Omit it to read the run through $node alone."`
 		Run        *int   `json:"run,omitempty" minimum:"0" doc:"Which run of the node, counted from 0 as $runIndex counts them: a delivery the runner pruned is not a run. Defaults to the last run that received items. Needs nodeId."`
 		Item       *int   `json:"item,omitempty" minimum:"0" doc:"Which item of that run's input is $json, counted from 0 as $itemIndex counts them. Defaults to 0. Needs nodeId."`
+		Output     *int   `json:"output,omitempty" minimum:"0" doc:"Evaluate as a step connected to this output of the node, counted from 0, instead of as the node itself: $json is an item that run put out there. The step needs no run of its own and need not be in the workflow yet. Needs nodeId."`
 	}
 }
 
@@ -294,7 +295,7 @@ func (handler *Executions) EvalExpression(ctx context.Context, input *evalExpres
 	document := handler.ranDocument(ctx, record)
 
 	result, err := evaluator.EvaluateExpression(ctx, record, document, input.Body.Expression, engine.ExpressionTarget{
-		NodeID: input.Body.NodeID, Run: input.Body.Run, Item: input.Body.Item, Done: done,
+		NodeID: input.Body.NodeID, Run: input.Body.Run, Item: input.Body.Item, Output: input.Body.Output, Done: done,
 	})
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("the expression could not be evaluated: " + err.Error())

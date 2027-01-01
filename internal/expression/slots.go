@@ -77,6 +77,26 @@ func RewriteLiterals(template string, rewrite func(literal string) string) (stri
 	return builder.String(), nil
 }
 
+// Run is one piece of a template: literal text, or the body of a `{{ … }}`.
+type Run struct {
+	Text         string
+	IsExpression bool
+}
+
+// Runs is a template in its pieces, split as Evaluate splits it, for a caller
+// whose result depends on where in the text an expression stands.
+func Runs(template string) ([]Run, error) {
+	segments, err := split(template)
+	if err != nil {
+		return nil, err
+	}
+	runs := make([]Run, 0, len(segments))
+	for _, segment := range segments {
+		runs = append(runs, Run{Text: segment.text, IsExpression: segment.isExpression})
+	}
+	return runs, nil
+}
+
 func literalRuns(template string, expression bool) ([]string, error) {
 	if !expression {
 		return []string{template}, nil

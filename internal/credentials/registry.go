@@ -312,6 +312,16 @@ func (credentialType Type) SignsAnyRequest() bool {
 	return true
 }
 
+// basicUser is the user name of basic authentication. User names a field, or is
+// a template over fields where the user name is built, as Zendesk's
+// `<email>/token` is.
+func basicUser(descriptor *Authentication, fields map[string]string) string {
+	if strings.Contains(descriptor.User, "{{") {
+		return expand(descriptor.User, fields)
+	}
+	return fields[descriptor.User]
+}
+
 // ApplyAuthentication signs a request from a type's declared descriptor.
 //
 // A type with no descriptor is refused by absence: postgres and mysql do not
@@ -347,13 +357,7 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		// leaving it would send the marker.
 		request.URL.Path, request.URL.RawPath = substituted, ""
 	case PlacementBasic:
-		// User names a field, or is a template over fields where the user
-		// name is built, as Zendesk's `<email>/token` is.
-		user := fields[descriptor.User]
-		if strings.Contains(descriptor.User, "{{") {
-			user = expand(descriptor.User, fields)
-		}
-		request.SetBasicAuth(user, fields[descriptor.Password])
+		request.SetBasicAuth(basicUser(descriptor, fields), fields[descriptor.Password])
 	case PlacementBearer:
 		request.Header.Set("Authorization", "Bearer "+expand(descriptor.Value, fields))
 	case PlacementHeader:

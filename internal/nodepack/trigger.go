@@ -622,6 +622,28 @@ func (executor *TriggerExecutor) Execute(ctx context.Context, ir workflow.IRNode
 	return output, nil
 }
 
+// overTLSLikeTheCredential sends a download to the credential's own server the way
+// the credential writes it. The link comes from the sender: one with http, by a
+// server that doesn't know it is behind a proxy or by somebody else, would put the
+// key on the wire in the clear.
+func (executor *TriggerExecutor) overTLSLikeTheCredential(ctx context.Context, ir workflow.IRNode, target *url.URL, request engine.Request) error {
+	if target.Scheme != "http" {
+		return nil
+	}
+	credential, _, found, err := request.ResolveNodeCredential(ctx, ir)
+	if err != nil || !found {
+		return err
+	}
+	for _, value := range credential.Fields {
+		base, err := url.Parse(strings.TrimSpace(value))
+		if err == nil && base.Scheme == "https" && base.Host != "" && strings.EqualFold(base.Hostname(), target.Hostname()) {
+			target.Scheme, target.Host = base.Scheme, base.Host
+			return nil
+		}
+	}
+	return nil
+}
+
 // attachMedia downloads the linked media and puts a reference on the item.
 //
 // A failure to download is a failure of the run rather than a silently
@@ -653,6 +675,9 @@ func (executor *TriggerExecutor) attachMedia(
 	target, err := url.Parse(link)
 	if err != nil {
 		return fmt.Errorf("node %q: the delivery's media URL is unusable: %w", ir.Name, err)
+	}
+	if err := executor.overTLSLikeTheCredential(ctx, ir, target, request); err != nil {
+		return err
 	}
 	// The URL comes from the sender, so it is checked before the dial as well
 	// as at it — a webhook that could name an internal address would turn this

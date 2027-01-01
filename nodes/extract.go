@@ -88,7 +88,7 @@ func extractFromFileNode() node.Definition {
 			{
 				Key: "delimiter", Label: "Delimiter", Kind: node.PropertyString,
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationCSV}, {Key: "operation", Equals: ExtractOperationAuto}},
-				Description: "The character that separates a CSV file's columns: one character, or \\t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only.",
+				Description: "The character that separates a CSV file's columns: one character, or \\t for a tab. Empty takes it from the first row: a comma, or a semicolon or a tab where that row has no comma. CSV and detect-per-file operations only.",
 			},
 			{
 				Key: "rawData", Label: "RAW data", Kind: node.PropertyBoolean, Default: false,
@@ -406,7 +406,7 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 				return nil, err
 			}
 		}
-		return extractCSVRows(memory, payload, delimiter)
+		return extractCSVRows(memory, payload, cmp.Or(delimiter, csvDelimiter(payload)))
 	case ExtractOperationXLSX:
 		return extractXLSXRows(memory, payload, raw)
 	case ExtractOperationODS:
@@ -442,9 +442,47 @@ func extractBytes(memory *stepMemory, operation string, payload []byte, mediaTyp
 		return nil, err
 	}
 	if !utf8.Valid(payload) {
-		return nil, fmt.Errorf("the file is not valid UTF-8 text")
+		if mostlyUTF8(payload) || bytes.IndexByte(payload, 0) >= 0 {
+			return nil, fmt.Errorf("the file is not valid UTF-8 text")
+		}
+		// An older Windows program saves text in the computer's code page, as
+		// Excel does its CSV.
+		if payload, err = decodeFileText(memory, payload, charmap.Windows1252); err != nil {
+			return nil, err
+		}
 	}
 	return string(payload), nil
+}
+
+// csvDelimiter is what separates the columns of a CSV file whose step does not
+// say. Where the comma is the decimal separator, as in Indonesia and much of
+// Europe, Excel writes semicolons. Only a first row without a comma is read
+// that way, and a quoted heading may hold any of them.
+func csvDelimiter(payload []byte) rune {
+	quoted, semicolon, tab := false, false, false
+	for _, character := range bytes.TrimLeft(payload, "\r\n") {
+		switch {
+		case character == '"':
+			quoted = !quoted
+		case quoted:
+		case character == ',':
+			return ','
+		case character == ';':
+			semicolon = true
+		case character == '\t':
+			tab = true
+		}
+		if character == '\n' && !quoted {
+			break
+		}
+	}
+	switch {
+	case semicolon:
+		return ';'
+	case tab:
+		return '\t'
+	}
+	return ','
 }
 
 // fileText is a text file's content without the byte order mark some programs

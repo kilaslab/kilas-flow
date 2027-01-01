@@ -256,6 +256,36 @@ func TestConvertToTextWritesADate(t *testing.T) {
 	}
 }
 
+// What a model or an API answered as an object goes into the file as its JSON.
+func TestConvertToTextWritesWhatIsNotText(t *testing.T) {
+	t.Parallel()
+	store := binaryStore(t)
+	for want, value := range map[string]any{`{"a":[1]}`: map[string]any{"a": []any{1.0}}, "12500": 12500.0, "true": true} {
+		out := runConvert(t, store, map[string]any{"operation": "toText", "sourceProperty": "v"}, workflow.Item{JSON: map[string]any{"v": value}})
+		if got := string(readFile(t, store, out[0].Binary["data"])); got != want {
+			t.Errorf("text = %q, want %q", got, want)
+		}
+	}
+}
+
+// OpenAI answers a picture in data[0].b64_json, and that is what people write.
+func TestConvertToFileReachesIntoAList(t *testing.T) {
+	t.Parallel()
+	store := binaryStore(t)
+	answer := workflow.Item{JSON: map[string]any{"data": []any{map[string]any{"b64_json": "aGFsbw=="}}, "a[0]": "b2s="}}
+	for path, want := range map[string]string{"data[0].b64_json": "halo", "data.0.b64_json": "halo", "a[0]": "ok"} {
+		out := runConvert(t, store, map[string]any{"operation": "toBinary", "sourceProperty": path}, answer)
+		if got := string(readFile(t, store, out[0].Binary["data"])); got != want {
+			t.Errorf("%s = %q, want %q", path, got, want)
+		}
+	}
+	for _, path := range []string{"data[1].b64_json", "data[x].b64_json", "data[0]"} {
+		if _, err := runConvertErr(t, store, map[string]any{"operation": "toBinary", "sourceProperty": path}, answer); err == nil {
+			t.Errorf("%s: want an error, got none", path)
+		}
+	}
+}
+
 func TestConvertBase64StringToFile(t *testing.T) {
 	t.Parallel()
 
@@ -289,7 +319,7 @@ func TestConvertToFileRefusesWhatItCannotWrite(t *testing.T) {
 	cases := map[string]map[string]any{
 		"no source property": {"operation": "toText"},
 		"missing field":      {"operation": "toText", "sourceProperty": "nope"},
-		"not text":           {"operation": "toText", "sourceProperty": "n"},
+		"not text":           {"operation": "toBinary", "sourceProperty": "n"},
 		"not base64":         {"operation": "toBinary", "sourceProperty": "text"},
 		"unknown operation":  {"operation": "iCal"},
 	}
