@@ -24,6 +24,8 @@ type runMemory struct {
 	// counted is set once keep was asked about the output that the node ends
 	// with. Then the run also said what its row takes to be saved.
 	counted bool
+	// bare is set where the row is to be saved without the node's input.
+	bare bool
 	// came is set where the run came with much.
 	came bool
 	// texts is how long the texts of that row are, if keep measured them.
@@ -110,6 +112,14 @@ type itemRow struct {
 	into, out int64
 }
 
+// room is how long the input is.
+func (row *itemRow) room(memory *runMemory) int64 {
+	if row.into == 0 {
+		row.into = memory.inputRoom(row.input)
+	}
+	return row.into
+}
+
 // byItem is called before a node is resolved item by item, some of whose items
 // may have given their output already.
 func (memory *runMemory) byItem(input workflow.NodeInput, sofar workflow.NodeOutput) (done func()) {
@@ -132,13 +142,18 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 	if memory == nil {
 		return nil
 	}
+	return memory.keepFor(ctx, input, output, others, runmemory.Ask{Back: step.Handed()})
+}
+
+// keepFor is keep with an ask that says what the run lets go of.
+func (memory *runMemory) keepFor(ctx context.Context, input workflow.NodeInput, output workflow.NodeOutput, others func() int64, ask runmemory.Ask) error {
 	memory.texts = rowTexts{}
 	sofar := int64(0)
 	if memory.items != nil {
 		sofar = memory.items.out
 	}
 	fresh, whole := memory.data.Add(output)
-	ask := runmemory.Ask{Data: fresh, Back: step.Handed()}
+	ask.Data = fresh
 	if memory.account.Would(max(fresh, whole)) {
 		ask.Save = memory.rowSaving(input, output, others)
 	}
@@ -158,18 +173,19 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 func (memory *runMemory) rowSaving(input workflow.NodeInput, output workflow.NodeOutput, others func() int64) int64 {
 	into, out := int64(0), memory.roomOf(output)
 	if row := memory.items; row != nil {
-		if row.into == 0 {
-			row.into = memory.inputRoom(row.input)
-		}
 		row.out += out
-		into, out = row.into, row.out
+		into, out = row.room(memory), row.out
 	} else {
 		into = memory.inputRoom(input)
 	}
 	memory.texts = rowTexts{into, out}
-	saving := memory.account.Saving(into, out)
+	return memory.savingOf(memory.texts, others)
+}
+
+func (memory *runMemory) savingOf(texts rowTexts, others func() int64) int64 {
+	saving := memory.account.Saving(texts.into, texts.out)
 	if others != nil {
-		saving = max(saving, memory.account.Saving(0, out+others()))
+		saving = max(saving, memory.account.Saving(0, texts.out+others()))
 	}
 	// Its console and answer are saved with it, and are not known yet.
 	saving += saving / 32
@@ -194,12 +210,15 @@ func (memory *runMemory) ends(input workflow.NodeInput, output workflow.NodeOutp
 	if memory == nil || !memory.counted || memory.texts == (rowTexts{}) {
 		return nil
 	}
+	if memory.bare {
+		input = nil
+	}
 	texts := memory.texts.withOrigins(input, output)
 	saving := memory.account.Saving(texts.into, texts.out)
 	if others != nil {
 		saving = max(saving, memory.account.Saving(0, texts.out+others()))
 	}
-	err := memory.account.Ends(saving)
+	err := memory.account.Need(memory.ctx, runmemory.Ask{Save: saving, Spare: runmemory.BesideSave})
 	if err != nil {
 		// The row goes without them.
 		memory.texts = rowTexts{}
@@ -250,7 +269,10 @@ func (memory *runMemory) row(run *NodeRun) {
 		memory.account.Hold(size)
 	}
 	counted := memory.counted
-	memory.counted = false
+	if memory.bare {
+		run.Input = nil
+	}
+	memory.counted, memory.bare = false, false
 	if counted && memory.texts != (rowTexts{}) {
 		// Each item has its origin by now, and the save counts them in full.
 		run.texts = memory.texts.withOrigins(run.Input, run.Output)
@@ -339,24 +361,47 @@ func (policy retry) goesOn(cause error) bool {
 
 // keepFailed is keep for the items that stand in for the ones that failed, which
 // may hold all that those had. Where there would never be room for that, they
-// say what went wrong and leave it out. size is what making them takes.
-func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInput, others func() int64, size func(withInput bool) int64, items func(withInput bool) workflow.NodeOutput) (workflow.NodeOutput, error) {
+// say what went wrong and leave it out, and may take what the server has beside what
+// runs may: the run was let in with the items that they stand for. size is what making
+// them takes.
+func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInput, others func() int64, size func(withInput bool) madeSize, items func(withInput bool) workflow.NodeOutput) (workflow.NodeOutput, error) {
+	if memory == nil {
+		return items(true), nil
+	}
 	var err error
-	for _, withInput := range []bool{true, false} {
+	try := func(withInput bool, made madeSize, spare int64) (output workflow.NodeOutput) {
 		making, step := memory.step(ctx)
-		if err = runmemory.Gather(making, size(withInput)); err == nil {
-			output := items(withInput)
-			if err = memory.keep(ctx, input, output, others, step); err == nil {
-				return output, nil
-			}
+		defer step.End()
+		if err = memory.make(making, input, made, others, spare); err == nil {
+			output = items(withInput)
+			err = memory.keepFor(ctx, input, output, others, runmemory.Ask{Back: step.Handed(), Spare: spare})
 		}
-		step.End()
+		return output
+	}
+	for _, withInput := range []bool{true, false} {
+		if output := try(withInput, size(withInput), 0); err == nil {
+			return output, nil
+		}
 		if !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy) {
 			return nil, err
 		}
 	}
+	// The input is the output of the nodes before, and there is no room to save it again.
+	memory.bare, input = true, nil
+	if memory.items != nil {
+		memory.items.input, memory.items.into = nil, 0
+	}
+	made := size(false)
+	// At 256 MB, 64,000 whose count came to 183 MB went through, and 68,000 with 194 MB
+	// ended the server now and then.
+	if output := try(false, made, max(runmemory.BesideSave, memory.account.Container()*3/10)); err == nil {
+		return output, nil
+	}
+	if !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy) {
+		return nil, err
+	}
 	// A run that is full goes on past a few failures all the same.
-	if memory.unasked += size(false); memory.unasked > mostUnasked {
+	if memory.unasked += made.data; memory.unasked > mostUnasked {
 		return nil, err
 	}
 	return items(false), nil
@@ -366,17 +411,49 @@ func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInpu
 // failed ones.
 const mostUnasked = 1 << 20
 
+// madeSize is what items take that the runner makes itself, and their text.
+type madeSize struct{ data, text int64 }
+
+// make is asked before an output is made, for it and for its save. Runs that asked for the
+// save once they have the output would wait for each other.
+func (memory *runMemory) make(ctx context.Context, input workflow.NodeInput, made madeSize, others func() int64, spare int64) error {
+	if memory == nil {
+		return nil
+	}
+	ask := runmemory.Ask{Data: made.data, Spare: spare}
+	if memory.account.Would(made.data) {
+		into := int64(0)
+		if row := memory.items; row == nil {
+			into = memory.inputRoom(input)
+		} else {
+			into, made.text = row.room(memory), row.out+made.text
+		}
+		ask.Save = memory.savingOf(rowTexts{into, made.text}, others)
+	}
+	return runmemory.GatherFor(ctx, ask)
+}
+
 // failedItems is what the items take that errorItem makes of some: a few thousand
 // pictures that could not be read take more than what they failed on.
-func failedItems(node workflow.IRNode, items []workflow.Item, withInput bool) int64 {
-	size := int64(len(items)) * runmemory.ItemOf(1)
-	if !node.Definition.ErrorAsMessage {
-		size += int64(len(items)) * runmemory.MapOf(2)
+func failedItems(node workflow.IRNode, items []workflow.Item, cause error, withInput bool) (made madeSize) {
+	var whole *BatchFailure
+	if errors.As(cause, &whole) && len(items) > 1 {
+		items = items[:1] // One stands in for all of them.
 	}
+	if len(items) == 0 {
+		return made
+	}
+	// All are alike but for the input, and a long message is there once.
+	var held runmemory.Data
+	one := []workflow.Item{errorItem(node, workflow.Item{}, cause, false)}
+	first, _ := held.Add(workflow.NodeOutput{one})
+	next, _ := held.Add(workflow.NodeOutput{{errorItem(node, workflow.Item{}, cause, false)}})
+	made = madeSize{first + int64(len(items)-1)*next, int64(len(items)) * runmemory.Room(one)}
 	if withInput {
-		size += runmemory.Copied(items)
+		made.data += runmemory.Copied(items)
+		made.text += runmemory.Room(items)
 	}
-	return size
+	return made
 }
 
 func inputText(input workflow.NodeInput) int64 {

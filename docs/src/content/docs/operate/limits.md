@@ -117,7 +117,8 @@ default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 1
 
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
-  With *Continue on error* it goes on without that data. Tens of thousands of small rows that went
+  With *Continue on error* it goes on without that data, as long as the server has room for the
+  items that say what failed. Tens of thousands of small rows that went
   through several steps can also take more than the whole server has when they are saved. Then the
   run fails as well, and the message names the server's memory.
 - A run that would fit without the others waits for them, up to two minutes. It fails when

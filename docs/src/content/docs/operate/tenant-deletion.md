@@ -46,7 +46,7 @@ error.
 | `files` | Deletes the tenant's folders below `files.root` and `commands.root`. Ends its [coding agents](/guides/coding-agent/) and deletes their folders and conversations. If the runner does not answer, the step fails. | none |
 | `runs` | Deletes runs and their data | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` |
 | `definitions` | Deletes workflows with their versions, credentials, variables, Simple Memory conversations, kept endpoint answers, notifications and usage | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `dedupe_keys`, `dedupe_marks`, `workflow_tags`, `workflow_metadata`, `chat_memory_messages`, `endpoint_answers`, `workflows`, `outbound_events`, `usage_days`, `usage_day_shares`, `usage_model_days` |
-| `sessions` | Forgets agent conversations in this process, with `ai.memory_store: memory` | none |
+| `sessions` | Forgets agent conversations in this process, with `ai.memory_store: memory`, and stops the Node.js process that ran the tenant's [community nodes](/guides/community-nodes/) | none |
 | `datastores` | Drops the data tables | `datastore_import_jobs`, `datastore_columns`, `datastores` |
 | `vectors` | Deletes vector documents | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_store_documents`, `vector_collections` |
 | `identity` | Deletes the keys, the connected apps, the accounts and the tenant itself | `api_keys`, `oauth_tokens`, `oauth_grants`, `users`, `tenants` |
@@ -130,6 +130,7 @@ If you have to prove a deletion, handle these yourself:
 | A run that a worker is still finishing. It can write rows and files again. | Repeat until the counts are zero |
 | Webhooks at a service that did not answer | Read the log, and remove them at the service |
 | Conversations in another process, with `ai.memory_store: memory` | Restart that process |
+| The Node.js process of the tenant's community nodes at another worker, until it has been idle for `sidecar.idle_timeout` | Wait, or restart that worker |
 | Conversations in the customer's own PostgreSQL or Redis | Belongs to the customer |
 | Files on another machine's disk, if `binary.root`, `files.root` or a coding agent's folder is not shared | Delete them on that machine |
 | Folders below `codingagent.shared_workspace` | They are yours, so delete what you don't need |

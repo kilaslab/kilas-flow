@@ -75,13 +75,13 @@ func (outcomes ItemOutcomes) failed() int {
 }
 
 // size is what assembleOutcomes makes of them.
-func (outcomes ItemOutcomes) size(node workflow.IRNode, items []workflow.Item, mode errorMode) int64 {
-	size := int64(0)
+func (outcomes ItemOutcomes) size(node workflow.IRNode, items []workflow.Item, mode errorMode) (size madeSize) {
 	for index, outcome := range outcomes {
 		if outcome.Err != nil {
-			size += failedItems(node, items[index:index+1], mode == errorBranch)
+			failed := failedItems(node, items[index:index+1], outcome.Err, mode == errorBranch)
+			size.data, size.text = size.data+failed.data, size.text+failed.text
 		} else {
-			size += runmemory.Copied(outcome.Items)
+			size.data, size.text = size.data+runmemory.Copied(outcome.Items), size.text+runmemory.Room(outcome.Items)
 		}
 	}
 	return size

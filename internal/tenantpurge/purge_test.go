@@ -197,6 +197,10 @@ func (r recordedSessions) ForgetTenant(tenantID string) {
 	r.inner.ForgetTenant(tenantID)
 }
 
+type recordedProcesses struct{ calls *recorder }
+
+func (r recordedProcesses) EvictTenant(tenantID string) { r.calls.add("processes:" + tenantID) }
+
 type recordedStopper struct {
 	inner tenantpurge.TriggerStopper
 	calls *recorder
@@ -217,6 +221,7 @@ type collaborators struct {
 	files      tenantpurge.FilesPurger
 	agents     tenantpurge.AgentPurger
 	sessions   tenantpurge.SessionForgetter
+	processes  tenantpurge.ProcessStopper
 	stopper    tenantpurge.TriggerStopper
 	protected  []string
 }
@@ -232,6 +237,7 @@ func (c collaborators) service(t *testing.T) *tenantpurge.Service {
 		Files:      c.files,
 		Agents:     c.agents,
 		Sessions:   c.sessions,
+		Processes:  c.processes,
 		Triggers:   c.stopper,
 		Protected:  c.protected,
 	})
@@ -318,6 +324,21 @@ func TestPurgeRunsTheStepsInTheDocumentedOrder(t *testing.T) {
 	}
 	if result.Binaries != (binary.TenantResult{Executions: 2, Files: 3, Bytes: 4096}) {
 		t.Errorf("Binaries = %+v, want the payload store's own counts", result.Binaries)
+	}
+}
+
+// The process that ran the tenant's community nodes ends with it, after the credentials it
+// was given are gone.
+func TestPurgeStopsTheTenantsProcess(t *testing.T) {
+	calls := &recorder{}
+	with := fakes(calls, stubRows{})
+	with.processes = recordedProcesses{calls}
+	if _, err := with.service(t).Purge(context.Background(), "acme"); err != nil {
+		t.Fatalf("Purge() error = %v", err)
+	}
+	got := calls.snapshot()
+	if stopped, defined := slices.Index(got, "processes:acme"), slices.Index(got, "definitions"); stopped < 0 || stopped < defined {
+		t.Errorf("Purge() called the collaborators as %v, want the process stopped after the definitions", got)
 	}
 }
 

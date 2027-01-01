@@ -2140,7 +2140,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			sources := lineageSources(graph.incoming[node.ID], input)
 			making, step := state.memory.step(ctx)
 			defer step.End()
-			if err := runmemory.Gather(making, outcomes.size(node, input[mainPortName], policy.onError)); err != nil {
+			if err := state.memory.make(making, input, outcomes.size(node, input[mainPortName], policy.onError), state.otherEnds(graph, node.ID), 0); err != nil {
 				state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed",
 					Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 				return nil, nodeFailure(node, err)
@@ -2164,8 +2164,8 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			// run carries on. The items are not the input passed through — a
 			// downstream node has to be able to tell a tolerated failure from a
 			// success.
-			output, kept = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) int64 {
-				return failedItems(node, input[mainPortName], withInput && policy.onError == errorBranch)
+			output, kept = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) madeSize {
+				return failedItems(node, input[mainPortName], cause, withInput && policy.onError == errorBranch)
 			}, func(withInput bool) workflow.NodeOutput {
 				return toleratedOutput(node, input, cause, policy.onError, withInput)
 			})
@@ -2460,8 +2460,8 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			var failedItem workflow.NodeOutput
 			kept := cause
 			if policy.goesOn(cause) {
-				failedItem, kept = state.memory.keepFailed(ctx, itemInput, state.otherEnds(graph, node.ID), func(withInput bool) int64 {
-					return failedItems(node, itemInput[mainPortName], withInput && policy.onError == errorBranch)
+				failedItem, kept = state.memory.keepFailed(ctx, itemInput, state.otherEnds(graph, node.ID), func(withInput bool) madeSize {
+					return failedItems(node, itemInput[mainPortName], cause, withInput && policy.onError == errorBranch)
 				}, func(withInput bool) workflow.NodeOutput {
 					return workflow.NodeOutput{{errorItem(node, item, cause, withInput && policy.onError == errorBranch)}}
 				})

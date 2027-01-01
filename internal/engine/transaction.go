@@ -195,8 +195,8 @@ func (state *runState) failTransaction(ctx context.Context, graph preparedGraph,
 	stop := !policy.goesOn(cause)
 	if !stop {
 		var err error
-		if output, err = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) int64 {
-			return failedItems(node, input[mainPortName], withInput && policy.onError == errorBranch)
+		if output, err = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) madeSize {
+			return failedItems(node, input[mainPortName], cause, withInput && policy.onError == errorBranch)
 		}, func(withInput bool) workflow.NodeOutput {
 			return toleratedOutput(node, input, cause, policy.onError, withInput)
 		}); err != nil {

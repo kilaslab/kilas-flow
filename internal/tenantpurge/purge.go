@@ -74,6 +74,12 @@ type SessionForgetter interface {
 	ForgetTenant(tenantID string)
 }
 
+// ProcessStopper stops the process that runs one tenant's community nodes, which has
+// their credentials in its memory. The JavaScript sidecar implements it.
+type ProcessStopper interface {
+	EvictTenant(tenantID string)
+}
+
 // TriggerStopper unregisters the remote registrations a tenant's active
 // workflows own. *webhook.Coordinator implements it with the same call the
 // deactivate workflow path makes.
@@ -104,6 +110,8 @@ type Deps struct {
 	Agents AgentPurger
 	// Sessions is nil in a process that holds no sessions (a worker).
 	Sessions SessionForgetter
+	// Processes is nil where no community nodes run.
+	Processes ProcessStopper
 	// Triggers is nil in a process that serves no inbound triggers.
 	Triggers TriggerStopper
 	// TriggerLifecycles returns the node-type to lifecycle map the coordinator
@@ -157,6 +165,7 @@ type Service struct {
 	files      []FilesPurger
 	agents     AgentPurger
 	sessions   SessionForgetter
+	processes  ProcessStopper
 	triggers   TriggerStopper
 	lifecycles func() map[string]string
 	protected  map[string]struct{}
@@ -194,6 +203,7 @@ func New(deps Deps) (*Service, error) {
 		files:      filesPurgers(deps),
 		agents:     deps.Agents,
 		sessions:   deps.Sessions,
+		processes:  deps.Processes,
 		triggers:   deps.Triggers,
 		lifecycles: deps.TriggerLifecycles,
 		protected:  protected,
@@ -445,12 +455,16 @@ func (s *Service) purgeRuns(ctx context.Context, tenant repository.TenantScope, 
 	}, nil
 }
 
-// forgetSessions drops the tenant's in-process conversations. Best effort by
+// forgetSessions drops the tenant's in-process conversations, and ends the process that
+// ran its community nodes, now that its credentials are gone. Best effort by
 // construction: there is nothing to fail, and a session that outlived its
 // tenant would be caught by the revalidation TTL the lock-out step relies on.
 func (s *Service) forgetSessions(_ context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 	if s.sessions != nil {
 		s.sessions.ForgetTenant(tenant.ID)
+	}
+	if s.processes != nil {
+		s.processes.EvictTenant(tenant.ID)
 	}
 	return nil, nil
 }
