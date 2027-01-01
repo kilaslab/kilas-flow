@@ -388,33 +388,17 @@ func outlookQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
 }
 
-// outlookTime reads a filter date: RFC 3339 text, a date, or milliseconds
-// since the epoch, as an OData date-time literal in UTC. One without an offset
-// is a time in the workflow's zone.
+// outlookTime reads a filter date: a date, such as {{ $now }}, text, or
+// milliseconds since the epoch, as an OData date-time literal in UTC. One
+// without an offset is a time in the workflow's zone.
 func outlookTime(ir workflow.IRNode, label string, raw any, location *time.Location) (string, error) {
-	var at time.Time
-	switch typed := raw.(type) {
-	case float64:
-		at = time.UnixMilli(int64(typed))
-	case string:
-		text := strings.TrimSpace(typed)
-		parsed := false
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
-			if value, err := time.ParseInLocation(layout, text, location); err == nil {
-				at, parsed = value, true
-				break
-			}
-		}
-		if !parsed {
-			if millis, err := strconv.ParseInt(text, 10, 64); err == nil {
-				at, parsed = time.UnixMilli(millis), true
-			}
-		}
-		if !parsed {
-			return "", fmt.Errorf("node %q: %s %q is not a date and time", ir.Name, label, truncateUTF8(text, 60))
-		}
-	default:
-		return "", fmt.Errorf("node %q: %s is not a date and time", ir.Name, label)
+	text := strings.TrimSpace(textValue(raw, ""))
+	at, set, err := parseGoogleTime(raw, location)
+	if millis, notNumber := strconv.ParseInt(text, 10, 64); notNumber == nil {
+		at, set, err = time.UnixMilli(millis), true, nil
+	}
+	if err != nil || !set {
+		return "", fmt.Errorf("node %q: %s %q is not a date and time", ir.Name, label, truncateUTF8(text, 60))
 	}
 	return at.UTC().Format("2006-01-02T15:04:05Z"), nil
 }

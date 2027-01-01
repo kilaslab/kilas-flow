@@ -51,8 +51,11 @@ func TestDocumentLoaderImportsItsTextAndMetadata(t *testing.T) {
 			map[string]any{"text": expressionMarker("{{ $json }}"), "jsonMode": "allInputData", "jsonData": expressionMarker("{{ $json.old }}"), "options": map[string]any{}},
 			"jsonMode", n8n.SeverityLossy},
 		"files": {1.1, `{"dataType":"binary","jsonMode":"expressionData","jsonData":"={{ $json.old }}","options":{}}`,
-			map[string]any{"dataType": "binary", "jsonMode": "expressionData", "jsonData": expressionMarker("{{ $json.old }}"), "options": map[string]any{}},
-			"dataType", n8n.SeverityBlocking},
+			map[string]any{"source": "files", "jsonMode": "expressionData", "jsonData": expressionMarker("{{ $json.old }}"), "options": map[string]any{}},
+			"dataType", n8n.SeverityLossy},
+		"one file": {1, `{"dataType":"binary","binaryMode":"specificField","binaryDataKey":"=file{{ $itemIndex }}","loader":"pdfLoader","options":{}}`,
+			map[string]any{"source": "files", "binaryMode": "specificField", "binaryDataKey": expressionMarker("file{{ $itemIndex }}"), "loader": "pdfLoader", "options": map[string]any{}},
+			"dataType", n8n.SeverityLossy},
 		"part of the text": {1, `{"jsonMode":"expressionData","jsonData":"={{ $json.body }}","options":{"pointers":"/title"}}`,
 			map[string]any{"text": expressionMarker("{{ $json.body }}"), "options": map[string]any{"pointers": "/title"}}, "options.pointers", n8n.SeverityLossy},
 		"no text given": {1, `{"jsonMode":"expressionData","options":{}}`,
@@ -93,6 +96,7 @@ func TestDocumentLoaderImportsItsTextAndMetadata(t *testing.T) {
 func TestDocumentLoaderExportsATextWrittenHere(t *testing.T) {
 	t.Parallel()
 	loader, _ := importOne(t, loaderType, 1.1, `{"dataType":"binary","jsonMode":"allInputData","jsonData":"","options":{"pointers":"/a"}}`)
+	loader.Parameters["source"] = "text"
 	loader.Parameters["text"] = expressionMarker("{{ $json.summary }}")
 	loader.Parameters["metadata"] = map[string]any{"values": []any{map[string]any{"name": "lang", "value": "id"}}}
 	exported, err := n8n.Export(workflow.Document{Name: "Loader", SchemaVersion: workflow.CurrentSchemaVersion, Nodes: []workflow.Node{loader}}, registry(t))
@@ -100,7 +104,7 @@ func TestDocumentLoaderExportsATextWrittenHere(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{
-		"dataType": "json", "jsonMode": "expressionData", "jsonData": "={{ $json.summary }}",
+		"jsonMode": "expressionData", "jsonData": "={{ $json.summary }}",
 		"options": map[string]any{"pointers": "/a", "metadata": map[string]any{"metadataValues": []any{map[string]any{"name": "lang", "value": "id"}}}},
 	}
 	if got := exportedNode(t, exported.Document, "Legacy").Parameters; !reflect.DeepEqual(got, want) {

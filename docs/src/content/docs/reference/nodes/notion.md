@@ -25,6 +25,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Title<br />`title` | string<br />The new page's title. For a database page it fills the database's title property. |
 | Search text<br />`text` | string<br />Matched against titles. Empty lists everything shared with the integration. |
 | Simplify<br />`simple` | boolean, default `true`<br />Output each page as its ID, name, URL and plain property values (property\_\<name>), instead of Notion's whole answer. |
+| Property values<br />`propertyValues` | options, default `plain`<br />How dates and people come. Plain: a date is its start, or start and end when it has both, and a person is their ID. With details: a date is always start, end and time_zone, a person is their email address, and Created by is a name. One of `plain` or `detailed`. |
 | Properties<br />`propertiesUi` | fixedCollection |
 | Blocks<br />`blockUi` | fixedCollection<br />The text blocks to add, in order. |
 | Also fetch nested blocks<br />`fetchNestedBlocks` | boolean, default `false`<br />Read the children of each block too, down to 10 levels, each right after its parent with the parent's ID in parent_id. The limit counts nested blocks too. |

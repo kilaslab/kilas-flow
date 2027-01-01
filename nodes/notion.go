@@ -326,6 +326,15 @@ func notionNode() node.Definition {
 				{Key: "resource", Values: []any{NotionResourceDatabase, NotionResourceDatabasePage, NotionResourcePage}},
 			}},
 		},
+		{
+			Key: "propertyValues", Label: "Property values", Kind: node.PropertyOptions, Default: "plain",
+			Options: []node.PropertyOption{{Label: "Plain", Value: "plain"}, {Label: "With details", Value: notionValuesDetailed}},
+			Description: "How dates and people come. Plain: a date is its start, or start and end when it has both, and a person is their ID. " +
+				"With details: a date is always start, end and time_zone, a person is their email address, and Created by is a name.",
+			DisplayOptions: node.Visibility{Show: []node.Condition{
+				{Key: "resource", Values: []any{NotionResourceDatabasePage, NotionResourcePage}}, {Key: "simple", Values: []any{true}},
+			}},
+		},
 		notionPropertiesUi(),
 		notionBlockUi(node.Visibility{Show: []node.Condition{
 			{Key: "operation", Values: []any{NotionOperationAppend, NotionOperationCreate}},
