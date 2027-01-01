@@ -136,6 +136,15 @@ func TestExportedConditionsAreOnesN8nRuns(t *testing.T) {
 	if encoded, _ := json.Marshal(names); string(encoded) != `["gt","gte","lt","lt","lte","notEquals"]` {
 		t.Errorf("operations = %s", encoded)
 	}
+	// A condition on a field by its name, as an agent or an old workflow writes
+	// it, in the rule of a Switch. Written as none, it let every item through.
+	byName := []any{map[string]any{"field": "n", "operator": "equals", "value": 1.0}}
+	rule, _ := exportOf(t, registry(t), workflow.Node{ID: "s", Name: "S", Type: "kilasflow.switch", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"rules": []any{map[string]any{"conditions": byName}}}})
+	if encoded, _ := json.Marshal(rule.Parameters); !strings.Contains(string(encoded), `"leftValue":"={{ $json.n }}","operator":{"operation":"equals","type":"string"},"rightValue":1`) ||
+		!strings.Contains(string(encoded), `"typeValidation":"loose"`) {
+		t.Errorf("the rule is %s, want its condition", encoded)
+	}
 	if options, _ := filter["options"].(map[string]any); options["typeValidation"] != "loose" {
 		t.Errorf("options = %v, want loose type validation, which is how these conditions run here", options)
 	}
@@ -149,17 +158,18 @@ func TestASetThatKeepsNoOtherFieldsKeepsNone(t *testing.T) {
 		[]string{`[{"id":1,"secret":"x"}]`}, []string{`[{"k":"1"}]`}}.run(t)
 }
 
-// Versions 1 and 2 of the Set list a row under a type and convert nothing.
+// Versions 1 and 2 of the Set list a row under a type and convert nothing but, in
+// version 2, a number that arrives as text.
 func TestAnOldSetWritesWhatItsExpressionsGive(t *testing.T) {
 	t.Parallel()
-	for _, version := range []float64{1, 2} {
+	for version, numeric := range map[float64]string{1: `"42"`, 2: `42`} {
 		own := sameResult{"n8n-nodes-base.set", version, `{"keepOnlySet":true,"values":{
 		  "string":[{"name":"list","value":"={{ $json.tags }}"},{"name":"object","value":"={{ $json.o }}"},{"name":"number","value":"={{ $json.n }}"},
 		    {"name":"text","value":"=no {{ $json.n }}"},{"name":"two","value":"={{ $json.n }}{{ $json.n }}"},{"name":"plain","value":"5"}],
-		  "number":[{"name":"kept","value":"={{ $json.s }}"},{"name":"fixed","value":5}],
+		  "number":[{"name":"kept","value":"={{ $json.s }}"},{"name":"numeric","value":"={{ $json.t }}"},{"name":"fixed","value":5}],
 		  "boolean":[{"name":"flag","value":"={{ $json.n > 1 }}"},{"name":"on","value":true}]},"options":{}}`,
-			[]string{`[{"tags":["a","b"],"o":{"x":1},"n":4,"s":"x7"}]`},
-			[]string{`[{"fixed":5,"flag":true,"kept":"x7","list":["a","b"],"number":4,"object":{"x":1},"on":true,"plain":"5","text":"no 4","two":"44"}]`}}.run(t)
+			[]string{`[{"tags":["a","b"],"o":{"x":1},"n":4,"s":"x7","t":"42"}]`},
+			[]string{`[{"fixed":5,"flag":true,"kept":"x7","list":["a","b"],"number":4,"numeric":` + numeric + `,"object":{"x":1},"on":true,"plain":"5","text":"no 4","two":"44"}]`}}.run(t)
 		if len(own.Unsupported) != 1 || own.Unsupported[0].Field != "values" {
 			t.Errorf("issues = %+v, want one that says how the editor shows these rows", own.Unsupported)
 		}
@@ -289,6 +299,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 		// A Filter with no condition passes every item.
 		"filter with an empty list": {"n8n-nodes-base.filter", 2.2, `{"conditions":{"combinator":"and","conditions":[]},"options":{}}`, []string{items}, []string{items}},
 		"filter never set":          {"n8n-nodes-base.filter", 2.2, `{}`, []string{items}, []string{items}},
+		// An If sends every item to true.
+		"if with an empty list": {"n8n-nodes-base.if", 2.2, `{"conditions":{"combinator":"and","conditions":[]},"options":{}}`, []string{items}, []string{items, `[]`}},
+		"if never set":          {"n8n-nodes-base.if", 2.2, `{}`, []string{items}, []string{items, `[]`}},
 		"switch": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[{"conditions":` + filter("lt") + `},{"conditions":` + filter("gte") + `}]},"options":{}}`,
 			[]string{items}, []string{low, `[{"id":4,"stock":9}]`}},
 		"if version 1": {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.stock }}","operation":"smaller","value2":5}]}}`,

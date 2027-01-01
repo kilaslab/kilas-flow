@@ -49,6 +49,27 @@ func unknownKeys(collection any, known map[string]bool) []string {
 	return unknown
 }
 
+// keepRead leaves in an export what the node's operation reads. The editor
+// stores every default of a form, and what was set for one operation stays when
+// another is chosen. A file of n8n's holds neither, and the import refuses one
+// that does. Each collection is named with the keys that are read of it; top is
+// nil where every parameter stays.
+func keepRead(parameters map[string]any, top map[string]bool, collections map[string]map[string]bool) {
+	for key := range parameters {
+		if top != nil && !top[key] && key != "resource" && key != "operation" {
+			delete(parameters, key)
+		}
+	}
+	for collection, read := range collections {
+		if options, isMap := parameters[collection].(map[string]any); isMap {
+			// A copy, as it may be the document's own.
+			options = maps.Clone(options)
+			maps.DeleteFunc(options, func(key string, _ any) bool { return !read[key] })
+			parameters[collection] = options
+		}
+	}
+}
+
 // --- Slack ---------------------------------------------------------------------
 
 // slackOperations are the resource and operation pairs the native node runs.
@@ -70,8 +91,7 @@ var (
 	}
 	slackUpdateFields    = map[string]bool{"link_names": true, "parse": true}
 	slackHistoryFilters  = map[string]bool{"inclusive": true, "latest": true, "oldest": true}
-	slackSearchOptions   = map[string]bool{"searchChannel": true}
-	slackProfileOptions  = map[string]bool{"include_labels": true}
+	slackOptions         = map[string]map[string]bool{"search": {"searchChannel": true}, "getProfile": {"include_labels": true}}
 	slackMemberReads     = map[string]bool{"info": true, "getPresence": true, "getProfile": true}
 	slackPagedOperations = map[string]bool{"replies": true, "getAll": true, "search": true}
 	// slackActsAsAuthor are the operations whose result depends on whose
@@ -85,6 +105,14 @@ const slackRuns = "it sends, updates and searches messages, reads a channel's hi
 // names; slackV1ToV2 rewrites the ones that map onto the native node.
 func slackV1(node Node) bool {
 	return node.TypeVersion > 0 && node.TypeVersion < 2
+}
+
+func slackToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, lossy := packToN8N(node)
+	if read, optional := slackOptions[stringOf(parameters["operation"])]; optional {
+		keepRead(parameters, nil, map[string]map[string]bool{"options": read})
+	}
+	return parameters, lossy
 }
 
 // slackImportVersion lands a version 1 node, rewritten onto version 2's
@@ -130,9 +158,9 @@ func refuseUnsupportedSlack(node Node) string {
 	case "history", "replies":
 		unknown = unknownKeys(node.Parameters["filters"], slackHistoryFilters)
 	case "search":
-		unknown = unknownKeys(node.Parameters["options"], slackSearchOptions)
+		unknown = unknownKeys(node.Parameters["options"], slackOptions[operation])
 	case "getProfile":
-		unknown = unknownKeys(node.Parameters["options"], slackProfileOptions)
+		unknown = unknownKeys(node.Parameters["options"], slackOptions[operation])
 	}
 	if len(unknown) > 0 {
 		return "this Slack node sets the option " + strings.Join(unknown, ", ") + ", which KilasFlow's Slack node does not implement" + chatOpsRefusalTail

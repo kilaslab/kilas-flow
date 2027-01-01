@@ -74,13 +74,13 @@ func TestImportCarriesTheClassifiersOtherBranch(t *testing.T) {
 	}
 
 	// Closest is this server's own: n8n gets its default, Discard Item, and
-	// the report says the choice changed.
+	// the report says the choice changed. So is a category to fall back to.
 	closest := result.Document
 	closest.Nodes = append([]workflow.Node(nil), result.Document.Nodes...)
 	for index := range closest.Nodes {
 		if closest.Nodes[index].ID == classifier.ID {
 			parameters := maps.Clone(closest.Nodes[index].Parameters)
-			parameters["options"] = map[string]any{"fallback": "closest"}
+			parameters["options"] = map[string]any{"fallback": "closest", "fallbackCategory": "Sales"}
 			closest.Nodes[index].Parameters = parameters
 		}
 	}
@@ -91,16 +91,16 @@ func TestImportCarriesTheClassifiersOtherBranch(t *testing.T) {
 	}
 	for _, node := range exported.Document.Nodes {
 		if node.Name == "Classify" {
-			if exportedOptions, _ := node.Parameters["options"].(map[string]any); exportedOptions["fallback"] != nil {
-				t.Errorf("exported options = %#v, want no fallback n8n does not know", exportedOptions)
+			if exportedOptions, _ := node.Parameters["options"].(map[string]any); len(exportedOptions) != 0 {
+				t.Errorf("exported options = %#v, want none that n8n does not know", exportedOptions)
 			}
 		}
 	}
-	reported := false
+	reported := map[string]bool{}
 	for _, issue := range exported.Lossy {
-		reported = reported || issue.Field == "options.fallback"
+		reported[issue.Field] = true
 	}
-	if !reported {
-		t.Errorf("lossy = %+v, want the closest choice reported", exported.Lossy)
+	if !reported["options.fallback"] || !reported["options.fallbackCategory"] {
+		t.Errorf("lossy = %+v, want both choices reported", exported.Lossy)
 	}
 }

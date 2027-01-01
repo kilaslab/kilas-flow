@@ -44,11 +44,15 @@ var (
 		"ccRecipients": true, "from": true, "importance": true, "internetMessageHeaders": true,
 		"isReadReceiptRequested": true, "replyTo": true, "subject": true, "toRecipients": true,
 	}
-	outlookSendFields    = outlookWith(outlookWriteFields, "saveToSentItems")
-	outlookUpdateFields  = outlookWith(outlookWithout(outlookWriteFields, "attachments"), "isRead")
-	outlookReadOptions   = map[string]bool{"downloadAttachments": true, "attachmentsPrefix": true}
-	outlookFilterFields  = map[string]bool{"custom": true, "hasAttachments": true, "foldersToExclude": true, "foldersToInclude": true, "readStatus": true, "receivedAfter": true, "receivedBefore": true, "sender": true}
-	outlookFolderOptions = map[string]bool{"fields": true, "folderId": true}
+	outlookSendFields   = outlookWith(outlookWriteFields, "saveToSentItems")
+	outlookUpdateFields = outlookWith(outlookWithout(outlookWriteFields, "attachments"), "isRead", "folderId", "flag")
+	outlookReadOptions  = map[string]bool{"downloadAttachments": true, "attachmentsPrefix": true}
+	outlookFilterFields = map[string]bool{"custom": true, "hasAttachments": true, "foldersToExclude": true, "foldersToInclude": true, "readStatus": true, "receivedAfter": true, "receivedBefore": true, "sender": true}
+	// The options each operation reads.
+	outlookOptions = map[string]map[string]bool{
+		"message.get": outlookReadOptions, "message.getAll": outlookReadOptions, "folderMessage.getAll": outlookReadOptions,
+		"message.reply": {"saveAsDraft": true}, "folder.getAll": {"fields": true, "folderId": true},
+	}
 
 	// The parameters the native node reads at its top level, beside the
 	// selectors n8n uses for signing in.
@@ -118,7 +122,7 @@ func refuseUnsupportedOutlook(node Node) string {
 	case "draft.create":
 		unknown = unknownKeys(node.Parameters["additionalFields"], outlookWriteFields)
 	case "message.reply":
-		unknown = append(unknownKeys(node.Parameters["additionalFields"], outlookWriteFields), unknownKeys(options, map[string]bool{"saveAsDraft": true})...)
+		unknown = append(unknownKeys(node.Parameters["additionalFields"], outlookWriteFields), unknownKeys(options, outlookOptions["message.reply"])...)
 		// A reply to everyone sends Message as its comment, beside which Graph
 		// takes no body of its own.
 		if senderOnly, present := node.Parameters["replyToSenderOnly"]; !present || senderOnly == false {
@@ -139,7 +143,7 @@ func refuseUnsupportedOutlook(node Node) string {
 		group, _ := values["values"].(map[string]any)
 		unknown = append(unknown, unknownKeys(group["filters"], outlookFilterFields)...)
 	case "folder.getAll":
-		unknown = append(unknownKeys(options, outlookFolderOptions), unknownKeys(node.Parameters["filters"], map[string]bool{"filter": true})...)
+		unknown = append(unknownKeys(options, outlookOptions["folder.getAll"]), unknownKeys(node.Parameters["filters"], map[string]bool{"filter": true})...)
 	}
 	if len(unknown) > 0 {
 		return fmt.Sprintf("this Microsoft Outlook node sets %s, which KilasFlow's Outlook node does not do for %s: %s",
@@ -347,8 +351,13 @@ func microsoftOutlookToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if resource == "" {
 		resource = outlookDefaultResource
 	}
-	if operation, isText := parameters["operation"].(string); isText && operation == outlookDefaultOperation[resource] {
-		delete(parameters, "operation")
+	if operation, isText := parameters["operation"].(string); isText {
+		if read, checked := outlookOptions[resource+"."+operation]; checked {
+			keepRead(parameters, nil, map[string]map[string]bool{"options": read})
+		}
+		if operation == outlookDefaultOperation[resource] {
+			delete(parameters, "operation")
+		}
 	}
 	return parameters, nil
 }

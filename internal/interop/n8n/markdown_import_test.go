@@ -137,7 +137,7 @@ func TestMarkdownRefusesAnOptionItDoesNotImplement(t *testing.T) {
 func TestMarkdownExportSaysWhenRawHTMLCannotBeTurnedOff(t *testing.T) {
 	t.Parallel()
 
-	_, result := importNode(t, "n8n-nodes-base.markdown", 1, `{"markdown":"x","options":{}}`)
+	_, result := importNode(t, "n8n-nodes-base.markdown", 1, `{"mode":"markdownToHtml","markdown":"x","options":{}}`)
 	for index := range result.Document.Nodes {
 		if result.Document.Nodes[index].Name == "Legacy" {
 			result.Document.Nodes[index].Parameters["options"].(map[string]any)["allowRawHtml"] = false

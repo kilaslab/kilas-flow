@@ -443,6 +443,41 @@ func TestImportRefusesDuplicateNodeNames(t *testing.T) {
 	}
 }
 
+// Two nodes of one ID are no such problem: n8n connects by name, and a file a
+// script or a model wrote often repeats an ID.
+func TestImportGivesARepeatedNodeIDANewOne(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "One ID",
+	  "nodes": [
+	    {"id":"n8n-2","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1},
+	    {"id":"n8n-2","name":"One","type":"n8n-nodes-base.noOp","typeVersion":1},
+	    {"id":"c","name":"Two","type":"n8n-nodes-base.noOp","typeVersion":1}
+	  ],
+	  "connections": {
+	    "Manual": {"main": [[{"node":"One","type":"main","index":0}]]},
+	    "One": {"main": [[{"node":"Two","type":"main","index":0}]]}
+	  }
+	}`)
+	result.Document.ID = "one-id"
+	if _, err := workflow.Compile(result.Document, registry(t)); err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	names := map[string]string{}
+	for _, node := range result.Document.Nodes {
+		names[node.ID] = node.Name
+	}
+	var edges []string
+	for _, edge := range result.Document.Connections {
+		edges = append(edges, names[edge.Source.NodeID]+" > "+names[edge.Target.NodeID])
+	}
+	slices.Sort(edges)
+	if !slices.Equal(edges, []string{"Manual > One", "One > Two"}) {
+		t.Errorf("connections = %v, want the file's own", edges)
+	}
+}
+
 func TestImportReportsAConnectionToAMissingNode(t *testing.T) {
 	t.Parallel()
 
@@ -673,6 +708,9 @@ func TestExportNamesWhatItCannotCarry(t *testing.T) {
 	// SQLite has no first-class n8n node either.
 	if !hasLossyReason(exported.Lossy, "kilasflow.sqlite") {
 		t.Errorf("lossy = %#v, want the SQLite node named", exported.Lossy)
+	}
+	if !slices.ContainsFunc(exported.Lossy, func(lossy n8n.Lossy) bool { return lossy.NodeName == "Query" && lossy.Field == "credentials" }) {
+		t.Errorf("lossy = %#v, want the credential that SQLite had named", exported.Lossy)
 	}
 	// Named and kept, not named and dropped. This test used to assert the
 	// omission, and the omission was the defect: every edge touching an
@@ -3059,6 +3097,17 @@ func TestASubWorkflowTriggerImportsAsARootThatCompiles(t *testing.T) {
 			t.Errorf("a blocking issue for a workflow that is now fully mapped: %#v", issue)
 		}
 	}
+	// Fields given as an example are the same declaration.
+	byExample, _ := importOne(t, "n8n-nodes-base.executeWorkflowTrigger", 1.1,
+		`{"inputSource":"jsonExample","jsonExample":"{\"customerId\":\"a\",\"items\":[1],\"paid\":true}"}`)
+	want := map[string]any{"inputSource": "fields", "workflowInputs": map[string]any{"values": []any{
+		map[string]any{"name": "customerId", "type": "string"},
+		map[string]any{"name": "items", "type": "array"},
+		map[string]any{"name": "paid", "type": "boolean"},
+	}}}
+	if !reflect.DeepEqual(byExample.Parameters, want) {
+		t.Errorf("parameters = %#v, want the example's fields", byExample.Parameters)
+	}
 	// The compiler admits it as a root: a node with no inputs that produces
 	// items is a trigger, so nothing had to learn this type's name.
 	document := result.Document
@@ -4127,6 +4176,20 @@ func TestImportReportsAgentBatchingAsDropped(t *testing.T) {
 	}
 	if !reported {
 		t.Errorf("options.batching was not reported as dropped: %#v", result.Unsupported)
+	}
+
+	// So is any other option the agent does not read, and batching of two chains.
+	for nodeType, options := range map[string]string{
+		"agent":            `{"maxTokensFromMemory":300}`,
+		"textClassifier":   `{"batching":{"batchSize":2}}`,
+		"chainRetrievalQa": `{"batching":{"batchSize":2}}`,
+	} {
+		_, result := importOne(t, "@n8n/n8n-nodes-langchain."+nodeType, 1.1, `{"options":`+options+`}`)
+		if !slices.ContainsFunc(result.Unsupported, func(issue n8n.ImportIssue) bool {
+			return issue.Severity == n8n.SeverityDropped && strings.HasPrefix(issue.Field, "options.")
+		}) {
+			t.Errorf("%s: %s was not reported: %#v", nodeType, options, result.Unsupported)
+		}
 	}
 }
 

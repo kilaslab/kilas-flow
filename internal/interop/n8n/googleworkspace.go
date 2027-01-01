@@ -182,6 +182,9 @@ func googleCalendarToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	resource := defaultString(stringOf(parameters["resource"]), "event")
 	operation := defaultString(stringOf(parameters["operation"]), googleCalendarDefaultOperation[resource])
+	if googleCalendarOperations[resource][operation] {
+		keepRead(parameters, nil, map[string]map[string]bool{"options": googleCalendarOptions[operation]})
+	}
 	if resource != "event" || operation != "getAll" {
 		return parameters, lossy
 	}

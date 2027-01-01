@@ -372,6 +372,17 @@ func TestYouTubeExportWritesN8NsShape(t *testing.T) {
 			},
 			lossy: "updateFields.onBehalfOfContentOwner",
 		},
+		{
+			parameters: map[string]any{
+				"resource": "video", "operation": "update", "videoId": "v", "title": "t", "categoryId": "1",
+				"updateFields": map[string]any{"embeddable": false},
+			},
+			want: map[string]any{
+				"resource": "video", "operation": "update", "videoId": "v", "title": "t", "categoryId": "1",
+				"updateFields": map[string]any{"embeddable": false},
+			},
+			lossy: "updateFields.embeddable",
+		},
 	} {
 		document := workflow.Document{
 			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf", Name: "Built here", Settings: map[string]any{},

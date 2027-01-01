@@ -238,6 +238,12 @@ func redditToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if !isText {
 		return parameters, nil
 	}
+	if strings.HasPrefix(resource, "=") || strings.HasPrefix(operation, "=") {
+		return parameters, nil
+	}
+	if selected := resource + "." + operation; redditParameters[selected] != nil {
+		keepRead(parameters, redditParameters[selected], redditCollections[selected])
+	}
 	if operation == redditDefaultOperation[resource] {
 		delete(parameters, "operation")
 	}

@@ -125,6 +125,15 @@ func numberParameter(parameters map[string]any, key string) (float64, bool) {
 	}
 }
 
+// numberToN8N is a stored number, or the expression for one, as an export
+// writes it.
+func numberToN8N(parameters map[string]any, key string) (any, bool) {
+	if expression.IsExpression(parameters[key]) {
+		return toN8NValue(parameters[key]), true
+	}
+	return numberParameter(parameters, key)
+}
+
 // --- Set --------------------------------------------------------------------
 
 // setToKilas reads n8n's Set node in every shape it has had.
@@ -199,8 +208,9 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 	// is listed under. That key only chose the control the value was typed
 	// into. The node writes what an expression gives as it arrives, so a list
 	// or an object kept under `string` is still one in the output, and the row
-	// declares no type here.
-	untyped := false
+	// declares no type here. Version 2 makes one thing of it: a number that
+	// arrives as text, under `number`, becomes the number.
+	untyped, numbers := false, false
 	if values, ok := node.Parameters["values"].(map[string]any); ok {
 		for _, kind := range sortedKeys(values) {
 			list, ok := values[kind].([]any)
@@ -223,7 +233,11 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 					value = legacyValueDefault(kind)
 				}
 				if loneExpression(value) {
-					declared, untyped = "", true
+					if kind == "number" && node.TypeVersion >= 2 {
+						numbers = true
+					} else {
+						declared, untyped = "", true
+					}
 				}
 				entries = append(entries, assignmentEntry(node, len(entries), identifier, name,
 					declared, fromN8NValue(value)))
@@ -248,6 +262,15 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{"assignments": map[string]any{"assignments": entries}}
 	issues = append(issues, setIncludeToKilas(node, converted)...)
 	issues = append(issues, setModeToKilas(node, converted)...)
+	if numbers {
+		// What is no number goes through as it is, and does not fail the item.
+		options, _ := converted["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+			converted["options"] = options
+		}
+		options["ignoreConversionErrors"] = true
+	}
 	if len(entries) == 0 && textOf(converted["mode"]) != "raw" {
 		issues = append(issues, Unsupported{
 			Reason: "this Set node has no readable assignments; add at least one field before running the workflow",
@@ -626,7 +649,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	declared, ok := value.(map[string]any)
 	if !ok {
-		return nil, append(issues, Unsupported{Reason: "this node has no readable conditions; set one before running the workflow"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "this node has no readable conditions; set one before running the workflow"})
 	}
 
 	entries, _ := declared["conditions"].([]any)
@@ -647,7 +670,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 		}
 	}
 	if len(entries) == 0 {
-		return nil, append(issues, Unsupported{Reason: "this node has no readable conditions; set one before running the workflow"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "this node has no readable conditions; set one before running the workflow"})
 	}
 
 	converted := make([]any, 0, len(entries))
@@ -684,7 +707,7 @@ func filterToKilas(value any) (map[string]any, []Unsupported) {
 		})
 	}
 	if len(converted) == 0 {
-		return nil, append(issues, Unsupported{Reason: "none of this node's conditions could be read"})
+		return nil, append(issues, Unsupported{Severity: SeverityBlocking, Reason: "none of this node's conditions could be read"})
 	}
 
 	filter := map[string]any{"conditions": converted}
@@ -776,6 +799,9 @@ func legacyDefaultOperation(group string) string {
 	return "equals"
 }
 func filterToN8N(value any) map[string]any {
+	if flat, isFlat := value.([]any); isFlat {
+		return flatFilterToN8N(flat, "condition-")
+	}
 	declared, ok := value.(map[string]any)
 	if !ok {
 		return map[string]any{"conditions": []any{}}
@@ -828,6 +854,11 @@ func operatorToN8N(value any) any {
 }
 
 func ifToKilas(node Node) (map[string]any, []Unsupported) {
+	// Any of none is another question than all of none, so that one is asked.
+	declared, _ := node.Parameters["conditions"].(map[string]any)
+	if anyOf := declared["combinator"] == "or" || stringParameter(node.Parameters, "combineOperation") == "any"; !anyOf && emptyFilter(node.Parameters["conditions"]) {
+		return map[string]any{"conditions": noConditions()}, nil
+	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
 		return map[string]any{}, issues
@@ -870,25 +901,31 @@ func conditionsToN8N(node workflow.Node, described string) (map[string]any, []Lo
 		if len(typed) == 0 {
 			return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
 		}
-		entries := make([]any, 0, len(typed))
-		for index, entry := range typed {
-			condition, _ := entry.(map[string]any)
-			field, _ := condition["field"].(string)
-			operation, _ := condition["operator"].(string)
-			entries = append(entries, map[string]any{
-				"id":         fmt.Sprintf("%s-%d", node.ID, index),
-				"leftValue":  "={{ $json." + field + " }}",
-				"rightValue": toN8NValue(condition["value"]),
-				"operator":   map[string]any{"type": "string", "operation": operation},
-			})
-		}
-		return map[string]any{
-			"options":    map[string]any{"caseSensitive": true, "version": 2},
-			"conditions": entries,
-			"combinator": "and",
-		}, nil
+		return flatFilterToN8N(typed, node.ID+"-"), nil
 	default:
 		return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
+	}
+}
+
+// flatFilterToN8N writes conditions of the flat shape as n8n's.
+func flatFilterToN8N(conditions []any, id string) map[string]any {
+	entries := make([]any, 0, len(conditions))
+	for index, entry := range conditions {
+		condition, _ := entry.(map[string]any)
+		field, _ := condition["field"].(string)
+		operation, _ := condition["operator"].(string)
+		entries = append(entries, map[string]any{
+			"id":         id + strconv.Itoa(index),
+			"leftValue":  "={{ $json." + field + " }}",
+			"rightValue": toN8NValue(condition["value"]),
+			"operator":   map[string]any{"type": "string", "operation": operation},
+		})
+	}
+	// Loose, as the field may hold a number.
+	return map[string]any{
+		"options":    map[string]any{"caseSensitive": true, "typeValidation": "loose", "version": 2},
+		"conditions": entries,
+		"combinator": "and",
 	}
 }
 
@@ -1253,11 +1290,16 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // --- Flow control -----------------------------------------------------------
 
+// noConditions is the filter of an If or a Filter without a condition, which
+// every item passes, in n8n as here. It is an empty list because the nodes
+// require the parameter.
+func noConditions() map[string]any {
+	return map[string]any{"combinator": "and", "conditions": []any{}}
+}
+
 func filterNodeToKilas(node Node) (map[string]any, []Unsupported) {
-	// A Filter with no condition passes every item, in n8n as here. It is
-	// carried as an empty list, because the node requires the parameter.
 	if emptyFilter(node.Parameters["conditions"]) {
-		return map[string]any{"conditions": map[string]any{"combinator": "and", "conditions": []any{}}}, nil
+		return map[string]any{"conditions": noConditions()}, nil
 	}
 	filter, issues := filterToKilas(node.Parameters["conditions"])
 	if filter == nil {
@@ -1313,7 +1355,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		filter, ruleIssues := filterToKilas(rule["conditions"])
 		for _, issue := range ruleIssues {
 			if issue.Field == "" {
-				issue.Reason = "this rule has no readable conditions, so nothing leaves by its output until you set one"
+				issue.Severity, issue.Reason = SeverityLossy, "this rule has no readable conditions, so nothing leaves by its output until you set one"
 			}
 			issue.Field = strings.TrimSuffix(fmt.Sprintf("rules[%d].%s", index, issue.Field), ".")
 			issues = append(issues, issue)
@@ -1335,7 +1377,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if len(converted) == unread {
 		return map[string]any{}, append(issues, Unsupported{
-			Reason: "this Switch has no readable rules; add one before running the workflow",
+			Severity: SeverityBlocking, Reason: "this Switch has no readable rules; add one before running the workflow",
 		})
 	}
 
@@ -1489,7 +1531,7 @@ func legacySwitchToKilas(node Node) (map[string]any, []Unsupported) {
 	if len(groups) == 0 {
 		if len(rows) == 0 {
 			return map[string]any{}, append(issues, Unsupported{
-				Reason: "this Switch has no readable rules; add one before running the workflow",
+				Severity: SeverityBlocking, Reason: "this Switch has no readable rules; add one before running the workflow",
 			})
 		}
 		return map[string]any{}, append(issues, Unsupported{
@@ -2715,6 +2757,7 @@ func formTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["authentication"] = "none"
 	}
 
+	issues = append(issues, answersByLabel(node, "formFields")...)
 	if fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields"); len(fields) > 0 || len(fieldIssues) > 0 {
 		issues = append(issues, fieldIssues...)
 		if len(fields) > 0 {
@@ -2930,6 +2973,36 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 	return fields, issues
 }
 
+// answersByLabel says that a form's answers arrive under the fields' labels here.
+// From version 2.4 of its Form Trigger and its Form node, n8n puts an answer under
+// the Custom Field Name where the field has one.
+func answersByLabel(node Node, at string) []Unsupported {
+	if node.TypeVersion < 2.4 {
+		return nil
+	}
+	wrapper, _ := node.Parameters[at].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	if at == "jsonOutput" {
+		rows = gmailLiteralJSONRows(node.Parameters[at])
+	}
+	var renamed []string
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		name, label := textOf(row["fieldName"]), textOf(row["fieldLabel"])
+		if name != "" && label != "" && name != label && row["fieldType"] != "hiddenField" && row["fieldType"] != "html" {
+			renamed = append(renamed, fmt.Sprintf("%q is under %q", name, label))
+		}
+	}
+	if len(renamed) == 0 {
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityLossy, Field: at,
+		Reason: "a form here puts each answer under its field's label, where n8n uses the Custom Field Name: " +
+			strings.Join(renamed, ", ") + ". Change the expressions that read those",
+	}}
+}
+
 // carriedFormFieldKeys are the n8n field-row settings formFieldsToKilas
 // reads; anything else on a row is named as dropped rather than lost quietly.
 var carriedFormFieldKeys = map[string]bool{
@@ -3106,6 +3179,9 @@ func formToKilas(node Node) (map[string]any, []Unsupported) {
 				issues = append(issues, fileIssues...)
 				parameters["jsonOutput"] = fromN8NValue(value)
 			}
+			issues = append(issues, answersByLabel(node, "jsonOutput")...)
+		} else {
+			issues = append(issues, answersByLabel(node, "formFields")...)
 		}
 		fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields")
 		issues = append(issues, fieldIssues...)
@@ -3909,13 +3985,44 @@ func executeWorkflowTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		} else {
 			parameters["inputSource"] = "passthrough"
 		}
+	case "jsonExample":
+		// The example's keys are the fields, which the caller's form lists and a
+		// model is offered as the tool's arguments.
+		parameters["inputSource"] = "passthrough"
+		if fields := fieldsOfExample(stringParameter(node.Parameters, "jsonExample")); len(fields) > 0 {
+			parameters["inputSource"] = "fields"
+			parameters["workflowInputs"] = map[string]any{"values": fields}
+		}
 	default:
-		// n8n's passthrough, and its jsonExample mode, both mean "take what the
-		// caller sends". The example itself is documentation for n8n's editor
-		// and has no run-time meaning to carry.
 		parameters["inputSource"] = "passthrough"
 	}
 	return parameters, nil
+}
+
+// fieldsOfExample declares one field for each key of a JSON example.
+func fieldsOfExample(example string) []any {
+	var object map[string]any
+	if json.Unmarshal([]byte(example), &object) != nil {
+		return nil
+	}
+	fields := make([]any, 0, len(object))
+	for _, name := range sortedKeys(object) {
+		kind := "any"
+		switch object[name].(type) {
+		case string:
+			kind = "string"
+		case float64:
+			kind = "number"
+		case bool:
+			kind = "boolean"
+		case []any:
+			kind = "array"
+		case map[string]any:
+			kind = "object"
+		}
+		fields = append(fields, map[string]any{"name": name, "type": kind})
+	}
+	return fields
 }
 
 // declaredFieldCount counts the entries of an n8n `{values: [{name, type}]}`
@@ -7487,6 +7594,10 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 				"The batching options were dropped and items run in order.",
 		})
 	}
+	issues = reportUnconsumedOptions(options, map[string]bool{
+		"systemMessage": true, "maxIterations": true, "returnIntermediateSteps": true, "passthroughBinaryImages": true,
+		"enableStreaming": true, "humanMessage": true, "forceToolCallOnFirstIteration": true, "batching": true,
+	}, issues)
 
 	// Reported rather than ignored: an agent that silently stops parsing its
 	// output still answers — it just answers differently from the workflow
@@ -7632,9 +7743,8 @@ func chainToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // chainMessagesToKilas carries a chain's messageValues rows, converting the
-// text of each row the way any other expression-valued parameter converts.
-// Image rows have no text equivalent here: they are dropped and named
-// rather than carried as empty rows the chain would refuse to compile.
+// text of each row, or the picture of an image row, the way any other
+// expression-valued parameter converts.
 func chainMessagesToKilas(value any) (any, []Unsupported) {
 	collection, ok := value.(map[string]any)
 	if !ok || collection == nil {
@@ -7655,14 +7765,6 @@ func chainMessagesToKilas(value any) (any, []Unsupported) {
 		if !ok {
 			continue
 		}
-		if messageType := stringParameter(fields, "messageType"); messageType != "" && messageType != "text" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: fmt.Sprintf("messages.messageValues[%d]", index),
-				Reason: "this prompt row carried an image, which this server's chain does not implement. " +
-					"The row was dropped and the chain runs on its text rows.",
-			})
-			continue
-		}
 		role, _ := fields["type"].(string)
 		if strings.TrimSpace(role) == "" {
 			// n8n omits the type when it holds its default, which is the
@@ -7678,12 +7780,45 @@ func chainMessagesToKilas(value any) (any, []Unsupported) {
 			})
 			mapped = "system"
 		}
-		carried = append(carried, map[string]any{
-			"type":    mapped,
-			"message": fromN8NValue(fields["message"]),
-		})
+		message := chainRow(mapped, fromN8NValue(fields["message"]))
+		if mapped == "human" {
+			// n8n offers an image on a human row alone, and keeps what was
+			// chosen there when the row becomes another.
+			copyChainImage(message, fields, fromN8NValue)
+			if detail := stringParameter(fields, "imageDetail"); message["messageType"] != nil && detail != "" && detail != "auto" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: fmt.Sprintf("messages.messageValues[%d].imageDetail", index),
+					Reason: fmt.Sprintf("this prompt row asked the model to look at its image in %s detail; here the model decides", detail),
+				})
+			}
+		}
+		carried = append(carried, message)
 	}
 	return map[string]any{"messageValues": carried}, issues
+}
+
+// chainRow is a prompt row with its text. An image row has none.
+func chainRow(role string, text any) map[string]any {
+	row := map[string]any{"type": role}
+	if text != nil {
+		row["message"] = text
+	}
+	return row
+}
+
+// copyChainImage copies what makes a chain's prompt row an image, which both
+// servers keep under the same names. A text row has none of it.
+func copyChainImage(target, source map[string]any, convert func(any) any) {
+	kind := stringParameter(source, "messageType")
+	if kind == "" || kind == "text" {
+		return
+	}
+	target["messageType"] = kind
+	for _, key := range []string{"binaryImageDataKey", "imageUrl"} {
+		if value, present := source[key]; present && value != nil && value != "" {
+			target[key] = convert(value)
+		}
+	}
 }
 
 // kilasChainRoles translates n8n's prompt-template class names to the role
@@ -7731,10 +7866,11 @@ func chainMessagesToN8N(value any) any {
 		if mapped, known := n8nChainRoles[role]; known {
 			role = mapped
 		}
-		carried = append(carried, map[string]any{
-			"type":    role,
-			"message": toN8NValue(fields["message"]),
-		})
+		message := chainRow(role, toN8NValue(fields["message"]))
+		if role == n8nChainRoles["human"] {
+			copyChainImage(message, fields, toN8NValue)
+		}
+		carried = append(carried, message)
 	}
 	return map[string]any{"messageValues": carried}
 }
@@ -7950,12 +8086,12 @@ func providerModelToN8N(provider openAICompatibleProvider) func(workflow.Node) (
 		options := map[string]any{}
 		stored, _ := node.Parameters["options"].(map[string]any)
 		for _, key := range n8nChatModelOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}
 		for _, key := range chatModelTopLevelOptions {
-			if value, ok := numberParameter(node.Parameters, key); ok {
+			if value, ok := numberToN8N(node.Parameters, key); ok {
 				options[key] = value
 			}
 		}
@@ -8572,7 +8708,7 @@ func chatModelToN8N(node workflow.Node, asLocator bool, defaultBaseURL string) (
 	options := map[string]any{}
 	if stored, ok := node.Parameters["options"].(map[string]any); ok {
 		for _, key := range n8nChatModelOptionKeys {
-			if value, ok := numberParameter(stored, key); ok {
+			if value, ok := numberToN8N(stored, key); ok {
 				options[key] = value
 			}
 		}
@@ -10111,19 +10247,14 @@ func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		return parameters, issues
 	}
 	if _, present := parameters["formFields"]; present {
-		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}
+		values := formFieldsToN8N(node.Parameters["formFields"])
+		gmailWriteFieldNames(node.Parameters["formFields"], values)
+		parameters["formFields"] = map[string]any{"values": values}
 	}
 	if value, present := parameters["jsonOutput"]; present {
 		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
-	if gmailMinimumExportVersion(node) > 0 {
-		issues = append(issues, Lossy{
-			Severity: SeverityLossy, Field: "formFields",
-			Reason: "n8n's Send Email node keys a custom form's answer by each field's label and ignores its custom name; " +
-				"read the answer by the labels in n8n",
-		})
-	}
-	return parameters, issues
+	return parameters, append(issues, multipleChoiceLossy(node, "Send Email", emailSendFieldNameVersion)...)
 }
 
 // emailReadImapToKilas carries the IMAP trigger across. mailbox, action,
@@ -10739,6 +10870,10 @@ func textClassifierToKilas(node Node) (map[string]any, []Unsupported) {
 						"repairable answer is repaired rather than failing the run",
 				})
 			}
+			// multiClass is refuseMultiClassClassification's.
+			issues = reportUnconsumedOptions(collection, map[string]bool{
+				"systemPromptTemplate": true, "fallback": true, "enableAutoFixing": true, "multiClass": true,
+			}, issues)
 		}
 		if len(carried) > 0 {
 			converted["options"] = carried
@@ -10758,7 +10893,9 @@ func textClassifierToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	var lossy []Lossy
 	if options, present := node.Parameters["options"]; present {
-		exported := toN8NValue(options)
+		exported, left := ownOptionLeftOut(toN8NValue(options), "fallbackCategory",
+			"an item that the model cannot classify goes to a category of this classifier; n8n's has no such choice")
+		lossy = left
 		// n8n's classifier has no "pick the closest category": its default,
 		// Discard Item, is the nearest, and the report says so.
 		if collection, isCollection := exported.(map[string]any); isCollection && collection["fallback"] == nodes.ClassifierFallbackClosest {
@@ -10818,6 +10955,7 @@ func chainRetrievalQaToKilas(node Node) (map[string]any, []Unsupported) {
 			if len(carried) > 0 {
 				converted["options"] = carried
 			}
+			issues = reportUnconsumedOptions(collection, map[string]bool{"systemPromptTemplate": true}, issues)
 		}
 	}
 	return converted, issues
@@ -10870,10 +11008,24 @@ func chainRetrievalQaToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if value, present := node.Parameters["prompt"]; present {
 		parameters["query"] = toN8NValue(value)
 	}
-	if options, present := node.Parameters["options"]; present {
-		parameters["options"] = toN8NValue(options)
+	options, lossy := ownOptionLeftOut(toN8NValue(node.Parameters["options"]), "contextField",
+		"this chain reads its reference text from a field of the item; n8n's answers from a retriever alone, so connect one there")
+	if options != nil {
+		parameters["options"] = options
 	}
-	return parameters, nil
+	return parameters, lossy
+}
+
+// ownOptionLeftOut takes an option that n8n's node does not have out of what an
+// export writes, with its line for the report.
+func ownOptionLeftOut(written any, option, reason string) (any, []Lossy) {
+	options, isCollection := written.(map[string]any)
+	if !isCollection || options[option] == nil || options[option] == "" {
+		return written, nil
+	}
+	options = maps.Clone(options)
+	delete(options, option)
+	return options, []Lossy{{Severity: SeverityLossy, Field: "options." + option, Reason: reason}}
 }
 
 // sentimentTargetVersion is where every n8n Sentiment Analysis lands: this
