@@ -23,6 +23,7 @@ Found by using the dashboard as a new and as a daily user (Jan 1 2027).
 - [x] A Schedule step says whose clock its hours are on, and a new one takes the adder's zone
 - [x] The overview says why each recent run failed (`recentFailures[].error`)
 - [x] The schedule form offers the common schedules without cron
+- [x] A vector store with Rerank results on has its Reranker slot in the editor, and its slots' names are whole
 
 # Related Files
 

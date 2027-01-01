@@ -1048,6 +1048,239 @@
       ]
     },
     {
+      "name": "insert with rerank on",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "insert",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank on",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation search with rerank on",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "operation": "search",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "retrieve with rerank on",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "retrieve",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "retrieve-as-tool with rerank on",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "delete with rerank on",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "delete",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank off",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": false
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as text",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": "true"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as an expression",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": {
+          "mode": "expression",
+          "value": "{{ true }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "name": "offered mode ",
       "nodeType": "kilasflow.vectorStore",
       "parameters": {
@@ -1793,6 +2026,239 @@
       ]
     },
     {
+      "name": "insert with rerank on",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "insert",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank on",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation search with rerank on",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "operation": "search",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "retrieve with rerank on",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "retrieve",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "retrieve-as-tool with rerank on",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "delete with rerank on",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "delete",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank off",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": false
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as text",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": "true"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as an expression",
+      "nodeType": "kilasflow.vectorStorePGVector",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": {
+          "mode": "expression",
+          "value": "{{ true }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "name": "no parameters",
       "nodeType": "kilasflow.vectorStorePinecone",
       "parameters": null,
@@ -2515,6 +2981,239 @@
       ]
     },
     {
+      "name": "insert with rerank on",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "insert",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank on",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation search with rerank on",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "operation": "search",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "retrieve with rerank on",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "retrieve",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "retrieve-as-tool with rerank on",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "delete with rerank on",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "delete",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank off",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": false
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as text",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": "true"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as an expression",
+      "nodeType": "kilasflow.vectorStorePinecone",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": {
+          "mode": "expression",
+          "value": "{{ true }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "name": "no parameters",
       "nodeType": "kilasflow.vectorStoreQdrant",
       "parameters": null,
@@ -3237,6 +3936,239 @@
       ]
     },
     {
+      "name": "insert with rerank on",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "insert",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank on",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation search with rerank on",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "operation": "search",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "retrieve with rerank on",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "retrieve",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "retrieve-as-tool with rerank on",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "delete with rerank on",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "delete",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank off",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": false
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as text",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": "true"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as an expression",
+      "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": {
+          "mode": "expression",
+          "value": "{{ true }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "name": "no parameters",
       "nodeType": "kilasflow.vectorStoreSupabase",
       "parameters": null,
@@ -3949,6 +4881,239 @@
         {
           "name": "main",
           "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "insert with rerank on",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "insert",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank on",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation search with rerank on",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "search",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "retrieve with rerank on",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "retrieve",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "retrieve-as-tool with rerank on",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "reranker",
+          "kind": "ai_reranker",
+          "displayName": "Reranker",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "delete with rerank on",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "delete",
+        "useReranker": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank off",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": false
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as text",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": "true"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "getMany with rerank as an expression",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "getMany",
+        "useReranker": {
+          "mode": "expression",
+          "value": "{{ true }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
         }
       ],
       "outputs": [

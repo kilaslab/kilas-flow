@@ -595,6 +595,14 @@ export function hubMinWidth(count: number): number {
 	return labelsAttachments(count) ? Math.max(HUB_MIN_WIDTH, count * ATTACHMENT_SLOT) : HUB_MIN_WIDTH;
 }
 
+/**
+ * How wide a slot's label may be: its slot, or with one or two on a tile half
+ * of the narrowest hub, so "Embedding" is not cut at its last letter.
+ */
+export function slotLabelWidth(count: number): number {
+	return count <= 2 ? HUB_MIN_WIDTH / 2 : ATTACHMENT_SLOT;
+}
+
 /** The middle of slot `index` of `count` equal slots along a hub's lower edge, as a percentage. */
 export function slotOffset(index: number, count: number): string {
 	return `${((index + 0.5) / count) * 100}%`;

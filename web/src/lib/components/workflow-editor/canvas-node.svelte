@@ -34,6 +34,7 @@
 		friendlyOriginalType,
 		glyphClass,
 		hubMinWidth,
+		slotLabelWidth,
 		isAnnotation,
 		labelsAttachments,
 		mainPorts,
@@ -415,7 +416,11 @@
 				{/if}
 			</span>
 			{#if visual.shape === 'hub'}
-				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
+				<span class="flex min-w-0 flex-col">
+					<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
+					<!-- Under the tile it would stand between the names of the slots. -->
+					{#if subtitle && slotLabels}<span class="truncate font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</span>{/if}
+				</span>
 			{/if}
 		</div>
 
@@ -526,7 +531,7 @@
 			{#if capsuleType}
 				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-2xs font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>
 			{/if}
-			{#if subtitle}
+			{#if subtitle && !(visual.shape === 'hub' && slotLabels)}
 				<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
 			{/if}
 			{#if runNote}
@@ -629,8 +634,8 @@
 			{#if slotLabels}
 				<span
 					data-attachment-label={port.name}
-					class="pointer-events-none absolute line-clamp-2 w-12 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
-					style={`left: ${left}; top: calc(100% + 0.5rem)`}
+					class="pointer-events-none absolute line-clamp-2 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
+					style={`left: ${left}; top: calc(100% + 0.5rem); width: ${slotLabelWidth(attachmentInputs.length)}px`}
 					title={port.required && empty ? m.canvas_node_port_required_title({ port: portLabel(port) }) : portLabel(port)}
 				>
 					<span class="rounded-sm bg-(--kf-canvas) box-decoration-clone px-0">{portLabel(port)}{#if port.required && empty}<span class="text-destructive" aria-hidden="true">{' *'}</span>{/if}</span>

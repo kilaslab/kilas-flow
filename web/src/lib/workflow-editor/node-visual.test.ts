@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotOffset, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset, tallTile } from './node-visual';
+import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotLabelWidth, slotOffset, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset, tallTile } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -456,6 +456,11 @@ describe('attachment slots', () => {
 			if (!labelsAttachments(count)) continue;
 			expect(hubMinWidth(count) / count, `count ${count}`).toBeGreaterThanOrEqual(ATTACHMENT_SLOT);
 		}
+	});
+
+	it('a slot label never reaches into the next one, and has room for a word when there are one or two', () => {
+		for (let count = 1; count <= 8; count += 1) expect(slotLabelWidth(count), `count ${count}`).toBeLessThanOrEqual(hubMinWidth(count) / count);
+		expect(slotLabelWidth(2)).toBe(72);
 	});
 
 	it('leaves a hub with up to three slots as wide as it always was', () => {

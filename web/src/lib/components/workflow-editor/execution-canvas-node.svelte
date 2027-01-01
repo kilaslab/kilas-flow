@@ -10,6 +10,7 @@
 		friendlyOriginalType,
 		glyphClass,
 		hubMinWidth,
+		slotLabelWidth,
 		labelsAttachments,
 		mainPorts,
 		nodeChromeBorder,
@@ -106,7 +107,10 @@
 			<NodeGlyph {visual} class={glyphClass(visual.shape)} />
 		</span>
 		{#if visual.shape === 'hub'}
-			<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}</span>
+			<span class="flex min-w-0 flex-col">
+				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}</span>
+				{#if subtitle && slotLabels}<span class="truncate font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</span>{/if}
+			</span>
 		{/if}
 	</div>
 
@@ -116,7 +120,7 @@
 		{#if visual.shape !== 'hub'}
 			<p class="line-clamp-2 break-words text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" class:text-muted-foreground={!reached} title={node.name}>{node.name}</p>
 		{/if}
-		{#if subtitle}
+		{#if subtitle && !(visual.shape === 'hub' && slotLabels)}
 			<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
 		{/if}
 		{#if runNote}
@@ -153,8 +157,8 @@
 		<!-- One slot each, as in the editor. -->
 		{#if slotLabels}
 			<span
-				class="pointer-events-none absolute line-clamp-2 w-12 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
-				style={`left: ${left}; top: calc(100% + 0.5rem)`}
+				class="pointer-events-none absolute line-clamp-2 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
+				style={`left: ${left}; top: calc(100% + 0.5rem); width: ${slotLabelWidth(attachmentInputs.length)}px`}
 				title={portLabel(port)}
 				data-attachment-label={port.name}><span class="rounded-sm bg-(--kf-canvas) box-decoration-clone">{portLabel(port)}</span></span
 			>
