@@ -840,7 +840,6 @@ func (e *evaluator) replacement(with any, m *matcher) (func(found []int, write f
 	if err := isReplacement(with); err != nil {
 		return nil, err
 	}
-	e.lacks(with, nil)
 	template, err := e.argument(with)
 	if err != nil {
 		return nil, err
@@ -871,7 +870,6 @@ func (e *evaluator) replaceWith(fn closure, args []any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	e.lacks(answer, nil)
 	return e.text(answer)
 }
 
