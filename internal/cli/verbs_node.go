@@ -40,8 +40,10 @@ func nodeVerbs() []Verb {
 			Path:      "node describe",
 			Example:   `kilasflow node describe kilasflow.httpRequest`,
 			Operation: "list-node-types",
-			Summary:   "print one node type's definition from the catalogue",
+			Summary:   "print one node type's definition from the catalogue (`--version` for one of its older versions)",
 			Args:      []Arg{arg("node type")},
+			NotBlank:  []string{"version"},
+			Flags:     registerNodeDescribeFlags,
 			Run:       runNodeDescribe,
 			Human:     humanResourceResource,
 		},
@@ -156,11 +158,23 @@ func runNodeList(ctx *Context, args []string) error {
 	return listPageResultField(ctx, list, "type")
 }
 
+// nodeDescribeFlags name the version to read.
+type nodeDescribeFlags struct{ version string }
+
+// registerNodeDescribeFlags attaches --version.
+func registerNodeDescribeFlags(fs *flag.FlagSet) any {
+	flags := &nodeDescribeFlags{}
+	fs.StringVar(&flags.version, "version", "", "the typeVersion to describe, as a node in a saved workflow has it; the newest one when left out")
+
+	return flags
+}
+
 // runNodeDescribe prints one definition out of the catalogue.
 //
 // A type registered at several versions resolves the way the server resolves a
 // document that names no version — the highest registered one — so the answer
-// describes the node the server would actually run.
+// describes the node the server would actually run. A node of a saved workflow
+// keeps the version it was made with, which is what --version is for.
 func runNodeDescribe(ctx *Context, args []string) error {
 	nodeType, err := requireOneID(args, "node type")
 	if err != nil {
@@ -176,11 +190,20 @@ func runNodeDescribe(ctx *Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	flags, err := verbFlags[nodeDescribeFlags](ctx)
+	if err != nil {
+		return err
+	}
+	wanted, exact, err := flags.number()
+	if err != nil {
+		return err
+	}
 
 	var (
-		best    json.RawMessage
-		bestVer float64
-		found   bool
+		versions []string
+		best     json.RawMessage
+		bestVer  float64
+		found    bool
 	)
 
 	for _, item := range list.Items {
@@ -188,10 +211,17 @@ func runNodeDescribe(ctx *Context, args []string) error {
 			continue
 		}
 		version := nodeVersion(item)
-		if found && version <= bestVer {
+		versions = append(versions, strconv.FormatFloat(version, 'f', -1, 64))
+		if exact && version != wanted || found && version <= bestVer {
 			continue
 		}
 		best, bestVer, found = item, version, true
+	}
+	if !found {
+		return &ExitError{
+			Code: ExitNotFound, ErrCode: "not_found",
+			Message: resolved + " has no version " + strings.TrimSpace(flags.version) + ", only " + strings.Join(versions, ", "),
+		}
 	}
 
 	ctx.Data = best
@@ -386,6 +416,20 @@ func nodeVersion(item json.RawMessage) float64 {
 	}
 
 	return definition.Version
+}
+
+// number is the version asked for, and whether one was.
+func (f *nodeDescribeFlags) number() (version float64, asked bool, err error) {
+	wanted := strings.TrimSpace(f.version)
+	if wanted == "" {
+		return 0, false, nil
+	}
+	version, err = strconv.ParseFloat(wanted, 64)
+	if err != nil {
+		return 0, false, usageError("--version takes a typeVersion such as 1 or 2.1, not %q", wanted)
+	}
+
+	return version, true, nil
 }
 
 // closeTypes returns up to five catalogue types within two edits of want.

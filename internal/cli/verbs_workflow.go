@@ -40,7 +40,7 @@ func workflowVerbs() []Verb {
 			Path:      "workflow list",
 			Example:   `kilasflow workflow list --limit 20 --json`,
 			Operation: "list-workflows",
-			Summary:   "list workflows, newest first (`--limit`, `--cursor`, `--tag`, `--name`, `--active`)",
+			Summary:   "list workflows, newest first (`--limit`, `--cursor`, `--tag`, `--name`, `--active`, `--metadata`)",
 			Flags:     registerWorkflowListFlags,
 			Choices:   map[string]Choice{"active": choice("true", "false")},
 			Run:       runWorkflowList,
@@ -68,7 +68,7 @@ func workflowVerbs() []Verb {
 			Path:      "workflow import",
 			Example:   `kilasflow workflow import --file n8n.json --yes --quiet`,
 			Operation: "import-workflow",
-			Summary:   "import n8n workflow JSON as a draft (`--file <path>|-`, or `--dir <directory>`) (guarded)",
+			Summary:   "import n8n workflow JSON as a draft (`--file <path>|-` with `--name`, or `--dir <directory>`; `--workflow n8nId=workflowId`) (guarded)",
 			Flags:     registerImportFlags,
 			Guarded:   true,
 			Refusal:   "creates a workflow from an imported n8n document",
@@ -151,9 +151,10 @@ func workflowVerbs() []Verb {
 			Path:      "workflow activate",
 			Example:   `kilasflow workflow activate "$WORKFLOW_ID" --yes`,
 			Operation: "activate-workflow",
-			Summary:   "activate a workflow's latest revision, publishing its endpoint; `--all` activates every inactive workflow (guarded)",
+			Summary:   "activate a workflow's latest revision, publishing its endpoint; `--base-version` refuses when somebody saved a newer one, and `--all` activates every inactive workflow (guarded)",
 			Args:      []Arg{optionalArg("workflow id")},
-			Flags:     registerLifecycleFlags,
+			NotBlank:  []string{"base-version"},
+			Flags:     registerActivateFlags,
 			Guarded:   true,
 			Refusal:   "puts the workflow live: its triggers start it, and an endpoint it has answers anyone who knows the address",
 			Scope:     "workflow:activate",
@@ -224,6 +225,8 @@ type workflowListFlags struct {
 	// filters are satisfied (FEAT-sc3qrq).
 	name   string
 	active string
+	// metadata are key=value pairs of the host's own labels, or bare keys.
+	metadata stringListFlag
 }
 
 // registerWorkflowListFlags attaches --limit, --cursor, --tag, --name and
@@ -235,6 +238,7 @@ func registerWorkflowListFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.tag, "tag", "", "only workflows carrying this tag (case is ignored)")
 	fs.StringVar(&flags.name, "name", "", "only workflows whose name contains this text (case is ignored)")
 	fs.StringVar(&flags.active, "active", "", "only workflows in this state: true or false")
+	fs.Var(&flags.metadata, "metadata", "only workflows with this host metadata: key=value, or a key alone for any value (repeatable; all must match)")
 
 	return flags
 }
@@ -247,6 +251,9 @@ func (f *workflowListFlags) query() url.Values {
 	query := f.pageFlags.query()
 	if tag := strings.TrimSpace(f.tag); tag != "" {
 		query.Set("tag", tag)
+	}
+	for _, pair := range f.metadata {
+		query.Add("metadata", pair)
 	}
 
 	return query
@@ -301,13 +308,18 @@ func registerDuplicateFlags(fs *flag.FlagSet) any {
 type importFlags struct {
 	file string
 	dir  string
+	name string
+	// workflows replaces the ids a sub-workflow had in n8n.
+	workflows *pairFlags
 }
 
-// registerImportFlags attaches --file and --dir.
+// registerImportFlags attaches --file, --dir, --name and --workflow.
 func registerImportFlags(fs *flag.FlagSet) any {
-	flags := &importFlags{}
+	flags := &importFlags{workflows: newPairFlags()}
 	fs.StringVar(&flags.file, "file", "", "n8n workflow JSON to import: a path, or - for stdin")
 	fs.StringVar(&flags.dir, "dir", "", "import every .json file in this directory, in name order")
+	fs.StringVar(&flags.name, "name", "", "with --file: what to call the workflow, in place of its name in n8n")
+	fs.Var(flags.workflows, "workflow", callingWorkflowUsage)
 
 	return flags
 }
@@ -334,12 +346,23 @@ func registerExportFlags(fs *flag.FlagSet) any {
 // lifecycleFlags carry the bulk form of the two lifecycle verbs.
 type lifecycleFlags struct {
 	all bool
+	// baseVersion is the revision the caller looked at, for an activation.
+	baseVersion string
 }
 
 // registerLifecycleFlags attaches --all.
 func registerLifecycleFlags(fs *flag.FlagSet) any {
 	flags := &lifecycleFlags{}
 	fs.BoolVar(&flags.all, "all", false, "apply to every workflow: activate the inactive ones, deactivate the active ones")
+
+	return flags
+}
+
+// registerActivateFlags attaches --all and --base-version.
+func registerActivateFlags(fs *flag.FlagSet) any {
+	flags, _ := registerLifecycleFlags(fs).(*lifecycleFlags)
+	fs.StringVar(&flags.baseVersion, "base-version", "",
+		"activate only this revision, the latest one you looked at: refused when a newer one exists (default: whatever is latest)")
 
 	return flags
 }
@@ -555,6 +578,8 @@ func workflowImportUsage(ctx *Context, args []string) error {
 	switch {
 	case file != "" && dir != "":
 		return usageError("--file and --dir are mutually exclusive; pass one or the other")
+	case dir != "" && strings.TrimSpace(flags.name) != "":
+		return usageError("--name names one workflow: pass it with --file, not with --dir")
 	case file == "" && dir == "":
 		return usageError("no document: pass --file <path> (or - for stdin), or --dir <directory>")
 	}
@@ -601,7 +626,7 @@ func runWorkflowImport(ctx *Context, args []string) error {
 
 	imported := make([]importedDocument, 0, len(files))
 	for _, path := range files {
-		one, err := importDocument(ctx, path)
+		one, err := importDocument(ctx, flags, path)
 		if err != nil {
 			return annotatePathError(path, err)
 		}
@@ -650,7 +675,7 @@ type importBatch struct {
 }
 
 // importDocument reads one n8n document and imports it.
-func importDocument(ctx *Context, path string) (importedDocument, error) {
+func importDocument(ctx *Context, flags *importFlags, path string) (importedDocument, error) {
 	document, err := readDocument(ctx.Env.localFS(), path, ctx.Env.Stdin)
 	if err != nil {
 		return importedDocument{}, err
@@ -659,9 +684,11 @@ func importDocument(ctx *Context, path string) (importedDocument, error) {
 	// bare n8n document, so the file an n8n export wrote needs no editing
 	// before it can be imported here.
 	body, err := json.Marshal(struct {
-		Format   string          `json:"format"`
-		Workflow json.RawMessage `json:"workflow"`
-	}{Format: "n8n", Workflow: document})
+		Format      string            `json:"format"`
+		Workflow    json.RawMessage   `json:"workflow"`
+		Name        string            `json:"name,omitempty"`
+		WorkflowIDs map[string]string `json:"workflowIds,omitempty"`
+	}{"n8n", document, strings.TrimSpace(flags.name), flags.workflows.first()})
 	if err != nil {
 		return importedDocument{}, usageError("could not render the import request: %v", err)
 	}
@@ -1127,7 +1154,15 @@ func runWorkflowLifecycle(ctx *Context, args []string, action string, currently 
 			return err
 		}
 
-		return ctx.readResource(http.MethodPost, "/workflows/"+url.PathEscape(id)+"/"+action, nil, id)
+		var header http.Header
+		if base := strings.TrimSpace(flags.baseVersion); base != "" {
+			header = http.Header{"If-Match": []string{base}}
+		}
+
+		return ctx.send(apiRequest{method: http.MethodPost, path: apiPathOf("workflows", id, action), header: header}, id)
+	}
+	if strings.TrimSpace(flags.baseVersion) != "" {
+		return usageError("--base-version names one workflow's revision: pass it with a workflow id, not with --all")
 	}
 	if err := refusePositional(args, "workflow "+action+" --all"); err != nil {
 		return err
