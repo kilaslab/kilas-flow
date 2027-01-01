@@ -98,6 +98,8 @@ const OPERATION_COVERAGE = {
 	'get-endpoint-stats': 'getEndpointStats',
 	'list-endpoint-requests': 'listEndpointRequests',
 	'list-endpoint-keys': 'listEndpointKeys',
+	'set-endpoint-host': 'setEndpointHost',
+	'delete-endpoint-host': 'deleteEndpointHost',
 	'create-endpoint-key': 'createEndpointKey',
 	'delete-endpoint-key': 'deleteEndpointKey',
 	'list-node-types': 'listNodeTypes',
