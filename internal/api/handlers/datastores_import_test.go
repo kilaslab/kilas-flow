@@ -1,15 +1,20 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kilaslab/kilas-flow/internal/datastore"
@@ -176,4 +181,90 @@ func TestFilesShareTheMemoryForImports(t *testing.T) {
 	if importMemory.held != 0 {
 		t.Errorf("%d bytes are still held", importMemory.held)
 	}
+}
+
+// A file that stops coming, or comes a byte at a time, keeps others out for a moment and
+// not for all the time that a large one has. One that keeps coming has that.
+func TestAFileThatStopsComingGivesItsRoomBack(t *testing.T) {
+	defer func(before time.Duration) { importStandsStill = before }(importStandsStill)
+	importStandsStill = 300 * time.Millisecond
+	router := chi.NewRouter()
+	api := humachi.New(router, huma.DefaultConfig("Files", "1"))
+	huma.Register(api, huma.Operation{OperationID: "take", Method: http.MethodPost, Path: "/files",
+		MaxBodyBytes: importAsyncMaxBodyBytes, BodyReadTimeout: importBodyReadTimeout,
+		Middlewares: huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) { holdImportFile(api, 3<<20, ctx, next) }},
+	}, func(_ context.Context, input *struct{ RawBody []byte }) (*struct{ Body int }, error) {
+		return &struct{ Body int }{len(input.RawBody)}, nil
+	})
+	server := httptest.NewServer(router)
+	defer server.Close()
+	const size = 2 << 20
+	send := func(body io.Reader) int {
+		request, err := http.NewRequest(http.MethodPost, server.URL+"/files", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.ContentLength = size
+		request.Header.Set("Content-Type", "application/octet-stream")
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			return 0
+		}
+		_ = response.Body.Close()
+		return response.StatusCode
+	}
+	for name, test := range map[string]struct {
+		first, chunk int
+		every        time.Duration
+		answer       int
+	}{
+		"stops":                 {first: 1 << 20, every: time.Minute, answer: http.StatusRequestTimeout},
+		"comes byte by byte":    {first: 10, chunk: 1, every: 20 * time.Millisecond, answer: http.StatusRequestTimeout},
+		"comes slowly but well": {first: 10, chunk: size / 10, every: 100 * time.Millisecond, answer: http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body, write := io.Pipe()
+			defer body.Close()
+			taken, answered := make(chan struct{}), make(chan int, 1)
+			go func() { answered <- send(body) }()
+			go func() {
+				_, err := write.Write(make([]byte, test.first))
+				close(taken)
+				for left := size - test.first; err == nil && left > 0; left -= test.chunk {
+					time.Sleep(test.every)
+					if _, err = write.Write(make([]byte, min(left, max(test.chunk, 1)))); left <= test.chunk {
+						_ = write.Close()
+					}
+				}
+			}()
+			<-taken
+			waitUntil := time.Now().Add(5 * time.Second)
+			for importHeldBytes() == 0 && time.Now().Before(waitUntil) {
+				time.Sleep(time.Millisecond)
+			}
+			if code := send(bytes.NewReader(make([]byte, size))); code != http.StatusTooManyRequests {
+				t.Errorf("another file meanwhile = %d, want 429", code)
+			}
+			began := time.Now()
+			for code := 0; code != http.StatusOK; time.Sleep(20 * time.Millisecond) {
+				if code = send(bytes.NewReader(make([]byte, size))); time.Since(began) > 5*time.Second {
+					t.Fatalf("another file is still refused with %d after %s", code, time.Since(began))
+				}
+			}
+			select {
+			case code := <-answered:
+				if code != test.answer && !(code == 0 && test.answer != http.StatusOK) {
+					t.Errorf("the slow file = %d, want %d", code, test.answer)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("the slow file was not answered")
+			}
+		})
+	}
+}
+
+func importHeldBytes() int64 {
+	importMemory.Lock()
+	defer importMemory.Unlock()
+	return importMemory.held
 }
