@@ -145,6 +145,8 @@ type inlineRun struct {
 	// notStored is why it has none, once something waited for one: the run is
 	// over then, whatever its nodes make of the error.
 	notStored error
+	// placeless is set while it is stored and has no place: it has not started yet.
+	placeless bool
 	// counted has the metrics told once that it started.
 	counted sync.Once
 }
@@ -161,8 +163,8 @@ func (run *inlineRun) count() {
 // the run has to be queued instead.
 //
 // accepted is for a caller that is answered as soon as the run is taken, and
-// does not ask again: the run is stored before this returns. It takes a place
-// that is free and does not wait for one, because the queue is as good to it.
+// does not ask again: the run is stored before this returns. With no place free it
+// waits for one after that, and goes to the queue if its turn is not near.
 func (service *Service) StartInline(ctx context.Context, binding repository.WebhookBinding, payload Payload, accepted bool) (*FastRun, error) {
 	inline := service.inline
 	if inline == nil {
@@ -193,17 +195,24 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if accepted {
 		line, wait = ctx, 0
 	}
-	if err := service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	var place *runPlace
+	err = service.places.acquire(line, binding.TenantID, binding.WorkflowID, 0, wait)
+	switch {
+	case err == nil:
+		place = service.places.placeOf(binding.TenantID, binding.WorkflowID)
+		place.text = len(record.Input)
+	case accepted && errors.Is(err, ErrFastBusy) && service.places.hasRoomFor(binding.WorkflowID):
+	default:
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
 		}
 		return nil, err
 	}
-	place := service.places.placeOf(binding.TenantID, binding.WorkflowID)
-	place.text = len(record.Input)
 	release := func() {
-		place.free()
+		if place != nil {
+			place.free()
+		}
 		finish()
 	}
 	record.StartedAt = service.clock().UTC()
@@ -220,7 +229,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		release()
 		return nil, ErrNotInline
 	}
-	run := &inlineRun{service: service, record: record, accepted: accepted,
+	run := &inlineRun{service: service, record: record, accepted: accepted, placeless: place == nil,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
 	runCtx = storesUntil(runCtx, nil)
@@ -240,11 +249,48 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		service.unwritten.add(run.FastRun, record.TenantID)
 	}
 	service.months.started(record.TenantID)
-	go run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, func() {
+	over := func() {
 		account.Close()
 		release()
-	})
+	}
+	work := func() { run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, over) }
+	if place != nil {
+		go work()
+		return run.FastRun, nil
+	}
+	go func() {
+		if place = run.awaitPlace(runCtx); place == nil {
+			over()
+			return
+		}
+		work()
+	}()
 	return run.FastRun, nil
+}
+
+// awaitPlace is the place of a run that was stored without one. Where its turn does not
+// come soon, or the server stops, it goes to the queue and has none.
+func (run *inlineRun) awaitPlace(ctx context.Context) *runPlace {
+	service, record := run.service, run.current()
+	if service.places.acquireAnswered(ctx, record.TenantID, record.WorkflowID, service.inline.options.Wait) == nil {
+		place := service.places.placeOf(record.TenantID, record.WorkflowID)
+		place.text = len(record.Input)
+		run.count()
+		return place
+	}
+	// Before it is queued: a worker here may have it at once.
+	run.letGo()
+	store, done := context.WithTimeout(context.WithoutCancel(ctx), inlineStoreTimeout)
+	defer done()
+	if _, err := service.executions.PutBack(store, repository.TenantScope{ID: record.TenantID}, record); err != nil {
+		service.log.Warn("a run that waited for a place could not be queued yet", "execution", run.ID, "error", err)
+	}
+	// One that was not put back, as it is being cancelled or the database is away, is a
+	// worker's once its lease has run out.
+	run.cancel()
+	run.parked = true
+	close(run.done)
+	return nil
 }
 
 // store gives the run its row and its lease, if it has none yet. It must
@@ -283,7 +329,9 @@ func (run *inlineRun) storeLocked(ctx context.Context) error {
 	run.service.inline.unstored.Add(-1)
 	run.record, run.stored = record, true
 	run.service.unwritten.handedOver(run.FastRun)
-	run.count()
+	if !run.placeless {
+		run.count()
+	}
 	run.service.activeMu.Lock()
 	run.service.active[record.ID] = run.cancel
 	run.service.activeMu.Unlock()

@@ -41,7 +41,8 @@ var ErrFastBusy = errors.New("every place for a fast run is taken")
 // A run in the queue costs many times what one in the line does, so those that are left
 // over are not to slow the rest down. So many may wait as there is memory for, and for
 // longer as long as their turn is near (see stays), but for those of a workflow with
-// large runs.
+// large runs. Runs whose callers have their answer already wait beside the requests of
+// their tenant, and have every other turn while there are both.
 type fastSlots struct {
 	mu      sync.Mutex
 	free    int
@@ -86,8 +87,12 @@ type fastTenant struct {
 	// workers, of which there are few, and not requests.
 	patient bool
 	queue   []*fastWaiter // oldest first
-	// unknown is how many of them are not known to be small, and large how many of
-	// those are known to be large.
+	// answered are the runs that nobody waits for, oldest first, and answeredNext says
+	// that one of them has the next turn.
+	answered     []*fastWaiter
+	answeredNext bool
+	// unknown is how many of the queue are not known to be small, and large how many of
+	// both are known to be large.
 	unknown, large int
 	// turns tells how often the tenant was given a place.
 	turns pace
@@ -106,6 +111,8 @@ type fastWaiter struct {
 	out, service bool
 	// small and large are what was known of its workflow when it got into the line.
 	small, large bool
+	// answered is set for a run whose caller does not wait for it.
+	answered bool
 	// settled is closed when the request got a place or lost its turn.
 	settled chan struct{}
 	// given and lost say which. They are set under the lock, so a request that
@@ -139,6 +146,24 @@ func (slots *fastSlots) acquire(ctx context.Context, tenant, workflow string, li
 	return slots.take(ctx, tenant, workflow, most, wait)
 }
 
+// acquireAnswered is acquire for a run whose caller has its answer already.
+func (slots *fastSlots) acquireAnswered(ctx context.Context, tenant, workflow string, wait time.Duration) error {
+	return slots.takeFor(ctx, tenant, &fastWaiter{workflow: workflow, answered: true}, slots.share, wait)
+}
+
+// hasRoomFor reports whether acquireAnswered would get a run of the workflow into the
+// line now.
+func (slots *fastSlots) hasRoomFor(workflow string) bool {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	select {
+	case <-slots.ending:
+		return false
+	default:
+	}
+	return slots.hasRoom(&fastWaiter{large: slots.hadLarge(workflow)})
+}
+
 // longestWait is how many times as long as it asked for a request stays in the line. A
 // fast run has to be refused before its request is out of time.
 const (
@@ -167,6 +192,11 @@ func (slots *fastSlots) acquireWorkers(ctx context.Context, what string) error {
 const forever = time.Duration(-1)
 
 func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most int, wait time.Duration) error {
+	return slots.takeFor(ctx, tenant, &fastWaiter{workflow: workflow}, most, wait)
+}
+
+func (slots *fastSlots) takeFor(ctx context.Context, tenant string, waiter *fastWaiter, most int, wait time.Duration) error {
+	workflow := waiter.workflow
 	slots.mu.Lock()
 	state := slots.of(tenant, most)
 	if slots.mayBegin(state, workflow) {
@@ -188,8 +218,8 @@ func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most 
 		}
 		return context.Cause(ctx)
 	}
-	inTurns := len(state.queue) > 0
-	waiter := &fastWaiter{workflow: workflow, settled: make(chan struct{}), small: slots.small(workflow), large: slots.hadLarge(workflow)}
+	inTurns := state.waiting() > 0
+	waiter.settled, waiter.small, waiter.large = make(chan struct{}), slots.small(workflow), slots.hadLarge(workflow)
 	if !state.patient && !slots.hasRoom(waiter) && !slots.dropFor(state, waiter) {
 		slots.forget(state)
 		slots.mu.Unlock()
@@ -198,7 +228,8 @@ func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most 
 	if !inTurns {
 		slots.turns = append(slots.turns, state)
 	}
-	state.queue = append(state.queue, waiter)
+	line := state.line(waiter)
+	*line = append(*line, waiter)
 	slots.count(state, waiter, 1)
 	slots.mu.Unlock()
 
@@ -229,14 +260,9 @@ func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most 
 	case waiter.lost:
 		return ErrFastBusy
 	}
-	for index, queued := range state.queue {
-		if queued == waiter {
-			state.queue = append(state.queue[:index:index], state.queue[index+1:]...)
-			break
-		}
-	}
+	*line = slices.DeleteFunc(*line, func(other *fastWaiter) bool { return other == waiter })
 	slots.count(state, waiter, -1)
-	if len(state.queue) == 0 {
+	if state.waiting() == 0 {
 		slots.leaveTurns(state)
 	}
 	slots.forget(state)
@@ -256,8 +282,23 @@ func (slots *fastSlots) stays(tenant *fastTenant, waiter *fastWaiter, left time.
 		return false
 	default:
 	}
-	return !slots.hadLarge(waiter.workflow) && slices.Index(tenant.queue, waiter) < tenant.turns.within(left, time.Now())
+	before := slices.Index(*tenant.line(waiter), waiter)
+	if len(tenant.queue) > 0 && len(tenant.answered) > 0 {
+		before *= 2
+	}
+	return !slots.hadLarge(waiter.workflow) && before < tenant.turns.within(left, time.Now())
 }
+
+// line is where the waiter stands among those of its tenant.
+func (tenant *fastTenant) line(waiter *fastWaiter) *[]*fastWaiter {
+	if waiter.answered {
+		return &tenant.answered
+	}
+	return &tenant.queue
+}
+
+// waiting is how many of the tenant's wait.
+func (tenant *fastTenant) waiting() int { return len(tenant.queue) + len(tenant.answered) }
 
 // hasRoom reports whether the line has room for one more. The caller holds the lock.
 func (slots *fastSlots) hasRoom(waiter *fastWaiter) bool {
@@ -568,27 +609,44 @@ func (slots *fastSlots) handOut() {
 			index++
 			continue
 		}
-		place := slices.IndexFunc(next.queue, func(waiter *fastWaiter) bool {
-			return slots.small(waiter.workflow) && slots.mayBegin(next, waiter.workflow)
-		})
-		if place < 0 {
-			place = slices.IndexFunc(next.queue, func(waiter *fastWaiter) bool { return slots.mayBegin(next, waiter.workflow) })
-		}
-		if place < 0 {
+		waiter := slots.nextOf(next)
+		if waiter == nil {
 			index++
 			continue
 		}
-		waiter := next.queue[place]
-		next.queue = slices.Delete(next.queue, place, place+1)
+		next.answeredNext = !waiter.answered
 		slots.count(next, waiter, -1)
 		next.turns.count(time.Now())
 		slots.give(next, waiter)
 		// To the back of the line, or out of it with nothing left to ask for.
 		slots.turns = append(slots.turns[:index:index], slots.turns[index+1:]...)
-		if len(next.queue) > 0 {
+		if next.waiting() > 0 {
 			slots.turns = append(slots.turns, next)
 		}
 	}
+}
+
+// nextOf takes the one that may begin out of a tenant's lines, or returns nil if there is
+// none. The caller holds the lock.
+func (slots *fastSlots) nextOf(tenant *fastTenant) *fastWaiter {
+	lines := [2]*[]*fastWaiter{&tenant.queue, &tenant.answered}
+	if tenant.answeredNext {
+		lines[0], lines[1] = lines[1], lines[0]
+	}
+	for _, line := range lines {
+		place := slices.IndexFunc(*line, func(waiter *fastWaiter) bool {
+			return slots.small(waiter.workflow) && slots.mayBegin(tenant, waiter.workflow)
+		})
+		if place < 0 {
+			place = slices.IndexFunc(*line, func(waiter *fastWaiter) bool { return slots.mayBegin(tenant, waiter.workflow) })
+		}
+		if place >= 0 {
+			waiter := (*line)[place]
+			*line = slices.Delete(*line, place, place+1)
+			return waiter
+		}
+	}
+	return nil
 }
 
 func (slots *fastSlots) give(tenant *fastTenant, waiter *fastWaiter) {
@@ -604,7 +662,7 @@ func (slots *fastSlots) count(tenant *fastTenant, waiter *fastWaiter, waiting in
 		return
 	}
 	slots.waiting += waiting
-	if !waiter.small {
+	if !waiter.small && !waiter.answered {
 		tenant.unknown += waiting
 	}
 	if waiter.large {
@@ -616,33 +674,59 @@ func (slots *fastSlots) count(tenant *fastTenant, waiter *fastWaiter, waiting in
 func (tenant *fastTenant) mayRun() bool { return tenant.running < tenant.limit }
 
 // dropFor makes room in a full line for a request of tenant's, by refusing one of the
-// tenant with the longest line: the newest that is not known as small, or the newest.
-// Where only those with large runs are too many, they alone count. When that is tenant itself, only a small request takes the room of
-// another that is not. It reports false if there is none.
+// tenant with the longest line: the newest whose caller has its answer, for it is as well
+// off in the queue, or else the newest that is not known as small, or else the newest.
+// Where only those with large runs are too many, they alone count. When that is tenant
+// itself, a request takes the room only of one that goes before it in this order. It
+// reports false if there is none.
 func (slots *fastSlots) dropFor(tenant *fastTenant, waiter *fastWaiter) bool {
-	line := func(state *fastTenant) int { return len(state.queue) }
-	if slots.waiting < max(slots.maxWaiting, slots.maxLine) {
-		line = func(state *fastTenant) int { return state.large }
+	onlyLarge := slots.waiting < max(slots.maxWaiting, slots.maxLine)
+	length := func(state *fastTenant) int {
+		if onlyLarge {
+			return state.large
+		}
+		return state.waiting()
 	}
 	longest := tenant
 	for _, state := range slots.turns {
-		if !state.patient && line(state) > line(longest)+1 {
+		if !state.patient && length(state) > length(longest)+1 {
 			longest = state
 		}
 	}
-	last := len(longest.queue) - 1
-	for longest.unknown > 0 && longest.queue[last].small {
-		last--
-	}
-	if last < 0 || longest == tenant && (longest.unknown == 0 || !waiter.small) {
+	newest := longest.newest(onlyLarge)
+	if newest == nil || longest == tenant && newest.worth() >= waiter.worth() {
 		return false
 	}
-	newest := longest.queue[last]
-	longest.queue = slices.Delete(longest.queue, last, last+1)
+	line := longest.line(newest)
+	*line = slices.DeleteFunc(*line, func(other *fastWaiter) bool { return other == newest })
 	slots.count(longest, newest, -1)
 	newest.lost = true
 	close(newest.settled)
 	return true
+}
+
+// newest is the one of a tenant that gives its room up first.
+func (tenant *fastTenant) newest(onlyLarge bool) *fastWaiter {
+	for _, line := range [][]*fastWaiter{tenant.answered, tenant.queue} {
+		for index := len(line) - 1; index >= 0; index-- {
+			// Without any other, the newest will do, which is not worth a look at all.
+			if waiter := line[index]; waiter.large || !onlyLarge && (waiter.answered || !waiter.small || tenant.unknown == 0) {
+				return waiter
+			}
+		}
+	}
+	return nil
+}
+
+// worth orders those in the line by who keeps its room.
+func (waiter *fastWaiter) worth() int {
+	switch {
+	case waiter.answered:
+		return 0
+	case !waiter.small:
+		return 1
+	}
+	return 2
 }
 
 func (slots *fastSlots) leaveTurns(tenant *fastTenant) {
@@ -656,7 +740,7 @@ func (slots *fastSlots) leaveTurns(tenant *fastTenant) {
 
 // forget drops a tenant with nothing running and nothing waiting.
 func (slots *fastSlots) forget(tenant *fastTenant) {
-	if tenant.running == 0 && len(tenant.queue) == 0 && tenant.away == 0 && tenant.out == 0 {
+	if tenant.running == 0 && tenant.waiting() == 0 && tenant.away == 0 && tenant.out == 0 {
 		delete(slots.tenants, tenant.id)
 	}
 }

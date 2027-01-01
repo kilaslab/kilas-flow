@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -164,4 +165,89 @@ func TestNoWaitIsNoWait(t *testing.T) {
 	if len(slots.tenants) != 0 {
 		t.Errorf("%d tenants are left", len(slots.tenants))
 	}
+}
+
+// Runs whose callers have their answer have every other turn beside the requests of their
+// tenant, and all of them without any.
+func TestAnsweredRunsHaveEveryOtherTurn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(1, nil)
+		if err := slots.acquire(context.Background(), "a", "w", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		served := make(chan string, 10)
+		wait := func(kind string, acquire func(context.Context) error) {
+			go func() {
+				if acquire(context.Background()) == nil {
+					served <- kind
+				}
+			}()
+			synctest.Wait()
+		}
+		for range 5 {
+			wait("answered", func(ctx context.Context) error { return slots.acquireAnswered(ctx, "a", "w", time.Minute) })
+		}
+		for range 3 {
+			wait("asks", func(ctx context.Context) error { return slots.acquire(ctx, "a", "w", 0, time.Minute) })
+		}
+		var order []string
+		for range 8 {
+			slots.release("a")
+			order = append(order, <-served)
+		}
+		slots.release("a")
+		if want := []string{"asks", "answered", "asks", "answered", "asks", "answered", "answered", "answered"}; !slices.Equal(order, want) {
+			t.Errorf("served %v, want %v", order, want)
+		}
+		if len(slots.tenants) != 0 || slots.waiting != 0 {
+			t.Errorf("%d tenants and %d waiting are left", len(slots.tenants), slots.waiting)
+		}
+	})
+}
+
+// A full line gives up an answered run, which is as well off in the queue, before a
+// request that somebody waits for.
+func TestAFullLineGivesUpAnsweredRunsFirst(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		slots := longLine(1, nil)
+		slots.maxLine, slots.maxWaiting = 4, 4
+		if err := slots.acquire(context.Background(), "a", "w", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		var lost atomic.Int64
+		var asking sync.WaitGroup
+		for range 4 {
+			asking.Go(func() {
+				if slots.acquireAnswered(context.Background(), "a", "w", time.Minute) != nil {
+					lost.Add(1)
+				}
+			})
+		}
+		synctest.Wait()
+		if slots.hasRoomFor("w") {
+			t.Error("a full line has room for another answered run")
+		}
+		if err := slots.acquireAnswered(context.Background(), "a", "w", time.Minute); !errors.Is(err, ErrFastBusy) {
+			t.Errorf("another answered run got %v", err)
+		}
+		var refused atomic.Int64
+		for range 5 {
+			asking.Go(func() {
+				if slots.acquire(context.Background(), "a", "w", 0, time.Minute) != nil {
+					refused.Add(1)
+				}
+			})
+			synctest.Wait()
+		}
+		if lost.Load() != 4 || refused.Load() != 1 {
+			t.Errorf("%d answered runs and %d requests gave way, want 4 and 1", lost.Load(), refused.Load())
+		}
+		for range 5 {
+			slots.release("a")
+			synctest.Wait()
+		}
+		asking.Wait()
+	})
 }
