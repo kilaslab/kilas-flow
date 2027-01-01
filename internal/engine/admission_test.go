@@ -695,3 +695,51 @@ func (setup *limited) inOrder(t *testing.T, count int, names ...string) string {
 	}
 	return strings.Join(order, " ")
 }
+
+// Long runs of one tenant that have all places held up the queued runs of every other
+// until one of them was over.
+func TestLongRunsOfOneTenantDoNotHoldUpAnothersQueue(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.waitingRuns = 8
+	setup.serve(t, setup.pool, "busy-worker")
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 4}); err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan struct{})
+	var begun atomic.Int64
+	setup.between = func(ctx context.Context) error {
+		begun.Add(1)
+		select {
+		case <-over:
+		case <-ctx.Done():
+		}
+		return ctx.Err()
+	}
+	one := setup.tenant
+	long := setup.save(t, chainOf("Long", "waits test.pause"))
+	var runs []string
+	for range 6 {
+		runs = append(runs, setup.queue(t, long))
+	}
+	setup.works(t, 4)
+	for began := time.Now(); begun.Load() < 4; time.Sleep(time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatalf("%d of the long runs have begun", begun.Load())
+		}
+	}
+	setup.tenant.ID += "-other"
+	small := setup.save(t, chainOf("Small", "little test.little"))
+	for index := range 5 {
+		if took := setup.ends(t, setup.queue(t, small), 10*time.Second); took > 3*time.Second {
+			t.Errorf("run %d of the other tenant took %s", index, took)
+		}
+	}
+	if begun.Load() != 4 {
+		t.Errorf("%d long runs have begun, want no more than there are places", begun.Load())
+	}
+	close(over)
+	setup.tenant = one
+	for _, run := range runs {
+		setup.ends(t, run, 10*time.Second)
+	}
+}
