@@ -257,17 +257,23 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 
-	// Resolved against the first item, because the workflow being called is a
-	// property of the node rather than of an item. One run per item resolves it
-	// again below, which is the case where it can legitimately differ.
-	parameters, err := expression.Resolve(ir.Parameters, expressionContext(items[0], input, request, 0))
+	// How to call is a property of the node rather than of an item, so it is read on
+	// the first one. What to send is not among it: in a run for each item, a field
+	// that the first item has no value for is a failure of that item alone.
+	how, err := expression.Resolve(map[string]any{"mode": ir.Parameters["mode"], "itemsPerCall": ir.Parameters["itemsPerCall"]},
+		expressionContext(items[0], input, request, 0))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	mode := textValue(parameters["mode"], subworkflowWaitForCompletion)
+	mode := textValue(how["mode"], subworkflowWaitForCompletion)
 	wait := mode != subworkflowFireAndForget && mode != subworkflowDetached
 
-	if textValue(parameters["itemsPerCall"], "allItems") != "eachItem" {
+	if textValue(how["itemsPerCall"], "allItems") != "eachItem" {
+		// The workflow to call, for all of the items, is the first one's too.
+		parameters, err := expression.Resolve(ir.Parameters, expressionContext(items[0], input, request, 0))
+		if err != nil {
+			return nil, fmt.Errorf("node %q: item 1: %w", ir.Name, err)
+		}
 		// The declared fields are evaluated once per incoming item, because
 		// that is what n8n's mapper means: one resolve against the first item
 		// would send that item's values for all of them.
@@ -314,7 +320,7 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, item workflow.Item, index int, mode string) ([]workflow.Item, error) {
 	perItem, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 	}
 	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), mode, index)
 	if err != nil {
@@ -350,7 +356,7 @@ func mappedSubworkflowItems(ir workflow.IRNode, items []workflow.Item, input wor
 			map[string]any{"inputFields": ir.Parameters["inputFields"]},
 			expressionContext(item, input, request, index))
 		if err != nil {
-			return nil, fmt.Errorf("input fields: %w", err)
+			return nil, fmt.Errorf("item %d: input fields: %w", request.ItemOffset+index+1, err)
 		}
 		out = append(out, projectSubworkflowInput(fields, []workflow.Item{item})...)
 	}
