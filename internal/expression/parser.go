@@ -931,3 +931,23 @@ func (p *parser) parseArrow() (node, error) {
 	}
 	return newArrow(params, patterns, body), nil
 }
+
+// Unescape is the text of a quoted literal, given what stands between its
+// quotes. It is false for one an expression could not read.
+func Unescape(raw string) (string, bool) {
+	var out strings.Builder
+	for index := 0; index < len(raw); {
+		if raw[index] != '\\' {
+			out.WriteByte(raw[index])
+			index++
+			continue
+		}
+		value, next, err := scanEscape(raw, index)
+		if err != nil {
+			return "", false
+		}
+		out.WriteString(value)
+		index = next
+	}
+	return out.String(), true
+}

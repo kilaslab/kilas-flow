@@ -150,7 +150,11 @@ func registry() []Verb {
 	verbs = append(verbs, authVerbs()...)
 	verbs = append(verbs, workflowVerbs()...)
 	verbs = append(verbs, workflowEditVerbs()...)
+<<<<<<< refs/tmp/p788
 	verbs = append(verbs, stagingVerbs()...)
+=======
+	verbs = append(verbs, workflowCanvasVerbs()...)
+>>>>>>> feat/agents-edit-like-the-editor
 	verbs = append(verbs, workflowDocumentVerbs()...)
 	verbs = append(verbs, runVerbs()...)
 	verbs = append(verbs, execVerbs()...)
