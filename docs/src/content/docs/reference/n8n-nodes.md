@@ -485,6 +485,10 @@ Not in the report:
 
 Not in the report:
 
+- JSON and array columns are objects and lists, as in n8n. Arrays of `bigint` and `numeric`
+  follow *Output large-format numbers as*, so they hold text by default. An array of an enum
+  stays text, `{a,b}`: select it as `moods::text[]`. MariaDB has no JSON type, so such a column
+  is text there.
 - A `DATE` column gives text such as `2026-12-23T00:00:00Z`. PostgreSQL nodes in n8n
   below 2.7 give a JavaScript date.
 - A `bytea` or `BLOB` value that is no text comes as hex: `\x89504e47` from PostgreSQL,
