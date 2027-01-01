@@ -8105,6 +8105,21 @@
               "array",
               "null"
             ]
+          },
+          "showAny": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Condition"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "type": "object"

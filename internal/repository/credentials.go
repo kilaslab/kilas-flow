@@ -630,10 +630,13 @@ func rejectPlaceholders(typeID string, fields map[string]string) error {
 		credentials.FieldLabel(typeID, keys[0]))
 }
 
+// validateCredential checks a record that is about to be stored, and fills in
+// what its type reads out of its secret first.
 func validateCredential(record credentials.Record, storedName string) error {
 	if err := credentials.ValidateName(record.Name, storedName); err != nil {
 		return err
 	}
+	credentials.Complete(record.Type, record.Fields)
 	return credentials.Validate(record.Type, record.Fields)
 }
 

@@ -354,6 +354,14 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, files *engine.H
 	subject := textValue(resolved["subject"], "")
 	textBody := textValue(resolved["text"], "")
 	htmlBody := textValue(resolved["html"], "")
+	// The body of the other format is one the node holds from before its
+	// Email format was changed, and the form no longer shows it.
+	switch {
+	case resolved["emailFormat"] == "text" && strings.TrimSpace(textBody) != "":
+		htmlBody = ""
+	case resolved["emailFormat"] == "html" && strings.TrimSpace(htmlBody) != "":
+		textBody = ""
+	}
 
 	if from == "" {
 		return workflow.Item{}, fmt.Errorf("node %q: fromEmail is required", ir.Name)

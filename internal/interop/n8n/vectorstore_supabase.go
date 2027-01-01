@@ -53,6 +53,7 @@ func vectorStoreSupabaseToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["mode"] = nodes.VectorModeRetrieve
 	case "load":
 		parameters["mode"] = nodes.VectorModeGetMany
+		parameters[nodes.VectorResultsKey] = nodes.VectorResultsDocuments
 	default:
 		parameters["mode"] = mode
 	}

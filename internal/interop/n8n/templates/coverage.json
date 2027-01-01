@@ -3,226 +3,161 @@
   "rankedAt": "2027-01-01",
   "total": 500,
   "imported": 499,
-  "ready": 318,
+  "ready": 327,
   "clean": 64,
   "greedy": [
     {
-      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
-      "unlocks": 12,
-      "readyAfter": 330
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "unlocks": 8,
+      "readyAfter": 335
     },
     {
       "type": "@n8n/n8n-nodes-langchain.openAi",
-      "unlocks": 10,
-      "readyAfter": 340
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "unlocks": 8,
-      "readyAfter": 348
+      "readyAfter": 343
     },
     {
       "type": "@n8n/n8n-nodes-langchain.informationExtractor",
       "unlocks": 7,
-      "readyAfter": 355
+      "readyAfter": 350
     },
     {
       "type": "n8n-nodes-base.set",
       "unlocks": 6,
-      "readyAfter": 361
+      "readyAfter": 356
     },
     {
       "type": "n8n-nodes-base.twitter",
       "unlocks": 5,
-      "readyAfter": 366
+      "readyAfter": 361
     },
     {
       "type": "n8n-nodes-base.localFileTrigger",
       "unlocks": 5,
-      "readyAfter": 371
+      "readyAfter": 366
     },
     {
       "type": "n8n-nodes-base.executeWorkflow",
       "unlocks": 4,
-      "readyAfter": 375
+      "readyAfter": 370
+    },
+    {
+      "type": "n8n-nodes-base.postgresTool",
+      "unlocks": 4,
+      "readyAfter": 374
     },
     {
       "type": "n8n-nodes-base.httpRequest",
       "unlocks": 3,
-      "readyAfter": 378
+      "readyAfter": 377
     },
     {
       "type": "n8n-nodes-base.code (Python)",
       "unlocks": 3,
-      "readyAfter": 381
+      "readyAfter": 380
+    },
+    {
+      "type": "n8n-nodes-base.if",
+      "unlocks": 3,
+      "readyAfter": 383
     },
     {
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "unlocks": 3,
-      "readyAfter": 384
+      "readyAfter": 386
     },
     {
       "type": "n8n-nodes-base.googleSheets",
       "unlocks": 3,
-      "readyAfter": 387
+      "readyAfter": 389
     },
     {
       "type": "n8n-nodes-base.n8nTrainingCustomerDatastore",
       "unlocks": 3,
-      "readyAfter": 390
+      "readyAfter": 392
     },
     {
-      "type": "n8n-nodes-base.if",
-      "unlocks": 2,
-      "readyAfter": 392
+      "type": "n8n-nodes-base.postgres",
+      "unlocks": 3,
+      "readyAfter": 395
     },
     {
       "type": "@n8n/n8n-nodes-langchain.agent",
       "unlocks": 2,
-      "readyAfter": 394
+      "readyAfter": 397
     },
     {
       "type": "n8n-nodes-mcp.mcpClientTool",
       "unlocks": 2,
-      "readyAfter": 396
-    },
-    {
-      "type": "n8n-nodes-base.googleDrive",
-      "unlocks": 2,
-      "readyAfter": 398
+      "readyAfter": 399
     },
     {
       "type": "n8n-nodes-base.mongoDb",
       "unlocks": 2,
-      "readyAfter": 400
+      "readyAfter": 401
     },
     {
       "type": "@blotato/n8n-nodes-blotato.blotato",
       "unlocks": 2,
-      "readyAfter": 402
+      "readyAfter": 403
     },
     {
       "type": "n8n-nodes-base.code",
       "unlocks": 2,
-      "readyAfter": 404
-    },
-    {
-      "type": "n8n-nodes-base.postgres",
-      "unlocks": 2,
-      "readyAfter": 406
+      "readyAfter": 405
     },
     {
       "type": "n8n-nodes-base.spreadsheetFile",
       "unlocks": 2,
-      "readyAfter": 408
+      "readyAfter": 407
     },
     {
       "type": "n8n-nodes-base.extractFromFile",
       "unlocks": 1,
-      "readyAfter": 409
+      "readyAfter": 408
     },
     {
       "type": "@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas",
       "unlocks": 2,
-      "readyAfter": 411
+      "readyAfter": 410
     },
     {
       "type": "n8n-nodes-base.html",
       "unlocks": 1,
-      "readyAfter": 412
+      "readyAfter": 411
     },
     {
       "type": "n8n-nodes-base.telegram",
       "unlocks": 1,
-      "readyAfter": 413
+      "readyAfter": 412
     },
     {
       "type": "n8n-nodes-base.hubspot",
       "unlocks": 2,
-      "readyAfter": 415
+      "readyAfter": 414
     },
     {
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "unlocks": 1,
-      "readyAfter": 416
+      "readyAfter": 415
     },
     {
       "type": "n8n-nodes-base.airtop",
       "unlocks": 1,
-      "readyAfter": 417
+      "readyAfter": 416
     },
     {
       "type": "n8n-nodes-base.baserow",
       "unlocks": 1,
-      "readyAfter": 418
+      "readyAfter": 417
+    },
+    {
+      "type": "n8n-nodes-base.baserowTool",
+      "unlocks": 2,
+      "readyAfter": 419
     }
   ],
   "blockers": [
-    {
-      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
-      "templates": 15,
-      "only": 12,
-      "instances": 15,
-      "versions": {
-        "1": 12,
-        "1.1": 3
-      },
-      "operations": {
-        "(default)": 15
-      },
-      "parameterKeys": {
-        "binaryMode": 1,
-        "dataType": 15,
-        "options": 15,
-        "textSplittingMode": 2
-      },
-      "reasons": {
-        "dataType": 15
-      }
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "templates": 12,
-      "only": 10,
-      "instances": 16,
-      "versions": {
-        "1": 2,
-        "1.3": 2,
-        "1.8": 11,
-        "2.1": 1
-      },
-      "operations": {
-        "resource=assistant": 7,
-        "resource=assistant operation=create": 2,
-        "resource=assistant operation=update": 1,
-        "resource=file": 1,
-        "resource=image": 2,
-        "resource=image operation=analyze": 3
-      },
-      "parameterKeys": {
-        "assistantId": 8,
-        "binaryPropertyName": 1,
-        "description": 2,
-        "file_ids": 1,
-        "imageUrls": 3,
-        "instructions": 2,
-        "knowledgeRetrieval": 1,
-        "modelId": 5,
-        "name": 2,
-        "operation": 6,
-        "options": 16,
-        "prompt": 5,
-        "resource": 16,
-        "simplify": 1,
-        "text": 6
-      },
-      "reasons": {
-        "imageUrls": 3,
-        "node type": 11,
-        "options.returnImageUrls": 1,
-        "prompt": 1
-      }
-    },
     {
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "templates": 12,
@@ -261,7 +196,7 @@
     {
       "type": "@n8n/n8n-nodes-langchain.informationExtractor",
       "templates": 11,
-      "only": 6,
+      "only": 7,
       "instances": 29,
       "versions": {
         "1": 29
@@ -344,6 +279,44 @@
       },
       "reasons": {
         "node type": 11
+      }
+    },
+    {
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "templates": 9,
+      "only": 8,
+      "instances": 13,
+      "versions": {
+        "1": 2,
+        "1.3": 2,
+        "1.8": 9
+      },
+      "operations": {
+        "resource=assistant": 7,
+        "resource=assistant operation=create": 2,
+        "resource=assistant operation=update": 1,
+        "resource=file": 1,
+        "resource=image": 2
+      },
+      "parameterKeys": {
+        "assistantId": 8,
+        "binaryPropertyName": 1,
+        "description": 2,
+        "file_ids": 1,
+        "instructions": 2,
+        "knowledgeRetrieval": 1,
+        "modelId": 2,
+        "name": 2,
+        "operation": 3,
+        "options": 13,
+        "prompt": 5,
+        "resource": 13,
+        "text": 4
+      },
+      "reasons": {
+        "node type": 11,
+        "options.returnImageUrls": 1,
+        "prompt": 1
       }
     },
     {
@@ -433,7 +406,7 @@
     {
       "type": "n8n-nodes-base.if",
       "templates": 5,
-      "only": 1,
+      "only": 2,
       "instances": 5,
       "versions": {
         "1": 1,
@@ -470,6 +443,34 @@
       },
       "reasons": {
         "node type": 5
+      }
+    },
+    {
+      "type": "n8n-nodes-base.postgresTool",
+      "templates": 5,
+      "only": 4,
+      "instances": 8,
+      "versions": {
+        "2.5": 7,
+        "2.6": 1
+      },
+      "operations": {
+        "(default)": 1,
+        "operation=executeQuery": 7
+      },
+      "parameterKeys": {
+        "columns": 1,
+        "descriptionType": 6,
+        "operation": 7,
+        "options": 8,
+        "query": 7,
+        "schema": 1,
+        "table": 1,
+        "toolDescription": 6
+      },
+      "reasons": {
+        "columns": 1,
+        "query": 7
       }
     },
     {
@@ -613,36 +614,6 @@
       }
     },
     {
-      "type": "n8n-nodes-base.googleDrive",
-      "templates": 3,
-      "only": 1,
-      "instances": 6,
-      "versions": {
-        "1": 1,
-        "2": 1,
-        "3": 4
-      },
-      "operations": {
-        "(default)": 3,
-        "operation=download": 3
-      },
-      "parameterKeys": {
-        "authentication": 4,
-        "binaryData": 1,
-        "driveId": 2,
-        "fileId": 3,
-        "folderId": 2,
-        "name": 3,
-        "operation": 3,
-        "options": 6,
-        "parents": 1
-      },
-      "reasons": {
-        "credential googleApi": 5,
-        "parents[0]": 1
-      }
-    },
-    {
       "type": "n8n-nodes-base.html",
       "templates": 3,
       "only": 0,
@@ -685,6 +656,32 @@
       },
       "reasons": {
         "node type": 13
+      }
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "templates": 3,
+      "only": 3,
+      "instances": 4,
+      "versions": {
+        "2.5": 2,
+        "2.6": 2
+      },
+      "operations": {
+        "(default)": 1,
+        "operation=executeQuery": 3
+      },
+      "parameterKeys": {
+        "columns": 1,
+        "operation": 3,
+        "options": 4,
+        "query": 3,
+        "schema": 1,
+        "table": 1
+      },
+      "reasons": {
+        "columns": 1,
+        "query": 3
       }
     },
     {
@@ -926,6 +923,32 @@
       }
     },
     {
+      "type": "n8n-nodes-base.googleDrive",
+      "templates": 2,
+      "only": 1,
+      "instances": 5,
+      "versions": {
+        "1": 1,
+        "3": 4
+      },
+      "operations": {
+        "(default)": 2,
+        "operation=download": 3
+      },
+      "parameterKeys": {
+        "authentication": 4,
+        "driveId": 2,
+        "fileId": 3,
+        "folderId": 2,
+        "name": 2,
+        "operation": 3,
+        "options": 5
+      },
+      "reasons": {
+        "credential googleApi": 5
+      }
+    },
+    {
       "type": "n8n-nodes-base.googleSheetsTool",
       "templates": 2,
       "only": 1,
@@ -1073,26 +1096,6 @@
       }
     },
     {
-      "type": "n8n-nodes-base.merge",
-      "templates": 2,
-      "only": 1,
-      "instances": 2,
-      "versions": {
-        "1": 1,
-        "3.1": 1
-      },
-      "operations": {
-        "mode=combineBySql": 1,
-        "mode=passThrough": 1
-      },
-      "parameterKeys": {
-        "mode": 2
-      },
-      "reasons": {
-        "mode": 2
-      }
-    },
-    {
       "type": "n8n-nodes-base.microsoftOutlookTool",
       "templates": 2,
       "only": 0,
@@ -1215,31 +1218,6 @@
       },
       "reasons": {
         "node type": 2
-      }
-    },
-    {
-      "type": "n8n-nodes-base.postgres",
-      "templates": 2,
-      "only": 2,
-      "instances": 2,
-      "versions": {
-        "2.6": 2
-      },
-      "operations": {
-        "(default)": 1,
-        "operation=executeQuery": 1
-      },
-      "parameterKeys": {
-        "columns": 1,
-        "operation": 1,
-        "options": 2,
-        "query": 1,
-        "schema": 1,
-        "table": 1
-      },
-      "reasons": {
-        "columns": 1,
-        "query": 1
       }
     },
     {
@@ -2207,6 +2185,24 @@
       }
     },
     {
+      "type": "n8n-nodes-base.merge",
+      "templates": 1,
+      "only": 1,
+      "instances": 1,
+      "versions": {
+        "3.1": 1
+      },
+      "operations": {
+        "mode=combineBySql": 1
+      },
+      "parameterKeys": {
+        "mode": 1
+      },
+      "reasons": {
+        "mode": 1
+      }
+    },
+    {
       "type": "n8n-nodes-base.microsoftOutlook",
       "templates": 1,
       "only": 1,
@@ -2472,27 +2468,6 @@
       },
       "reasons": {
         "node type": 3
-      }
-    },
-    {
-      "type": "n8n-nodes-base.postgresTool",
-      "templates": 1,
-      "only": 0,
-      "instances": 1,
-      "versions": {
-        "2.6": 1
-      },
-      "operations": {
-        "(default)": 1
-      },
-      "parameterKeys": {
-        "columns": 1,
-        "options": 1,
-        "schema": 1,
-        "table": 1
-      },
-      "reasons": {
-        "columns": 1
       }
     },
     {
@@ -3534,7 +3509,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "n8n-nodes-base.merge",
         "n8n-nodes-base.nocoDb",
         "n8n-nodes-base.telegram"
       ]
@@ -3781,10 +3755,12 @@
       "template": 1960,
       "nodes": 15,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "googleDriveOAuth2Api",
+        "openAiApi",
+        "pineconeApi"
       ]
     },
     {
@@ -3802,10 +3778,11 @@
       "template": 1962,
       "nodes": 6,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "googleDriveOAuth2Api",
+        "openAiApi"
       ]
     },
     {
@@ -3971,11 +3948,10 @@
       "template": 2090,
       "nodes": 7,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
-      "attach": [
-        "openAiApi",
-        "postgres"
+      "blockers": [
+        "n8n-nodes-base.postgresTool"
       ]
     },
     {
@@ -4158,7 +4134,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
         "@n8n/n8n-nodes-langchain.informationExtractor"
       ]
     },
@@ -4209,10 +4184,12 @@
       "template": 2183,
       "nodes": 17,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "googleDriveOAuth2Api",
+        "openAiApi",
+        "qdrantApi"
       ]
     },
     {
@@ -4616,10 +4593,13 @@
       "template": 2392,
       "nodes": 20,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "groqApi",
+        "openAiApi",
+        "pineconeApi",
+        "telegramApi"
       ]
     },
     {
@@ -5084,11 +5064,10 @@
       "template": 2612,
       "nodes": 11,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
-      "attach": [
-        "openAiApi",
-        "postgres"
+      "blockers": [
+        "n8n-nodes-base.postgresTool"
       ]
     },
     {
@@ -5366,10 +5345,12 @@
       "template": 2753,
       "nodes": 18,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "googleDriveOAuth2Api",
+        "googlePalmApi",
+        "pineconeApi"
       ]
     },
     {
@@ -5450,7 +5431,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
         "@n8n/n8n-nodes-langchain.informationExtractor",
         "n8n-nodes-base.wooCommerceTool"
       ]
@@ -5519,10 +5499,13 @@
       "template": 2803,
       "nodes": 44,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi"
+      "attach": [
+        "facebookGraphApi",
+        "openAiApi",
+        "postgres",
+        "telegramApi"
       ]
     },
     {
@@ -5596,31 +5579,38 @@
       "template": 2846,
       "nodes": 23,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "googleDriveOAuth2Api",
+        "httpHeaderAuth",
+        "openAiApi",
+        "qdrantApi"
       ]
     },
     {
       "template": 2852,
       "nodes": 26,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "googleDriveOAuth2Api",
+        "httpHeaderAuth",
+        "imap",
+        "openAiApi",
+        "qdrantApi",
+        "smtp"
       ]
     },
     {
       "template": 2859,
       "nodes": 11,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
-      "attach": [
-        "openAiApi",
-        "postgres"
+      "blockers": [
+        "n8n-nodes-base.postgresTool"
       ]
     },
     {
@@ -5653,10 +5643,17 @@
       "template": 2862,
       "nodes": 31,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "deepSeekApi",
+        "gmailOAuth2",
+        "googleDriveOAuth2Api",
+        "httpHeaderAuth",
+        "imap",
+        "openAiApi",
+        "qdrantApi",
+        "smtp"
       ]
     },
     {
@@ -5740,11 +5737,10 @@
       "template": 2903,
       "nodes": 21,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
-      "attach": [
-        "postgres",
-        "youTubeOAuth2Api"
+      "blockers": [
+        "n8n-nodes-base.postgres"
       ]
     },
     {
@@ -6037,11 +6033,10 @@
       "template": 3090,
       "nodes": 40,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
-      "attach": [
-        "openAiApi",
-        "postgres"
+      "blockers": [
+        "n8n-nodes-base.postgresTool"
       ]
     },
     {
@@ -6368,10 +6363,15 @@
       "template": 3414,
       "nodes": 21,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "anthropicApi",
+        "googleDriveOAuth2Api",
+        "httpHeaderAuth",
+        "openAiApi",
+        "qdrantApi",
+        "slackApi"
       ]
     },
     {
@@ -6703,7 +6703,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "n8n-nodes-base.googleDrive",
         "n8n-nodes-base.if"
       ]
     },
@@ -7075,10 +7074,14 @@
       "template": 4110,
       "nodes": 41,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi"
+      "attach": [
+        "googleSheetsOAuth2Api",
+        "httpBasicAuth",
+        "httpCustomAuth",
+        "openAiApi",
+        "telegramApi"
       ]
     },
     {
@@ -7488,7 +7491,6 @@
       "clean": false,
       "blockers": [
         "@n8n/n8n-nodes-langchain.agent",
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.httpRequestTool",
         "n8n-nodes-base.shopify"
       ]
@@ -7658,10 +7660,10 @@
       "template": 5010,
       "nodes": 12,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "openAiApi"
       ]
     },
     {
@@ -7731,10 +7733,10 @@
       "template": 5148,
       "nodes": 13,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "qdrantApi"
       ]
     },
     {
@@ -7945,10 +7947,15 @@
       "template": 5589,
       "nodes": 51,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
+      "attach": [
+        "cohereApi",
+        "googleDriveOAuth2Api",
+        "openAiApi",
+        "postgres",
+        "supabaseApi",
+        "telegramApi"
       ]
     },
     {
@@ -8220,7 +8227,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
         "n8n-nodes-base.extractFromFile",
         "n8n-nodes-base.googleDriveTool",
         "n8n-nodes-base.perplexityTool",
