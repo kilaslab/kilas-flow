@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -176,6 +177,44 @@ func TestCanonicalJSONSchemaConnectionKindsMatchTheEngine(t *testing.T) {
 	got := schema.Defs.Connection.Properties.Kind.Enum
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("schemas/workflow-v1.schema.json connection kind enum = %q\nwant workflow.ConnectionKinds() = %q", got, want)
+	}
+}
+
+// A validator that reads the schema refuses what it doesn't name, so a field of
+// the document that is missing there is a workflow an agent can't check.
+func TestTheSchemaNamesEveryFieldOfADocument(t *testing.T) {
+	contents, err := os.ReadFile(filepath.Join("..", "..", "schemas", "workflow-v1.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type object struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	var schema struct {
+		object
+		Defs map[string]object `json:"$defs"`
+	}
+	if err := json.Unmarshal(contents, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []struct {
+		name  string
+		of    reflect.Type
+		named map[string]json.RawMessage
+	}{
+		{"the document", reflect.TypeFor[workflow.Document](), schema.Properties},
+		{"a node", reflect.TypeFor[workflow.Node](), schema.Defs["node"].Properties},
+		{"a connection", reflect.TypeFor[workflow.Connection](), schema.Defs["connection"].Properties},
+	} {
+		if part.of.NumField() != len(part.named) {
+			t.Errorf("%s has %d fields, and the schema names %d", part.name, part.of.NumField(), len(part.named))
+		}
+		for field := range part.of.Fields() {
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if _, found := part.named[name]; !found {
+				t.Errorf("the schema doesn't name %s of %s", name, part.name)
+			}
+		}
 	}
 }
 
