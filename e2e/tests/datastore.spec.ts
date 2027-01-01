@@ -27,6 +27,8 @@ import {
 	type DatastoreResource
 } from '../fixtures/datastore';
 
+const TYPE_LABELS: Record<string, string> = { string: 'Text (string)', number: 'Number', boolean: 'True or false (boolean)', datetime: 'Date and time (datetime)' };
+
 /**
  * Picks a type in the column dialog's Type select, a styled select
  * (FEAT-f3hx3a): the trigger opens the list, a click picks the option.
@@ -35,7 +37,8 @@ async function pickColumnType(page: Page, type: string): Promise<void> {
 	const trigger = page.locator('#column-type');
 	await expect(trigger).toHaveAttribute('role', 'combobox');
 	await trigger.click();
-	await page.getByRole('option', { name: type, exact: true }).click();
+	// In everyday words, with the API's own name for it beside them.
+	await page.getByRole('option', { name: TYPE_LABELS[type] ?? type, exact: true }).click();
 	await expect(page.getByRole('listbox')).toBeHidden();
 	await expect(trigger).toHaveAttribute('data-value', type);
 }
@@ -55,9 +58,10 @@ test('a datastore is created through the name-only dialog', async ({ page, serve
 	await page.locator('#datastore-name').fill(name);
 	await page.getByRole('button', { name: 'Create data table' }).click();
 
-	// The list shows the new entry; the API proves it was created name-only
-	// with no user columns yet.
-	await expect(page.getByRole('link', { name })).toBeVisible();
+	// The new table opens, ready for its first column; the API proves it was
+	// created name-only with no user columns yet.
+	await expect(page).toHaveURL(/\/datastores\/[^/]+$/);
+	await expect(page.getByRole('heading', { name })).toBeVisible();
 	await expect
 		.poll(async () => (await listDatastores(server.baseURL)).some((entry) => entry.name === name))
 		.toBe(true);

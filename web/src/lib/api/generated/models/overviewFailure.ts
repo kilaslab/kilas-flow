@@ -7,6 +7,8 @@
  */
 
 export interface OverviewFailure {
+  /** Why it failed, in one sentence, as get-execution gives it in error.message; cut off after 500 characters */
+  error?: string;
   finishedAt?: string;
   id: string;
   startedAt: string;
