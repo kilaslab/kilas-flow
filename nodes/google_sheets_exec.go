@@ -176,9 +176,10 @@ type sheetsTarget struct {
 // up. An item that names none goes where the first one does.
 func (run *sheetsRun) sheetsOf(resolved []workflow.IRNode, docID string, ref sheetRef) ([]sheetsTarget, error) {
 	targets := []sheetsTarget{{docID: docID, ref: ref}}
-	named := func(index int, key string) (any, bool) {
+	named := func(index int, key string) (string, bool) {
 		locator, ok := property.ReadLocator(resolved[index].Parameters[key])
-		return locator.Value, ok && strings.TrimSpace(textValue(locator.Value, "")) != ""
+		text := strings.TrimSpace(textValue(locator.Value, ""))
+		return text, ok && text != ""
 	}
 	firstDocument, _ := named(0, "documentId")
 	firstSheet, _ := named(0, "sheetName")

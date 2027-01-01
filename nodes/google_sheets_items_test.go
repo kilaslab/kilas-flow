@@ -58,6 +58,19 @@ func TestSheetsWritesNothingWhenOneOfTheSheetsIsNotThere(t *testing.T) {
 	}
 }
 
+// An expression can give an object where a name belongs. Two of them are told
+// apart like any other names, and none is the name of a sheet.
+func TestSheetsNamesAnObjectThatIsNoSheet(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Jakarta", 5, sheetsRow("name"))
+	_, err := setup.runErr(sheetsParams("append", map[string]any{
+		"sheetName": sheetsLocator("name", sheetsExpr("{{ $json.city }}")), "columns": columnsParam("autoMapInputData", nil),
+	}), sheetItems(map[string]any{"city": map[string]any{"id": 1.0}}, map[string]any{"city": map[string]any{"id": 2.0}}))
+	if err == nil || !strings.Contains(err.Error(), `no tab named "{`) {
+		t.Errorf("error = %v, want the object named", err)
+	}
+}
+
 func TestSheetsReadsTheSheetEachItemNames(t *testing.T) {
 	setup := newSheetsSetup(t)
 	setup.fake.addTab(0, "A", 5, sheetsRow("v"), sheetsRow("a1"), sheetsRow("a2"))
