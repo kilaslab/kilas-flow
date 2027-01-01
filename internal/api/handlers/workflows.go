@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/endpointaddr"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -36,7 +37,9 @@ func (defaultTenantResolver) Resolve(context.Context) repository.TenantScope {
 
 // Workflows provides the REST lifecycle surface over canonical workflow JSON.
 type Workflows struct {
-	workflows  repository.WorkflowRepository
+	workflows repository.WorkflowRepository
+	// address names the API host in the endpoint addresses this handler gives.
+	address    endpointaddr.Address
 	executions repository.ExecutionRepository
 	catalog    workflow.Catalog
 	// triggers runs webhook registration around activation. Optional: without
@@ -840,7 +843,7 @@ func (handler *Workflows) ListWebhooks(ctx context.Context, input *workflowPathI
 	}
 	// An empty array rather than null: a workflow with no trigger has an empty
 	// list of addresses, not an absent one.
-	resources, err := webhookRouteResources(ctx, handler.workflows, tenant, bindings)
+	resources, err := webhookRouteResources(ctx, handler.workflows, handler.address, tenant, bindings)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -1699,6 +1702,13 @@ func (handler *Workflows) WithRateLimiter(limiter RateLimiter) *Workflows {
 }
 
 // WithCodeChecker lets the validate operation compile Go Code nodes.
+// WithEndpointAddress names the API host in the endpoint addresses this
+// handler gives.
+func (handler *Workflows) WithEndpointAddress(address endpointaddr.Address) *Workflows {
+	handler.address = address
+	return handler
+}
+
 func (handler *Workflows) WithCodeChecker(checker CodeChecker) *Workflows {
 	handler.code = checker
 	return handler

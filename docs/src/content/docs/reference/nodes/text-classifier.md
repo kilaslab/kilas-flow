@@ -23,7 +23,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Categories<br />`categories` | fixedCollection, required<br />The categories to classify into. Each is one output of this node. |
 | Options<br />`options` | collection |
 | System prompt template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the text. Supports expressions. |
-| When no clear match<br />`options.fallback` | options, default `discard`<br />Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories. One of `discard` or `other`. |
+| When no clear match<br />`options.fallback` | options, default `discard`<br />What happens to a text that fits none of the categories: it leaves on no output, it goes to an extra Other output after the categories, or the model has to pick the closest category. One of `discard`, `other` or `closest`. |
 | Fallback category<br />`options.fallbackCategory` | string<br />One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
 
 The default of `options.systemPromptTemplate`:

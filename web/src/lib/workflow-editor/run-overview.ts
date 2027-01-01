@@ -1,5 +1,7 @@
-import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
+import type { Connection, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 
+import type { AiCall } from './ai-log.svelte';
+import { attachmentsOf, callRunStatus, callsThrough, isHandoff, parentRan } from './attachment-runs';
 import type { ExecutionEvent } from './event-stream.svelte';
 import { countNodeRuns, nodeRunsByNode, preferredNodeRun } from './execution';
 
@@ -134,4 +136,63 @@ export function runOverview(nodeRuns: ExecutionNodeRunResource[] | null | undefi
 	const recorded = new Set(rows.map((row) => row.nodeId));
 	for (const row of live) if (!recorded.has(row.nodeId)) rows.push(row);
 	return rows;
+}
+
+/** A line of the Logs column: a step of the run, or, indented under an AI node, what it used. */
+export type StepRow = RunRow & {
+	/** Unique in the list: a model called twice is two lines. */
+	key: string;
+	depth: 0 | 1;
+};
+
+/**
+ * The Logs column's lines (BUG-q3jhz8): the run's steps in the order they ran,
+ * each AI node followed by the sub-nodes it used.
+ *
+ * A sub-node's own row is the configuration it handed over before its agent
+ * started, so it is not a step. Under the agent come, in this order: a
+ * sub-node whose handoff failed; the ones no call names (a memory, a parser),
+ * which did what their agent did; then each call, in the order it was made,
+ * on the line of the model or tool it went through. A tool the model never
+ * called is left out. When the agent keeps no call log (a chain, a
+ * classifier), its models and tools are listed once, like a memory.
+ */
+export function stepRows(rows: RunRow[], connections: Connection[] | null | undefined, nodes: { id: string; name: string }[], calls: Iterable<AiCall>): StepRow[] {
+	const attachments = attachmentsOf(connections);
+	if (attachments.size === 0) return rows.map((row) => ({ ...row, key: row.nodeId, depth: 0 }));
+	const names = new Map(nodes.map((node) => [node.id, node.name]));
+	const rowOf = new Map(rows.map((row) => [row.nodeId, row]));
+	const held = [...calls].sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+
+	const lines: StepRow[] = [];
+	for (const row of rows) {
+		if (attachments.has(row.nodeId)) continue;
+		lines.push({ ...row, key: row.nodeId, depth: 0 });
+		const own = [...attachments].filter(([, attachment]) => attachment.parents.includes(row.nodeId));
+		if (own.length === 0) continue;
+		const child = (key: string, nodeId: string, status: string, durationMs: number | null): StepRow => ({ nodeId, status, durationMs, runs: 1, key: `${row.nodeId}/${key}`, depth: 1 });
+
+		const followers: StepRow[] = [];
+		const byCall = new Map<string, string>();
+		for (const [nodeId, attachment] of own) {
+			const handoff = rowOf.get(nodeId);
+			if (!handoff) continue;
+			if (!isHandoff(handoff.status)) {
+				lines.push(child(nodeId, nodeId, handoff.status, handoff.durationMs));
+				continue;
+			}
+			const through = callsThrough({ ...attachment, parents: [row.nodeId] }, names.get(nodeId) ?? '', held);
+			if (through === null) {
+				if (parentRan(row.status)) followers.push(child(nodeId, nodeId, 'succeeded', null));
+			} else {
+				for (const call of through) byCall.set(call.id, nodeId);
+			}
+		}
+		lines.push(...followers);
+		for (const call of held) {
+			const nodeId = byCall.get(call.id);
+			if (nodeId) lines.push(child(call.id, nodeId, callRunStatus(call.status), call.durationMs ?? null));
+		}
+	}
+	return lines;
 }

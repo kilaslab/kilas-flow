@@ -31,7 +31,7 @@ var leftOutOfExports = map[string][]string{
 	// Fields from before the one the form shows now, which wins.
 	"kilasflow.agent": {"systemPrompt"}, "kilasflow.calculatorTool": {"expression"}, "kilasflow.memoryBuffer": {"sessionId"},
 	// The report says the whole operation has no equal.
-	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
+	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn"}, "kilasflow.datastoreTool": {"counterColumn"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	"kilasflow.vectorStore": {"queryVector", "ids"},
 	// One of several fields is used at a time, and the form shows them all.
 	"kilasflow.foreignCode": {"mode", "jsCode", "pythonCode"}, "kilasflow.mcpClientTool": {"excludeTools"}, "kilasflow.outputParser": {"exampleJson"},
@@ -116,7 +116,7 @@ var leftToTheReport = map[string][]string{
 	"kilasflow.extractFromFile":            {"destinationKey"},
 	"kilasflow.formTrigger":                {"formMethods", "options.allowedOrigins"},
 	"kilasflow.googleGemini":               {"options.maxRetries"},
-	"kilasflow.httpTool":                   {"fullResponse", "requestTimeoutSeconds", "responseFormat"},
+	"kilasflow.httpTool":                   {"followRedirects", "fullResponse", "requestTimeoutSeconds", "responseFormat"},
 	"kilasflow.jsCode":                     {"scriptTimeoutSeconds"},
 	"kilasflow.lmChatAnthropic":            {"stream"},
 	"kilasflow.lmChatAzureOpenAi":          {"stream"},
@@ -234,7 +234,7 @@ var changesNothing = map[string][]string{
 	// The mode says what the store does, and a transaction's values are in its statements.
 	"kilasflow.vectorStore": {"queryVector", "ids", "indexType", "resultsAs"}, "kilasflow.postgres": {"parameters"}, "kilasflow.mysql": {"parameters"},
 	// The report says that the whole choice has no equal.
-	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
+	"kilasflow.crypto": {"password", "passwordHash"}, "kilasflow.datastore": {"counterColumn", "amount"}, "kilasflow.datastoreTool": {"counterColumn", "amount"}, "kilasflow.respondToWebhook": {"channel", "firstEvent"},
 	// n8n's tool follows redirects, and one copy of an item is the item.
 	"kilasflow.httpTool": {"followRedirects", "jsonSource"}, "kilasflow.workflowTool": {"jsonSource"}, "kilasflow.openAi": {"answerAs"},
 	"kilasflow.set": {"duplicateItem"},

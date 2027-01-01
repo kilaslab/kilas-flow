@@ -224,7 +224,7 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		}
 		value, err := applyDateOperation(parameters, time.Now())
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		produced := cloneMap(item.JSON)
 		if produced == nil || request.FromAIArguments != nil {

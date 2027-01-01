@@ -443,9 +443,10 @@ func TestHTTPToolJSONQueryReadsTheModelsValuesAsData(t *testing.T) {
 	}
 
 	// A model value with an object where the author expected text is refused,
-	// not encoded into a query the author never wrote.
+	// not encoded into a query the author never wrote. The $fromAI call
+	// declares a string, so the refusal comes as soon as the call is read.
 	outcome = probeTool(t, descriptor, map[string]any{"q": map[string]any{"injected": "x"}}, nil)
-	if !outcome.failed || !strings.Contains(outcome.failure, `query parameter "q" is an object`) || len(upstream.sent()) != 1 {
+	if !outcome.failed || !strings.Contains(outcome.failure, `tool argument "q" must be a string`) || len(upstream.sent()) != 1 {
 		t.Errorf("outcome = %+v with %d requests, want the call refused", outcome, len(upstream.sent()))
 	}
 }

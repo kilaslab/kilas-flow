@@ -119,7 +119,7 @@ func NewLocal(options Options) (*Local, error) {
 		return nil, fmt.Errorf("codingagent.max_permission %q is not one of readOnly, edit, commands or full", options.MaxPermission)
 	}
 	if options.SignIn.Tenant != "" {
-		if !options.Confine {
+		if !options.Confine && !options.SignIn.Unconfined {
 			return nil, errors.New("codingagent.subscription_tenant needs codingagent.confine: without it every agent on this machine could read the sign-ins")
 		}
 		if !options.SignIn.MaxPermission.Valid() {

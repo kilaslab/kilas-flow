@@ -286,6 +286,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 	for name, test := range map[string]sameResult{
 		"if":     {"n8n-nodes-base.if", 2.2, `{"conditions":` + filter("lt") + `,"options":{}}`, []string{items}, []string{low, rest}},
 		"filter": {"n8n-nodes-base.filter", 2.2, `{"conditions":` + filter("lte") + `,"options":{}}`, []string{items}, []string{low}},
+		// A Filter with no condition passes every item.
+		"filter with an empty list": {"n8n-nodes-base.filter", 2.2, `{"conditions":{"combinator":"and","conditions":[]},"options":{}}`, []string{items}, []string{items}},
+		"filter never set":          {"n8n-nodes-base.filter", 2.2, `{}`, []string{items}, []string{items}},
 		"switch": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[{"conditions":` + filter("lt") + `},{"conditions":` + filter("gte") + `}]},"options":{}}`,
 			[]string{items}, []string{low, `[{"id":4,"stock":9}]`}},
 		"if version 1": {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.stock }}","operation":"smaller","value2":5}]}}`,
@@ -295,7 +298,9 @@ func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			test.run(t)
+			// Running the node is not enough: a required parameter left out
+			// fails the compiler before the node is ever reached.
+			compileImported(t, test.run(t).Document, registry(t))
 		})
 	}
 }

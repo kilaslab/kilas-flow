@@ -331,10 +331,17 @@ func TestWorkflowToolOffersTheSubworkflowsDeclaredInputs(t *testing.T) {
 			"wf_open": {ID: "start", Type: nodes.ExecuteWorkflowTriggerType, Parameters: map[string]any{"inputSource": "passthrough"}},
 		},
 	}
+	// The first two calls break the declared inputs: a text for a number, and
+	// a required input left out. Each goes back to the model as the tool's
+	// failure, so it can correct itself, and never reaches the sub-workflow.
 	provider, offered := schemaRecordingProvider(t, []string{
+		assistantToolCalls(`{"name":"celsius_to_fahrenheit","arguments":"{\"tempC\":\"tiga\",\"roundTo\":1}"}`),
+		assistantToolCalls(`{"name":"celsius_to_fahrenheit","arguments":"{\"tempC\":37}"}`),
 		assistantToolCalls(`{"name":"celsius_to_fahrenheit","arguments":"{\"tempC\":37,\"roundTo\":1}"}`),
 		assistantAnswer("98.6F"),
 	})
+	var mu sync.Mutex
+	var toolErrors []string
 
 	executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
 	output, err := executor.Execute(context.Background(), agentIR(t, map[string]any{"prompt": "Convert 37C."}), workflow.NodeInput{
@@ -353,13 +360,25 @@ func TestWorkflowToolOffersTheSubworkflowsDeclaredInputs(t *testing.T) {
 		},
 	}, engine.Request{
 		Credentials: agentCredentials(), Workflows: workflows, Execution: agentExecution(),
-		Events: func(engine.NodeEvent) {},
+		Events: func(event engine.NodeEvent) {
+			if event.Name != string(ai.EventToolFailed) {
+				return
+			}
+			encoded, _ := json.Marshal(event.Detail)
+			mu.Lock()
+			toolErrors = append(toolErrors, string(encoded))
+			mu.Unlock()
+		},
 	})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	if output[0][0].JSON["output"] != "98.6F" {
 		t.Fatalf("agent output = %#v, want the final answer", output[0])
+	}
+	if len(toolErrors) != 2 || !strings.Contains(toolErrors[0], `tempC`) || !strings.Contains(toolErrors[0], "must be a number") ||
+		!strings.Contains(toolErrors[1], `roundTo`) || !strings.Contains(toolErrors[1], "required") {
+		t.Fatalf("tool failures = %q, want the text for a number and the missing input refused by name", toolErrors)
 	}
 
 	schema := offered()["celsius_to_fahrenheit"]
@@ -623,6 +642,26 @@ func TestHTTPToolHandsTheModelASingleObjectResponseUnchanged(t *testing.T) {
 	}
 }
 
+// TestHTTPToolFollowsARedirectByDefault: a model cannot follow a 301 itself,
+// and n8n's tool always follows, so a tool node that never set the option must
+// hand the model the moved endpoint's answer, not the redirect page.
+func TestHTTPToolFollowsARedirectByDefault(t *testing.T) {
+	t.Parallel()
+
+	observation := observedByModel(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/users" {
+			http.Redirect(w, r, "/v2/users", http.StatusMovedPermanently)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":1,"name":"Rina Wijaya"}`))
+	})
+
+	if observation != `{"id":1,"name":"Rina Wijaya"}` {
+		t.Fatalf("observation = %q, want the answer of the endpoint the redirect points at", observation)
+	}
+}
+
 // TestHTTPToolCutsAnOversizeResponseAndSaysSo: the cap keeps an endpoint's whole
 // payload out of the model's context, and the note is what stops the cut from
 // being a silent one — a model that reads 200 rows out of 3000 must know it.
@@ -849,6 +888,15 @@ func TestToolFamilyDefinitions(t *testing.T) {
 		"schemaType": "jsonSchema", "jsonSchema": `{"type":"paragraph"}`,
 	}}); err == nil {
 		t.Error("parser with an unknown schema type was accepted")
+	}
+	// An empty schema describes no answer: accepted here, every run failed
+	// with "the output parser carries no schema".
+	for _, empty := range []any{`{}`, map[string]any{}} {
+		if err := parser.Validate(workflow.Node{Parameters: map[string]any{
+			"schemaType": "jsonSchema", "jsonSchema": empty,
+		}}); err == nil || !strings.Contains(err.Error(), "jsonSchema is empty") {
+			t.Errorf("Validate(jsonSchema %#v) = %v, want the empty schema refused", empty, err)
+		}
 	}
 }
 

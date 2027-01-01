@@ -381,6 +381,7 @@ func ifNode() node.Definition {
 			{Name: "true", Kind: workflow.ConnectionMain},
 			{Name: "false", Kind: workflow.ConnectionMain},
 		},
+		FailedItemOutput: "false",
 		Parameters: []node.PropertyDefinition{{
 			Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions, Required: true,
 			Description: "Conditions evaluated for each incoming item.",

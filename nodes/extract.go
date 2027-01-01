@@ -243,16 +243,16 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 			var resolveErr error
 			delimiter, resolveErr = extractDelimiter(ir.Parameters["delimiter"], expressionContext(item, input, request, index))
 			if resolveErr != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, resolveErr)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, resolveErr)
 			}
 		}
 		ref, err := firstBinary(item, wanted.propertyName)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		body, meta, err := request.Binaries.Get(ref.ID)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		// The automatic choice settles each item's reader before its bytes
 		// are read, so a file it cannot place costs nothing to refuse.
@@ -261,7 +261,7 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 			format, tabs, detectErr := detectSpreadsheetFormat(firstNonEmpty(meta.FileName, ref.FileName), firstNonEmpty(meta.MediaType, ref.MediaType))
 			if detectErr != nil {
 				_ = body.Close()
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, detectErr)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, detectErr)
 			}
 			itemOperation = format
 			if tabs && delimiter == 0 {
@@ -275,10 +275,10 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 		}
 		_ = body.Close()
 		if readErr != nil {
-			return nil, fmt.Errorf("node %q: item %d could not be read: %w", ir.Name, index+1, readErr)
+			return nil, fmt.Errorf("node %q: item %d could not be read: %w", ir.Name, request.ItemOffset+index+1, readErr)
 		}
 		if len(payload) > extractMaxFileBytes {
-			return nil, fmt.Errorf("node %q: item %d: the file is larger than %d MiB, the most Extract From File reads; split it into smaller files", ir.Name, index+1, extractMaxFileBytes>>20)
+			return nil, fmt.Errorf("node %q: item %d: the file is larger than %d MiB, the most Extract From File reads; split it into smaller files", ir.Name, request.ItemOffset+index+1, extractMaxFileBytes>>20)
 		}
 		if wanted.replace {
 			// A byte order mark is not part of the document.
@@ -286,12 +286,12 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 		}
 		extracted, err := extractBytes(memory, itemOperation, payload, meta.MediaType, delimiter, wanted)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		if wanted.replace {
 			object, isObject := extracted.(map[string]any)
 			if !isObject {
-				return nil, fmt.Errorf("node %q: item %d: the file holds %s, not a JSON object, so it cannot become the item's data; turn replaceJson off to write it to a field", ir.Name, index+1, jsonKindName(extracted))
+				return nil, fmt.Errorf("node %q: item %d: the file holds %s, not a JSON object, so it cannot become the item's data; turn replaceJson off to write it to a field", ir.Name, request.ItemOffset+index+1, jsonKindName(extracted))
 			}
 			output = append(output, workflow.Item{JSON: object, Binary: item.Binary, Paired: item.Paired})
 			continue
@@ -311,16 +311,16 @@ func extractItems(memory *stepMemory, ir workflow.IRNode, input workflow.NodeInp
 		}
 		fields, err := cloneItemJSON(item.JSON)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d is not JSON-serialisable: %w", ir.Name, index+1, err)
+			return nil, fmt.Errorf("node %q: item %d is not JSON-serialisable: %w", ir.Name, request.ItemOffset+index+1, err)
 		}
 		destination := wanted.destination
 		if authored := ir.Parameters["destinationKey"]; expression.IsExpression(authored) {
 			resolved, err := expression.Resolve(map[string]any{"destinationKey": authored}, expressionContext(item, input, request, index))
 			if err != nil {
-				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, request.ItemOffset+index+1, err)
 			}
 			if destination = strings.TrimSpace(textValue(resolved["destinationKey"], "")); destination == "" {
-				return nil, fmt.Errorf("node %q: item %d: the destination key came out empty", ir.Name, index+1)
+				return nil, fmt.Errorf("node %q: item %d: the destination key came out empty", ir.Name, request.ItemOffset+index+1)
 			}
 		}
 		fields[destination] = extracted
